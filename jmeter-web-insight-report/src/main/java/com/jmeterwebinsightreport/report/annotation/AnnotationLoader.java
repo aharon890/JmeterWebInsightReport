@@ -18,6 +18,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -231,14 +232,48 @@ public class AnnotationLoader {
         }
         ReportAnnotations annotations = client.annotations();
         List<String> warnings = new ArrayList<>(client.warnings());
+        ServerFileRead server = new ServerFileRead();
         annotations.setServerMetrics(serverBlock(serverAssertsFile, annotationFile,
-                annotations.getServerMetrics(), warnings));
+                annotations.getServerMetrics(), warnings, server));
+        annotations.recordAssertsFiles(assertsFiles(annotationFile, serverAssertsFile, server));
         return new Result(annotations, client.problem(), warnings);
+    }
+
+    /** What reading the server asserts file found that the page needs (1b), beside the block itself. */
+    private static final class ServerFileRead {
+        /** The file's top-level keys beside its block, verbatim and in order. */
+        final Map<String, Object> keys = new LinkedHashMap<>();
+        /** True when the file could not be read as one JSON object: the page does not hold what it declares. */
+        boolean unreadable;
+        /** True when the annotations file declares server asserts too: the page holds only the server file's. */
+        boolean conflict;
+    }
+
+    /**
+     * The two files as the page names them: bare names only, never a folder (a report names no local path), and why a
+     * Download from the page would replace a file with something the page never saw.
+     */
+    private static AssertsFiles assertsFiles(File annotationFile, File serverAssertsFile, ServerFileRead server) {
+        String annotationsName = annotationFile == null ? null : annotationFile.getName();
+        String serverName = serverAssertsFile.getName();
+        String serverRefusal = null;
+        String annotationsRefusal = null;
+        if (server.unreadable) {
+            serverRefusal = "This run could not read the server asserts file " + serverName + ", so this page does not"
+                    + " hold what it declares, and a file saved from here would replace it. Fix " + serverName
+                    + " and build the report again.";
+        } else if (server.conflict) {
+            serverRefusal = "Two files declare server asserts, " + annotationsName + " and " + serverName
+                    + ", and this page holds only " + serverName + "'s. Move the serverMetrics block into one of"
+                    + " them by hand and build the report again.";
+            annotationsRefusal = serverRefusal;
+        }
+        return new AssertsFiles(annotationsName, serverName, server.keys, serverRefusal, annotationsRefusal);
     }
 
     /** The server asserts file's block, or a block carrying why it cannot be used. */
     private ServerMetricsJson serverBlock(File file, File annotationFile, ServerMetricsJson annotationsBlock,
-                                          List<String> warnings) {
+                                          List<String> warnings, ServerFileRead read) {
         String given = file.getPath();
         if (!file.exists()) {
             return carried(null, "the server asserts file does not exist: " + given + " — nothing in it is judged;"
@@ -249,16 +284,21 @@ public class AnnotationLoader {
             log.info("Loading server asserts from: {}", file.getAbsolutePath());
             root = objectMapper.readTree(file);
         } catch (Exception e) {
+            read.unreadable = true;
             return carried(null, "the server asserts file could not be read: " + given + " — " + parserMessage(e)
                     + ". " + SERVER_SIDE_ONLY);
         }
         if (!(root instanceof com.fasterxml.jackson.databind.node.ObjectNode)) {
+            read.unreadable = true;
             return carried(null, "the server asserts file " + given + " is not a JSON object - it is one object"
                     + " holding a serverMetrics block. " + SERVER_SIDE_ONLY);
         }
         List<String> ignored = new ArrayList<>();
         for (Iterator<String> names = root.fieldNames(); names.hasNext(); ) {
             String name = names.next();
+            if (!ServerMetricsMapper.BLOCK_ID.equals(name)) {
+                read.keys.put(name, objectMapper.convertValue(root.get(name), Object.class));
+            }
             if (!ServerMetricsMapper.BLOCK_ID.equals(name) && !SERVER_FILE_OWN_KEYS.contains(name)) {
                 ignored.add(name);
             }
@@ -276,6 +316,7 @@ public class AnnotationLoader {
                     + " nothing, so nothing is judged on the server side; the client asserts are judged as usual");
         }
         if (declaresSomething(annotationsBlock)) {
+            read.conflict = true;
             return carried(block, "two files declare server asserts: the annotations file "
                     + (annotationFile == null ? "" : annotationFile.getPath()) + " has a serverMetrics block, and"
                     + " the server asserts file " + given + " is given. Nothing is judged on the server side until"

@@ -572,6 +572,15 @@ the run was actually gated on; the tab shows what it *would* be if the drafts we
 test re-run, labelled as such. Nothing changes on disk until you download
 `report-annotations.json`.
 
+**Two files, when the run read two.** A run given a server asserts file
+(`webinsight.report.serverasserts`) gets a report where each tab saves its own file: the Asserts
+tab, its *Download to apply*, *Copy file* and the Notes tab's *Save Annotations* write
+`report-annotations.json` without the `serverMetrics` block; the Server tab's Download writes
+`server-asserts.json`, the server file's own keys and the block. Each tab's unsaved pill counts its
+own file, **Open file…** takes an opened file's client part only, and the message after a save names
+the file the run read. A Download is off, with the reason, where the run could not read the server
+file or both files declared the block. A run given one file saves one file, as below.
+
 **One file, two slices.** Client rules and server asserts live in the same annotations file, and
 every way of saving it — the Asserts tab's save menu, the Notes tab's *Save Annotations* — writes
 **both**: the rules, the `serverMetrics` block, and everything else in the file. The Server tab's

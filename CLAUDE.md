@@ -172,7 +172,7 @@ Run them before a release:
 
 ```bash
 ./test-plans/scripts/run-all-tests.sh      # E01-E13, E15, E19, E20, E22, E24-E29, E31
-./test-plans/scripts/run-config-tests.sh   # C01-C45 plus C17b, C19 records once
+./test-plans/scripts/run-config-tests.sh   # C01-C46 plus C17b, C19 records once
 ./test-plans/scripts/run-error-tests.sh    # N01-N09
 ./test-plans/scripts/run-docker-tests.sh   # E16, E17
 ```
@@ -185,7 +185,7 @@ PC's 24 threads on their own, and beside the lanes 5 to 25 of 1222 timed out in 
 (2026-11-25), where a lower priority for the other lanes made no difference. `test-plans/scripts/`
 ships **16** `run-*.sh`: the release runner, sanity, the regression's R06 and R08 (goldens,
 run-data), and the **12** in its lanes — the regression (`--no-browser-tests`, then `--browser-tests-only`), the four above (`run-config-tests.sh` as two halves, `--stages C01-C23`
-and `--stages C24-C45`; `run-all-tests.sh --suite release`: the scenarios the regression does not
+and `--stages C24-C46`; `run-all-tests.sh --suite release`: the scenarios the regression does not
 produce, with its own CSV and markers), the six `run-family-*` scripts and
 `run-title-junit-tests.sh`, which carry their own A/B, C/D, E, F/H, G, I/J and T ranges.
 `verify_release_tier` (S03/R03) fails when a runner is in no lane, or when the lanes leave out the
@@ -1357,6 +1357,16 @@ Asserts-tab draft banner counts both slices but speaks for the client verdict on
 add "server asserts: K changed — see the Server tab", and no server verdict is folded into the
 client sentence (D24). The document editor is the Asserts module's, opened from either toolbar's
 Edit document…; its host moves into the pane that opened it.
+
+**A run that read two files saves two** (spec 005, 1b). With `webinsight.report.serverasserts`, Java hands the page
+`chartData.assertsFiles` (`annotation/AssertsFiles`: both files' bare names, the server file's own top-level keys, and
+a refusal per file where saving would replace what the page never held), and the mode comes from that key alone, never
+guessed. The document stays one: `text()`, `replace()`, the drafts and every component write are the whole, as before.
+Each Download cuts its own file from it — `fileText('client')` without `serverMetrics`, `fileText('server')` the server
+file's own keys then the block, under the fixed names `report-annotations.json` and `server-asserts.json` (owner,
+2026-12-08) — `fileCount` is each tab's pill, and Open file… takes the opened file's client part only. On a one-file
+page every one of those answers is today's, byte for byte. `E26/two-files/` is the browser fixture
+(`two-files-save.spec.ts`), C46 the round trip.
 
 **An applier leaves its slice consistent, by itself** (`replace()`'s contract, N1): primary and
 derived state, from its own block and the run alone, and it never renders or persists — the caller

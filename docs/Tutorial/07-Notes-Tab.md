@@ -9,7 +9,9 @@ Test annotations: markdown notes, timeline markers, and the baseline summary.
 > and any key this version of the plugin does not recognise, carried through verbatim. Editing
 > notes never costs you your rules or your server asserts, and editing either never costs you
 > your notes. Typed notes are a draft like any other edit: they count in the unsaved-changes pill,
-> and *Discard drafts* on the Asserts tab drops them with the rest.
+> and *Discard drafts* on the Asserts tab drops them with the rest. On a run that read its server
+> asserts from a file of their own (`webinsight.report.serverasserts`), both write the client file,
+> without the `serverMetrics` block, which the Server tab saves as `server-asserts.json`.
 
 ## With Annotations (report-annotations.json)
 

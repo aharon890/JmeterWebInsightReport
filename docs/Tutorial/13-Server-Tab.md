@@ -383,9 +383,9 @@ Then the actions:
 | **+ Add component** | Opens the [Add component](#adding-a-component) dialog |
 | **Generate from this run (N)** | Opens a [review](#generate-from-this-run) of the collected series no server assert judges. Shown only when there is something to seed |
 | **Expand all rows** / **Collapse all rows** | Opens every row on the board, or closes them all |
-| **Download report-annotations.json** | The whole document, client rules and server asserts together. The same file the Asserts tab downloads |
+| **Download report-annotations.json** | The whole document, client rules and server asserts together. The same file the Asserts tab downloads. On a run that read a [server asserts file](16-Server-Reference.md#the-server-asserts-file) it reads **Download server-asserts.json** and writes that file only: the server file's own keys, then the `serverMetrics` block |
 | **Edit document…** | The whole file as JSON, the same editor as the Asserts tab's, opened over this tab. The way to every `serverMetrics` key no form here edits: `environments`, the run-level `requiresLoad`, a component's id or type. **Apply as draft** makes it the page's document; Escape closes it |
-| `N unsaved changes` | The unsaved pill, the same count the Asserts tab shows, a note typed on the Notes tab included. Absent on a page nobody has edited |
+| `N unsaved changes` | The unsaved pill, the same count the Asserts tab shows, a note typed on the Notes tab included. On a run that read a server asserts file it counts that file's changes only. Absent on a page nobody has edited |
 
 When every seed would be stood down by a run-level `requiresLoad` that did not hold, Generate is
 replaced by a sentence saying so. Under the actions, a line can say what happened to a draft when
@@ -1044,7 +1044,10 @@ document:
   together, with any key this version does not recognise carried through. **Edit document…** is on
   both tabs too. *Copy file* is on the Asserts tab; *Discard drafts* is there and on this tab's
   restored-draft line, and drops this page's drafts on both sides, with an Undo. Server edits held
-  for another collection are not this page's, and stay saved.
+  for another collection are not this page's, and stay saved. On a run that read its server asserts
+  from a file of their own, each tab saves its own file instead: this tab's Download writes
+  `server-asserts.json` and the Asserts tab's `report-annotations.json`, without the block
+  ([Tutorial 16](16-Server-Reference.md#the-server-asserts-file)).
 - **Delete** on a row is a draft too, and offers an **Undo**. Focus moves to the Undo, so the keyboard
   reaches it at once, and the toast stays up while it has focus. Tab or Escape from it goes back to
   the next row's ▸, else the previous row's ▸, else the card's **+ metric**, else

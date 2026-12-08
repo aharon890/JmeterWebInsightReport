@@ -115,7 +115,7 @@ time out. It prints one line per runner with its count and time:
 |---|---|
 | 1, lane 1 | `run-regression.sh --no-browser-tests`: the mandatory pre-push gate without R05 — unit tests, static checks, fixtures, goldens, both referees |
 | 1, lane 2 | `run-config-tests.sh --stages C01-C23` (C14 waits a minute on purpose) |
-| 1, lane 3 | `run-config-tests.sh --stages C24-C45` |
+| 1, lane 3 | `run-config-tests.sh --stages C24-C46` |
 | 1, lane 4 | `run-family-g-tests.sh` (Docker), the longest runner in phase 1 |
 | 1, lane 5 | `run-family-ab-tests.sh` |
 | 1, lane 6 | `run-family-e-tests.sh` (concurrency, iterations 4 at a time), `run-error-tests.sh` |

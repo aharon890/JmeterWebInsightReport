@@ -66,6 +66,11 @@ final class GatePayloadBuilder {
         // and dropping unknown keys on that path would be the same data loss by another route.
         if (annotations != null) {
             chartData.put("annotationsDocument", documentOf(annotations));
+            // The run read its server asserts from a file of their own (spec 005, 1b): each tab saves its own file.
+            // Absent on a one-file run, whose page saves the one combined file as before.
+            if (annotations.assertsFiles() != null) {
+                chartData.put("assertsFiles", annotations.assertsFiles().toPayload());
+            }
         }
         // The vocabulary goes in unconditionally, and it is the one thing here that must. It
         // describes what the engine CAN judge, not what this run declared, so withholding it from
