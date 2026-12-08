@@ -555,7 +555,7 @@ class JunitXmlWriterTest {
         String message = failureMessage(growth);
         assertTrue(message.matches("Server assert 'growth': slope 60(\\.00)? B/min breached > 50 B/min"), message);
         String body = failureBody(growth);
-        assertTrue(body.contains("criteria:  warn > 40 B/min  ·  fail > 50 B/min\n"), body);
+        assertTrue(body.contains("criteria:  warn > 40 B/min · fail > 50 B/min\n"), body);
         assertTrue(body.matches("(?s).*\nactual:    60(\\.00)? B/min\n.*"), body);
         assertFalse(body.contains("divideBy:"), "no divisor line without a divisor: " + body);
     }
@@ -593,7 +593,7 @@ class JunitXmlWriterTest {
                 message);
         String body = failureBody(both);
         assertTrue(body.contains("divideBy:  load:throughput\n"), body);
-        assertTrue(body.contains("criteria:  warn > 8 B/min ÷ load:throughput  ·  fail > 10 B/min ÷ load:throughput\n"), body);
+        assertTrue(body.contains("criteria:  warn > 8 B/min ÷ load:throughput · fail > 10 B/min ÷ load:throughput\n"), body);
         assertTrue(body.matches("(?s).*\nactual:    12(\\.00)? B/min ÷ load:throughput\n.*"), body);
     }
 

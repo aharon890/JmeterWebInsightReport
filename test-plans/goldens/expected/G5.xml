@@ -22,7 +22,7 @@
 component: kafka
 query:     up
 reduce:    max across max
-criteria:  warn &gt; 10  ·  fail &gt; 20
+criteria:  warn &gt; 10 · fail &gt; 20
 actual:    49
 coverage:  100% of the collected window
 instances: 1

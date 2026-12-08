@@ -28,7 +28,7 @@ P95: 608ms (FAIL)
       <failure message="Assertion &apos;checkout-p95-fails&apos;: p95 608 ms on POST /api/checkout breached &gt; 20 ms - a real breach, measured">
 target:   POST /api/checkout
 metric:   p95
-criteria: warn &gt; 10 ms  ·  fail &gt; 20 ms
+criteria: warn &gt; 10 ms · fail &gt; 20 ms
   [FAIL] POST /api/checkout = 608 ms
       </failure>
     </testcase>

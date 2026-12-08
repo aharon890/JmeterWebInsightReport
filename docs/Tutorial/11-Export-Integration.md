@@ -129,7 +129,9 @@ described in their own section.
       "results": [
         { "sampler": "POST /checkout", "actual": 2340.0,
           "status": "FAIL", "predicate": "gt", "threshold": 1000.0 }
-      ]
+      ],
+      "warn": { "gt": 800.0 }, "fail": { "gt": 1000.0 },
+      "criteria": "warn > 800 ms · fail > 1000 ms"
     },
     {
       "id": "run-throughput",
@@ -140,7 +142,9 @@ described in their own section.
       "results": [
         { "sampler": "Whole run", "actual": 1164.85,
           "status": "WARN", "predicate": "lt", "threshold": 1200.0 }
-      ]
+      ],
+      "warn": { "lt": 1200.0 }, "fail": { "lt": 1000.0 },
+      "criteria": "warn < 1200 /s · fail < 1000 /s"
     }
   ],
   "serverComponents": [ "… one entry per server component, see below" ],
@@ -308,6 +312,20 @@ is carried, passing ones included — a verdict alone does not say which of eigh
 breached or how close the others were. Each match carries `sampler`, `actual` and `status`;
 `predicate` and `threshold` appear only on a WARN or FAIL match, and name the band it crossed.
 `actual` is `null` for a match this run could not measure.
+
+**What a rule is judged against.** Each entry ends with the rule's own bands and their text, whatever
+it decided — a PASS, a rule that matched nothing, a parked or a broken one alike — so two runs'
+criteria can be compared without reading the annotations file:
+
+- `warn` and `fail` are the declared bands in the server asserts' form, `{"gt": 800.0}`: one
+  operator (`gt`, `gte`, `lt`, `lte`) to one threshold, always a double, never rounded. Compare
+  them as numbers: the file says `800`, this says `800.0`.
+- `criteria` is the text the report's Criteria column and the JUnit `criteria:` line write:
+  `warn > 800 ms · fail > 1000 ms`, the report's symbols (`>` `≥` `<` `≤`), the band in plain
+  digits and the metric's unit, one space each side of the dot.
+- A band the file wrote and the run could not read is **absent**, never guessed, and `criteria` is
+  absent when no band is readable. Such a rule is `NOT_JUDGED` / `INVALID_RULE`, and its `reason`
+  says what is wrong: `criteria` alone can read like a valid warn-only rule.
 
 **How an `actual` is written.** `results[].actual`, and `attainment.actual` where a rule carries
 one, have two decimals plus whatever digits keep the number on its own side of every band the rule
@@ -504,16 +522,18 @@ component's `match` expanded.
     "component": "kafka", "query": "up", "unit": "msgs",
     "reduce": { "kind": "max" }, "across": "max",
     "status": "FAIL", "actual": 49.0, "coverage": 1.0, "instances": 1,
-    "warn": { "gt": 10.0 }, "fail": { "gt": 20.0 }, "breached": { "gt": 20.0 } },
+    "warn": { "gt": 10.0 }, "fail": { "gt": 20.0 }, "breached": { "gt": 20.0 },
+    "criteria": "warn > 10 msgs · fail > 20 msgs" },
   { "id": "up-sustained", "component": "db", "query": "up", "unit": "",
     "reduce": { "kind": "max", "over": { "sustainedFor": "10s" } }, "across": "max",
     "status": "PASS", "actual": 39.0, "coverage": 1.0, "instances": 1,
-    "fail": { "gt": 1000.0 } },
+    "fail": { "gt": 1000.0 }, "criteria": "fail > 1000" },
   { "id": "sparse-low-coverage", "component": "db", "query": "sparse", "unit": "",
     "reduce": { "kind": "max" }, "across": "max",
     "status": "NOT_JUDGED", "notJudged": "LOW_COVERAGE",
     "reason": "coverage 6% of the collected window is below the floor 90%",
-    "actual": null, "coverage": 0.0612, "instances": 1, "fail": { "gt": 1.0 } }
+    "actual": null, "coverage": 0.0612, "instances": 1, "fail": { "gt": 1.0 },
+    "criteria": "fail > 1" }
 ]
 ```
 
@@ -543,6 +563,10 @@ component's `match` expanded.
 - `warn` and `fail` echo the declared bands, thresholds always as doubles (`20` reads `20.0`);
   `breached` is the band that was crossed. A not-judged assert carries `notJudged` and its `reason`,
   as a client rule does.
+- `criteria` comes last: the bands as the Server tab's Criteria column and the JUnit `criteria:`
+  line write them, **in the verdict's unit** (`fail > 50000000 B/min` for a slope), one space each
+  side of the dot; absent when no band is readable. It is the one place the verdict unit is written
+  out, so a consumer showing the criteria shows this text rather than building one from `unit`.
 
 ## Which run produced this file
 
@@ -722,7 +746,7 @@ p50: 812.50 ms (FAIL)
       <failure message="Assertion &apos;checkout-p95&apos;: p95 2340 ms on POST /checkout breached &gt; 1000 ms - Payment gateway budget, contract §4.2">
 target:   POST /checkout
 metric:   p95
-criteria: warn &gt; 650 ms  ·  fail &gt; 1000 ms
+criteria: warn &gt; 650 ms · fail &gt; 1000 ms
   [FAIL] POST /checkout = 2340 ms
       </failure>
     </testcase>
@@ -859,7 +883,7 @@ then the `query:` that was run, `reduce:` (left out when the reducer could not b
 component: kafka
 query:     up
 reduce:    max across max
-criteria:  warn &gt; 10 msgs  ·  fail &gt; 20 msgs
+criteria:  warn &gt; 10 msgs · fail &gt; 20 msgs
 actual:    49 msgs
 coverage:  100% of the collected window
 instances: 1

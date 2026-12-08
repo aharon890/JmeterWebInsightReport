@@ -232,10 +232,40 @@ class CiCdJsonSerializerTest {
         assertEquals("B", growth.path("unit").asText(), "the series' unit, not B/min: " + growth);
         assertEquals("slope", growth.path("reduce").path("kind").asText());
         assertEquals(60, growth.path("actual").asDouble(), 1e-6, "the actual is per minute all the same");
+        // Spec 006, iteration 2: the criteria text is in the verdict's unit, as JUnit's criteria: line
+        // and the Server tab write it, and comes last.
+        assertEquals("fail > 50 B/min", growth.path("criteria").asText(), growth.toString());
+        List<String> keys = new ArrayList<>();
+        growth.fieldNames().forEachRemaining(keys::add);
+        assertEquals("criteria", keys.get(keys.size() - 1), "appended after every existing key: " + keys);
         JsonNode both = json.path("serverAsserts").get(1);
         assertEquals("B", both.path("unit").asText(), "no '/min', no divisor: " + both);
         assertEquals("load:throughput", both.path("divideBy").asText());
         assertEquals(12, both.path("actual").asDouble(), 1e-6);
+        assertEquals("fail > 10 B/min ÷ load:throughput", both.path("criteria").asText());
+        // One builder: the page's copy carries the same text (GatePayloadTest holds every key but actual).
+        assertEquals("fail > 50 B/min", CiCdJsonSerializer.serverKpiEntries(server, true).get(0).get("criteria"));
+    }
+
+    /** A server assert with no readable band writes no criteria, as a client rule does. */
+    @Test
+    void aServerAssertWithNoReadableBandWritesNoCriteria() throws Exception {
+        ReportData data = com.jmeterwebinsightreport.report.gate.ServerFixtures.run();
+        String annotations = "{\"serverMetrics\":{\"components\":{\"G\":{\"type\":\"custom\"}},\"asserts\":["
+                + "{\"id\":\"lag\",\"component\":\"G\",\"query\":\"lag\",\"unit\":\"msgs\",\"warn\":{\"gt\":40},\"fail\":{\"gt\":\"x\"}},"
+                + "{\"id\":\"none\",\"component\":\"G\",\"query\":\"lag\",\"fail\":{\"gt\":\"x\"}}"
+                + "]}}";
+        String payload = com.jmeterwebinsightreport.report.gate.ServerFixtures.payloadJson("r",
+                com.jmeterwebinsightreport.report.gate.ServerFixtures.ok("lag", 0, 15, 30, 45, 60));
+        com.jmeterwebinsightreport.report.gate.ServerGateEvaluation server =
+                com.jmeterwebinsightreport.report.gate.ServerFixtures.evaluate(annotations, payload, data);
+        JsonNode json = objectMapper.readTree(serializer.serialize(data, null, AssertionStatus.PASS, null,
+                null, new ArrayList<>(server.findings()), server));
+        JsonNode half = json.path("serverAsserts").get(0);
+        assertEquals("INVALID_RULE", half.path("notJudged").asText(), half.toString());
+        assertEquals("warn > 40 msgs", half.path("criteria").asText());
+        JsonNode none = json.path("serverAsserts").get(1);
+        assertFalse(none.has("criteria") || none.has("fail"), none.toString());
     }
 
     @Test

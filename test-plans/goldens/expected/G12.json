@@ -172,7 +172,11 @@
           "actual": 24.76,
           "status": "PASS"
         }
-      ]
+      ],
+      "fail": {
+        "lt": 0.001
+      },
+      "criteria": "fail < 0.001 /s"
     },
     {
       "id": "load:unreachable",
@@ -197,7 +201,11 @@
           "predicate": "lt",
           "threshold": 100000.0
         }
-      ]
+      ],
+      "fail": {
+        "lt": 100000.0
+      },
+      "criteria": "fail < 100000 /s"
     },
     {
       "id": "checkout-mean-on-band",
@@ -222,7 +230,11 @@
           "predicate": "gt",
           "threshold": 373.86
         }
-      ]
+      ],
+      "fail": {
+        "gt": 373.86
+      },
+      "criteria": "fail > 373.86 ms"
     },
     {
       "id": "run-mean-whole-ms",
@@ -245,7 +257,11 @@
           "actual": 234.91,
           "status": "PASS"
         }
-      ]
+      ],
+      "fail": {
+        "gt": 235.0
+      },
+      "criteria": "fail > 235 ms"
     },
     {
       "id": "search-mean-gte-on-band",
@@ -268,7 +284,11 @@
           "actual": 211.405,
           "status": "PASS"
         }
-      ]
+      ],
+      "fail": {
+        "gte": 211.41
+      },
+      "criteria": "fail ≥ 211.41 ms"
     },
     {
       "id": "products-mean-warns",
@@ -293,7 +313,14 @@
           "predicate": "gt",
           "threshold": 119.46
         }
-      ]
+      ],
+      "warn": {
+        "gt": 119.46
+      },
+      "fail": {
+        "gt": 1000.0
+      },
+      "criteria": "warn > 119.46 ms · fail > 1000 ms"
     }
   ],
   "serverComponents": [
@@ -359,7 +386,8 @@
       "instances": 2,
       "fail": {
         "gt": 95.0
-      }
+      },
+      "criteria": "fail > 95 %"
     },
     {
       "id": "lag-spike",
@@ -383,7 +411,8 @@
       },
       "breached": {
         "gt": 500.0
-      }
+      },
+      "criteria": "warn > 300 msgs · fail > 500 msgs"
     },
     {
       "id": "lag-p50-warns",
@@ -407,7 +436,8 @@
       },
       "breached": {
         "gt": 100.0
-      }
+      },
+      "criteria": "warn > 100 msgs · fail > 5000 msgs"
     },
     {
       "id": "lag-sustained",
@@ -428,7 +458,8 @@
       "instances": 1,
       "fail": {
         "gt": 5000.0
-      }
+      },
+      "criteria": "fail > 5000 msgs"
     },
     {
       "id": "cpu-per-rps",
@@ -447,7 +478,8 @@
       "instances": 2,
       "fail": {
         "gt": 10000.0
-      }
+      },
+      "criteria": "fail > 10000 % ÷ load:throughput"
     },
     {
       "id": "many-instances",
@@ -465,7 +497,8 @@
       "instances": 21,
       "fail": {
         "gt": 10000.0
-      }
+      },
+      "criteria": "fail > 10000"
     },
     {
       "id": "needs-load",
@@ -486,7 +519,8 @@
       "instances": 0,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1 %"
     },
     {
       "id": "sparse-coverage",
@@ -506,7 +540,8 @@
       "instances": 1,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1"
     },
     {
       "id": "nothing-recorded",
@@ -526,7 +561,8 @@
       "instances": 0,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1"
     },
     {
       "id": "source-never-answered",
@@ -546,7 +582,8 @@
       "instances": 0,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1"
     },
     {
       "id": "parked",
@@ -566,7 +603,8 @@
       "instances": 0,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1 %"
     },
     {
       "id": "typo-reducer",
@@ -584,7 +622,8 @@
       "instances": 0,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1 %"
     }
   ],
   "findings": [

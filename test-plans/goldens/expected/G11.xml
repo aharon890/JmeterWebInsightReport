@@ -31,7 +31,7 @@ component: events
 metric:    consumer.lag.max
 query:     max by (consumergroup, topic) (kafka_consumergroup_lag)
 reduce:    max across max
-criteria:  warn &gt; 300 msgs  ·  fail &gt; 600 msgs
+criteria:  warn &gt; 300 msgs · fail &gt; 600 msgs
 actual:    676 msgs
 coverage:  100% of the collected window
 instances: 1

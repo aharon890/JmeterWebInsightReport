@@ -406,7 +406,7 @@ class KpiUsabilityTest {
         // The criteria JUnit prints are in it too.
         ServerKpi slope = good().unit("B").reducer(Reducer.parse("slope"))
                 .warn(Predicate.of(Predicate.Op.GT, 40)).fail(Predicate.of(Predicate.Op.GT, 50)).build();
-        assertEquals("warn > 40 B/min  ·  fail > 50 B/min", slope.describeCriteria());
+        assertEquals("warn > 40 B/min · fail > 50 B/min", slope.describeCriteria());
     }
 
     @Test

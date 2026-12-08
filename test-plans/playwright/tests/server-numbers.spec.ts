@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { loadClean, switchTab } from './helpers';
+import * as fs from 'fs';
+import { loadClean, switchTab, getReportPath } from './helpers';
 
 /**
  * How the Server tab writes a number (Batch 3, plans/server-tab-followups.md; the pure half is
@@ -446,5 +447,27 @@ test.describe('SF17: every reader gets one spelling of a number', () => {
     const cells = (await rowCells(page, 'cpu-per-rps'))!;
     expect(cells[2]).toMatch(/^\d+\.\d+ % ÷ load:throughput$/);
     expect(cells[3]).toBe('fail > 10000 % ÷ load:throughput');
+  });
+});
+
+/* Spec 006, iteration 2: the CI/CD JSON's serverAsserts[].criteria is the text the board's Criteria
+   cell writes, character for character (raw text: one space each side of the dot, A1), in the
+   verdict's unit. An assert with no readable band has no criteria in the JSON and an em dash here. */
+test.describe('Spec 006: the board writes the JSON\'s criteria', () => {
+  test('[R] every server assert\'s Criteria cell is the JSON\'s criteria', async ({ page }) => {
+    await loadClean(page, 'E26');
+    await switchTab(page, 'server');
+    const json = JSON.parse(fs.readFileSync(getReportPath('E26').replace(/\.html$/, '.json'), 'utf8'));
+    expect(json.serverAsserts.length).toBeGreaterThan(5);
+    for (const kpi of json.serverAsserts) {
+      const text = await page.evaluate((id) => {
+        const W = (window as any).WIR.serverKpis;
+        const row = document.querySelector(`#serverKpiTable tbody tr.wir-kpi-row[data-kpi-key="${W._keyOf(id)}"]`);
+        // The text before a FAIL's "breached …" line, which the cell adds under it.
+        return row ? ((row.children[3] as HTMLElement).firstChild as Node).textContent : null;
+      }, kpi.id);
+      expect(text, kpi.id).toBe(kpi.criteria === undefined ? '—' : kpi.criteria);
+    }
+    expect(json.serverAsserts.some((k: any) => / · /.test(k.criteria || ''))).toBe(true);
   });
 });

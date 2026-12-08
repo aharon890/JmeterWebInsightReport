@@ -478,6 +478,7 @@ public class CiCdJsonSerializer {
                 results.add(m);
             }
             entry.put("results", results);
+            putCriteria(entry, rule.warn(), rule.fail(), rule.describeCriteria());
             entries.add(entry);
         }
         return entries;
@@ -604,6 +605,10 @@ public class CiCdJsonSerializer {
             if (result.breachedBand() != null) {
                 entry.put("breached", bandOf(result.breachedBand()));
             }
+            // The criteria text in the verdict's unit (spec 006). The page's copy carries it too, one
+            // builder; its Criteria column writes the same text from its own model, through
+            // WIR.javaText.criteria, held to this one by digits-vectors.json.
+            putCriteria(entry, null, null, kpi.describeCriteria());
             entries.add(entry);
         }
         return entries;
@@ -633,6 +638,28 @@ public class CiCdJsonSerializer {
             r.put("over", o);
         }
         return r;
+    }
+
+    /**
+     * Spec 006, iteration 2 (A1): what an assert is judged against, appended after every key a
+     * pipeline already reads (key order is the contract). {@code warn} and {@code fail} in
+     * {@link #bandOf}'s {@code {"gt": 300.0}} form, each only when the band could be read - a client
+     * assert's, whatever it decided; a server assert keeps writing its own before {@code breached},
+     * so it hands in none here - then {@code criteria}, {@link Predicate#describeCriteria}'s text, the
+     * one JUnit's {@code criteria:} line and both tabs' Criteria columns write. Absent when no band is
+     * readable: the entry's {@code notJudged} and {@code reason} say what is wrong, and an empty text
+     * would read as "judged against nothing".
+     */
+    private static void putCriteria(Map<String, Object> entry, Predicate warn, Predicate fail, String criteria) {
+        if (warn != null) {
+            entry.put("warn", bandOf(warn));
+        }
+        if (fail != null) {
+            entry.put("fail", bandOf(fail));
+        }
+        if (!criteria.isEmpty()) {
+            entry.put("criteria", criteria);
+        }
     }
 
     /**

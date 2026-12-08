@@ -9770,9 +9770,31 @@ WIR.javaText = (function () {
         return (negative && /[1-9]/.test(text) ? '-' : '') + text;
     }
 
+    /** Predicate.Op.symbol(): how an operator is written for a reader. */
+    var OP_SYMBOL = { gt: '>', gte: '≥', lt: '<', lte: '≤' };
+
+    /** Predicate.describe: "> 800 ms", the band in trim's plain digits, the unit after one space. */
+    function describeBand(band, unit) {
+        return (OP_SYMBOL[band.op] || band.op) + ' ' + trim(band.value) + (unit ? ' ' + unit : '');
+    }
+
+    /**
+     * Predicate.describeCriteria (spec 006, A1): an assert's criteria, the one text both tabs' Criteria
+     * columns, JUnit's criteria: line and the CI/CD JSON's criteria write — "warn > 300 ms · fail > 600 ms",
+     * one space each side of the dot. `warn` and `fail` are the page's {op, value} bands, or null; `unit`
+     * is the verdict's (a server assert's verdictUnit). The empty text when neither band is there: a
+     * Criteria cell then shows an em dash. digits-vectors.json's criteriaCases hold this to Java's.
+     */
+    function criteria(warn, fail, unit) {
+        var parts = [];
+        if (warn) parts.push('warn ' + describeBand(warn, unit));
+        if (fail) parts.push('fail ' + describeBand(fail, unit));
+        return parts.join(' · ');
+    }
+
     return { double: javaDouble, long: javaLong, trim: trim, durationsTrim: durationsTrim,
         numberText: numberText, text: text, describe: describe, jacksonCopy: jacksonCopy,
-        stringTrim: stringTrim, parseDouble: parseDouble, decimalFormat: decimalFormat };
+        stringTrim: stringTrim, parseDouble: parseDouble, decimalFormat: decimalFormat, criteria: criteria };
 }());
 
 /* ============================================================
@@ -11805,11 +11827,10 @@ WIR.asserts = (function () {
         return (OP_SYMBOL[band.op] || band.op) + ' ' + bandText(band.value, unit);
     }
 
+    /* The Criteria column, its CSV text and its search: WIR.javaText.criteria, the text JUnit's
+       criteria: line and the CI/CD JSON's assertions[].criteria write (spec 006, A1). */
     function describeCriteria(rule) {
-        var parts = [];
-        if (rule.warn) parts.push('warn ' + describeBand(rule.warn, rule.unit));
-        if (rule.fail) parts.push('fail ' + describeBand(rule.fail, rule.unit));
-        return parts.join('  ' + MIDDOT + '  ') || EM_DASH;
+        return WIR.javaText.criteria(rule.warn, rule.fail, rule.unit) || EM_DASH;
     }
 
     /* The worst JUDGED match — the one the rule's status came from, and the number the
@@ -20941,9 +20962,8 @@ WIR.serverKpis = (function () {
            a divideBy ratio read "2.24 %" here — CPU of 2.24 % — beside a chart saying
            "% ÷ load:throughput". The CI/CD JSON keeps the declared unit; it is a contract. */
         var unit = verdictUnit(k);
-        var criteria = [];
-        if (k.warn) criteria.push('warn ' + describeBand(bandToJson(k.warn), unit));
-        if (k.fail) criteria.push('fail ' + describeBand(bandToJson(k.fail), unit));
+        /* The text the CI/CD JSON's serverAsserts[].criteria and JUnit's criteria: line write (spec 006). */
+        var criteria = WIR.javaText.criteria(k.warn, k.fail, unit);
         var instances = instancesText(v, series);
 
         var naming = assertNaming(k.gate, k.metric, k.id);
@@ -21002,7 +21022,7 @@ WIR.serverKpis = (function () {
             + (v && !isNaN(v.actual) && unit
                 ? ' <span class="wir-dim">' + esc(unit) + '</span>' : '')
             + '</td>'
-            + '<td' + WIR.table.cellAttrs(BOARD, 'criteria') + '>' + esc(criteria.join(' · ') || EM_DASH)
+            + '<td' + WIR.table.cellAttrs(BOARD, 'criteria') + '>' + esc(criteria || EM_DASH)
             + (v && v.breached
                 ? '<div class="wir-breached">breached ' + esc(describeBand(bandToJson(v.breached), unit))
                     + '</div>' : '')

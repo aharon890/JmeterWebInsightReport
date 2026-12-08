@@ -251,19 +251,11 @@ public final class ServerKpi implements Judged {
 
     /**
      * Human-readable criteria in the {@link #verdictUnit()}, e.g.
-     * {@code "warn > 640 msgs  ·  fail > 800 msgs"}, or {@code "fail > 50000000 B/min"} on a slope.
+     * {@code "warn > 640 msgs · fail > 800 msgs"}, or {@code "fail > 50000000 B/min"} on a slope:
+     * {@link Predicate#describeCriteria}, empty when no band is readable.
      */
     public String describeCriteria() {
-        String verdictUnit = verdictUnit();
-        StringBuilder sb = new StringBuilder();
-        if (warn != null) {
-            sb.append("warn ").append(warn.describe(verdictUnit));
-        }
-        if (fail != null) {
-            if (sb.length() > 0) sb.append("  ·  ");
-            sb.append("fail ").append(fail.describe(verdictUnit));
-        }
-        return sb.toString();
+        return Predicate.describeCriteria(warn, fail, verdictUnit());
     }
 
     public static Builder builder(String source, String query) {

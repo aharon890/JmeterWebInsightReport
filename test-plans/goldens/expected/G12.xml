@@ -55,7 +55,7 @@ criteria: fail &gt; 373.86 ms
 component: kafka
 query:     lag
 reduce:    max across max
-criteria:  warn &gt; 300 msgs  ·  fail &gt; 500 msgs
+criteria:  warn &gt; 300 msgs · fail &gt; 500 msgs
 actual:    900 msgs
 coverage:  100% of the collected window
 instances: 1

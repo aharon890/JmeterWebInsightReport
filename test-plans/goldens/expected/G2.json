@@ -129,7 +129,11 @@
           "actual": 182.0,
           "status": "PASS"
         }
-      ]
+      ],
+      "fail": {
+        "gt": 100000.0
+      },
+      "criteria": "fail > 100000 ms"
     },
     {
       "id": "checkout-p95-fails",
@@ -154,7 +158,14 @@
           "predicate": "gt",
           "threshold": 20.0
         }
-      ]
+      ],
+      "warn": {
+        "gt": 10.0
+      },
+      "fail": {
+        "gt": 20.0
+      },
+      "criteria": "warn > 10 ms · fail > 20 ms"
     },
     {
       "id": "search-mean-warns",
@@ -179,7 +190,14 @@
           "predicate": "gt",
           "threshold": 20.0
         }
-      ]
+      ],
+      "warn": {
+        "gt": 20.0
+      },
+      "fail": {
+        "gt": 100000.0
+      },
+      "criteria": "warn > 20 ms · fail > 100000 ms"
     },
     {
       "id": "run-error-rate",
@@ -202,7 +220,11 @@
           "actual": 2.08,
           "status": "PASS"
         }
-      ]
+      ],
+      "fail": {
+        "gt": 50.0
+      },
+      "criteria": "fail > 50 %"
     },
     {
       "id": "parked-rule",
@@ -215,7 +237,11 @@
       "notJudged": "DISABLED",
       "reason": "was parked with enabled: false",
       "matched": 0,
-      "results": []
+      "results": [],
+      "fail": {
+        "gt": 1.0
+      },
+      "criteria": "fail > 1 ms"
     },
     {
       "id": "renamed-sampler",
@@ -228,7 +254,11 @@
       "notJudged": "NO_MATCH",
       "reason": "matched nothing in this run",
       "matched": 0,
-      "results": []
+      "results": [],
+      "fail": {
+        "gt": 1.0
+      },
+      "criteria": "fail > 1 ms"
     },
     {
       "id": "offgrid-percentile",
@@ -253,7 +283,11 @@
           "predicate": "gt",
           "threshold": 1.0
         }
-      ]
+      ],
+      "fail": {
+        "gt": 1.0
+      },
+      "criteria": "fail > 1 ms"
     },
     {
       "id": "typo-metric",
@@ -266,7 +300,11 @@
       "notJudged": "INVALID_RULE",
       "reason": "unknown metric 'p95x' — did you mean 'p95'?",
       "matched": 0,
-      "results": []
+      "results": [],
+      "fail": {
+        "gt": 1.0
+      },
+      "criteria": "fail > 1"
     }
   ],
   "findings": [

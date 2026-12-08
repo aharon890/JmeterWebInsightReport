@@ -78,7 +78,7 @@ criteria: fail &gt; 48.46 s
       <failure message="Assertion &apos;errorrate-fail-on&apos;: errorRate 2.083 % on Whole run breached &gt; 2.08 %">
 target:   Whole run
 metric:   errorRate
-criteria: warn &gt; 1 %  ·  fail &gt; 2.08 %
+criteria: warn &gt; 1 % · fail &gt; 2.08 %
   [FAIL] Whole run = 2.083 %
       </failure>
     </testcase>

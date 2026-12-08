@@ -104,19 +104,11 @@ public final class AssertionRule implements Judged {
     }
 
     /**
-     * Human-readable criteria, e.g. {@code "warn > 650 ms  ·  fail > 800 ms"}.
+     * Human-readable criteria, e.g. {@code "warn > 650 ms · fail > 800 ms"}: {@link Predicate#describeCriteria}
+     * in the metric's unit, empty when no band is readable.
      */
     public String describeCriteria() {
-        String unit = metric != null ? metric.unit().suffix() : "";
-        StringBuilder sb = new StringBuilder();
-        if (warn != null) {
-            sb.append("warn ").append(warn.describe(unit));
-        }
-        if (fail != null) {
-            if (sb.length() > 0) sb.append("  ·  ");
-            sb.append("fail ").append(fail.describe(unit));
-        }
-        return sb.toString();
+        return Predicate.describeCriteria(warn, fail, metric != null ? metric.unit().suffix() : "");
     }
 
     public static Builder builder(AssertionTarget target, String metricName) {

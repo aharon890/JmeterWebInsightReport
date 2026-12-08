@@ -127,7 +127,11 @@
           "predicate": "lt",
           "threshold": 119.47
         }
-      ]
+      ],
+      "fail": {
+        "lt": 119.47
+      },
+      "criteria": "fail < 119.47 ms"
     },
     {
       "id": "fail-across",
@@ -151,7 +155,11 @@
           "predicate": "lt",
           "threshold": 119.4679
         }
-      ]
+      ],
+      "fail": {
+        "lt": 119.4679
+      },
+      "criteria": "fail < 119.4679 ms"
     },
     {
       "id": "pass-gte-on-band",
@@ -173,7 +181,11 @@
           "actual": 119.468,
           "status": "PASS"
         }
-      ]
+      ],
+      "fail": {
+        "gte": 119.47
+      },
+      "criteria": "fail ≥ 119.47 ms"
     },
     {
       "id": "pass-gt-across",
@@ -195,7 +207,11 @@
           "actual": 119.468,
           "status": "PASS"
         }
-      ]
+      ],
+      "fail": {
+        "gt": 119.4699
+      },
+      "criteria": "fail > 119.4699 ms"
     },
     {
       "id": "warn-on-band",
@@ -219,7 +235,14 @@
           "predicate": "gt",
           "threshold": 234.91
         }
-      ]
+      ],
+      "warn": {
+        "gt": 234.91
+      },
+      "fail": {
+        "gt": 100000.0
+      },
+      "criteria": "warn > 234.91 ms · fail > 100000 ms"
     },
     {
       "id": "warn-across",
@@ -243,7 +266,14 @@
           "predicate": "gt",
           "threshold": 234.9115
         }
-      ]
+      ],
+      "warn": {
+        "gt": 234.9115
+      },
+      "fail": {
+        "gt": 100000.0
+      },
+      "criteria": "warn > 234.9115 ms · fail > 100000 ms"
     },
     {
       "id": "fail-lt-on-band",
@@ -267,7 +297,11 @@
           "predicate": "lt",
           "threshold": 8.3
         }
-      ]
+      ],
+      "fail": {
+        "lt": 8.3
+      },
+      "criteria": "fail < 8.3 /s"
     },
     {
       "id": "pass-on-warn-band",
@@ -289,7 +323,14 @@
           "actual": 373.863,
           "status": "PASS"
         }
-      ]
+      ],
+      "warn": {
+        "lt": 373.86
+      },
+      "fail": {
+        "lt": 1.0
+      },
+      "criteria": "warn < 373.86 ms · fail < 1 ms"
     },
     {
       "id": "multi-match",
@@ -318,7 +359,11 @@
           "actual": 211.41,
           "status": "PASS"
         }
-      ]
+      ],
+      "fail": {
+        "lt": 119.47
+      },
+      "criteria": "fail < 119.47 ms"
     },
     {
       "id": "duration-on-band",
@@ -342,7 +387,11 @@
           "predicate": "gt",
           "threshold": 48.46
         }
-      ]
+      ],
+      "fail": {
+        "gt": 48.46
+      },
+      "criteria": "fail > 48.46 s"
     },
     {
       "id": "errorrate-across",
@@ -364,7 +413,11 @@
           "actual": 2.08,
           "status": "PASS"
         }
-      ]
+      ],
+      "fail": {
+        "gt": 2.0834
+      },
+      "criteria": "fail > 2.0834 %"
     },
     {
       "id": "errorrate-fail-on",
@@ -388,7 +441,14 @@
           "predicate": "gt",
           "threshold": 2.08
         }
-      ]
+      ],
+      "warn": {
+        "gt": 1.0
+      },
+      "fail": {
+        "gt": 2.08
+      },
+      "criteria": "warn > 1 % · fail > 2.08 %"
     }
   ],
   "artifacts": {

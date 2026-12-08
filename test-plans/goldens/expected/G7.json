@@ -127,7 +127,8 @@
       "instances": 1,
       "fail": {
         "gt": 1000.0
-      }
+      },
+      "criteria": "fail > 1000"
     },
     {
       "id": "sparse-low-coverage",
@@ -147,7 +148,8 @@
       "instances": 1,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1"
     }
   ],
   "artifacts": {

@@ -146,7 +146,11 @@
           "actual": 24.76,
           "status": "PASS"
         }
-      ]
+      ],
+      "fail": {
+        "lt": 0.001
+      },
+      "criteria": "fail < 0.001 /s"
     },
     {
       "id": "load:unreachable",
@@ -171,7 +175,11 @@
           "predicate": "lt",
           "threshold": 100000.0
         }
-      ]
+      ],
+      "fail": {
+        "lt": 100000.0
+      },
+      "criteria": "fail < 100000 /s"
     },
     {
       "id": "checkout-p95-fails",
@@ -196,7 +204,14 @@
           "predicate": "gt",
           "threshold": 20.0
         }
-      ]
+      ],
+      "warn": {
+        "gt": 10.0
+      },
+      "fail": {
+        "gt": 20.0
+      },
+      "criteria": "warn > 10 ms · fail > 20 ms"
     }
   ],
   "serverComponents": [
@@ -260,7 +275,8 @@
       "instances": 1,
       "fail": {
         "gt": 1000.0
-      }
+      },
+      "criteria": "fail > 1000"
     },
     {
       "id": "up-fails",
@@ -284,7 +300,8 @@
       },
       "breached": {
         "gt": 20.0
-      }
+      },
+      "criteria": "warn > 10 msgs · fail > 20 msgs"
     },
     {
       "id": "up-p50-warns",
@@ -308,7 +325,8 @@
       },
       "breached": {
         "gt": 10.0
-      }
+      },
+      "criteria": "warn > 10 · fail > 1000"
     },
     {
       "id": "up-sustained",
@@ -329,7 +347,8 @@
       "instances": 1,
       "fail": {
         "gt": 1000.0
-      }
+      },
+      "criteria": "fail > 1000"
     },
     {
       "id": "up-per-rps",
@@ -348,7 +367,8 @@
       "instances": 1,
       "fail": {
         "gt": 1000000.0
-      }
+      },
+      "criteria": "fail > 1000000 ÷ load:throughput"
     },
     {
       "id": "up-needs-load",
@@ -369,7 +389,8 @@
       "instances": 0,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1"
     },
     {
       "id": "sparse-low-coverage",
@@ -389,7 +410,8 @@
       "instances": 1,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1"
     },
     {
       "id": "nothing-recorded",
@@ -409,7 +431,8 @@
       "instances": 0,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1"
     },
     {
       "id": "parked",
@@ -429,7 +452,8 @@
       "instances": 0,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1"
     },
     {
       "id": "typo-reducer",
@@ -447,7 +471,8 @@
       "instances": 0,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1"
     }
   ],
   "findings": [

@@ -103,6 +103,32 @@ public final class Predicate {
     }
 
     /**
+     * An assert's criteria, the one text every artifact writes for it: {@code "warn > 300 ms · fail > 600 ms"}
+     * (spec 006, A1). JUnit's {@code criteria:} line, the CI/CD JSON's {@code assertions[].criteria} and
+     * {@code serverAsserts[].criteria}, and through {@code WIR.javaText.criteria} both tabs' Criteria columns.
+     * The two bands joined by ONE space each side of the dot, the owner's own example (JUnit wrote two).
+     * {@code digits-vectors.json}'s {@code criteriaCases} hold this and the page's copy to one text.
+     *
+     * @param warn the readable warn band, or null
+     * @param fail the readable fail band, or null
+     * @param unit the unit the verdict is in ({@code ServerKpi.verdictUnit()} on the server side)
+     * @return the empty text when neither band is readable
+     */
+    public static String describeCriteria(Predicate warn, Predicate fail, String unit) {
+        StringBuilder sb = new StringBuilder();
+        if (warn != null) {
+            sb.append("warn ").append(warn.describe(unit));
+        }
+        if (fail != null) {
+            if (sb.length() > 0) {
+                sb.append(" · ");
+            }
+            sb.append("fail ").append(fail.describe(unit));
+        }
+        return sb.toString();
+    }
+
+    /**
      * The threshold a breach was measured against, for the failure text.
      *
      * <p>Kept as a method rather than folded into {@link #value()} at every call site: it names

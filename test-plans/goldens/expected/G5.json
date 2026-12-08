@@ -149,7 +149,8 @@
       "instances": 1,
       "fail": {
         "gt": 1000.0
-      }
+      },
+      "criteria": "fail > 1000"
     },
     {
       "id": "up-fails",
@@ -173,7 +174,8 @@
       },
       "breached": {
         "gt": 20.0
-      }
+      },
+      "criteria": "warn > 10 · fail > 20"
     },
     {
       "id": "up-p50-warns",
@@ -197,7 +199,8 @@
       },
       "breached": {
         "gt": 10.0
-      }
+      },
+      "criteria": "warn > 10 · fail > 1000"
     }
   ],
   "artifacts": {

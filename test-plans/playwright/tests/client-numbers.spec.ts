@@ -134,6 +134,23 @@ test.describe('Client numbers beside a band [E26]', () => {
       .getAttribute('title')).toContain('100.001% of the budget');
   });
 
+  /* Spec 006, iteration 2: the CI/CD JSON carries every rule's criteria, and the Asserts tab's
+     Criteria cell writes the very same text, character for character (raw text, so the spacing
+     around the dot counts too: one space, A1). A rule with no readable band has no criteria in the
+     JSON and an em dash on the page. */
+  test('[R] every rule\'s Criteria cell is the JSON\'s criteria', async ({ page }) => {
+    await loadClean(page, 'E26');
+    await switchTab(page, 'asserts');
+    const json = JSON.parse(fs.readFileSync(getReportPath('E26').replace(/\.html$/, '.json'), 'utf8'));
+    expect(json.assertions.length).toBeGreaterThan(5);
+    for (const rule of json.assertions) {
+      const cell = page.locator(`#assertsTable tr[data-rule-id="${rule.id}"] td.wir-criteria`);
+      expect(await cell.textContent(), rule.id).toBe(rule.criteria === undefined ? '—' : rule.criteria);
+    }
+    expect(json.assertions.find((r: any) => r.id === 'products-mean-warns').criteria)
+      .toBe('warn > 119.46 ms · fail > 1000 ms');
+  });
+
   test('[R] N3: an actual is never written on or across a band, and a band is written as declared', async ({ page }) => {
     await loadClean(page, 'E26');
 

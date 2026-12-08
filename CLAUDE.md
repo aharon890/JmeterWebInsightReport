@@ -862,7 +862,8 @@ nearest double's exact `99999999999999991611392` (L12: `Predicate.trim` and `WIR
 held by `digits-vectors.json`'s `bandWriteCases`; a duration and a percentile key keep
 `Durations.trim`'s notation, and the tables' `formatBand` matches it within 20 decimals below
 2^53 and from 2^63, and between them only where a double's shortest digits are its exact ones —
-2^53+2 alike, 2^62 not). `WIR.digits` (between `WIR.javaText` and `WIR.document`) is the
+2^53+2 alike, 2^62 not; both tabs' Criteria columns write through `WIR.javaText.criteria`, trim's
+digits, so a Criteria cell is the JSON's `criteria` to the character). `WIR.digits` (between `WIR.javaText` and `WIR.document`) is the
 page's one copy — `beside`, `measured`, `enDigits`, `formatBand` — and both tabs write through
 it: the Server tab's formatters delegate to it, and `WIR.asserts.formatActual` keeps the client's
 base precision (whole ms and s, two decimals otherwise) and adds digits only where that base would
@@ -1421,7 +1422,15 @@ tool's catalogue name) and a CSV template written by its own writer (`csvTemplat
 On the client side the `.json` carries `assertViolations[]` (every sampler that did not pass; the
 whole run's entry keeps `"sampler": "Whole run"` and adds `"scope": "overall"`, CORE-1, because a
 sampler can be called that — `SamplerVerdicts.Verdict.isWholeRun()`), `gate` and `assertions[]`,
-whose `attainment` (`actual`, `failThreshold`, `consumed`, `breached`) describes one match. **There
+whose `attainment` (`actual`, `failThreshold`, `consumed`, `breached`) describes one match, and which
+end with what the rule is judged against, whatever it decided (spec 006, iteration 2): `warn` and `fail` in
+`bandOf`'s `{"gt": 300.0}` form, each only when readable, then `criteria`. **One criteria text, written
+once**: `Predicate.describeCriteria` (`warn > 300 ms · fail > 600 ms`, ONE space each side of the dot, the
+owner's A1), which `AssertionRule`'s and `ServerKpi`'s `describeCriteria` call, so JUnit's `criteria:` line and
+the JSON's `criteria` on both sides; the page's twin is `WIR.javaText.criteria`, which both tabs' Criteria
+columns write; `digits-vectors.json`'s `criteriaCases` hold the two to one text (`DigitsTest`,
+`digits.test.js`), and `client-numbers.spec.ts`/`server-numbers.spec.ts` hold each E26 Criteria cell to
+the JSON's. No readable band: no `criteria` key, an em dash on the page. **There
 is one definition of a rule's worst match, `RuleResult.worstJudged()`** (L13): the highest severity,
 then the furthest past the band that status was decided against — a FAIL's fail band, a WARN's warn
 band, a PASS's fail band (else its warn band) — the earliest on a tie (NIT-2: it took the fail band's
@@ -1440,8 +1449,8 @@ When server asserts were evaluated, the `.json` also carries `serverStatus`, `se
 `evaluated`, `passed`, `warned`, `failed` and `notJudged{...}` — the same block of counts as
 `gate`; the reserved `(no gate)` entry has no `type`, and its `label` is `(no component)`) and
 `serverAsserts[]` (one per assert, with its `component`, its `metric` when it names one, `query`,
-`reduce`, `actual`, `coverage` and
-`instances`); the `.xml` carries one `<testsuite name="<testName> - <componentId>">` per
+`reduce`, `actual`, `coverage`,
+`instances`, the bands and, last, `criteria` in the verdict unit — in the page's copy too, one builder); the `.xml` carries one `<testsuite name="<testName> - <componentId>">` per
 component, whose testcase body lists `component:`, `metric:` (when named), `query:`, `reduce:`
 (when the reducer parsed), `divideBy:` (for a ratio) and `criteria:`, and the root counts stay the
 sampler suite's. When

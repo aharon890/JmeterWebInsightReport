@@ -104,7 +104,11 @@
       "notJudged": "INVALID_RULE",
       "reason": "fail has 2 operators (gt, lt) — exactly one is allowed — so this rule declares a limit it cannot apply, and would report PASS without ever testing fail",
       "matched": 0,
-      "results": []
+      "results": [],
+      "warn": {
+        "gt": 100000.0
+      },
+      "criteria": "warn > 100000 ms"
     },
     {
       "id": "unreachable-band",
@@ -117,7 +121,11 @@
       "notJudged": "INVALID_RULE",
       "reason": "fail can never fire: < -19 ms is unreachable because this metric is never negative. The rule reports PASS on every run, including one that measured nothing at all. A tolerance meant as a percentage is written as a fraction — 0.2, not 20.",
       "matched": 0,
-      "results": []
+      "results": [],
+      "fail": {
+        "lt": -19.0
+      },
+      "criteria": "fail < -19 ms"
     },
     {
       "id": "retired-observe",
@@ -130,7 +138,11 @@
       "notJudged": "INVALID_RULE",
       "reason": "\"observe\" is no longer a rule modifier. It meant \"report this and never gate\", and a rule that keeps its bands without it does gate — so leaving it in place would silently invert what the rule was written to do. Delete the bands to stop the rule judging, or delete \"observe\" to let it judge.",
       "matched": 0,
-      "results": []
+      "results": [],
+      "fail": {
+        "gt": 1.0
+      },
+      "criteria": "fail > 1 ms"
     },
     {
       "id": "retired-onmissing",
@@ -143,7 +155,11 @@
       "notJudged": "INVALID_RULE",
       "reason": "\"onMissing\" is no longer a rule modifier. A target that matches nothing is now NOT_JUDGED / NO_MATCH and never fails the run on its own, because a plan running a subset is legitimate — so a rule relying on \"onMissing\": \"fail\" would pass where it used to fail. Delete the key; if a missing sampler must stop the build, assert on it in the pipeline.",
       "matched": 0,
-      "results": []
+      "results": [],
+      "fail": {
+        "gt": 100000.0
+      },
+      "criteria": "fail > 100000 ms"
     },
     {
       "id": "retired-outside-operator",
@@ -169,7 +185,11 @@
       "notJudged": "INVALID_RULE",
       "reason": "target has more than one form (sampler, match) — exactly one is allowed",
       "matched": 0,
-      "results": []
+      "results": [],
+      "fail": {
+        "gt": 1.0
+      },
+      "criteria": "fail > 1 ms"
     },
     {
       "id": "healthy-control",
@@ -192,7 +212,11 @@
           "actual": 182.0,
           "status": "PASS"
         }
-      ]
+      ],
+      "fail": {
+        "gt": 100000.0
+      },
+      "criteria": "fail > 100000 ms"
     }
   ],
   "findings": [

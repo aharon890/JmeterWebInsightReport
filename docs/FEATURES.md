@@ -958,11 +958,12 @@ Every report generation produces a `web-insight-report.json` alongside the web r
       "metric": "p95", "unit": "ms", "status": "FAIL", "matched": 1,
       "attainment": { "actual": 2340, "failThreshold": 800, "consumed": 2.925, "breached": true },
       "results": [ { "sampler": "POST /checkout", "actual": 2340, "status": "FAIL",
-                     "predicate": "gt", "threshold": 800 } ] },
+                     "predicate": "gt", "threshold": 800 } ],
+      "warn": { "gt": 600.0 }, "fail": { "gt": 800.0 }, "criteria": "warn > 600 ms · fail > 800 ms" },
     { "id": "search-tail", "target": "GET /search*", "targetKind": "match",
       "metric": "p99.99.9", "unit": "", "status": "NOT_JUDGED",
       "notJudged": "INVALID_RULE", "reason": "unknown metric 'p99.99.9'", "matched": 0,
-      "results": [] }
+      "results": [], "fail": { "gt": 3000.0 }, "criteria": "fail > 3000" }
   ],
   "findings": [
     { "severity": "error", "ruleId": "search-tail",
@@ -987,6 +988,13 @@ whole Aggregate Report table.
 block, which is the case that most needs it. The keys above are real and in the order written; the
 two arrays are abridged here.
 
+Each `assertions[]` entry ends with what the rule is judged against, whatever it decided: `warn`
+and `fail` in the server asserts' `{"gt": 800.0}` form, and `criteria`, the text of the Asserts
+tab's Criteria column and of JUnit's `criteria:` line (`warn > 600 ms · fail > 800 ms`, one space each
+side of the dot). A band the run could not read is absent, and so is `criteria` when no band is
+readable; the entry's `reason` then says why. Compare bands as numbers: the file writes `800`, the
+JSON `800.0`.
+
 **On a run with server asserts**, three more keys, written only once the server asserts were
 evaluated (so not on the interim report, and not when the payload was refused):
 
@@ -1004,7 +1012,7 @@ evaluated (so not on the interim report, and not when the payload was refused):
     { "id": "up-fails", "component": "kafka", "query": "up", "unit": "msgs",
       "reduce": { "kind": "max" }, "across": "max", "status": "FAIL", "actual": 49.0,
       "coverage": 1.0, "instances": 1, "warn": { "gt": 10.0 }, "fail": { "gt": 20.0 },
-      "breached": { "gt": 20.0 } }
+      "breached": { "gt": 20.0 }, "criteria": "warn > 10 msgs · fail > 20 msgs" }
   ]
 }
 ```
@@ -1020,7 +1028,8 @@ evaluated (so not on the interim report, and not when the payload was refused):
 - **`serverAsserts[]`** — one entry per server assert: what it asked (`component`, `metric` when
   it names a catalogue metric, `query`, `reduce`, `across`, bands), what was measured
   (`actual`, `coverage` of the collected window, `instances`) and its status, with `notJudged` and
-  a `reason` when it decided nothing.
+  a `reason` when it decided nothing; last, `criteria`, the Server tab's Criteria text in the
+  verdict's unit (`B/min` for a slope).
 
 The example above is abridged.
 

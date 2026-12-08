@@ -151,7 +151,8 @@
       "instances": 2,
       "fail": {
         "gt": 85.0
-      }
+      },
+      "criteria": "fail > 85 %"
     },
     {
       "id": "orders-db-connections-p95",
@@ -175,7 +176,8 @@
       },
       "breached": {
         "gt": 60.0
-      }
+      },
+      "criteria": "warn > 60 % · fail > 85 %"
     },
     {
       "id": "events-consumer-lag-max",
@@ -199,7 +201,8 @@
       },
       "breached": {
         "gt": 600.0
-      }
+      },
+      "criteria": "warn > 300 msgs · fail > 600 msgs"
     }
   ],
   "artifacts": {

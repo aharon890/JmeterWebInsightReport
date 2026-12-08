@@ -87,7 +87,7 @@ being interesting.
 | **Rule** | The id (which also names the JUnit testcase) and its description |
 | **Target** | A kind chip — SAMPLER, SAMPLERS, MATCH or OVERALL — and what it selects |
 | **Metric** | What is being measured |
-| **Criteria** | The bands, read as bands, with every digit the file gives them: `warn > 650 ms · fail > 800 ms` |
+| **Criteria** | The bands, read as bands, with every digit the file gives them: `warn > 650 ms · fail > 800 ms`. The same text as the JUnit `criteria:` line and the CI/CD JSON's `criteria` |
 | **Actual** | The worst matched value, highlighted when it breached — never written on or across a band (below) |
 | **Budget** | How much of the fail band that value used — see below |
 | **Matches** | How many samplers the rule judged — click to expand |
