@@ -81,6 +81,13 @@ public class WebInsightDataExporter extends AbstractDataExporter {
     public static final String RESOLVED_ANNOTATIONS_PROPERTY =
             "webinsight.report.resolved.annotations";
 
+    /**
+     * The server asserts file the listener judged against (spec 005), for the reason of
+     * {@link #RESOLVED_ANNOTATIONS_PROPERTY}: the listener's Server Asserts File field is out of this exporter's reach.
+     */
+    public static final String RESOLVED_SERVER_ASSERTS_PROPERTY =
+            "webinsight.report.resolved.serverasserts";
+
     public WebInsightDataExporter() {
         super();
     }

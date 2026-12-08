@@ -717,6 +717,33 @@ and judged as usual. Elsewhere a written `null` means absent.
 Durations are written `500ms`, `30s`, `2m`, `1h`: lowercase, no space, never a bare number, because a
 bare number is ambiguous between seconds and milliseconds.
 
+### The server asserts file
+
+The block can live in a file of its own, `{"serverMetrics": {…}}`, beside the annotations file that
+keeps the client asserts, markers and notes:
+
+| Where | How to name it |
+|---|---|
+| `jmeter -n`, `jmeter -g` | `-Jwebinsight.report.serverasserts=server-asserts.json` |
+| The listener | its **Server Asserts File** field (the property wins over it) |
+| `build-report` | `--serverasserts server-asserts.json` |
+| `wir-collect` | `--annotations server-asserts.json` (it reads only the `serverMetrics` block) |
+
+The run reads the two files as one: everything on this page applies unchanged, and `requiresLoad`
+and `divideBy` name client rules in the annotations file. It is never auto-detected. What can go
+wrong costs the server side only, as an unreadable block does:
+
+| The server asserts file | What the run does |
+|---|---|
+| does not exist, is not JSON, or is not one object | `SERVER NOT JUDGED`, naming the file |
+| has no `serverMetrics` block | `SERVER NOT JUDGED`: it declares nothing |
+| holds a block of the wrong shape | as an unreadable block above |
+| and the annotations file both declare a `serverMetrics` block | `SERVER NOT JUDGED`, naming both files: move the block into one |
+| holds other keys (`assertions`, `testNotes`, …) | a warning naming them; they are not read. `$schema`, `version` and `_comment` are allowed |
+
+An empty `"serverMetrics": {}` in the annotations file declares nothing, so it is not a conflict.
+The report's **Download** still writes the two as one file.
+
 ### Components
 
 | Key | | Default |

@@ -17,7 +17,7 @@ import java.io.File;
  * the panel reads that field on the event thread. One object, never mutated, is the whole of the
  * handshake: there is nothing to see half-written.
  *
- * <p>The Server data and Annotations fields are kept twice, as the text the run was started with
+ * <p>The Server data, Annotations and Server Asserts fields are kept twice, as the text the run was started with
  * and as the run resolved it. That is R4: a field unchanged since the run reads as the run read it
  * (a test-plan variable included, which only a running test can resolve), and an edited one is
  * evaluated at the click. The other inputs are only ever the run's.
@@ -40,6 +40,8 @@ public final class LastRun {
     private final String serverDataResolved;
     private final String annotationsRaw;
     private final String annotationsResolved;
+    private final String serverAssertsRaw;
+    private final String serverAssertsResolved;
 
     private LastRun(Builder b) {
         this.jtl = b.jtl;
@@ -58,6 +60,8 @@ public final class LastRun {
         this.serverDataResolved = nullToEmpty(b.serverDataResolved);
         this.annotationsRaw = nullToEmpty(b.annotationsRaw);
         this.annotationsResolved = nullToEmpty(b.annotationsResolved);
+        this.serverAssertsRaw = nullToEmpty(b.serverAssertsRaw);
+        this.serverAssertsResolved = nullToEmpty(b.serverAssertsResolved);
     }
 
     public static Builder builder() {
@@ -139,6 +143,16 @@ public final class LastRun {
         return annotationsResolved;
     }
 
+    /** The Server Asserts File field's text as the run was started with it ("" when empty; spec 005). */
+    public String serverAssertsRaw() {
+        return serverAssertsRaw;
+    }
+
+    /** The Server Asserts File field as the run resolved it ("" when empty). */
+    public String serverAssertsResolved() {
+        return serverAssertsResolved;
+    }
+
     private static String nullToEmpty(String s) {
         return s == null ? "" : s.trim();
     }
@@ -161,6 +175,8 @@ public final class LastRun {
         private String serverDataResolved;
         private String annotationsRaw;
         private String annotationsResolved;
+        private String serverAssertsRaw;
+        private String serverAssertsResolved;
 
         private Builder() {
         }
@@ -230,6 +246,12 @@ public final class LastRun {
         public Builder annotations(String raw, String resolved) {
             this.annotationsRaw = raw;
             this.annotationsResolved = resolved;
+            return this;
+        }
+
+        public Builder serverAsserts(String raw, String resolved) {
+            this.serverAssertsRaw = raw;
+            this.serverAssertsResolved = resolved;
             return this;
         }
 

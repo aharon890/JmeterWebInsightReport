@@ -160,8 +160,10 @@ public class WebInsightReportGenerator {
         // read(), not load(): a configured file that is missing or unparseable used to end in a
         // log.warn and an empty document, so a typo'd -Jwebinsight.report.annotations path
         // produced a report indistinguishable from one that never wanted a gate. The problem
-        // travels with the document now and becomes a finding on every surface.
-        AnnotationLoader.Result loaded = annotationLoader.read(configuration.getAnnotationsFile());
+        // travels with the document now and becomes a finding on every surface. The server asserts file
+        // (spec 005) is read into the same document, so the rest of this method judges the two as one file.
+        AnnotationLoader.Result loaded = annotationLoader.read(configuration.getAnnotationsFile(),
+                configuration.getServerAssertsFile());
         ReportAnnotations annotations = loaded.annotations();
 
         // 1b. The server-metrics payload, if a collector wrote one. Same contract as the
@@ -289,6 +291,7 @@ public class WebInsightReportGenerator {
                 com.jmeterwebinsightreport.report.gate.ServerGateEvaluation.of(annotations, collected,
                         evaluation.gate(), reportData);
         artifacts.recordServerGates(serverGates);
+        artifacts.recordServerAssertsFile(configuration.getServerAssertsFile() != null);
         if (reportData.getMetadata() != null && reportData.getMetadata().getStartTime() != null
                 && reportData.getMetadata().getEndTime() != null) {
             artifacts.recordRunWindow(reportData.getMetadata().getStartTime().toEpochMilli(),

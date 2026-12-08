@@ -47,7 +47,8 @@ require_python || { echo "[GOLDEN] FAIL: the goldens could not be compared" >&2;
 PY="$PYTHON"
 
 # id | annotations file (or -) | baseline jtl (or -) | server-metrics payload or CSV (or -) | extra -J (or none)
-#    | the run, when it is run data rather than plain.jtl (built by build-report, with no jmeter -g)
+#    | the run, when it is run data rather than plain.jtl (built by build-report, with no jmeter -g) (or -)
+#    | the server asserts file, webinsight.report.serverasserts (or none)
 CASES=(
     "G1|-|-|-"
     "G2|gate-mixed.json|-|-"
@@ -61,7 +62,11 @@ CASES=(
     "G11|gate-catalogue.json|-|../server-catalogue/server-metrics.json"
     "G12|../server-metrics/e26-server.json|-|../server-metrics/server-metrics.json"
     "G13|gate-server.json|-|server-metrics.csv|-Jwebinsight.report.servermetrics.step=1s|../run-data/S1/k6-run-data.jsonl"
+    "G14|gate-server.client.json|-|server-metrics.json||-|gate-server.server.json"
 )
+# G14 is spec 005: G4's file as two, gate-server.client.json (its assertions) and gate-server.server.json (its
+# serverMetrics block) given as webinsight.report.serverasserts. The run reads the pair as the one file, so below
+# the loop G14 is held to G4 in all three artifacts: requiresLoad and divideBy name client rules of the other file.
 # G13 is spec 001's US1: the same Server tab whatever tool drove the load. Its run is plain.jtl's samples as run
 # data under a k6 run record (test-plans/run-data/S1), built by build-report with no jmeter -g, over G10's inputs:
 # G4's client and server asserts and the goldens' CSV collected in-process. Below the loop it is held to G10: the
@@ -126,7 +131,7 @@ fail=0
 accepted=0
 
 for case in "${CASES[@]}"; do
-    IFS='|' read -r id ann base payload extra input <<< "$case"
+    IFS='|' read -r id ann base payload extra input serverasserts <<< "$case"
     out="$WORK_DIR/$id"
     # NOT created here, and nothing is written into it before JMeter runs: `-g -o` refuses a
     # directory that is not empty, so even the log has to live outside it. CLAUDE.md documents
@@ -140,6 +145,7 @@ for case in "${CASES[@]}"; do
     [[ "$ann"  != "-" ]] && args+=(-Jwebinsight.report.annotations="$GOLDEN_DIR/$ann")
     [[ "$base" != "-" ]] && args+=(-Jwebinsight.report.baseline="$GOLDEN_DIR/$base")
     [[ "$payload" != "-" ]] && args+=(-Jwebinsight.report.servermetrics="$GOLDEN_DIR/$payload")
+    [[ -n "$serverasserts" ]] && args+=(-Jwebinsight.report.serverasserts="$GOLDEN_DIR/$serverasserts")
     [[ -n "$extra" ]] && args+=("$extra")
 
     echo "[GOLDEN] $id ..."
@@ -153,6 +159,7 @@ for case in "${CASES[@]}"; do
         [[ "$ann"  != "-" ]] && bargs+=(--annotations "$GOLDEN_DIR/$ann")
         [[ "$base" != "-" ]] && bargs+=(--baseline "$GOLDEN_DIR/$base")
         [[ "$payload" != "-" ]] && bargs+=(--servermetrics "$GOLDEN_DIR/$payload")
+        [[ -n "$serverasserts" ]] && bargs+=(--serverasserts "$GOLDEN_DIR/$serverasserts")
         [[ -n "$extra" ]] && bargs+=(--property "${extra#-J}")
         java -jar "$jar" "${bargs[@]}" > "$log" 2>&1
     else
@@ -262,6 +269,26 @@ PYEOF
         fail=1
     else
         echo "[GOLDEN] G13 equals G10 but for the run's tool: one Server tab whatever drove the load"
+    fi
+fi
+
+# G14 against G4 (spec 005): the server asserts in a file of their own judge exactly as in the annotations file.
+# All three artifacts, the case ids set aside; nothing else may differ.
+if [[ $ACCEPT -eq 0 && $fail -eq 0 ]]; then
+    g14_differs=""
+    for ext in json xml server.json; do
+        sed 's/G4-report/ID-report/g' "$WORK_DIR/G4.canonical.$ext" > "$WORK_DIR/G4.as-id.$ext"
+        sed 's/G14-report/ID-report/g' "$WORK_DIR/G14.canonical.$ext" > "$WORK_DIR/G14.as-id.$ext"
+        if ! diff -u "$WORK_DIR/G4.as-id.$ext" "$WORK_DIR/G14.as-id.$ext" > "$WORK_DIR/G14-vs-G4.$ext.diff"; then
+            g14_differs="$g14_differs G14.$ext"
+            head -40 "$WORK_DIR/G14-vs-G4.$ext.diff" >&2
+        fi
+    done
+    if [[ -n "$g14_differs" ]]; then
+        echo "[GOLDEN] G14 against G4: differs from G4 in$g14_differs - two files must judge as the one they split" >&2
+        fail=1
+    else
+        echo "[GOLDEN] G14 equals G4: the server asserts file reads as the annotations file's own block"
     fi
 fi
 

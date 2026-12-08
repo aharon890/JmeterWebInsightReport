@@ -62,6 +62,7 @@ class WebInsightReportListenerGuiTest {
         saved.setProperty(WebInsightReportListener.REPORT_FILENAME, "checkout-${timestamp}.html");
         saved.setProperty(WebInsightReportListener.REPORT_OUTPUT_DIR, "C:/runs/checkout/report");
         saved.setProperty(WebInsightReportListener.ANNOTATIONS_FILE, "C:/runs/checkout/report-annotations.json");
+        saved.setProperty(WebInsightReportListener.SERVER_ASSERTS_FILE, "C:/runs/checkout/server-asserts.json");
         saved.setProperty(ResultCollector.FILENAME, "C:/runs/checkout/results.jtl");
         saved.setProperty(WebInsightReportListener.SERVER_DATA_FILE, "${__P(runs.dir)}/server.csv");
         saved.setProperty(WebInsightReportListener.GENERATE_JUNIT_XML, true);
@@ -71,7 +72,8 @@ class WebInsightReportListenerGuiTest {
         gui.modifyTestElement(written);
         for (String key : new String[]{WebInsightReportListener.REPORT_TITLE, WebInsightReportListener.REPORT_FILENAME,
                 WebInsightReportListener.REPORT_OUTPUT_DIR, WebInsightReportListener.ANNOTATIONS_FILE,
-                ResultCollector.FILENAME, WebInsightReportListener.SERVER_DATA_FILE}) {
+                WebInsightReportListener.SERVER_ASSERTS_FILE, ResultCollector.FILENAME,
+                WebInsightReportListener.SERVER_DATA_FILE}) {
             assertEquals(saved.getPropertyAsString(key), written.getPropertyAsString(key), key);
         }
         assertTrue(written.getPropertyAsBoolean(WebInsightReportListener.GENERATE_JUNIT_XML));
@@ -89,6 +91,8 @@ class WebInsightReportListenerGuiTest {
         assertEquals("", fresh.getPropertyAsString(WebInsightReportListener.SERVER_DATA_FILE),
                 "a leaked server data path would rebuild the next test against another test's data");
         assertEquals("", fresh.getPropertyAsString(WebInsightReportListener.ANNOTATIONS_FILE));
+        assertEquals("", fresh.getPropertyAsString(WebInsightReportListener.SERVER_ASSERTS_FILE),
+                "a leaked server asserts path would judge the next test by another test's server asserts");
         assertEquals("", fresh.getPropertyAsString(ResultCollector.FILENAME));
         assertEquals("JMeter Web Insight Report", fresh.getPropertyAsString(WebInsightReportListener.REPORT_TITLE));
         assertFalse(fresh.getPropertyAsBoolean(WebInsightReportListener.GENERATE_JUNIT_XML));

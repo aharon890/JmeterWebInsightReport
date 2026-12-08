@@ -93,9 +93,11 @@ public final class PropertyCheck {
             "webinsight.report.rampup",
             "webinsight.report.rundata",
             "webinsight.report.resolved.annotations",
+            "webinsight.report.resolved.serverasserts",
             "webinsight.report.resolved.filename",
             "webinsight.report.resolved.title",
             NonZeroExit.FAIL_ON_SERVER_ERROR,
+            "webinsight.report.serverasserts",
             "webinsight.report.servermetrics",
             "webinsight.report.title"));
 
@@ -112,6 +114,7 @@ public final class PropertyCheck {
             "webinsight.report.annotations",
             "webinsight.report.baseline",
             "webinsight.report.output",
+            "webinsight.report.serverasserts",
             "webinsight.report.servermetrics")));
 
     private PropertyCheck() {

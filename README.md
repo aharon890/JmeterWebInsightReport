@@ -114,6 +114,7 @@ Precedence: **`-J` property > GUI field > default.**
 | `webinsight.report.output` | Output directory path. Set explicitly, it is never relocated — it fails instead | Resolved — see [below](#where-the-report-goes-by-default) |
 | `webinsight.report.junit` | Also write a JUnit XML summary | `false` |
 | `webinsight.report.annotations` | Path to `report-annotations.json` (asserts, server asserts, markers, notes) | auto-detected in the output directory |
+| `webinsight.report.serverasserts` | The server asserts in a file of their own: its `serverMetrics` block is read beside the annotations file as if it were in it. The listener's **Server Asserts File** field; `build-report --serverasserts`. See [Server asserts](#server-asserts) | none — never auto-detected |
 | `webinsight.report.servermetrics` | The *actual* numbers the server asserts are judged against: a CSV exported from your monitoring tool, which `jmeter -g` collects itself, or the `server-metrics.json` payload `wir-collect` wrote. Read by the `-g -o` step and by the listener's **Rebuild report with server data** button, where it wins over the **Server data (CSV)** field. The listener writes its own report when the run ends, before the server data exists, so at that point it ignores the property (and says so in `jmeter.log`). One `run.properties` can therefore serve both commands. A relative path missing where JMeter runs is looked up beside the JTL. See [Server asserts](#server-asserts) | none — never auto-detected |
 | `webinsight.report.servermetrics.*` | For a CSV, read by `jmeter -g` and the Rebuild button alike: `step`, `clockoffset`, `timezone`, `from`, `layout`, `columns`, `csvcolumns`, `component`, `env` — each the collector's flag of the same name | none |
 | `webinsight.report.baseline` | Path to a baseline, which enables the Compare tab: a JMeter results file, or run data of any tool (`.jsonl` / `.jsonl.gz`), read by content | auto-detected as `baseline.jtl` in the output directory |
@@ -403,6 +404,16 @@ its own status — client and server are judged separately and never rolled into
   }
 }
 ```
+
+The block can also be a file of its own, `{"serverMetrics": {…}}`, named with
+`-Jwebinsight.report.serverasserts` (the listener's **Server Asserts File** field, or
+`build-report --serverasserts`) beside the annotations file. The run reads the two as one file, so
+`requiresLoad` and `divideBy` still name client rules in the annotations file, and a CSV given to
+`jmeter -g` is collected for the server file's asserts. Give the same file to `wir-collect --annotations`.
+Only one of the two may declare server asserts: with a `serverMetrics` block in both, nothing is
+judged on the server side and the run names both files. A server file that is missing or does not
+read costs the server side only (`SERVER NOT JUDGED`); the client asserts are judged as usual. The
+report's **Download** still writes the two as one file.
 
 A **component** is what is measured: a built-in catalogue type — `postgres`, `kafka`, `redis`,
 `host-linux` (a Linux machine through node_exporter), `aws-ec2` (CloudWatch's view of an EC2

@@ -87,12 +87,13 @@ public final class ReportRebuild {
     public enum Route {
         /** {@code jmeter -g} and Tools &gt; Generate HTML report: a console, and properties. */
         COMMAND_LINE("the wir-collect lines on the console say why",
-                "give webinsight.report.annotations too"),
+                "give webinsight.report.serverasserts or webinsight.report.annotations too"),
         /** The listener panel's Rebuild button: a dialog, and the panel's fields. */
         LISTENER_PANEL("the wir-collect lines in the Rebuild dialog say why",
-                "name one in the listener's Annotations File field (or webinsight.report.annotations)"),
+                "name one in the listener's Server Asserts File or Annotations File field (or"
+                        + " webinsight.report.serverasserts)"),
         /** {@code build-report}, with no JMeter (spec 001): a console, and its options. */
-        BUILD_REPORT("the wir-collect lines on the console say why", "give --annotations too");
+        BUILD_REPORT("the wir-collect lines on the console say why", "give --serverasserts or --annotations too");
 
         private final String whyCollectionWasRefused;
         private final String howToGiveAnnotations;
@@ -102,6 +103,9 @@ public final class ReportRebuild {
             this.howToGiveAnnotations = howToGiveAnnotations;
         }
     }
+
+    /** The server asserts file's property (spec 005). */
+    public static final String SERVER_ASSERTS_PROPERTY = "webinsight.report.serverasserts";
 
     private ReportRebuild() {
     }
@@ -322,6 +326,19 @@ public final class ReportRebuild {
             config.setAnnotationsFile(new File(annotations));
         }
 
+        // The server asserts file (spec 005), by the same rule: -J first, then the listener's in this JVM. Never
+        // auto-detected, like the server data below.
+        String serverAsserts = props.apply(SERVER_ASSERTS_PROPERTY);
+        if (serverAsserts == null || serverAsserts.isEmpty()) {
+            serverAsserts = props.apply(WebInsightDataExporter.RESOLVED_SERVER_ASSERTS_PROPERTY);
+            if (serverAsserts != null && !serverAsserts.isEmpty()) {
+                log.info("Judging against the server asserts file the listener used: {}", serverAsserts);
+            }
+        }
+        if (serverAsserts != null && !serverAsserts.isEmpty()) {
+            config.setServerAssertsFile(new File(serverAsserts));
+        }
+
         // The server-metrics payload wir-collect wrote between the run and this report. No
         // auto-detection: -g -o refuses a non-empty output directory, so there is nowhere a
         // payload could be detected in; the path is explicit or there is none.
@@ -513,15 +530,19 @@ public final class ReportRebuild {
         if (!given.isFile() || looksLikeJson(given)) {
             return;   // a payload, or a missing file: the loader says which, as it always has
         }
-        if (config.getAnnotationsFile() == null) {
+        // The file that declares the server asserts (spec 005): the server asserts file when one is named, else the
+        // annotations file, as before. wir-collect reads only the serverMetrics block of the file it is handed.
+        File declaring = config.getServerAssertsFile() != null ? config.getServerAssertsFile()
+                : config.getAnnotationsFile();
+        if (declaring == null) {
             config.setServerMetricsFile(null);
-            config.setServerDataProblem("the server data " + given.getName() + " is a CSV, and no annotations file"
-                    + " says what to read from it - " + route.howToGiveAnnotations);
+            config.setServerDataProblem("the server data " + given.getName() + " is a CSV, and no server asserts file"
+                    + " or annotations file says what to read from it - " + route.howToGiveAnnotations);
             return;
         }
         List<String> args = new ArrayList<>(Arrays.asList(
                 RunDataFormat.isRunDataFile(jtlFile) ? "--run-data" : "--jtl", jtlFile.getAbsolutePath(),
-                "--annotations", config.getAnnotationsFile().getPath(),
+                "--annotations", declaring.getPath(),
                 "--csv", given.getPath(), "--no-wait",
                 "--collected-at", java.time.Instant.ofEpochMilli(given.lastModified()).toString()));
         File payload;
@@ -547,7 +568,7 @@ public final class ReportRebuild {
         }
         // The files the collector is handed, which its refusal may name by a local path (D5).
         List<String> paths = new ArrayList<>(Arrays.asList(jtlFile.getAbsolutePath(),
-                config.getAnnotationsFile().getPath(), given.getPath(), payload.getPath()));
+                declaring.getPath(), given.getPath(), payload.getPath()));
         for (String[] option : CSV_OPTIONS) {
             String value = props.apply("webinsight.report.servermetrics." + option[0]);
             if (value != null && !value.trim().isEmpty()) {

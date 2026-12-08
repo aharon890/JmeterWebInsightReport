@@ -150,6 +150,16 @@ class PropertyCheckTest {
     }
 
     @Test
+    void theServerAssertsFileIsAKnownPathProperty() {
+        // Spec 005: a name the plugin reads, and a path, so a -q file's backslashes are named as for its neighbours.
+        assertTrue(check("webinsight.report.serverasserts", "C:/tests/run/server.json").isEmpty());
+        assertTrue(check("webinsight.report.resolved.serverasserts", "C:/tests/run/server.json").isEmpty());
+        List<PropertyCheck.Problem> p = check("webinsight.report.serverasserts", "C:\tests\run\u0007.json");
+        assertEquals(1, p.size(), p.toString());
+        assertTrue(p.get(0).message().contains("forward slashes"), p.get(0).message());
+    }
+
+    @Test
     void emitReturnsTheErrorsOnlyAndNullWhenThereAreNone() {
         assertNull(PropertyCheck.emit(Collections.<PropertyCheck.Problem>emptyList(), null));
         assertNull(PropertyCheck.emit(check("webinsight.report.servermetric", "x"), null));

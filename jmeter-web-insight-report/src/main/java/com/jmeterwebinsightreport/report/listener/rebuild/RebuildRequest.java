@@ -48,6 +48,8 @@ public final class RebuildRequest {
     public static final String SERVER_DATA_PROPERTY = "webinsight.report.servermetrics";
     /** The property that beats the Annotations File field (L1). */
     public static final String ANNOTATIONS_PROPERTY = "webinsight.report.annotations";
+    /** The property that beats the Server Asserts File field (L1; spec 005). */
+    public static final String SERVER_ASSERTS_PROPERTY = "webinsight.report.serverasserts";
 
     /**
      * With no {@link LastRun}: JMeter restarted, nothing has run yet, or the last run wrote no report -
@@ -70,19 +72,27 @@ public final class RebuildRequest {
         final String filename;
         final String outputDirectory;
         final String annotations;
+        final String serverAsserts;
         final String results;
         final String serverData;
         final boolean junit;
 
-        public Panel(String title, String filename, String outputDirectory, String annotations, String results,
-                     String serverData, boolean junit) {
+        public Panel(String title, String filename, String outputDirectory, String annotations, String serverAsserts,
+                     String results, String serverData, boolean junit) {
             this.title = trim(title);
             this.filename = trim(filename);
             this.outputDirectory = trim(outputDirectory);
             this.annotations = trim(annotations);
+            this.serverAsserts = trim(serverAsserts);
             this.results = trim(results);
             this.serverData = trim(serverData);
             this.junit = junit;
+        }
+
+        /** A panel with an empty Server Asserts File field. */
+        public Panel(String title, String filename, String outputDirectory, String annotations, String results,
+                     String serverData, boolean junit) {
+            this(title, filename, outputDirectory, annotations, "", results, serverData, junit);
         }
     }
 
@@ -103,6 +113,7 @@ public final class RebuildRequest {
     private final String apdexThreshold;
     private final File baseline;
     private final File annotations;
+    private final File serverAsserts;
     private final File serverData;
 
     private RebuildRequest(Builder b) {
@@ -123,6 +134,7 @@ public final class RebuildRequest {
         this.apdexThreshold = b.apdexThreshold;
         this.baseline = b.baseline;
         this.annotations = b.annotations;
+        this.serverAsserts = b.serverAsserts;
         this.serverData = b.serverData;
     }
 
@@ -154,6 +166,7 @@ public final class RebuildRequest {
 
         // What the rebuild consumes, read at the click (L1, L4, R4).
         String annotationsRefusal = annotations(b, panel, lastRun, props, evaluate);
+        String serverAssertsRefusal = serverAsserts(b, panel, lastRun, props, evaluate);
         String serverDataRefusal = serverData(b, panel, lastRun, props, evaluate, zone);
 
         if (lastRun != null) {
@@ -170,6 +183,8 @@ public final class RebuildRequest {
             b.refusedOnServerData = true;
         } else if (annotationsRefusal != null) {
             b.refusal = annotationsRefusal;
+        } else if (serverAssertsRefusal != null) {
+            b.refusal = serverAssertsRefusal;
         }
         return new RebuildRequest(b);
     }
@@ -284,6 +299,31 @@ public final class RebuildRequest {
         b.annotations = field.value().isEmpty() ? null : new File(field.value());
         if (field.wasEvaluated()) {
             b.warnings.add(evaluatedNow("Annotations File"));
+        }
+        return null;
+    }
+
+    /** L1, then R4, for the Server Asserts File field (spec 005). Empty is no file: it is never auto-detected. */
+    private static String serverAsserts(Builder b, Panel panel, LastRun run, Function<String, String> props,
+                                        Function<String, FieldValue> evaluate) {
+        String property = props.apply(SERVER_ASSERTS_PROPERTY);
+        if (!isBlank(property)) {
+            b.serverAsserts = new File(property.trim());
+            if (!panel.serverAsserts.isEmpty()) {
+                b.warnings.add(SERVER_ASSERTS_PROPERTY + " = " + property.trim()
+                        + " overrides the Server Asserts File field.");
+            }
+            return null;
+        }
+        FieldValue field = run != null && panel.serverAsserts.equals(run.serverAssertsRaw())
+                ? FieldValue.resolved(run.serverAssertsResolved())
+                : evaluate.apply(panel.serverAsserts);
+        if (field.isRefused()) {
+            return "Server Asserts File: " + field.refusal();
+        }
+        b.serverAsserts = field.value().isEmpty() ? null : new File(field.value());
+        if (field.wasEvaluated()) {
+            b.warnings.add(evaluatedNow("Server Asserts File"));
         }
         return null;
     }
@@ -522,6 +562,11 @@ public final class RebuildRequest {
         return annotations;
     }
 
+    /** The server asserts file (spec 005), or null: none, since it is never auto-detected. */
+    public File serverAsserts() {
+        return serverAsserts;
+    }
+
     public File serverData() {
         return serverData;
     }
@@ -544,6 +589,7 @@ public final class RebuildRequest {
         String apdexThreshold;
         File baseline;
         File annotations;
+        File serverAsserts;
         File serverData;
     }
 }

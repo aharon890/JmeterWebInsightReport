@@ -675,6 +675,7 @@ public final class WirCollect {
                 + "  --k6-results FILE     or k6's --out csv file (instead of --jtl), read by the report's k6\n"
                 + "                        adapter under --test-name: give the report's title\n"
                 + "  --annotations FILE    the file that declares serverMetrics: components and server asserts\n"
+                + "                        (the server asserts file, when they have one of their own)\n"
                 + "  --out FILE            where the payload is written, e.g. server-metrics.json\n"
                 + "Where the metrics come from - exactly one:\n"
                 + "  --prometheus-url URL  a Prometheus HTTP API, e.g. https://prometheus.example/api/v1\n"

@@ -13,7 +13,14 @@ import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Loads user-defined annotations from a companion JSON file
@@ -44,11 +51,20 @@ public class AnnotationLoader {
     public static final class Result {
         private final ReportAnnotations annotations;
         private final String problem;
+        private final List<String> warnings;
 
         Result(ReportAnnotations annotations, String problem) {
+            this(annotations, problem, Collections.<String>emptyList());
+        }
+
+        Result(ReportAnnotations annotations, String problem, List<String> warnings) {
             this.annotations = annotations;
             this.problem = problem;
+            this.warnings = Collections.unmodifiableList(new ArrayList<>(warnings));
         }
+
+        /** What was read and set aside without stopping anything, each already logged as a warning. */
+        public List<String> warnings() { return warnings; }
 
         public ReportAnnotations annotations() { return annotations; }
 
@@ -183,6 +199,135 @@ public class AnnotationLoader {
             log.error("{} ({})", problem, annotationFile.getAbsolutePath());
             return new Result(new ReportAnnotations(), problem);
         }
+    }
+
+    /** Keys a server asserts file may carry beside its block without a word: they describe the file itself. */
+    private static final Set<String> SERVER_FILE_OWN_KEYS =
+            new HashSet<>(Arrays.asList("$schema", "version", "_comment"));
+
+    private static final String SERVER_SIDE_ONLY =
+            "Nothing in it is judged; the client asserts are judged as usual";
+
+    /**
+     * The annotations file and the server asserts file ({@code webinsight.report.serverasserts}, spec 005), read into
+     * one document: the server file's {@code serverMetrics} block in the place the annotations file's would take, so
+     * everything downstream judges the two exactly as one file - {@code requiresLoad} and {@code divideBy} naming a
+     * client rule of the other file included.
+     *
+     * <p>Client and server stay apart in what can go wrong (C2): a server file that cannot be used becomes one server
+     * problem ({@link ServerMetricsJson#getUnreadable()}, which the mapper refuses as one block problem - SERVER NOT
+     * JUDGED, an exit code only under {@code webinsight.report.server.failonerror}) and costs the client asserts
+     * nothing; an annotations file that cannot be read costs the server file nothing. Two files declaring server
+     * asserts are refused rather than one chosen. Every file is named as it was given, never by a local path it did
+     * not give.
+     *
+     * @param annotationFile    the annotations file, or null when none was configured or detected
+     * @param serverAssertsFile the server asserts file, or null for today's one-file read
+     */
+    public Result read(File annotationFile, File serverAssertsFile) {
+        Result client = read(annotationFile);
+        if (serverAssertsFile == null) {
+            return client;
+        }
+        ReportAnnotations annotations = client.annotations();
+        List<String> warnings = new ArrayList<>(client.warnings());
+        annotations.setServerMetrics(serverBlock(serverAssertsFile, annotationFile,
+                annotations.getServerMetrics(), warnings));
+        return new Result(annotations, client.problem(), warnings);
+    }
+
+    /** The server asserts file's block, or a block carrying why it cannot be used. */
+    private ServerMetricsJson serverBlock(File file, File annotationFile, ServerMetricsJson annotationsBlock,
+                                          List<String> warnings) {
+        String given = file.getPath();
+        if (!file.exists()) {
+            return carried(null, "the server asserts file does not exist: " + given + " — nothing in it is judged;"
+                    + " the client asserts are judged as usual");
+        }
+        com.fasterxml.jackson.databind.JsonNode root;
+        try {
+            log.info("Loading server asserts from: {}", file.getAbsolutePath());
+            root = objectMapper.readTree(file);
+        } catch (Exception e) {
+            return carried(null, "the server asserts file could not be read: " + given + " — " + parserMessage(e)
+                    + ". " + SERVER_SIDE_ONLY);
+        }
+        if (!(root instanceof com.fasterxml.jackson.databind.node.ObjectNode)) {
+            return carried(null, "the server asserts file " + given + " is not a JSON object - it is one object"
+                    + " holding a serverMetrics block. " + SERVER_SIDE_ONLY);
+        }
+        List<String> ignored = new ArrayList<>();
+        for (Iterator<String> names = root.fieldNames(); names.hasNext(); ) {
+            String name = names.next();
+            if (!ServerMetricsMapper.BLOCK_ID.equals(name) && !SERVER_FILE_OWN_KEYS.contains(name)) {
+                ignored.add(name);
+            }
+        }
+        if (!ignored.isEmpty()) {
+            String warning = "the server asserts file " + given + " holds " + String.join(", ", ignored)
+                    + " beside serverMetrics: not read - client asserts, notes and markers belong in the annotations"
+                    + " file";
+            log.warn("{}", warning);
+            warnings.add(warning);
+        }
+        com.fasterxml.jackson.databind.JsonNode block = root.get(ServerMetricsMapper.BLOCK_ID);
+        if (block == null || block.isNull()) {
+            return carried(null, "the server asserts file " + given + " has no serverMetrics block - it declares"
+                    + " nothing, so nothing is judged on the server side; the client asserts are judged as usual");
+        }
+        if (declaresSomething(annotationsBlock)) {
+            return carried(block, "two files declare server asserts: the annotations file "
+                    + (annotationFile == null ? "" : annotationFile.getPath()) + " has a serverMetrics block, and"
+                    + " the server asserts file " + given + " is given. Nothing is judged on the server side until"
+                    + " one file holds them: move the block into " + given + ", or stop naming it");
+        }
+        try {
+            return objectMapper.treeToValue(block, ServerMetricsJson.class);
+        } catch (Exception e) {
+            return carried(block, "the serverMetrics block in the server asserts file " + given
+                    + " could not be read — " + parserMessage(e) + ". " + SERVER_SIDE_ONLY
+                    + ". Fix the block's shape (the JSON Schema names every key)");
+        }
+    }
+
+    /**
+     * True when the annotations file's own {@code serverMetrics} block says anything: an absent block and an empty
+     * {@code {}} declare nothing, so neither competes with a server asserts file.
+     */
+    private boolean declaresSomething(ServerMetricsJson block) {
+        if (block == null) {
+            return false;
+        }
+        if (block.getUnreadable() != null) {
+            return true;
+        }
+        com.fasterxml.jackson.databind.JsonNode tree = objectMapper.valueToTree(block);
+        for (Iterator<com.fasterxml.jackson.databind.JsonNode> values = tree.elements(); values.hasNext(); ) {
+            com.fasterxml.jackson.databind.JsonNode value = values.next();
+            if (!value.isNull() && !(value.isContainerNode() && value.size() == 0)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * A block that judges nothing and says why: its keys, when it has any, ride verbatim, so a Download still writes
+     * what the file said and {@link ServerMetricsJson#publishable()} masks a credential in them by the unbound path's
+     * rules.
+     */
+    private ServerMetricsJson carried(com.fasterxml.jackson.databind.JsonNode block, String why) {
+        ServerMetricsJson unreadable = new ServerMetricsJson();
+        if (block != null && block.isObject()) {
+            Iterator<Map.Entry<String, com.fasterxml.jackson.databind.JsonNode>> fields = block.fields();
+            while (fields.hasNext()) {
+                Map.Entry<String, com.fasterxml.jackson.databind.JsonNode> f = fields.next();
+                unreadable.setUnknownKey(f.getKey(), objectMapper.convertValue(f.getValue(), Object.class));
+            }
+        }
+        unreadable.setUnreadable(why);
+        log.warn("{}", why);
+        return unreadable;
     }
 
     /**

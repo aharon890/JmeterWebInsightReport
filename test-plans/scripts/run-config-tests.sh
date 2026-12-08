@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Configuration & Runtime Scenario Tests (C01-C44)
+#  Configuration & Runtime Scenario Tests (C01-C45)
 #  Defaults, paths, JUnit XML, Apdex, ramp-up, timestamp filenames, output logging
 #
 #  C01-C16 are the original configuration cases. C17-C31 cover output paths: every
@@ -11,7 +11,7 @@
 #
 #  --stages C01-C23: run only the stages numbered in that range (C17b is 17). The
 #  stages write their own folders, so two ranges can run at once: run-release.sh
-#  runs C01-C23 beside C24-C44, halving the longest runner it has. Keep C01-C11 in
+#  runs C01-C23 beside C24-C45, halving the longest runner it has. Keep C01-C11 in
 #  one range: C02-C04 and C11 read C01's report, C06 reads C05's.
 # =============================================================================
 set -uo pipefail
@@ -2321,6 +2321,117 @@ if [[ -z "$C44_NOTES" ]]; then
         "standalone bundle, JMETER_HOME unset, no jmeter on PATH: report written, no org.apache.jmeter class loaded"
 else
     record C44 "build-report with no JMeter" FAIL "$C44_NOTES"
+fi
+fi
+
+if stage_on C45; then
+# -----------------------------------------------------------------------------
+# C45: the server asserts in a file of their own (spec 005), on a real JMeter. The example's annotations split in
+#      two: client.json (its asserts, notes and markers) and server.json (its serverMetrics block). A live
+#      `jmeter -n` whose listener names both in its fields, through ${__P()}, must declare the server asserts (the
+#      interim report reads NOT_COLLECTED) and print a NEXT line whose rebuild names webinsight.report.serverasserts.
+#      Then `jmeter -g` with -Jwebinsight.report.serverasserts and the CSV written for that run's window must judge
+#      every component. Last, the whole example as the annotations file beside server.json declares server asserts
+#      twice: nothing is judged on the server side, the run says so naming both files, and the exit code stays 0
+#      (server.failonerror is off by default).
+# -----------------------------------------------------------------------------
+echo "[C45] the server asserts file on a live run and on jmeter -g..."
+C45_DIR="$RESULTS/C45"
+rm -rf "$C45_DIR"
+mkdir -p "$C45_DIR"
+C45_NOTES=""
+C45_TITLE="C45 server asserts file"
+C45_EXAMPLE="$TEST_PLANS/annotations/example.json"
+c45_path() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else echo "$1"; fi; }
+if ! node -e "
+    const fs = require('fs'); const [src, dir] = process.argv.slice(1);
+    const doc = JSON.parse(fs.readFileSync(src, 'utf8'));
+    const server = { '\$schema': doc['\$schema'], serverMetrics: doc.serverMetrics };
+    delete doc.serverMetrics;
+    fs.writeFileSync(dir + '/client.json', JSON.stringify(doc, null, 2));
+    fs.writeFileSync(dir + '/server.json', JSON.stringify(server, null, 2));
+    const plan = fs.readFileSync(process.argv[3], 'utf8');
+    const open = plan.indexOf('testclass=\"com.jmeterwebinsightreport.report.listener.WebInsightReportListener\"');
+    const at = plan.indexOf('>', open) + 1;
+    if (open < 0) { process.exit(2); }
+    fs.writeFileSync(dir + '/plan.jmx', plan.slice(0, at)
+        + '\n        <stringProp name=\"WebInsightReport.annotationsFile\">\${__P(c45.client)}</stringProp>'
+        + '\n        <stringProp name=\"WebInsightReport.serverAssertsFile\">\${__P(c45.server)}</stringProp>'
+        + plan.slice(at));" "$(c45_path "$C45_EXAMPLE")" "$(c45_path "$C45_DIR")" \
+        "$(c45_path "$TEST_PLANS/many-samplers-test.jmx")" > "$C45_DIR/split.log" 2>&1; then
+    C45_NOTES="could not split the example or write the plan - see $C45_DIR/split.log"
+else
+    WIR_RUNTIME_LOG="$C45_DIR/interim-runtime.log" \
+    run_jmeter -n -t "$C45_DIR/plan.jmx" -l "$C45_DIR/results.jtl" \
+        -Jthreads=2 -Jduration=8 -Jrampup=1 \
+        -Jin_test_plan_results_file="$C45_DIR/in-test-plan.jtl" \
+        -Jwebinsight.report.output="$C45_DIR/interim" \
+        -Jwebinsight.report.filename=C45-report.html \
+        -Jwebinsight.report.title="$C45_TITLE" \
+        -Jc45.client="$C45_DIR/client.json" -Jc45.server="$C45_DIR/server.json" \
+        > "$C45_DIR/interim.log" 2>&1
+    if [[ ! -f "$C45_DIR/interim/C45-report.json" ]]; then
+        C45_NOTES="the live run wrote no report - see $C45_DIR/interim.log"
+    else
+        grep -a -q '"state" : "NOT_COLLECTED"' "$C45_DIR/interim/C45-report.json" \
+            || C45_NOTES="$(append_note "$C45_NOTES" "the live run did not read the server asserts file from the listener's field: its serverData is not NOT_COLLECTED")"
+        grep -a "WEB-INSIGHT-REPORT: NEXT" "$C45_DIR/interim.log" | grep -q "webinsight.report.serverasserts" \
+            || C45_NOTES="$(append_note "$C45_NOTES" "the live run's NEXT line does not name webinsight.report.serverasserts")"
+        grep -a -q "beside serverMetrics: not read" "$C45_DIR/interim-runtime.log" \
+            && C45_NOTES="$(append_note "$C45_NOTES" "server.json's \$schema was warned about as a key not read")"
+    fi
+    if [[ -z "$C45_NOTES" ]]; then
+        if ! node "$PROJECT_DIR/scripts/lib/example-server-metrics.js" \
+                "$C45_DIR/results.jtl" "$C45_DIR/server.csv" 5 > "$C45_DIR/server-data.log" 2>&1; then
+            C45_NOTES="example-server-metrics.js failed - see $C45_DIR/server-data.log"
+        else
+            run_jmeter -g "$C45_DIR/results.jtl" -o "$C45_DIR/judged" \
+                -Jwebinsight.report.filename=C45-report.html \
+                -Jwebinsight.report.title="$C45_TITLE" \
+                -Jwebinsight.report.annotations="$C45_DIR/client.json" \
+                -Jwebinsight.report.serverasserts="$C45_DIR/server.json" \
+                -Jwebinsight.report.servermetrics="$C45_DIR/server.csv" \
+                -Jwebinsight.report.servermetrics.step=5s \
+                > "$C45_DIR/judged.log" 2>&1
+            C45_RC=$?
+            [[ $C45_RC -eq 0 ]] || C45_NOTES="$(append_note "$C45_NOTES" "jmeter -g with the server asserts file exited $C45_RC")"
+            C45_JUDGED=$(node -e "
+                const j = require(process.argv[1]);
+                const c = j.serverComponents || [];
+                const bad = c.filter(x => !['PASS', 'WARN', 'FAIL'].includes(x.status)).map(x => x.id + '=' + x.status);
+                console.log(c.length && !bad.length && j.serverData && j.serverData.state === 'COLLECTED'
+                    ? 'ok ' + c.map(x => x.id + '=' + x.status).join(' ') : 'no ' + bad.join(' '));" \
+                "$(c45_path "$C45_DIR/judged/C45-report.json")" 2>&1)
+            echo "[C45] $C45_JUDGED"
+            [[ "$C45_JUDGED" == ok* ]] \
+                || C45_NOTES="$(append_note "$C45_NOTES" "jmeter -g did not judge every component from the server asserts file: $C45_JUDGED")"
+            run_jmeter -g "$C45_DIR/results.jtl" -o "$C45_DIR/twice" \
+                -Jwebinsight.report.filename=C45-report.html \
+                -Jwebinsight.report.title="$C45_TITLE" \
+                -Jwebinsight.report.annotations="$C45_EXAMPLE" \
+                -Jwebinsight.report.serverasserts="$C45_DIR/server.json" \
+                -Jwebinsight.report.servermetrics="$C45_DIR/server.csv" \
+                -Jwebinsight.report.servermetrics.step=5s \
+                > "$C45_DIR/twice.log" 2>&1
+            C45_RC=$?
+            [[ $C45_RC -eq 0 ]] || C45_NOTES="$(append_note "$C45_NOTES" "two files declaring server asserts exited $C45_RC (server.failonerror is off)")"
+            grep -a -q "SERVER NOT JUDGED" "$C45_DIR/twice.log" \
+                || C45_NOTES="$(append_note "$C45_NOTES" "two files declaring server asserts did not print SERVER NOT JUDGED")"
+            grep -a -q "two files declare server asserts" "$C45_DIR/twice/C45-report.json" \
+                || C45_NOTES="$(append_note "$C45_NOTES" "two files declaring server asserts: the JSON does not say so")"
+        fi
+    fi
+    for C45_LOG in interim.log judged.log twice.log; do
+        if [[ -f "$C45_DIR/$C45_LOG" ]] && log_has_stacktrace "$C45_DIR/$C45_LOG"; then
+            C45_NOTES="$(append_note "$C45_NOTES" "stack trace in $C45_LOG")"
+        fi
+    done
+fi
+if [[ -z "$C45_NOTES" ]]; then
+    record C45 "Server asserts file" PASS \
+        "listener field and -J property read the server asserts file; -g judged every component; two files refused"
+else
+    record C45 "Server asserts file" FAIL "$C45_NOTES"
 fi
 fi
 

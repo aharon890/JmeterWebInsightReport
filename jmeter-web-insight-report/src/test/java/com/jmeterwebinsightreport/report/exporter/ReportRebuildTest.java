@@ -305,17 +305,90 @@ class ReportRebuildTest {
         assertTrue(refused.getServerDataProblem().startsWith("the server CSV server-metrics.csv could not be"
                 + " collected: gate-mixed.json declares no serverMetrics.asserts"), refused.getServerDataProblem());
 
-        // A CSV with no annotations file anywhere: -g names the property, the button its own field.
+        // A CSV with no annotations file anywhere: -g names the properties, the button its own fields (spec 005:
+        // the server asserts file first, the file that is about the server).
         ReportConfiguration g = config("g-no-annotations", CSV, null);
         ReportRebuild.collectServerCsvIfGiven(g, JTL, null, PROPS, captured.out, captured.err, NO_ENV,
                 ReportRebuild.Route.COMMAND_LINE);
-        assertTrue(g.getServerDataProblem().endsWith(" - give webinsight.report.annotations too"),
-                g.getServerDataProblem());
+        assertEquals("the server data server-metrics.csv is a CSV, and no server asserts file or annotations file"
+                + " says what to read from it - give webinsight.report.serverasserts or webinsight.report.annotations"
+                + " too", g.getServerDataProblem());
         ReportConfiguration panel = config("panel-no-annotations", CSV, null);
         ReportRebuild.collectServerCsvIfGiven(panel, JTL, null, PROPS, captured.out, captured.err, NO_ENV,
                 ReportRebuild.Route.LISTENER_PANEL);
-        assertTrue(panel.getServerDataProblem().endsWith(" - name one in the listener's Annotations File field"
-                + " (or webinsight.report.annotations)"), panel.getServerDataProblem());
+        assertTrue(panel.getServerDataProblem().endsWith(" - name one in the listener's Server Asserts File or"
+                + " Annotations File field (or webinsight.report.serverasserts)"), panel.getServerDataProblem());
+    }
+
+    /** Spec 005: G4's file split in two - everything but serverMetrics, and a document holding only serverMetrics. */
+    private File[] splitAnnotations() throws IOException {
+        ObjectNode whole = (ObjectNode) JSON.readTree(ANNOTATIONS);
+        ObjectNode client = whole.deepCopy();
+        JsonNode block = client.remove("serverMetrics");
+        ObjectNode server = JSON.createObjectNode();
+        server.set("serverMetrics", block);
+        File clientFile = work.resolve("client.json").toFile();
+        File serverFile = work.resolve("server.json").toFile();
+        JSON.writeValue(clientFile, client);
+        JSON.writeValue(serverFile, server);
+        return new File[] {clientFile, serverFile};
+    }
+
+    /** The service, as the button runs it, over the goldens' CSV: the payload it collected and the JSON it wrote. */
+    private JsonNode[] rebuild(String dir, File annotations, File serverAsserts) throws Exception {
+        ReportConfiguration config = config(dir, CSV, annotations);
+        config.setServerAssertsFile(serverAsserts);
+        Captured captured = new Captured();
+        ReportData parsed = ReportRebuild.parse(JTL, config, PROPS);
+        ReportRebuild.readCompanionFiles(config, config.getOutputDirectory(), JTL, parsed,
+                PROPS, captured.out, captured.err, NO_ENV, ReportRebuild.Route.LISTENER_PANEL);
+        assertNull(config.getServerDataProblem(), captured.err());
+        JsonNode payload = JSON.readTree(config.getServerMetricsFile());
+        ReportArtifacts artifacts = ReportRebuild.generateAndAnnounce(config, parsed, null, captured.out, null);
+        return new JsonNode[] {payload, JSON.readTree(artifacts.file(ReportArtifacts.Kind.JSON))};
+    }
+
+    @Test
+    void aServerAssertsFileGivesTheReportItsOneFileGives() throws Exception {
+        // Spec 005, User Story 1: the CSV is collected from the server asserts file, and the run is judged as
+        // the one file judges it - G4's requiresLoad and divideBy across the two files included.
+        File[] split = splitAnnotations();
+        JsonNode[] one = rebuild("one-file", ANNOTATIONS, null);
+        JsonNode[] two = rebuild("two-files", split[0], split[1]);
+        assertEquals(one[0], two[0], "the collected payload, whole");
+        assertEquals("FAIL", two[1].get("serverStatus").asText(), "the server side was judged");
+        assertEquals(canonical(one[1]), canonical(two[1]), "the CI/CD JSON, whole");
+    }
+
+    @Test
+    void theServerAssertsFileIsTheCollectionsWhenTheAnnotationsFileHasNoBlock() throws Exception {
+        // The client file alone declares nothing to collect; with the server file beside it the CSV is
+        // collected from that file and not refused.
+        File[] split = splitAnnotations();
+        ReportConfiguration config = config("server-file-only-collects", CSV, split[0]);
+        config.setServerAssertsFile(split[1]);
+        Captured captured = new Captured();
+        ReportRebuild.collectServerCsvIfGiven(config, JTL, null, PROPS, captured.out, captured.err, NO_ENV,
+                ReportRebuild.Route.COMMAND_LINE);
+        assertNull(config.getServerDataProblem(), captured.err());
+        assertNotNull(config.getCollectedServerPayload());
+        Files.deleteIfExists(config.getCollectedServerPayload().toPath());
+    }
+
+    @Test
+    void theConfigurationReadsTheServerAssertsPropertyThenTheListenersResolvedOne() throws IOException {
+        File outputDir = Files.createDirectories(work.resolve("config")).toFile();
+        Function<String, String> property = name -> "webinsight.report.serverasserts".equals(name) ? "s.json"
+                : WebInsightDataExporter.RESOLVED_SERVER_ASSERTS_PROPERTY.equals(name) ? "listener.json" : null;
+        assertEquals(new File("s.json"), ReportRebuild.configuration(outputDir, property).getServerAssertsFile(),
+                "-J first, as for the annotations file");
+        Function<String, String> resolvedOnly = name ->
+                WebInsightDataExporter.RESOLVED_SERVER_ASSERTS_PROPERTY.equals(name) ? "listener.json" : null;
+        assertEquals(new File("listener.json"),
+                ReportRebuild.configuration(outputDir, resolvedOnly).getServerAssertsFile(),
+                "then the file the listener judged against in this JVM (a GUI field the exporter cannot see)");
+        assertNull(ReportRebuild.configuration(outputDir, name -> null).getServerAssertsFile(),
+                "never auto-detected");
     }
 
     private static Set<String> scratchPayloads() {

@@ -249,7 +249,7 @@ class WebInsightDataExporterTest {
         bare.setAnnotationsFile(null);
         bare.setServerMetricsFile(new File("../test-plans/goldens/server-metrics.csv"));
         new WebInsightDataExporter().collectServerCsvIfGiven(bare, jtl, run);
-        assertTrue(bare.getServerDataProblem().contains("no annotations file"), bare.getServerDataProblem());
+        assertTrue(bare.getServerDataProblem().contains("no server asserts file or annotations file"), bare.getServerDataProblem());
     }
 
     /**
@@ -346,7 +346,7 @@ class WebInsightDataExporterTest {
         assertTrue(WebInsightDataExporter.bringsServerData(config));
 
         config.setServerMetricsFile(null);
-        config.setServerDataProblem("the server data server.csv is a CSV, and no annotations file says what to read from it");
+        config.setServerDataProblem("the server data server.csv is a CSV, and no server asserts file or annotations file says what to read from it");
         assertTrue(WebInsightDataExporter.bringsServerData(config), "a refusal is said in the report");
     }
 
