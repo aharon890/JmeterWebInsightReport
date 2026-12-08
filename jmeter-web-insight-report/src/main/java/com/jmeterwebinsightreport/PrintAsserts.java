@@ -213,8 +213,7 @@ public final class PrintAsserts {
         entry.put("problem", problems.isEmpty() ? null : String.join("; ", problems));
 
         GateEvaluation clientSide = GateEvaluation.of(null, annotations, read.problem());
-        ServerGateEvaluation serverSide = ServerGateEvaluation.of(annotations, (ServerMetricsPayload) null,
-                clientSide.gate(), null);
+        ServerGateEvaluation serverSide = ServerGateEvaluation.of(annotations, (ServerMetricsPayload) null, null);
         entry.put("assertions", clientEntries(clientSide));
         entry.put("serverAsserts", serverEntries(serverSide));
         List<AssertionValidator.Finding> findings = new ArrayList<>(clientSide.findings());

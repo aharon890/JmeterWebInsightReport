@@ -49,7 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>The same file is run against the report's mirror in node ({@code server-parity.test.js},
  * through the production {@code kpisFromDocument}) and in a real report
  * ({@code server-parity.spec.ts}). Neither side owns the definition of a reducer, a tolerance, the
- * window, {@code requiresLoad} or {@code divideBy}: the vector file does.
+ * window or {@code requiresLoad}: the vector file does.
  *
  * <p>This used to live in the core module and build each {@code ServerKpi} with a hand-written
  * helper, because the mapper lives here and core cannot depend on it (R2-5). So the vectors pinned
@@ -125,6 +125,11 @@ class ServerParityTest {
         meta.setTestName("Server parity");
         meta.setDurationMillis(root.get("metadata").get("durationMillis").asLong());
         meta.setTotalThreads(root.get("metadata").get("totalThreads").asInt());
+        // The ramp-up the payload was collected with, as a real run's own: the run is handed to the evaluation for
+        // its samplers (a requiresLoad condition is judged over them, C5), and a ramp-up the two disagree on would
+        // add a WARNING no vector is about.
+        JsonNode window = root.get("payload").get("window");
+        meta.setRampUpDurationMillis(window.get("rampUpEnd").asLong() - window.get("start").asLong());
         data.setMetadata(meta);
         return data;
     }
@@ -132,8 +137,8 @@ class ServerParityTest {
     // ---------------------------------------------------------------- the document
 
     /**
-     * The annotations document a case is judged under, exactly as a user would write it: the
-     * client rules as {@code assertions}, and a {@code serverMetrics} block declaring the file's
+     * The annotations document a case is judged under, exactly as a user would write it: a
+     * {@code serverMetrics} block alone (C5: a server file names no client rule), declaring the file's
      * {@code components} (with the case's own merged over them by id), the run-level settings (the
      * file's, then the case's overrides) and the asserts given, under {@code serverMetrics.asserts}
      * — the key D25 gave them. There are no sources in a file (C8): the payload's one source is
@@ -146,7 +151,6 @@ class ServerParityTest {
 
     static ObjectNode documentNode(JsonNode root, JsonNode caseConfig, JsonNode caseComponents, List<JsonNode> kpis) {
         ObjectNode doc = MAPPER.createObjectNode();
-        doc.set("assertions", root.get("clientRules"));
 
         ObjectNode block = doc.putObject("serverMetrics");
         // The components as a user writes them - the same object the node and browser runners
@@ -193,8 +197,7 @@ class ServerParityTest {
                                          List<JsonNode> kpis, ReportData data,
                                          ServerMetricsPayload payload) throws IOException {
         ReportAnnotations annotations = document(root, caseConfig, caseComponents, kpis);
-        GateEvaluation client = GateEvaluation.of(data, annotations);
-        return ServerGateEvaluation.of(annotations, payload, client.gate());
+        return ServerGateEvaluation.of(annotations, payload, data);
     }
 
     /**
@@ -207,8 +210,7 @@ class ServerParityTest {
         ReportData run = reportData(root);
         run.getMetadata().setToolName(tool);
         ReportAnnotations annotations = document(root, caseConfig, caseComponents, kpis);
-        GateEvaluation client = GateEvaluation.of(run, annotations);
-        return ServerGateEvaluation.of(annotations, payload, client.gate(), run);
+        return ServerGateEvaluation.of(annotations, payload, run);
     }
 
     // ---------------------------------------------------------------- the vectors
@@ -345,8 +347,7 @@ class ServerParityTest {
                     }
                 }
                 ReportAnnotations annotations = ANNOTATIONS.treeToValue(doc, ReportAnnotations.class);
-                ServerGateEvaluation evaluation = ServerGateEvaluation.of(annotations, payload,
-                        GateEvaluation.of(data, annotations).gate());
+                ServerGateEvaluation evaluation = ServerGateEvaluation.of(annotations, payload, data);
                 JsonNode expect = docCase.get("expect");
                 assertEquals(expect.size(), evaluation.results().size(),
                         "one result per declared KPI: " + evaluation.findings());
@@ -441,8 +442,7 @@ class ServerParityTest {
                 mapped.config().kpis().forEach(k -> mappedIds.add(k.id()));
                 assertEquals(ids, mappedIds, "the asserts that still map beside the block's problems");
 
-                GateEvaluation client = GateEvaluation.of(reportData(root), annotations);
-                ServerGateEvaluation evaluation = ServerGateEvaluation.of(annotations, null, client.gate());
+                ServerGateEvaluation evaluation = ServerGateEvaluation.of(annotations, (ServerMetricsPayload) null, reportData(root));
                 assertEquals(expected.size() + expectedComponents.size(), evaluation.fatalConfigErrors(),
                         "every block problem is fatal under failonerror, asserts or none");
             }));
@@ -555,7 +555,7 @@ class ServerParityTest {
         List<String> reasons = new ArrayList<>();
         List<String> kinds = new ArrayList<>();
         List<String> ops = new ArrayList<>();
-        boolean sustained = false, budget = false, divide = false, requires = false, avgAcross = false;
+        boolean sustained = false, budget = false, requires = false, avgAcross = false;
         for (JsonNode c : root.get("cases")) {
             statuses.add(c.get("expect").get("status").asText());
             if (c.get("expect").hasNonNull("notJudged")) {
@@ -573,8 +573,7 @@ class ServerParityTest {
                 sustained |= kpi.get("reduce").path("over").has("sustainedFor");
                 budget |= kpi.get("reduce").path("over").has("breachBudget");
             }
-            divide |= kpi.has("divideBy");
-            requires |= kpi.has("requiresLoad");
+            requires |= kpi.path("requiresLoad").isObject();
             avgAcross |= "avg".equals(kpi.path("across").asText());
         }
         for (AssertionStatus s : AssertionStatus.values()) {
@@ -593,7 +592,7 @@ class ServerParityTest {
             assertTrue(kinds.contains(k.key()), "no server parity vector uses the " + k.key() + " reducer");
         }
         assertTrue(sustained && budget, "both tolerances must be exercised");
-        assertTrue(divide && requires && avgAcross, "divideBy, requiresLoad and across: avg must be exercised");
+        assertTrue(requires && avgAcross, "a requiresLoad condition and across: avg must be exercised");
     }
 
     /**

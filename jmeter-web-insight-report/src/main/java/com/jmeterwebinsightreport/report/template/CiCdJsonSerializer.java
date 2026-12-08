@@ -510,12 +510,11 @@ public class CiCdJsonSerializer {
      * number it decided on. No matches — a KPI judges one number, folded across its instances;
      * the per-instance series are chart data, in the payload beside the series (D19).
      *
-     * <p>{@code unit} is the declared unit — the series' — always: for a {@code divideBy} assert
-     * the {@code actual} and the bands are in {@code unit ÷ <divideBy rule>}, and for a
-     * {@code slope} in {@code unit/min} (a slope ratio in both), which is how the report and JUnit
-     * write them ({@code ServerKpi.verdictUnit()}). The field is left as declared because it is a
-     * consumed contract, and no second field is added (SF16): {@code reduce.kind} and
-     * {@code divideBy} already tell a machine everything the verdict unit says.
+     * <p>{@code unit} is the declared unit — the series' — always: for a {@code slope} the
+     * {@code actual} and the bands are in {@code unit/min}, which is how the report and JUnit write
+     * them ({@code ServerKpi.verdictUnit()}). The field is left as declared because it is a consumed
+     * contract, and no second field is added (SF16): {@code reduce.kind} already tells a machine
+     * everything the verdict unit says.
      */
     static List<Map<String, Object>> serverKpiEntries(ServerGateEvaluation server) {
         return serverKpiEntries(server, false);
@@ -524,7 +523,7 @@ public class CiCdJsonSerializer {
     /**
      * As above, for the JSON ({@code forPage} false) or for the page's chart data
      * ({@code chartData.serverKpis}, {@code forPage} true). One builder, so the two cannot drift:
-     * the page reads the entry's {@code reduce}, {@code divideBy}, bands and {@code breached}
+     * the page reads the entry's {@code reduce}, {@code requiresLoad}, bands and {@code breached}
      * exactly as the JSON writes them.
      *
      * <p>They differ in {@code actual} alone (F7). The JSON writes four places, with the digits
@@ -619,7 +618,7 @@ public class CiCdJsonSerializer {
     /**
      * What a server assert judges, after its {@code id}: {@code description} (when it has one), {@code component},
      * {@code metric} (when it names a catalogue one), {@code query}, {@code unit}, {@code reduce}, {@code across},
-     * and {@code requiresLoad} and {@code divideBy} when declared. One writer for this file's
+     * and {@code requiresLoad} when declared, as the file wrote it (C5: the load condition, an object). One writer for this file's
      * {@code serverAsserts[]} and {@code print-asserts}.
      */
     public static void putServerDeclaration(Map<String, Object> entry, ServerKpi kpi) {
@@ -638,9 +637,6 @@ public class CiCdJsonSerializer {
         entry.put("across", kpi.across().key());
         if (kpi.requiresLoad() != null) {
             entry.put("requiresLoad", kpi.requiresLoad());
-        }
-        if (kpi.divideBy() != null) {
-            entry.put("divideBy", kpi.divideBy());
         }
     }
 

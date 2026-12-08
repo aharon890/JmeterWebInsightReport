@@ -153,7 +153,7 @@
   "assertions": [
     {
       "id": "load:throughput",
-      "description": "the load the run achieved — PASSes on plain.jtl, so its dependants judge",
+      "description": "the load the run achieved — PASSes on plain.jtl",
       "target": "Whole run",
       "targetKind": "overall",
       "metric": "throughput",
@@ -180,7 +180,7 @@
     },
     {
       "id": "load:unreachable",
-      "description": "a load target this run misses, so its dependants are LOAD_NOT_ACHIEVED",
+      "description": "a load target this run misses — a client FAIL; server asserts state their own load",
       "target": "Whole run",
       "targetKind": "overall",
       "metric": "throughput",
@@ -462,24 +462,30 @@
       "criteria": "fail > 5000 msgs"
     },
     {
-      "id": "cpu-per-rps",
-      "description": "divideBy the load rule's measured throughput",
+      "id": "cpu-load-met",
+      "description": "judged: the run reached the load it requires (requiresLoad met)",
       "component": "db",
       "query": "cpu",
       "unit": "%",
       "reduce": {
-        "kind": "max"
+        "kind": "avg"
       },
       "across": "avg",
-      "divideBy": "load:throughput",
+      "requiresLoad": {
+        "target": {
+          "scope": "overall"
+        },
+        "metric": "throughput",
+        "gte": 0.001
+      },
       "status": "PASS",
-      "actual": 2.2415,
+      "actual": 52.9688,
       "coverage": 1.0,
       "instances": 2,
       "fail": {
         "gt": 10000.0
       },
-      "criteria": "fail > 10000 % ÷ load:throughput"
+      "criteria": "fail > 10000 %"
     },
     {
       "id": "many-instances",
@@ -502,7 +508,7 @@
     },
     {
       "id": "needs-load",
-      "description": "NOT_JUDGED / LOAD_NOT_ACHIEVED — the load rule it names FAILED",
+      "description": "NOT_JUDGED / LOAD_NOT_ACHIEVED — the run did not reach the load it requires",
       "component": "kafka",
       "query": "cpu",
       "unit": "%",
@@ -510,10 +516,16 @@
         "kind": "max"
       },
       "across": "max",
-      "requiresLoad": "load:unreachable",
+      "requiresLoad": {
+        "target": {
+          "scope": "overall"
+        },
+        "metric": "throughput",
+        "gte": 100000
+      },
       "status": "NOT_JUDGED",
       "notJudged": "LOAD_NOT_ACHIEVED",
-      "reason": "load rule 'load:unreachable' FAILED: throughput 24.76/s breached < 100000 /s",
+      "reason": "requiresLoad not met: throughput 24.76/s on the whole run, where it asks for ≥ 100000 /s",
       "actual": null,
       "coverage": null,
       "instances": 0,

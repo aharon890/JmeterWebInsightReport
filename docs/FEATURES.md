@@ -466,9 +466,9 @@ Full reference with the meaning and the fix for each:
   `SOURCE_FAILED` (the series could not be collected: the source refused or never answered it, a
   placeholder could not be resolved, a catalogue metric has no Prometheus query, or a CSV row of it
   could not be read; the reason says which), `LOW_COVERAGE` (data arrived below the coverage
-  floor, measured over the collected window), `LOAD_NOT_ACHIEVED` (the load it depends on was not
-  established: the client load rule it names in `requiresLoad` FAILED or was not judged at all, or
-  the one it names in `divideBy` was not judged; a `divideBy` rule that FAILED still divides). One vocabulary
+  floor, measured over the collected window), `LOAD_NOT_ACHIEVED` (the run did not reach the load its
+  `requiresLoad` asks for, or the condition's target matched no sampler; the reason names the
+  throughput measured). One vocabulary
   for both kinds of gate, so a server assert and a client rule that matched nothing say the same
   word.
 - **`NOT_JUDGED` never moves the verdict in either direction.** It cannot fail a run and cannot
@@ -721,9 +721,11 @@ when the two disagree.
   and `defaultEnv` the one used when `wir-collect` is given no `--env`. `collection.coverageFloor`
   (default `0.9`) is the share of the collected window a series must cover, below which its assert
   is `LOW_COVERAGE`; `collection.excludeRampUp` (default `true`) leaves the ramp-up out of the
-  judged window. `requiresLoad` (on the block, as a default, or on an assert) names a client
-  throughput rule that must PASS or WARN for the assert to be judged, and `divideBy` names one whose
-  measured value the assert's number is divided by, per unit of load. Both are optional.
+  judged window. `requiresLoad` (on the block, as a default, or on an assert) states the load the
+  assert is judged under, `{"target": {…}, "metric": "throughput", "gte": 0.8}` (or `gt`): a target
+  of this run and the throughput it must reach there. Not reached, the assert is `LOAD_NOT_ACHIEVED`.
+  It is optional and names no client rule (spec 006); `divideBy` is retired, refused with a sentence
+  saying to divide inside the query.
 - **The catalogue's types.** `postgres` (postgres_exporter), `kafka` (kafka_exporter and the JMX
   exporter with Strimzi's rules; its request latencies, request-handler idle and lag in seconds have
   no Prometheus query under those, so they are collected from a `--csv` export), `redis` (redis_exporter), `host-linux` (node_exporter: CPU busy
@@ -1187,9 +1189,8 @@ The root `<testsuites>` `tests`/`failures` counts are the **sampler suite's only
 suite carries its own counts. In a server suite a FAIL, and a check that could not
 run — `SOURCE_FAILED`, `LOW_COVERAGE`, `INVALID_RULE` — is a `<failure>`; the other `NOT_JUDGED`
 reasons are `<skipped>`, and a WARN is a `<system-out>`. Each testcase body names the assert's
-`component:`, its `metric:` when it names a catalogue metric, then `query:`, `reduce:` (when the reducer could be read), `divideBy:`
-when it is a ratio, and `criteria:`. Numbers are in the unit the verdict compares: `B/min` for a
-`slope`, `msgs ÷ load:throughput` for a `divideBy`.
+`component:`, its `metric:` when it names a catalogue metric, then `query:`, `reduce:` (when the reducer could be read)
+and `criteria:`. Numbers are in the unit the verdict compares: `B/min` for a `slope`.
 
 Every testsuite opens with the run identity:
 

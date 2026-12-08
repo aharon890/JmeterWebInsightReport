@@ -4,8 +4,9 @@
  *
  *   - R1-5: a Save stopped at the KPI's own refusal (KpiUsability), and the two refusals the
  *     evaluator makes at run time from the REST of the file went straight past it: a sustainedFor
- *     that is not a whole number of the source's step, and a requiresLoad/divideBy the client rule
- *     set cannot satisfy. Both are INVALID_RULE at the next run — a config error, exit 1.
+ *     that is not a whole number of the source's step, and (until C5) a requiresLoad/divideBy the
+ *     client rule set could not satisfy. Both were INVALID_RULE at the next run — a config error,
+ *     exit 1. A requiresLoad condition the mapper refuses is the KPI's own refusal now.
  *   - C-8 / R1-9: a seed "passes on its own run by construction" — except when the series is
  *     negative (1.5 x -10 = -15, and `gt -15` FAILs at -10), or names a source the file no longer
  *     declares.
@@ -47,11 +48,6 @@ const AT_DEFAULT = { sources: [{ id: 'metrics', stepMillis: 15000 }] };
 function kpi(json) {
     return SK._kpiFromJson(Object.assign({ id: 'k', component: 'c', query: 'q',
         reduce: { kind: 'max' }, fail: { gt: 1 } }, json), BLOCK.components);
-}
-
-/** A client rule result, the shape WIR.asserts.evaluate returns. */
-function rule(id, metric, extra) {
-    return Object.assign({ id: id, metric: metric, status: 'PASS', matched: 1, results: [] }, extra);
 }
 
 // ---------------------------------------------------------------- C-13
@@ -134,7 +130,7 @@ test('R1-5: the step the next collection uses is the one this collection was tak
 
 test('R1-5: a sustainedFor no window of the collection\'s step can span is refused before a Save', () => {
     const odd = kpi({ reduce: { kind: 'max', over: { sustainedFor: '1500ms' } } });
-    const refusal = SK._saveRefusal(odd, BLOCK, [], AT_1S);
+    const refusal = SK._saveRefusal(odd, AT_1S);
     /* The collection's step, and the flag that sets it (U8d) — "the source's 1s steps" sent a
        reader looking for a source the file no longer has (C8). ServerKpiEvaluator's words. */
     assert.ok(refusal && refusal.indexOf("1.5s is not a whole number of the collection's 1s steps") >= 0,
@@ -143,41 +139,79 @@ test('R1-5: a sustainedFor no window of the collection\'s step can span is refus
     assert.ok(refusal.indexOf("the source's") < 0, 'refusal was: ' + refusal);
 
     assert.strictEqual(SK._saveRefusal(kpi({ reduce: { kind: 'max', over: { sustainedFor: '2s' } } }),
-        BLOCK, [], AT_1S), null);
+        AT_1S), null);
     // Java's own example: 20s on a 15s Prometheus step — the default when none is declared.
     const twenty = kpi({ reduce: { kind: 'max', over: { sustainedFor: '20s' } } });
-    assert.ok(/15s steps/.test(SK._saveRefusal(twenty, BLOCK, [], AT_DEFAULT) || ''));
+    assert.ok(/15s steps/.test(SK._saveRefusal(twenty, AT_DEFAULT) || ''));
     // A span no longer than one step reduces to the plain extreme, which is always answerable.
     assert.strictEqual(SK._saveRefusal(kpi({
-        reduce: { kind: 'max', over: { sustainedFor: '10s' } } }), BLOCK, [], AT_DEFAULT), null);
+        reduce: { kind: 'max', over: { sustainedFor: '10s' } } }), AT_DEFAULT), null);
 });
 
-// ---------------------------------------------------------------- R1-5: the client rules
+// ---------------------------------------------------------------- R1-5: the load condition
 
-test('R1-5: a load reference the evaluator refuses is refused before a Save', () => {
-    const rules = [
-        rule('load:throughput', 'throughput'),
-        rule('load:per-sampler', 'throughput', { matched: 3 }),
-        rule('p95-rule', 'p95'),
-        rule('load:missed', 'throughput', { status: 'FAIL' })
-    ];
-    const several = SK._saveRefusal(kpi({ divideBy: 'load:per-sampler' }), BLOCK, rules);
-    assert.ok(several && several.indexOf('matched 3 samplers') >= 0, 'refusal was: ' + several);
-    const unknown = SK._saveRefusal(kpi({ requiresLoad: 'load:typo' }), BLOCK, rules);
-    assert.ok(unknown && unknown.indexOf('not a declared client rule') >= 0, 'refusal was: ' + unknown);
-    const wrongMetric = SK._saveRefusal(kpi({ requiresLoad: 'p95-rule' }), BLOCK, rules);
-    assert.ok(wrongMetric && wrongMetric.indexOf('must name a throughput rule') >= 0,
-        'refusal was: ' + wrongMetric);
+test('R1-5: a requiresLoad condition the mapper refuses is refused before a Save', () => {
+    // C5: the condition states the load; the old string naming a client rule is refused in its sentence.
+    assert.strictEqual(SK._saveRefusal(kpi({ requiresLoad: 'load:throughput' })),
+        'requiresLoad now states the load itself: {"target": {…}, "metric": "throughput", "gte": …}; '
+        + 'it no longer names a client rule');
+    const less = SK._saveRefusal(kpi({ requiresLoad: { target: { scope: 'overall' }, lt: 5 } }));
+    assert.ok(less && less.indexOf('requiresLoad.lt is not a load condition') === 0, 'refusal was: ' + less);
+    // A condition this run did not meet is a verdict about the run, not a defect in the file.
+    assert.strictEqual(SK._saveRefusal(kpi({ requiresLoad: { target: { scope: 'overall' }, metric: 'throughput',
+        gte: 1e9 } })), null);
+    // divideBy is a retired key, refused as one.
+    const ratio = SK._saveRefusal(kpi({ divideBy: 'load:throughput' }));
+    assert.ok(ratio && ratio.indexOf('"divideBy" is not a key of a server assert') === 0, 'refusal was: ' + ratio);
+});
 
-    // A load rule that FAILED is a verdict about the run, not a defect in the file.
-    assert.strictEqual(SK._saveRefusal(kpi({ requiresLoad: 'load:missed' }), BLOCK, rules), null);
-    // requiresLoad on a several-sampler rule is fine: it asks whether the load held, not for one number.
-    assert.strictEqual(SK._saveRefusal(kpi({ requiresLoad: 'load:per-sampler' }), BLOCK, rules), null);
-    assert.strictEqual(SK._saveRefusal(kpi({ divideBy: 'load:throughput' }), BLOCK, rules), null);
+test('R1-5: a block requiresLoad an assert inherits and Java refuses is said, never a refusal of the assert', () => {
+    const inherits = SK._kpiFromJson({ id: 'k', component: 'c', query: 'q', reduce: { kind: 'max' }, fail: { gt: 1 } },
+        BLOCK.components, SK._blockLoadOf({ requiresLoad: 'load:throughput' }));
+    // The next run refuses it, as the mapper records the block's refusal on every assert inheriting it ...
+    assert.ok(inherits.problems[0].indexOf('serverMetrics.requiresLoad now states the load itself') === 0,
+        inherits.problems[0]);
+    // ... and this form has no field to fix it, so a Save is not stopped: the warning says where to go.
+    assert.strictEqual(SK._saveRefusal(inherits), null);
+    const warned = plain(SK._editorWarnings(inherits));
+    assert.ok(warned.some((w) => w.indexOf('serverMetrics.requiresLoad applies to this server assert and cannot be used: '
+        + 'serverMetrics.requiresLoad now states the load itself') === 0
+        && w.indexOf('fix it with Edit document') > 0), JSON.stringify(warned));
+    // An assert writing its own condition does not inherit the block's.
+    const own = SK._kpiFromJson({ id: 'k', component: 'c', query: 'q', reduce: { kind: 'max' }, fail: { gt: 1 },
+        requiresLoad: { target: { scope: 'overall' }, gte: 1 } }, BLOCK.components, SK._blockLoadOf({ requiresLoad: 'x' }));
+    assert.deepStrictEqual(plain(own.problems), []);
+    assert.strictEqual(own.load.field, 'requiresLoad');
+});
+
+test('the editor shows a condition it can say in its two fields, and carries any other as written', () => {
+    assert.deepStrictEqual(plain(SK._loadFields(null)), { target: '', value: '', op: 'gte' });
+    assert.deepStrictEqual(plain(SK._loadFields({ target: { sampler: 'POST message' }, metric: 'throughput', gte: 0.8 })),
+        { target: '{"sampler":"POST message"}', op: 'gte', value: '0.8' });
+    assert.deepStrictEqual(plain(SK._loadFields({ target: { scope: 'overall' }, gt: 5 })),
+        { target: '{"scope":"overall"}', op: 'gt', value: '5' });
+    // What the two fields cannot say rides as written, never repaired by an unrelated Save.
+    [ 'load:throughput', 5, { gte: 1 }, { target: { scope: 'overall' }, metric: 'Throughput', gte: 1 },
+        { target: { scope: 'overall' }, gte: 1, gt: 2 }, { target: { scope: 'overall' }, lt: 1 },
+        { target: { scope: 'overall' }, gte: 1, note: 'x' }, { target: 'GET /a', gte: 1 } ].forEach((w) => {
+        assert.strictEqual(SK._loadFields(w).target, 'as written', JSON.stringify(w));
+    });
+});
+
+test('the board says the load an assert needs, on its target', () => {
+    const load = (w) => SK._kpiFromJson({ id: 'k', component: 'c', query: 'q', reduce: { kind: 'max' }, fail: { gt: 1 },
+        requiresLoad: w }, BLOCK.components).load;
+    assert.strictEqual(SK._loadText(load({ target: { sampler: 'POST message' }, metric: 'throughput', gte: 0.8 })),
+        'throughput ≥ 0.8 /s on POST message');
+    assert.strictEqual(SK._loadText(load({ target: { scope: 'overall' }, gt: 5 })), 'throughput > 5 /s on the whole run');
+    assert.strictEqual(SK._loadText(load({ target: { samplers: ['GET /a', 'GET /b'] }, gte: 1 })),
+        'throughput ≥ 1 /s on GET /a, GET /b');
+    assert.strictEqual(SK._loadText(load({ target: { match: '^GET' }, gte: 1 })), 'throughput ≥ 1 /s on samplers matching ^GET');
+    assert.strictEqual(SK._loadText(null), '');
 });
 
 test('R1-5: the KPI\'s own refusal still comes first, in the mapper\'s words', () => {
-    const r = SK._saveRefusal(kpi({ component: 'gone' }), BLOCK, []);
+    const r = SK._saveRefusal(kpi({ component: 'gone' }));
     assert.ok(r && r.indexOf("component 'gone' is not declared") === 0, 'refusal was: ' + r);
 });
 
@@ -189,7 +223,7 @@ test('R1-5: a sustainedFor longer than the judged window is said, never refused'
     const long = kpi({ reduce: { kind: 'max', over: { sustainedFor: '1m' } } });
     const w = SK._windowWarning(long, config, payload);
     assert.ok(w && w.indexOf('longer than the window this run is judged over (30s)') >= 0, 'was: ' + w);
-    assert.strictEqual(SK._saveRefusal(long, BLOCK, []), null, 'a longer run may span it');
+    assert.strictEqual(SK._saveRefusal(long), null, 'a longer run may span it');
     assert.strictEqual(SK._windowWarning(kpi({ reduce: { kind: 'max', over: { sustainedFor: '10s' } } }),
         config, payload), null);
     assert.strictEqual(SK._windowWarning(long, config, null), null, 'nothing collected: nothing to compare');

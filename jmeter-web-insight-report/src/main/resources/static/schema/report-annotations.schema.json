@@ -223,11 +223,8 @@
           "description": "The environment used when wir-collect is given no --env. Must be one declared under environments."
         },
         "requiresLoad": {
-          "type": "string",
-          "description": "The default for every server assert: the id of a client throughput rule that must PASS or WARN for the assert to be judged.",
-          "examples": [
-            "load:throughput"
-          ]
+          "$ref": "#/definitions/serverLoad",
+          "description": "The default for every server assert that states no requiresLoad of its own: the load the run must reach for the assert to be judged."
         },
         "collection": {
           "$ref": "#/definitions/serverCollection"
@@ -378,12 +375,8 @@
           "$ref": "#/definitions/predicate"
         },
         "requiresLoad": {
-          "type": "string",
-          "description": "The id of a client throughput rule that must PASS or WARN for this assert to be judged; otherwise NOT_JUDGED / LOAD_NOT_ACHIEVED. Overrides the block's requiresLoad."
-        },
-        "divideBy": {
-          "type": "string",
-          "description": "The id of a client throughput rule over one target: the reduced number is divided by that rule's measured value, per unit of load."
+          "$ref": "#/definitions/serverLoad",
+          "description": "The load the run must reach for this assert to be judged; otherwise NOT_JUDGED / LOAD_NOT_ACHIEVED. Overrides the block's requiresLoad."
         },
         "pack": {
           "type": "string",
@@ -448,6 +441,64 @@
           "description": "The level exceeded at most this fraction of the window: 2% is 0.02."
         }
       }
+    },
+    "serverLoad": {
+      "type": "object",
+      "description": "The load a server assert needs, stated in the server file itself: the client target grammar, throughput, and one positive gte or gt - \"judge this assert only while POST message ran at 0.8/s or more\". Judged by the client judge over the run's samplers; not met is NOT_JUDGED / LOAD_NOT_ACHIEVED, and never fails the build. A value the plugin cannot read (the old string naming a client rule, another metric, lt or lte, both or neither of gte and gt) makes the assert NOT_JUDGED / INVALID_RULE.",
+      "required": [
+        "target"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "target": {
+          "$ref": "#/definitions/target"
+        },
+        "metric": {
+          "type": "string",
+          "description": "The only metric a load condition is about, and the default when left out. Case-insensitive."
+        },
+        "gte": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Judge the assert while the target ran at this many requests per second or more."
+        },
+        "gt": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Judge the assert while the target ran above this many requests per second."
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "gte"
+          ],
+          "not": {
+            "required": [
+              "gt"
+            ]
+          }
+        },
+        {
+          "required": [
+            "gt"
+          ],
+          "not": {
+            "required": [
+              "gte"
+            ]
+          }
+        }
+      ],
+      "examples": [
+        {
+          "target": {
+            "sampler": "POST message"
+          },
+          "metric": "throughput",
+          "gte": 0.8
+        }
+      ]
     },
     "timelineMarker": {
       "type": "object",

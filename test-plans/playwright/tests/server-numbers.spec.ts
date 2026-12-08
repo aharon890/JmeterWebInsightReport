@@ -10,9 +10,9 @@ import { loadClean, switchTab, getReportPath } from './helpers';
  *   - SF15: seconds were rounded to whole units on every verdict surface, and a band was rounded
  *     with them: warn 0.4 / fail 0.6 read "warn > 0 s · fail > 1 s", 3.6 and 4.3 both read "4 s",
  *     and 2.9 read "3 s" beside "fail > 3 s" for a band of 2.95.
- *   - SF16: a slope verdict never said "/min", and a divideBy verdict lost its divisor on the
- *     Summary card; the Per instance panel drew a slope's per-minute bars on the raw unit's axis,
- *     with no band, and never divided a slope ratio.
+ *   - SF16: a slope verdict never said "/min" on the Summary card, and the Per instance panel drew
+ *     a slope's per-minute bars on the raw unit's axis, with no band. (A divideBy ratio's divisor
+ *     was part of it too; spec 006 retired divideBy.)
  *   - SF17: one quantity in two spellings on one screen — the picker's Suggested line, Actual
  *     against Criteria — and axis ticks too long for the room the chart gives them.
  *
@@ -157,28 +157,29 @@ test.describe('SF15: seconds and bands are not rounded', () => {
     await expect(page.locator('#serverStrip .wir-gate-breach').nth(0))
       .toContainText('Kafka · lag-spike 3.004 s vs > 3 s');
     await switchTab(page, 'server');
-    // The live board: cpu-per-rps's ratio (max cpu ÷ the measured throughput) has more than two
-    // decimals. Its band is moved to the ratio's own two-decimal spelling, on the side it did not
-    // reach — `gte` above a ratio that rounds up (a PASS), `gt` below one that rounds down (a FAIL).
+    // The live board: cpu-load-met, db's mean cpu (across avg), has more than two decimals.
+    // Its band is moved to the mean's own two-decimal spelling, on the side it did not reach —
+    // `gte` above a mean that rounds up (a PASS), `gt` below one that rounds down (a FAIL).
+    // (It was cpu-per-rps's ratio until spec 006 retired divideBy.)
     const actual: number = await page.evaluate(() => (window as any).WIR.serverKpis._board()
-      .find((r: any) => r.id === 'cpu-per-rps').actual);
+      .find((r: any) => r.id === 'cpu-load-met').actual);
     const twoDp = Math.round(actual * 100) / 100;
-    expect(twoDp, 'cpu-per-rps happens to have two decimals; this needs another assert').not.toBe(actual);
+    expect(twoDp, 'cpu-load-met happens to have two decimals; this needs another assert').not.toBe(actual);
     const above = twoDp > actual;
     await page.evaluate(([op, v]) => {
       const W = (window as any).WIR.serverKpis;
-      W.edit(W._keyOf('cpu-per-rps'));
+      W.edit(W._keyOf('cpu-load-met'));
       W.set('fail.op', op);
       W.set('fail.value', v);
       W.applyEditor();
     }, [above ? 'gte' : 'gt', String(twoDp)]);
-    const cells = (await rowCells(page, 'cpu-per-rps'))!;
+    const cells = (await rowCells(page, 'cpu-load-met'))!;
     expect(cells[0]).toBe(above ? 'PASS' : 'FAIL');
     const shown = parseFloat(cells[2].replace(/,/g, ''));
     // Written as the band, it read as ON it — a PASS that looked breached, or a FAIL that looked on.
     expect(shown).not.toBe(twoDp);
     expect(Math.sign(shown - twoDp)).toBe(Math.sign(actual - twoDp));
-    expect(cells[2]).toMatch(/^[\d.]+ % ÷ load:throughput$/);
+    expect(cells[2]).toMatch(/^[\d.]+ %$/);
   });
 
   test('[U] SF15: the picker shows the run\'s 2.9 s, suggests 4.3 / 3.6 s, and the board keeps them after Add', async ({ page }) => {
@@ -247,30 +248,7 @@ test.describe('SF16: a verdict number is in the unit it is compared in', () => {
     expect(Math.max(...(inst.values as number[]))).toBeCloseTo(actual, 9);
   });
 
-  test('[U] SF16: a slope ratio\'s Per instance bars are divided, on a per-minute-per-load axis', async ({ page }) => {
-    await loadClean(page, 'E26');
-    await switchTab(page, 'server');
-    await page.evaluate(() => {
-      const W = (window as any).WIR.serverKpis;
-      W.edit(W._keyOf('cpu-per-rps'));
-      W.set('kind', 'slope');
-      W.applyEditor();
-    });
-    const cells = (await rowCells(page, 'cpu-per-rps'))!;
-    expect(cells[2]).toMatch(/ %\/min ÷ load:throughput$/);
-    expect(cells[3]).toBe('fail > 10000 %/min ÷ load:throughput');
-    await openRow(page, 'cpu-per-rps');
-    const inst = (await instanceChart(page, 'cpu-per-rps'))!;
-    expect(inst.name).toBe('%/min ÷ load:throughput');
-    // across avg: the bars average to the verdict. Undivided they sat 24.76x outside it.
-    const actual = await page.evaluate(() => (window as any).WIR.serverKpis._board()
-      .find((r: any) => r.id === 'cpu-per-rps').actual);
-    const values = inst.values as number[];
-    expect(values.reduce((a, b) => a + b, 0) / values.length).toBeCloseTo(actual, 9);
-    expect(inst.lines).toEqual([10000]);
-  });
-
-  test('[U] SF16: the editor\'s band unit follows the unit, the reducer and the divisor as they are chosen', async ({ page }) => {
+  test('[U] SF16: the editor\'s band unit follows the unit and the reducer as they are chosen', async ({ page }) => {
     await loadClean(page, 'E26');
     await switchTab(page, 'server');
     await page.evaluate(() => {
@@ -279,26 +257,23 @@ test.describe('SF16: a verdict number is in the unit it is compared in', () => {
     });
     const unit = page.locator('#serverEditorFailUnit');
     await expect(unit).toHaveText('msgs');
-    await page.evaluate(() => (window as any).WIR.serverKpis.set('divideBy', 'load:throughput'));
-    await expect(unit).toHaveText('msgs ÷ load:throughput');
     await page.evaluate(() => (window as any).WIR.serverKpis.set('kind', 'slope'));
-    await expect(unit).toHaveText('msgs/min ÷ load:throughput');
+    await expect(unit).toHaveText('msgs/min');
     await page.evaluate(() => (window as any).WIR.serverKpis.set('unit', ''));
-    await expect(unit).toHaveText('/min ÷ load:throughput');
-    await expect(page.locator('#serverEditorWarnUnit')).toHaveText('/min ÷ load:throughput');
+    await expect(unit).toHaveText('/min');
+    await expect(page.locator('#serverEditorWarnUnit')).toHaveText('/min');
   });
 
-  test('[U] SF16: the Summary card writes a slope per minute and a ratio per unit of its load', async ({ page }) => {
-    // The build's own entries carry reduce.kind and divideBy; the card wrote the bare unit.
+  test('[U] SF16: the Summary card writes a slope per minute', async ({ page }) => {
+    // The build's own entries carry reduce.kind; the card wrote the bare unit. (It wrote a divideBy
+    // ratio's divisor too, until spec 006 retired divideBy.)
     await patchBakedBeforeLoad(page, {
       'lag-spike': { reduce: { kind: 'slope' } },
-      'lag-p50-warns': { divideBy: 'load:throughput' },
     });
     await loadClean(page, 'E26');
     const rows = page.locator('#serverStrip .wir-gate-breach');
     await expect(rows.nth(0)).toContainText('Kafka · lag-spike 900 msgs/min vs > 500 msgs/min');
-    await expect(rows.nth(1)).toContainText(
-      'DB · lag-p50-warns 120 msgs ÷ load:throughput vs > 100 msgs ÷ load:throughput');
+    await expect(rows.nth(1)).toContainText('DB · lag-p50-warns 120 msgs vs > 100 msgs');
   });
 
   test('[U] SF16/SF17: a catalogue slope reads per minute in Set thresholds, on the board and in Generate\'s review — grouped alike', async ({ page }) => {
@@ -366,7 +341,7 @@ test.describe('SF17: large numbers fit their axes', () => {
   test('[U] SF17: the Summary tab writes one throughput once — the Asserts card reads 24.76 /s, as the Throughput card does', async ({ page }) => {
     // The client card's formatter wrote rates to one decimal: "throughput 24.8 /s vs < 100000 /s"
     // one card from the Test Summary card's "24.76/s". The server reason beside them is Java's
-    // client-rule sentence, mirrored verbatim, and is not this formatter's.
+    // requiresLoad sentence, mirrored verbatim, and is not this formatter's.
     await loadClean(page, 'E26');
     const card = page.locator('.summary-card', { has: page.locator('.card-label', { hasText: /^Throughput$/ }) });
     await expect(card.locator('.card-value')).toHaveText('24.76/s');
@@ -379,7 +354,7 @@ test.describe('SF36: a row that decided nothing draws its Per instance limits mu
   test('[U] SF36: a LOAD NOT ACHIEVED row\'s Per instance lines are muted, a slope\'s included, and a judged row\'s are not', async ({ page }) => {
     await loadClean(page, 'E26');
     await switchTab(page, 'server');
-    // needs-load decided nothing (its load rule FAILED): its bar past a full-strength fail line
+    // needs-load decided nothing (its requiresLoad was not met): its bar past a full-strength fail line
     // read as a breach the run never earned. Value over time already muted it (F4).
     expect((await rowCells(page, 'needs-load'))![0]).toBe('LOAD NOT ACHIEVED');
     await openRow(page, 'needs-load');
@@ -404,31 +379,6 @@ test.describe('SF36: a row that decided nothing draws its Per instance limits mu
     await openRow(page, 'lag-spike');
     expect((await instanceChart(page, 'lag-spike'))!.opacities).toEqual([1, 1]);
   });
-
-  test('[U] SF16/SF36: a ratio whose divisor gave no number draws its bars undivided, with no band, on the undivided unit', async ({ page }) => {
-    await loadClean(page, 'E26');
-    // A divideBy naming no declared rule, as a file can hold it (the editor offers only declared
-    // ones): INVALID, and nothing to divide by. instanceFrame's no-divisor arm — never divided by
-    // null, and no line in ratio units over undivided bars.
-    await addAsserts(page, [
-      { id: 'slope-no-divisor', component: 'db', query: 'cpu', unit: '%', reduce: { kind: 'slope' },
-        divideBy: 'load:missing', fail: { gt: 1 } },
-      { id: 'slope-plain', component: 'db', query: 'cpu', unit: '%', reduce: { kind: 'slope' }, fail: { gt: 1 } },
-    ]);
-    await switchTab(page, 'server');
-    expect((await rowCells(page, 'slope-no-divisor'))![0]).toBe('INVALID');
-    await openRow(page, 'slope-no-divisor');
-    const inst = (await instanceChart(page, 'slope-no-divisor'))!;
-    expect(inst.name).toBe('%/min');
-    expect(inst.lines).toEqual([]);
-    const values = inst.values as (number | null)[];
-    expect(values.length).toBeGreaterThan(0);
-    expect(values.every((v) => v !== null && isFinite(v))).toBe(true);
-    // Undivided: the same bars as the same slope with no divideBy at all.
-    await page.click('.wir-kpi-name:text-is("slope-no-divisor")');
-    await openRow(page, 'slope-plain');
-    expect((await instanceChart(page, 'slope-plain'))!.values).toEqual(values);
-  });
 });
 
 test.describe('SF17: every reader gets one spelling of a number', () => {
@@ -444,9 +394,9 @@ test.describe('SF17: every reader gets one spelling of a number', () => {
     await switchTab(page, 'server');
     // The board read "fail > 10.000 %" — ten thousand in German — beside an editor box holding
     // "10000", and "2,24" one row from Java's sentences in ".".
-    const cells = (await rowCells(page, 'cpu-per-rps'))!;
-    expect(cells[2]).toMatch(/^\d+\.\d+ % ÷ load:throughput$/);
-    expect(cells[3]).toBe('fail > 10000 % ÷ load:throughput');
+    const cells = (await rowCells(page, 'cpu-load-met'))!;
+    expect(cells[2]).toBe('52.97 %');
+    expect(cells[3]).toBe('fail > 10000 %');
   });
 });
 

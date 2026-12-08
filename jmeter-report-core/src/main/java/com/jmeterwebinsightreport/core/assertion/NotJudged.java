@@ -97,18 +97,15 @@ public enum NotJudged {
     LOW_COVERAGE("was collected below the coverage floor"),
 
     /**
-     * Server only. The data is fine; the load is not established. The KPI depends on a load rule
-     * ({@code requiresLoad}, or the {@code divideBy} it needs a number from) that either FAILED —
-     * the run missed its throughput target beyond tolerance, so a band written for 5 RPS says
-     * nothing about a run that produced 3 — or decided nothing at all, so there is no load to
-     * judge against. The detail says which, in the load rule's own words.
+     * Server only. The data is fine; the load is not established. The KPI states the load it needs
+     * ({@code requiresLoad}: a target, throughput, gte or gt) and the run either did not reach it — so a
+     * band written for 5 RPS says nothing about a run that produced 3 — or the condition decided nothing
+     * at all (its target matched no sampler), so there is no load to judge against. The detail says
+     * which, with the number measured.
      *
-     * <p>Neither a config error nor a verdict. When the load rule FAILED it is a client rule and
-     * already carries the FAIL, under {@code failonassert}. When it decided nothing, its own
-     * reason is the config error where there is one ({@code INVALID_RULE}) and nothing is fatal
-     * where there is none ({@code NO_MATCH}, {@code DISABLED}) — so a renamed load sampler stands
-     * the dependent KPIs down without failing the build, and the client gate's NO_MATCH and each
-     * KPI's detail say so. This reason only explains why the dependent KPI stayed silent.
+     * <p>Neither a config error nor a verdict, so it never fails the build: a renamed load sampler stands
+     * the dependent KPIs down, and each KPI's detail says so. A condition that cannot be read at all is
+     * {@code INVALID_RULE}, refused when the file is read.
      *
      * <p>The phrase used to be "the run missed its load target", which was false for the second
      * case and turned the JUnit message into a contradiction ("missed its load target: load rule

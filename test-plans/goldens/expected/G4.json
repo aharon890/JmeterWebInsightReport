@@ -353,8 +353,8 @@
       "criteria": "fail > 1000"
     },
     {
-      "id": "up-per-rps",
-      "description": "divideBy the load rule's measured throughput",
+      "id": "up-load-met",
+      "description": "judged: the run reached the load it requires (requiresLoad met)",
       "component": "db",
       "query": "up",
       "unit": "",
@@ -362,19 +362,25 @@
         "kind": "max"
       },
       "across": "max",
-      "divideBy": "load:throughput",
+      "requiresLoad": {
+        "target": {
+          "scope": "overall"
+        },
+        "metric": "throughput",
+        "gte": 0.001
+      },
       "status": "PASS",
-      "actual": 1.9789,
+      "actual": 49.0,
       "coverage": 1.0,
       "instances": 1,
       "fail": {
         "gt": 1000000.0
       },
-      "criteria": "fail > 1000000 ÷ load:throughput"
+      "criteria": "fail > 1000000"
     },
     {
       "id": "up-needs-load",
-      "description": "NOT_JUDGED / LOAD_NOT_ACHIEVED — the load rule it names FAILED",
+      "description": "NOT_JUDGED / LOAD_NOT_ACHIEVED — the run did not reach the load it requires",
       "component": "kafka",
       "query": "up",
       "unit": "",
@@ -382,10 +388,16 @@
         "kind": "max"
       },
       "across": "max",
-      "requiresLoad": "load:unreachable",
+      "requiresLoad": {
+        "target": {
+          "scope": "overall"
+        },
+        "metric": "throughput",
+        "gte": 100000
+      },
       "status": "NOT_JUDGED",
       "notJudged": "LOAD_NOT_ACHIEVED",
-      "reason": "load rule 'load:unreachable' FAILED: throughput 24.76/s breached < 100000 /s",
+      "reason": "requiresLoad not met: throughput 24.76/s on the whole run, where it asks for ≥ 100000 /s",
       "actual": null,
       "coverage": null,
       "instances": 0,

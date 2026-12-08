@@ -102,7 +102,7 @@ class ServerGateEvaluationTest {
         ServerGateEvaluation load = evaluate(block(null, raw("needs", "server",
                 "\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":1},\"requiresLoad\":\"load:nope\"")), null, run());
         assertFalse(load.evaluated());
-        assertEquals(1, load.fatalConfigErrors(), "requiresLoad: 'load:nope' names no client rule at step 1 too");
+        assertEquals(1, load.fatalConfigErrors(), "requiresLoad: 'load:nope' is the retired string form, refused at step 1 too");
 
         ServerGateEvaluation parked = evaluate(block(null, raw("off", "server",
                 "\"reduce\":{\"kind\":\"nope\"},\"fail\":{\"gt\":1},\"enabled\":false")), null, run());
@@ -118,17 +118,17 @@ class ServerGateEvaluationTest {
     }
 
     @Test
-    void aLoadReferenceThatNamesNoUsableRuleIsFatalOnTheInterimReportAsAtStepThree() throws Exception {
-        String client = "\"assertions\":[{\"id\":\"load:throughput\",\"target\":{\"scope\":\"overall\"},"
-                + "\"metric\":\"throughput\",\"fail\":{\"lt\":0.001}},"
-                + "{\"id\":\"latency\",\"target\":{\"scope\":\"overall\"},\"metric\":\"p95\",\"fail\":{\"gt\":99999}}],";
+    void aLoadConditionThatCannotBeReadIsFatalOnTheInterimReportAsAtStepThree() throws Exception {
+        // C5: the old string naming a client rule, another metric, and the retired divideBy are refused by the
+        // mapper, so step 1 says what step 3 says - with no client rule anywhere in the file.
         String[] broken = {
             raw("needs-typo", "server", "\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":1},\"requiresLoad\":\"load:nope\""),
-            raw("needs-latency", "server", "\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":1},\"requiresLoad\":\"latency\""),
+            raw("needs-latency", "server", "\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":1},"
+                    + "\"requiresLoad\":{\"target\":{\"scope\":\"overall\"},\"metric\":\"p95\",\"gte\":1}"),
             raw("per-typo", "server", "\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":1},\"divideBy\":\"nope\"")
         };
         for (String kpi : broken) {
-            String doc = block(null, kpi).replaceFirst("\\{", "{" + client);
+            String doc = block(null, kpi);
             ServerGateEvaluation step1 = evaluate(doc, null, run());
             ServerGateEvaluation step3 = evaluate(doc, payloadJson("r", ok("lag", 1)), run());
             String id = step3.results().get(0).kpi().id();
@@ -147,51 +147,30 @@ class ServerGateEvaluationTest {
             assertTrue(found, id + ": no step-1 finding saying '" + said + "' in " + step1.findings());
         }
 
-        String fine = block(null, raw("needs-load", "server",
-                "\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":1},\"requiresLoad\":\"load:throughput\""))
-                .replaceFirst("\\{", "{" + client);
+        String fine = block(null, raw("needs-load", "server", "\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":1},"
+                + "\"requiresLoad\":{\"target\":{\"scope\":\"overall\"},\"metric\":\"throughput\",\"gte\":0.001}"));
         assertEquals(0, evaluate(fine, null, run()).fatalConfigErrors());
     }
 
     /**
-     * A {@code divideBy} naming a rule that matched several samplers is refused in the run's own word for one
-     * (contracts/page-words.md, "Not changed yet", done 2026-11-26): "requests" on a k6 run, on the interim report as
-     * at step 3, and today's sentence on a JMeter run.
+     * C5: a server file states its own load and stands alone - no client rule in the document - and its condition is
+     * judged over the run's samplers by the client judge: met, the assert is judged; not met, it is NOT_JUDGED /
+     * LOAD_NOT_ACHIEVED with the number measured, and that is never a config error.
      */
     @Test
-    void aDivideByOverSeveralRequestsIsRefusedInTheRunsOwnWord() throws Exception {
-        String doc = block(null, raw("per-both", "server",
-                "\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":1},\"divideBy\":\"load:both\""))
-                .replaceFirst("\\{", "{\"assertions\":[{\"id\":\"load:both\",\"target\":{\"match\":\"*\"},"
-                        + "\"metric\":\"throughput\",\"fail\":{\"lt\":0.001}}],");
-        String sentence = "divideBy names 'load:both', which matched 2 %ss - a ratio needs one measured load, so "
-                + "name a rule with a single target (\"scope\": \"overall\", or one %s)";
+    void aServerFileStandsAloneItsLoadConditionJudgedOverTheRunsSamplers() throws Exception {
+        String met = block(null, raw("met", "server", "\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":5},"
+                + "\"requiresLoad\":{\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"throughput\",\"gte\":4}"));
+        ServerGateEvaluation judged = evaluate(met, payloadJson("r", ok("lag", 1)), run());
+        assertEquals(com.jmeterwebinsightreport.core.assertion.AssertionStatus.PASS, judged.results().get(0).status());
 
-        com.jmeterwebinsightreport.core.model.ReportData k6 = twoSamplers();
-        k6.getMetadata().setToolName("k6");
-        assertTrue(evaluateRefused(doc, k6).findings().stream().anyMatch(f -> f.ruleId().equals("per-both")
-                && f.message().equals(String.format(sentence, "request", "request"))),
-                "the k6 run's interim report: " + evaluateRefused(doc, k6).findings());
-        com.jmeterwebinsightreport.report.annotation.ReportAnnotations a = ServerFixtures.annotations(doc);
-        ServerGateEvaluation step3 = ServerGateEvaluation.of(a, ServerFixtures.payload(payloadJson("r", ok("lag", 1))),
-                GateEvaluation.of(k6, a).gate(), k6);
-        assertEquals(String.format(sentence, "request", "request"), step3.results().get(0).notJudgedDetail(),
-                "the k6 run at step 3");
-
-        assertTrue(evaluateRefused(doc, twoSamplers()).findings().stream().anyMatch(f -> f.ruleId().equals("per-both")
-                && f.message().equals(String.format(sentence, "sampler", "sampler"))),
-                "the JMeter run's interim report: " + evaluateRefused(doc, twoSamplers()).findings());
-    }
-
-    /** {@link ServerFixtures#run()} with a second sampler, so a {@code match: "*"} rule matches two. */
-    private static com.jmeterwebinsightreport.core.model.ReportData twoSamplers() {
-        com.jmeterwebinsightreport.core.model.ReportData data = run();
-        com.jmeterwebinsightreport.core.model.SamplerStatistics b = new com.jmeterwebinsightreport.core.model.SamplerStatistics();
-        b.setSamplerName("GET /b");
-        b.setSampleCount(100);
-        b.setThroughput(5);
-        data.getSamplerStatistics().add(b);
-        return data;
+        String missed = block(null, raw("missed", "server", "\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":5},"
+                + "\"requiresLoad\":{\"target\":{\"sampler\":\"GET /a\"},\"gt\":5}"));
+        ServerGateEvaluation standsDown = evaluate(missed, payloadJson("r", ok("lag", 1)), run());
+        KpiResult r = standsDown.results().get(0);
+        assertEquals(NotJudged.LOAD_NOT_ACHIEVED, r.notJudged());
+        assertEquals("requiresLoad not met: throughput 5/s on GET /a, where it asks for > 5 /s", r.notJudgedDetail());
+        assertEquals(0, standsDown.fatalConfigErrors(), "a load not reached is never a config error");
     }
 
     @Test

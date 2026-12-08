@@ -59,8 +59,8 @@ import java.util.Set;
  * the exit is unaffected. The page's refused-payload notice, and the chip's REFUSED, are the same
  * either way. What does count without a payload is the
  * block's own faults — a literal secret, a {@code packs} key, an unusable source, an unrunnable
- * KPI, and a {@code requiresLoad} or {@code divideBy} naming no client rule (or a non-throughput
- * one) — because the file is wrong whether or not anything was collected, and step 1 and step 3
+ * KPI (a {@code requiresLoad} that cannot be read among them) — because the file is wrong whether
+ * or not anything was collected, and step 1 and step 3
  * of the choreography must agree about the file. The unrunnable asserts are {@code <failure>}s
  * in that suite too ({@link #unrunnableResults()}), as step 3 writes them.
  *
@@ -119,15 +119,13 @@ public final class ServerGateEvaluation {
     private final Map<String, GateSummary> gates;
     private final List<KpiResult> orphans;
     private final List<AssertionValidator.Finding> findings;
-    /** With no payload: the KPIs whose requiresLoad/divideBy cannot resolve. Empty once evaluated. */
-    private final List<KpiResult> referenceRefusals;
     private final ServerMetricsPayloadLoader.Refusal payloadRefusal;
     private final String payloadDetail;
     private final String payloadProblem;
 
     private ServerGateEvaluation(ServerMetricsConfig config, ServerMetricsPayload payload, List<KpiResult> results,
                                  Map<String, GateSummary> gates, List<KpiResult> orphans,
-                                 List<AssertionValidator.Finding> findings, List<KpiResult> referenceRefusals,
+                                 List<AssertionValidator.Finding> findings,
                                  ServerMetricsPayloadLoader.Result collected) {
         this.config = config;
         this.payload = payload;
@@ -135,7 +133,6 @@ public final class ServerGateEvaluation {
         this.gates = gates;
         this.orphans = orphans;
         this.findings = findings;
-        this.referenceRefusals = referenceRefusals;
         this.payloadRefusal = collected == null ? null : collected.refusal();
         this.payloadDetail = collected == null ? null : collected.detail();
         this.payloadProblem = collected == null ? null : collected.problem();
@@ -155,7 +152,7 @@ public final class ServerGateEvaluation {
         logFindings(findings);
         return new ServerGateEvaluation(none, null, Collections.<KpiResult>emptyList(),
                 Collections.<String, GateSummary>emptyMap(), Collections.<KpiResult>emptyList(),
-                findings, Collections.<KpiResult>emptyList(), collected);
+                findings, collected);
     }
 
     /**
@@ -220,23 +217,13 @@ public final class ServerGateEvaluation {
     /**
      * @param annotations the loaded document, or null
      * @param payload     the accepted collector payload, or null when none was given or it was refused
-     * @param clientGate  the client gate, which {@code requiresLoad} and {@code divideBy} resolve against
+     * @param run         this run, or null: the samplers a {@code requiresLoad} condition is judged over (C5), the
+     *                    ramp-up the payload's is checked against, and the run's word for a sampler ("request" on a
+     *                    k6 run; contracts/page-words.md)
      */
     public static ServerGateEvaluation of(ReportAnnotations annotations, ServerMetricsPayload payload,
-                                          GateSummary clientGate) {
-        return of(annotations, payload, null, clientGate, null);
-    }
-
-    /**
-     * As {@link #of(ReportAnnotations, ServerMetricsPayload, GateSummary)}, over the run: the payload's ramp-up is
-     * checked against the report's own, and a sentence that names a sampler says the run's word for one ("request"
-     * on a k6 run; contracts/page-words.md).
-     *
-     * @param run this run, or null
-     */
-    public static ServerGateEvaluation of(ReportAnnotations annotations, ServerMetricsPayload payload,
-                                          GateSummary clientGate, ReportData run) {
-        return of(annotations, payload, null, clientGate, run);
+                                          ReportData run) {
+        return of(annotations, payload, null, run);
     }
 
     /**
@@ -249,19 +236,17 @@ public final class ServerGateEvaluation {
      * @param run        this run, or null
      */
     public static ServerGateEvaluation of(ReportAnnotations annotations, ServerMetricsPayloadLoader.Result collected,
-                                          GateSummary clientGate, ReportData run) {
-        return of(annotations, collected == null ? null : collected.payload(), collected, clientGate, run);
+                                          ReportData run) {
+        return of(annotations, collected == null ? null : collected.payload(), collected, run);
     }
 
     private static ServerGateEvaluation of(ReportAnnotations annotations, ServerMetricsPayload payload,
-                                           ServerMetricsPayloadLoader.Result collected, GateSummary clientGate,
-                                           ReportData run) {
+                                           ServerMetricsPayloadLoader.Result collected, ReportData run) {
         if (annotations == null || annotations.getServerMetrics() == null) {
             return notDeclared(collected);
         }
         ServerMetricsMapper.Result mapped = new ServerMetricsMapper().map(annotations.getServerMetrics());
-        // The run's word for a sampler, in the one refusal the evaluator writes that names one: a divideBy rule that
-        // matched several ("requests" on a k6 run; contracts/page-words.md).
+        // The run's word for a sampler, for the client judge a requiresLoad condition is judged by (contracts/page-words.md).
         ServerKpiEvaluator evaluator = new ServerKpiEvaluator(PageWords.samplerWords(run));
         ServerMetricsConfig config = mapped.config();
         List<AssertionValidator.Finding> findings = new ArrayList<>(mapped.findings());
@@ -284,14 +269,9 @@ public final class ServerGateEvaluation {
         logFindings(findings);
 
         if (!config.declaresAnything() || payload == null) {
-            List<KpiResult> unrunnable = Collections.emptyList();
             if (config.declaresAnything()) {
-                // Step 1 of the choreography, or a refused payload: nothing is judged, but a
-                // requiresLoad or divideBy that names no client rule (or a non-throughput one) is
-                // wrong in the FILE, and the client gate is right here. Asked through the same
-                // arms the evaluator runs at step 3, so the two steps agree about the file.
-                unrunnable = evaluator.referenceRefusals(config, clientGate);
-                appendRuntimeRefusals(findings, unrunnable);
+                // Step 1 of the choreography, or a refused payload: nothing is judged. A requiresLoad that
+                // cannot be read is the mapper's refusal (C5), so step 1 and step 3 already agree about it.
                 // "Server: REFUSED" or "Server: NOT COLLECTED" — the header chip's word for the
                 // state (SF47), and the console verdictLine's: one run, one word on every surface.
                 // "Server", never "gate": "gate" is not a word the file, the page or the console
@@ -309,14 +289,13 @@ public final class ServerGateEvaluation {
             }
             return new ServerGateEvaluation(config, null, Collections.<KpiResult>emptyList(),
                     Collections.<String, GateSummary>emptyMap(), Collections.<KpiResult>emptyList(), findings,
-                    unrunnable, collected);
+                    collected);
         }
 
-        List<KpiResult> results = evaluator.evaluate(config, payload, clientGate);
+        List<KpiResult> results = evaluator.evaluate(config, payload, run);
         // Not every INVALID_RULE is knowable from the KPI alone, so not every one comes from
-        // KpiUsability: a divideBy naming no client rule, a requiresLoad naming a non-throughput
-        // rule, a query the payload never collected are all decided in the evaluator, against
-        // this run. They are still defects in the FILE, and findings[] is the list of those - so
+        // KpiUsability: a query the payload never collected, a sustainedFor the step cannot hold, are
+        // decided in the evaluator, against this run. They are still defects in the FILE, and findings[] is the list of those - so
         // the evaluator's refusals join it here, deduped against what the loader already said.
         appendRuntimeRefusals(findings, results);
         // Every declared gate gets an entry, empty ones included: a gate whose KPIs all vanished
@@ -339,7 +318,7 @@ public final class ServerGateEvaluation {
             gates.put(e.getKey(), GateSummary.of(e.getValue()));
         }
         ServerGateEvaluation evaluation = new ServerGateEvaluation(config, payload, results, gates, orphans, findings,
-                Collections.<KpiResult>emptyList(), collected);
+                collected);
         evaluation.logSummary();
         return evaluation;
     }
@@ -630,10 +609,7 @@ public final class ServerGateEvaluation {
      * <p>UNKNOWN_TYPE is skipped because it is not the KPI's fault and the mapper has already
      * counted it, at the component: readComponents() records one block problem per component of
      * unknown type. Counting it again per assert would make one typo'd type N config errors and
-     * give the console "N problem(s)" for one mistake. Then the KPIs whose requiresLoad or divideBy
-     * names no client rule, or one that is not about throughput: knowable from the file and the
-     * client gate alone, so a typo there must be as fatal from -n -t as it is from -g -o (A1-3).
-     * Disjoint from the first set: referenceRefusals() skips every KPI KpiUsability already refuses.
+     * give the console "N problem(s)" for one mistake.
      */
     private List<ServerKpi> unrunnableWithoutAPayload() {
         List<ServerKpi> unrunnable = new ArrayList<>();
@@ -646,8 +622,7 @@ public final class ServerGateEvaluation {
     /**
      * With no payload, the {@code INVALID_RULE} result of every assert the file makes unrunnable,
      * in declaration order — the same set {@link #blockConfigErrors()} counts, each with the
-     * sentence step 3 would give it (the evaluator asks {@code KpiUsability.refusal} and the same
-     * reference arms). Empty once evaluated, when each sits in its component's summary instead.
+     * sentence step 3 would give it (the evaluator asks {@code KpiUsability.refusal} first). Empty once evaluated, when each sits in its component's summary instead.
      *
      * <p>Public for the JUnit writer (SF47): on an interim or refused run these are the CONFIG
      * ERROR, and a {@code <failure>} per assert is how a {@code junit} step learns of it — the
@@ -674,16 +649,10 @@ public final class ServerGateEvaluation {
         if (payload != null) {
             return unrunnable;
         }
-        Map<ServerKpi, KpiResult> byReference = new java.util.IdentityHashMap<>();
-        for (KpiResult r : referenceRefusals) {
-            byReference.put(r.kpi(), r);
-        }
         for (ServerKpi kpi : config.kpis()) {
             KpiUsability refusal = kpi.enabled() ? KpiUsability.refusal(kpi) : null;
             if (refusal != null && (withUnknownTypes || refusal.reason() != KpiUsability.Reason.UNKNOWN_TYPE)) {
                 unrunnable.add(KpiResult.notJudged(kpi, NotJudged.INVALID_RULE, refusal.reasonText()));
-            } else if (byReference.containsKey(kpi)) {
-                unrunnable.add(byReference.get(kpi));
             }
         }
         return unrunnable;

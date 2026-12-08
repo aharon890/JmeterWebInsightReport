@@ -212,8 +212,8 @@ public class AnnotationLoader {
     /**
      * The annotations file and the server asserts file ({@code webinsight.report.serverasserts}, spec 005), read into
      * one document: the server file's {@code serverMetrics} block in the place the annotations file's would take, so
-     * everything downstream judges the two exactly as one file - {@code requiresLoad} and {@code divideBy} naming a
-     * client rule of the other file included.
+     * everything downstream judges the two exactly as one file. A server file states its own load ({@code requiresLoad},
+     * C5), so it names nothing in the other file and reads the same alone.
      *
      * <p>Client and server stay apart in what can go wrong (C2): a server file that cannot be used becomes one server
      * problem ({@link ServerMetricsJson#getUnreadable()}, which the mapper refuses as one block problem - SERVER NOT

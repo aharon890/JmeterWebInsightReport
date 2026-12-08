@@ -1,10 +1,15 @@
 package com.jmeterwebinsightreport.report.annotation;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jmeterwebinsightreport.core.assertion.AssertionRule;
 import com.jmeterwebinsightreport.core.assertion.AssertionValidator;
+import com.jmeterwebinsightreport.core.assertion.MetricRef;
 import com.jmeterwebinsightreport.core.assertion.Predicate;
+import com.jmeterwebinsightreport.core.assertion.Usability;
 import com.jmeterwebinsightreport.core.servermetrics.Across;
 import com.jmeterwebinsightreport.core.servermetrics.Durations;
 import com.jmeterwebinsightreport.core.servermetrics.KpiUsability;
+import com.jmeterwebinsightreport.core.servermetrics.LoadCondition;
 import com.jmeterwebinsightreport.core.servermetrics.Reducer;
 import com.jmeterwebinsightreport.core.servermetrics.ServerGate;
 import com.jmeterwebinsightreport.core.servermetrics.ServerKpi;
@@ -122,7 +127,9 @@ public final class ServerMetricsMapper {
         readComponents(json, config, findings);
         readEnvironments(json, config, findings);
         readCollection(json, config, findings);
-        config.requiresLoad(blankToNull(json.getRequiresLoad()));
+        // The block's default load condition, read once: every assert without its own is judged under it, and
+        // refused under its sentence when it cannot be read.
+        LoadRead blockLoad = readLoad(json.getRequiresLoad(), BLOCK_ID + ".requiresLoad");
 
         // Build once so the KPI pass can resolve sources and gates against what was declared.
         ServerMetricsConfig declared = config.build();
@@ -130,7 +137,7 @@ public final class ServerMetricsMapper {
         if (json.getAsserts() != null) {
             int index = 0;
             for (ServerMetricsJson.KpiJson k : json.getAsserts()) {
-                ServerKpi kpi = readKpi(k, index++, declared, findings);
+                ServerKpi kpi = readKpi(k, index++, declared, blockLoad, findings);
                 kpis.add(kpi);
                 config.kpi(kpi);
             }
@@ -382,7 +389,7 @@ public final class ServerMetricsMapper {
     // ---- KPIs -------------------------------------------------------------------
 
     private ServerKpi readKpi(ServerMetricsJson.KpiJson k, int index, ServerMetricsConfig declared,
-                              List<AssertionValidator.Finding> findings) {
+                              LoadRead blockLoad, List<AssertionValidator.Finding> findings) {
         String label = !blank(k.getId()) ? k.getId().trim() : BLOCK_ID + ".asserts[" + index + "]";
 
         // The component, its type's catalogue, and the metric — resolved first, because the
@@ -410,8 +417,7 @@ public final class ServerMetricsMapper {
                 .description(k.getDescription())
                 .enabled(!Boolean.FALSE.equals(k.getEnabled()))
                 .unit(blank(k.getUnit()) && metric != null ? metric.unit() : k.getUnit())
-                .requiresLoad(blankToNull(k.getRequiresLoad()))
-                .divideBy(blankToNull(k.getDivideBy()))
+                .requiresLoad(k.getRequiresLoad())
                 .pack(blankToNull(k.getPack()))
                 .metric(metricName)
                 // Read by KpiUsability alone, which warns about a band past it (F2b); nothing judges by it.
@@ -472,6 +478,14 @@ public final class ServerMetricsMapper {
 
         b.warn(readBand(k.getWarn(), "warn", label, findings, b));
         b.fail(readBand(k.getFail(), "fail", label, findings, b));
+
+        // Its own load condition, else the block's (C5).
+        LoadRead load = k.getRequiresLoad() != null ? readLoad(k.getRequiresLoad(), "requiresLoad") : blockLoad;
+        if (load.refusal != null) {
+            problem(b, label, findings, KpiUsability.unreadableLoad(load.refusal));
+        } else {
+            b.load(load.condition);
+        }
 
         retiredKpiKeys(k, label, findings, b);
 
@@ -596,6 +610,97 @@ public final class ServerMetricsMapper {
         return Predicate.of(op, number);
     }
 
+    /** A load condition read from the file, or the sentence it is refused in; both null when none was written. */
+    private static final class LoadRead {
+        static final LoadRead NONE = new LoadRead(null, null);
+        final LoadCondition condition;
+        final String refusal;
+        LoadRead(LoadCondition condition, String refusal) {
+            this.condition = condition;
+            this.refusal = refusal;
+        }
+        static LoadRead refused(String sentence) { return new LoadRead(null, sentence); }
+    }
+
+    private static final ObjectMapper LOAD_BINDER = new ObjectMapper();
+
+    /** The metric a load condition is about, and the only one it may name. */
+    static final String LOAD_METRIC = "throughput";
+
+    /**
+     * {@code requiresLoad} as written (C5): {@code {"target": {…}, "metric": "throughput", "gte": 0.8}} - the
+     * client target grammar, throughput (the default and the only metric), and one positive {@code gte} or
+     * {@code gt}. It becomes the client rule it is judged as, through {@link AssertionRuleMapper} and
+     * {@link Usability}, so no second target or band grammar exists: {@code gte 0.8} is the rule's fail band
+     * {@code lt 0.8}. Refused, in this order: the retired string naming a client rule, a value that is not an
+     * object, a metric other than throughput, a band asking for less load ({@code lt}, {@code lte}), both or
+     * neither of {@code gte} and {@code gt}, a band that is not a positive number, a target that is not an
+     * object, then whatever the client rule mapper refuses. report.js {@code readLoad} is its mirror, and the
+     * server parity vectors pin both.
+     *
+     * @param field {@code requiresLoad}, or {@code serverMetrics.requiresLoad} for the block's default
+     */
+    static LoadRead readLoad(Object written, String field) {
+        if (written == null) {
+            return LoadRead.NONE;
+        }
+        if (written instanceof String) {
+            return LoadRead.refused(field + " now states the load itself: {\"target\": {…}, \"metric\": "
+                    + "\"throughput\", \"gte\": …}; it no longer names a client rule");
+        }
+        if (!(written instanceof Map)) {
+            return LoadRead.refused(field + " must be an object: {\"target\": {…}, \"metric\": \"throughput\", "
+                    + "\"gte\": …}");
+        }
+        Map<?, ?> condition = (Map<?, ?>) written;
+        Object metric = condition.containsKey("metric") ? condition.get("metric") : LOAD_METRIC;
+        MetricRef ref = metric instanceof String ? MetricRef.parse((String) metric) : null;
+        if (ref == null || !LOAD_METRIC.equals(ref.canonicalName())) {
+            return LoadRead.refused(field + ".metric is " + (metric instanceof String ? "'" + metric + "'" : describe(metric))
+                    + " - a load condition is about throughput, the load the run reached");
+        }
+        for (Object key : condition.keySet()) {
+            if ("lt".equals(key) || "lte".equals(key)) {
+                return LoadRead.refused(field + "." + key + " is not a load condition - write gte or gt: the assert "
+                        + "is judged while the target ran at that rate or more");
+            }
+        }
+        boolean gte = condition.containsKey("gte");
+        boolean gt = condition.containsKey("gt");
+        if (gte && gt) {
+            return LoadRead.refused(field + " has both gte and gt - write one");
+        }
+        if (!gte && !gt) {
+            return LoadRead.refused(field + " has no gte or gt - write the load the assert needs, as in \"gte\": 0.8");
+        }
+        String op = gte ? "gte" : "gt";
+        Object value = condition.get(op);
+        Double number = asNumber(value);
+        if (number == null || number <= 0) {
+            return LoadRead.refused(field + "." + op + " must be a positive number, not "
+                    + (value instanceof Number ? numberText((Number) value) : describe(value)));
+        }
+        Object target = condition.get("target");
+        if (target != null && !(target instanceof Map)) {
+            return LoadRead.refused(field + ".target must be an object: {\"sampler\": …}, {\"samplers\": […]}, "
+                    + "{\"match\": …} or {\"scope\": \"overall\"}");
+        }
+        // The client rule it is judged as: the band it must not fall below is the rule's fail band.
+        Map<String, Object> rule = new LinkedHashMap<>();
+        rule.put("id", field);
+        rule.put("target", target);
+        rule.put("metric", metric);
+        rule.put("fail", Collections.singletonMap(gte ? "lt" : "lte", number));
+        AssertionRule mapped = new AssertionRuleMapper().map(Collections.singletonList(
+                LOAD_BINDER.convertValue(rule, ReportAnnotations.AssertionConfig.class))).rules().get(0);
+        Usability refusal = Usability.refusal(mapped);
+        if (refusal != null) {
+            return LoadRead.refused(field + " cannot be judged: " + refusal.reasonText());
+        }
+        return new LoadRead(new LoadCondition(field, mapped,
+                Predicate.of(gte ? Predicate.Op.GTE : Predicate.Op.GT, number)), null);
+    }
+
     private void retiredKpiKeys(ServerMetricsJson.KpiJson k, String label,
                                 List<AssertionValidator.Finding> findings, ServerKpi.Builder b) {
         Map<String, Object> unknown = k.getUnknownKeys();
@@ -635,14 +740,16 @@ public final class ServerMetricsMapper {
                 + "with a reason — SOURCE_FAILED, NO_MATCH or LOW_COVERAGE — and the reason, not a "
                 + "policy, decides what happens: a collection failure is a config error under "
                 + "failonerror, and a query matching nothing is counted and never fatal on its own.");
-        m.put("onLoadShortfall", "\"onLoadShortfall\" is not a key of a server assert. Name the "
-                + "client load rule "
-                + "instead — \"requiresLoad\": \"load:throughput\" — and a run that missed its load "
-                + "leaves this server assert NOT_JUDGED / LOAD_NOT_ACHIEVED. A band is never rescaled.");
-        m.put("loadValidity", "\"loadValidity\" is not a key of a server assert. Load is declared "
-                + "once, as the "
-                + "client rule the file already carries; reference it with \"requiresLoad\": "
-                + "\"<rule id>\".");
+        m.put("onLoadShortfall", "\"onLoadShortfall\" is not a key of a server assert. State the load "
+                + "the assert needs instead — \"requiresLoad\": {\"target\": {\"scope\": \"overall\"}, "
+                + "\"metric\": \"throughput\", \"gte\": 10} — and a run that missed it leaves this server "
+                + "assert NOT_JUDGED / LOAD_NOT_ACHIEVED. A band is never rescaled.");
+        m.put("loadValidity", "\"loadValidity\" is not a key of a server assert. State the load the "
+                + "assert needs with \"requiresLoad\": {\"target\": {…}, \"metric\": \"throughput\", "
+                + "\"gte\": …}.");
+        // C5: a ratio is divided where Prometheus and Grafana divide it, in the query.
+        m.put("divideBy", "\"divideBy\" is not a key of a server assert: divide inside the query "
+                + "(PromQL /), as Prometheus and Grafana do.");
         m.put("required", "\"required\" is not a key of a server assert. Every server assert can "
                 + "fail the build; one that should only be watched gets a warn band and no fail band.");
         m.put("source", "\"source\" is not a key of a server assert — where the metrics come from is "

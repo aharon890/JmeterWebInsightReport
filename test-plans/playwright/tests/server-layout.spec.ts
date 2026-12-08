@@ -419,15 +419,15 @@ test.describe('SF35: labels, handles and axis names stop overlapping', () => {
 
   test('[R] SF35: every axis name is inside its canvas — the y name at the top, the Per instance unit under its axis', async ({ page }) => {
     // Value over time: the y name's 12px box began 3px above the canvas on every row chart, and
-    // "% ÷ load:throughput" also ran off the left edge. Per instance: the name — the verdict unit
-    // since SF16 — sat at the axis's end beside a 24px margin, so "msgs" showed as "m" and a ratio
-    // unit was nearly all cut.
+    // "% ÷ load:throughput" (a divideBy ratio's, retired in spec 006) also ran off the left edge.
+    // Per instance: the name — the verdict unit since SF16 — sat at the axis's end beside a 24px
+    // margin, so "msgs" showed as "m" and a ratio unit was nearly all cut.
     await loadClean(page, 'E26');
     await switchTab(page, 'server');
-    await openRows(page, ['lag-spike', 'cpu-per-rps']);
+    await openRows(page, ['lag-spike', 'cpu-load-met']);
     const check = async () => {
       const problems: string[] = [];
-      for (const id of ['lag-spike', 'cpu-per-rps']) {
+      for (const id of ['lag-spike', 'cpu-load-met']) {
         for (const which of ['time', 'instances'] as const) {
           const c = await rowChart(page, id, which);
           if (!c) return `${id} ${which}: not drawn`;
@@ -443,15 +443,15 @@ test.describe('SF35: labels, handles and axis names stop overlapping', () => {
       return problems.join('; ') || 'ok';
     };
     await expect.poll(check).toBe('ok');
-    // The longest a unit gets: a slope ratio, "%/min ÷ load:throughput".
+    // The longest a unit gets on this fixture: a slope of msgs, "msgs/min".
     await page.evaluate(() => {
       const W = (window as any).WIR.serverKpis;
-      W.edit(W._keyOf('cpu-per-rps'));
+      W.edit(W._keyOf('lag-spike'));
       W.set('kind', 'slope');
       W.applyEditor();
     });
-    await expect.poll(async () => (await rowChart(page, 'cpu-per-rps', 'instances'))?.axisNames.join())
-      .toBe('%/min ÷ load:throughput');
+    await expect.poll(async () => (await rowChart(page, 'lag-spike', 'instances'))?.axisNames.join())
+      .toBe('msgs/min');
     await expect.poll(check).toBe('ok');
   });
 

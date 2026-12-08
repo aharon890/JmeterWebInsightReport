@@ -66,7 +66,8 @@ CASES=(
 )
 # G14 is spec 005: G4's file as two, gate-server.client.json (its assertions) and gate-server.server.json (its
 # serverMetrics block) given as webinsight.report.serverasserts. The run reads the pair as the one file, so below
-# the loop G14 is held to G4 in all three artifacts: requiresLoad and divideBy name client rules of the other file.
+# the loop G14 is held to G4 in all three artifacts. (Until spec 006 its requiresLoad and divideBy named client rules
+# of the other file; a requiresLoad now states its own load, judged over the run.)
 # G13 is spec 001's US1: the same Server tab whatever tool drove the load. Its run is plain.jtl's samples as run
 # data under a k6 run record (test-plans/run-data/S1), built by build-report with no jmeter -g, over G10's inputs:
 # G4's client and server asserts and the goldens' CSV collected in-process. Below the loop it is held to G10: the

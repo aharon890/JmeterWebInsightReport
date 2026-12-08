@@ -404,11 +404,6 @@ public class JunitXmlWriter {
             details.append("reduce:    ").append(kpi.reducer().describe())
                     .append(" across ").append(kpi.across().key()).append('\n');
         }
-        // What the reduction was divided by, beside how it was reduced: the body never said a
-        // ratio was one, so "actual: 36.35 msgs" read as a lag (SF16, the F5 leftovers).
-        if (kpi.divideBy() != null) {
-            details.append("divideBy:  ").append(kpi.divideBy()).append('\n');
-        }
         // criteria and actual in the verdict's unit, as the failure message is (SF16) - so the
         // assert's own bands are the ones its actual is printed beside, unconverted.
         details.append("criteria:  ").append(kpi.describeCriteria()).append('\n');

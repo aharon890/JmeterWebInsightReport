@@ -161,9 +161,10 @@ class CiCdJsonSerializerTest {
                 + "\"asserts\":["
                 + "{\"id\":\"lag\",\"description\":\"d\",\"component\":\"kafka\",\"query\":\"lag\",\"unit\":\"msgs\","
                 + "\"reduce\":{\"kind\":\"max\",\"over\":{\"sustainedFor\":\"15s\"}},\"across\":\"avg\","
-                + "\"requiresLoad\":\"load:throughput\",\"warn\":{\"gt\":100},\"fail\":{\"gt\":500}},"
-                + "{\"id\":\"ratio\",\"component\":\"db\",\"query\":\"conn\",\"reduce\":{\"kind\":\"max\"},"
-                + "\"divideBy\":\"load:throughput\",\"fail\":{\"gt\":10}},"
+                + "\"requiresLoad\":{\"target\":{\"scope\":\"overall\"},\"metric\":\"throughput\",\"gte\":1},"
+                + "\"warn\":{\"gt\":100},\"fail\":{\"gt\":500}},"
+                + "{\"id\":\"conn\",\"component\":\"db\",\"query\":\"conn\",\"reduce\":{\"kind\":\"max\"},"
+                + "\"fail\":{\"gt\":10}},"
                 + "{\"id\":\"empty\",\"component\":\"db\",\"query\":\"none\",\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":1}},"
                 + "{\"id\":\"typo\",\"component\":\"db\",\"query\":\"lag\",\"reduce\":{\"kind\":\"maxx\"},\"fail\":{\"gt\":1}},"
                 + "{\"id\":\"orphan\",\"component\":\"nope\",\"query\":\"lag\",\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":1}}"
@@ -203,20 +204,18 @@ class CiCdJsonSerializerTest {
     }
 
     /**
-     * SF16, the decision pinned: JUnit and the report write a slope verdict in {@code B/min} and a
-     * ratio in {@code ÷ <rule>}, and the JSON's {@code unit} stays the DECLARED one, as F5 kept it
-     * for divideBy. It is a consumed contract, and {@code reduce.kind} and {@code divideBy} already
-     * tell a machine what the verdict unit says.
+     * SF16, the decision pinned: JUnit and the report write a slope verdict in {@code B/min}, and the JSON's
+     * {@code unit} stays the DECLARED one. It is a consumed contract, and {@code reduce.kind} already tells a
+     * machine what the verdict unit says. C5: {@code requiresLoad} is written as the file wrote it - the load
+     * condition, an object - and {@code divideBy} is no longer written.
      */
     @Test
-    void aSlopeOrRatioAssertKeepsItsDeclaredUnit() throws Exception {
+    void aSlopeAssertKeepsItsDeclaredUnitAndItsLoadConditionIsWrittenAsTheFileWroteIt() throws Exception {
         ReportData data = com.jmeterwebinsightreport.report.gate.ServerFixtures.run();
-        String annotations = "{\"assertions\":[{\"id\":\"load:throughput\",\"target\":{\"sampler\":\"GET /a\"},"
-                + "\"metric\":\"throughput\",\"fail\":{\"lt\":1}}],"
-                + "\"serverMetrics\":{\"components\":{\"G\":{\"type\":\"custom\"}},\"asserts\":["
+        String annotations = "{\"serverMetrics\":{\"components\":{\"G\":{\"type\":\"custom\"}},\"asserts\":["
                 + "{\"id\":\"growth\",\"component\":\"G\",\"query\":\"heap\",\"unit\":\"B\",\"reduce\":{\"kind\":\"slope\"},\"fail\":{\"gt\":50}},"
-                + "{\"id\":\"growth-per-rps\",\"component\":\"G\",\"query\":\"heap\",\"unit\":\"B\",\"reduce\":{\"kind\":\"slope\"},"
-                + "\"divideBy\":\"load:throughput\",\"fail\":{\"gt\":10}}"
+                + "{\"id\":\"growth-under-load\",\"component\":\"G\",\"query\":\"heap\",\"unit\":\"B\",\"reduce\":{\"kind\":\"slope\"},"
+                + "\"requiresLoad\":{\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"throughput\",\"gte\":1},\"fail\":{\"gt\":10}}"
                 + "]}}";
         String payload = com.jmeterwebinsightreport.report.gate.ServerFixtures.payloadJson("r",
                 com.jmeterwebinsightreport.report.gate.ServerFixtures.ok("heap", 0, 15, 30, 45, 60));
@@ -238,11 +237,13 @@ class CiCdJsonSerializerTest {
         List<String> keys = new ArrayList<>();
         growth.fieldNames().forEachRemaining(keys::add);
         assertEquals("criteria", keys.get(keys.size() - 1), "appended after every existing key: " + keys);
-        JsonNode both = json.path("serverAsserts").get(1);
-        assertEquals("B", both.path("unit").asText(), "no '/min', no divisor: " + both);
-        assertEquals("load:throughput", both.path("divideBy").asText());
-        assertEquals(12, both.path("actual").asDouble(), 1e-6);
-        assertEquals("fail > 10 B/min ÷ load:throughput", both.path("criteria").asText());
+        JsonNode underLoad = json.path("serverAsserts").get(1);
+        assertEquals("B", underLoad.path("unit").asText(), "no '/min': " + underLoad);
+        assertEquals("{\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"throughput\",\"gte\":1}",
+                underLoad.path("requiresLoad").toString(), "the condition as written, keys in file order");
+        assertFalse(underLoad.has("divideBy"), "divideBy is retired: " + underLoad);
+        assertEquals(60, underLoad.path("actual").asDouble(), 1e-6, "GET /a ran at 5/s, so the condition held");
+        assertEquals("fail > 10 B/min", underLoad.path("criteria").asText());
         // One builder: the page's copy carries the same text (GatePayloadTest holds every key but actual).
         assertEquals("fail > 50 B/min", CiCdJsonSerializer.serverKpiEntries(server, true).get(0).get("criteria"));
     }

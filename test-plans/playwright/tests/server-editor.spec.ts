@@ -663,36 +663,61 @@ test.describe('The KPI editor', () => {
     const warning = page.locator('#serverEditorWarnings .wir-editor-warning',
       { hasText: 'serverMetrics.requiresLoad applies to this server assert' });
     await expect(warning).toHaveCount(1);
+    // Spec 006: the block's condition is an object now, and a name is refused in the mapper's words.
+    await expect(warning).toContainText('serverMetrics.requiresLoad now states the load itself');
     // Batch 4 pointed the sentence at the Asserts tab, the only one that had the button; SF44 gave
     // the Server toolbar its own, so it points here — and the control it names is on this tab.
     await expect(warning).toContainText(/— fix it with Edit document… in this tab’s toolbar$/);
     await expect(page.locator('#tab-server #serverEditDocumentBtn')).toHaveText('Edit document…');
   });
 
-  test('[R] a divideBy over several samplers cannot be saved (R1-5)', async ({ page }) => {
-    // "A ratio needs one measured load": a divisor rule matching three samplers is INVALID_RULE at
-    // the next run. The select offered it and Save wrote it.
+  test('[U] the editor writes the load an assert requires: a target and the throughput it must reach (spec 006)', async ({ page }) => {
+    // C5: requiresLoad states the load itself. "Requires load on" picks the whole run or one sampler,
+    // and "Throughput at least (/s)" the rate; a Save writes the object the next run reads. (The
+    // "Divide by" and client-rule "Requires load" selects it replaced are gone with divideBy.)
     await openServer(page);
-    await page.evaluate(() => {
-      const W = (window as any).WIR;
-      W.asserts.openDocument();
-      const doc = JSON.parse(W.document.text());
-      doc.assertions.push({
-        id: 'load:per-api', target: { match: '*/api/*' }, metric: 'throughput', fail: { lt: 0.001 },
-      });
-      W.asserts.setDocumentText(JSON.stringify(doc, null, 2));
-      W.asserts.applyDocument();
-    });
-    await switchTab(page, 'server');
-    await editKpi(page, 'cpu-per-rps');
-    await page.locator('#serverEditor [data-field="divideBy"]').selectOption('load:per-api');
-    await expect(page.locator('#serverEditor .wir-problem')).toContainText('matched 3 samplers');
-    await expect(page.locator('#serverEditor .wir-btn-primary')).toBeDisabled();
+    await editKpi(page, 'cpu-headroom');
+    const save = page.locator('#serverEditor .wir-btn-primary');
+    const target = page.locator('#serverEditor [data-field="loadTarget"]');
+    await expect(target).toHaveValue('');
+    const labels = await target.locator('option').evaluateAll((os) => os.map((o) => o.textContent));
+    expect(labels.slice(0, 2)).toEqual(['none', 'the whole run']);
+    expect(labels).toContain('GET /api/products');
+    await expect(page.locator('#serverEditor [data-field="divideBy"]')).toHaveCount(0);
 
-    // requiresLoad on the same rule is fine: it asks whether the load held, not for one number.
-    await page.locator('#serverEditor [data-field="divideBy"]').selectOption('load:throughput');
-    await page.locator('#serverEditor [data-field="requiresLoad"]').selectOption('load:per-api');
-    await expect(page.locator('#serverEditor .wir-btn-primary')).toBeEnabled();
+    await target.selectOption('{"scope":"overall"}');
+    const value = page.locator('#serverEditor [data-field="loadValue"]');
+    await expect(value).toHaveCount(1);
+    // A target and no rate is not a condition: Save waits for the number.
+    await expect(save).toBeDisabled();
+    await value.fill('0.5');
+    await expect(save).toBeEnabled();
+    await page.click('#serverEditorSave');
+    const written = () => page.evaluate(() => JSON.parse((window as any).WIR.document.text()).serverMetrics.asserts
+      .find((k: any) => k.id === 'cpu-headroom'));
+    expect((await written()).requiresLoad).toEqual({ target: { scope: 'overall' }, metric: 'throughput', gte: 0.5 });
+    const row = page.locator('#serverKpiTable tbody tr.wir-kpi-row')
+      .filter({ has: page.locator('.wir-kpi-name:text-is("cpu-headroom")') });
+    // The run reached 24.76/s: judged as before.
+    await expect(row.locator('.wir-chip')).toHaveText('PASS');
+
+    // More than the run reached: it decides nothing, and says why with the number measured.
+    await editKpi(page, 'cpu-headroom');
+    await page.locator('#serverEditor [data-field="loadValue"]').fill('100000');
+    await page.click('#serverEditorSave');
+    expect((await written()).requiresLoad.gte).toBe(100000);
+    await expect(row.locator('.wir-chip')).toHaveText('LOAD NOT ACHIEVED');
+    await expect(row).toContainText('needs throughput ≥ 100000 /s on the whole run');
+    expect(await page.evaluate(() => (window as any).WIR.serverKpis._board()
+      .find((r: any) => r.id === 'cpu-headroom').detail))
+      .toBe('requiresLoad not met: throughput 24.76/s on the whole run, where it asks for ≥ 100000 /s');
+
+    // "none" takes the condition away.
+    await editKpi(page, 'cpu-headroom');
+    await page.locator('#serverEditor [data-field="loadTarget"]').selectOption('');
+    await page.click('#serverEditorSave');
+    expect((await written()).requiresLoad).toBeUndefined();
+    await expect(row.locator('.wir-chip')).toHaveText('PASS');
   });
 
   test('[R] every value the model holds is one the form can show and clear (R1-7)', async ({ page }) => {

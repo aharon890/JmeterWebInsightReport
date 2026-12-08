@@ -114,11 +114,10 @@ public final class ServerFixtures {
                 + "\"fail\":{\"gt\":" + failGt + "}}";
     }
 
-    /** The evaluation: the client gate from the same document, the payload as given (null for none). */
+    /** The evaluation over the run given, the payload as given (null for none). */
     public static ServerGateEvaluation evaluate(String annotationsJson, String payloadJson, ReportData data) throws Exception {
         ReportAnnotations a = annotations(annotationsJson);
-        GateEvaluation client = GateEvaluation.of(data, a);
-        return ServerGateEvaluation.of(a, payloadJson == null ? null : payload(payloadJson), client.gate());
+        return ServerGateEvaluation.of(a, payloadJson == null ? null : payload(payloadJson), data);
     }
 
     /**
@@ -127,12 +126,11 @@ public final class ServerFixtures {
      */
     public static ServerGateEvaluation evaluateRefused(String annotationsJson, ReportData data) throws Exception {
         ReportAnnotations a = annotations(annotationsJson);
-        GateEvaluation client = GateEvaluation.of(data, a);
         java.io.File absent = new java.io.File(System.getProperty("java.io.tmpdir"),
                 "wir-absent-" + System.nanoTime() + ".json");
         com.jmeterwebinsightreport.report.servermetrics.ServerMetricsPayloadLoader.Result refused =
                 new com.jmeterwebinsightreport.report.servermetrics.ServerMetricsPayloadLoader()
                         .read(absent, com.jmeterwebinsightreport.core.util.RunIdentity.of(data));
-        return ServerGateEvaluation.of(a, refused, client.gate(), data);
+        return ServerGateEvaluation.of(a, refused, data);
     }
 }

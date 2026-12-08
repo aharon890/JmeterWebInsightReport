@@ -121,7 +121,10 @@ test('SF18: a warn the fail band covers is a WARNING under the assert\'s id, aft
         'warn can never fire: fail > 95 is tested first and already covers warn > 99. Swapped values?');
 });
 
-test('SF18: a refusal only the run can make — a requiresLoad naming no client rule — comes last', () => {
+test('C5: a requiresLoad the mapper refuses is the mapper\'s finding, before KpiUsability\'s', () => {
+    // It was a refusal only the run could make (a requiresLoad naming no client rule), listed last. The
+    // condition is read by the mapper now, so its refusal is the mapper's, in the asserts' order - what
+    // print-asserts and the CI/CD JSON list for the same file.
     const WIR = page({
         components: COMPONENTS,
         asserts: [
@@ -131,10 +134,11 @@ test('SF18: a refusal only the run can make — a requiresLoad naming no client 
         ]
     });
     const listed = findingsOf(WIR);
-    assert.deepStrictEqual(listed.map((f) => f.ruleId), ['no-bands', 'needs-load'],
-        'KpiUsability\'s phase before the run-time refusals, whatever the order of the asserts');
-    assert.strictEqual(listed[0].message, 'no warn or fail band — the server assert can never decide anything');
-    assert.ok(/load:nope/.test(listed[1].message), listed[1].message);
+    assert.deepStrictEqual(listed.map((f) => f.ruleId), ['needs-load', 'no-bands'],
+        'the mapper\'s phase, then KpiUsability\'s');
+    assert.strictEqual(listed[0].message, 'requiresLoad now states the load itself: {"target": {…}, "metric": '
+        + '"throughput", "gte": …}; it no longer names a client rule');
+    assert.strictEqual(listed[1].message, 'no warn or fail band — the server assert can never decide anything');
 });
 
 test('SF18: what the page cannot re-check is the build\'s, kept in the phase Java files it in', () => {

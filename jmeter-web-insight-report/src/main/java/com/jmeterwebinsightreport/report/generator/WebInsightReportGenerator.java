@@ -289,7 +289,7 @@ public class WebInsightReportGenerator {
         // the Server tab as "refused, and why", never as "none was given".
         com.jmeterwebinsightreport.report.gate.ServerGateEvaluation serverGates =
                 com.jmeterwebinsightreport.report.gate.ServerGateEvaluation.of(annotations, collected,
-                        evaluation.gate(), reportData);
+                        reportData);
         artifacts.recordServerGates(serverGates);
         artifacts.recordServerAssertsFile(configuration.getServerAssertsFile() != null);
         if (reportData.getMetadata() != null && reportData.getMetadata().getStartTime() != null

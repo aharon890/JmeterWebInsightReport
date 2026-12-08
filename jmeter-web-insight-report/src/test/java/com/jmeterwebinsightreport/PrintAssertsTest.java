@@ -239,23 +239,33 @@ class PrintAssertsTest {
         assertEquals(4, pair.path("serverAsserts").size(), "the server file still prints");
     }
 
-    /** Spec 005's links across the pair: a requiresLoad naming a client rule of the other file resolves. */
+    /**
+     * C5: a server file states its own load, so it prints the same alone as beside a client file: the condition as
+     * written, and the old string naming a client rule refused in its sentence whether or not the client file
+     * declares that rule.
+     */
     @Test
-    void aLoadConditionNamingTheOtherFilesRuleIsResolvedAsARunResolvesIt() throws Exception {
+    void aLoadConditionPrintsAsWrittenAndTheOldStringFormIsRefusedAloneOrPaired() throws Exception {
         File client = file("c.json", CLIENT);
         File server = file("s.json", "{\"serverMetrics\":{\"components\":{\"kafka\":{\"type\":\"custom\"}},"
                 + "\"asserts\":["
                 + "{\"id\":\"lag\",\"component\":\"kafka\",\"query\":\"lag\",\"reduce\":{\"kind\":\"max\"},"
-                + "\"fail\":{\"gt\":1},\"requiresLoad\":\"load:message-sends-per-second\"},"
-                + "{\"id\":\"orphan\",\"component\":\"kafka\",\"query\":\"lag\",\"reduce\":{\"kind\":\"max\"},"
-                + "\"fail\":{\"gt\":1},\"requiresLoad\":\"load:nope\"}]}}");
-        JsonNode input = print("--annotations", client.getPath(), "--serverasserts", server.getPath())
+                + "\"fail\":{\"gt\":1},\"requiresLoad\":{\"target\":{\"sampler\":\"POST message\"},\"metric\":\"throughput\","
+                + "\"gte\":0.8}},"
+                + "{\"id\":\"old\",\"component\":\"kafka\",\"query\":\"lag\",\"reduce\":{\"kind\":\"max\"},"
+                + "\"fail\":{\"gt\":1},\"requiresLoad\":\"load:message-sends-per-second\"}]}}");
+        JsonNode paired = print("--annotations", client.getPath(), "--serverasserts", server.getPath())
                 .json().path("inputs").get(0);
-        assertFalse(entry(input.path("serverAsserts"), "lag").has("notJudged"));
-        JsonNode orphan = entry(input.path("serverAsserts"), "orphan");
-        assertEquals("INVALID_RULE", orphan.path("notJudged").asText());
-        assertTrue(orphan.path("reason").asText().startsWith("requiresLoad names 'load:nope', which is not a declared"
-                + " client rule"), orphan.toString());
+        JsonNode alone = print("--serverasserts", server.getPath()).json().path("inputs").get(0);
+        assertEquals(paired.path("serverAsserts"), alone.path("serverAsserts"), "the server file reads the same alone");
+        JsonNode lag = entry(alone.path("serverAsserts"), "lag");
+        assertFalse(lag.has("notJudged"), lag.toString());
+        assertEquals("{\"target\":{\"sampler\":\"POST message\"},\"metric\":\"throughput\",\"gte\":0.8}",
+                lag.path("requiresLoad").toString());
+        JsonNode old = entry(alone.path("serverAsserts"), "old");
+        assertEquals("INVALID_RULE", old.path("notJudged").asText());
+        assertEquals("requiresLoad now states the load itself: {\"target\": {…}, \"metric\": \"throughput\", \"gte\": …}; "
+                + "it no longer names a client rule", old.path("reason").asText(), old.toString());
     }
 
     // ------------------------------------------------------------------------------------------- the contract
@@ -293,7 +303,7 @@ class PrintAssertsTest {
             if (expected.has("serverAsserts")) {
                 compared += sameEntries(c[0] + " server", input.path("serverAsserts"), expected.path("serverAsserts"),
                         Arrays.asList("id", "description", "component", "metric", "query", "unit", "reduce", "across",
-                                "requiresLoad", "divideBy", "warn", "fail", "criteria"));
+                                "requiresLoad", "warn", "fail", "criteria"));
             }
         }
         assertTrue(compared > 60, "compared " + compared + " entries");

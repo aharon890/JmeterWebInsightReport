@@ -66,7 +66,8 @@ and `db`, and a server assert for PASS, WARN, FAIL and six of the seven `NOT_JUD
 (`NO_VALUE` is the missing one). Being a step-3 report, it cannot show the interim or refused
 states (`NOT EVALUATED` rows, `Server · NOT COLLECTED` / `REFUSED`). Its `SOURCE_FAILED` comes from
 one CSV row whose time has no zone: that series fails, the others come back, and the source reads
-`PARTIAL`. Beside its two client load rules it carries four near-band client rules — means the
+`PARTIAL`. Beside its two client load rules (no server assert names them since spec 006: its two
+`requiresLoad` asserts state their own load, one the run reached and one it did not) it carries four near-band client rules — means the
 client's rounding put on or across their bands, three within a hundredth and the whole-run mean
 0.09 under its whole-ms band — that `client-numbers.spec.ts` holds every Asserts-tab surface and the
 Budget bar to; no server assert names them, so `runId` and every `collectionId` are unchanged by
@@ -506,7 +507,7 @@ jq gate keeps a dead source from ending the script. **C38** is the save promise 
 the next `jmeter -g` exactly as the page showed it — the page's save re-judged by `jmeter -g`. `save-from-page.js` runs the report's own
 `report.js` in node over E26's page, saves an untouched document, one after a scripted session
 (a client drag, a server drag whose rounding crosses the measured value, an editor retune, a park,
-an add), and one where Generate from this run seeded an assert on a freed series, and each is re-judged by
+an add, and a `requiresLoad` lowered in the editor so a LOAD NOT ACHIEVED assert is judged), and one where Generate from this run seeded an assert on a freed series, and each is re-judged by
 `jmeter -g` over the same committed payload and diffed against the page field by field — every
 server assert, every server component, the client gate. A fourth document is an untouched Download
 of a page built from G3's `gate-broken.json`, six of whose seven rules Java refuses (the seventh is

@@ -274,7 +274,7 @@ class ReportDataSerializerTest {
         com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload payload =
                 com.jmeterwebinsightreport.report.gate.ServerFixtures.payload(payloadJson);
         com.jmeterwebinsightreport.report.gate.ServerGateEvaluation server =
-                com.jmeterwebinsightreport.report.gate.ServerGateEvaluation.of(a, payload, e.gate());
+                com.jmeterwebinsightreport.report.gate.ServerGateEvaluation.of(a, payload, data);
         assertEquals(n - 1.0, server.results().get(0).actual(), "judged over every instance, the last one included");
 
         JsonNode json = objectMapper.readTree(serializer.serializeChartData(data, a, null, e, payload, server));
@@ -455,11 +455,10 @@ class ReportDataSerializerTest {
 
     @Test
     void theThroughputTheBrowserJudgesIsCarriedAtFullPrecision() throws JsonProcessingException {
-        // R2-1: the Server tab re-judges requiresLoad and divideBy from these two numbers, and
-        // Java judges them unrounded. At 2dp a sampler doing 12.496 req/s sat ON a `lt 12.5` load
-        // rule and passed it on the board, while the build stood the dependent KPI down; a ratio
-        // divided by 12.5 where the build divided by 12.496. The parity vectors 'load:edge' and
-        // 'lag-per-edge' pin the judging; this pins the payload they are judged from.
+        // R2-1: the Server tab re-judges a requiresLoad condition from these two numbers, and
+        // Java judges them unrounded. At 2dp a sampler doing 12.496 req/s sat ON a `gte 12.5` load
+        // condition and met it on the board, while the build stood the dependent KPI down. The parity
+        // vectors on GET /edge pin the judging; this pins the payload they are judged from.
         ReportData data = reportDataWithSamplers();
         SamplerStatistics s = data.getSamplerStatistics().get(0);
         s.setSampleCount(1501);                      // 1501 samples over 60 s: 25.0166… req/s overall

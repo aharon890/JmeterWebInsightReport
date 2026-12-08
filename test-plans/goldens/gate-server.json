@@ -2,8 +2,8 @@
   "_comment": [
     "G4: client load rules plus a serverMetrics block, so the golden .json and .xml carry every",
     "branch of the server outputs — two components, PASS, WARN and FAIL, DISABLED, NO_MATCH,",
-    "LOW_COVERAGE, INVALID_RULE, LOAD_NOT_ACHIEVED via requiresLoad on a client rule, a ratio via",
-    "divideBy and a sustainedFor tolerance — against the committed server-metrics.csv",
+    "LOW_COVERAGE, INVALID_RULE, LOAD_NOT_ACHIEVED via a requiresLoad the run did not reach, one",
+    "judged because the run reached its requiresLoad, and a sustainedFor tolerance — against the committed server-metrics.csv",
     "and the committed server-metrics.json collected from plain.jtl under the default title.",
     "Both components are custom (C9): every assert writes the query its CSV rows are named by.",
     "",
@@ -118,27 +118,39 @@
         }
       },
       {
-        "id": "up-per-rps",
-        "description": "divideBy the load rule's measured throughput",
+        "id": "up-load-met",
+        "description": "judged: the run reached the load it requires (requiresLoad met)",
         "component": "db",
         "query": "up",
         "reduce": {
           "kind": "max"
         },
-        "divideBy": "load:throughput",
+        "requiresLoad": {
+          "target": {
+            "scope": "overall"
+          },
+          "metric": "throughput",
+          "gte": 0.001
+        },
         "fail": {
           "gt": 1000000
         }
       },
       {
         "id": "up-needs-load",
-        "description": "NOT_JUDGED / LOAD_NOT_ACHIEVED — the load rule it names FAILED",
+        "description": "NOT_JUDGED / LOAD_NOT_ACHIEVED — the run did not reach the load it requires",
         "component": "kafka",
         "query": "up",
         "reduce": {
           "kind": "max"
         },
-        "requiresLoad": "load:unreachable",
+        "requiresLoad": {
+          "target": {
+            "scope": "overall"
+          },
+          "metric": "throughput",
+          "gte": 100000
+        },
         "fail": {
           "gt": 1
         }

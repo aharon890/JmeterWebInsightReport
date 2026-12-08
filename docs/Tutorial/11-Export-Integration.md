@@ -210,10 +210,10 @@ nothing and why:
 | `DISABLED` | `enabled: false` | nobody's — it was parked |
 | `NO_MATCH` | the target selected nothing | the **file**, usually a renamed sampler |
 | `NO_VALUE` | the run cannot produce this metric | the **run**, not the file |
-| `INVALID_RULE` | unknown metric, unreadable target, no bands; for a server assert also an unknown component, a `requiresLoad`/`divideBy` naming no throughput rule, a `sustainedFor` the collection's step cannot hold, or a query the payload never collected ([Tutorial 13](13-Server-Tab.md#why-a-server-assert-was-not-judged) lists them all) | the **file** |
+| `INVALID_RULE` | unknown metric, unreadable target, no bands; for a server assert also an unknown component, a `requiresLoad` that cannot be read, a retired `divideBy`, a `sustainedFor` the collection's step cannot hold, or a query the payload never collected ([Tutorial 13](13-Server-Tab.md#why-a-server-assert-was-not-judged) lists them all) | the **file** |
 | `SOURCE_FAILED` | *server asserts only* — the series could not be collected: the metric source refused it or never answered (auth, timeout, DNS, 5xx), a placeholder could not be resolved, a catalogue metric has no Prometheus query, or a `--csv` row of it could not be read; the `reason` says which | **DevOps** — credentials or the endpoint; for a CSV row, whoever exported the file |
 | `LOW_COVERAGE` | *server asserts only* — data covered less of the collected window than the coverage floor | whoever owns the collector's wait, step or floor |
-| `LOAD_NOT_ACHIEVED` | *server asserts only* — the load rule it names in `requiresLoad` FAILED or was not judged, or the rule it names in `divideBy` was not judged: the load it depends on was not established | a FAILED load rule: the **test** — re-run it. A load rule that was not judged: whatever that rule's own reason says (a renamed sampler, a parked rule, a broken file) |
+| `LOAD_NOT_ACHIEVED` | *server asserts only* — the run did not reach the load the assert's `requiresLoad` asks for, or its target matched no sampler: the load it depends on was not established | the **test** — re-run it at the load the assert was written for. A target that matched no sampler: the **file** (a renamed sampler) |
 
 Coverage is measured by `wir-collect` over the window it **collected**, and is not recomputed when
 the report judges. With a long ramp-up excluded from the judged window, the figure can therefore
@@ -542,11 +542,11 @@ component's `match` expanded.
   0.02}}` — never the display sentence ("max sustained for 10s") the JUnit XML and the console
   show. A consumer does not parse English, and the object round-trips into a file unchanged. It is
   `null` when the file's reducer could not be read (that assert is `INVALID_RULE`).
-- `requiresLoad` and `divideBy` appear only when the assert declares them. `unit` is always the
-  declared unit, the series' own. For a `divideBy` assert `actual` and the bands are per unit of
-  the load rule's measured value, and for a `slope` they are per minute; the page and the JUnit XML
-  write that unit as `% ÷ load:throughput`, `B/min` or `B/min ÷ load:throughput`. `reduce.kind`
-  and `divideBy` say the same to a machine, so there is no second unit field.
+- `requiresLoad` appears only when the assert declares one, or inherits the block's, and is written
+  as the file wrote it: `{"target": {"scope": "overall"}, "metric": "throughput", "gte": 0.8}`.
+  `unit` is always the declared unit, the series' own. For a `slope` `actual` and the bands are per
+  minute; the page and the JUnit XML write that unit as `B/min`. `reduce.kind` says the same to a
+  machine, so there is no second unit field.
 - `actual` is the reduced number, folded across instances by `across`, to 4 places, plus whatever
   digits keep it on its own side of every band the assert declares, warn and fail alike — the
   client `actual`'s rule at four places instead of two. A FAIL at 3.00004 over `fail > 3` is
@@ -607,7 +607,7 @@ The plugin exits non-zero when **it could not do what it was told**. These count
 | | Example |
 |---|---|
 | it could not produce a complete artifact set | the report itself, or its `.json` or `.xml` sibling, could not be written |
-| it could not build the gate your file declared | a rule naming an unknown metric; an annotations file that would not load at all; a server assert that cannot run (`INVALID_RULE`) or that names no declared component (unless it is parked); a component with an unknown `type`; a key `serverMetrics` does not take, refused with a sentence naming its replacement (`sources`, `gates`, `packs`, `kpis`, `failsBuild` on a component); a `requiresLoad` or `divideBy` naming no client rule, or one that is not about throughput |
+| it could not build the gate your file declared | a rule naming an unknown metric; an annotations file that would not load at all; a server assert that cannot run (`INVALID_RULE`) or that names no declared component (unless it is parked); a component with an unknown `type`; a key `serverMetrics` does not take, refused with a sentence naming its replacement (`sources`, `gates`, `packs`, `kpis`, `failsBuild` on a component, `divideBy` on an assert); a `requiresLoad` that cannot be read |
 | a check a server component depended on never ran | a series that could not be collected (`SOURCE_FAILED`) or data below the coverage floor (`LOW_COVERAGE`); a payload named by `-Jwebinsight.report.servermetrics` that is missing, unreadable, another schema's or another run's, when an enabled server assert is declared |
 
 **This is on by default**; `-Jwebinsight.report.failonerror=false` exits 0 instead, and buys back
@@ -794,8 +794,8 @@ tie, prints `1.00`, not `1.01`.
 
 A number and its unit are separated by a space, as the band beside them is: `610.50 ms`,
 `8.25 /s`, `2.50 %`. A unitless metric (apdex) has none. One sentence is a stated exception: the
-`LOAD_NOT_ACHIEVED` reason quotes the load rule's measurement with its unit attached and only the
-band spaced, `load rule 'load:throughput' FAILED: throughput 24.76/s breached < 100000 /s`, in the
+`LOAD_NOT_ACHIEVED` reason quotes the measured throughput with its unit attached and only the band
+spaced, `requiresLoad not met: throughput 24.76/s on the whole run, where it asks for ≥ 100000 /s`, in the
 `<skipped>` message here and in the JSON's `reason` alike. A pipeline matching that sentence should
 expect `24.76/s`. A rule that judged several samplers is
 reported by its **worst judged match** — the match the JSON's `attainment` describes (see above) —
@@ -870,8 +870,8 @@ fail the build, so none is exempt.
 
 Each testcase body names the assert's `component:`, its `metric:` when it names a catalogue metric,
 then the `query:` that was run, `reduce:` (left out when the reducer could not be read — the
-`problem:` line says why), `divideBy:` when it is a ratio, and `criteria:`, and what was measured. The failure message, `criteria:` and `actual:` are in the unit the verdict compares:
-`B/min` for a `slope`, `msgs ÷ load:throughput` for a `divideBy`.
+`problem:` line says why) and `criteria:`, and what was measured. The failure message, `criteria:` and `actual:` are in the unit the verdict compares:
+`B/min` for a `slope`.
 
 ```xml
   <testsuite name="Checkout Load Test - kafka" tests="4" failures="1" skipped="2" time="0.0">
@@ -911,7 +911,7 @@ They get one suite instead, `<testName> - serverMetrics`, that says why:
   not an error, and a `<failure>` there would mark every step-1 build unstable. A refused payload
   nothing depended on (every assert disabled) is `<skipped>` with its WARNING.
 - **One `<failure>` per server assert the file makes unrunnable whatever is collected** (an
-  unreadable reducer, a `requiresLoad` naming no client rule, a component of unknown type): the
+  unreadable reducer, a `requiresLoad` that cannot be read, a component of unknown type): the
   testcase step 3 writes for it, message and body alike. A component of unknown type counts once in
   the console's `SERVER NOT JUDGED` line, but each assert on it gets its own `<failure>`, as at step 3.
 

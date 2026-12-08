@@ -407,9 +407,10 @@ its own status — client and server are judged separately and never rolled into
 
 The block can also be a file of its own, `{"serverMetrics": {…}}`, named with
 `-Jwebinsight.report.serverasserts` (the listener's **Server Asserts File** field, or
-`build-report --serverasserts`) beside the annotations file. The run reads the two as one file, so
-`requiresLoad` and `divideBy` still name client rules in the annotations file, and a CSV given to
-`jmeter -g` is collected for the server file's asserts. Give the same file to `wir-collect --annotations`.
+`build-report --serverasserts`) beside the annotations file, or alone. The run reads the two as one
+file, and a CSV given to `jmeter -g` is collected for the server file's asserts. The server file names
+nothing in the annotations file: an assert that should be judged only under a load states that load
+itself, `"requiresLoad": {"target": {"scope": "overall"}, "metric": "throughput", "gte": 0.8}`. Give the same file to `wir-collect --annotations`.
 Only one of the two may declare server asserts: with a `serverMetrics` block in both, nothing is
 judged on the server side and the run names both files. A server file that is missing or does not
 read costs the server side only (`SERVER NOT JUDGED`); the client asserts are judged as usual. On

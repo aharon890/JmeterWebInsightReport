@@ -4,12 +4,12 @@
   "",
   "ServerParityTest runs it in Java; server-parity.test.js and server-parity.spec.ts are to run",
   "the same cases in node and in a real report. Neither side owns the definition of a reducer,",
-  "a tolerance, the window, requiresLoad or divideBy: this file does. A case only one side passes",
+  "a tolerance, the window, or requiresLoad: this file does. A case only one side passes",
   "is the bug the file exists to catch. Add a case whenever either side gains behaviour.",
   "",
   "`payload` is a literal server-metrics.json (read through the same bean the generator reads).",
-  "`samplers` and `clientRules` build the client gate requiresLoad/divideBy resolve against,",
-  "through the client evaluator. `config` per case overrides the block's run-level settings.",
+  "`samplers` is the run a requiresLoad condition is judged over, by the client evaluator (C5: the server file",
+  "states its own load, and names no client rule). `config` per case overrides the block's run-level settings.",
   "Expected `actual` values are compared to 1e-6; `reason` is a substring of the detail.",
   "`kpi` is the RAW file entry - one server assert, an element of serverMetrics.asserts (the key",
   "keeps its internal name; D25 renamed only what a user writes): every runner puts it in a block's",
@@ -124,218 +124,6 @@
   "durationMillis": 600000,
   "totalThreads": 10
  },
- "clientRules": [
-  {
-   "id": "load:throughput",
-   "target": {
-    "sampler": "GET /api/products"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 10
-   }
-  },
-  {
-   "id": "load:too-low",
-   "target": {
-    "sampler": "GET /api/products"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 50
-   }
-  },
-  {
-   "id": "load:warns",
-   "target": {
-    "sampler": "GET /api/products"
-   },
-   "metric": "throughput",
-   "warn": {
-    "lt": 50
-   },
-   "fail": {
-    "lt": 1
-   }
-  },
-  {
-   "id": "load:unmatched",
-   "target": {
-    "sampler": "GET /nope"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 1
-   }
-  },
-  {
-   "id": "load:zero",
-   "target": {
-    "sampler": "GET /idle"
-   },
-   "metric": "throughput",
-   "fail": {
-    "gt": 1000
-   }
-  },
-  {
-   "id": "load:unparseable",
-   "target": {
-    "scope": "overall"
-   },
-   "metric": "thruughput",
-   "fail": {
-    "lt": 1
-   }
-  },
-  {
-   "id": "load:everything",
-   "target": {
-    "samplers": [
-     "GET /api/products",
-     "GET /idle"
-    ]
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 0.0001
-   }
-  },
-  {
-   "id": "not-a-load-rule",
-   "target": {
-    "sampler": "GET /api/products"
-   },
-   "metric": "p95",
-   "fail": {
-    "gt": 100000
-   }
-  },
-  {
-   "id": "load:parked",
-   "enabled": false,
-   "target": {
-    "sampler": "GET /api/products"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 1
-   }
-  },
-  {
-   "_comment": "R1-3: no id. Java derives target.slug()-metric = run-throughput; the mirror must too.",
-   "target": {
-    "scope": "overall"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 1
-   }
-  },
-  {
-   "_comment": "R2-3: an explicit null, as the page's annotationsDocument serialises an id-less rule. Derived: get-api-products-throughput.",
-   "id": null,
-   "target": {
-    "sampler": "GET /api/products"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 1
-   }
-  },
-  {
-   "_comment": "C-3: Java canonicalises the metric before asking whether it is throughput.",
-   "id": "load:cased",
-   "target": {
-    "sampler": "GET /api/products"
-   },
-   "metric": "Throughput",
-   "fail": {
-    "lt": 1
-   }
-  },
-  {
-   "id": "load:edge",
-   "target": {
-    "sampler": "GET /edge"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 12.5
-   }
-  },
-  {
-   "id": "load:edge-measure",
-   "target": {
-    "sampler": "GET /edge"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 0.001
-   }
-  },
-  {
-   "_comment": "C38: a load target with six digits. Its FAILED sentence quotes the band, and the page wrote it with the reader's grouping separator (100,000) where Java writes 100000.",
-   "id": "load:far",
-   "target": {
-    "sampler": "GET /api/products"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 100000
-   }
-  },
-  {
-   "_comment": "M7d X: a load target Java wrote in E notation (Double.toString from 1e7), where the page wrote 12345678.5. L12: a band is written in plain digits, so both write 12345678.5.",
-   "id": "load:huge",
-   "target": {
-    "sampler": "GET /api/products"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 12345678.5
-   }
-  },
-  {
-   "_comment": "M7d X: a load target Java wrote in E notation (Double.toString below 1e-3), FAILed by GET /idle's 0 req/s, where the page wrote 0.0005. L12: a band is written in plain digits, so both write 0.0005.",
-   "id": "load:tiny",
-   "target": {
-    "sampler": "GET /idle"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 0.0005
-   }
-  },
-  {
-   "_comment": "Q19 (item 3): a load rule whose fail band covers its warn band (a WARNING, still judged), so GET /edge's 12.496 FAILs lt 13 beside warn lt 12.5. The quoted measurement counts the warn band too: the fail band alone would write 12.50, on the warn band it crossed.",
-   "id": "load:edge-warned",
-   "target": {
-    "sampler": "GET /edge"
-   },
-   "metric": "throughput",
-   "warn": {
-    "lt": 12.5
-   },
-   "fail": {
-    "lt": 13
-   }
-  },
-  {
-   "_comment": "L13: one 'worst'. Two FAILs of one load rule: GET /api/products' 12.5 first, then GET /idle's 0, further past the downward band. RuleResult.worstJudged() and the mirror's worstJudged both name the furthest past it, not the first.",
-   "id": "load:two-fail",
-   "target": {
-    "samplers": [
-     "GET /api/products",
-     "GET /idle"
-    ]
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 100000
-   }
-  }
- ],
  "reasonPhrases": {
   "_comment": "NotJudged.phrase() and WIR.status.REASON_PHRASE, word for word: the load-rule sentences are built from them on both sides.",
   "DISABLED": "was parked with enabled: false",
@@ -2379,86 +2167,6 @@
    }
   },
   {
-   "_comment": "SF16 (F5 leftovers): a divideBy ratio's bands are per unit of the load rule, written as the board writes the ratio: '<unit> ÷ <divideBy>'.",
-   "name": "SF16: a ratio's warning quotes its bands in the ratio's unit",
-   "kpi": {
-    "id": "lag-per-rps-swapped",
-    "component": "c",
-    "query": "lag",
-    "unit": "msgs",
-    "reduce": {
-     "kind": "max"
-    },
-    "warn": {
-     "gt": 100
-    },
-    "fail": {
-     "gt": 60
-    },
-    "divideBy": "load:throughput"
-   },
-   "expect": {
-    "status": "PASS",
-    "actual": 56,
-    "warnings": [
-     "warn can never fire: fail > 60 msgs ÷ load:throughput is tested first and already covers warn > 100 msgs ÷ load:throughput. Swapped values?"
-    ]
-   }
-  },
-  {
-   "_comment": "SF16: slope + divideBy is per minute, then per unit of the load rule: 5 B/min over 12.5 is 0.4 'B/min ÷ load:throughput'.",
-   "name": "SF16: a slope ratio's warning quotes its bands per minute and per unit of load",
-   "kpi": {
-    "id": "heap-slope-per-rps-swapped",
-    "component": "c",
-    "query": "heap",
-    "unit": "B",
-    "reduce": {
-     "kind": "slope"
-    },
-    "warn": {
-     "gt": 2
-    },
-    "fail": {
-     "gt": 1
-    },
-    "divideBy": "load:throughput"
-   },
-   "expect": {
-    "status": "PASS",
-    "actual": 0.4,
-    "warnings": [
-     "warn can never fire: fail > 1 B/min ÷ load:throughput is tested first and already covers warn > 2 B/min ÷ load:throughput. Swapped values?"
-    ]
-   }
-  },
-  {
-   "_comment": "SF16: the negative-only warning quotes the ratio too. With no declared unit the ratio is '÷ <divideBy>' alone, as the board writes it.",
-   "name": "SF16: a negative-only band on a ratio with no unit is quoted per unit of load",
-   "kpi": {
-    "id": "lag-per-rps-negative-only",
-    "component": "c",
-    "query": "lag",
-    "reduce": {
-     "kind": "max"
-    },
-    "warn": {
-     "lt": 0
-    },
-    "fail": {
-     "gt": 60
-    },
-    "divideBy": "load:throughput"
-   },
-   "expect": {
-    "status": "PASS",
-    "actual": 56,
-    "warnings": [
-     "warn < 0 ÷ load:throughput can only fire on a negative value. If this metric is never negative the band never fires and the server assert reports PASS on every run; a band is written in the unit the values are judged in"
-    ]
-   }
-  },
-  {
    "name": "breachBudget on min takes the low quantile",
    "kpi": {
     "id": "budget-min",
@@ -2717,9 +2425,138 @@
    }
   },
   {
-   "name": "requiresLoad on a PASSing load rule judges",
+   "name": "requiresLoad met: the target ran at its gte or more, so the assert is judged",
    "kpi": {
     "id": "cpu-under-load",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gte": 10
+    }
+   },
+   "expect": {
+    "status": "PASS",
+    "actual": 95
+   }
+  },
+  {
+   "name": "requiresLoad with gt: met above it",
+   "kpi": {
+    "id": "cpu-under-gt",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gt": 12
+    }
+   },
+   "expect": {
+    "status": "PASS",
+    "actual": 95
+   }
+  },
+  {
+   "name": "requiresLoad not met withholds the verdict",
+   "kpi": {
+    "id": "cpu-no-load",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gte": 50
+    }
+   },
+   "expect": {
+    "_comment": "The whole sentence, word for word (C38): the measurement as String.format(\"%.2f\") writes it - 12.50, not 12.5 - and the condition as Predicate.describe writes it.",
+    "status": "NOT_JUDGED",
+    "notJudged": "LOAD_NOT_ACHIEVED",
+    "detail": "requiresLoad not met: throughput 12.50/s on GET /api/products, where it asks for ≥ 50 /s"
+   }
+  },
+  {
+   "name": "requiresLoad's number is quoted as Java writes it, never in the reader's locale",
+   "kpi": {
+    "id": "cpu-far-load",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gte": 100000
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "LOAD_NOT_ACHIEVED",
+    "detail": "requiresLoad not met: throughput 12.50/s on GET /api/products, where it asks for ≥ 100000 /s"
+   }
+  },
+  {
+   "name": "requiresLoad on a target that matched nothing says it was not judged, never that the load was missed",
+   "kpi": {
+    "id": "cpu-load-unjudged",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /nope"
+     },
+     "metric": "throughput",
+     "gte": 1
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "LOAD_NOT_ACHIEVED",
+    "detail": "requiresLoad was not judged - it matched nothing in this run - so the load this server assert depends on was never measured"
+   }
+  },
+  {
+   "name": "the old string form naming a client rule is refused in its own words",
+   "kpi": {
+    "id": "cpu-load-typo",
     "component": "c",
     "query": "cpu",
     "reduce": {
@@ -2731,112 +2568,13 @@
     "requiresLoad": "load:throughput"
    },
    "expect": {
-    "status": "PASS",
-    "actual": 95
-   }
-  },
-  {
-   "name": "requiresLoad on a WARNing load rule still judges",
-   "kpi": {
-    "id": "cpu-under-warn",
-    "component": "c",
-    "query": "cpu",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 96
-    },
-    "requiresLoad": "load:warns"
-   },
-   "expect": {
-    "status": "PASS",
-    "actual": 95
-   }
-  },
-  {
-   "name": "requiresLoad on a FAILed load rule withholds the verdict",
-   "kpi": {
-    "id": "cpu-no-load",
-    "component": "c",
-    "query": "cpu",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 96
-    },
-    "requiresLoad": "load:too-low"
-   },
-   "expect": {
-    "status": "NOT_JUDGED",
-    "notJudged": "LOAD_NOT_ACHIEVED",
-    "_comment": "The whole sentence, word for word (C38): Java quotes the measurement as String.format(\"%.2f\") — 12.50, not 12.5 — and the band as Predicate.describe writes it.",
-    "reason": "load rule 'load:too-low' FAILED: throughput 12.50/s breached < 50 /s"
-   }
-  },
-  {
-   "name": "a FAILed load rule's band is quoted as Java writes it, never in the reader's locale",
-   "kpi": {
-    "id": "cpu-far-load",
-    "component": "c",
-    "query": "cpu",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 96
-    },
-    "requiresLoad": "load:far"
-   },
-   "expect": {
-    "status": "NOT_JUDGED",
-    "notJudged": "LOAD_NOT_ACHIEVED",
-    "reason": "load rule 'load:far' FAILED: throughput 12.50/s breached < 100000 /s"
-   }
-  },
-  {
-   "name": "requiresLoad on a load rule that decided nothing",
-   "kpi": {
-    "id": "cpu-load-unjudged",
-    "component": "c",
-    "query": "cpu",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 96
-    },
-    "requiresLoad": "load:unmatched"
-   },
-   "expect": {
-    "status": "NOT_JUDGED",
-    "notJudged": "LOAD_NOT_ACHIEVED",
-    "reason": "load rule 'load:unmatched' was not judged - it matched nothing in this run"
-   }
-  },
-  {
-   "name": "requiresLoad naming no rule",
-   "kpi": {
-    "id": "cpu-load-typo",
-    "component": "c",
-    "query": "cpu",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 96
-    },
-    "requiresLoad": "load:thruput"
-   },
-   "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "not a declared client rule"
+    "detail": "requiresLoad now states the load itself: {\"target\": {…}, \"metric\": \"throughput\", \"gte\": …}; it no longer names a client rule"
    }
   },
   {
-   "name": "requiresLoad naming a rule that is not about throughput",
+   "name": "requiresLoad on a metric other than throughput is refused",
    "kpi": {
     "id": "cpu-load-p95",
     "component": "c",
@@ -2847,18 +2585,30 @@
     "fail": {
      "gt": 96
     },
-    "requiresLoad": "not-a-load-rule"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "p95",
+     "gte": 1
+    }
    },
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "must name a throughput rule"
+    "detail": "requiresLoad.metric is 'p95' - a load condition is about throughput, the load the run reached"
    }
   },
   {
    "name": "the run-level requiresLoad default applies",
    "config": {
-    "requiresLoad": "load:too-low"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gte": 50
+    }
    },
    "kpi": {
     "id": "cpu-default-load",
@@ -2873,13 +2623,20 @@
    },
    "expect": {
     "status": "NOT_JUDGED",
-    "notJudged": "LOAD_NOT_ACHIEVED"
+    "notJudged": "LOAD_NOT_ACHIEVED",
+    "detail": "serverMetrics.requiresLoad not met: throughput 12.50/s on GET /api/products, where it asks for ≥ 50 /s"
    }
   },
   {
-   "name": "a KPI's own requiresLoad overrides the default",
+   "name": "an assert's own requiresLoad overrides the default",
    "config": {
-    "requiresLoad": "load:too-low"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gte": 50
+    }
    },
    "kpi": {
     "id": "cpu-own-load",
@@ -2891,7 +2648,13 @@
     "fail": {
      "gt": 96
     },
-    "requiresLoad": "load:throughput"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gte": 10
+    }
    },
    "expect": {
     "status": "PASS",
@@ -2899,101 +2662,123 @@
    }
   },
   {
-   "name": "divideBy divides by the load rule's measured value",
+   "name": "the retired key \"divideBy\" is refused in its own words",
    "kpi": {
     "id": "lag-per-rps",
     "component": "c",
-    "query": "lag",
+    "query": "cpu",
     "reduce": {
      "kind": "max"
     },
     "fail": {
-     "gt": 60
+     "gt": 96
     },
     "divideBy": "load:throughput"
    },
    "expect": {
-    "status": "PASS",
-    "actual": 56
-   }
-  },
-  {
-   "name": "divideBy by a FAILed load rule still has a number",
-   "kpi": {
-    "id": "lag-per-low-rps",
-    "component": "c",
-    "query": "lag",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 60
-    },
-    "divideBy": "load:too-low"
-   },
-   "expect": {
-    "status": "PASS",
-    "actual": 56
-   }
-  },
-  {
-   "name": "divideBy by a rule that decided nothing",
-   "kpi": {
-    "id": "lag-per-nothing",
-    "component": "c",
-    "query": "lag",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 60
-    },
-    "divideBy": "load:unmatched"
-   },
-   "expect": {
     "status": "NOT_JUDGED",
-    "notJudged": "LOAD_NOT_ACHIEVED",
-    "reason": "load:unmatched"
+    "notJudged": "INVALID_RULE",
+    "detail": "\"divideBy\" is not a key of a server assert: divide inside the query (PromQL /), as Prometheus and Grafana do."
    }
   },
   {
-   "name": "divideBy naming no rule",
+   "name": "requiresLoad asking for less load is refused",
    "kpi": {
-    "id": "lag-per-typo",
+    "id": "cpu-load-less",
     "component": "c",
-    "query": "lag",
+    "query": "cpu",
     "reduce": {
      "kind": "max"
     },
     "fail": {
-     "gt": 60
+     "gt": 96
     },
-    "divideBy": "nope"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "lt": 10
+    }
    },
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "divideBy names 'nope'"
+    "detail": "requiresLoad.lt is not a load condition - write gte or gt: the assert is judged while the target ran at that rate or more"
    }
   },
   {
-   "name": "divideBy a measured zero",
+   "name": "requiresLoad with no band is refused",
    "kpi": {
-    "id": "lag-per-zero",
+    "id": "cpu-load-no-band",
     "component": "c",
-    "query": "lag",
+    "query": "cpu",
     "reduce": {
      "kind": "max"
     },
     "fail": {
-     "gt": 60
+     "gt": 96
     },
-    "divideBy": "load:zero"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput"
+    }
    },
    "expect": {
     "status": "NOT_JUDGED",
-    "notJudged": "NO_VALUE",
-    "reason": "measured 0"
+    "notJudged": "INVALID_RULE",
+    "detail": "requiresLoad has no gte or gt - write the load the assert needs, as in \"gte\": 0.8"
+   }
+  },
+  {
+   "name": "requiresLoad with a band that is not a positive number is refused",
+   "kpi": {
+    "id": "cpu-load-zero",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gte": 0
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "INVALID_RULE",
+    "detail": "requiresLoad.gte must be a positive number, not 0"
+   }
+  },
+  {
+   "name": "requiresLoad with no target is refused in the client rule mapper's words",
+   "kpi": {
+    "id": "cpu-load-no-target",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 96
+    },
+    "requiresLoad": {
+     "metric": "throughput",
+     "gte": 1
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "INVALID_RULE",
+    "detail": "requiresLoad cannot be judged: no target — add one of \"sampler\", \"samplers\", \"match\" or {\"scope\": \"overall\"}"
    }
   },
   {
@@ -3188,68 +2973,111 @@
    }
   },
   {
-   "name": "divideBy naming no client rule is a file defect whatever the run carried",
+   "name": "requiresLoad with both gte and gt is refused",
    "kpi": {
-    "id": "div-typo",
-    "component": "c",
-    "query": "ramp-only",
-    "reduce": {
-     "kind": "max"
-    },
-    "divideBy": "load:thruput",
-    "fail": {
-     "gt": 1
-    }
-   },
-   "expect": {
-    "status": "NOT_JUDGED",
-    "notJudged": "INVALID_RULE",
-    "reason": "not a declared client rule"
-   }
-  },
-  {
-   "name": "divideBy naming a rule that matched many samplers is refused, not silently one of them",
-   "kpi": {
-    "id": "div-many",
+    "id": "cpu-load-two-bands",
     "component": "c",
     "query": "cpu",
     "reduce": {
      "kind": "max"
     },
-    "divideBy": "load:everything",
     "fail": {
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gte": 1,
      "gt": 1
     }
    },
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "matched 2 samplers"
+    "detail": "requiresLoad has both gte and gt - write one"
    }
   },
   {
-   "name": "on a k6 run the same refusal says requests, k6's word for samplers",
+   "name": "requiresLoad on the whole run, its metric left out, judges",
+   "kpi": {
+    "id": "cpu-load-overall",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "scope": "overall"
+     },
+     "gte": 1
+    }
+   },
+   "expect": {
+    "status": "PASS",
+    "actual": 95
+   }
+  },
+  {
+   "name": "requiresLoad on the whole run not met is quoted on the whole run, never on its label",
+   "kpi": {
+    "id": "cpu-load-overall-missed",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "scope": "overall"
+     },
+     "metric": "throughput",
+     "gte": 100000
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "LOAD_NOT_ACHIEVED",
+    "reason": "/s on the whole run, where it asks for ≥ 100000 /s"
+   }
+  },
+  {
+   "name": "on a k6 run requiresLoad is judged as on a JMeter run",
    "tool": "k6",
    "kpi": {
-    "id": "div-many-k6",
+    "id": "cpu-no-load-k6",
     "component": "c",
     "query": "cpu",
     "reduce": {
      "kind": "max"
     },
-    "divideBy": "load:everything",
     "fail": {
-     "gt": 1
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gte": 50
     }
    },
    "expect": {
     "status": "NOT_JUDGED",
-    "notJudged": "INVALID_RULE",
-    "detail": "divideBy names 'load:everything', which matched 2 requests - a ratio needs one measured load, so name a rule with a single target (\"scope\": \"overall\", or one request)"
+    "notJudged": "LOAD_NOT_ACHIEVED",
+    "detail": "requiresLoad not met: throughput 12.50/s on GET /api/products, where it asks for ≥ 50 /s"
    }
   },
   {
-   "name": "requiresLoad naming a rule whose metric text does not parse is LOAD_NOT_ACHIEVED, not INVALID_RULE",
+   "name": "requiresLoad on a metric whose text does not parse is refused like any metric but throughput",
    "kpi": {
     "id": "needs-unparseable-load",
     "component": "c",
@@ -3257,15 +3085,21 @@
     "reduce": {
      "kind": "max"
     },
-    "requiresLoad": "load:unparseable",
     "fail": {
-     "gt": 1
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "scope": "overall"
+     },
+     "metric": "thruughput",
+     "gte": 1
     }
    },
    "expect": {
     "status": "NOT_JUDGED",
-    "notJudged": "LOAD_NOT_ACHIEVED",
-    "reason": "load rule 'load:unparseable'"
+    "notJudged": "INVALID_RULE",
+    "detail": "requiresLoad.metric is 'thruughput' - a load condition is about throughput, the load the run reached"
    }
   },
   {
@@ -3353,9 +3187,9 @@
    }
   },
   {
-   "name": "requiresLoad on a DISABLED load rule says it was not judged, never that a target was missed",
+   "name": "requiresLoad that is not an object is refused",
    "kpi": {
-    "id": "cpu-load-parked",
+    "id": "cpu-load-number",
     "component": "c",
     "query": "cpu",
     "reduce": {
@@ -3364,12 +3198,12 @@
     "fail": {
      "gt": 96
     },
-    "requiresLoad": "load:parked"
+    "requiresLoad": 5
    },
    "expect": {
     "status": "NOT_JUDGED",
-    "notJudged": "LOAD_NOT_ACHIEVED",
-    "reason": "load rule 'load:parked' was not judged - it was parked with enabled: false - so the load this server assert depends on was never measured"
+    "notJudged": "INVALID_RULE",
+    "detail": "requiresLoad must be an object: {\"target\": {…}, \"metric\": \"throughput\", \"gte\": …}"
    }
   },
   {
@@ -3698,45 +3532,7 @@
    }
   },
   {
-   "name": "requiresLoad names the id Java derives for an id-less overall rule",
-   "kpi": {
-    "id": "cpu-derived-load",
-    "component": "c",
-    "query": "cpu",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 96
-    },
-    "requiresLoad": "run-throughput"
-   },
-   "expect": {
-    "status": "PASS",
-    "actual": 95
-   }
-  },
-  {
-   "name": "requiresLoad names the id Java derives for a rule written with \"id\": null",
-   "kpi": {
-    "id": "cpu-null-id-load",
-    "component": "c",
-    "query": "cpu",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 96
-    },
-    "requiresLoad": "get-api-products-throughput"
-   },
-   "expect": {
-    "status": "PASS",
-    "actual": 95
-   }
-  },
-  {
-   "name": "requiresLoad on a rule whose metric is written \"Throughput\"",
+   "name": "requiresLoad with its metric written \"Throughput\" is a throughput condition",
    "kpi": {
     "id": "cpu-cased-load",
     "component": "c",
@@ -3747,7 +3543,13 @@
     "fail": {
      "gt": 96
     },
-    "requiresLoad": "load:cased"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "Throughput",
+     "gte": 10
+    }
    },
    "expect": {
     "status": "PASS",
@@ -3755,7 +3557,7 @@
    }
   },
   {
-   "name": "a load rule at the edge FAILS on 12.496 req/s, which round2 would have passed",
+   "name": "requiresLoad at the edge is not met on 12.496 req/s, which round2 would have met",
    "kpi": {
     "id": "cpu-edge-load",
     "component": "c",
@@ -3766,17 +3568,22 @@
     "fail": {
      "gt": 96
     },
-    "requiresLoad": "load:edge"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /edge"
+     },
+     "metric": "throughput",
+     "gte": 12.5
+    }
    },
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "LOAD_NOT_ACHIEVED",
-    "reason": "load rule 'load:edge' FAILED"
+    "reason": "requiresLoad not met"
    }
   },
   {
-   "_comment": "Q19 (item 3): the sentence quotes a client actual beside the band it breached, so it writes it as the CI/CD JSON and JUnit do - two decimals unless they put it on or across a band the load rule declares, then the digits that keep it on its side, and never zero (Digits.beside). String.format(\"%.2f\") quoted this 12.496 as 12.50, on the very band it had FAILed, and the case above checks only the start of the sentence.",
-   "name": "a FAILed load rule's measurement is quoted beside its band, never on it: 12.496/s under < 12.5 /s",
+   "name": "requiresLoad's measurement is quoted beside its number, never on it: 12.496/s under ≥ 12.5 /s",
    "kpi": {
     "id": "cpu-edge-quoted",
     "component": "c",
@@ -3787,38 +3594,22 @@
     "fail": {
      "gt": 96
     },
-    "requiresLoad": "load:edge"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /edge"
+     },
+     "metric": "throughput",
+     "gte": 12.5
+    }
    },
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "LOAD_NOT_ACHIEVED",
-    "detail": "load rule 'load:edge' FAILED: throughput 12.496/s breached < 12.5 /s"
+    "detail": "requiresLoad not met: throughput 12.496/s on GET /edge, where it asks for ≥ 12.5 /s"
    }
   },
   {
-   "_comment": "Q19 and Q1 (item 3): every band the load rule declares counts, warn and fail, as for the CI/CD JSON's and JUnit's client actual. load:edge-warned FAILs lt 13 at 12.496, beside warn lt 12.5: the fail band alone would quote 12.50, on the warn band.",
-   "name": "a FAILed load rule's measurement is quoted off its warn band too: 12.496/s beside warn < 12.5, breached < 13 /s",
-   "kpi": {
-    "id": "cpu-edge-warned",
-    "component": "c",
-    "query": "cpu",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 96
-    },
-    "requiresLoad": "load:edge-warned"
-   },
-   "expect": {
-    "status": "NOT_JUDGED",
-    "notJudged": "LOAD_NOT_ACHIEVED",
-    "detail": "load rule 'load:edge-warned' FAILED: throughput 12.496/s breached < 13 /s"
-   }
-  },
-  {
-   "_comment": "L13: the sentence quotes the load rule's worst judged match, the one definition the JUnit message and the CI/CD JSON's attainment read - the furthest past the band among its FAILs. It quoted the first FAIL, GET /api/products' 12.50.",
-   "name": "a FAILed load rule with two FAILs quotes the worst of them, not the first: 0/s",
+   "name": "requiresLoad over two samplers quotes the furthest from it, not the first: 0/s",
    "kpi": {
     "id": "cpu-two-fail",
     "component": "c",
@@ -3829,34 +3620,21 @@
     "fail": {
      "gt": 96
     },
-    "requiresLoad": "load:two-fail"
+    "requiresLoad": {
+     "target": {
+      "samplers": [
+       "GET /api/products",
+       "GET /idle"
+      ]
+     },
+     "metric": "throughput",
+     "gte": 100000
+    }
    },
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "LOAD_NOT_ACHIEVED",
-    "detail": "load rule 'load:two-fail' FAILED: throughput 0/s breached < 100000 /s"
-   }
-  },
-  {
-   "name": "a ratio divides by the full-precision throughput",
-   "kpi": {
-    "id": "lag-per-edge",
-    "component": "c",
-    "query": "lag",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 56.01
-    },
-    "divideBy": "load:edge-measure"
-   },
-   "expect": {
-    "status": "FAIL",
-    "actual": 56.01792573623559,
-    "breached": {
-     "gt": 56.01
-    }
+    "detail": "requiresLoad not met: throughput 0/s on GET /idle, where it asks for ≥ 100000 /s"
    }
   },
   {
@@ -4947,7 +4725,7 @@
    }
   },
   {
-   "name": "a FAILed load rule's band from 1e7 is quoted in plain digits",
+   "name": "requiresLoad's number from 1e7 is quoted in plain digits",
    "kpi": {
     "id": "num-load-huge",
     "component": "c",
@@ -4958,16 +4736,22 @@
     "fail": {
      "gt": 96
     },
-    "requiresLoad": "load:huge"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gte": 12345678.5
+    }
    },
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "LOAD_NOT_ACHIEVED",
-    "detail": "load rule 'load:huge' FAILED: throughput 12.50/s breached < 12345678.5 /s"
+    "detail": "requiresLoad not met: throughput 12.50/s on GET /api/products, where it asks for ≥ 12345678.5 /s"
    }
   },
   {
-   "name": "a FAILed load rule's band below 1e-3 is quoted in plain digits",
+   "name": "requiresLoad's number below 1e-3 is quoted in plain digits",
    "kpi": {
     "id": "num-load-tiny",
     "component": "c",
@@ -4978,12 +4762,18 @@
     "fail": {
      "gt": 96
     },
-    "requiresLoad": "load:tiny"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /idle"
+     },
+     "metric": "throughput",
+     "gte": 0.0005
+    }
    },
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "LOAD_NOT_ACHIEVED",
-    "detail": "load rule 'load:tiny' FAILED: throughput 0/s breached < 0.0005 /s"
+    "detail": "requiresLoad not met: throughput 0/s on GET /idle, where it asks for ≥ 0.0005 /s"
    }
   },
   {
@@ -5174,7 +4964,7 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "\"onLoadShortfall\" is not a key of a server assert. Name the client load rule instead — \"requiresLoad\": \"load:throughput\" — and a run that missed its load leaves this server assert NOT_JUDGED / LOAD_NOT_ACHIEVED. A band is never rescaled."
+    "detail": "\"onLoadShortfall\" is not a key of a server assert. State the load the assert needs instead — \"requiresLoad\": {\"target\": {\"scope\": \"overall\"}, \"metric\": \"throughput\", \"gte\": 10} — and a run that missed it leaves this server assert NOT_JUDGED / LOAD_NOT_ACHIEVED. A band is never rescaled."
    }
   },
   {
@@ -5194,7 +4984,7 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "\"loadValidity\" is not a key of a server assert. Load is declared once, as the client rule the file already carries; reference it with \"requiresLoad\": \"<rule id>\"."
+    "detail": "\"loadValidity\" is not a key of a server assert. State the load the assert needs with \"requiresLoad\": {\"target\": {…}, \"metric\": \"throughput\", \"gte\": …}."
    }
   },
   {
@@ -5442,23 +5232,6 @@
     "fail": {
      "gt": 150
     }
-   },
-   "expect": {
-    "status": "PASS",
-    "warnings": []
-   }
-  },
-  {
-   "_comment": "F2b: a divideBy ratio is per unit of the load rule, not in the metric's unit, so no ceiling bounds it either.",
-   "name": "F2b: a ratio over a metric with a ceiling is exempt",
-   "kpi": {
-    "id": "db-conn-per-rps",
-    "component": "db",
-    "metric": "connections.used.pct",
-    "fail": {
-     "gt": 150
-    },
-    "divideBy": "load:throughput"
    },
    "expect": {
     "status": "PASS",

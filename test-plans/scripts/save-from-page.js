@@ -13,8 +13,11 @@
  *   <outDir>/noop/    the document a Download writes on an untouched page
  *   <outDir>/edited/  the document after a scripted session, every edit made through the handler
  *                     the UI calls for it:
- *                       - client  load:unreachable dragged from lt 100000 to lt 10 (its dependant
- *                                 needs-load stops being stood down and is judged)
+ *                       - client  load:unreachable dragged from lt 100000 to lt 10 (no server
+ *                                 assert names a client rule since spec 006: needs-load stays
+ *                                 LOAD NOT ACHIEVED)
+ *                       - server  needs-load's requiresLoad lowered in the editor from gte 100000
+ *                                 to gte 10, which the run reached, so it is judged
  *                       - server  lag-spike's fail band dragged to 899.6, which the commit rounds
  *                                 to 900 — across lag's measured 900, so a page that judged one
  *                                 value and saved the other would read FAIL where Java reads WARN
@@ -146,7 +149,14 @@ function save(reportHtml, outDir) {
         problems.push('the client drag did not land: load:unreachable is '
             + JSON.stringify(loadRule && { fail: loadRule.fail, status: loadRule.status }));
     }
-    expectRow('needs-load', 'FAIL', 'a client retune must re-decide the server assert that requires it');
+    expectRow('needs-load', 'LOAD NOT ACHIEVED', 'a client retune reaches no server assert (spec 006)');
+
+    // Server: the load an assert requires, in the editor (spec 006: the condition is the assert's own).
+    SK.edit(keyOf('needs-load'));
+    SK.set('loadValue', '10');
+    SK.applyEditor();
+    edits.push('server needs-load requiresLoad gte 100000 -> gte 10 on the whole run (editor)');
+    expectRow('needs-load', 'FAIL', 'a requiresLoad the run reached must judge the assert');
 
     // Server: a drag, rounded by the commit exactly as a pointer value would be. 899.6 and the 900
     // it rounds to sit on either side of lag's measured 900: judged at 899.6 the row would FAIL,
@@ -191,12 +201,12 @@ function save(reportHtml, outDir) {
     const fresh = loadReportPage(JSON.parse(pristine), page.script);
     const FSK = fresh.serverKpis;
     const seededEdits = [];
-    ['cpu-headroom', 'cpu-per-rps', 'needs-load', 'parked', 'typo-reducer'].forEach((id) => {
+    ['cpu-headroom', 'cpu-load-met', 'needs-load', 'parked', 'typo-reducer'].forEach((id) => {
         const key = FSK._keyOf(id);
         if (!key) problems.push(`the page has no assert called ${id} — E26 changed under C38`);
         else FSK.remove(key);
     });
-    seededEdits.push('server every assert on cpu removed (cpu-headroom, cpu-per-rps, needs-load, parked, typo-reducer)');
+    seededEdits.push('server every assert on cpu removed (cpu-headroom, cpu-load-met, needs-load, parked, typo-reducer)');
     // A series is its component and its query (backends plan §8b): kafka's cpu and db's cpu are
     // two series, freed together, and each is seeded onto its own component.
     const seeds = FSK._seedable();

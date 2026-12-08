@@ -78,15 +78,11 @@ function clientPayload(v: any) {
  */
 const judgeInPage = ({ v, client }: { v: any; client: any }) => {
   const W = (window as any).WIR;
-  const A = W.asserts;
   const SK = W.serverKpis;
 
-  // Live client results — uncapped and full precision. Reading the BAKED
-  // chartData.assertions instead would take a divisor rounded to 2dp out of a list
-  // capped at 200 matches, and a server KPI would not re-decide when its client load
-  // rule was retuned, which is the whole point of a mirror.
-  const rules = v.clientRules.map((r: any, i: number) => A._ruleFromJson(r, i));
-  const clientResults = A.evaluate(rules, client).rules;
+  // The run a requiresLoad condition is judged over (spec 006, C5: the server file states its own
+  // load), uncapped and at full precision, whatever client rules the report carries.
+  const run = client;
 
   // The block's declared components - the file's, with a case's own merged over them by id.
   // The same object ServerParityTest declares. The catalogue is the one this report shipped
@@ -104,10 +100,17 @@ const judgeInPage = ({ v, client }: { v: any; client: any }) => {
     if (c && c.config) {
       if (c.config.excludeRampUp !== undefined) block.collection.excludeRampUp = c.config.excludeRampUp;
       if (c.config.coverageFloor !== undefined) block.collection.coverageFloor = c.config.coverageFloor;
-      if (c.config.requiresLoad !== undefined) block.requiresLoad = c.config.requiresLoad;
     }
     return SK.configFromDocument(block);
   }
+
+  // The block a case's assert is parsed in: the file's components, and the case's own requiresLoad -
+  // which, as in ServerMetricsMapper, every assert that writes none inherits when it is read.
+  const blockFor = (c: any, asserts: any[]) => {
+    const block: any = { components: componentsFor(c), asserts };
+    if (c && c.config && c.config.requiresLoad !== undefined) block.requiresLoad = c.config.requiresLoad;
+    return block;
+  };
 
   const shape = (r: any) => ({
     id: r.id,
@@ -131,13 +134,13 @@ const judgeInPage = ({ v, client }: { v: any; client: any }) => {
       // The PRODUCTION parser, not a hand-written shape — the client side learned that
       // pinning two evaluators while both suites build the rule with a test helper leaves
       // the two PARSERS compared by nothing at all.
-      const kpi = SK.kpisFromDocument({ components: componentsFor(c), asserts: [c.kpi] })[0];
-      return shape(SK.evaluate([kpi], configFor(c), v.payload, clientResults)[0]);
+      const kpi = SK.kpisFromDocument(blockFor(c, [c.kpi]))[0];
+      return shape(SK.evaluate([kpi], configFor(c), v.payload, run)[0]);
     }),
     // Several asserts in one block: two sharing an id are still two results, in order.
     documents: (v.documentCases || []).map((d: any) => {
       const kpis = SK.kpisFromDocument(documentBlock(d));
-      return SK.evaluate(kpis, configFor(null), v.payload, clientResults).map(shape);
+      return SK.evaluate(kpis, configFor(null), v.payload, run).map(shape);
     }),
     // What only a set raises (R2-2/R3-8): the shared-id WARNINGs, then each assert's own.
     documentWarnings: (v.documentCases || []).map((d: any) => {
@@ -152,7 +155,7 @@ const judgeInPage = ({ v, client }: { v: any; client: any }) => {
       if (d.findings === undefined) return null;
       const block = documentBlock(d);
       const kpis = SK.kpisFromDocument(block);
-      const results = SK.evaluate(kpis, configFor(null), v.payload, clientResults);
+      const results = SK.evaluate(kpis, configFor(null), v.payload, run);
       return SK.documentFindings(block, kpis, results, [], null).map((f: any) => ({
         severity: String(f.severity).toUpperCase(), id: f.ruleId, message: f.message }));
     }),
@@ -339,19 +342,14 @@ const judgeTwice = () => {
     const W = (window as any).WIR;
     const data = (window as any).globalChartData;
     const SK = W.serverKpis;
-    const A = W.asserts;
 
     const block = data.annotationsDocument && data.annotationsDocument.serverMetrics;
     const kpis = SK.kpisFromDocument(block);
     const config = SK.configFromDocument(block);
 
-    // The client half re-judged too, so requiresLoad and divideBy resolve against live
-    // results — from a payload whose throughput is now carried at full precision (R2-1).
-    const rules = (data.annotationsDocument.assertions || [])
-      .map((r: any, i: number) => A._ruleFromJson(r, i));
-    const clientResults = A.evaluate(rules, data).rules;
-
-    const mine = SK.evaluate(kpis, config, data.serverMetrics, clientResults);
+    // A requiresLoad condition is judged over the run itself (spec 006, C5), from a payload whose
+    // throughput is carried at full precision (R2-1).
+    const mine = SK.evaluate(kpis, config, data.serverMetrics, data);
     const baked = data.serverKpis || [];
 
     // By POSITION, the way the board looks a baked verdict up: serverKpis[i] is the verdict
@@ -430,7 +428,7 @@ test.describe('Server parity — the end-to-end twin', () => {
       });
 
       // Not vacuous: an integer compares equal at any precision, so at least one baked actual must
-      // carry digits a 4dp wire would have dropped (E26's cpu-per-rps, 2.24146...).
+      // carry digits a 4dp wire would have dropped (E26's cpu-load-met, db's mean cpu).
       const finer = compared.filter((c) => c.recomputable && c.bakedActual !== null
         && c.bakedActual !== Math.round(c.bakedActual * 1e4) / 1e4);
       expect(finer.map((c) => c.id), 'no baked actual carries more than 4 decimals - the page is given the wire\'s 4dp')
@@ -463,14 +461,13 @@ test.describe('Server parity — the end-to-end twin', () => {
     expect(verdict.lagRecomputable).toBe(true);
   });
 
-  test('[U] the throughput the mirror divides by is the one Java divided by (R2-1)', async ({ page }) => {
+  test('[U] the throughput a load condition is judged on is the one Java judged (R2-1)', async ({ page }) => {
     await loadClean(page, 'E26');
 
     // E26 ran 1200 samples in 48.464 s: 24.7606… req/s. The payload carried 24.76, so the
-    // mirror's cpu-per-rps was cpu / 24.76 where the build's was cpu / 24.7606…; the twin above
-    // compared at the wire's 4dp then and could not see it (it compares Java's double now, F7).
-    // Rounded at 2dp, a run sitting exactly on a
-    // load rule's limit passes it here and is stood down in CI.
+    // mirror's divideBy ratio (retired in spec 006) was cpu / 24.76 where the build's was
+    // cpu / 24.7606…. Rounded at 2dp, a run sitting exactly on a requiresLoad condition's limit
+    // passes it here and is stood down in CI.
     const got = await page.evaluate(() => {
       const data = (window as any).globalChartData;
       return { overall: data.overall.throughput, samplers: data.samplers.map((s: any) => s.throughput) };

@@ -21,7 +21,7 @@ Mean: 374ms (FAIL)
     <testcase name="load:throughput" classname="assertions">
     </testcase>
     <testcase name="load:unreachable" classname="assertions">
-      <failure message="Assertion &apos;load:unreachable&apos;: throughput 24.76 /s on Whole run breached &lt; 100000 /s - a load target this run misses, so its dependants are LOAD_NOT_ACHIEVED">
+      <failure message="Assertion &apos;load:unreachable&apos;: throughput 24.76 /s on Whole run breached &lt; 100000 /s - a load target this run misses — a client FAIL; server asserts state their own load">
 target:   Whole run
 metric:   throughput
 criteria: fail &lt; 100000 /s
@@ -62,7 +62,7 @@ instances: 1
       </failure>
     </testcase>
     <testcase name="needs-load" classname="server-metrics">
-      <skipped message="Server assert was not judged because the load it depends on was not established: load rule &apos;load:unreachable&apos; FAILED: throughput 24.76/s breached &lt; 100000 /s"/>
+      <skipped message="Server assert was not judged because the load it depends on was not established: requiresLoad not met: throughput 24.76/s on the whole run, where it asks for ≥ 100000 /s"/>
     </testcase>
     <testcase name="parked" classname="server-metrics">
       <skipped message="Server assert was parked with enabled: false"/>
@@ -77,7 +77,7 @@ instances: 1
     </testcase>
     <testcase name="lag-sustained" classname="server-metrics">
     </testcase>
-    <testcase name="cpu-per-rps" classname="server-metrics">
+    <testcase name="cpu-load-met" classname="server-metrics">
     </testcase>
     <testcase name="many-instances" classname="server-metrics">
     </testcase>

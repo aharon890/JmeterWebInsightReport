@@ -66,8 +66,8 @@ class ServerAssertsFileTest {
 
     @Test
     void theCrossFileLinksMapAsTheyDoInOneFile() throws IOException {
-        // G4's server asserts name client rules (requiresLoad 2, divideBy 3): with the two files read into one
-        // document, the mapper finds what it found in one file.
+        // G4's server asserts state their own load (requiresLoad, C5): with the two files read into one document,
+        // the mapper finds what it found in one file.
         File[] split = splitG4();
         ServerMetricsMapper.Result one = new ServerMetricsMapper().map(loader.read(G4).annotations().getServerMetrics());
         ServerMetricsMapper.Result two = new ServerMetricsMapper().map(

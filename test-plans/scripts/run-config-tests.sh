@@ -1737,15 +1737,17 @@ if stage_on C38; then
 #
 #      Every other tier compares the two evaluators on a file neither of them wrote. This feeds a
 #      file the PAGE wrote back through Java, so what a Save adds or loses -- a band rounded on a
-#      drag, a field the editor fills, a KPI parked or added, a client rule retuned under a server
-#      assert that requires it -- reaches the judge that gates the build.
+#      drag, a field the editor fills, a KPI parked or added, the load a server assert requires
+#      (requiresLoad, its own since spec 006: a client rule retuned beside it moves nothing) --
+#      reaches the judge that gates the build.
 #
 #        1. E26's inputs, -g -o, exactly as run-all-tests.sh builds E26: the page under test.
 #        2. save-from-page.js loads the shipped report.js over that page's own chartData (both
 #           authoring modules and the document lifecycle, as initCharts runs them) and writes three
 #           documents with the verdicts shown beside each: an untouched page's Download, one after
-#           a scripted session -- a client drag, a server drag whose rounding crosses the measured
-#           value, an editor retune, a park and an add, each through the handler the UI calls --
+#           a scripted session -- a client drag, a server assert's requiresLoad lowered in the
+#           editor, a server drag whose rounding crosses the measured value, an editor retune, a
+#           park and an add, each through the handler the UI calls --
 #           and one where Generate from sources seeded an assert on a freed series.
 #        3. Each document, -g -o over the same JTL and the same committed payload.
 #        4. Every server assert (status, reason, sentence, actual, coverage, instances, band), every
@@ -1830,7 +1832,7 @@ fi
 
 if [[ -z "$C38_NOTES" ]]; then
     record C38 "A saved document gates the next run as the page showed" PASS \
-        "an untouched Download, a five-edit session, a Generate-from-sources seed and an untouched Download of G3's input (six refused rules and a PASS control) each re-judged by jmeter -g to the page's verdicts, field by field"
+        "an untouched Download, a six-edit session, a Generate-from-sources seed and an untouched Download of G3's input (six refused rules and a PASS control) each re-judged by jmeter -g to the page's verdicts, field by field"
 else
     record C38 "A saved document gates the next run as the page showed" FAIL "$C38_NOTES"
 fi
@@ -2333,7 +2335,10 @@ if stage_on C45; then
 #      Then `jmeter -g` with -Jwebinsight.report.serverasserts and the CSV written for that run's window must judge
 #      every component. Last, the whole example as the annotations file beside server.json declares server asserts
 #      twice: nothing is judged on the server side, the run says so naming both files, and the exit code stays 0
-#      (server.failonerror is off by default).
+#      (server.failonerror is off by default). And the server file stands alone (spec 006): given with no
+#      annotations file, two of its asserts stating the load they need (requiresLoad, the whole run's throughput),
+#      the one the run reached is judged and the one it missed is NOT_JUDGED / LOAD_NOT_ACHIEVED, naming the
+#      throughput measured - no client rule involved.
 # -----------------------------------------------------------------------------
 echo "[C45] the server asserts file on a live run and on jmeter -g..."
 C45_DIR="$RESULTS/C45"
@@ -2419,9 +2424,55 @@ else
                 || C45_NOTES="$(append_note "$C45_NOTES" "two files declaring server asserts did not print SERVER NOT JUDGED")"
             grep -a -q "two files declare server asserts" "$C45_DIR/twice/C45-report.json" \
                 || C45_NOTES="$(append_note "$C45_NOTES" "two files declaring server asserts: the JSON does not say so")"
+            # Spec 006: the server file alone, its load conditions its own.
+            if ! node -e "
+                const fs = require('fs'); const [src, out] = process.argv.slice(1);
+                const doc = JSON.parse(fs.readFileSync(src, 'utf8'));
+                const asserts = doc.serverMetrics.asserts;
+                asserts[0].requiresLoad = { target: { scope: 'overall' }, metric: 'throughput', gte: 0.001 };
+                asserts[1].requiresLoad = { target: { scope: 'overall' }, metric: 'throughput', gte: 100000 };
+                fs.writeFileSync(out, JSON.stringify(doc, null, 2));
+                console.log(asserts[0].id + ' ' + asserts[1].id);" \
+                    "$(c45_path "$C45_DIR/server.json")" "$(c45_path "$C45_DIR/server-load.json")" \
+                    > "$C45_DIR/load-ids.txt" 2> "$C45_DIR/load-split.log"; then
+                C45_NOTES="$(append_note "$C45_NOTES" "could not write the server file with load conditions - see $C45_DIR/load-split.log")"
+            else
+                run_jmeter -g "$C45_DIR/results.jtl" -o "$C45_DIR/alone" \
+                    -Jwebinsight.report.filename=C45-report.html \
+                    -Jwebinsight.report.title="$C45_TITLE" \
+                    -Jwebinsight.report.serverasserts="$C45_DIR/server-load.json" \
+                    -Jwebinsight.report.servermetrics="$C45_DIR/server.csv" \
+                    -Jwebinsight.report.servermetrics.step=5s \
+                    > "$C45_DIR/alone.log" 2>&1
+                C45_RC=$?
+                [[ $C45_RC -eq 0 ]] || C45_NOTES="$(append_note "$C45_NOTES" "the server file alone exited $C45_RC")"
+                C45_LOAD=$(node -e "
+                    const fs = require('fs');
+                    const ids = fs.readFileSync(process.argv[2], 'utf8').trim().split(' ');
+                    const met = ids[0], missed = ids[1];
+                    const j = JSON.parse(fs.readFileSync(process.argv[1], 'utf8'));
+                    const a = j.serverAsserts || [];
+                    const reached = a.find((x) => x.id === met), short = a.find((x) => x.id === missed);
+                    const problems = [];
+                    if (!reached || ['PASS', 'WARN', 'FAIL'].indexOf(reached.status) < 0)
+                        problems.push(met + ' was not judged: ' + JSON.stringify(reached && [reached.status, reached.reason]));
+                    if (!short || short.notJudged !== 'LOAD_NOT_ACHIEVED')
+                        problems.push(missed + ' is not LOAD_NOT_ACHIEVED: ' + JSON.stringify(short && [short.status, short.notJudged]));
+                    else if (short.reason.indexOf('requiresLoad not met: throughput ') !== 0
+                            || short.reason.indexOf('/s on the whole run, where it asks for \u2265 100000 /s') < 0)
+                        problems.push(missed + ' gives no measured load: ' + short.reason);
+                    if (short && !(short.requiresLoad && short.requiresLoad.gte === 100000))
+                        problems.push('the JSON does not carry requiresLoad as written: ' + JSON.stringify(short.requiresLoad));
+                    console.log(problems.length ? 'no ' + problems.join('; ')
+                        : 'ok ' + met + '=' + reached.status + ' ' + missed + '=LOAD_NOT_ACHIEVED');" \
+                    "$(c45_path "$C45_DIR/alone/C45-report.json")" "$(c45_path "$C45_DIR/load-ids.txt")" 2>&1)
+                echo "[C45] alone: $C45_LOAD"
+                [[ "$C45_LOAD" == ok* ]] \
+                    || C45_NOTES="$(append_note "$C45_NOTES" "the server file alone did not judge its load conditions: $C45_LOAD")"
+            fi
         fi
     fi
-    for C45_LOG in interim.log judged.log twice.log; do
+    for C45_LOG in interim.log judged.log twice.log alone.log; do
         if [[ -f "$C45_DIR/$C45_LOG" ]] && log_has_stacktrace "$C45_DIR/$C45_LOG"; then
             C45_NOTES="$(append_note "$C45_NOTES" "stack trace in $C45_LOG")"
         fi
@@ -2429,7 +2480,7 @@ else
 fi
 if [[ -z "$C45_NOTES" ]]; then
     record C45 "Server asserts file" PASS \
-        "listener field and -J property read the server asserts file; -g judged every component; two files refused"
+        "listener field and -J property read the server asserts file; -g judged every component; two files refused; alone, its load conditions judged"
 else
     record C45 "Server asserts file" FAIL "$C45_NOTES"
 fi
@@ -2440,7 +2491,7 @@ if stage_on C46; then
 # C46: each tab saves its own file (spec 005, 1b), round trip. E26's annotations split in two by
 #      split-annotations.js -- client.json without serverMetrics, server.json with a _comment of its own and the
 #      block -- and built with -Jwebinsight.report.annotations and -Jwebinsight.report.serverasserts. C38's script
-#      then saves that page's three cases (an untouched Download, the five-edit session, a Generate seed), each as
+#      then saves that page's three cases (an untouched Download, the six-edit session, a Generate seed), each as
 #      the two files the two Downloads write: report-annotations.json, which must hold no serverMetrics, and
 #      server-asserts.json, which must hold the server file's own _comment and the block and nothing of the
 #      client's. Each pair, -g -o again as two files, must judge as the page showed, field by field (C38's
@@ -2518,7 +2569,7 @@ else
 fi
 if [[ -z "$C46_NOTES" ]]; then
     record C46 "Each tab saves its own file" PASS \
-        "a two-file page's untouched Download, five-edit session and Generate seed, each saved as report-annotations.json (no serverMetrics) and server-asserts.json (its own _comment and the block), re-judged by jmeter -g as two files to the page's verdicts, field by field"
+        "a two-file page's untouched Download, six-edit session and Generate seed, each saved as report-annotations.json (no serverMetrics) and server-asserts.json (its own _comment and the block), re-judged by jmeter -g as two files to the page's verdicts, field by field"
 else
     record C46 "Each tab saves its own file" FAIL "$C46_NOTES"
 fi

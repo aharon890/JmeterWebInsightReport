@@ -149,7 +149,8 @@ fixed timestamps share no milliseconds with a live window, so collecting at run 
 put coverage at zero. It renders every state the Server tab has — two `custom` components,
 `kafka` and `db`, and a server assert for `PASS`, `WARN`, `FAIL` and six of the seven `NOT_JUDGED`
 reasons; its `SOURCE_FAILED` comes from a CSV row with no time zone, so that one series fails and
-the source reads `PARTIAL`. Beside its two client load rules it carries four near-band client
+the source reads `PARTIAL`. Beside its two client load rules (which no server assert names since spec 006: `cpu-load-met` and
+`needs-load` state their own `requiresLoad`, one the run reached and one it did not) it carries four near-band client
 rules, means the client's rounding put on or across their bands — three within a hundredth, the
 whole-run mean 0.09 under its whole-ms band (a FAIL on `gt 373.86`, a PASS under `gt 235` and
 under `gte 211.41`, a WARN over `warn gt 119.46`), which `client-numbers.spec.ts` holds every
@@ -734,8 +735,8 @@ so all of them are `failonerror` territory rather than verdicts:
   past it, `fail: {gt: 150}` on `connections.used.pct` — is `KpiUsability`'s `BAND_ABOVE_CEILING`,
   mirrored by the page's `kpiWarnings` in its words and pinned by the server parity vectors. It is
   judged as written and worded conditionally ("If it never reads above its ceiling…"), because
-  some ceilings are nominal (that 100 is a share of a setting); a `slope` and a `divideBy` ratio
-  are exempt, since neither is in the metric's unit. `LoadValidityMigration` no longer clamps
+  some ceilings are nominal (that 100 is a share of a setting); a `slope` is exempt, since it is
+  not in the metric's unit. `LoadValidityMigration` no longer clamps
   tolerance at 1, because that clamp was authoring this exact shape.
 - **a retired rule-level key** — currently `observe` and `onMissing` only, listed in
   `AssertionRuleMapper`. `tags` is deliberately **not** retired and is still ignored in
@@ -981,8 +982,15 @@ file (C8): the annotations file says *what* is expected of *which component*, th
 command line says where to fetch it, and a report reads only the payload the collector wrote.
 Step 3 needs both properties. `-g -o` demands an empty output directory, so there is nothing to
 auto-detect, and the payload is **never** auto-detected on either path — a wrong path must be
-loud rather than silently absent. `requiresLoad` and `divideBy` are optional, advanced keys,
-inert when unused; the core flow is the three steps above.
+loud rather than silently absent. `requiresLoad` is an optional, advanced key, inert when
+unused; the core flow is the three steps above. Since spec 006 (C5) it states the load itself —
+`{"target": {…}, "metric": "throughput", "gte"|"gt": n}`, judged over the run by
+`ServerMetricsMapper.readLoad` as a client rule's band would be, so a server asserts file names nothing
+in the annotations file and a client retune never moves a server verdict — and a run that did not
+reach it leaves the assert `NOT_JUDGED / LOAD_NOT_ACHIEVED` (`requiresLoad not met: throughput
+24.76/s on the whole run, where it asks for ≥ 100000 /s`). The string form (a client rule id) is
+`INVALID_RULE`, and so is `divideBy`, retired: a ratio is divided in the query, as Prometheus and
+Grafana divide it.
 
 **Where it lives.** `core/servermetrics/` is the model and the judging — `ServerKpi`,
 `ServerGate`, `Reducer` (incl. `slope`, in units per **minute**), `Across`, `KpiResult`,
@@ -1337,8 +1345,8 @@ assert by its metric's label with its id as a dim line under it (the id is the J
 name), a custom one by its id; the wire keeps ids. So a spec finds a board row by its key
 (`_keyOf`), not by the text of `.wir-kpi-name`, which is the id only for a custom assert.
 Its mirror judges uncapped series as you edit. A capped series keeps Java's **baked** verdict,
-because thinned points cannot be re-judged honestly, and once its assert (or a client rule it
-names) is edited that verdict is withheld — NOT RE-JUDGED — rather than shown beside a threshold
+because thinned points cannot be re-judged honestly, and once its assert (or the block's
+`requiresLoad` it inherits) is edited that verdict is withheld — NOT RE-JUDGED — rather than shown beside a threshold
 it was not taken against. A row that decided nothing (NOT_JUDGED) draws its band lines muted and
 **no breach wash**: a row that decided nothing must not look like a breach.
 
@@ -1458,12 +1466,12 @@ When server asserts were evaluated, the `.json` also carries `serverStatus`, `se
 `reduce`, `actual`, `coverage`,
 `instances`, the bands and, last, `criteria` in the verdict unit — in the page's copy too, one builder); the `.xml` carries one `<testsuite name="<testName> - <componentId>">` per
 component, whose testcase body lists `component:`, `metric:` (when named), `query:`, `reduce:`
-(when the reducer parsed), `divideBy:` (for a ratio) and `criteria:`, and the root counts stay the
+(when the reducer parsed) and `criteria:`, and the root counts stay the
 sampler suite's. When
 server asserts were declared and nothing was judged (interim, or a refused payload), the `.json`
 carries none of that and the `.xml` carries one `<testName> - serverMetrics` suite instead (above). A verdict
-number there is in `ServerKpi.verdictUnit()` — the declared unit, `/min` added for a `slope`,
-` ÷ <rule>` for a `divideBy` — which the page mirrors; the JSON's `unit` stays the declared one
+number there is in `ServerKpi.verdictUnit()` — the declared unit, `/min` added for a `slope`
+— which the page mirrors; the JSON's `unit` stays the declared one
 (SF16). `server-metrics.json` is not an output: the
 collector writes it, and the report reads it.
 

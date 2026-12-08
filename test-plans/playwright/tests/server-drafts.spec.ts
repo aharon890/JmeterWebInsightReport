@@ -1425,43 +1425,37 @@ test.describe('Discard drafts keeps what the record holds for another collection
 });
 
 /**
- * C-5 / L3-3: the mirror judges requiresLoad and divideBy against the Asserts tab's CURRENT
- * rules. It read the loaded document's, which changed only on an import — so retuning a load
- * rule left its dependants on the old verdict while the Download carried the new rule, and the
- * next run would gate differently from what the tab showed.
+ * C-5 / L3-3: the mirror judged requiresLoad and divideBy against the Asserts tab's CURRENT client
+ * rules, so retuning a load rule re-decided its dependants. Spec 006 (C5) made the load an assert's
+ * own: requiresLoad states a target and the throughput it must reach, and divideBy is retired. So a
+ * client retune reaches no server assert, and an edit of the condition re-decides it as you type.
  */
-test.describe('Server KPIs follow the client rules they name', () => {
-  test('[U] retuning a load rule re-decides the KPI that requires it', async ({ page }) => {
+test.describe('A server assert states the load it needs; no client rule decides it (spec 006)', () => {
+  test('[U] retuning a client load rule leaves the server assert alone; editing its own condition re-decides it', async ({ page }) => {
     await loadClean(page, 'E26');
     await switchTab(page, 'server');
     expect(await kpiStatus(page, 'needs-load')).toBe('LOAD NOT ACHIEVED');
 
-    // load:unreachable asks for 100000/s; lower it to what the run achieved.
+    // load:unreachable asks for 100000/s, as needs-load does; lower the CLIENT rule to what the run achieved.
     await switchTab(page, 'asserts');
     await page.locator('tr[data-rule-id="load:unreachable"] .wir-edit-btn').click();
     await page.fill('#editorfailValue', '0.001');
     await page.click('#editorSave');
     await expect(page.locator('#assertsUnsavedPill')).toHaveText('1 unsaved change');
-
     await switchTab(page, 'server');
-    // Judged now — and on cpu's maximum, which is far over needs-load's limit of 1.
-    expect(await kpiStatus(page, 'needs-load'), 'the KPI kept the old load verdict')
-      .toBe('FAIL');
-  });
+    expect(await kpiStatus(page, 'needs-load'), 'a client rule re-decided a server assert')
+      .toBe('LOAD NOT ACHIEVED');
 
-  test('[U] a rule added as a draft can be chosen as a KPI\'s load rule', async ({ page }) => {
-    await loadClean(page, 'E26');
-    await switchTab(page, 'asserts');
-    await page.locator('tr[data-rule-id="load:throughput"] .wir-dup-btn').click();
-    await expect(page.locator('tr[data-rule-id="load:throughput-copy"]')).toHaveCount(1);
-
-    await switchTab(page, 'server');
+    // Its own condition lowered to what the run achieved: judged now — on cpu's maximum, far over
+    // needs-load's limit of 1.
     await page.evaluate(() => {
       const W = (window as any).WIR.serverKpis;
       W.edit(W._keyOf('needs-load'));
+      W.set('loadValue', '0.001');
+      W.applyEditor();
     });
-    const options = await page.locator('#serverEditor select[data-field="requiresLoad"] option')
-      .evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
-    expect(options).toContain('load:throughput-copy');
+    expect(await kpiStatus(page, 'needs-load'), 'the edited condition was not judged').toBe('FAIL');
+    expect((await writtenKpi(page, 'needs-load')).requiresLoad)
+      .toEqual({ target: { scope: 'overall' }, metric: 'throughput', gte: 0.001 });
   });
 });

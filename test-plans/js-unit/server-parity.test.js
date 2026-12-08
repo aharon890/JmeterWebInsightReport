@@ -34,15 +34,15 @@ if (!SK || !SK.evaluate) {
     throw new Error('report.js exposed no WIR.serverKpis.evaluate — the harness is stale');
 }
 
-/* ---- the client gate the server KPIs resolve requiresLoad/divideBy against ---- */
+/* ---- the run a requiresLoad condition is judged over (C5: the server file states its own load) ---- */
 
 /* The page's shape, built here: ReportDataSerializer writes most sampler figures at 2dp for the
    tables and charts, and every one round2 changed again, exact, under `exact`, which the client
    evaluator lays over them (R2-1, both halves). Throughput is exact in place. This tier builds its
    own payload, so it cannot see the serializer round anything — ReportDataSerializerTest pins what
    the page carries, and server-parity.spec.ts that E26's throughput is exact. What it does pin is
-   that the evaluator judges the exact figures it is handed: 'load:edge' FAILs on 12.496 here only
-   because the overlay is read. */
+   that the evaluator judges the exact figures it is handed: a condition asking for gte 12.5 on GET /edge
+   is not met at 12.496 here only because the overlay is read. */
 const round2 = (x) => Math.round(x * 100) / 100;
 
 /** A figure as the page carries it: 2dp in place, and the exact value beside it when they differ. */
@@ -86,19 +86,16 @@ function clientPayload(v) {
     };
 }
 
-// Live client results, not the baked ones: uncapped, full precision, and re-decided whenever a
-// client rule is retuned — which is the whole promise a mirror exists to keep.
-const clientRules = VECTORS.clientRules.map((r, i) => A._ruleFromJson(r, i));
-const clientResults = A.evaluate(clientRules, clientPayload(VECTORS)).rules;
+// The run itself, not a client gate: a requiresLoad condition is judged over the run's samplers by the
+// client evaluator, uncapped and at full precision, whatever client rules the report carries.
+const run = clientPayload(VECTORS);
 
 /* A case with a `tool` is judged on a run that tool recorded (contracts/page-words.md): report.js loaded with that
-   tool's words, as the template hands a k6 run's page k6's, with its own live client results beside it. */
+   tool's words, as the template hands a k6 run's page k6's. */
 const onTool = {};
 function mirrorFor(tool) {
     if (!onTool[tool]) {
-        const W = loadReportJs(undefined, { tool: tool });
-        const rules = VECTORS.clientRules.map((r, i) => W.asserts._ruleFromJson(r, i));
-        onTool[tool] = { SK: W.serverKpis, clientResults: W.asserts.evaluate(rules, clientPayload(VECTORS)).rules };
+        onTool[tool] = { SK: loadReportJs(undefined, { tool: tool }).serverKpis };
     }
     return onTool[tool];
 }
@@ -115,9 +112,16 @@ function configFor(c, sk) {
     if (c && c.config) {
         if (c.config.excludeRampUp !== undefined) block.collection.excludeRampUp = c.config.excludeRampUp;
         if (c.config.coverageFloor !== undefined) block.collection.coverageFloor = c.config.coverageFloor;
-        if (c.config.requiresLoad !== undefined) block.requiresLoad = c.config.requiresLoad;
     }
     return (sk || SK).configFromDocument(block);
+}
+
+/** The block a case's assert is parsed in: the file's components, and the case's own requiresLoad - which,
+    as in ServerMetricsMapper, every assert that writes none inherits when it is read. */
+function blockFor(c, asserts) {
+    const block = { components: componentsFor(c), asserts: asserts };
+    if (c && c.config && c.config.requiresLoad !== undefined) block.requiresLoad = c.config.requiresLoad;
+    return block;
 }
 
 /** The block's declared components — the file's, with a case's own merged over them by id. The
@@ -129,7 +133,7 @@ function componentsFor(c) {
 
 /** One KPI, through the production parser — never a hand-written shape. */
 function parseKpi(json, c) {
-    return SK.kpisFromDocument({ components: componentsFor(c), asserts: [json] })[0];
+    return SK.kpisFromDocument(blockFor(c, [json]))[0];
 }
 
 let failed = 0;
@@ -147,10 +151,10 @@ for (const c of VECTORS.cases) {
     ran++;
     const label = c.kpi.id || c.name;
     try {
-        const m = c.tool ? mirrorFor(c.tool) : { SK: SK, clientResults: clientResults };
+        const m = c.tool ? mirrorFor(c.tool) : { SK: SK };
         if (c.tool) toolCases++;
-        const kpi = m.SK.kpisFromDocument({ components: componentsFor(c), asserts: [c.kpi] })[0];
-        const result = m.SK.evaluate([kpi], configFor(c, m.SK), VECTORS.payload, m.clientResults)[0];
+        const kpi = m.SK.kpisFromDocument(blockFor(c, [c.kpi]))[0];
+        const result = m.SK.evaluate([kpi], configFor(c, m.SK), VECTORS.payload, run)[0];
         checkResult(result, c.expect);
         console.log('  ok   ' + label);
     } catch (e) {
@@ -179,7 +183,7 @@ for (const d of (VECTORS.documentCases || [])) {
     documents++;
     try {
         const kpis = SK.kpisFromDocument(documentBlock(d));
-        const results = SK.evaluate(kpis, configFor(null), VECTORS.payload, clientResults);
+        const results = SK.evaluate(kpis, configFor(null), VECTORS.payload, run);
         assert.strictEqual(results.length, d.expect.length, 'one result per declared KPI');
         d.expect.forEach((expect, i) => checkResult(results[i], expect));
         /* What only a set raises: a shared id is a WARNING (R2-2/R3-8), then each assert's own,
@@ -323,7 +327,7 @@ for (const g of (VECTORS.gateCases || [])) {
                 `a gate case cannot combine cases with their own components: ${id}`);
             return parseKpi(caseById[id].kpi, null);
         });
-        const results = SK.evaluate(kpis, configFor(null), VECTORS.payload, clientResults);
+        const results = SK.evaluate(kpis, configFor(null), VECTORS.payload, run);
 
         // Folded by the PRODUCTION fold — WIR.asserts.gateOf, which the Server tab's gate strip
         // folds its live rows through for the would-be verdict (R3-5) — not by one written here.
@@ -380,7 +384,7 @@ try {
     const reasons = new Set();
     const kinds = new Set();
     const ops = new Set();
-    let sustained = false, budget = false, divide = false, requires = false, avgAcross = false;
+    let sustained = false, budget = false, requires = false, avgAcross = false;
 
     for (const c of VECTORS.cases) {
         statuses.add(c.expect.status);
@@ -394,8 +398,8 @@ try {
             sustained = sustained || !!(c.kpi.reduce.over && c.kpi.reduce.over.sustainedFor);
             budget = budget || !!(c.kpi.reduce.over && c.kpi.reduce.over.breachBudget);
         }
-        divide = divide || c.kpi.divideBy !== undefined;
-        requires = requires || c.kpi.requiresLoad !== undefined;
+        requires = requires || (c.kpi.requiresLoad !== null && typeof c.kpi.requiresLoad === 'object'
+            && !Array.isArray(c.kpi.requiresLoad));
         avgAcross = avgAcross || c.kpi.across === 'avg';
     }
 
@@ -409,8 +413,7 @@ try {
     ['max', 'min', 'avg', 'last', 'p', 'slope'].forEach((k) =>
         assert.ok(kinds.has(k), `no server parity vector uses the ${k} reducer`));
     assert.ok(sustained && budget, 'both tolerances must be exercised');
-    assert.ok(divide && requires && avgAcross,
-        'divideBy, requiresLoad and across: avg must be exercised');
+    assert.ok(requires && avgAcross, 'a requiresLoad condition and across: avg must be exercised');
     console.log('  ok   the vector file covers every status, reason, operator and reducer');
 } catch (e) {
     failed++;

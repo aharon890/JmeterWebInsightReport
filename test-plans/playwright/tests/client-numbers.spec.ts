@@ -96,8 +96,8 @@ test.describe('Client numbers beside a band [E26]', () => {
     await switchTab(page, 'asserts');
     expect(await bars(page), 'on load').toEqual(expected);
 
-    // products-mean-warns, not load:throughput: cpu-per-rps divides by load:throughput, so an
-    // edit to it would move the Server tab under this test.
+    // products-mean-warns, not load:throughput: until spec 006 a server assert divided by
+    // load:throughput, so an edit to it moved the Server tab under this test.
     const toggle = page.locator('#assertsTable tr[data-rule-id="products-mean-warns"] .wir-toggle-btn');
     await toggle.click();
     expect(await bars(page), 'after an unrelated Disable, re-judged by the page').toEqual(expected);
