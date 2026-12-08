@@ -891,6 +891,11 @@ The same report, numbers, asserts and Server tab for a run of any load tool, bui
 - **`build-report`**: `java -jar jmeter-web-insight-report-<version>.jar build-report` builds the report from run data
   (`--run-data`) or from k6's own files (`--from k6 --k6-results ... --k6-summary ...`). It runs from the standalone
   bundle on a machine with no JMeter.
+- **`print-asserts`**: `java -jar jmeter-web-insight-report-<version>.jar print-asserts --annotations FILE
+  [--serverasserts FILE] ...` prints the asserts a test's files declare as JSON (`type: asserts`), each entry in the
+  report JSON's own keys and numbers, with `idDerived`, `enabled`, the bands and `criteria`; an assert the file alone
+  makes unjudgeable says why. Exit 0 when printed, 1 when nothing could be. perf hub keeps it as a test's current
+  asserts ([Printing the asserts a test declares](Tutorial/12-Asserts-Tab.md#printing-the-asserts-a-test-declares)).
 - **Run data**: the common format, JSON Lines, version 1.0, with a published JSON Schema
   (`schema/run-data.schema.json`). A JMeter run writes it with `-Jwebinsight.report.rundata=true`; a report rebuilt
   from it equals the original.

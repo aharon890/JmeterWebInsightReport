@@ -728,6 +728,7 @@ keeps the client asserts, markers and notes:
 | The listener | its **Server Asserts File** field (the property wins over it) |
 | `build-report` | `--serverasserts server-asserts.json` |
 | `wir-collect` | `--annotations server-asserts.json` (it reads only the `serverMetrics` block) |
+| `print-asserts` | `--serverasserts server-asserts.json`, after the `--annotations` it joins ([Printing the asserts a test declares](12-Asserts-Tab.md#printing-the-asserts-a-test-declares)) |
 
 The run reads the two files as one: everything on this page applies unchanged, and `requiresLoad`
 and `divideBy` name client rules in the annotations file. It is never auto-detected. What can go

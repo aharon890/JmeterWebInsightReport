@@ -77,6 +77,10 @@ public final class GateEvaluation {
     }
 
     /**
+     * @param data        the run, or {@code null} for the file alone ({@code print-asserts}, spec 006): the
+     *                    validator then asks nothing about samplers, and every rule is judged against an empty run,
+     *                    so what the file decides by itself (DISABLED, INVALID_RULE) is decided here as a run
+     *                    decides it, and the rest reads as matching nothing
      * @param loadProblem what stopped the annotations file being read at all, or {@code null}
      *
      * <p>Separate from the per-rule findings because it is a different kind of wrong: those say
@@ -139,7 +143,7 @@ public final class GateEvaluation {
         findings.addAll(new AssertionValidator(words).validate(rules, data));
         logFindings(findings);
 
-        GateSummary gate = new AssertionEvaluator(words).evaluate(rules, data);
+        GateSummary gate = new AssertionEvaluator(words).evaluate(rules, data != null ? data : new ReportData());
         SamplerVerdicts verdicts = SamplerVerdicts.from(gate);
         logSummary(gate);
         return new GateEvaluation(rules, gate, verdicts, findings);

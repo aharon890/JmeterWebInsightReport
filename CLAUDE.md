@@ -172,7 +172,7 @@ Run them before a release:
 
 ```bash
 ./test-plans/scripts/run-all-tests.sh      # E01-E13, E15, E19, E20, E22, E24-E29, E31
-./test-plans/scripts/run-config-tests.sh   # C01-C46 plus C17b, C19 records once
+./test-plans/scripts/run-config-tests.sh   # C01-C47 plus C17b, C19 records once
 ./test-plans/scripts/run-error-tests.sh    # N01-N09
 ./test-plans/scripts/run-docker-tests.sh   # E16, E17
 ```
@@ -185,7 +185,7 @@ PC's 24 threads on their own, and beside the lanes 5 to 25 of 1222 timed out in 
 (2026-11-25), where a lower priority for the other lanes made no difference. `test-plans/scripts/`
 ships **16** `run-*.sh`: the release runner, sanity, the regression's R06 and R08 (goldens,
 run-data), and the **12** in its lanes — the regression (`--no-browser-tests`, then `--browser-tests-only`), the four above (`run-config-tests.sh` as two halves, `--stages C01-C23`
-and `--stages C24-C46`; `run-all-tests.sh --suite release`: the scenarios the regression does not
+and `--stages C24-C47`; `run-all-tests.sh --suite release`: the scenarios the regression does not
 produce, with its own CSV and markers), the six `run-family-*` scripts and
 `run-title-junit-tests.sh`, which carry their own A/B, C/D, E, F/H, G, I/J and T ranges.
 `verify_release_tier` (S03/R03) fails when a runner is in no lane, or when the lanes leave out the
@@ -496,6 +496,12 @@ run gets JMeter's column, which is today's text exactly. The judge's four senten
 and JUnit, mirrored by the page) read the same column's `sampler`/`samplers` through core's `SamplerWords`, handed in by
 `PageWords.samplerWords(run)`; a parity vector with `"tool": "k6"` holds both sides to k6's. `build-report` runs from the standalone bundle's `lib/` with
 no JMeter (C44): the launcher looks for JMeter's `lib/` as before, and second for a `lib/` beside the JAR.
+`print-asserts` (spec 006, `PrintAsserts`) is the launcher's other word: it prints the asserts a test's files declare
+as JSON on stdout (`type: asserts`), for perf hub, with no run and no JMeter class (C47). It reads them as a run does
+(`AnnotationLoader`, `GateEvaluation.of(null, …)` over an empty run, `ServerGateEvaluation` over no payload) and writes
+every entry through `CiCdJsonSerializer`'s own writers (`putClientDeclaration`, `putServerDeclaration`, `putCriteria`,
+`putNotJudged`, `findingEntries`), so `PrintAssertsTest` can hold each entry to the goldens' expected JSON key for key.
+It sends `System.out` to stderr while it reads, because log4j's default configuration under JMeter's `lib/` logs there.
 
 `ReportRebuild` (parse, companion files with the in-process CSV collection, generate and announce) is
 the one rebuild, so the button cannot drift from `-g` the way `failonassert` once drifted between the

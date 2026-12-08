@@ -243,5 +243,21 @@ class WirCollectLauncherTest {
     void buildReportIsTheFirstArgumentThatStartsTheReportCommand() {
         // The collector stays the default, so every existing java -jar line runs as before
         assertEquals("build-report", WirCollectLauncher.BUILD_REPORT);
+        assertEquals("build-report", WirCollectLauncher.command(new String[] {"build-report", "--help"}));
+        assertEquals("com.jmeterwebinsightreport.BuildReport", WirCollectLauncher.mainClassOf("build-report"));
+    }
+
+    /** Spec 006, iteration 3: print-asserts is the second word, and the collector still has none. */
+    @Test
+    void printAssertsIsTheFirstArgumentThatStartsTheAssertsCommand() {
+        assertEquals("print-asserts", WirCollectLauncher.PRINT_ASSERTS);
+        assertEquals("print-asserts", WirCollectLauncher.command(new String[] {"print-asserts", "--help"}));
+        assertEquals("com.jmeterwebinsightreport.PrintAsserts", WirCollectLauncher.mainClassOf("print-asserts"));
+        assertNull(WirCollectLauncher.command(new String[] {"--jtl", "results.jtl"}), "the collector's own options");
+        assertNull(WirCollectLauncher.command(new String[0]));
+        assertEquals("com.jmeterwebinsightreport.WirCollect", WirCollectLauncher.mainClassOf(null));
+        // A refusal names the command it refuses, as each command's own sentences do
+        assertEquals("print-asserts", WirCollectLauncher.refusalPrefix(new String[] {"print-asserts"}));
+        assertEquals("wir-collect", WirCollectLauncher.refusalPrefix(new String[] {"--csv", "x.csv"}));
     }
 }

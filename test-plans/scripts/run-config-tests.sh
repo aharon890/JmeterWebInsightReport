@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Configuration & Runtime Scenario Tests (C01-C46)
+#  Configuration & Runtime Scenario Tests (C01-C47)
 #  Defaults, paths, JUnit XML, Apdex, ramp-up, timestamp filenames, output logging
 #
 #  C01-C16 are the original configuration cases. C17-C31 cover output paths: every
@@ -11,7 +11,7 @@
 #
 #  --stages C01-C23: run only the stages numbered in that range (C17b is 17). The
 #  stages write their own folders, so two ranges can run at once: run-release.sh
-#  runs C01-C23 beside C24-C46, halving the longest runner it has. Keep C01-C11 in
+#  runs C01-C23 beside C24-C47, halving the longest runner it has. Keep C01-C11 in
 #  one range: C02-C04 and C11 read C01's report, C06 reads C05's.
 # =============================================================================
 set -uo pipefail
@@ -2521,6 +2521,130 @@ if [[ -z "$C46_NOTES" ]]; then
         "a two-file page's untouched Download, five-edit session and Generate seed, each saved as report-annotations.json (no serverMetrics) and server-asserts.json (its own _comment and the block), re-judged by jmeter -g as two files to the page's verdicts, field by field"
 else
     record C46 "Each tab saves its own file" FAIL "$C46_NOTES"
+fi
+fi
+
+if stage_on C47; then
+# -----------------------------------------------------------------------------
+# C47: print-asserts (spec 006, iteration 3): a runner's asserts as JSON on stdout, for perf hub. From the
+#      standalone bundle with no JMETER_HOME and no jmeter on PATH, over the goldens' G14 pair
+#      (gate-server.client.json and gate-server.server.json): exit 0, stdout one JSON document and nothing else
+#      (UTF-8, LF, the criteria's dot intact), producer.version the pom's, every entry's id and criteria the
+#      golden's (expected/G14.json), and no org.apache.jmeter class loaded (-Xlog:class+load, which writes to a
+#      file so stdout stays the JSON). A server file that cannot be read is exit 0 with the input's problem and
+#      the client file still printed; no input is exit 1 with nothing on stdout; --help exits 0 (perf hub's
+#      probe). Last, the JAR in JMeter's lib/ext, whose lib/ brings log4j: stdout must still be the JSON alone.
+# -----------------------------------------------------------------------------
+echo "[C47] print-asserts: the asserts as JSON, with no JMeter..."
+C47_DIR="$RESULTS/C47"
+rm -rf "$C47_DIR"
+mkdir -p "$C47_DIR"
+C47_NOTES=""
+C47_ZIP="$(ls "$PROJECT_DIR"/jmeter-web-insight-report/target/jmeter-web-insight-report-*-standalone.zip 2>/dev/null | head -1)"
+C47_JAVA="$(command -v java)"
+C47_GOLDENS="$TEST_PLANS/goldens"
+c47_print() {   # <name> <jar> <args...>: stdout to <name>.json, stderr to <name>.err, exit code to <name>.exit
+    local name="$1" jar="$2"
+    shift 2
+    (
+        cd "$C47_DIR" || exit 1
+        env -u JMETER_HOME PATH="/usr/bin:/bin" "$C47_JAVA" -Xlog:class+load=info:file="$name.classes" \
+            -jar "$jar" print-asserts "$@" > "$name.json" 2> "$name.err"
+        echo "$?" > "$name.exit"
+    )
+}
+if ! command -v node >/dev/null 2>&1; then
+    C47_NOTES="node is not on PATH -- the JSON is read with node"
+elif [[ -z "$C47_ZIP" ]]; then
+    C47_NOTES="no standalone bundle in jmeter-web-insight-report/target - build with mvn package"
+elif [[ -z "$C47_JAVA" ]]; then
+    C47_NOTES="no java on PATH"
+else
+    unzip -q -o "$C47_ZIP" -d "$C47_DIR/bundle"
+    C47_JAR="$(ls "$C47_DIR"/bundle/jmeter-web-insight-report-*.jar | head -1)"
+    printf '{ "serverMetrics": ' > "$C47_DIR/broken-server.json"
+    c47_print pair "$C47_JAR" --annotations "$C47_GOLDENS/gate-server.client.json" \
+        --serverasserts "$C47_GOLDENS/gate-server.server.json"
+    c47_print broken "$C47_JAR" --annotations "$C47_GOLDENS/gate-server.client.json" \
+        --serverasserts "$C47_DIR/broken-server.json"
+    c47_print none "$C47_JAR"
+    c47_print help "$C47_JAR" --help
+    if [[ "$(cat "$C47_DIR/pair.exit")" != "0" ]]; then
+        C47_NOTES="print-asserts exited $(cat "$C47_DIR/pair.exit") - see $C47_DIR/pair.err"
+    elif grep -q 'org\.apache\.jmeter' "$C47_DIR/pair.classes"; then
+        C47_NOTES="a JMeter class was loaded: $(grep -m1 'org\.apache\.jmeter' "$C47_DIR/pair.classes")"
+    elif ! node -e '
+        const fs = require("fs");
+        const [printedFile, expectedFile, version] = process.argv.slice(1);
+        const raw = fs.readFileSync(printedFile);
+        const text = raw.toString("utf8");
+        const problems = [];
+        let doc;
+        try { doc = JSON.parse(text); } catch (e) { console.log("stdout is not one JSON document: " + e.message); process.exit(1); }
+        if (text.indexOf("\r") >= 0) problems.push("stdout has a CR");
+        if (!text.endsWith("}\n")) problems.push("stdout does not end with the document and one LF");
+        if (doc.type !== "asserts" || doc.formatVersion !== "1.0") problems.push("type/formatVersion are " + doc.type + "/" + doc.formatVersion);
+        if (!doc.producer || doc.producer.name !== "jmeter-web-insight-report" || doc.producer.version !== version)
+            problems.push("producer is " + JSON.stringify(doc.producer) + ", not version " + version);
+        const input = (doc.inputs || [])[0] || {};
+        if (input.problem !== null) problems.push("the pair has a problem: " + input.problem);
+        const expected = JSON.parse(fs.readFileSync(expectedFile, "utf8"));
+        for (const side of ["assertions", "serverAsserts"]) {
+            const got = input[side] || [], want = expected[side] || [];
+            if (got.length !== want.length) { problems.push(side + ": " + got.length + " printed, " + want.length + " in the golden"); continue; }
+            want.forEach((w, i) => {
+                if (got[i].id !== w.id) problems.push(side + "[" + i + "].id " + got[i].id + " is " + w.id + " in the golden");
+                if (got[i].criteria !== w.criteria) problems.push(side + "[" + i + "].criteria " + JSON.stringify(got[i].criteria) + " is " + JSON.stringify(w.criteria) + " in the golden");
+            });
+        }
+        if (!/ · /.test(text)) problems.push("no criteria with its dot - written in another encoding?");
+        if (problems.length) { console.log(problems.join("; ")); process.exit(1); }' \
+            "$C47_DIR/pair.json" "$C47_GOLDENS/expected/G14.json" "$PLUGIN_VERSION" > "$C47_DIR/pair-check.log" 2>&1; then
+        C47_NOTES="$(head -1 "$C47_DIR/pair-check.log")"
+    fi
+    if [[ "$(cat "$C47_DIR/broken.exit")" != "0" ]]; then
+        C47_NOTES="$(append_note "$C47_NOTES" "a broken server file exited $(cat "$C47_DIR/broken.exit"), not 0")"
+    elif ! node -e '
+        const input = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).inputs[0];
+        if (!/^the server asserts file could not be read/.test(input.problem || "")) { console.log("problem is " + JSON.stringify(input.problem)); process.exit(1); }
+        if (!input.assertions.length) { console.log("the client file of the pair did not print"); process.exit(1); }' \
+            "$C47_DIR/broken.json" > "$C47_DIR/broken-check.log" 2>&1; then
+        C47_NOTES="$(append_note "$C47_NOTES" "a broken server file: $(head -1 "$C47_DIR/broken-check.log")")"
+    fi
+    if [[ "$(cat "$C47_DIR/none.exit")" != "1" ]]; then
+        C47_NOTES="$(append_note "$C47_NOTES" "no input exited $(cat "$C47_DIR/none.exit"), not 1")"
+    elif [[ -s "$C47_DIR/none.json" ]]; then
+        C47_NOTES="$(append_note "$C47_NOTES" "no input wrote to stdout: $(head -c 80 "$C47_DIR/none.json")")"
+    elif ! grep -q '^print-asserts: ' "$C47_DIR/none.err"; then
+        C47_NOTES="$(append_note "$C47_NOTES" "no input did not say print-asserts: on stderr")"
+    fi
+    if [[ "$(cat "$C47_DIR/help.exit")" != "0" ]] || ! grep -q '^Exit codes: ' "$C47_DIR/help.json"; then
+        C47_NOTES="$(append_note "$C47_NOTES" "--help exited $(cat "$C47_DIR/help.exit") or named no exit codes")"
+    fi
+    # The JAR in a JMeter: its lib/ brings log4j, whose default configuration writes to System.out.
+    C47_EXT_JAR="$(ls "$JMETER_EXT"/jmeter-web-insight-report-*.jar 2>/dev/null | head -1)"
+    if [[ -z "$C47_EXT_JAR" ]]; then
+        C47_NOTES="$(append_note "$C47_NOTES" "no plugin JAR in $JMETER_EXT")"
+    else
+        (
+            cd "$C47_DIR" || exit 1
+            "$C47_JAVA" -jar "$C47_EXT_JAR" print-asserts --annotations "$C47_GOLDENS/gate-broken.json" \
+                --serverasserts "$C47_DIR/broken-server.json" > jmeter.json 2> jmeter.err
+            echo "$?" > jmeter.exit
+        )
+        if [[ "$(cat "$C47_DIR/jmeter.exit")" != "0" ]]; then
+            C47_NOTES="$(append_note "$C47_NOTES" "from lib/ext it exited $(cat "$C47_DIR/jmeter.exit") - see $C47_DIR/jmeter.err")"
+        elif ! node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$C47_DIR/jmeter.json" \
+                > "$C47_DIR/jmeter-check.log" 2>&1; then
+            C47_NOTES="$(append_note "$C47_NOTES" "from lib/ext, stdout is not the JSON alone - $(head -c 120 "$C47_DIR/jmeter.json")")"
+        fi
+    fi
+fi
+if [[ -z "$C47_NOTES" ]]; then
+    record C47 "print-asserts with no JMeter" PASS \
+        "standalone bundle, JMETER_HOME unset: G14's pair printed as one JSON document on stdout (ids and criteria the golden's, version $PLUGIN_VERSION), no org.apache.jmeter class loaded; a broken server file exit 0 with its problem, no input exit 1, --help exit 0; from lib/ext beside log4j stdout is still the JSON alone"
+else
+    record C47 "print-asserts with no JMeter" FAIL "$C47_NOTES"
 fi
 fi
 

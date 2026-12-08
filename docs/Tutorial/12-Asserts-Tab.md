@@ -567,6 +567,59 @@ makes the real comparison visible.
 
 ---
 
+## Printing the asserts a test declares
+
+The plugin JAR prints the asserts a test's files declare, as JSON, without running anything. perf hub
+calls it to show a test's **Criteria** and to tell which runs were judged with other ones; a script can
+call it the same way:
+
+```bash
+java -jar jmeter-web-insight-report-<version>.jar print-asserts      --annotations report-annotations.json --serverasserts server-asserts.json
+```
+
+Each `--annotations` starts one input, a `--serverasserts` after it joins that input, and a
+`--serverasserts` with no `--annotations` before it is an input on its own; give as many as you like.
+Each input is read as a run reads it (`jmeter -g`, `build-report`), so a combined file's own
+`serverMetrics` block is its server asserts. It needs no JMeter: from the standalone bundle, or
+from JMeter's `lib/ext`.
+
+```json
+{
+  "type" : "asserts",
+  "formatVersion" : "1.0",
+  "producer" : { "name" : "jmeter-web-insight-report", "version" : "<version>" },
+  "inputs" : [ {
+    "annotationsFile" : "report-annotations.json",
+    "serverAssertsFile" : "server-asserts.json",
+    "problem" : null,
+    "assertions" : [ {
+      "id" : "checkout-p95", "idDerived" : false, "target" : "POST /checkout", "targetKind" : "sampler",
+      "metric" : "p95", "unit" : "ms", "enabled" : true,
+      "warn" : { "gt" : 300.0 }, "fail" : { "gt" : 600.0 },
+      "criteria" : "warn > 300 ms · fail > 600 ms"
+    } ],
+    "serverAsserts" : [ … ],
+    "findings" : [ … ]
+  } ]
+}
+```
+
+- Every entry is written in the report JSON's own keys and numbers ([Export & CI/CD](11-Export-Integration.md)):
+  what it judges (`target` and `targetKind`, or `component`, `query`, `reduce` and `across`), its
+  `metric` and `unit`, `enabled`, the bands and `criteria`. So a run's JSON and this output can be
+  compared key for key.
+- `id` is the file's, or the id a run derives when the file gives none; `idDerived` says which.
+- An assert the file alone makes unjudgeable carries `notJudged` (`INVALID_RULE` or `DISABLED`) and
+  `reason`, in the run's own words. Nothing else is judged: no run is read.
+- `findings` is what a run would report about the files, as the report JSON writes it.
+- `problem` is `null`, or why a file could not be read. The other file of the pair still prints.
+
+Exit codes: 0 when the JSON was printed, whatever the files held; 1 when nothing could be printed
+(a usage fault, no input). `print-asserts --help` exits 0. stdout holds the JSON and nothing else
+(UTF-8, LF); whatever the readers log goes to stderr.
+
+---
+
 ## See also
 
 - [Asserts & Apdex](10-Asserts-Apdex.md) — the rule schema and the metric vocabulary

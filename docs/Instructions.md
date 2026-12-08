@@ -469,7 +469,7 @@ it (the family runners reuse C01–C08 and E01–E07).
 C14 waits 61s for the `${timestamp}` placeholder to roll over to a new minute.
 Shorten that for a quick local run with `TIMESTAMP_WAIT=5`.
 
-**Config tests (C01-C46 plus C17b; C19 runs JMeter twice, once with `failonerror=false`, and
+**Config tests (C01-C47 plus C17b; C19 runs JMeter twice, once with `failonerror=false`, and
 records one stage):** defaults
 (output dir, filename, title, JSON), the `${timestamp}` placeholder, relative and auto-created
 paths, special characters, JUnit XML on and off, custom Apdex, ramp-up marking, and from C16 up
@@ -615,7 +615,10 @@ figure, shows 0.00.
 JMeter plugin as a producer, E02 and E31 through `jmeter -g -Jwebinsight.report.rundata=true` and `build-report` over
 the run data written, whose CI/CD JSON must equal the `-g` report's. `--accept` rewrites `expected/`; commit it with the
 change that moved it. Config scenario **C44** runs `build-report` and `wir-collect` from the standalone bundle with no
-JMeter, and requires that no `org.apache.jmeter` class was loaded.
+JMeter, and requires that no `org.apache.jmeter` class was loaded. **C47** runs `print-asserts` (spec 006) the same way, over the goldens' G14 pair:
+stdout must be one JSON document and nothing else, each entry's id and criteria the golden's (`expected/G14.json`);
+a server file that cannot be read exits 0 with its input's `problem`, no input exits 1, `--help` exits 0, and from JMeter's
+`lib/ext`, whose `lib/` brings log4j, stdout is still the JSON alone.
 
 R07 checks the JSON; `whole-run-totals.spec.ts` (R05) checks what each tab shows against that JSON,
 reading the page as a reader does and knowing nothing of where a number comes from: the Summary
