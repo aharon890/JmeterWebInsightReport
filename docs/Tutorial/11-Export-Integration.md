@@ -115,7 +115,7 @@ described in their own section.
     "passed": 1, "warned": 1, "failed": 2,
     "notJudged": {
       "total": 2, "disabled": 1, "noMatch": 0, "noValue": 0, "invalidRule": 1,
-      "sourceFailed": 0, "lowCoverage": 0, "loadNotAchieved": 0
+      "sourceFailed": 0, "lowCoverage": 0, "loadNotAchieved": 0, "tooFewPoints": 0
     }
   },
   "assertions": [
@@ -213,13 +213,14 @@ nothing and why:
 | `INVALID_RULE` | unknown metric, unreadable target, no bands; for a server assert also an unknown component, a `requiresLoad` that cannot be read, a retired `divideBy`, a `sustainedFor` the collection's step cannot hold, or a query the payload never collected ([Tutorial 13](13-Server-Tab.md#why-a-server-assert-was-not-judged) lists them all) | the **file** |
 | `SOURCE_FAILED` | *server asserts only* — the series could not be collected: the metric source refused it or never answered (auth, timeout, DNS, 5xx), a placeholder could not be resolved, a catalogue metric has no Prometheus query, or a `--csv` row of it could not be read; the `reason` says which | **DevOps** — credentials or the endpoint; for a CSV row, whoever exported the file |
 | `LOW_COVERAGE` | *server asserts only* — data covered less of the collected window than the coverage floor | whoever owns the collector's wait, step or floor |
+| `TOO_FEW_POINTS` | *server asserts only* — the judged window held fewer points than the run's `webinsight.report.server.minimumpoints` asks for (`3 points; webinsight.report.server.minimumpoints asks for 10`) | the **run** — a longer run, a finer `--step`, or a lower minimum |
 | `LOAD_NOT_ACHIEVED` | *server asserts only* — the run did not reach the load the assert's `requiresLoad` asks for, or its target matched no sampler: the load it depends on was not established | the **test** — re-run it at the load the assert was written for. A target that matched no sampler: the **file** (a renamed sampler) |
 
 Coverage is measured by `wir-collect` over the window it **collected**, and is not recomputed when
 the report judges. With a long ramp-up excluded from the judged window, the figure can therefore
 read higher than the coverage of the part that was judged.
 
-The three server-only reasons are counted on every gate, as zero on a run with no server
+The four server-only reasons are counted on every gate, as zero on a run with no server
 metrics, so `gate.notJudged` has one shape whether or not the run collected anything.
 
 
@@ -250,8 +251,9 @@ needed — it is a server data problem, not a verdict. It is said on the console
 and does not change the exit code unless `webinsight.report.server.failonerror=true` is set. Pair
 DEFAULT with that flag, or use STRICT. A query that matched nothing
 (`NO_MATCH`), a parked assert (`DISABLED`), a value that could not be measured (`NO_VALUE`), a load
-that was not established (`LOAD_NOT_ACHIEVED`) and a component with no asserts are not configuration
-errors: they exit 0 and neither line refuses them. The four not-judged reasons are counted in
+that was not established (`LOAD_NOT_ACHIEVED`), a window with fewer points than the run's minimum
+(`TOO_FEW_POINTS`) and a component with no asserts are not configuration
+errors: they exit 0 and neither line refuses them. The five not-judged reasons are counted in
 `serverComponents[].notJudged`. A component with no asserts is counted in none of them: it reads
 `NOT_EVALUATED` with `declared` 0.
 
@@ -303,8 +305,8 @@ side counts with the same block:
 
 ```
 passed + warned + failed + notJudged.total       == declared
-disabled + noMatch + noValue + invalidRule
-  + sourceFailed + lowCoverage + loadNotAchieved == notJudged.total
+disabled + noMatch + noValue + invalidRule + sourceFailed
+  + lowCoverage + loadNotAchieved + tooFewPoints == notJudged.total
 ```
 
 `assertions[]` is emitted in declaration order, so two runs' gates diff line by line. Every match
@@ -503,11 +505,11 @@ fatal only under `webinsight.report.server.failonerror=true`, so it must be coun
   { "id": "kafka", "label": "Kafka", "type": "custom", "collectionId": "df8778b7fa474d95",
     "status": "FAIL", "declared": 4, "evaluated": 3, "passed": 1, "warned": 0, "failed": 1,
     "notJudged": { "total": 2, "disabled": 1, "noMatch": 0, "noValue": 0, "invalidRule": 0,
-                   "sourceFailed": 0, "lowCoverage": 0, "loadNotAchieved": 1 } },
+                   "sourceFailed": 0, "lowCoverage": 0, "loadNotAchieved": 1, "tooFewPoints": 0 } },
   { "id": "db", "label": "DB", "type": "custom", "collectionId": "df8778b7fa474d95",
     "status": "WARN", "declared": 6, "evaluated": 6, "passed": 2, "warned": 1, "failed": 0,
     "notJudged": { "total": 3, "disabled": 0, "noMatch": 1, "noValue": 0, "invalidRule": 1,
-                   "sourceFailed": 0, "lowCoverage": 1, "loadNotAchieved": 0 } }
+                   "sourceFailed": 0, "lowCoverage": 1, "loadNotAchieved": 0, "tooFewPoints": 0 } }
 ]
 ```
 
@@ -521,18 +523,18 @@ component's `match` expanded.
   { "id": "up-fails", "description": "a real breach",
     "component": "kafka", "query": "up", "unit": "msgs",
     "reduce": { "kind": "max" }, "across": "max",
-    "status": "FAIL", "actual": 49.0, "coverage": 1.0, "instances": 1,
+    "status": "FAIL", "actual": 49.0, "coverage": 1.0, "pointsJudged": 48, "instances": 1,
     "warn": { "gt": 10.0 }, "fail": { "gt": 20.0 }, "breached": { "gt": 20.0 },
     "criteria": "warn > 10 msgs · fail > 20 msgs" },
   { "id": "up-sustained", "component": "db", "query": "up", "unit": "",
     "reduce": { "kind": "max", "over": { "sustainedFor": "10s" } }, "across": "max",
-    "status": "PASS", "actual": 39.0, "coverage": 1.0, "instances": 1,
+    "status": "PASS", "actual": 39.0, "coverage": 1.0, "pointsJudged": 48, "instances": 1,
     "fail": { "gt": 1000.0 }, "criteria": "fail > 1000" },
   { "id": "sparse-low-coverage", "component": "db", "query": "sparse", "unit": "",
     "reduce": { "kind": "max" }, "across": "max",
     "status": "NOT_JUDGED", "notJudged": "LOW_COVERAGE",
     "reason": "coverage 6% of the collected window is below the floor 90%",
-    "actual": null, "coverage": 0.0612, "instances": 1, "fail": { "gt": 1.0 },
+    "actual": null, "coverage": 0.0612, "pointsJudged": null, "instances": 1, "fail": { "gt": 1.0 },
     "criteria": "fail > 1" }
 ]
 ```
@@ -557,7 +559,12 @@ component's `match` expanded.
   across its band only by float noise's margin. `null` when the
   assert judged nothing. `coverage` is a fraction of the **collected** window, 0 to 1, and `null`
   when nothing was collected for the assert (it was parked, could not run, or the load it depends
-  on was not established). `instances`
+  on was not established). `pointsJudged` is how many points the verdict was taken on: the steps of the
+  judged window that hold a value from any instance, two instances at one step counted once. It is `null`
+  when the assert was decided before its points were counted (parked, refused, a load not established,
+  a series not collected or below the coverage floor). Under the run's
+  `webinsight.report.server.minimumpoints` the assert is `TOO_FEW_POINTS` and still says how many it had.
+  `instances`
   is how many instances `across` folded (0 when nothing was read). Per-instance series are chart
   data in the HTML, not here.
 - `warn` and `fail` echo the declared bands, thresholds always as doubles (`20` reads `20.0`);
@@ -870,7 +877,8 @@ fail the build, so none is exempt.
 
 Each testcase body names the assert's `component:`, its `metric:` when it names a catalogue metric,
 then the `query:` that was run, `reduce:` (left out when the reducer could not be read — the
-`problem:` line says why) and `criteria:`, and what was measured. The failure message, `criteria:` and `actual:` are in the unit the verdict compares:
+`problem:` line says why) and `criteria:`, and what was measured: `actual:`, then `points:`, the JSON's
+`pointsJudged` (left out where that is `null`). The failure message, `criteria:` and `actual:` are in the unit the verdict compares:
 `B/min` for a `slope`.
 
 ```xml
@@ -885,6 +893,7 @@ query:     up
 reduce:    max across max
 criteria:  warn &gt; 10 msgs · fail &gt; 20 msgs
 actual:    49 msgs
+points:    48 in the judged window
 coverage:  100% of the collected window
 instances: 1
       </failure>

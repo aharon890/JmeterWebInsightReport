@@ -7911,7 +7911,7 @@ WIR.status = (function () {
         DISABLED: 'DISABLED', NO_MATCH: 'UNMATCHED',
         NO_VALUE: 'NO VALUE', INVALID_RULE: 'INVALID',
         SOURCE_FAILED: 'SOURCE FAILED', LOW_COVERAGE: 'LOW COVERAGE',
-        LOAD_NOT_ACHIEVED: 'LOAD NOT ACHIEVED'
+        LOAD_NOT_ACHIEVED: 'LOAD NOT ACHIEVED', TOO_FEW_POINTS: 'TOO FEW POINTS'
     };
 
     /* Worst first, then id — a table you read top-down and stop when it stops being
@@ -7921,13 +7921,13 @@ WIR.status = (function () {
        one that passed; the rest sit below it. */
     var SORT_RANK = {
         FAIL: 0, WARN: 1, INVALID: 2, 'SOURCE FAILED': 3, 'LOW COVERAGE': 4, PASS: 5,
-        'NO VALUE': 6, 'LOAD NOT ACHIEVED': 7, UNMATCHED: 8, DISABLED: 9
+        'NO VALUE': 6, 'TOO FEW POINTS': 7, 'LOAD NOT ACHIEVED': 8, UNMATCHED: 9, DISABLED: 10
     };
 
     /* Fixed chip order, worst first, over the DISPLAY vocabulary. Independent of SORT_RANK,
        which orders rows — these two happen to agree today and need not. */
     var STATUS_ORDER = ['FAIL', 'WARN', 'INVALID', 'SOURCE FAILED', 'LOW COVERAGE', 'PASS',
-        'NO VALUE', 'LOAD NOT ACHIEVED', 'UNMATCHED', 'DISABLED'];
+        'NO VALUE', 'TOO FEW POINTS', 'LOAD NOT ACHIEVED', 'UNMATCHED', 'DISABLED'];
 
     var CHIP_LABEL = { NOT_EVALUATED: 'NOT EVALUATED' };
 
@@ -7938,7 +7938,7 @@ WIR.status = (function () {
         DISABLED: 'disabled', NO_MATCH: 'noMatch',
         NO_VALUE: 'noValue', INVALID_RULE: 'invalidRule',
         SOURCE_FAILED: 'sourceFailed', LOW_COVERAGE: 'lowCoverage',
-        LOAD_NOT_ACHIEVED: 'loadNotAchieved'
+        LOAD_NOT_ACHIEVED: 'loadNotAchieved', TOO_FEW_POINTS: 'tooFewPoints'
     };
 
     /* The sentence fragment each reason reads as, mirroring NotJudged.phrase() word for word —
@@ -7954,7 +7954,8 @@ WIR.status = (function () {
            read beside a PARTIAL source that answered every other series. The detail says why. */
         SOURCE_FAILED: 'could not be collected',
         LOW_COVERAGE: 'was collected below the coverage floor',
-        LOAD_NOT_ACHIEVED: 'was not judged because the load it depends on was not established'
+        LOAD_NOT_ACHIEVED: 'was not judged because the load it depends on was not established',
+        TOO_FEW_POINTS: 'had too few points to be judged'
     };
 
     /* Mirrors NotJudged.isConfigError(): the reasons that mean a check the file asked for
@@ -7973,8 +7974,8 @@ WIR.status = (function () {
     /**
      * How one judged thing reads on screen: its status, or the REASON when it decided nothing.
      *
-     * The single point where the four-value status vocabulary becomes the display one (ten
-     * values: three verdicts and seven reasons). Everything a reader sorts, filters or counts
+     * The single point where the four-value status vocabulary becomes the display one (eleven
+     * values: three verdicts and eight reasons). Everything a reader sorts, filters or counts
      * by goes through here; nothing that decides a verdict does. Takes anything carrying
      * {status, notJudged} — an AssertionRule result or a KpiResult, which is the whole reason
      * the Judged/JudgedResult seam exists on the Java side.
@@ -11991,6 +11992,7 @@ WIR.asserts = (function () {
             { n: nj.lowCoverage, label: 'low coverage', cls: 'invalid' },
             { n: nj.noMatch, label: 'unmatched', cls: 'unmatched' },
             { n: nj.noValue, label: 'not measurable', cls: 'no-value' },
+            { n: nj.tooFewPoints, label: 'too few points', cls: 'no-value' },
             { n: nj.loadNotAchieved, label: 'load not achieved', cls: 'no-value' },
             { n: nj.disabled, label: 'disabled', cls: 'disabled' }
         ].filter(function (c) { return c.n > 0; });
@@ -12578,7 +12580,7 @@ WIR.asserts = (function () {
      *
      * Only the config-error reasons (NotJudged.isConfigError(): INVALID_RULE, and for server
      * KPIs SOURCE_FAILED and LOW_COVERAGE). The other not-judged reasons are either deliberate
-     * (DISABLED), about the run rather than the file (NO_VALUE, LOAD_NOT_ACHIEVED), or already
+     * (DISABLED), about the run rather than the file (NO_VALUE, TOO_FEW_POINTS, LOAD_NOT_ACHIEVED), or already
      * shown as a follow-up row under the rule itself (NO_MATCH). Banner-ing every reason would
      * make it wallpaper.
      */
@@ -18630,6 +18632,9 @@ WIR.serverKpis = (function () {
         state.metrics = (data && data.serverMetrics) || null;
         runCache = Object.create(null);
         state.excludeRampUp = readExcludeRampUp(data);
+        /* webinsight.report.server.minimumpoints, as the build read it (spec 006, C7): a property of the
+           run, so an edit on this page is judged under the same minimum the next jmeter -g applies. */
+        runMinimumPoints = data && typeof data.serverMinimumPoints === 'number' ? data.serverMinimumPoints : null;
         state.open = {};
         state.granularity = 0;
         readDeclared(data);
@@ -19182,6 +19187,7 @@ WIR.serverKpis = (function () {
             actual: baked.actual === null || baked.actual === undefined ? NaN : baked.actual,
             coverage: baked.coverage === null || baked.coverage === undefined ? NaN : baked.coverage,
             instances: baked.instances || 0,
+            pointsJudged: typeof baked.pointsJudged === 'number' ? baked.pointsJudged : null,
             breached: baked.breached ? {
                 op: Object.keys(baked.breached)[0],
                 value: baked.breached[Object.keys(baked.breached)[0]]
@@ -20907,6 +20913,11 @@ WIR.serverKpis = (function () {
                     [k.warn && k.warn.value, k.fail && k.fail.value]) : EM_DASH)
             + (v && !isNaN(v.actual) && unit
                 ? ' <span class="wir-dim">' + esc(unit) + '</span>' : '')
+            /* The step slots the verdict was taken on (spec 006, C7): KpiResult.pointsJudged, the JSON's
+               pointsJudged and JUnit's points: line. */
+            + (v && typeof v.pointsJudged === 'number'
+                ? '<div class="wir-dim wir-kpi-points">on ' + v.pointsJudged
+                    + (v.pointsJudged === 1 ? ' point' : ' points') + '</div>' : '')
             + '</td>'
             + '<td' + WIR.table.cellAttrs(BOARD, 'criteria') + '>' + esc(criteria || EM_DASH)
             + (v && v.breached
@@ -23449,7 +23460,10 @@ WIR.serverKpis = (function () {
 
     var DEFAULT_COVERAGE_FLOOR = 0.9;
 
-    /** The run-level settings the evaluator reads, from the declared block. */
+    /** The run's webinsight.report.server.minimumpoints (chartData.serverMinimumPoints), or null for none. */
+    var runMinimumPoints = null;
+
+    /** The run-level settings the evaluator reads, from the declared block, and the run's minimum points. */
     function configFromJson(block) {
         var b = block || {};
         /* ServerMetricsMapper.readCollection: a number Java reads (numeric text included), in
@@ -23459,7 +23473,8 @@ WIR.serverKpis = (function () {
         return {
             coverageFloor: floor !== null && floor >= 0 && floor <= 1 ? floor : DEFAULT_COVERAGE_FLOOR,
             excludeRampUp: !(b.collection && flagValue(b.collection.excludeRampUp) === false),
-            components: b.components || null
+            components: b.components || null,
+            minimumPoints: runMinimumPoints
         };
     }
 
@@ -24040,13 +24055,15 @@ WIR.serverKpis = (function () {
 
     /* ---- judging ------------------------------------------------------------ */
 
-    function notJudged(kpi, reason, detail, coverage, instances) {
+    function notJudged(kpi, reason, detail, coverage, instances, points) {
         return {
             kpi: kpi, id: kpi.id, status: 'NOT_JUDGED', notJudged: reason,
             notJudgedDetail: detail === undefined ? null : detail,
             actual: NaN,
             coverage: coverage === undefined ? NaN : coverage,
             instances: instances === undefined ? 0 : instances,
+            /* KpiResult.pointsJudged: null where the series never reached its points (spec 006, C7). */
+            pointsJudged: points === undefined ? null : points,
             breached: null
         };
     }
@@ -24061,14 +24078,14 @@ WIR.serverKpis = (function () {
     }
 
     /** fail first, then warn — a value past both bands is a failure, not a warning. */
-    function judge(kpi, actual, coverage, instances) {
+    function judge(kpi, actual, coverage, instances, points) {
         var status = 'PASS';
         var band = null;
         if (breaches(kpi.fail, actual)) { status = 'FAIL'; band = kpi.fail; }
         else if (breaches(kpi.warn, actual)) { status = 'WARN'; band = kpi.warn; }
         return {
             kpi: kpi, id: kpi.id, status: status, notJudged: null, notJudgedDetail: null,
-            actual: actual, coverage: coverage, instances: instances, breached: band
+            actual: actual, coverage: coverage, instances: instances, pointsJudged: points, breached: band
         };
     }
 
@@ -24262,7 +24279,7 @@ WIR.serverKpis = (function () {
         return best;
     }
 
-    function sustainedNeedsWholeSpacing(kpi, series, window, step, coverage, instances) {
+    function sustainedNeedsWholeSpacing(kpi, series, window, step, coverage, instances, points) {
         var reducer = kpi.reducer;
         if (!reducer || !reducer.over || !(reducer.over.sustainedForMillis > 0)) return null;
         var spacing = measuredSpacing(series, window);
@@ -24272,7 +24289,29 @@ WIR.serverKpis = (function () {
             + " is not a whole number of the data's measured " + formatDuration(spacing)
             + ' spacing (collected at --step ' + formatDuration(step) + '), so no window can ever span it'
             + ' - use a multiple of ' + formatDuration(spacing)
-            + ', or export the data at the --step it is collected with', coverage, instances);
+            + ', or export the data at the --step it is collected with', coverage, instances, points);
+    }
+
+    /* ServerKpiEvaluator.MINIMUM_POINTS_PROPERTY, as the TOO_FEW_POINTS sentence names it. */
+    var MINIMUM_POINTS_PROPERTY = 'webinsight.report.server.minimumpoints';
+
+    /**
+     * ServerKpiEvaluator.pointsJudged (spec 006, C7): the step slots of the judged window that carry a point
+     * of any instance, a point belonging to the slot whose start it is nearest from the judged window's start
+     * (Math.round, which rounds a half up as Java's does), so two instances in one slot count once and data
+     * finer than the step counts one per slot. With no step, each distinct time is a slot.
+     */
+    function pointsJudged(series, window, step) {
+        var origin = window[0] === -Infinity ? 0 : window[0];
+        var slots = Object.create(null);
+        var n = 0;
+        (series.instances || []).forEach(function (inst) {
+            inWindow(inst.points, window).forEach(function (p) {
+                var slot = step > 0 ? Math.round((p[0] - origin) / step) : p[0];
+                if (!slots[slot]) { slots[slot] = true; n++; }
+            });
+        });
+        return n;
     }
 
     /**
@@ -24344,15 +24383,20 @@ WIR.serverKpis = (function () {
         var instances = (series.instances || []).length;
         var step = stepOf(payload, kpi.source);
 
+        var points = pointsJudged(series, window, step);
+        if (typeof config.minimumPoints === 'number' && points < config.minimumPoints) {
+            return notJudged(kpi, 'TOO_FEW_POINTS', points + (points === 1 ? ' point' : ' points') + '; '
+                + MINIMUM_POINTS_PROPERTY + ' asks for ' + config.minimumPoints, coverage, instances, points);
+        }
         var reduced = reduceAcross(kpi, series, window, step);
         if (reduced === null) {
-            var spacing = sustainedNeedsWholeSpacing(kpi, series, window, step, coverage, instances);
+            var spacing = sustainedNeedsWholeSpacing(kpi, series, window, step, coverage, instances, points);
             if (spacing) return spacing;
             return notJudged(kpi, 'NO_VALUE', 'no value: ' + describeReducer(kpi)
                 + ' over the judged window [' + window[0] + ', ' + window[1] + '] has nothing to '
-                + 'reduce - the series carries no complete window there', coverage, instances);
+                + 'reduce - the series carries no complete window there', coverage, instances, points);
         }
-        return judge(kpi, reduced, coverage, instances);
+        return judge(kpi, reduced, coverage, instances, points);
     }
 
     function describeReducer(kpi) {

@@ -851,6 +851,12 @@ a warning too.
 | `collection.coverageFloor` | Fraction 0..1. Below it a series is `INSUFFICIENT` → `LOW_COVERAGE`. Applied by `wir-collect`. A bad value warns and keeps the default | `0.9` |
 | `collection.excludeRampUp` | Cut `[start, start + --rampup]` from the judged window | `true` |
 
+The fewest points a server assert is judged on is the run's, not the file's: the JMeter property
+`webinsight.report.server.minimumpoints` (a whole number of 1 or more; absent, no minimum; a bad value warns
+and is ignored). A point is one step of the judged window holding a value from any instance. An assert
+judged on fewer is `NOT_JUDGED / TOO_FEW_POINTS` (`3 points; webinsight.report.server.minimumpoints asks for
+10`), which never fails a build. See [Judge only on enough points](13-Server-Tab.md#judge-only-on-enough-points-minimumpoints).
+
 ### Retired and refused keys
 
 A file that carries one of these keys means something by it, so ignoring the key would change what

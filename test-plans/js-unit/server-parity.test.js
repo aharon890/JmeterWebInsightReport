@@ -101,8 +101,16 @@ function mirrorFor(tool) {
 }
 let toolCases = 0;
 
-/** The block a case is judged under: the file's, plus that case's own overrides. */
+/** The block a case is judged under: the file's, plus that case's own overrides, and the run's minimum. */
 function configFor(c, sk) {
+    const config = blockConfigFor(c, sk);
+    /* webinsight.report.server.minimumpoints (spec 006, C7): a property of the run, never a key of the file,
+       which the page reads from chartData into the same config the block's settings fill. */
+    if (c && c.minimumPoints !== undefined) config.minimumPoints = c.minimumPoints;
+    return config;
+}
+
+function blockConfigFor(c, sk) {
     const block = {
         collection: {
             coverageFloor: VECTORS.block.coverageFloor,
@@ -299,6 +307,10 @@ function checkResult(result, expect) {
     if (expect.coverage !== undefined) {
         near(result.coverage, expect.coverage, 1e-9, 'coverage');
     }
+    /* The step slots the verdict was taken on (spec 006, C7), null where the series never reached its points. */
+    if (expect.pointsJudged !== undefined) {
+        assert.strictEqual(result.pointsJudged, expect.pointsJudged, 'pointsJudged');
+    }
     /* KpiUsability's WARNINGs, which the editor and a drag show (C-11). A warning decides
        nothing, so only its sentence can drift — the list is compared whole, order included. */
     if (expect.warnings !== undefined) {
@@ -325,6 +337,8 @@ for (const g of (VECTORS.gateCases || [])) {
                 `a gate case cannot combine cases with their own config: ${id}`);
             assert.ok(!caseById[id].components,
                 `a gate case cannot combine cases with their own components: ${id}`);
+            assert.ok(caseById[id].minimumPoints === undefined,
+                `a gate case cannot combine cases with their own minimum: ${id}`);
             return parseKpi(caseById[id].kpi, null);
         });
         const results = SK.evaluate(kpis, configFor(null), VECTORS.payload, run);
@@ -406,7 +420,7 @@ try {
     ['PASS', 'WARN', 'FAIL', 'NOT_JUDGED'].forEach((s) =>
         assert.ok(statuses.has(s), `no server parity vector produces ${s}`));
     ['DISABLED', 'NO_MATCH', 'NO_VALUE', 'INVALID_RULE',
-        'SOURCE_FAILED', 'LOW_COVERAGE', 'LOAD_NOT_ACHIEVED'].forEach((r) =>
+        'SOURCE_FAILED', 'LOW_COVERAGE', 'LOAD_NOT_ACHIEVED', 'TOO_FEW_POINTS'].forEach((r) =>
         assert.ok(reasons.has(r), `no server parity vector produces ${r}`));
     ['gt', 'gte', 'lt', 'lte'].forEach((op) =>
         assert.ok(ops.has(op), `no server parity vector uses the ${op} operator`));

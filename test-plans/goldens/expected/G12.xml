@@ -57,6 +57,7 @@ query:     lag
 reduce:    max across max
 criteria:  warn &gt; 300 msgs · fail &gt; 500 msgs
 actual:    900 msgs
+points:    48 in the judged window
 coverage:  100% of the collected window
 instances: 1
       </failure>

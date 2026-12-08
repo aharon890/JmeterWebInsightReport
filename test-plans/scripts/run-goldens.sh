@@ -63,7 +63,13 @@ CASES=(
     "G12|../server-metrics/e26-server.json|-|../server-metrics/server-metrics.json"
     "G13|gate-server.json|-|server-metrics.csv|-Jwebinsight.report.servermetrics.step=1s|../run-data/S1/k6-run-data.jsonl"
     "G14|gate-server.client.json|-|server-metrics.json||-|gate-server.server.json"
+    "G15|gate-server-fail.json|-|server-metrics.json|-Jwebinsight.report.server.minimumpoints=49"
 )
+# G15 is spec 006's C7: G5's file and payload under webinsight.report.server.minimumpoints=49, one more than the 48
+# step slots each of its asserts is judged on in G5. Every assert is NOT_JUDGED / TOO_FEW_POINTS ("48 points;
+# webinsight.report.server.minimumpoints asks for 49"), a JUnit <skipped>, so kafka's FAIL decides nothing: the
+# serverStatus is NOT_EVALUATED, and DEFAULT and STRICT in jq-gate.txt both pass it - a run too short for the
+# minimum it was given never fails a build. The property reaches the run as any -J does, through a real jmeter -g.
 # G14 is spec 005: G4's file as two, gate-server.client.json (its assertions) and gate-server.server.json (its
 # serverMetrics block) given as webinsight.report.serverasserts. The run reads the pair as the one file, so below
 # the loop G14 is held to G4 in all three artifacts. (Until spec 006 its requiresLoad and divideBy named client rules

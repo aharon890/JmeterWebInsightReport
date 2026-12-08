@@ -249,13 +249,13 @@ test.describe('Client evaluator parity with the Java engine', () => {
         expect(gate[key], `${key} for "${g.name}"`).toBe(g.expect[key]);
       }
       // Every key the vector expects, and every key the gate carries. The block is one shape
-      // for client and server gates alike, so the three server-only reasons are present here
+      // for client and server gates alike, so the four server-only reasons are present here
       // as zeroes — a key that appears only when non-zero is a key a sum check cannot rely on.
       for (const key of Object.keys(g.expect.notJudged)) {
         expect(gate.notJudged[key], `notJudged.${key} for "${g.name}"`)
           .toBe(g.expect.notJudged[key]);
       }
-      for (const key of ['sourceFailed', 'lowCoverage', 'loadNotAchieved']) {
+      for (const key of ['sourceFailed', 'lowCoverage', 'loadNotAchieved', 'tooFewPoints']) {
         expect(gate.notJudged[key], `server-only notJudged.${key} on a client gate "${g.name}"`)
           .toBe(0);
       }

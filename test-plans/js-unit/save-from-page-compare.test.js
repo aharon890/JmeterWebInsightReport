@@ -28,7 +28,7 @@ const test = (name, fn) => tests.push({ name, fn });
 
 const notJudged = (over) => Object.assign({
     total: 0, disabled: 0, noMatch: 0, noValue: 0, invalidRule: 0, sourceFailed: 0, lowCoverage: 0,
-    loadNotAchieved: 0
+    loadNotAchieved: 0, tooFewPoints: 0
 }, over || {});
 
 /** One declared gate that PASSes on one assert, and one assert that named a gate never declared. */

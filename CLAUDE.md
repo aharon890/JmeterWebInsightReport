@@ -147,7 +147,7 @@ That is forced rather than convenient: a live run's `runId` is a fingerprint of 
 `ServerMetricsPayloadLoader` refuses a committed payload against it, and the committed CSV's
 fixed timestamps share no milliseconds with a live window, so collecting at run time would
 put coverage at zero. It renders every state the Server tab has — two `custom` components,
-`kafka` and `db`, and a server assert for `PASS`, `WARN`, `FAIL` and six of the seven `NOT_JUDGED`
+`kafka` and `db`, and a server assert for `PASS`, `WARN`, `FAIL` and six of the eight `NOT_JUDGED`
 reasons; its `SOURCE_FAILED` comes from a CSV row with no time zone, so that one series fails and
 the source reads `PARTIAL`. Beside its two client load rules (which no server assert names since spec 006: `cpu-load-met` and
 `needs-load` state their own `requiresLoad`, one the run reached and one it did not) it carries four near-band client
@@ -793,7 +793,9 @@ that can see a number written on or across its band: every other one's nearest c
 24 away); G10, G4's inputs given to `-g` as the CSV; G11 `gate-catalogue.json`, the one golden with
 catalogue components (postgres and kafka over E27's payload, one assert overriding the catalogue's
 reducer, `events` FAILing so the JUnit body's `metric:` line is written); and G12, E26's committed
-inputs (every Server-tab state, and the capped 21-instance `many` series). G6, the observe-only
+inputs (every Server-tab state, and the capped 21-instance `many` series); G15, G5 under
+`-Jwebinsight.report.server.minimumpoints=49`, one above its 48 points, so every assert is TOO_FEW_POINTS, kafka's
+FAIL decides nothing and both jq lines pass it (spec 006, C7). G6, the observe-only
 gate, was retired with `failsBuild` (C6) and its id is not reused — and diffs the canonicalised
 `.json` and `.xml` against `test-plans/goldens/expected/`, plus, for every case whose page carries
 server series, `<id>.server.json`: the page's server chart data, summarised from the HTML's
@@ -1286,7 +1288,19 @@ are null there and a credential beside `"asserts": {}` was published verbatim. A
 bind (`Nulls.FAIL`), so it isolates the block the same way rather than reaching the mapper as a NullPointerException. A JSON *syntax* error
 still loses both sides. `PropertyCheck` (both paths) makes a property named exactly `webinsight` —
 PowerShell's split of an unquoted `-Jwebinsight.report.x=y` — a client CONFIG ERROR, and warns on an
-unknown `webinsight.*` name and on a path a properties file mangled.
+unknown `webinsight.*` name and on a path a properties file mangled, and on a
+`webinsight.report.server.minimumpoints` that is not a whole number of 1 or more.
+
+**The minimum points (spec 006, C7).** `webinsight.report.server.minimumpoints` is a property of the run, never a
+key of the file. `WebInsightReportGenerator` reads it through `configuration.getProperties()`, as the comparison
+thresholds are read, so the listener, `-g`, Rebuild and `build-report --property` all apply it
+(`report/generator/MinimumPoints` parses it; absent, empty or bad is no minimum), and hands it to
+`ServerGateEvaluation.of(…, minimumPoints)`. `ServerKpiEvaluator` counts the judged window's step slots holding a
+point of any instance (`pointsJudged`, `Math.round` from the window's start, so finer data counts once per slot)
+after the sustainedFor whole-steps check and before the reduction; under the minimum the assert is
+`NOT_JUDGED / TOO_FEW_POINTS` (`3 points; webinsight.report.server.minimumpoints asks for 10`): server-only, no
+config error, a JUnit `<skipped>`, not in STRICT. The page gets it as `chartData.serverMinimumPoints` and the
+mirror applies it to every edit; the parity vectors' `minimumPoints` cases hold both sides to it.
 
 One thing that looks like a bug and is not. A component whose judged asserts PASS beside a
 SOURCE_FAILED or LOW_COVERAGE one reads PASS — and so do `serverStatus` and the chip (G7 pins
@@ -1463,10 +1477,12 @@ When server asserts were evaluated, the `.json` also carries `serverStatus`, `se
 `evaluated`, `passed`, `warned`, `failed` and `notJudged{...}` — the same block of counts as
 `gate`; the reserved `(no gate)` entry has no `type`, and its `label` is `(no component)`) and
 `serverAsserts[]` (one per assert, with its `component`, its `metric` when it names one, `query`,
-`reduce`, `actual`, `coverage`,
+`reduce`, `actual`, `coverage`, `pointsJudged` (spec 006, C7: the step slots of the judged window that hold a
+point of any instance, `null` where the assert was decided before its points were counted),
 `instances`, the bands and, last, `criteria` in the verdict unit — in the page's copy too, one builder); the `.xml` carries one `<testsuite name="<testName> - <componentId>">` per
 component, whose testcase body lists `component:`, `metric:` (when named), `query:`, `reduce:`
-(when the reducer parsed) and `criteria:`, and the root counts stay the
+(when the reducer parsed) and `criteria:`, then what was measured (`actual:` or `problem:`, `points:` when
+`pointsJudged` is set, `coverage:`, `instances:`), and the root counts stay the
 sampler suite's. When
 server asserts were declared and nothing was judged (interim, or a refused payload), the `.json`
 carries none of that and the `.xml` carries one `<testName> - serverMetrics` suite instead (above). A verdict
@@ -1642,7 +1658,7 @@ docs/FEATURES.md             Feature reference, by area (not numbered; E-ids nam
 docs/TEST-COVERAGE-GAPS.md   Coverage tracker
 test-plans/*.jmx             Scenario test plans
 test-plans/annotations/      Assert/annotation fixtures used by E10-E13
-test-plans/goldens/          R06: plain.jtl, the G1-G12 annotation cases (no G6; G10 = G4 through the in-process CSV route; G11 catalogue; G12 E26's inputs), server-metrics.csv, expected/, jq-gate.txt
+test-plans/goldens/          R06: plain.jtl, the G1-G15 annotation cases (no G6; G10 = G4 through the in-process CSV route; G11 catalogue; G12 E26's inputs; G15 G5 under a minimum points), server-metrics.csv, expected/, jq-gate.txt
 test-plans/server-metrics/   E26's committed annotations, CSV server data and payload
 test-plans/server-catalogue/ E27's: two catalogue components (postgres, kafka) with D1 data, the picker's fixture
 test-plans/server-fixtures/  E28 (a CSV that does not line up, plus real interim and refused pages) and E29 (a generated 4 h soak)

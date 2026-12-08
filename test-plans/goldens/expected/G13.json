@@ -125,7 +125,8 @@
       "invalidRule": 0,
       "sourceFailed": 0,
       "lowCoverage": 0,
-      "loadNotAchieved": 0
+      "loadNotAchieved": 0,
+      "tooFewPoints": 0
     }
   },
   "assertions": [
@@ -237,7 +238,8 @@
         "invalidRule": 0,
         "sourceFailed": 0,
         "lowCoverage": 0,
-        "loadNotAchieved": 1
+        "loadNotAchieved": 1,
+        "tooFewPoints": 0
       }
     },
     {
@@ -258,7 +260,8 @@
         "invalidRule": 1,
         "sourceFailed": 0,
         "lowCoverage": 1,
-        "loadNotAchieved": 0
+        "loadNotAchieved": 0,
+        "tooFewPoints": 0
       }
     }
   ],
@@ -276,6 +279,7 @@
       "status": "PASS",
       "actual": 49.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 1,
       "fail": {
         "gt": 1000.0
@@ -295,6 +299,7 @@
       "status": "FAIL",
       "actual": 49.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 1,
       "warn": {
         "gt": 10.0
@@ -320,6 +325,7 @@
       "status": "WARN",
       "actual": 25.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 1,
       "warn": {
         "gt": 10.0
@@ -348,6 +354,7 @@
       "status": "PASS",
       "actual": 39.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 1,
       "fail": {
         "gt": 1000.0
@@ -374,6 +381,7 @@
       "status": "PASS",
       "actual": 49.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 1,
       "fail": {
         "gt": 1000000.0
@@ -402,6 +410,7 @@
       "reason": "requiresLoad not met: throughput 24.76/s on the whole run, where it asks for ≥ 100000 /s",
       "actual": null,
       "coverage": null,
+      "pointsJudged": null,
       "instances": 0,
       "fail": {
         "gt": 1.0
@@ -423,6 +432,7 @@
       "reason": "coverage 6% of the collected window is below the floor 90%; no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)",
       "actual": null,
       "coverage": 0.0612,
+      "pointsJudged": null,
       "instances": 1,
       "fail": {
         "gt": 1.0
@@ -444,6 +454,7 @@
       "reason": "no row of the CSV names component db, metric nothing",
       "actual": null,
       "coverage": 0.0,
+      "pointsJudged": null,
       "instances": 0,
       "fail": {
         "gt": 1.0
@@ -465,6 +476,7 @@
       "reason": "was parked with enabled: false",
       "actual": null,
       "coverage": null,
+      "pointsJudged": null,
       "instances": 0,
       "fail": {
         "gt": 1.0
@@ -484,6 +496,7 @@
       "reason": "reduce.kind 'maxx' is not a reducer — valid here: max, min, avg, last, slope, pN (e.g. p95)",
       "actual": null,
       "coverage": null,
+      "pointsJudged": null,
       "instances": 0,
       "fail": {
         "gt": 1.0

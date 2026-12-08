@@ -472,6 +472,11 @@ class JunitXmlWriterTest {
         // D28 on the testcase body as on every surface: coverage is the collected window's (SF25).
         String lagBody = ((org.w3c.dom.Element) cases.item(0)).getElementsByTagName("failure").item(0).getTextContent();
         assertTrue(lagBody.contains("\ncoverage:  100% of the collected window\n"), lagBody);
+        // Spec 006, C7: the step slots the verdict was taken on, beside the actual and before the coverage.
+        assertTrue(java.util.regex.Pattern.compile("\nactual:    [^\n]*\npoints:    \\d+ in the judged window\ncoverage:  ")
+                .matcher(lagBody).find(), lagBody);
+        String downBody = down.getElementsByTagName("failure").item(0).getTextContent();
+        assertFalse(downBody.contains("points:"), "no points are counted on a series never collected: " + downBody);
         org.w3c.dom.Element warm = (org.w3c.dom.Element) cases.item(2);
         assertTrue(warm.getElementsByTagName("system-out").item(0).getTextContent().startsWith("WARN: Server assert 'warm'"));
 

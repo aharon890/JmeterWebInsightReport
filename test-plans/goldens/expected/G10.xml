@@ -50,6 +50,7 @@ query:     up
 reduce:    max across max
 criteria:  warn &gt; 10 msgs · fail &gt; 20 msgs
 actual:    49 msgs
+points:    48 in the judged window
 coverage:  100% of the collected window
 instances: 1
       </failure>

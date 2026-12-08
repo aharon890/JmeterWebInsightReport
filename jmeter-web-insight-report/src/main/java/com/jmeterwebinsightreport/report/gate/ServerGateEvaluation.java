@@ -122,12 +122,15 @@ public final class ServerGateEvaluation {
     private final ServerMetricsPayloadLoader.Refusal payloadRefusal;
     private final String payloadDetail;
     private final String payloadProblem;
+    /** The run's {@code webinsight.report.server.minimumpoints}, or null for none (spec 006, C7). */
+    private final Integer minimumPoints;
 
     private ServerGateEvaluation(ServerMetricsConfig config, ServerMetricsPayload payload, List<KpiResult> results,
                                  Map<String, GateSummary> gates, List<KpiResult> orphans,
                                  List<AssertionValidator.Finding> findings,
-                                 ServerMetricsPayloadLoader.Result collected) {
+                                 ServerMetricsPayloadLoader.Result collected, Integer minimumPoints) {
         this.config = config;
+        this.minimumPoints = minimumPoints;
         this.payload = payload;
         this.results = results;
         this.gates = gates;
@@ -136,6 +139,14 @@ public final class ServerGateEvaluation {
         this.payloadRefusal = collected == null ? null : collected.refusal();
         this.payloadDetail = collected == null ? null : collected.detail();
         this.payloadProblem = collected == null ? null : collected.problem();
+    }
+
+    /**
+     * The run's {@code webinsight.report.server.minimumpoints}, or null for none: the page judges an edited
+     * assert under the same minimum (spec 006, C7).
+     */
+    public Integer minimumPoints() {
+        return minimumPoints;
     }
 
     /** No {@code serverMetrics} block at all — nothing declared, nothing to say. */
@@ -152,7 +163,7 @@ public final class ServerGateEvaluation {
         logFindings(findings);
         return new ServerGateEvaluation(none, null, Collections.<KpiResult>emptyList(),
                 Collections.<String, GateSummary>emptyMap(), Collections.<KpiResult>emptyList(),
-                findings, collected);
+                findings, collected, null);
     }
 
     /**
@@ -223,7 +234,18 @@ public final class ServerGateEvaluation {
      */
     public static ServerGateEvaluation of(ReportAnnotations annotations, ServerMetricsPayload payload,
                                           ReportData run) {
-        return of(annotations, payload, null, run);
+        return of(annotations, payload, null, run, null);
+    }
+
+    /**
+     * As above, under the run's {@code webinsight.report.server.minimumpoints} (spec 006, C7).
+     *
+     * @param minimumPoints the fewest step slots an assert is judged on, or null for no minimum: below it
+     *                      the assert is NOT_JUDGED / TOO_FEW_POINTS
+     */
+    public static ServerGateEvaluation of(ReportAnnotations annotations, ServerMetricsPayload payload,
+                                          ReportData run, Integer minimumPoints) {
+        return of(annotations, payload, null, run, minimumPoints);
     }
 
     /**
@@ -237,17 +259,24 @@ public final class ServerGateEvaluation {
      */
     public static ServerGateEvaluation of(ReportAnnotations annotations, ServerMetricsPayloadLoader.Result collected,
                                           ReportData run) {
-        return of(annotations, collected == null ? null : collected.payload(), collected, run);
+        return of(annotations, collected, run, null);
+    }
+
+    /** The generator's entry point, under the run's {@code webinsight.report.server.minimumpoints} (spec 006, C7). */
+    public static ServerGateEvaluation of(ReportAnnotations annotations, ServerMetricsPayloadLoader.Result collected,
+                                          ReportData run, Integer minimumPoints) {
+        return of(annotations, collected == null ? null : collected.payload(), collected, run, minimumPoints);
     }
 
     private static ServerGateEvaluation of(ReportAnnotations annotations, ServerMetricsPayload payload,
-                                           ServerMetricsPayloadLoader.Result collected, ReportData run) {
+                                           ServerMetricsPayloadLoader.Result collected, ReportData run,
+                                           Integer minimumPoints) {
         if (annotations == null || annotations.getServerMetrics() == null) {
             return notDeclared(collected);
         }
         ServerMetricsMapper.Result mapped = new ServerMetricsMapper().map(annotations.getServerMetrics());
         // The run's word for a sampler, for the client judge a requiresLoad condition is judged by (contracts/page-words.md).
-        ServerKpiEvaluator evaluator = new ServerKpiEvaluator(PageWords.samplerWords(run));
+        ServerKpiEvaluator evaluator = new ServerKpiEvaluator(PageWords.samplerWords(run), minimumPoints);
         ServerMetricsConfig config = mapped.config();
         List<AssertionValidator.Finding> findings = new ArrayList<>(mapped.findings());
         // What the mapper does not say at load time — a missing query, no bands, a dead warn
@@ -289,7 +318,7 @@ public final class ServerGateEvaluation {
             }
             return new ServerGateEvaluation(config, null, Collections.<KpiResult>emptyList(),
                     Collections.<String, GateSummary>emptyMap(), Collections.<KpiResult>emptyList(), findings,
-                    collected);
+                    collected, minimumPoints);
         }
 
         List<KpiResult> results = evaluator.evaluate(config, payload, run);
@@ -318,7 +347,7 @@ public final class ServerGateEvaluation {
             gates.put(e.getKey(), GateSummary.of(e.getValue()));
         }
         ServerGateEvaluation evaluation = new ServerGateEvaluation(config, payload, results, gates, orphans, findings,
-                collected);
+                collected, minimumPoints);
         evaluation.logSummary();
         return evaluation;
     }

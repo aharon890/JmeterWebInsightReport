@@ -61,7 +61,7 @@ test.describe('Asserts tab [E25]', () => {
     // fails this spec loudly rather than sorting as undefined.
     const rank: Record<string, number> = {
       FAIL: 0, WARN: 1, INVALID: 2, 'SOURCE FAILED': 3, 'LOW COVERAGE': 4, PASS: 5,
-      'NO VALUE': 6, 'LOAD NOT ACHIEVED': 7, UNMATCHED: 8, DISABLED: 9,
+      'NO VALUE': 6, 'TOO FEW POINTS': 7, 'LOAD NOT ACHIEVED': 8, UNMATCHED: 9, DISABLED: 10,
     };
     const statuses = (await page.locator('#assertsTable tbody tr.wir-rule-row td:first-child')
       .allInnerTexts()).map(s => rank[s.trim()]);

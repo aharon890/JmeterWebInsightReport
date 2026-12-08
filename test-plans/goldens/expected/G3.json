@@ -89,7 +89,8 @@
       "invalidRule": 6,
       "sourceFailed": 0,
       "lowCoverage": 0,
-      "loadNotAchieved": 0
+      "loadNotAchieved": 0,
+      "tooFewPoints": 0
     }
   },
   "assertions": [

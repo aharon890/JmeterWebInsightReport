@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="JMeter Web Insight Report" tests="3" failures="0">
+  <testsuite name="JMeter Web Insight Report" tests="3" failures="0">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="GET /api/products" classname="performance">
+    </testcase>
+    <testcase name="GET /api/search" classname="performance">
+    </testcase>
+    <testcase name="POST /api/checkout" classname="performance">
+    </testcase>
+  </testsuite>
+  <testsuite name="JMeter Web Insight Report - kafka" tests="2" failures="0" skipped="2">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="up-passes" classname="server-metrics">
+      <skipped message="Server assert had too few points to be judged: 48 points; webinsight.report.server.minimumpoints asks for 49"/>
+    </testcase>
+    <testcase name="up-fails" classname="server-metrics">
+      <skipped message="Server assert had too few points to be judged: 48 points; webinsight.report.server.minimumpoints asks for 49"/>
+    </testcase>
+  </testsuite>
+  <testsuite name="JMeter Web Insight Report - db" tests="1" failures="0" skipped="1">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="up-p50-warns" classname="server-metrics">
+      <skipped message="Server assert had too few points to be judged: 48 points; webinsight.report.server.minimumpoints asks for 49"/>
+    </testcase>
+  </testsuite>
+</testsuites>

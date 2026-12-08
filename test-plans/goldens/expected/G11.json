@@ -108,7 +108,8 @@
         "invalidRule": 0,
         "sourceFailed": 0,
         "lowCoverage": 0,
-        "loadNotAchieved": 0
+        "loadNotAchieved": 0,
+        "tooFewPoints": 0
       }
     },
     {
@@ -130,7 +131,8 @@
         "invalidRule": 0,
         "sourceFailed": 0,
         "lowCoverage": 0,
-        "loadNotAchieved": 0
+        "loadNotAchieved": 0,
+        "tooFewPoints": 0
       }
     }
   ],
@@ -148,6 +150,7 @@
       "status": "PASS",
       "actual": 68.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 2,
       "fail": {
         "gt": 85.0
@@ -167,6 +170,7 @@
       "status": "WARN",
       "actual": 68.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 2,
       "warn": {
         "gt": 60.0
@@ -192,6 +196,7 @@
       "status": "FAIL",
       "actual": 676.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 1,
       "warn": {
         "gt": 300.0

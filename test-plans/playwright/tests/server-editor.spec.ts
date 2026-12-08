@@ -341,7 +341,7 @@ test.describe('The KPI editor', () => {
       db.notJudged.total -= 1;
       db.notJudged.sourceFailed -= 1;
       const none = { total: 0, disabled: 0, noMatch: 0, noValue: 0, invalidRule: 0, sourceFailed: 0,
-        lowCoverage: 0, loadNotAchieved: 0 };
+        lowCoverage: 0, loadNotAchieved: 0, tooFewPoints: 0 };
       d.serverGates.push(
         { id: 'idle', label: 'Idle', failsBuild: true, collectionId: db.collectionId,
           status: 'NOT_EVALUATED', declared: 0, evaluated: 0, passed: 0, warned: 0, failed: 0,

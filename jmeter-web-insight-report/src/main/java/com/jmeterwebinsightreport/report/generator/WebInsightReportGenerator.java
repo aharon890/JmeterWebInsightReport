@@ -286,10 +286,12 @@ public class WebInsightReportGenerator {
         // or declared and not evaluated when there is none (the interim report). Read by the
         // payload, the CI/CD JSON, the JUnit XML and the exit fold, from this one evaluation.
         // The loader's whole answer goes in, not just the payload: a refused payload has to reach
-        // the Server tab as "refused, and why", never as "none was given".
+        // the Server tab as "refused, and why", never as "none was given". The run's
+        // webinsight.report.server.minimumpoints (spec 006, C7) is read here, through the properties every path
+        // hands the generator, as the comparison thresholds are; a bad value is ignored (PropertyCheck says so).
         com.jmeterwebinsightreport.report.gate.ServerGateEvaluation serverGates =
                 com.jmeterwebinsightreport.report.gate.ServerGateEvaluation.of(annotations, collected,
-                        reportData);
+                        reportData, MinimumPoints.parse(configuration.getProperties().apply(MinimumPoints.PROPERTY)));
         artifacts.recordServerGates(serverGates);
         artifacts.recordServerAssertsFile(configuration.getServerAssertsFile() != null);
         if (reportData.getMetadata() != null && reportData.getMetadata().getStartTime() != null

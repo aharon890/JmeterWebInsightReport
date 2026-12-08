@@ -30,7 +30,12 @@ async function rowCells(page: Page, id: string) {
     const W = (window as any).WIR.serverKpis;
     const row = document.querySelector(`#serverKpiTable tbody tr.wir-kpi-row[data-kpi-key="${W._keyOf(kpiId)}"]`);
     if (!row) return null;
-    const cells = Array.from(row.children).map((td) => (td as HTMLElement).innerText.trim());
+    // A cell's own text: the Actual cell's "on N points" line (spec 006, C7) is the count, read by pointsOf.
+    const cells = Array.from(row.children).map((td) => {
+      const points = td.querySelector('.wir-kpi-points') as HTMLElement | null;
+      const text = (td as HTMLElement).innerText;
+      return (points ? text.replace(points.innerText, '') : text).trim();
+    });
     cells[0] = row.querySelector('.wir-chip')!.textContent!.trim();
     return cells;
   }, id);
@@ -419,5 +424,66 @@ test.describe('Spec 006: the board writes the JSON\'s criteria', () => {
       expect(text, kpi.id).toBe(kpi.criteria === undefined ? '—' : kpi.criteria);
     }
     expect(json.serverAsserts.some((k: any) => / · /.test(k.criteria || ''))).toBe(true);
+  });
+});
+
+/* Spec 006, C7: the step slots each verdict was taken on - KpiResult.pointsJudged, the JSON's pointsJudged and
+   JUnit's points: line - are written under the board's Actual, "on N points", and nowhere a series never reached
+   its points (the JSON's null). The run's webinsight.report.server.minimumpoints reaches the page as
+   chartData.serverMinimumPoints, and the mirror judges an uncapped series under it as the build did. */
+test.describe('Spec 006: the board says how many points each verdict was taken on', () => {
+  const pointsLine = (page: Page, id: string) => page.evaluate((kpiId) => {
+    const W = (window as any).WIR.serverKpis;
+    const row = document.querySelector(`#serverKpiTable tbody tr.wir-kpi-row[data-kpi-key="${W._keyOf(kpiId)}"]`);
+    if (!row) return 'NO ROW';
+    const points = row.children[2].querySelector('.wir-kpi-points');
+    return points ? points.textContent : null;
+  }, id);
+
+  test('[R] every server assert\'s Actual cell names the JSON\'s pointsJudged', async ({ page }) => {
+    await loadClean(page, 'E26');
+    await switchTab(page, 'server');
+    const json = JSON.parse(fs.readFileSync(getReportPath('E26').replace(/\.html$/, '.json'), 'utf8'));
+    for (const kpi of json.serverAsserts) {
+      const expected = kpi.pointsJudged === null ? null
+        : 'on ' + kpi.pointsJudged + (kpi.pointsJudged === 1 ? ' point' : ' points');
+      expect(await pointsLine(page, kpi.id), kpi.id).toBe(expected);
+    }
+    // Not vacuous: E26 judges some asserts on their points and decides others before them.
+    expect(json.serverAsserts.some((k: any) => typeof k.pointsJudged === 'number')).toBe(true);
+    expect(json.serverAsserts.some((k: any) => k.pointsJudged === null)).toBe(true);
+  });
+
+  test('[U] an uncapped series is judged under the run\'s minimum points, in the build\'s sentence', async ({ page }) => {
+    // E26 was built with no minimum. Handed one above every count it has, as a run given
+    // -Jwebinsight.report.server.minimumpoints=1000000 would carry it, the mirror stands each live assert that
+    // reached its points down to TOO FEW POINTS - in Java's words - and still says how many it had.
+    await page.addInitScript(() => {
+      let stored: any;
+      Object.defineProperty(window, 'chartData', {
+        configurable: true,
+        get() { return stored; },
+        set(value) {
+          if (value && value.serverGates) value.serverMinimumPoints = 1000000;
+          stored = value;
+        },
+      });
+    });
+    await loadClean(page, 'E26');
+    await switchTab(page, 'server');
+    const json = JSON.parse(fs.readFileSync(getReportPath('E26').replace(/\.html$/, '.json'), 'utf8'));
+    const judged = json.serverAsserts.find((k: any) => k.id === 'cpu-headroom');
+    expect(typeof judged.pointsJudged, 'cpu-headroom is judged on its points in E26').toBe('number');
+    const cells = (await rowCells(page, 'cpu-headroom'))!;
+    expect(cells[0]).toBe('TOO FEW POINTS');
+    expect(await pointsLine(page, 'cpu-headroom')).toBe('on ' + judged.pointsJudged + ' points');
+    // The reason is the full-width row under the assert's, the evaluator's sentence verbatim.
+    const detail = await page.evaluate(() => {
+      const W = (window as any).WIR.serverKpis;
+      const row = document.querySelector(`#serverKpiTable tbody tr.wir-kpi-row[data-kpi-key="${W._keyOf('cpu-headroom')}"]`);
+      const next = row ? row.nextElementSibling : null;
+      return next ? next.textContent : null;
+    });
+    expect(detail).toContain(judged.pointsJudged + ' points; webinsight.report.server.minimumpoints asks for 1000000');
   });
 });

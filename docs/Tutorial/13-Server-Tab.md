@@ -335,14 +335,16 @@ disagree:
   "serverAsserts": [
     { "id": "up-fails", "component": "kafka", "query": "up", "unit": "msgs",
       "reduce": { "kind": "max" }, "across": "max", "status": "FAIL", "actual": 49.0,
-      "coverage": 1.0, "instances": 1, "warn": { "gt": 10.0 }, "fail": { "gt": 20.0 },
+      "coverage": 1.0, "pointsJudged": 48, "instances": 1, "warn": { "gt": 10.0 }, "fail": { "gt": 20.0 },
       "breached": { "gt": 20.0 } }
   ]
 }
 ```
 
 `serverStatus` is present exactly when `serverComponents` is. A server assert that names a catalogue
-metric also carries `"metric"` in `serverAsserts[]`. The full shape, and the JUnit suites, are in
+metric also carries `"metric"` in `serverAsserts[]`. `pointsJudged` is the number of
+[points the verdict was taken on](#judge-only-on-enough-points-minimumpoints), `null` when the assert was decided
+before its points were counted. The full shape, and the JUnit suites, are in
 [Export & CI/CD](11-Export-Integration.md).
 
 ### PASS can sit beside a problem, and the exit code reports it
@@ -484,7 +486,7 @@ Each card holds a table, with the same columns on every card so they line up:
 |---|---|
 | **Status** | PASS, WARN or FAIL when the server assert judged something, otherwise why not (below). Marked `edited` (changed on the page), `live` (judged again in the page because the assert, a client rule it names, or its component or the block around it was edited; an untouched row's verdict is the build's, and carries no marker) or `from the build` (a capped series, see [Limits](#limits)). The ▸ beside it opens the row |
 | **Server assert** | A catalogue assert by its metric's label (`Connections used (%)`), with its id under it, dim: the id names the JUnit testcase and is what a CI log is searched for. A custom assert by its id, with its description under it. An assert written without an id gets one derived from its component and its metric or query, marked `derived id`. `needs throughput ≥ 5 /s on POST /api/checkout` marks an assert that [requires a load](#requiresload-judge-only-under-the-load-you-asked-for) |
-| **Actual** | The one number the bands were compared with |
+| **Actual** | The one number the bands were compared with, and under it, dim, the [points](#judge-only-on-enough-points-minimumpoints) it was taken on: `on 48 points`. No points line when the assert was decided before its series was read (disabled, invalid, a load not reached, nothing collected) |
 | **Criteria** | The bands, `warn > 300 msgs · fail > 500 msgs`, plus the band that was breached. The bands' text is the JUnit `criteria:` line's and the CI/CD JSON's `serverAsserts[].criteria` |
 | **Coverage** | How much of the **collected window** has data (below) |
 | **Instances** | How many series the query returned, all judged. `21 (20 drawn)` when the chart draws fewer than were judged. A dash exactly when Coverage shows a dash too: nothing was measured. A series that was measured and decided nothing, such as `LOW COVERAGE`, still shows its instances, the count the CI/CD JSON and JUnit give |
@@ -535,6 +537,7 @@ reason, and the board shows the reason with the sentence that explains it undern
 | `INVALID` | `INVALID_RULE` | The file is wrong, or the payload was collected for another version of it. In the file: an unknown component, component type or catalogue metric; `metric` and `query` both or neither; a `custom` component with no `query`; no band at all, or an unreadable one; an unknown reducer, or a tolerance it cannot take; a [refused key](16-Server-Reference.md#retired-and-refused-keys). A `requiresLoad` that cannot be read (a client rule's id, which it named before spec 006; an `lt`; no `gte` or `gt`, or both; a number that is not positive), and a retired `divideBy`. Against the run: a `sustainedFor` longer than one step that is not a whole number of the collection's steps. Against the payload: no series was collected for this assert's query (the file changed after `wir-collect` ran). The sentence names which | No by default; **yes** under `webinsight.report.server.failonerror` |
 | `SOURCE FAILED` | `SOURCE_FAILED` | The series could not be fetched: authentication, DNS, timeout, a 5xx, a placeholder the collector could not resolve, a catalogue metric with no Prometheus query asked of Prometheus or a recording, or a CSV row of this series that could not be read | No by default; **yes** under `webinsight.report.server.failonerror` |
 | `LOW COVERAGE` | `LOW_COVERAGE` | Data came back, but below the coverage floor. The reason names the longest stretch with no point from any instance, when two or more steps in a row are empty: `no point between 2026-10-25T17:03:09Z and 2026-10-25T17:04:24Z (75 s)`, which is how a target that went away with its exporter shows (it writes no 0) | No by default; **yes** under `webinsight.report.server.failonerror` |
+| `TOO FEW POINTS` | `TOO_FEW_POINTS` | The judged window held fewer [points](#judge-only-on-enough-points-minimumpoints) than `webinsight.report.server.minimumpoints` asks for. The reason names both: `3 points; webinsight.report.server.minimumpoints asks for 10` | No. Like `NO VALUE` it is about the run, not the file: a JUnit `<skipped>`, and STRICT does not refuse it |
 | `LOAD NOT ACHIEVED` | `LOAD_NOT_ACHIEVED` | The run did not reach the load its [`requiresLoad`](#requiresload-judge-only-under-the-load-you-asked-for) asks for, or the condition's target matched no sampler, so the load was never measured. The reason names the throughput measured and where | No. It is neither a verdict nor a configuration error: the assert is counted and reported |
 
 On a report with no collected metrics (step 1's report, or one whose payload was refused), a server
@@ -1103,6 +1106,30 @@ load the assert needs, and it is judged only when the run reached it:
   stands alone, and retuning a client rule never moves a server verdict.
 - The editor writes it: **Requires load on** (none, the whole run or one sampler) and **Throughput at
   least (/s)**.
+
+### Judge only on enough points: `minimumpoints`
+
+A verdict taken on three points says little. The property `webinsight.report.server.minimumpoints` sets the
+fewest points a server assert may be judged on:
+
+```bash
+jmeter -g results.jtl -o report -Jwebinsight.report.annotations=report-annotations.json \
+       -Jwebinsight.report.servermetrics=server-metrics.json -Jwebinsight.report.server.minimumpoints=10
+```
+
+- A point is one step of the judged window that holds a value from any instance. Two instances at the same
+  step count once, and data finer than the step counts once per step. At `--step 15s`, a 10-minute run
+  judged without its ramp-up has about 40.
+- An assert judged on fewer reads `TOO FEW POINTS`, with the reason
+  `3 points; webinsight.report.server.minimumpoints asks for 10`. It never fails the build, and the STRICT
+  jq line does not refuse it.
+- Without the property there is no minimum: an assert is judged on the points it has. A value that is not
+  a whole number of 1 or more is ignored, with a `WARNING` on the console.
+- It is a property of the run, not a key of the file: the listener, `jmeter -g`, the panel's **Rebuild
+  report with server data** button and `build-report --property` all read it, and the Server tab judges an
+  edit under the minimum the report was built with.
+- Every surface says how many points each verdict was taken on: the board's `on 48 points`, the CI/CD
+  JSON's `serverAsserts[].pointsJudged` and the JUnit body's `points:` line.
 
 ### `divideBy` is retired
 

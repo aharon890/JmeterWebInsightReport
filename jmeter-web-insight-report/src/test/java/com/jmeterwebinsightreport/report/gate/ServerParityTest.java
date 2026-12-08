@@ -196,8 +196,23 @@ class ServerParityTest {
     static ServerGateEvaluation evaluate(JsonNode root, JsonNode caseConfig, JsonNode caseComponents,
                                          List<JsonNode> kpis, ReportData data,
                                          ServerMetricsPayload payload) throws IOException {
+        return evaluate(root, caseConfig, caseComponents, kpis, data, payload, null);
+    }
+
+    /**
+     * As above, under the run's {@code webinsight.report.server.minimumpoints} (spec 006, C7): a case's
+     * {@code minimumPoints}, which is a property of the run and never a key of the file.
+     */
+    static ServerGateEvaluation evaluate(JsonNode root, JsonNode caseConfig, JsonNode caseComponents,
+                                         List<JsonNode> kpis, ReportData data,
+                                         ServerMetricsPayload payload, Integer minimumPoints) throws IOException {
         ReportAnnotations annotations = document(root, caseConfig, caseComponents, kpis);
-        return ServerGateEvaluation.of(annotations, payload, data);
+        return ServerGateEvaluation.of(annotations, payload, data, minimumPoints);
+    }
+
+    /** A case's {@code minimumPoints}, or null for none. */
+    static Integer minimumPoints(JsonNode testCase) {
+        return testCase.hasNonNull("minimumPoints") ? testCase.get("minimumPoints").asInt() : null;
     }
 
     /**
@@ -210,7 +225,7 @@ class ServerParityTest {
         ReportData run = reportData(root);
         run.getMetadata().setToolName(tool);
         ReportAnnotations annotations = document(root, caseConfig, caseComponents, kpis);
-        return ServerGateEvaluation.of(annotations, payload, run);
+        return ServerGateEvaluation.of(annotations, payload, run, null);
     }
 
     // ---------------------------------------------------------------- the vectors
@@ -230,7 +245,8 @@ class ServerParityTest {
                 ServerGateEvaluation evaluation = testCase.hasNonNull("tool")
                         ? evaluateOnRunOf(testCase.get("tool").asText(), root, testCase.get("config"),
                                 testCase.get("components"), one, payload)
-                        : evaluate(root, testCase.get("config"), testCase.get("components"), one, data, payload);
+                        : evaluate(root, testCase.get("config"), testCase.get("components"), one, data, payload,
+                                minimumPoints(testCase));
                 assertEquals(1, evaluation.results().size(), "the mapper dropped the KPI: " + evaluation.findings());
                 checkResult(evaluation.results().get(0), testCase.get("expect"), evaluation);
             }));
@@ -284,6 +300,12 @@ class ServerParityTest {
         }
         if (expect.hasNonNull("coverage")) {
             assertEquals(expect.get("coverage").asDouble(), result.coverage(), 1e-9, "coverage for " + id);
+        }
+        // The step slots the verdict was taken on (spec 006, C7), null where the series never reached its
+        // points. Every case states it, so a count that moves on either side is a failing case.
+        if (expect.has("pointsJudged")) {
+            JsonNode points = expect.get("pointsJudged");
+            assertEquals(points.isNull() ? null : points.asInt(), result.pointsJudged(), "pointsJudged for " + id);
         }
         // A WARNING decides nothing, so the verdict cannot catch one drifting: the sentence is the
         // contract, and the browser shows the same one in its editor and after a drag (C-11).
@@ -478,6 +500,7 @@ class ServerParityTest {
                     assertNotNull(c, "gate case names an unknown KPI id: " + id.asText());
                     assertNull(c.get("config"), "a gate case cannot combine cases with their own config: " + id.asText());
                     assertNull(c.get("components"), "a gate case cannot combine cases with their own components: " + id.asText());
+                    assertNull(c.get("minimumPoints"), "a gate case cannot combine cases with their own minimum: " + id.asText());
                     kpis.add(c.get("kpi"));
                 }
                 ServerGateEvaluation evaluation = evaluate(root, null, null, kpis, data, payload);
@@ -592,6 +615,11 @@ class ServerParityTest {
             assertTrue(kinds.contains(k.key()), "no server parity vector uses the " + k.key() + " reducer");
         }
         assertTrue(sustained && budget, "both tolerances must be exercised");
+        int stated = 0;
+        for (JsonNode c : root.get("cases")) {
+            stated += c.get("expect").has("pointsJudged") ? 1 : 0;
+        }
+        assertEquals(root.get("cases").size(), stated, "every case states the points it was judged on, null included");
         assertTrue(requires && avgAcross, "a requiresLoad condition and across: avg must be exercised");
     }
 

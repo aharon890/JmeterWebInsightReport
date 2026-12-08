@@ -18,12 +18,13 @@ import java.util.Map;
  * <pre>
  *   passed + warned + failed + notJudged                         == declared
  *   disabled + noMatch + noValue + invalidRule
- *     + sourceFailed + lowCoverage + loadNotAchieved             == notJudged
+ *     + sourceFailed + lowCoverage + loadNotAchieved
+ *     + tooFewPoints                                               == notJudged
  * </pre>
  *
  * <p>Both are enforced by counting from the enums rather than by hand, so a status or reason
  * added later cannot be silently dropped from the arithmetic. A pipeline can check them itself
- * instead of trusting that every rule landed in some bucket. The last three reasons are
+ * instead of trusting that every rule landed in some bucket. The last four reasons are
  * {@linkplain NotJudged#serverOnly() server-only}; on a gate of client rules they are always
  * present and always zero, which is what keeps the block one shape and the sum closed.
  *

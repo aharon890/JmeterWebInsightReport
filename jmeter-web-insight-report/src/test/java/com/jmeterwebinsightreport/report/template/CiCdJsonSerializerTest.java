@@ -724,6 +724,11 @@ class CiCdJsonSerializerTest {
         assertEquals(500.0, lag.get("breached").get("gt").asDouble());
         assertEquals(1, lag.get("instances").asInt());
         assertFalse(lag.has("notJudged"));
+        // Spec 006, C7: the step slots the verdict was taken on, a whole number right after coverage.
+        assertTrue(lag.get("pointsJudged").isInt(), lag.toString());
+        List<String> keys = new ArrayList<>();
+        lag.fieldNames().forEachRemaining(keys::add);
+        assertEquals(keys.indexOf("coverage") + 1, keys.indexOf("pointsJudged"), keys.toString());
 
         List<String> offenders = new ArrayList<>();
         collectSlaKeys(json, "", offenders);

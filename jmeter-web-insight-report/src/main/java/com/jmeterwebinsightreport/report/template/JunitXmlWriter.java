@@ -415,6 +415,11 @@ public class JunitXmlWriter {
                     .append(formatValue(result.actual(), Digits.bands(kpi.warn(), kpi.fail())))
                     .append(unit.isEmpty() ? "" : " " + unit).append('\n');
         }
+        // The step slots of the judged window the verdict was taken on, or the minimum turned it down on (spec 006,
+        // C7): absent where the series never reached its points, as the JSON's pointsJudged is null there.
+        if (result.pointsJudged() != null) {
+            details.append("points:    ").append(result.pointsJudged()).append(" in the judged window\n");
+        }
         // "of the collected window" (D28): coverage is measured at collect time over the window
         // the collector fetched, while the verdict is taken over the judged one, and with a
         // ramp-up excluded the two differ. Every surface that shows coverage says which (SF25).

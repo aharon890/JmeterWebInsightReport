@@ -455,7 +455,12 @@ test.describe('Server tab — the board', () => {
       const cells = await page.evaluate(() => {
         const row = Array.from(document.querySelectorAll('#serverKpiTable tbody tr.wir-kpi-row'))
           .find((r) => r.querySelector('.wir-kpi-name')!.textContent!.trim() === 'cpu-load-met')!;
-        return Array.from(row.children).map((td) => td.textContent!.trim());
+        // A cell's own text, without the Actual cell's "on N points" line (spec 006, C7).
+        return Array.from(row.children).map((td) => {
+          const own = td.cloneNode(true) as HTMLElement;
+          own.querySelectorAll('.wir-kpi-points').forEach((p) => p.remove());
+          return own.textContent!.trim();
+        });
       });
       expect(cells[0]).toMatch(/PASS$/);
       expect(cells[2]).toBe('52.97 %');           // Actual: db's mean cpu over the judged window, 52.9688
@@ -466,7 +471,9 @@ test.describe('Server tab — the board', () => {
       const headroom = await page.evaluate(() => {
         const row = Array.from(document.querySelectorAll('#serverKpiTable tbody tr.wir-kpi-row'))
           .find((r) => r.querySelector('.wir-kpi-name')!.textContent!.trim() === 'cpu-headroom')!;
-        return row.children[2].textContent!.trim();
+        const own = row.children[2].cloneNode(true) as HTMLElement;
+        own.querySelectorAll('.wir-kpi-points').forEach((p) => p.remove());
+        return own.textContent!.trim();
       });
       expect(headroom).toBe('65 %');
     });

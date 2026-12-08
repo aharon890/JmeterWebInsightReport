@@ -129,7 +129,7 @@ is machine-independent work, which is the entire criterion for what belongs ther
 
 **The jq idiom check.** The jq lines a pipeline gates with — a DEFAULT and a STRICT line — live
 in exactly one file, `test-plans/goldens/jq-gate.txt`, which the docs copy from. Its `CASES` line
-names golden CI/CD documents (G1–G5, G7 and G8) and each idiom line states the answer it must
+names golden CI/CD documents (G1–G5, G7, G8 and G15) and each idiom line states the answer it must
 give over each one. `verify_jq_idioms` runs every line with `jq -e` over those goldens and fails on
 any answer that differs; `selftest_jq_idioms` feeds it a known-wrong idiom (one that errors on a
 client-only run), a malformed line, and a one-clause mutant of each clause of the real lines, and
@@ -705,6 +705,7 @@ without either — a golden check that cannot run must not look like one that pa
 | G8 | `gate-server-fail.json`, payload missing | refused where a server assert needed it: no server block, one ERROR finding |
 | G9 | `gate-digits.json` | client rules only, each band within a hundredth of plain.jtl's measured value: every client `actual` and JUnit number stays on its own side of every band its rule declares (`119.361` beside `"threshold": 119.36`, not `119.36`) |
 | G10 | `gate-server.json` + `server-metrics.csv` | G4's inputs with the CSV given straight to `jmeter -g` (`webinsight.report.servermetrics.step=1s`): collected in-process, the results read as G4's; `collectionId` is not compared (it is the CSV's file time) |
+| G15 | `gate-server-fail.json` + payload | G5 under `-Jwebinsight.report.server.minimumpoints=49`, one above the 48 points each assert is judged on: every assert is `TOO_FEW_POINTS` (a JUnit `<skipped>`), `serverStatus` NOT_EVALUATED, and both jq idioms pass it (spec 006, C7) |
 
 There is no G6, and case ids are not reused.
 

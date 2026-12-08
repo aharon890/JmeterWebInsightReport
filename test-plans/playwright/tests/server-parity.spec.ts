@@ -101,7 +101,11 @@ const judgeInPage = ({ v, client }: { v: any; client: any }) => {
       if (c.config.excludeRampUp !== undefined) block.collection.excludeRampUp = c.config.excludeRampUp;
       if (c.config.coverageFloor !== undefined) block.collection.coverageFloor = c.config.coverageFloor;
     }
-    return SK.configFromDocument(block);
+    const config = SK.configFromDocument(block);
+    // webinsight.report.server.minimumpoints (spec 006, C7): the run's, never the file's - the page reads it from
+    // chartData into the config the block's settings fill, so a case states it beside its block.
+    if (c && c.minimumPoints !== undefined) config.minimumPoints = c.minimumPoints;
+    return config;
   }
 
   // The block a case's assert is parsed in: the file's components, and the case's own requiresLoad -
@@ -120,6 +124,7 @@ const judgeInPage = ({ v, client }: { v: any; client: any }) => {
     actual: isNaN(r.actual) ? null : r.actual,
     coverage: isNaN(r.coverage) ? null : r.coverage,
     instances: r.instances,
+    pointsJudged: r.pointsJudged,
     breached: r.breached ? { op: r.breached.op, value: r.breached.value } : null,
     warnings: SK._kpiWarnings(r.kpi),
   });
@@ -328,6 +333,10 @@ function checkOne(got: any, expected: any, where: string, name: string) {
   if (expected.instances !== undefined) {
     expect(got.instances, `instances for ${name}`).toBe(expected.instances);
   }
+  // The step slots the verdict was taken on (spec 006, C7), null where the series never reached its points.
+  if (expected.pointsJudged !== undefined) {
+    expect(got.pointsJudged, `pointsJudged for ${name}`).toBe(expected.pointsJudged);
+  }
   // KpiUsability's WARNING sentences — what the editor and a drag show (C-11).
   if (expected.warnings !== undefined) {
     expect(got.warnings, `WARNING sentences for ${name}`).toEqual(expected.warnings);
@@ -374,6 +383,8 @@ const judgeTwice = () => {
         mineInstances: m ? m.instances : null,
         bakedCoverage: b.coverage === null || b.coverage === undefined ? null : b.coverage,
         mineCoverage: m && !isNaN(m.coverage) ? m.coverage : null,
+        bakedPoints: b.pointsJudged === undefined ? 'ABSENT' : b.pointsJudged,
+        minePoints: m ? m.pointsJudged : 'MISSING',
       };
     });
   };
@@ -409,6 +420,7 @@ test.describe('Server parity — the end-to-end twin', () => {
         // locale — where the build wrote "< 100000 /s".
         expect(c.mineDetail, `detail for ${c.id}`).toBe(c.bakedDetail);
         expect(c.mineInstances, `instances for ${c.id}`).toBe(c.bakedInstances);
+        expect(c.minePoints, `pointsJudged for ${c.id}`).toBe(c.bakedPoints);
         if (c.bakedCoverage !== null) {
           expect(Math.abs(c.mineCoverage! - c.bakedCoverage), `coverage for ${c.id}`)
             .toBeLessThanOrEqual(5e-5);
@@ -520,6 +532,7 @@ test.describe('Server parity — the end-to-end twin', () => {
         expect(c.mineReason, `reason for ${c.id}`).toBe(c.bakedReason);
         expect(c.mineDetail, `detail for ${c.id}`).toBe(c.bakedDetail);
         expect(c.mineInstances, `instances for ${c.id}`).toBe(c.bakedInstances);
+        expect(c.minePoints, `pointsJudged for ${c.id}`).toBe(c.bakedPoints);
         if (c.bakedCoverage !== null) {
           expect(Math.abs(c.mineCoverage! - c.bakedCoverage), `coverage for ${c.id}`).toBeLessThanOrEqual(5e-5);
         } else {

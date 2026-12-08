@@ -268,7 +268,7 @@ function noop(reportHtml, outDir) {
 /* ---- compare ---------------------------------------------------------------------------- */
 
 const NOT_JUDGED_KEYS = ['total', 'disabled', 'noMatch', 'noValue', 'invalidRule', 'sourceFailed',
-    'lowCoverage', 'loadNotAchieved'];
+    'lowCoverage', 'loadNotAchieved', 'tooFewPoints'];
 const COUNT_KEYS = ['declared', 'evaluated', 'passed', 'warned', 'failed'];
 
 function compare(pageFile, ciFile) {

@@ -553,6 +553,9 @@ public class CiCdJsonSerializer {
             entry.put("actual", forPage ? (Double.isFinite(actual) ? actual : null)
                     : (Double.isNaN(actual) ? null : serverActualOf(actual, kpi)));
             entry.put("coverage", Double.isNaN(result.coverage()) ? null : round4(result.coverage()));
+            // The step slots of the judged window that carry a point (spec 006, C7), null where the assert was
+            // decided before its series' points were counted.
+            entry.put("pointsJudged", result.pointsJudged());
             entry.put("instances", result.instances());
             if (kpi.warn() != null) {
                 entry.put("warn", bandOf(kpi.warn()));

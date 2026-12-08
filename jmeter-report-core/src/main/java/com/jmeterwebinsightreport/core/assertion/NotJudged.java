@@ -12,7 +12,7 @@ package com.jmeterwebinsightreport.core.assertion;
  * <p>One vocabulary for both sides of the gate. A client rule and a server-metric KPI that both
  * matched nothing say the same word, which is the whole reason the server side did not get a
  * fifth status of its own (INCONCLUSIVE was one word for five situations fixed by five different
- * people). Three of the reasons can only be produced by a server KPI — {@link #serverOnly()} —
+ * people). Four of the reasons can only be produced by a server KPI — {@link #serverOnly()} —
  * and a client rule never carries them; they are still counted on every gate, as zero, so the
  * {@code gate.notJudged} block has one shape and its sum stays closed.
  *
@@ -111,7 +111,21 @@ public enum NotJudged {
      * case and turned the JUnit message into a contradiction ("missed its load target: load rule
      * 'x' matched nothing").
      */
-    LOAD_NOT_ACHIEVED("was not judged because the load it depends on was not established");
+    LOAD_NOT_ACHIEVED("was not judged because the load it depends on was not established"),
+
+    /**
+     * Server only (spec 006, C7). The series reached the judged window with fewer points than the run asks
+     * for: {@code webinsight.report.server.minimumpoints}, a property of the run and never a key of the file.
+     * The detail names both numbers, {@code 3 points; webinsight.report.server.minimumpoints asks for 10}.
+     *
+     * <p>Absent property, absent minimum: an assert is judged on whatever points it has, as Grafana judges
+     * any data and Datadog's {@code require_full_window} defaults to false. With one, a short run's verdict
+     * on a handful of points stands down instead of passing or failing on them.
+     *
+     * <p>Neither a config error nor a verdict, so it never fails the build and STRICT does not count it:
+     * the file is right, and the run was short. Like {@link #NO_VALUE}, the fix is the run.
+     */
+    TOO_FEW_POINTS("had too few points to be judged");
 
     /**
      * The order a human-facing list of reasons uses — the console verdict line, the log line,
@@ -129,7 +143,7 @@ public enum NotJudged {
     private static final java.util.List<NotJudged> DISPLAY_ORDER =
             java.util.Collections.unmodifiableList(java.util.Arrays.asList(
                     INVALID_RULE, SOURCE_FAILED, LOW_COVERAGE,
-                    NO_MATCH, NO_VALUE, LOAD_NOT_ACHIEVED, DISABLED));
+                    NO_MATCH, NO_VALUE, TOO_FEW_POINTS, LOAD_NOT_ACHIEVED, DISABLED));
 
     public static java.util.List<NotJudged> displayOrder() {
         return DISPLAY_ORDER;
@@ -171,6 +185,7 @@ public enum NotJudged {
             case SOURCE_FAILED:     return "sourceFailed";
             case LOW_COVERAGE:      return "lowCoverage";
             case LOAD_NOT_ACHIEVED: return "loadNotAchieved";
+            case TOO_FEW_POINTS:    return "tooFewPoints";
         }
         throw new IllegalStateException("no count key for " + this
                 + " — add one; gate.notJudged.* must sum to notJudged.total");
@@ -190,6 +205,7 @@ public enum NotJudged {
             case SOURCE_FAILED:     return "source failed";
             case LOW_COVERAGE:      return "low coverage";
             case LOAD_NOT_ACHIEVED: return "load not achieved";
+            case TOO_FEW_POINTS:    return "too few points";
         }
         throw new IllegalStateException("no label for " + this);
     }
@@ -211,11 +227,9 @@ public enum NotJudged {
      * <p>What is and is not an error is a decision, not a derivation, and the line is drawn
      * at whose fault it is: {@link #DISABLED} was asked for; {@link #NO_MATCH} is legitimate on
      * a plan or an environment running a subset; {@link #NO_VALUE} is the run's data, not the
-     * file; {@link #LOAD_NOT_ACHIEVED} is already a FAIL on the load rule it depends on, and
-     * counting it twice under a different flag would exit 1 for a verdict that
-     * {@code failonassert} was reserved to decide — or, when the load rule decided nothing, that
-     * rule's own reason already carries whatever is fatal about it. The other three mean the
-     * check was declared and never happened.
+     * file; {@link #LOAD_NOT_ACHIEVED} is the run not reaching the load the assert states (C5), and
+     * {@link #TOO_FEW_POINTS} the run being too short for the minimum it was given - the run's, both.
+     * The other three mean the check was declared and never happened.
      */
     public boolean isConfigError() {
         switch (this) {
@@ -227,6 +241,7 @@ public enum NotJudged {
             case NO_MATCH:
             case NO_VALUE:
             case LOAD_NOT_ACHIEVED:
+            case TOO_FEW_POINTS:
                 return false;
         }
         throw new IllegalStateException("no failonerror decision for " + this);
@@ -245,6 +260,7 @@ public enum NotJudged {
             case SOURCE_FAILED:
             case LOW_COVERAGE:
             case LOAD_NOT_ACHIEVED:
+            case TOO_FEW_POINTS:
                 return true;
             case DISABLED:
             case NO_MATCH:
