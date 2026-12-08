@@ -107,6 +107,40 @@ class BuildReportTest {
     }
 
     @Test
+    void serverAssertsGivenAsTheirOwnFileJudgeAsTheOneFileDoes() throws Exception {
+        // Spec 005: --serverasserts beside --annotations, over the goldens' CSV collected in-process - the
+        // collection reads the server file, and the run is judged as G4's one file judges it.
+        File g4 = new File("../test-plans/goldens/gate-server.json");
+        File csv = new File("../test-plans/goldens/server-metrics.csv");
+        ObjectMapper mapper = new ObjectMapper();
+        com.fasterxml.jackson.databind.node.ObjectNode client =
+                (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(g4);
+        com.fasterxml.jackson.databind.node.ObjectNode server = mapper.createObjectNode();
+        server.set("serverMetrics", client.remove("serverMetrics"));
+        File clientFile = tmp.resolve("client.json").toFile();
+        File serverFile = tmp.resolve("server.json").toFile();
+        mapper.writeValue(clientFile, client);
+        mapper.writeValue(serverFile, server);
+        File runData = jmeterRunData("plain");
+
+        File one = tmp.resolve("one").toFile();
+        assertEquals(0, run("--run-data", runData.getPath(), "--out", one.getPath(), "--annotations", g4.getPath(),
+                "--servermetrics", csv.getPath(), "--property", "webinsight.report.servermetrics.step=1s"), err());
+        File two = tmp.resolve("two").toFile();
+        assertEquals(0, run("--run-data", runData.getPath(), "--out", two.getPath(), "--annotations",
+                clientFile.getPath(), "--serverasserts", serverFile.getPath(), "--servermetrics", csv.getPath(),
+                "--property", "webinsight.report.servermetrics.step=1s"), err());
+
+        JsonNode a = json(one);
+        JsonNode b = json(two);
+        assertEquals("FAIL", b.path("serverStatus").asText(), "the server side was judged: " + b);
+        for (String key : new String[]{"status", "gate", "assertions", "serverStatus", "serverComponents",
+                "serverAsserts", "findings"}) {
+            assertEquals(a.get(key), b.get(key), key);
+        }
+    }
+
+    @Test
     void aNonJMeterRunNamesItsToolInTheJson() throws Exception {
         File out = tmp.resolve("k6").toFile();
         assertEquals(0, run("--run-data", k6RunData().getPath(), "--out", out.getPath()), err());
@@ -212,7 +246,8 @@ class BuildReportTest {
     void helpListsEveryOption() {
         assertEquals(0, run("--help"));
         String help = outBytes.toString(StandardCharsets.UTF_8);
-        for (String option : new String[]{"--run-data", "--out", "--annotations", "--servermetrics", "--baseline",
+        for (String option : new String[]{"--run-data", "--out", "--annotations", "--serverasserts", "--servermetrics",
+                "--baseline",
                 "--property", "--properties"}) {
             assertTrue(help.contains(option), option);
         }

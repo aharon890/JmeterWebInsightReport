@@ -129,6 +129,18 @@ class GuiRebuildTest {
     }
 
     @Test
+    void theServerAssertsFieldReachesTheRebuildsConfiguration() {
+        // Spec 005: the button reads the file the panel names, as the run did.
+        File server = new File("server-asserts.json");
+        RebuildRequest.Panel panel = new RebuildRequest.Panel("", "", "", ANNOTATIONS.getPath(), server.getPath(), "",
+                CSV.getPath(), false);
+        RebuildRequest request = RebuildRequest.resolve(panel, lastRun().serverAsserts(server.getPath(),
+                server.getPath()).build(), props::get, false, name -> name, FieldValue::evaluate, ZoneOffset.UTC);
+        assertNull(request.refusal(), request.refusal());
+        assertEquals(server, GuiRebuild.configuration(request).getServerAssertsFile());
+    }
+
+    @Test
     void aJtlHoldingAnotherRunIsSaidAndStillRebuilt() {
         RebuildResult result = GuiRebuild.run(request(lastRun().runId("ffffffffffffffff").build(), CSV), props::get,
                 Collections.emptyMap(), Long.MAX_VALUE);

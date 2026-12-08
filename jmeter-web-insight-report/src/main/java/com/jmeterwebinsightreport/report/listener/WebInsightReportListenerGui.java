@@ -53,6 +53,7 @@ public class WebInsightReportListenerGui extends AbstractListenerGui {
 
     private JTextField outputDirectoryField;
     private JTextField annotationsFileField;
+    private JTextField serverAssertsFileField;
     private JTextField resultsFileField;
     private JTextField serverDataField;
     private JButton browseServerData;
@@ -218,12 +219,32 @@ public class WebInsightReportListenerGui extends AbstractListenerGui {
         browseAnnotations.addActionListener(e -> browseAnnotationsFile());
         configPanel.add(browseAnnotations, gbc);
 
+        // Server asserts file (spec 005): the serverMetrics block in a file of its own, read beside the
+        // annotations file as if it were in it. Never auto-detected.
+        gbc.gridx = 0;
+        gbc.gridy = 4;
+        gbc.weightx = 0;
+        gbc.gridwidth = 1;
+        configPanel.add(new JLabel("Server Asserts File:"), gbc);
+        gbc.gridx = 1;
+        gbc.weightx = 1.0;
+        serverAssertsFileField = new JTextField(30);
+        serverAssertsFileField.setToolTipText("A file holding the server asserts (a serverMetrics block), read beside the"
+                + " Annotations File as if it were in it. Left empty, the Annotations File's own serverMetrics block, if"
+                + " any, is read. Never auto-detected. -Jwebinsight.report.serverasserts overrides this.");
+        configPanel.add(serverAssertsFileField, gbc);
+        gbc.gridx = 2;
+        gbc.weightx = 0;
+        JButton browseServerAsserts = new JButton("Browse...");
+        browseServerAsserts.addActionListener(e -> browseServerAssertsFile());
+        configPanel.add(browseServerAsserts, gbc);
+
         // Results file (JTL). The listener IS a ResultCollector, so naming a file here makes JMeter
         // write the run's samples to it, as a Simple Data Writer would. A GUI run with only this
         // listener used to leave no JTL at all, and the server data cannot be added without one
         // (P5): the rebuild reads the run's JTL. Left empty, nothing is written, as before.
         gbc.gridx = 0;
-        gbc.gridy = 4;
+        gbc.gridy = 5;
         gbc.weightx = 0;
         gbc.gridwidth = 1;
         configPanel.add(new JLabel("Results file (JTL):"), gbc);
@@ -244,7 +265,7 @@ public class WebInsightReportListenerGui extends AbstractListenerGui {
         // Server data (CSV), read only by the Rebuild button below - never when the run ends (the
         // data does not exist yet), and never by jmeter -g, which cannot see a .jmx field (L2).
         gbc.gridx = 0;
-        gbc.gridy = 5;
+        gbc.gridy = 6;
         gbc.weightx = 0;
         gbc.gridwidth = 1;
         configPanel.add(new JLabel("Server data (CSV):"), gbc);
@@ -265,14 +286,14 @@ public class WebInsightReportListenerGui extends AbstractListenerGui {
         // What the field resolves to, before anyone clicks: the path, found or not, an override, a
         // refusal, a stale file. The result is never a surprise.
         gbc.gridx = 1;
-        gbc.gridy = 6;
+        gbc.gridy = 7;
         gbc.weightx = 1.0;
         gbc.gridwidth = 2;
         serverDataStatus = new JLabel(" ");
         configPanel.add(serverDataStatus, gbc);
 
         gbc.gridx = 1;
-        gbc.gridy = 7;
+        gbc.gridy = 8;
         gbc.weightx = 0;
         gbc.gridwidth = 2;
         gbc.fill = GridBagConstraints.NONE;
@@ -285,7 +306,7 @@ public class WebInsightReportListenerGui extends AbstractListenerGui {
 
         // Generate JUnit XML checkbox
         gbc.gridx = 0;
-        gbc.gridy = 8;
+        gbc.gridy = 9;
         gbc.weightx = 0;
         gbc.gridwidth = 1;
         configPanel.add(new JLabel(""), gbc); // empty label for alignment
@@ -319,7 +340,7 @@ public class WebInsightReportListenerGui extends AbstractListenerGui {
             }
         };
         for (JTextField field : new JTextField[]{serverDataField, resultsFileField, annotationsFileField,
-                reportTitleField, reportFilenameField, outputDirectoryField}) {
+                serverAssertsFileField, reportTitleField, reportFilenameField, outputDirectoryField}) {
             field.getDocument().addDocumentListener(edited);
         }
         // Started by addNotify and stopped by removeNotify, as JMeter puts the panel in its window
@@ -357,6 +378,15 @@ public class WebInsightReportListenerGui extends AbstractListenerGui {
         chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
         if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
             annotationsFileField.setText(chooser.getSelectedFile().getAbsolutePath());
+        }
+    }
+
+    private void browseServerAssertsFile() {
+        JFileChooser chooser = new JFileChooser(serverAssertsFileField.getText());
+        chooser.setDialogTitle("Select the server asserts file");
+        chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
+        if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+            serverAssertsFileField.setText(chooser.getSelectedFile().getAbsolutePath());
         }
     }
 
@@ -423,7 +453,7 @@ public class WebInsightReportListenerGui extends AbstractListenerGui {
 
         Snapshot(List<String> texts, boolean junit, LastRun lastRun, boolean running, int generation) {
             this.panel = new RebuildRequest.Panel(texts.get(0), texts.get(1), texts.get(2), texts.get(3),
-                    texts.get(4), texts.get(5), junit);
+                    texts.get(6), texts.get(4), texts.get(5), junit);
             this.texts = texts;
             this.lastRun = lastRun;
             this.running = running;
@@ -436,11 +466,14 @@ public class WebInsightReportListenerGui extends AbstractListenerGui {
                 aTestIsRunning(), shownGeneration);
     }
 
-    /** The six fields a rebuild reads, in {@link RebuildRequest.Panel}'s order, the checkbox last. */
+    /**
+     * The seven fields a rebuild reads - the six of {@link RebuildRequest.Panel}'s first order, then the Server
+     * Asserts File (spec 005) - and the checkbox last.
+     */
     private List<String> fieldTexts() {
         return Arrays.asList(reportTitleField.getText(), reportFilenameField.getText(), outputDirectoryField.getText(),
                 annotationsFileField.getText(), resultsFileField.getText(), serverDataField.getText(),
-                String.valueOf(generateJunitXmlCheckbox.isSelected()));
+                serverAssertsFileField.getText(), String.valueOf(generateJunitXmlCheckbox.isSelected()));
     }
 
     /** What {@code snapshot} would rebuild. Stats the files it names: never on the event thread. */
@@ -718,6 +751,7 @@ public class WebInsightReportListenerGui extends AbstractListenerGui {
         element.setProperty(WebInsightReportListener.REPORT_FILENAME, reportFilenameField.getText());
         element.setProperty(WebInsightReportListener.REPORT_OUTPUT_DIR, outputDirectoryField.getText());
         element.setProperty(WebInsightReportListener.ANNOTATIONS_FILE, annotationsFileField.getText());
+        element.setProperty(WebInsightReportListener.SERVER_ASSERTS_FILE, serverAssertsFileField.getText().trim());
         // ResultCollector's own property: JMeter writes the JTL, and its "file exists" prompt
         // (append / overwrite / don't start) guards a re-run.
         element.setProperty(org.apache.jmeter.reporters.ResultCollector.FILENAME, resultsFileField.getText().trim());
@@ -739,6 +773,8 @@ public class WebInsightReportListenerGui extends AbstractListenerGui {
                 WebInsightReportListener.REPORT_OUTPUT_DIR, ""));
         annotationsFileField.setText(element.getPropertyAsString(
                 WebInsightReportListener.ANNOTATIONS_FILE, ""));
+        serverAssertsFileField.setText(element.getPropertyAsString(
+                WebInsightReportListener.SERVER_ASSERTS_FILE, ""));
         resultsFileField.setText(element.getPropertyAsString(
                 org.apache.jmeter.reporters.ResultCollector.FILENAME, ""));
         serverDataField.setText(element.getPropertyAsString(
@@ -762,6 +798,7 @@ public class WebInsightReportListenerGui extends AbstractListenerGui {
         // server data path is the same mistake one click later: Rebuild would judge the new test
         // against another test's server data.
         annotationsFileField.setText("");
+        serverAssertsFileField.setText("");
         resultsFileField.setText("");
         serverDataField.setText("");
         generateJunitXmlCheckbox.setSelected(false);

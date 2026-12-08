@@ -172,7 +172,7 @@ Run them before a release:
 
 ```bash
 ./test-plans/scripts/run-all-tests.sh      # E01-E13, E15, E19, E20, E22, E24-E29, E31
-./test-plans/scripts/run-config-tests.sh   # C01-C43 plus C17b, C19 records once
+./test-plans/scripts/run-config-tests.sh   # C01-C45 plus C17b, C19 records once
 ./test-plans/scripts/run-error-tests.sh    # N01-N09
 ./test-plans/scripts/run-docker-tests.sh   # E16, E17
 ```
@@ -185,7 +185,7 @@ PC's 24 threads on their own, and beside the lanes 5 to 25 of 1222 timed out in 
 (2026-11-25), where a lower priority for the other lanes made no difference. `test-plans/scripts/`
 ships **16** `run-*.sh`: the release runner, sanity, the regression's R06 and R08 (goldens,
 run-data), and the **12** in its lanes — the regression (`--no-browser-tests`, then `--browser-tests-only`), the four above (`run-config-tests.sh` as two halves, `--stages C01-C23`
-and `--stages C24-C44`; `run-all-tests.sh --suite release`: the scenarios the regression does not
+and `--stages C24-C45`; `run-all-tests.sh --suite release`: the scenarios the regression does not
 produce, with its own CSV and markers), the six `run-family-*` scripts and
 `run-title-junit-tests.sh`, which carry their own A/B, C/D, E, F/H, G, I/J and T ranges.
 `verify_release_tier` (S03/R03) fails when a runner is in no lane, or when the lanes leave out the

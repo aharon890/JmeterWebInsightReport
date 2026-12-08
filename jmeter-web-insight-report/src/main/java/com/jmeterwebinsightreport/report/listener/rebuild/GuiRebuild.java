@@ -119,6 +119,7 @@ public final class GuiRebuild {
         // The run's own name, already stamped: the rebuild overwrites the report rather than adding one.
         config.setReportFilename(request.reportFilename());
         config.setAnnotationsFile(request.annotations());
+        config.setServerAssertsFile(request.serverAsserts());
         config.setBaselineJtlFile(request.baseline());
         config.setServerMetricsFile(request.serverData());
         config.setRampUpDurationMillis(request.rampUpMillis());

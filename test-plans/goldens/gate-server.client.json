@@ -1,0 +1,46 @@
+{
+  "_comment": [
+    "G14 (spec 005): gate-server.json without its serverMetrics block, which is in",
+    "gate-server.server.json. Given as webinsight.report.annotations beside that file as",
+    "webinsight.report.serverasserts, the two must judge exactly as gate-server.json does:",
+    "run-goldens.sh holds G14 to G4. Keep the pair a split of gate-server.json, nothing more."
+  ],
+  "assertions": [
+    {
+      "id": "load:throughput",
+      "description": "the load the run was meant to achieve — PASSes on plain.jtl",
+      "target": {
+        "scope": "overall"
+      },
+      "metric": "throughput",
+      "fail": {
+        "lt": 0.001
+      }
+    },
+    {
+      "id": "load:unreachable",
+      "description": "a load target this run misses — FAILs, so its dependents are LOAD_NOT_ACHIEVED",
+      "target": {
+        "scope": "overall"
+      },
+      "metric": "throughput",
+      "fail": {
+        "lt": 100000
+      }
+    },
+    {
+      "id": "checkout-p95-fails",
+      "description": "a real breach, measured",
+      "target": {
+        "sampler": "POST /api/checkout"
+      },
+      "metric": "p95",
+      "warn": {
+        "gt": 10
+      },
+      "fail": {
+        "gt": 20
+      }
+    }
+  ]
+}

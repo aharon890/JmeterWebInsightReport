@@ -179,6 +179,42 @@ class RebuildRequestTest {
                 + " Annotations File field."), r.warnings().toString());
     }
 
+    @Test
+    void theServerAssertsPropertyBeatsItsFieldToo() {
+        // Spec 005: the Server Asserts File field, under the same L1 rule as its neighbours.
+        props.put(RebuildRequest.SERVER_ASSERTS_PROPERTY, "D:/ci/server.json");
+        RebuildRequest r = resolve(new RebuildRequest.Panel("", "", "", "", "C:/mine-server.json", "", slashes(csv),
+                false), run().build(), false);
+        assertNull(r.refusal(), r.refusal());
+        assertEquals(new File("D:/ci/server.json"), r.serverAsserts());
+        assertTrue(r.warnings().contains("webinsight.report.serverasserts = D:/ci/server.json overrides the"
+                + " Server Asserts File field."), r.warnings().toString());
+    }
+
+    @Test
+    void anEmptyServerAssertsFieldNamesNoFile() {
+        // Never auto-detected: an empty field and no property is no server asserts file.
+        RebuildRequest r = resolve(new RebuildRequest.Panel("", "", "", "", "", "", slashes(csv), false),
+                run().build(), false);
+        assertNull(r.refusal(), r.refusal());
+        assertNull(r.serverAsserts());
+    }
+
+    @Test
+    void anUnchangedServerAssertsFieldReadsAsTheRunReadItAndAnEditedOneIsEvaluatedNow() {
+        LastRun last = run().serverAsserts("${runsDir}/server.json", "D:/runs/server.json").build();
+        RebuildRequest unchanged = resolve(new RebuildRequest.Panel("", "", "", "", "${runsDir}/server.json", "",
+                slashes(csv), false), last, false);
+        assertNull(unchanged.refusal(), unchanged.refusal());
+        assertEquals(new File("D:/runs/server.json"), unchanged.serverAsserts());
+
+        RebuildRequest edited = resolve(new RebuildRequest.Panel("", "", "", "", "${runsDir}/other.json", "",
+                slashes(csv), false), last, false);
+        assertNotNull(edited.refusal());
+        assertTrue(edited.refusal().startsWith("Server Asserts File: ${runsDir} is a test-plan variable"),
+                edited.refusal());
+    }
+
     // ---- R4: an unchanged field reads as the run read it ----
 
     @Test

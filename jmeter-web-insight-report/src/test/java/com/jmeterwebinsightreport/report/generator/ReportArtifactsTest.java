@@ -95,6 +95,22 @@ class ReportArtifactsTest {
     }
 
     @Test
+    void theNextLinesRebuildNamesTheServerAssertsFileWhenTheAssertsCameFromOne() throws Exception {
+        // Spec 005: a rebuild that followed the line without it would declare no server assert at all.
+        com.jmeterwebinsightreport.core.model.ReportData data = com.jmeterwebinsightreport.report.gate.ServerFixtures.run();
+        ReportArtifacts a = inlineRun().recordServerGates(com.jmeterwebinsightreport.report.gate.ServerFixtures.evaluate(
+                com.jmeterwebinsightreport.report.gate.ServerFixtures.block(null,
+                        com.jmeterwebinsightreport.report.gate.ServerFixtures.kpi("lag", "lag", 500, null)),
+                null, data)).recordRunWindow(1_700_000_000_000L, 1_700_000_060_000L).recordServerAssertsFile(true);
+        String g = a.nextStepsLine("run/results.jtl");
+        assertTrue(g.endsWith(". Then rebuild: jmeter -g run/results.jtl -o <a new folder> -q <a properties file naming"
+                + " webinsight.report.annotations, webinsight.report.serverasserts and webinsight.report.servermetrics>"), g);
+        String runData = a.nextStepsLine("run/run-data.jsonl.gz");
+        assertTrue(runData.endsWith(" build-report --run-data run/run-data.jsonl.gz --out <a new folder> --annotations"
+                + " <the annotations file> --serverasserts <the server asserts file> --servermetrics <the CSV>"), runData);
+    }
+
+    @Test
     void theListenersNextLineNamesTheFileToWriteAndTheButtonAndTheOneArgumentLineIsUnchanged() throws Exception {
         com.jmeterwebinsightreport.core.model.ReportData data = com.jmeterwebinsightreport.report.gate.ServerFixtures.run();
         ReportArtifacts a = inlineRun().recordServerGates(com.jmeterwebinsightreport.report.gate.ServerFixtures.evaluate(

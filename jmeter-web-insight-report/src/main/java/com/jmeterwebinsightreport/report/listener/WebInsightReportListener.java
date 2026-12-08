@@ -53,6 +53,13 @@ public class WebInsightReportListener extends ResultCollector {
     public static final String ANNOTATIONS_FILE = "WebInsightReport.annotationsFile";
 
     /**
+     * The server asserts file (spec 005): a document whose {@code serverMetrics} block is read beside the
+     * annotations file, as if it were in it. {@code -Jwebinsight.report.serverasserts} overrides it; never
+     * auto-detected.
+     */
+    public static final String SERVER_ASSERTS_FILE = "WebInsightReport.serverAssertsFile";
+
+    /**
      * The server data the panel's <b>Rebuild report with server data</b> button reads: a CSV, or a
      * {@code server-metrics.json} payload. Read only by that button (and named by the NEXT line as the
      * file to write). The run itself never collects it: when the run ends, the data does not exist yet
@@ -98,11 +105,13 @@ public class WebInsightReportListener extends ResultCollector {
     /** Whether this element counted a run in {@link #RUNS_IN_FLIGHT} that it has not yet uncounted. */
     private transient boolean countedInFlight;
 
-    /** The two fields the Rebuild button reads, as this run was started with them and as it resolved them (R4). */
+    /** The fields the Rebuild button reads, as this run was started with them and as it resolved them (R4). */
     private transient String serverDataRaw;
     private transient String serverDataResolved;
     private transient String annotationsRaw;
     private transient String annotationsResolved;
+    private transient String serverAssertsRaw;
+    private transient String serverAssertsResolved;
 
     /** Written on the test-start thread under {@code synchronized (this)}, read by every
      *  sampler thread (and by RMI worker threads in distributed mode) in
@@ -206,6 +215,8 @@ public class WebInsightReportListener extends ResultCollector {
                 serverDataResolved = getPropertyAsString(SERVER_DATA_FILE);
                 annotationsRaw = rawText(ANNOTATIONS_FILE);
                 annotationsResolved = getPropertyAsString(ANNOTATIONS_FILE);
+                serverAssertsRaw = rawText(SERVER_ASSERTS_FILE);
+                serverAssertsResolved = getPropertyAsString(SERVER_ASSERTS_FILE);
                 configuration = config;
                 runDataRecorder = openRunDataRecorder(config, engine);
                 statsEngine = engine;
@@ -311,6 +322,16 @@ public class WebInsightReportListener extends ResultCollector {
         }
         if (annotations != null && !annotations.isEmpty()) {
             config.setAnnotationsFile(new File(annotations));
+        }
+
+        // The server asserts file (spec 005), by the same order: -J, then the panel's field. Never auto-detected.
+        String serverAsserts = getJMeterProperty(
+                com.jmeterwebinsightreport.report.exporter.ReportRebuild.SERVER_ASSERTS_PROPERTY);
+        if (serverAsserts == null || serverAsserts.isEmpty()) {
+            serverAsserts = getPropertyAsString(SERVER_ASSERTS_FILE);
+        }
+        if (serverAsserts != null && !serverAsserts.trim().isEmpty()) {
+            config.setServerAssertsFile(new File(serverAsserts.trim()));
         }
 
         // The server data is for the -g step, and only for it: the listener writes its report when
@@ -931,6 +952,11 @@ public class WebInsightReportListener extends ResultCollector {
                 JMeterUtils.setProperty(WebInsightDataExporter.RESOLVED_ANNOTATIONS_PROPERTY,
                         annotations.getAbsolutePath());
             }
+            // Set or cleared every run: a GUI session's next run with no server asserts file must not hand an
+            // export the previous run's.
+            File serverAsserts = configuration.getServerAssertsFile();
+            JMeterUtils.setProperty(WebInsightDataExporter.RESOLVED_SERVER_ASSERTS_PROPERTY,
+                    serverAsserts != null ? serverAsserts.getAbsolutePath() : "");
         } catch (Exception e) {
             // JMeterUtils may be unavailable in a standalone/embedded context. The handshake is
             // an optimisation over the existing name derivation, never a requirement.
@@ -1028,6 +1054,7 @@ public class WebInsightReportListener extends ResultCollector {
                     .endedAt(System.currentTimeMillis())
                     .serverData(serverDataRaw, serverDataResolved)
                     .annotations(annotationsRaw, annotationsResolved)
+                    .serverAsserts(serverAssertsRaw, serverAssertsResolved)
                     .build();
             panelElement().lastRun = run;
         } catch (Exception e) {

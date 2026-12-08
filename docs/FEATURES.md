@@ -1430,6 +1430,7 @@ All settings can be overridden via JMeter `-J` properties. CLI properties take p
 | `webinsight.report.title` | `JMeter Web Insight Report` |
 | `webinsight.report.baseline` | Auto-detect `baseline.jtl` |
 | `webinsight.report.annotations` | Auto-detect `report-annotations.json` (at WARN — someone else's rules in a shared directory would otherwise decide your gate verdict silently) |
+| `webinsight.report.serverasserts` | none, never auto-detected — a file holding the `serverMetrics` block, read beside the annotations file as if it were in it (the listener's **Server Asserts File** field, `build-report --serverasserts`). A `serverMetrics` block in both files is refused: nothing is judged on the server side |
 | `webinsight.report.rampup` | `0` (ms, overlay on charts) |
 | `webinsight.report.junit` | `false` |
 | `webinsight.report.failonerror` | `true` — an incomplete artifact set, or a gate that could not be built from the file, exits non-zero |

@@ -34,7 +34,8 @@ import java.util.function.Function;
  *
  * <pre>
  * java -jar jmeter-web-insight-report-X.jar build-report --run-data run.jsonl.gz --out report/
- *      [--annotations report-annotations.json] [--servermetrics server.csv] [--property key=value]...
+ *      [--annotations report-annotations.json] [--serverasserts server-asserts.json] [--servermetrics server.csv]
+ *      [--property key=value]...
  * </pre>
  */
 public final class BuildReport {
@@ -42,7 +43,7 @@ public final class BuildReport {
     static final String USAGE = "usage: build-report (--run-data <run-data.jsonl.gz>"
             + " | --from k6 --k6-results <results.csv.gz> [--k6-summary <summary.json>] [--write-run-data])"
             + " --out <folder>"
-            + " [--annotations FILE] [--servermetrics FILE] [--baseline FILE]"
+            + " [--annotations FILE] [--serverasserts FILE] [--servermetrics FILE] [--baseline FILE]"
             + " [--property key=value]... [--properties FILE]";
     private static final String MORE = "build-report --help lists every option";
 
@@ -200,6 +201,8 @@ public final class BuildReport {
                 + "  --write-run-data      with --from k6, also keep the run data beside the report\n"
                 + "  --out FOLDER          where the report is written; created if missing\n"
                 + "  --annotations FILE    the test's asserts (else auto-detected in --out, as on jmeter -g)\n"
+                + "  --serverasserts FILE  the server asserts in a file of their own: its serverMetrics block\n"
+                + "                        is read beside --annotations as if it were in it; never auto-detected\n"
                 + "  --servermetrics FILE  server data: a payload wir-collect wrote, or a CSV read in-process\n"
                 + "  --baseline FILE       the Compare tab's baseline: a JMeter results file, or run data of any\n"
                 + "                        tool (.jsonl or .jsonl.gz), read by its content\n"
@@ -227,6 +230,7 @@ public final class BuildReport {
         boolean writeRunData;
         File out;
         File annotations;
+        File serverAsserts;
         File serverMetrics;
         File baseline;
         File propertiesFile;
@@ -262,6 +266,7 @@ public final class BuildReport {
                     case "k6-summary": o.k6Summary = new File(value); break;
                     case "out": o.out = new File(value); break;
                     case "annotations": o.annotations = new File(value); break;
+                    case "serverasserts": o.serverAsserts = new File(value); break;
                     case "servermetrics": o.serverMetrics = new File(value); break;
                     case "baseline": o.baseline = new File(value); break;
                     case "properties": o.propertiesFile = new File(value); break;
@@ -315,6 +320,10 @@ public final class BuildReport {
             }
             if (annotations != null) {
                 m.put("webinsight.report.annotations", annotations.getPath());
+            }
+            if (serverAsserts != null) {
+                m.put(com.jmeterwebinsightreport.report.exporter.ReportRebuild.SERVER_ASSERTS_PROPERTY,
+                        serverAsserts.getPath());
             }
             if (serverMetrics != null) {
                 m.put("webinsight.report.servermetrics", serverMetrics.getPath());

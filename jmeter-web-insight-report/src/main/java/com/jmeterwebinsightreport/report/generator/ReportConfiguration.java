@@ -36,6 +36,7 @@ public class ReportConfiguration {
     private String reportFilename;
     private SamplerFilterConfig filterConfig = new SamplerFilterConfig();
     private File annotationsFile;
+    private File serverAssertsFile;
     private File baselineJtlFile;
     private long rampUpDurationMillis;
     private boolean externalDataMode;
@@ -82,6 +83,19 @@ public class ReportConfiguration {
 
     public void setAnnotationsFile(File annotationsFile) {
         this.annotationsFile = annotationsFile;
+    }
+
+    /**
+     * The server asserts file ({@code webinsight.report.serverasserts}, spec 005), or null: a document whose
+     * {@code serverMetrics} block is read beside the annotations file, as if it were in it. Never auto-detected,
+     * like the server data: a wrong path must be loud.
+     */
+    public File getServerAssertsFile() {
+        return serverAssertsFile;
+    }
+
+    public void setServerAssertsFile(File serverAssertsFile) {
+        this.serverAssertsFile = serverAssertsFile;
     }
 
     public File getBaselineJtlFile() {

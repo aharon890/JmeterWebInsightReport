@@ -175,6 +175,16 @@ public final class ReportArtifacts {
 
     private long runStart = -1;
     private long runEnd = -1;
+    private boolean serverAssertsFile;
+
+    /**
+     * Whether the server asserts came from a file of their own (spec 005), so the NEXT line's rebuild names it: one
+     * that followed the line without it would declare no server assert.
+     */
+    public ReportArtifacts recordServerAssertsFile(boolean given) {
+        this.serverAssertsFile = given;
+        return this;
+    }
 
     /** The run's window in epoch ms, for the NEXT block. */
     public ReportArtifacts recordRunWindow(long start, long end) {
@@ -245,14 +255,19 @@ public final class ReportArtifacts {
         if (jtl != null && com.jmeterwebinsightreport.core.rundata.RunDataFormat.isRunDataFile(new File(jtl))) {
             // A run of any tool, built with no JMeter (spec 001): the same command rebuilds it
             sb.append(". Then rebuild: java -jar <the plugin JAR> build-report --run-data ").append(jtl)
-                    .append(" --out <a new folder> --annotations <the annotations file> --servermetrics <the CSV>");
+                    .append(" --out <a new folder> --annotations <the annotations file>")
+                    .append(serverAssertsFile ? " --serverasserts <the server asserts file>" : "")
+                    .append(" --servermetrics <the CSV>");
             return sb.toString();
         }
         sb.append(guiMode
                 ? ". Then click Rebuild report with server data on the Web Insight Report listener, or rebuild: jmeter -g "
                 : ". Then rebuild: jmeter -g ").append(jtl != null ? jtl : "<the run's JTL>")
-                .append(" -o <a new folder> -q <a properties file naming webinsight.report.annotations and")
-                .append(" webinsight.report.servermetrics>");
+                .append(serverAssertsFile
+                        ? " -o <a new folder> -q <a properties file naming webinsight.report.annotations,"
+                                + " webinsight.report.serverasserts and webinsight.report.servermetrics>"
+                        : " -o <a new folder> -q <a properties file naming webinsight.report.annotations and"
+                                + " webinsight.report.servermetrics>");
         return sb.toString();
     }
 
