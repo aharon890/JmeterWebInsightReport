@@ -81,7 +81,7 @@ cp jmeter-web-insight-report/target/jmeter-web-insight-report-*.jar $JMETER_HOME
 
 ### GUI
 
-The **Web Insight Report** listener has six fields, a checkbox and a button:
+The **Web Insight Report** listener has seven fields, a checkbox and a button:
 
 | Field | Description | Default |
 |-------|-------------|---------|
@@ -89,6 +89,7 @@ The **Web Insight Report** listener has six fields, a checkbox and a button:
 | Report Filename | Output filename | `web-insight-report.html` |
 | Output Directory | Where report files are written | Resolved — see [Where the report goes by default](#where-the-report-goes-by-default) |
 | Annotations File | The `report-annotations.json` holding the asserts, timeline markers and notes the run is judged against | Auto-detected in the output directory |
+| Server Asserts File | A file of its own holding the server asserts (`{"serverMetrics": {…}}`), read beside the Annotations File for the server side only. `webinsight.report.serverasserts` overrides it. See [The server asserts file](docs/Tutorial/16-Server-Reference.md#the-server-asserts-file) | Empty: the Annotations File's own `serverMetrics` block, if any. Never auto-detected |
 | Results file (JTL) | Where the run's samples are written, as a Simple Data Writer would. Needed to add server data afterwards: the **Rebuild report with server data** button reads it. Leave empty when `-l` or another writer already saves the JTL, and add server data to that JTL with `jmeter -g` or Tools › Generate HTML report | Empty: no JTL |
 | Server data (CSV) | The CSV exported from your monitoring tool after the run (or a `server-metrics.json` payload), read only by **Rebuild report with server data**. The line under it shows the file it resolves to, or that `webinsight.report.servermetrics` overrides it. JMeter functions and properties work, such as `${__P(runs.dir)}/server.csv` | Empty |
 | Generate JUnit XML | Also write `<name>.xml` | Off |
@@ -114,7 +115,7 @@ Precedence: **`-J` property > GUI field > default.**
 | `webinsight.report.output` | Output directory path. Set explicitly, it is never relocated — it fails instead | Resolved — see [below](#where-the-report-goes-by-default) |
 | `webinsight.report.junit` | Also write a JUnit XML summary | `false` |
 | `webinsight.report.annotations` | Path to `report-annotations.json` (asserts, server asserts, markers, notes) | auto-detected in the output directory |
-| `webinsight.report.serverasserts` | The server asserts in a file of their own: its `serverMetrics` block is read beside the annotations file as if it were in it. The listener's **Server Asserts File** field; `build-report --serverasserts`. See [Server asserts](#server-asserts) | none — never auto-detected |
+| `webinsight.report.serverasserts` | The server asserts in a file of their own: its `serverMetrics` block is judged as if it were in the annotations file, but read on its own: a file that cannot be read costs only its own side. The listener's **Server Asserts File** field; `build-report --serverasserts`. See [Server asserts](#server-asserts) | none — never auto-detected |
 | `webinsight.report.servermetrics` | The *actual* numbers the server asserts are judged against: a CSV exported from your monitoring tool, which `jmeter -g` collects itself, or the `server-metrics.json` payload `wir-collect` wrote. Read by the `-g -o` step and by the listener's **Rebuild report with server data** button, where it wins over the **Server data (CSV)** field. The listener writes its own report when the run ends, before the server data exists, so at that point it ignores the property (and says so in `jmeter.log`). One `run.properties` can therefore serve both commands. A relative path missing where JMeter runs is looked up beside the JTL. See [Server asserts](#server-asserts) | none — never auto-detected |
 | `webinsight.report.servermetrics.*` | For a CSV, read by `jmeter -g` and the Rebuild button alike: `step`, `clockoffset`, `timezone`, `from`, `layout`, `columns`, `csvcolumns`, `component`, `env` — each the collector's flag of the same name | none |
 | `webinsight.report.baseline` | Path to a baseline, which enables the Compare tab: a JMeter results file, or run data of any tool (`.jsonl` / `.jsonl.gz`), read by content | auto-detected as `baseline.jtl` in the output directory |
@@ -408,8 +409,9 @@ its own status — client and server are judged separately and never rolled into
 
 The block can also be a file of its own, `{"serverMetrics": {…}}`, named with
 `-Jwebinsight.report.serverasserts` (the listener's **Server Asserts File** field, or
-`build-report --serverasserts`) beside the annotations file, or alone. The run reads the two as one
-file, and a CSV given to `jmeter -g` is collected for the server file's asserts. The server file names
+`build-report --serverasserts`) beside the annotations file, or alone. The report reads both files,
+each for its own side and never merged: the client asserts, markers and notes from the annotations
+file, the server asserts from the server file. A CSV given to `jmeter -g` is collected for the server file's asserts. The server file names
 nothing in the annotations file: an assert that should be judged only under a load states that load
 itself, `"requiresLoad": {"target": {"scope": "overall"}, "metric": "throughput", "gte": 0.8}`. Give the same file to `wir-collect --annotations`.
 Only one of the two may declare server asserts: with a `serverMetrics` block in both, nothing is

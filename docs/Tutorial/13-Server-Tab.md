@@ -360,7 +360,9 @@ The status is the verdict on what was measured. The check that never ran is repo
 card's "Needs looking at", the JUnit `<failure>` and the STRICT jq line below. It does not change the
 exit code unless `webinsight.report.server.failonerror=true` is set, in which case the run exits 1
 and the console line reads `CONFIG ERROR`. The DEFAULT line reads that run as a pass; use STRICT to
-refuse it from the JSON.
+refuse it from the JSON. The "not judged" box does not count an assert with too few points
+([`minimumpoints`](#judge-only-on-enough-points-minimumpoints)): its row in the table reads
+`TOO FEW POINTS`, not judged, and the box leaves it out.
 
 ### The header and filters
 

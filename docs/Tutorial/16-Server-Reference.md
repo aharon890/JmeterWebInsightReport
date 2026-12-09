@@ -730,7 +730,9 @@ keeps the client asserts, markers and notes:
 | `wir-collect` | `--annotations server-asserts.json` (it reads only the `serverMetrics` block) |
 | `print-asserts` | `--serverasserts server-asserts.json`, after the `--annotations` it joins ([Printing the asserts a test declares](12-Asserts-Tab.md#printing-the-asserts-a-test-declares)) |
 
-The run reads the two files as one: everything on this page applies unchanged. The server file names
+The report reads both files, each for its own side and never merged: the client asserts, markers
+and notes from the annotations file, the server asserts from the server file, and everything on
+this page applies to the server file unchanged. The server file names
 nothing in the annotations file (a `requiresLoad` states its own load), so it can also be given
 alone, with no annotations file. It is never auto-detected. What can go
 wrong costs the server side only, as an unreadable block does:

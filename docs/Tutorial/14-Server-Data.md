@@ -53,6 +53,9 @@ Telegraf's, OpenTelemetry's or CloudWatch's own metric names are read too: see
 1. Add the **Web Insight Report** listener and set its **Annotations File** and its **Results file
    (JTL)**, such as `C:/runs/checkout/results.jtl` — the rebuild reads the run's JTL. When the
    file exists already, JMeter asks whether to append or overwrite; choose overwrite for a new run.
+   When the server asserts are in a file of their own, set the **Server Asserts File** too (see
+   [The server asserts file](16-Server-Reference.md#the-server-asserts-file)); left empty, only
+   the Annotations File's own `serverMetrics` block is read.
 2. Run the test. Open the report it wrote and go to the **Server** tab: under **Add the server
    data** it shows the window to export and the names to use, and **Download a CSV template**.
 3. Export that window from your monitoring tool as a CSV, and save it beside the JTL.

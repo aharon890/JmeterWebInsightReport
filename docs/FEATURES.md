@@ -777,8 +777,11 @@ when the two disagree.
   an estimate on a capped series), a *Validate query* status line under the query field (an exact
   lookup against what was collected, never an estimate), *Generate from this run*, drag-to-retune on the
   charts, and a component's description and match edited, or the component deleted with its
-  asserts, from its card's **⋯** — all drafts with an Undo where they remove something, saved with
-  the client rules in the one file.
+  asserts, from its card's **⋯** — all drafts with an Undo where they remove something. On a run
+  with one annotations file they are saved with the client rules in that file; on a run given a
+  server asserts file (`webinsight.report.serverasserts`) the Server tab's **Download** saves them
+  to `server-asserts.json`, the server file's own keys and the `serverMetrics` block, apart from the
+  client file.
 
 Full walkthrough: [Server tab](Tutorial/13-Server-Tab.md).
 
@@ -1461,7 +1464,7 @@ All settings can be overridden via JMeter `-J` properties. CLI properties take p
 | `webinsight.report.title` | `JMeter Web Insight Report` |
 | `webinsight.report.baseline` | Auto-detect `baseline.jtl` |
 | `webinsight.report.annotations` | Auto-detect `report-annotations.json` (at WARN — someone else's rules in a shared directory would otherwise decide your gate verdict silently) |
-| `webinsight.report.serverasserts` | none, never auto-detected — a file holding the `serverMetrics` block, read beside the annotations file as if it were in it (the listener's **Server Asserts File** field, `build-report --serverasserts`). A `serverMetrics` block in both files is refused: nothing is judged on the server side |
+| `webinsight.report.serverasserts` | none, never auto-detected — a file holding the `serverMetrics` block, judged as if it were in the annotations file but read on its own, so a file that cannot be read costs only its own side (the listener's **Server Asserts File** field, `build-report --serverasserts`). A `serverMetrics` block in both files is refused: nothing is judged on the server side |
 | `webinsight.report.rampup` | `0` (ms, overlay on charts) |
 | `webinsight.report.junit` | `false` |
 | `webinsight.report.failonerror` | `true` — an incomplete artifact set, or a gate that could not be built from the file, exits non-zero |
