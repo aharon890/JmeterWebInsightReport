@@ -2493,7 +2493,7 @@ else
 fi
 if [[ -z "$C45_NOTES" ]]; then
     record C45 "Server asserts file" PASS \
-        "listener field and -J property read the server asserts file; -g judged every component; two files refused; alone, its load conditions judged"
+        "listener field and -J property read the server asserts file; -g judged every component; an old server block in the annotations file not read; alone, its load conditions judged"
 else
     record C45 "Server asserts file" FAIL "$C45_NOTES"
 fi
