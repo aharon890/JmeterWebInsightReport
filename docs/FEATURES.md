@@ -580,7 +580,8 @@ tab, its *Download to apply*, *Copy file* and the Notes tab's *Save Annotations*
 `server-asserts.json`, the server file's own keys and the block. Each tab's unsaved pill counts its
 own file, **Open file…** takes an opened file's client part only, and the message after a save names
 the file the run read. A Download is off, with the reason, where the run could not read the server
-file or both files declared the block. A run given one file saves one file, as below.
+file (the Server tab's), or where the annotations file still holds a `serverMetrics` block the run did
+not read because a server asserts file was given (the Asserts tab's: saving would drop that block). A run given one file saves one file, as below.
 
 **One file, two slices.** Client rules and server asserts live in the same annotations file, and
 every way of saving it — the Asserts tab's save menu, the Notes tab's *Save Annotations* — writes
@@ -1197,8 +1198,10 @@ by its measurement and the band it breached (`p50 119.361 ms breached > 119.36 m
 
 The root `<testsuites>` `tests`/`failures` counts are the **sampler suite's only**; each other
 suite carries its own counts. In a server suite a FAIL, and a check that could not
-run — `SOURCE_FAILED`, `LOW_COVERAGE`, `INVALID_RULE` — is a `<failure>`; the other `NOT_JUDGED`
-reasons are `<skipped>`, and a WARN is a `<system-out>`. Each testcase body names the assert's
+run — `SOURCE_FAILED`, `INVALID_RULE` — is a `<failure>`; a `LOW_COVERAGE`, not enough data to judge,
+is a `<skipped>` naming the reason (since 2026-12-09, so a short run does not mark a Jenkins build
+UNSTABLE; STRICT and `server.failonerror` still count it), and so are the other `NOT_JUDGED`
+reasons, and a WARN is a `<system-out>`. Each testcase body names the assert's
 `component:`, its `metric:` when it names a catalogue metric, then `query:`, `reduce:` (when the reducer could be read)
 and `criteria:`. Numbers are in the unit the verdict compares: `B/min` for a `slope`.
 
@@ -1464,7 +1467,7 @@ All settings can be overridden via JMeter `-J` properties. CLI properties take p
 | `webinsight.report.title` | `JMeter Web Insight Report` |
 | `webinsight.report.baseline` | Auto-detect `baseline.jtl` |
 | `webinsight.report.annotations` | Auto-detect `report-annotations.json` (at WARN — someone else's rules in a shared directory would otherwise decide your gate verdict silently) |
-| `webinsight.report.serverasserts` | none, never auto-detected — a file holding the `serverMetrics` block, judged as if it were in the annotations file but read on its own, so a file that cannot be read costs only its own side (the listener's **Server Asserts File** field, `build-report --serverasserts`). A `serverMetrics` block in both files is refused: nothing is judged on the server side |
+| `webinsight.report.serverasserts` | none, never auto-detected — a file holding the `serverMetrics` block, judged as if it were in the annotations file but read on its own, so a file that cannot be read costs only its own side; a `serverMetrics` block left in the annotations file is then not read (the listener's **Server Asserts File** field, `build-report --serverasserts`). A `serverMetrics` block in both files is refused: nothing is judged on the server side |
 | `webinsight.report.rampup` | `0` (ms, overlay on charts) |
 | `webinsight.report.junit` | `false` |
 | `webinsight.report.failonerror` | `true` — an incomplete artifact set, or a gate that could not be built from the file, exits non-zero |

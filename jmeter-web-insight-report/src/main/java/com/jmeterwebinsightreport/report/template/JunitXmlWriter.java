@@ -183,7 +183,8 @@ public class JunitXmlWriter {
      * a check the file asked for that never ran are {@code <failure>} ("never ran" is
      * {@code NotJudged.isConfigError()} — a source that could not be reached vanishing into
      * {@code <skipped>} is a component that stopped gating and told nobody); the other not-judged
-     * reasons are {@code <skipped>}; WARN is {@code <system-out>}. Every component builds (C6), so
+     * reasons are {@code <skipped>}, and so is a LOW_COVERAGE, not enough data to judge (A30, 2026-12-09);
+     * WARN is {@code <system-out>}. Every component builds (C6), so
      * there is no observe-only rendering any more (D29 went with it).
      *
      * <p>Every evaluated assert reaches a suite: the ones that named no declared component go to
@@ -301,7 +302,11 @@ public class JunitXmlWriter {
     /** The one decision, for the testcase and for the suite's counts alike, so the two cannot disagree. */
     private static Rendering renderingOf(KpiResult result) {
         NotJudged reason = result.notJudged();
-        if (reason != null && reason.isConfigError()) {
+        // A LOW_COVERAGE - not enough data to judge - is a <skipped> carrying its reason (perf hub's owner, A30,
+        // 2026-12-09), so a SMOKE too short for its rate windows does not mark a Jenkins build UNSTABLE. It is still a
+        // check that never ran for the STRICT jq line and server.failonerror (isConfigError), and the console still
+        // says SERVER NOT JUDGED.
+        if (reason != null && reason.isConfigError() && reason != NotJudged.LOW_COVERAGE) {
             return Rendering.FAILURE;
         }
         switch (result.status()) {

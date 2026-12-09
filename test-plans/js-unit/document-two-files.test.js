@@ -151,12 +151,16 @@ test('a server file the run could not read turns its Download off, naming why, a
     assert.strictEqual(WIR.document.fileRefusal('client'), null);
 });
 
-test('two files declaring server asserts turn both Downloads off', () => {
-    const why = 'Two files declare server asserts, checkout.json and checkout-server.json, and this page holds only'
-        + ' checkout-server.json\'s.';
-    const WIR = page(files({ serverSaveRefusal: why, annotationsSaveRefusal: why }));
-    assert.ok(WIR.document.fileRefusal('server').startsWith('Download of server-asserts.json is off'));
-    assert.ok(WIR.document.fileRefusal('client').startsWith('Download of report-annotations.json is off'));
+test('a server block left in the annotations file turns only the client Download off (A29)', () => {
+    // The server file wins (2026-12-09): the page holds all it declares, and the annotations file's old block, which
+    // the run did not read, would be dropped by a client Download.
+    const why = 'The annotations file checkout.json still holds a serverMetrics block, which this run did not read:'
+        + ' the server asserts file checkout-server.json is given. Saving from here would drop that block, so remove'
+        + ' it from checkout.json by hand and build the report again.';
+    const WIR = page(files({ annotationsSaveRefusal: why }));
+    assert.strictEqual(WIR.document.fileRefusal('client'), 'Download of report-annotations.json is off on this page. '
+        + why);
+    assert.strictEqual(WIR.document.fileRefusal('server'), null);
 });
 
 test('the toast after each Download names the run\'s file to replace and the property that reads it', () => {

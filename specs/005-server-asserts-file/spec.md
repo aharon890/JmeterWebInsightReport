@@ -49,7 +49,9 @@ chart data.
    why; the client asserts are judged as usual; the exit code changes only under
    `webinsight.report.server.failonerror` (decision B).
 2. **Given** the annotations file also declares a non-empty `serverMetrics` block, **Then** the server side is not
-   judged, in a sentence naming both files. WIR does not choose between two definitions.
+   judged, in a sentence naming both files. WIR does not choose between two definitions. *Amended 2026-12-09 (perf
+   hub's owner, A29: client and server managed apart): the server asserts file wins. The annotations file's block is
+   not read, a warning names it, and the server side is judged from the server file only (golden G16).*
 3. **Given** the server asserts file holds keys besides `serverMetrics` (`$schema`, `version` and `_comment` aside),
    **Then** they are not read, and a console warning names them.
 4. **Given** the client file cannot be read, **Then** the server asserts file is still read and judged (C2).
@@ -72,7 +74,9 @@ chart data.
 5. **Given** Open file... on the Asserts tab, **Then** the opened file replaces the client part only: its `serverMetrics`
    block, if any, is left out and the message says so; the server asserts stay what the page holds.
 6. **Given** the server file could not be read or is not one object, **Then** the Server tab's Download is off and
-   says why; **given** both files declared server asserts, **Then** both Downloads are off.
+   says why; **given** both files declared server asserts, **Then** both Downloads are off. *Amended 2026-12-09 (A29):
+   only the Asserts tab's Download is off, since saving the annotations file would drop the block the run did not
+   read; the Server tab's saves the server file.*
 7. **Given** a report of a run that read one file, **Then** every save writes the one combined file, as before.
 8. **Given** the two files saved from the page, **When** the next run reads them, **Then** it judges as the page showed
    (C46).
@@ -100,7 +104,8 @@ chart data.
 - **FR-009**: Each tab's unsaved pill, the draft banner and the Open file conflict count their own file's changes.
 - **FR-010**: Open file... on a two-file page takes the opened file's client part, and checks only that part.
 - **FR-011**: The Server tab's Download is refused where the server file was unreadable or not an object, and both
-  where both files declared server asserts. A missing server file, or one with no block, can be saved.
+  where both files declared server asserts (amended 2026-12-09, A29: only the Asserts tab's, where the annotations
+  file still holds a `serverMetrics` block the run did not read). A missing server file, or one with no block, can be saved.
 - **FR-012**: The Edit document... title names both files; the interim page's route to a report with server data names
   `webinsight.report.serverasserts` (or `--serverasserts`).
 

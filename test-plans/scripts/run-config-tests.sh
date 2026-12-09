@@ -2333,9 +2333,10 @@ if stage_on C45; then
 #      `jmeter -n` whose listener names both in its fields, through ${__P()}, must declare the server asserts (the
 #      interim report reads NOT_COLLECTED) and print a NEXT line whose rebuild names webinsight.report.serverasserts.
 #      Then `jmeter -g` with -Jwebinsight.report.serverasserts and the CSV written for that run's window must judge
-#      every component. Last, the whole example as the annotations file beside server.json declares server asserts
-#      twice: nothing is judged on the server side, the run says so naming both files, and the exit code stays 0
-#      (server.failonerror is off by default). And the server file stands alone (spec 006): given with no
+#      every component. Last, the whole example as the annotations file beside server.json, its own serverMetrics
+#      block left in: the server file wins (A29, 2026-12-09; spec 005 had refused both), so every component is
+#      judged from server.json, a warning names the block that was not read, and the exit code stays 0. And the
+#      server file stands alone (spec 006): given with no
 #      annotations file, two of its asserts stating the load they need (requiresLoad, the whole run's throughput),
 #      the one the run reached is judged and the one it missed is NOT_JUDGED / LOAD_NOT_ACHIEVED, naming the
 #      throughput measured - no client rule involved.
@@ -2410,7 +2411,7 @@ else
             echo "[C45] $C45_JUDGED"
             [[ "$C45_JUDGED" == ok* ]] \
                 || C45_NOTES="$(append_note "$C45_NOTES" "jmeter -g did not judge every component from the server asserts file: $C45_JUDGED")"
-            run_jmeter -g "$C45_DIR/results.jtl" -o "$C45_DIR/twice" \
+            WIR_RUNTIME_LOG="$C45_DIR/twice-runtime.log" run_jmeter -g "$C45_DIR/results.jtl" -o "$C45_DIR/twice" \
                 -Jwebinsight.report.filename=C45-report.html \
                 -Jwebinsight.report.title="$C45_TITLE" \
                 -Jwebinsight.report.annotations="$C45_EXAMPLE" \
@@ -2419,11 +2420,23 @@ else
                 -Jwebinsight.report.servermetrics.step=5s \
                 > "$C45_DIR/twice.log" 2>&1
             C45_RC=$?
-            [[ $C45_RC -eq 0 ]] || C45_NOTES="$(append_note "$C45_NOTES" "two files declaring server asserts exited $C45_RC (server.failonerror is off)")"
-            grep -a -q "SERVER NOT JUDGED" "$C45_DIR/twice.log" \
-                || C45_NOTES="$(append_note "$C45_NOTES" "two files declaring server asserts did not print SERVER NOT JUDGED")"
-            grep -a -q "two files declare server asserts" "$C45_DIR/twice/C45-report.json" \
-                || C45_NOTES="$(append_note "$C45_NOTES" "two files declaring server asserts: the JSON does not say so")"
+            # A29 (2026-12-09): the server file wins. The annotations file's own block is not read, a warning names it,
+            # and every component is judged from the server file (spec 005 had refused both).
+            [[ $C45_RC -eq 0 ]] || C45_NOTES="$(append_note "$C45_NOTES" "a server block left in the annotations file: jmeter -g exited $C45_RC")"
+            if grep -a -q "SERVER NOT JUDGED" "$C45_DIR/twice.log"; then
+                C45_NOTES="$(append_note "$C45_NOTES" "a server block left in the annotations file: SERVER NOT JUDGED, the server file did not win")"
+            fi
+            grep -a -q "has a serverMetrics block, and the server asserts file" "$C45_DIR/twice-runtime.log" \
+                || C45_NOTES="$(append_note "$C45_NOTES" "a server block left in the annotations file: no warning names it in jmeter.log")"
+            C45_TWICE=$(node -e "
+                const j = require(process.argv[1]);
+                const c = j.serverComponents || [];
+                const bad = c.filter(x => !['PASS', 'WARN', 'FAIL'].includes(x.status)).map(x => x.id + '=' + x.status);
+                console.log(c.length && !bad.length ? 'ok ' + c.map(x => x.id + '=' + x.status).join(' ') : 'no ' + bad.join(' '));" \
+                "$(c45_path "$C45_DIR/twice/C45-report.json")" 2>&1)
+            echo "[C45] a server block left in the annotations file: $C45_TWICE"
+            [[ "$C45_TWICE" == ok* ]] \
+                || C45_NOTES="$(append_note "$C45_NOTES" "a server block left in the annotations file: not every component judged from the server file: $C45_TWICE")"
             # Spec 006: the server file alone, its load conditions its own.
             if ! node -e "
                 const fs = require('fs'); const [src, out] = process.argv.slice(1);
@@ -2552,8 +2565,6 @@ else
             c46_json="$C46_DIR/$c46_case/web-insight-report.json"
             if ! file_exists "$c46_json"; then
                 C46_NOTES="$(append_note "$C46_NOTES" "$c46_case: jmeter -g wrote no CI/CD JSON - see $C46_DIR/$c46_case.log")"
-            elif grep -a -q "two files declare server asserts" "$c46_json"; then
-                C46_NOTES="$(append_note "$C46_NOTES" "$c46_case: the saved pair was refused as two files declaring server asserts")"
             elif ! node "$C46_SCRIPT" compare "$c46_saved/page-verdicts.json" "$c46_json" \
                     > "$C46_DIR/$c46_case-compare.log" 2>&1; then
                 C46_NOTES="$(append_note "$C46_NOTES" "$c46_case: $(grep -c '^  ' "$C46_DIR/$c46_case-compare.log") field(s) differ, first: $(grep -m1 '^  ' "$C46_DIR/$c46_case-compare.log" | sed 's/^ *//') - see $C46_DIR/$c46_case-compare.log")"

@@ -795,7 +795,8 @@ catalogue components (postgres and kafka over E27's payload, one assert overridi
 reducer, `events` FAILing so the JUnit body's `metric:` line is written); and G12, E26's committed
 inputs (every Server-tab state, and the capped 21-instance `many` series); G15, G5 under
 `-Jwebinsight.report.server.minimumpoints=49`, one above its 48 points, so every assert is TOO_FEW_POINTS, kafka's
-FAIL decides nothing and both jq lines pass it (spec 006, C7). G6, the observe-only
+FAIL decides nothing and both jq lines pass it (spec 006, C7); G16, G14's pair with an old `serverMetrics` block (G5's)
+left in the annotations file, held to G14 in all three artifacts: the server file wins (A29, 2026-12-09). G6, the observe-only
 gate, was retired with `failsBuild` (C6) and its id is not reused — and diffs the canonicalised
 `.json` and `.xml` against `test-plans/goldens/expected/`, plus, for every case whose page carries
 server series, `<id>.server.json`: the page's server chart data, summarised from the HTML's
@@ -1307,8 +1308,10 @@ SOURCE_FAILED or LOW_COVERAGE one reads PASS — and so do `serverStatus` and th
 exactly this). The status is the verdict; a configuration or collection error is reported beside it
 (SERVER NOT JUDGED, the Server tab's not-judged box, JUnit, STRICT), exactly as a broken client rule
 contributes nothing to `gate.status`, and making only the server side differ would give the two
-statuses different meanings. In JUnit a server FAIL, and a SOURCE_FAILED, LOW_COVERAGE or `INVALID_RULE`
-(D4), is a `<failure>`; the other NOT_JUDGED reasons are `<skipped>`, and WARN is `<system-out>`.
+statuses different meanings. In JUnit a server FAIL, and a SOURCE_FAILED or `INVALID_RULE`
+(D4), is a `<failure>`; a LOW_COVERAGE, not enough data to judge, is a `<skipped>` carrying its reason (perf hub's
+owner, A30, 2026-12-09: a SMOKE too short for its rate windows marked Jenkins builds UNSTABLE), still a config error
+for STRICT and `server.failonerror`; the other NOT_JUDGED reasons are `<skipped>`, and WARN is `<system-out>`.
 (D29 — an observe-only gate's FAIL and collection failures as `<skipped>`, so Jenkins' `junit`
 step would not mark the build UNSTABLE — is retired with observe-only, C6.) With server asserts
 declared and nothing judged there are no component suites, so the XML gets one
@@ -1658,7 +1661,7 @@ docs/FEATURES.md             Feature reference, by area (not numbered; E-ids nam
 docs/TEST-COVERAGE-GAPS.md   Coverage tracker
 test-plans/*.jmx             Scenario test plans
 test-plans/annotations/      Assert/annotation fixtures used by E10-E13
-test-plans/goldens/          R06: plain.jtl, the G1-G15 annotation cases (no G6; G10 = G4 through the in-process CSV route; G11 catalogue; G12 E26's inputs; G15 G5 under a minimum points), server-metrics.csv, expected/, jq-gate.txt
+test-plans/goldens/          R06: plain.jtl, the G1-G16 annotation cases (no G6; G10 = G4 through the in-process CSV route; G11 catalogue; G12 E26's inputs; G15 G5 under a minimum points; G16 G14 with an old block in the client file), server-metrics.csv, expected/, jq-gate.txt
 test-plans/server-metrics/   E26's committed annotations, CSV server data and payload
 test-plans/server-catalogue/ E27's: two catalogue components (postgres, kafka) with D1 data, the picker's fixture
 test-plans/server-fixtures/  E28 (a CSV that does not line up, plus real interim and refused pages) and E29 (a generated 4 h soak)

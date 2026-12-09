@@ -218,9 +218,10 @@ public class AnnotationLoader {
      * <p>Client and server stay apart in what can go wrong (C2): a server file that cannot be used becomes one server
      * problem ({@link ServerMetricsJson#getUnreadable()}, which the mapper refuses as one block problem - SERVER NOT
      * JUDGED, an exit code only under {@code webinsight.report.server.failonerror}) and costs the client asserts
-     * nothing; an annotations file that cannot be read costs the server file nothing. Two files declaring server
-     * asserts are refused rather than one chosen. Every file is named as it was given, never by a local path it did
-     * not give.
+     * nothing; an annotations file that cannot be read costs the server file nothing. With a server file named, a
+     * {@code serverMetrics} block left in the annotations file is not read, and a warning names it (perf hub's owner,
+     * A29, 2026-12-09): the server side is judged from its own file only, whatever that file is. Spec 005 had refused
+     * both rather than choose. Every file is named as it was given, never by a local path it did not give.
      *
      * @param annotationFile    the annotations file, or null when none was configured or detected
      * @param serverAssertsFile the server asserts file, or null for today's one-file read
@@ -233,8 +234,16 @@ public class AnnotationLoader {
         ReportAnnotations annotations = client.annotations();
         List<String> warnings = new ArrayList<>(client.warnings());
         ServerFileRead server = new ServerFileRead();
-        annotations.setServerMetrics(serverBlock(serverAssertsFile, annotationFile,
-                annotations.getServerMetrics(), warnings, server));
+        if (declaresSomething(annotations.getServerMetrics())) {
+            server.oldBlock = true;
+            String warning = "the annotations file " + (annotationFile == null ? "" : annotationFile.getPath())
+                    + " has a serverMetrics block, and the server asserts file " + serverAssertsFile.getPath()
+                    + " is given: the block is not read - the server side is judged from "
+                    + serverAssertsFile.getPath() + " only. Remove the block from the annotations file";
+            log.warn("{}", warning);
+            warnings.add(warning);
+        }
+        annotations.setServerMetrics(serverBlock(serverAssertsFile, warnings, server));
         annotations.recordAssertsFiles(assertsFiles(annotationFile, serverAssertsFile, server));
         return new Result(annotations, client.problem(), warnings);
     }
@@ -245,8 +254,11 @@ public class AnnotationLoader {
         final Map<String, Object> keys = new LinkedHashMap<>();
         /** True when the file could not be read as one JSON object: the page does not hold what it declares. */
         boolean unreadable;
-        /** True when the annotations file declares server asserts too: the page holds only the server file's. */
-        boolean conflict;
+        /**
+         * True when the annotations file declares server asserts too: that block is not read (A29), so the page does
+         * not hold it, and saving the annotations file from the page would drop it.
+         */
+        boolean oldBlock;
     }
 
     /**
@@ -262,18 +274,18 @@ public class AnnotationLoader {
             serverRefusal = "This run could not read the server asserts file " + serverName + ", so this page does not"
                     + " hold what it declares, and a file saved from here would replace it. Fix " + serverName
                     + " and build the report again.";
-        } else if (server.conflict) {
-            serverRefusal = "Two files declare server asserts, " + annotationsName + " and " + serverName
-                    + ", and this page holds only " + serverName + "'s. Move the serverMetrics block into one of"
-                    + " them by hand and build the report again.";
-            annotationsRefusal = serverRefusal;
+        }
+        if (server.oldBlock) {
+            annotationsRefusal = "The annotations file " + annotationsName + " still holds a serverMetrics block, which"
+                    + " this run did not read: the server asserts file " + serverName + " is given. Saving from here"
+                    + " would drop that block, so remove it from " + annotationsName + " by hand and build the report"
+                    + " again.";
         }
         return new AssertsFiles(annotationsName, serverName, server.keys, serverRefusal, annotationsRefusal);
     }
 
     /** The server asserts file's block, or a block carrying why it cannot be used. */
-    private ServerMetricsJson serverBlock(File file, File annotationFile, ServerMetricsJson annotationsBlock,
-                                          List<String> warnings, ServerFileRead read) {
+    private ServerMetricsJson serverBlock(File file, List<String> warnings, ServerFileRead read) {
         String given = file.getPath();
         if (!file.exists()) {
             return carried(null, "the server asserts file does not exist: " + given + " — nothing in it is judged;"
@@ -314,13 +326,6 @@ public class AnnotationLoader {
         if (block == null || block.isNull()) {
             return carried(null, "the server asserts file " + given + " has no serverMetrics block - it declares"
                     + " nothing, so nothing is judged on the server side; the client asserts are judged as usual");
-        }
-        if (declaresSomething(annotationsBlock)) {
-            read.conflict = true;
-            return carried(block, "two files declare server asserts: the annotations file "
-                    + (annotationFile == null ? "" : annotationFile.getPath()) + " has a serverMetrics block, and"
-                    + " the server asserts file " + given + " is given. Nothing is judged on the server side until"
-                    + " one file holds them: move the block into " + given + ", or stop naming it");
         }
         try {
             return objectMapper.treeToValue(block, ServerMetricsJson.class);

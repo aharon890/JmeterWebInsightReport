@@ -357,7 +357,8 @@ whose data came in under the floor (`LOW COVERAGE`). The component reads **PASS*
 
 The status is the verdict on what was measured. The check that never ran is reported beside it: the
 `SERVER NOT JUDGED` console line, the "not judged" box at the top of the Server tab, the Summary
-card's "Needs looking at", the JUnit `<failure>` and the STRICT jq line below. It does not change the
+card's "Needs looking at", the JUnit `<failure>` (for `LOW COVERAGE` a `<skipped>` naming the reason, so a run
+too short for its rate windows does not turn a Jenkins build yellow) and the STRICT jq line below. It does not change the
 exit code unless `webinsight.report.server.failonerror=true` is set, in which case the run exits 1
 and the console line reads `CONFIG ERROR`. The DEFAULT line reads that run as a pass; use STRICT to
 refuse it from the JSON. The "not judged" box does not count an assert with too few points

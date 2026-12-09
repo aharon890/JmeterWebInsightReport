@@ -62,7 +62,7 @@ instances: 1
       <skipped message="Server assert was parked with enabled: false"/>
     </testcase>
   </testsuite>
-  <testsuite name="JMeter Web Insight Report - db" tests="6" failures="2" skipped="1">
+  <testsuite name="JMeter Web Insight Report - db" tests="6" failures="1" skipped="2">
     <properties>
       <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
     </properties>
@@ -74,15 +74,7 @@ instances: 1
     <testcase name="up-load-met" classname="server-metrics">
     </testcase>
     <testcase name="sparse-low-coverage" classname="server-metrics">
-      <failure message="Server assert was collected below the coverage floor: coverage 6% of the collected window is below the floor 90%; no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)">
-component: db
-query:     sparse
-reduce:    max across max
-criteria:  fail &gt; 1
-problem:   Server assert was collected below the coverage floor: coverage 6% of the collected window is below the floor 90%; no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)
-coverage:  6% of the collected window
-instances: 1
-      </failure>
+      <skipped message="Server assert was collected below the coverage floor: coverage 6% of the collected window is below the floor 90%; no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)"/>
     </testcase>
     <testcase name="nothing-recorded" classname="server-metrics">
       <skipped message="Server assert matched nothing in this run: no row of the CSV names component db, metric nothing"/>

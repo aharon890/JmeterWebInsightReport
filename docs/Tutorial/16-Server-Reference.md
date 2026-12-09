@@ -742,7 +742,7 @@ wrong costs the server side only, as an unreadable block does:
 | does not exist, is not JSON, or is not one object | `SERVER NOT JUDGED`, naming the file |
 | has no `serverMetrics` block | `SERVER NOT JUDGED`: it declares nothing |
 | holds a block of the wrong shape | as an unreadable block above |
-| and the annotations file both declare a `serverMetrics` block | `SERVER NOT JUDGED`, naming both files: move the block into one |
+| is given while the annotations file also holds a `serverMetrics` block | the server file wins: the annotations file's block is not read, and a warning in `jmeter.log` names it. The server side is judged from the server asserts file only (since 2026-12-09; before, neither was judged) |
 | holds other keys (`assertions`, `testNotes`, …) | a warning naming them; they are not read. `$schema`, `version` and `_comment` are allowed |
 
 An empty `"serverMetrics": {}` in the annotations file declares nothing, so it is not a conflict.
@@ -759,7 +759,8 @@ names the file this run read, to save it over. Each tab's unsaved pill counts it
 changes. **Open file…** on the Asserts tab takes the opened file's client part only: a
 `serverMetrics` block in it is left out, and the message says so. A Download is off, with the
 reason, where saving would replace a file with something the page never held: the server one when
-the server file could not be read or is not one object, and both when both files declared the block.
+the server file could not be read or is not one object, and the annotations one when the annotations
+file still holds a `serverMetrics` block the run did not read (saving it would drop that block: remove it by hand).
 
 ### Components
 

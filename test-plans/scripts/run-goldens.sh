@@ -64,7 +64,11 @@ CASES=(
     "G13|gate-server.json|-|server-metrics.csv|-Jwebinsight.report.servermetrics.step=1s|../run-data/S1/k6-run-data.jsonl"
     "G14|gate-server.client.json|-|server-metrics.json||-|gate-server.server.json"
     "G15|gate-server-fail.json|-|server-metrics.json|-Jwebinsight.report.server.minimumpoints=49"
+    "G16|gate-server.old-block.json|-|server-metrics.json||-|gate-server.server.json"
 )
+# G16 is A29 (perf hub's owner, 2026-12-09): G14's pair with an old serverMetrics block left in the annotations file,
+# G5's, where kafka FAILs. The server file wins, so the block is not read (a warning in jmeter.log names it; C45 reads
+# it there): below the loop G16 is held to G14 in all three artifacts. Were the old block read, kafka would FAIL.
 # G15 is spec 006's C7: G5's file and payload under webinsight.report.server.minimumpoints=49, one more than the 48
 # step slots each of its asserts is judged on in G5. Every assert is NOT_JUDGED / TOO_FEW_POINTS ("48 points;
 # webinsight.report.server.minimumpoints asks for 49"), a JUnit <skipped>, so kafka's FAIL decides nothing: the
@@ -296,6 +300,25 @@ if [[ $ACCEPT -eq 0 && $fail -eq 0 ]]; then
         fail=1
     else
         echo "[GOLDEN] G14 equals G4: the server asserts file reads as the annotations file's own block"
+    fi
+fi
+
+# G16 against G14 (A29): an old serverMetrics block left in the annotations file changes nothing the run judges.
+if [[ $ACCEPT -eq 0 && $fail -eq 0 ]]; then
+    g16_differs=""
+    for ext in json xml server.json; do
+        sed 's/G14-report/ID-report/g' "$WORK_DIR/G14.canonical.$ext" > "$WORK_DIR/G14.as-id16.$ext"
+        sed 's/G16-report/ID-report/g' "$WORK_DIR/G16.canonical.$ext" > "$WORK_DIR/G16.as-id.$ext"
+        if ! diff -u "$WORK_DIR/G14.as-id16.$ext" "$WORK_DIR/G16.as-id.$ext" > "$WORK_DIR/G16-vs-G14.$ext.diff"; then
+            g16_differs="$g16_differs G16.$ext"
+            head -40 "$WORK_DIR/G16-vs-G14.$ext.diff" >&2
+        fi
+    done
+    if [[ -n "$g16_differs" ]]; then
+        echo "[GOLDEN] G16 against G14: differs from G14 in$g16_differs - the old block was read; the server file must win" >&2
+        fail=1
+    else
+        echo "[GOLDEN] G16 equals G14: a server block left in the annotations file is not read"
     fi
 fi
 

@@ -155,16 +155,54 @@ class ServerAssertsFileTest {
         assertFalse(r.annotations().getAssertions().isEmpty());
     }
 
+    /** G4's client part with an old serverMetrics block of its own left in: one custom component, one assert. */
+    private File strayClient() throws IOException {
+        ObjectNode client = (ObjectNode) JSON.readTree(splitG4()[0]);
+        client.set("serverMetrics", JSON.readTree("{\"components\": {\"old\": {\"type\": \"custom\"}},"
+                + " \"asserts\": [{\"id\": \"stray-assert\", \"component\": \"old\", \"query\": \"up\","
+                + " \"fail\": {\"lt\": 1}}]}"));
+        return write("client-with-old-block.json", JSON.writeValueAsString(client));
+    }
+
+    /**
+     * The owner, 2026-12-09 (perf hub's A29, A22: client and server managed apart): with a server asserts file named, a
+     * serverMetrics block left in the annotations file is not read, and a warning names it. The server side is judged
+     * from its own file only. Spec 005 had refused both ("WIR does not choose between two definitions").
+     */
     @Test
-    void twoFilesDeclaringServerAssertsAreRefusedNamingBoth() throws IOException {
+    void aServerBlockLeftInTheClientFileIsNotReadWhenAServerFileIsNamed() throws IOException {
         File[] split = splitG4();
-        AnnotationLoader.Result r = loader.read(G4, split[1]);
-        assertNull(r.problem());
-        String why = r.annotations().getServerMetrics().getUnreadable();
-        assertNotNull(why, "WIR does not choose between two definitions");
-        assertTrue(why.contains(G4.getPath()) && why.contains(split[1].getPath()), why);
-        assertTrue(why.startsWith("two files declare server asserts"), why);
-        assertFalse(r.annotations().getAssertions().isEmpty(), "the client side is judged as usual");
+        File stray = strayClient();
+        AnnotationLoader.Result r = loader.read(stray, split[1]);
+
+        assertNull(r.problem(), "the client side is judged as usual");
+        assertFalse(r.annotations().getAssertions().isEmpty());
+        ServerMetricsJson block = r.annotations().getServerMetrics();
+        assertNull(block.getUnreadable(), "the server side is judged, from the server file");
+        assertEquals(JSON.writeValueAsString(loader.read(split[0], split[1]).annotations().getServerMetrics()),
+                JSON.writeValueAsString(block), "judged as if the old block were not there");
+        assertEquals(1, r.warnings().size(), r.warnings().toString());
+        String warning = r.warnings().get(0);
+        assertTrue(warning.startsWith("the annotations file " + stray.getPath() + " has a serverMetrics block"), warning);
+        assertTrue(warning.contains(split[1].getPath()) && warning.contains("not read"), warning);
+
+        AssertsFiles files = r.annotations().assertsFiles();
+        assertNull(files.serverSaveRefusal(), "the page holds everything the server file declares, so it saves it");
+        String keep = files.annotationsSaveRefusal();
+        assertNotNull(keep, "saving the annotations file from here would drop a block the page never held");
+        assertTrue(keep.contains(stray.getName()) && keep.contains("serverMetrics") && keep.contains(split[1].getName()),
+                keep);
+    }
+
+    @Test
+    void aServerBlockLeftInTheClientFileNeverStandsInForTheServerFile() throws IOException {
+        File stray = strayClient();
+        File broken = write("broken-server.json", "{\"serverMetrics\": {");
+        String missing = loader.read(stray, new File("no-such-dir/server.json")).annotations().getServerMetrics()
+                .getUnreadable();
+        String unreadable = loader.read(stray, broken).annotations().getServerMetrics().getUnreadable();
+        assertTrue(missing != null && missing.startsWith("the server asserts file does not exist"), missing);
+        assertTrue(unreadable != null && unreadable.startsWith("the server asserts file could not be read"), unreadable);
     }
 
     @Test
@@ -202,21 +240,26 @@ class ServerAssertsFileTest {
     /**
      * Every combination at once (perf hub's A22, 2026-12-09: "management of both is completely separated so it will not
      * affect each other for any reason"): each side's file is none, good, missing or broken, and what one side reads,
-     * its rules or its block and its problem word for word, is the same whatever the other side's file is.
+     * its rules or its block and its problem word for word, is the same whatever the other side's file is. The client
+     * file has a fifth state, "old block": good, with a serverMetrics block left in it (A29). With no server file named
+     * that block is the one file's server side, as it always was; with one named it is not read.
      */
     @Test
     void eachSideReadsTheSameWhateverTheOtherSidesFileIs() throws IOException {
         File[] split = splitG4();
+        File oldBlock = strayClient();
         File brokenClient = write("broken-client.json", "{\"assertions\": [");
         File brokenServer = write("broken-server.json", "{\"serverMetrics\": {");
         String[] states = {"none", "good", "missing", "broken"};
+        String[] clientStates = {"none", "good", "missing", "broken", "old block"};
         java.util.Map<String, String> clientSides = new java.util.HashMap<>();
         java.util.Map<String, String> serverSides = new java.util.HashMap<>();
-        for (String c : states) {
+        for (String c : clientStates) {
             for (String s : states) {
                 File client = switch (c) {
                     case "none" -> null;
                     case "good" -> split[0];
+                    case "old block" -> oldBlock;
                     case "missing" -> new File("no-such-dir/client.json");
                     default -> brokenClient;
                 };
@@ -232,17 +275,23 @@ class ServerAssertsFileTest {
                 int rules = r.annotations().getAssertions().size();
                 String clientSide = rules + " rules; problem: " + r.problem();
                 switch (c) {
-                    case "good" -> assertTrue(rules > 0 && r.problem() == null, where + ": " + clientSide);
+                    case "good", "old block" -> assertTrue(rules > 0 && r.problem() == null, where + ": " + clientSide);
                     case "none" -> assertTrue(rules == 0 && r.problem() == null, where + ": " + clientSide);
                     case "missing" -> assertTrue(r.problem() != null
                             && r.problem().startsWith("the annotations file does not exist"), where + ": " + clientSide);
                     default -> assertTrue(r.problem() != null && rules == 0, where + ": " + clientSide);
                 }
+                assertEquals(clientSides.computeIfAbsent(c, k -> clientSide), clientSide,
+                        "the client side must not depend on the server file (" + where + ")");
 
                 ServerMetricsJson block = r.annotations().getServerMetrics();
                 String why = block == null ? null : block.getUnreadable();
                 int asserts = block == null || why != null || block.getAsserts() == null ? 0 : block.getAsserts().size();
                 String serverSide = asserts + " asserts; problem: " + why;
+                if (c.equals("old block") && s.equals("none")) {
+                    assertTrue(asserts == 1 && why == null, "one file, its own block judged: " + serverSide);
+                    continue;
+                }
                 switch (s) {
                     case "good" -> assertTrue(asserts > 0 && why == null, where + ": " + serverSide);
                     case "none" -> assertTrue(asserts == 0 && why == null, where + ": " + serverSide);
@@ -252,8 +301,6 @@ class ServerAssertsFileTest {
                             && why.startsWith("the server asserts file could not be read"), where + ": " + serverSide);
                 }
 
-                assertEquals(clientSides.computeIfAbsent(c, k -> clientSide), clientSide,
-                        "the client side must not depend on the server file (" + where + ")");
                 assertEquals(serverSides.computeIfAbsent(s, k -> serverSide), serverSide,
                         "the server side must not depend on the client file (" + where + ")");
             }

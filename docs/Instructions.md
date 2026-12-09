@@ -540,8 +540,9 @@ in two: `client.json` (its asserts, notes and markers) and `server.json` (its `s
 A live `jmeter -n` whose listener names both files in its fields must declare the server asserts (the
 interim report reads `NOT_COLLECTED`) and print a NEXT line naming `webinsight.report.serverasserts`;
 then `jmeter -g` with that property and the CSV written for the run's window must judge every
-component. The whole example given as the annotations file beside `server.json` declares the server
-asserts twice: nothing is judged on the server side, the run names both files, and the exit code
+component. The whole example given as the annotations file beside `server.json`, its own
+`serverMetrics` block left in: the server file wins (A29, 2026-12-09), so every component is judged
+from `server.json`, a warning in `jmeter.log` names the block that was not read, and the exit code
 stays 0. Last, `server.json` alone, with no annotations file (spec 006): of two asserts that state
 their own `requiresLoad`, the one the run reached is judged and the other reads
 `NOT_JUDGED / LOAD_NOT_ACHIEVED`, naming the throughput measured. **C46** is C38's round trip on a
@@ -729,6 +730,7 @@ without either — a golden check that cannot run must not look like one that pa
 | G13 | `gate-server.json` + `server-metrics.csv`, run `../run-data/S1/k6-run-data.jsonl` | G10's inputs over plain.jtl's samples as k6 run data, built by `build-report` with no `jmeter -g`: held to G10, equal but for the run's tool (spec 001) |
 | G14 | `gate-server.client.json` + `gate-server.server.json` (`webinsight.report.serverasserts`) + payload | G4's file split in two, the client asserts and the `serverMetrics` block: held to G4 in the `.json`, the `.xml` and the server chart data (spec 005) |
 | G15 | `gate-server-fail.json` + payload | G5 under `-Jwebinsight.report.server.minimumpoints=49`, one above the 48 points each assert is judged on: every assert is `TOO_FEW_POINTS` (a JUnit `<skipped>`), `serverStatus` NOT_EVALUATED, and both jq idioms pass it (spec 006, C7) |
+| G16 | `gate-server.old-block.json` + `gate-server.server.json` + payload | G14's pair with an old `serverMetrics` block (G5's, where kafka FAILs) left in the annotations file: the server file wins, so G16 is held to G14 in all three artifacts (A29, 2026-12-09) |
 
 There is no G6, and case ids are not reused.
 

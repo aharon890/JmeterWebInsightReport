@@ -493,7 +493,10 @@ class JunitXmlWriterTest {
     @Test
     void verdictsCollectionFailuresAndConfigErrorsAreFailuresOnEveryComponent() throws Exception {
         // Every component builds (C6), so D29's observe-only <skipped> path is unreachable from a
-        // file: a FAIL, a SOURCE_FAILED, a LOW_COVERAGE and an INVALID_RULE are each a <failure>.
+        // file: a FAIL, a SOURCE_FAILED and an INVALID_RULE are each a <failure>. A LOW_COVERAGE is a
+        // <skipped> carrying its reason (perf hub's owner, A30, 2026-12-09: not enough data to judge goes to
+        // Jenkins as a skipped test, so a SMOKE too short for its rate windows does not mark the build UNSTABLE);
+        // it is still a check that never ran for the STRICT jq line and for server.failonerror.
         String asserts = String.join(",",
                 com.jmeterwebinsightreport.report.gate.ServerFixtures.kpi("breach", "lag", 500, "G"),
                 com.jmeterwebinsightreport.report.gate.ServerFixtures.kpi("dead", "down", 1, "G"),
@@ -509,8 +512,14 @@ class JunitXmlWriterTest {
         org.w3c.dom.Element suite = serverSuite(data, asserts, payload);
         java.util.Map<String, org.w3c.dom.Element> cases = casesOf(suite);
         assertEquals("5", suite.getAttribute("tests"));
-        assertEquals("4", suite.getAttribute("failures"), "breach, dead, sparse and typo");
-        assertEquals("0", suite.getAttribute("skipped"));
+        assertEquals("3", suite.getAttribute("failures"), "breach, dead and typo");
+        assertEquals("1", suite.getAttribute("skipped"), "sparse, the LOW_COVERAGE");
+        org.w3c.dom.Element sparse = cases.get("sparse");
+        assertEquals(0, sparse.getElementsByTagName("failure").getLength(), "a LOW_COVERAGE is no <failure>");
+        String sparseWhy = ((org.w3c.dom.Element) sparse.getElementsByTagName("skipped").item(0)).getAttribute("message");
+        assertTrue(sparseWhy.contains("coverage"), "the skipped test keeps its reason: " + sparseWhy);
+        assertTrue(com.jmeterwebinsightreport.core.assertion.NotJudged.LOW_COVERAGE.isConfigError(),
+                "still a check that never ran for STRICT and server.failonerror");
         String breach = ((org.w3c.dom.Element) cases.get("breach").getElementsByTagName("failure").item(0)).getAttribute("message");
         assertTrue(breach.startsWith("Server assert 'breach': max 700 breached > 500"), breach);
         org.w3c.dom.Element fine = cases.get("fine");

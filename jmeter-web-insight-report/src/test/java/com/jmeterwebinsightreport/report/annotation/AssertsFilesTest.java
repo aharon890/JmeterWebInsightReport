@@ -118,16 +118,19 @@ class AssertsFilesTest {
     }
 
     @Test
-    void twoFilesDeclaringServerAssertsTurnBothDownloadsOffNamingBoth() throws IOException {
+    void aServerBlockLeftInTheAnnotationsFileTurnsOnlyItsDownloadOff() throws IOException {
+        // A29 (2026-12-09): the server file wins, so the page holds everything it declares and saves it; the
+        // annotations file's own old block was not read, and a client Download would drop it.
         File annotations = write("checkout.json", "{\"assertions\":[],\"serverMetrics\":{\"components\":"
                 + "{\"db\":{\"type\":\"custom\"}}}}");
         AssertsFiles files = read(annotations, write("checkout-server.json", "{\"serverMetrics\":{}}"));
 
-        assertNotNull(files.serverSaveRefusal());
-        assertEquals(files.serverSaveRefusal(), files.annotationsSaveRefusal(),
+        assertNull(files.serverSaveRefusal(), "the server file is the server's: its Download is unaffected");
+        assertNotNull(files.annotationsSaveRefusal(),
                 "a client Download would drop the annotations file's own block, which this page never held");
-        assertTrue(files.serverSaveRefusal().contains("checkout.json and checkout-server.json"),
-                files.serverSaveRefusal());
+        assertTrue(files.annotationsSaveRefusal().startsWith("The annotations file checkout.json still holds a"
+                + " serverMetrics block, which this run did not read: the server asserts file checkout-server.json"
+                + " is given."), files.annotationsSaveRefusal());
     }
 
     @Test
