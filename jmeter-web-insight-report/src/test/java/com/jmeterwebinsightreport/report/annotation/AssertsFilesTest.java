@@ -134,6 +134,22 @@ class AssertsFilesTest {
     }
 
     @Test
+    void theOldBlockSentenceSaysWhichFileToFixWhenBothShareAName() throws IOException {
+        // perf hub's layout: annotations/<plan>.json beside server-metrics/<plan>.json. The page names a file by its
+        // bare name only, so "remove it from petstore-browse.json" named both files (run 1050, 2026-12-09).
+        Files.createDirectories(work.resolve("annotations"));
+        Files.createDirectories(work.resolve("server-metrics"));
+        File annotations = write("annotations/petstore-browse.json", "{\"assertions\":[],\"serverMetrics\":"
+                + "{\"components\":{\"db\":{\"type\":\"custom\"}}}}");
+        AssertsFiles files = read(annotations, write("server-metrics/petstore-browse.json", "{\"serverMetrics\":{}}"));
+
+        String refusal = files.annotationsSaveRefusal();
+        assertNotNull(refusal);
+        assertTrue(refusal.endsWith("so remove the block from the annotations file by hand and build the report"
+                + " again."), refusal);
+    }
+
+    @Test
     void aRunWithNoAnnotationsFileNamesNone() throws IOException {
         AssertsFiles files = read(null, write("server.json", "{\"serverMetrics\":{}}"));
         assertNull(files.annotationsFile());

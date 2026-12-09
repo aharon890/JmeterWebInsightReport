@@ -10753,8 +10753,8 @@ WIR.document = (function () {
 
     /**
      * The file a Download from `which` tab writes. One-file run: the whole document, as text() is.
-     * The client file: the document without serverMetrics — a block there makes the next run refuse
-     * the server side ("two files declare server asserts"). The server file: $schema first, the
+     * The client file: the document without serverMetrics — the next run would not read a block there
+     * beside a server asserts file (A29, 2026-12-09), only warn about it. The server file: $schema first, the
      * file's own keys as it had them, then serverMetrics; nothing of the client's.
      */
     function fileDocument(which) {
@@ -10805,7 +10805,7 @@ WIR.document = (function () {
     /**
      * Why a Download from `which` tab is off, or null: the page never received its payload (SF3),
      * or Java said this file must not be saved from here (a server file the run could not read,
-     * or two files declaring server asserts).
+     * or an annotations file still holding a serverMetrics block the run did not read).
      */
     function fileRefusal(which) {
         var name = fileName(which);

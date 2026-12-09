@@ -278,8 +278,8 @@ public class AnnotationLoader {
         if (server.oldBlock) {
             annotationsRefusal = "The annotations file " + annotationsName + " still holds a serverMetrics block, which"
                     + " this run did not read: the server asserts file " + serverName + " is given. Saving from here"
-                    + " would drop that block, so remove it from " + annotationsName + " by hand and build the report"
-                    + " again.";
+                    + " would drop that block, so remove the block from the annotations file by hand and build the"
+                    + " report again.";
         }
         return new AssertsFiles(annotationsName, serverName, server.keys, serverRefusal, annotationsRefusal);
     }
