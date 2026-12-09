@@ -1199,8 +1199,8 @@ by its measurement and the band it breached (`p50 119.361 ms breached > 119.36 m
 The root `<testsuites>` `tests`/`failures` counts are the **sampler suite's only**; each other
 suite carries its own counts. In a server suite a FAIL, and a check that could not
 run — `SOURCE_FAILED`, `INVALID_RULE` — is a `<failure>`; a `LOW_COVERAGE`, not enough data to judge,
-is a `<skipped>` naming the reason (since 2026-12-09, so a short run does not mark a Jenkins build
-UNSTABLE; STRICT and `server.failonerror` still count it), and so are the other `NOT_JUDGED`
+is a `<skipped>` naming the reason (since 2026-12-09, so a short run lists no failed test in Jenkins,
+and a `junit` step does not mark the build UNSTABLE over it; STRICT and `server.failonerror` still count it), and so are the other `NOT_JUDGED`
 reasons, and a WARN is a `<system-out>`. Each testcase body names the assert's
 `component:`, its `metric:` when it names a catalogue metric, then `query:`, `reduce:` (when the reducer could be read)
 and `criteria:`. Numbers are in the unit the verdict compares: `B/min` for a `slope`.

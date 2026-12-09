@@ -1310,7 +1310,8 @@ exactly this). The status is the verdict; a configuration or collection error is
 contributes nothing to `gate.status`, and making only the server side differ would give the two
 statuses different meanings. In JUnit a server FAIL, and a SOURCE_FAILED or `INVALID_RULE`
 (D4), is a `<failure>`; a LOW_COVERAGE, not enough data to judge, is a `<skipped>` carrying its reason (perf hub's
-owner, A30, 2026-12-09: a SMOKE too short for its rate windows marked Jenkins builds UNSTABLE), still a config error
+owner, A30, 2026-12-09: a SMOKE too short for its rate windows listed them as failed tests in Jenkins, which a default
+`junit` step turns into an UNSTABLE build; the test beds' jobs skip that), still a config error
 for STRICT and `server.failonerror`; the other NOT_JUDGED reasons are `<skipped>`, and WARN is `<system-out>`.
 (D29 — an observe-only gate's FAIL and collection failures as `<skipped>`, so Jenkins' `junit`
 step would not mark the build UNSTABLE — is retired with observe-only, C6.) With server asserts
