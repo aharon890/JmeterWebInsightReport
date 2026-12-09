@@ -199,6 +199,67 @@ class ServerAssertsFileTest {
         }
     }
 
+    /**
+     * Every combination at once (perf hub's A22, 2026-12-09: "management of both is completely separated so it will not
+     * affect each other for any reason"): each side's file is none, good, missing or broken, and what one side reads,
+     * its rules or its block and its problem word for word, is the same whatever the other side's file is.
+     */
+    @Test
+    void eachSideReadsTheSameWhateverTheOtherSidesFileIs() throws IOException {
+        File[] split = splitG4();
+        File brokenClient = write("broken-client.json", "{\"assertions\": [");
+        File brokenServer = write("broken-server.json", "{\"serverMetrics\": {");
+        String[] states = {"none", "good", "missing", "broken"};
+        java.util.Map<String, String> clientSides = new java.util.HashMap<>();
+        java.util.Map<String, String> serverSides = new java.util.HashMap<>();
+        for (String c : states) {
+            for (String s : states) {
+                File client = switch (c) {
+                    case "none" -> null;
+                    case "good" -> split[0];
+                    case "missing" -> new File("no-such-dir/client.json");
+                    default -> brokenClient;
+                };
+                File server = switch (s) {
+                    case "none" -> null;
+                    case "good" -> split[1];
+                    case "missing" -> new File("no-such-dir/server.json");
+                    default -> brokenServer;
+                };
+                AnnotationLoader.Result r = loader.read(client, server);
+                String where = "client file " + c + ", server file " + s;
+
+                int rules = r.annotations().getAssertions().size();
+                String clientSide = rules + " rules; problem: " + r.problem();
+                switch (c) {
+                    case "good" -> assertTrue(rules > 0 && r.problem() == null, where + ": " + clientSide);
+                    case "none" -> assertTrue(rules == 0 && r.problem() == null, where + ": " + clientSide);
+                    case "missing" -> assertTrue(r.problem() != null
+                            && r.problem().startsWith("the annotations file does not exist"), where + ": " + clientSide);
+                    default -> assertTrue(r.problem() != null && rules == 0, where + ": " + clientSide);
+                }
+
+                ServerMetricsJson block = r.annotations().getServerMetrics();
+                String why = block == null ? null : block.getUnreadable();
+                int asserts = block == null || why != null || block.getAsserts() == null ? 0 : block.getAsserts().size();
+                String serverSide = asserts + " asserts; problem: " + why;
+                switch (s) {
+                    case "good" -> assertTrue(asserts > 0 && why == null, where + ": " + serverSide);
+                    case "none" -> assertTrue(asserts == 0 && why == null, where + ": " + serverSide);
+                    case "missing" -> assertTrue(why != null
+                            && why.startsWith("the server asserts file does not exist"), where + ": " + serverSide);
+                    default -> assertTrue(why != null
+                            && why.startsWith("the server asserts file could not be read"), where + ": " + serverSide);
+                }
+
+                assertEquals(clientSides.computeIfAbsent(c, k -> clientSide), clientSide,
+                        "the client side must not depend on the server file (" + where + ")");
+                assertEquals(serverSides.computeIfAbsent(s, k -> serverSide), serverSide,
+                        "the server side must not depend on the client file (" + where + ")");
+            }
+        }
+    }
+
     @Test
     void anUnreadableAnnotationsFileDoesNotCostTheServerSide() throws IOException {
         File[] split = splitG4();
