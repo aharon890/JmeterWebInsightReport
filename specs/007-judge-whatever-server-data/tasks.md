@@ -57,18 +57,18 @@ test: run it on the old code, see it fail for the right reason, then change the 
 - [x] T015 Docs: Tutorials 10, 11, 13 (the "three points says little" line), 14, 15, 16 (the default of `--step`),
       FEATURES (the 10-points rule), Instructions (C48, G17), README, the schema and its published copy, `CLAUDE.md`
       (D28, decision 12, the LOW COVERAGE sentences). The release notes list (spec) kept for M1.
-- [ ] T016 Revision 4.9.0; build and deploy; `check-deploy-freshness.sh`; `mvn test`, js-unit, sanity, full
+- [x] T016 Revision 4.9.0; build and deploy; `check-deploy-freshness.sh`; `mvn test`, js-unit, sanity, full
       `run-regression.sh`, counts against the baseline; commit, push, pull request stacked on #67 (security: the scan
       runs when it targets `main`).
 
 ## Stage 7: the proof on runs (with perf hub spec 024)
 
-- [ ] T017 The workbook experiment again with the 4.9.0 jar (its 2026-12-10 results kept aside first); the seventeen
+- [x] T017 The workbook experiment again with the 4.9.0 jar (its 2026-12-10 results kept aside first); the seventeen
       scenarios' table with what WIR really said.
-- [ ] T018 perf hub's saved runs built again offline (`jmeter -g` over each run's saved files in a tmp folder, as
+- [x] T018 perf hub's saved runs built again offline (`jmeter -g` over each run's saved files in a tmp folder, as
       iteration 12 did; perf hub cannot read a saved run's asserts again), with no new load: petstore SMOKE #1051, tails-mixed #1006, petstore LOAD
       #1025, against the spec's predictions. Screenshots (before/after) in `tmp/project-convention/part-2-screens/`.
-- [ ] T019 After asking the owner: one petstore-browse SMOKE with JMeter and one with k6 on the second perf hub, with
+- [x] T019 After asking the owner: one petstore-browse SMOKE with JMeter and one with k6 on the second perf hub, with
       the test beds' files changed (their `coverageFloor` lines removed), and one more JMeter SMOKE with
       `webinsight.report.server.minimumpoints` above its points (perf hub spec 024's live proof).
 
@@ -84,3 +84,17 @@ test: run it on the old code, see it fail for the right reason, then change the 
 - T015: Tutorials 10, 11, 13, 14, 15, 16, FEATURES, Instructions (C48, G17), README and CLAUDE.md say the new rule;
   docs-links 292 PASS. The release notes list stays in the spec for M1.
 - E28's box now counts 4 not-judged asserts, not 5: blank values are NO VALUE, which the box does not count.
+- T016: ac271c8 pushed, PR #68 on #67, not merged. Regression on ac271c8: R01-R04, R06-R08 PASS; R05 1303 of 1304, the one
+  a `newPage` timeout under load (alone 1/1, then `--browser-tests-only` 1304/1304). Java core 840 / plugin 1214 run, 0
+  failed; js-unit 1064; goldens 16 sets unchanged; deploy fresh.
+- Stage 7 found the board's Coverage cell broke "100% (3 of 3)" as "100% (3 of" over "3)": 831ce8b puts the count on
+  its own line (column 110px from 1240px up; SF24 holds it at 1440 and 1024). Full regression on 831ce8b: 8 of 8 PASS,
+  R05 1304/1304. Pushed to #68.
+- T017: all seventeen scenarios with 4.9.0 match the spec's "After" column; 12 to 17 run with 4.8.2 too match its
+  "Today" column (workbook `tmp/project-convention/generic-judging-experiment/table-17.md`).
+- T018: #1051 34 judged (32 PASS, 2 WARN; the 6 LOW COVERAGE ones on 2 points), #1006 NOT_EVALUATED -> PASS (10 LOW
+  COVERAGE judged; 1 NO_MATCH as before), #1025 unchanged (34 PASS on 10 points): the plan's predictions.
+- T019 (perf hub 18081, WIR 4.9.0 LOCAL_BUILD c2bad623, petstore 8ba1ef2): JMeter #1053 (client FAIL: browse-pets p95
+  1278 ms on a cluster idle for 3 hours, k6 right after passed), k6 #1054, JMeter #1055 with minimumpoints=4: 33
+  TOO_FEW_POINTS with their numbers. One NO_MATCH in all three: orders-api requests.rate has no series on a cluster
+  whose orders service had no request since its restart (the export's `unexpectedEmpty`; a test bed finding).
