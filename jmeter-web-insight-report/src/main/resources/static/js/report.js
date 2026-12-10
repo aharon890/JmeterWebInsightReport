@@ -24338,6 +24338,11 @@ WIR.serverKpis = (function () {
                     jf.gapFrom, jf.gapTo)
                 : null;
         }
+        return pageFigures(series, payload, window);
+    }
+
+    /** The figures of the copy this page holds, counted on the row's spacing: the series' own when it is whole. */
+    function pageFigures(series, payload, window) {
         var source = sourceById(payload, series.source);
         var times = timesInside(series.instances, window[0], window[1]);
         var spacing = source ? rowSpacing(source.stepFrom, source.stepMillis, times) : rowSpacing(null, 0, times);
@@ -24609,7 +24614,10 @@ WIR.serverKpis = (function () {
         var series = findSeries(payload, kpi.source, kpi.query, kpi.gate);
         var instances = (series.instances || []).length;
         var step = stepOf(payload, kpi.source);
-        var figures = seriesFigures(series, payload, window);
+        /* A capped series reaches here only through evaluate(), never the board, which keeps the build's verdict
+           (bakedOf, rowsFor): the page's thinned copy is counted then, an estimate no surface shows as the verdict -
+           server-parity.spec.ts leaves it out for that reason. */
+        var figures = seriesFigures(series, payload, window) || pageFigures(series, payload, window);
         var points = figures.points;
 
         var reduced = reduceAcross(kpi, series, window, step);

@@ -698,15 +698,16 @@ test.describe('Server tab — the board', () => {
     }
   });
 
-  test('[R] F17: every place that shows coverage says it is of the collected window (D28)', async ({ page }) => {
-    // Exploratory, 2026-10-02. D28 (plans/server-metrics-delivery.md): coverage stays a
-    // collect-time property of the collected window, and "every place that shows coverage says
-    // 'of the collected window'" — because the verdict beside it was taken over the JUDGED
-    // window, and the two can disagree. On screen only a hover title on the cells said it; the
-    // column header read "Coverage", the LOW COVERAGE reason row "coverage 6% is below the floor
-    // 90%", the editor's lookup "Collected: 1 instance · coverage 100% · status OK".
+  test('[R] F17: every place that shows coverage says which time it is of (spec 007)', async ({ page }) => {
+    // Exploratory, 2026-10-02: on screen only a hover title on the cells said what a coverage was of;
+    // the column header read "Coverage", the LOW COVERAGE reason row "coverage 6% is below the floor
+    // 90%", the editor's lookup "Collected: 1 instance · coverage 100% · status OK". D28 made every
+    // place say "of the collected window". Spec 007 (FR-004) retired D28: a verdict's coverage is of
+    // the judged time, on the data's own spacing, so the board says that; the editor's lookup quotes
+    // the collector's own figure, which is still of the collected window, and says so.
     await loadClean(page, 'E26');
     await switchTab(page, 'server');
+    const JUDGED = /of the judged time/i;
     const WINDOW = /collected window/i;
 
     // A column header has no room for the phrase, so its tooltip may carry it there — on every
@@ -714,7 +715,7 @@ test.describe('Server tab — the board', () => {
     const headers = await page.locator('#serverKpiTable thead th', { hasText: /coverage/i })
       .evaluateAll((ths) => ths.map((th) => (th.textContent || '') + ' ' + (th.getAttribute('title') || '')));
     expect(headers.length, 'one Coverage header per card').toBe(2);
-    headers.forEach((h) => expect(h, 'the Coverage column header').toMatch(WINDOW));
+    headers.forEach((h) => expect(h, 'the Coverage column header').toMatch(JUDGED));
 
     // A sentence has the room, so it says it in words.
     const reason = await page.evaluate(() => {
@@ -724,7 +725,7 @@ test.describe('Server tab — the board', () => {
       return next && next.classList.contains('wir-reason-row') ? next.innerText : '';
     });
     expect(reason, 'sparse-coverage carries its LOW COVERAGE reason row').toMatch(/coverage/i);
-    expect(reason, 'the LOW COVERAGE reason row').toMatch(WINDOW);
+    expect(reason, 'the LOW COVERAGE reason row').toMatch(JUDGED);
 
     await page.click('.wir-server-actions .wir-btn-primary');
     await page.locator('#serverEditor [data-field="query"]').fill('lag');

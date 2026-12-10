@@ -470,7 +470,7 @@ it (the family runners reuse C01–C08 and E01–E07).
 C14 waits 61s for the `${timestamp}` placeholder to roll over to a new minute.
 Shorten that for a quick local run with `TIMESTAMP_WAIT=5`.
 
-**Config tests (C01-C47 plus C17b; C19 runs JMeter twice, once with `failonerror=false`, and
+**Config tests (C01-C48 plus C17b; C19 runs JMeter twice, once with `failonerror=false`, and
 records one stage):** defaults
 (output dir, filename, title, JSON), the `${timestamp}` placeholder, relative and auto-created
 paths, special characters, JUnit XML on and off, custom Apdex, ramp-up marking, and from C16 up
@@ -640,7 +640,11 @@ JMeter, and requires that no `org.apache.jmeter` class was loaded. **C47** runs 
 stdout must be one JSON document and nothing else, format 2.0 with a `client` and a `server` part, each entry's id and
 criteria the golden's (`expected/G14.json`); a server file that cannot be read exits 0 with the server part's `problem` and
 the client part clean, no input exits 1, `--help` exits 0, and from JMeter's
-`lib/ext`, whose `lib/` brings log4j, stdout is still the JSON alone.
+`lib/ext`, whose `lib/` brings log4j, stdout is still the JSON alone. **C48** is spec 007's scenario 01 through
+`build-report` with the JAR in `lib/ext` (`test-plans/scripts/c48-scenario-01.js` writes the inputs and reads the
+outputs): a one-hour run and three server points 20 minutes apart, with no setting, must read PASS, PASS, WARN and
+FAIL, each `on 3 points · one point every 20 min · coverage 100% (3 of 3)`, in the CI/CD JSON, the JUnit file and the
+page's `chartData.serverKpis` alike.
 
 R07 checks the JSON; `whole-run-totals.spec.ts` (R05) checks what each tab shows against that JSON,
 reading the page as a reader does and knowing nothing of where a number comes from: the Summary
@@ -722,7 +726,7 @@ without either — a golden check that cannot run must not look like one that pa
 | G3 | `gate-broken.json` | a client gate that PASSes with every other rule `INVALID_RULE` |
 | G4 | `gate-server.json` + payload | client FAIL beside a `kafka` and a `db` component; `serverStatus` FAIL from `kafka` |
 | G5 | `gate-server-fail.json` + payload | no client rule; the `kafka` component FAILs |
-| G7 | `gate-server-coverage.json` + payload | no client rule; one `db` component reads PASS over a `LOW_COVERAGE` assert — `serverStatus` PASS over a config error |
+| G7 | `gate-server-coverage.json` + payload | no client rule; one `db` component reads PASS over a `LOW_COVERAGE` assert under the file's `coverageFloor` 0.9 — `serverStatus` PASS over a config error |
 | G8 | `gate-server-fail.json`, payload missing | refused where a server assert needed it: no server block, one ERROR finding |
 | G9 | `gate-digits.json` | client rules only, each band within a hundredth of plain.jtl's measured value: every client `actual` and JUnit number stays on its own side of every band its rule declares (`119.361` beside `"threshold": 119.36`, not `119.36`) |
 | G10 | `gate-server.json` + `server-metrics.csv` | G4's inputs with the CSV given straight to `jmeter -g` (`webinsight.report.servermetrics.step=1s`): collected in-process, the results read as G4's; `collectionId` is not compared (it is the CSV's file time) |
@@ -732,6 +736,7 @@ without either — a golden check that cannot run must not look like one that pa
 | G14 | `gate-server.client.json` + `gate-server.server.json` (`webinsight.report.serverasserts`) + payload | G4's file split in two, the client asserts and the `serverMetrics` block: held to G4 in the `.json`, the `.xml` and the server chart data (spec 005) |
 | G15 | `gate-server-fail.json` + payload | G5 under `-Jwebinsight.report.server.minimumpoints=49`, one above the 48 points each assert is judged on: every assert is `TOO_FEW_POINTS` (a JUnit `<skipped>`), `serverStatus` NOT_EVALUATED, and both jq idioms pass it (spec 006, C7) |
 | G16 | `gate-server.old-block.json` + `gate-server.server.json` + payload | G14's pair with an old `serverMetrics` block (G5's, where kafka FAILs) left in the annotations file: the server file wins, so G16 is held to G14 in all three artifacts (A29, 2026-12-09) |
+| G17 | `gate-server-coverage-no-floor.json` + payload | G7's file with no `coverageFloor`, which has no default since spec 007: the same data is judged on the points it has, so `sparse-low-coverage` FAILs at 3 on 2 points, with the longest hole in `dataGap`, and `serverStatus` is FAIL with no configuration error |
 
 There is no G6, and case ids are not reused.
 

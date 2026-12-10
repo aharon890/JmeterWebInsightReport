@@ -69,8 +69,12 @@ test.describe('E28 — server data that does not line up with the run', () => {
   });
 
   test('[R] the not-judged asserts are counted, and said not to fail the build', async ({ page }) => {
+    // The box counts collection and configuration problems and UNMATCHED: shifted, heap, split and spaced.
+    // Spec 007 (FR-005): the blank values, no point in the judged time and no floor set, are NO VALUE, which it
+    // never counted - as it counts no DISABLED or LOAD NOT ACHIEVED row. They were LOW COVERAGE under the old
+    // default floor.
     await expect(page.locator('#serverBoard')).toContainText(
-      '5 server asserts were not judged — each row below says why. Server data problems do not fail the build');
+      '4 server asserts were not judged — each row below says why. Server data problems do not fail the build');
   });
 });
 

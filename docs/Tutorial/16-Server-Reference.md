@@ -33,7 +33,7 @@ usage: wir-collect --jtl <results.jtl> --annotations <report-annotations.json> -
 | `--csv-columns SPEC` | With a long `--csv`: the file's names for the columns, as `key=column` pairs — `time`, `component`, `metric`, `instance`, `value`; a key not given keeps its own name. `metric=_measurement+_field` joins two columns as `<measurement>.<field>`. See [From InfluxDB 2](#from-influxdb-2-csv-columns-and-a-fixed-component) |
 | `--component ID` | With a long `--csv`: every row belongs to component `ID`, for an export with no component column whose asserts are all on `ID` — an assert on any other component finds no rows and reads `UNMATCHED`. Refused beside `--csv-columns component=` (exit 1). Beside a component column of the file's own, the file is refused and every series fails ([below](#from-influxdb-2-csv-columns-and-a-fixed-component)) |
 | `--time-zone ZONE` | With `--csv`: the zone of a time written with none — an IANA id (`Europe/Berlin`), `UTC`, or an offset (`+03:00`). Without it such a time is refused |
-| `--step DURATION` | The resolution asked for, and the coverage grid. Default: with `--csv`, the interval measured from the file's rows as the collector reads them (the most frequent gap between rows with a value over all of a series' instances together, within the run's window, taken when it repeats at least 3 times and is at least half the gaps, so one sparse or one short-lived instance does not set it; the widest over the series the asserts read, so a coarser series in the file that no assert reads does not set it — with no assert yet, over the declared components' catalogue metrics), printed as `wir-collect: step 5s, measured from the file's rows`; with no measurable interval, and for Prometheus and `--recording`, `15s`. A measured interval coarser than `15s` that would leave fewer than 10 points in the run is not used, and the console says so (`step 10m measured from the file's rows is too coarse for this 35m run (fewer than 10 points) - collecting at 15s; …`) |
+| `--step DURATION` | The resolution asked for. Given, it is also the spacing every series' points are counted on (`stepFrom: given`). Default: with `--csv`, the spacing measured from the file's rows as the report reads them (the most common gap between rows with a value within the run's window, taken when at least two gaps are equal and it is at least half the gaps; within a series the finest of its instances, then the widest over the series the asserts read; with no assert yet, over the declared components' catalogue metrics), printed as `wir-collect: step 5s, measured from the file's rows - pass --step to collect at another` (`measured`); with no measurable spacing, `15s` (`assumed`). Prometheus and `--recording` use the step they ask for, `15s` by default (`asked`). Without a given step the report counts each series on its own spacing |
 | `--clock-offset DURATION` | Added to every timestamp the source reports: `-30s` lines up servers whose clocks run 30 s ahead. Default `0` |
 | `--env NAME` | The `serverMetrics.environments` entry to resolve `${env.*}` from. Default: the file's `defaultEnv` |
 | `--test-name NAME` | The same text as `-Jwebinsight.report.title` when step 3 sets one. Default: `JMeter Web Insight Report` |
@@ -51,7 +51,8 @@ paths are relative to where the command runs, and are written into the payload a
 `--no-wait`, the collector polls until each series reaches the end of the window and two polls
 agree, for up to `--max-wait` in all for the source, then takes what arrived. A target that went away
 before the run's end leaves every series of it short of the end; they share one `--max-wait`, rather
-than waiting it out one after another. The coverage floor decides what that was worth.
+than waiting it out one after another. The report judges what arrived; a `collection.coverageFloor`, when the file sets one, decides whether that was
+enough.
 
 **Exit codes.**
 
@@ -73,7 +74,7 @@ too, and its summary says no enabled server assert had a query to collect.
 Each series gets one ASCII line, for grepping a CI log, followed by a summary. A series is named
 by its component and what the file asked for: `orders-db/connections.used.pct` for a catalogue
 metric, `api/<query>` for a custom one, so two components asking one query print two lines.
-`coverage=` is of the collected window, as everywhere else. The payload is written with LF line
+`coverage=` is the collector's figure, of the collected window; the report's coverage is of the judged time. The payload is written with LF line
 endings on every OS.
 
 ```text
@@ -86,7 +87,7 @@ Java escape — a backslash, `u` and four hex digits — so a query that a no-br
 padding the query is trimmed of. A tab or a line break inside a multi-line query prints as `\t` or
 `\n`, so one series stays one line. Such a series also gets a `WARNING` line naming the character,
 and saying so when it comes from an `${env.*}` value rather than the file. It gets none when it
-came back `OK`, `PARTIAL` or `INSUFFICIENT`: the source answered the text as written, character
+came back `OK` or `PARTIAL` (or `INSUFFICIENT`, which collectors before 4.9.0 wrote): the source answered the text as written, character
 and all:
 
 ```text
@@ -148,8 +149,8 @@ time,component,metric,instance,value
   the `--clock-offset` that moves it; rows before and after the run with none inside it (an export
   of two other runs) are named as such, with `export the run's window`. Nothing is ever shifted
   without being asked. Rows inside the run whose every value is a gap make an instance with no point,
-  as a live series of `NaN` samples does: the series reads `LOW COVERAGE`, `0 of 20 steps have a
-  point`, never `SOURCE FAILED`, which is for a file or a row that could not be read. Under
+  as a live series of `NaN` samples does: its assert reads `NO VALUE` (`LOW COVERAGE` under a
+  `collection.coverageFloor`), never `SOURCE FAILED`, which is for a file or a row that could not be read. Under
   `--from`, rows that hold numbers a counter conversion leaves nothing of (no row before the run to
   take a rate from) are said as that, with `export from one step before the run`.
 - **The names must match exactly.** `component` and `metric` are compared as written; a row whose
@@ -309,7 +310,7 @@ nothing, and the console says so.
 - **An empty cell, `NaN`, or an infinity (`+Inf`, `-Inf`, `Inf`, `Infinity`, as Grafana's export and
   Prometheus write them) is a gap**, never a zero. Joined by time is an outer join, so an empty cell
   is a series with no point at another series' timestamp. A column with no number in the run is an
-  instance with no point: `LOW COVERAGE`, as in the long layout.
+  instance with no point: `NO VALUE` (`LOW COVERAGE` under a floor), as in the long layout.
 - **A cell that is not a plain number fails its series**, naming the line. One that looks formatted
   says so: `value "41.5%" is not a plain number - it looks formatted, with a unit or a thousands
   separator: export it with Formatted data off`.
@@ -331,11 +332,11 @@ in instead (`+02:00`), or export epoch milliseconds.
 
 **`--step`: match the panel's interval.** Grafana exports the points the panel drew, at its
 interval (`$__interval`: typically 15 s to 60 s on a one-hour run), not the raw scrape. Without
-`--step` the collector measures that interval from the file and uses it, and says so. Coverage
-counts one slot per `--step`, so a 60 s export read at an explicit `--step 15s` covers a quarter of
-the slots at most and reads `LOW_COVERAGE`. The collector says so for every CSV series whose points are more
-than 1.5 steps apart, and for one further apart than a step at all when that left it short of the
-coverage floor (20 s rows in 15 s slots cover three in four):
+`--step` the collector measures that interval from the file and uses it, and says so, and the report counts each
+series on its own spacing. A step you give wins: points are then counted one slot per `--step`, so a 60 s export read
+at an explicit `--step 15s` covers a quarter of the slots at most (`LOW_COVERAGE` under a floor). When you gave the
+step, the collector says so for every CSV series whose points are more than 1.5 steps apart, and for one further
+apart than a step at all when that left it `PARTIAL` (20 s rows in 15 s slots cover three in four):
 
 ```text
 wir-collect: orders-db/connections.used.pct points are 60s apart but --step is 15s - coverage counts 15s slots; pass --step 60s
@@ -851,12 +852,12 @@ a warning too.
 
 | Key | | Default |
 |---|---|---|
-| `collection.coverageFloor` | Fraction 0..1. Below it a series is `INSUFFICIENT` → `LOW_COVERAGE`. Applied by `wir-collect`. A bad value warns and keeps the default | `0.9` |
+| `collection.coverageFloor` | Fraction 0..1 of the judged time a series must cover, on its own spacing; below it the assert is `LOW_COVERAGE`. Compared when the report judges, so no new collection is needed. Left out or `0`: no minimum. A bad value warns and sets none | none |
 | `collection.excludeRampUp` | Cut `[start, start + --rampup]` from the judged window | `true` |
 
 The fewest points a server assert is judged on is the run's, not the file's: the JMeter property
 `webinsight.report.server.minimumpoints` (a whole number of 1 or more; absent, no minimum; a bad value warns
-and is ignored). A point is one step of the judged window holding a value from any instance. An assert
+and is ignored). A point is one time of the data's own grid in the judged window holding a value from any instance. An assert
 judged on fewer is `NOT_JUDGED / TOO_FEW_POINTS` (`3 points; webinsight.report.server.minimumpoints asks for
 10`), which never fails a build. See [Judge only on enough points](13-Server-Tab.md#judge-only-on-enough-points-minimumpoints).
 
@@ -930,12 +931,12 @@ You rarely need to open it, but it is plain JSON:
 | `runId` | The run the payload belongs to. Must equal the report's, or the payload is refused |
 | `collectionId` | A hash of the source, the resolved queries, the window and `collectedAt`. Stamped into each `serverComponents[]` entry. A page's server-assert drafts are tied to it: a draft made against another collection is not restored ([Drafts and saving](13-Server-Tab.md#drafts-and-saving)) |
 | `window` | Epoch milliseconds. `rampUpEnd` only when `--rampup` was given |
-| `sources[]` | The collection's one source, `metrics`: `type` is `prometheus`, `file` (`--recording`) or `csv`. `status` is `OK`, `PARTIAL` (some series failed, others came back) or `FAILED` (nothing came back) |
+| `sources[]` | The collection's one source, `metrics`: `type` is `prometheus`, `file` (`--recording`) or `csv`. `status` is `OK`, `PARTIAL` (some series failed, others came back) or `FAILED` (nothing came back). `stepFrom` says where `stepMillis` came from: `given` (by you), `asked` (Prometheus and `--recording`), `measured` (from a CSV's rows) or `assumed` (nothing to read) |
 | `sources[].resolvedUrl`, `error` | The URL, recording directory or CSV path. A URL is redacted: userinfo stripped, credential parameters and every secret value masked |
 | `sources[].from`, `layout`, `timeZone`, `columns`, `component` | How a CSV was read: `--from`, `--layout wide`, `--time-zone`, `--csv-columns` and `--component`, each only when given |
 | `series[]` | One per distinct component and query. `component` says which component it was collected for, and `metric` which catalogue metric it is, when it is one |
 | `series[].readAs` | Only on a series read under a tool's name (`--from`): the tool, its name for the metric, the kind of number and the scale applied |
-| `series[].status` | `OK`, `PARTIAL` (gaps, above the floor), `INSUFFICIENT` (below it → `LOW_COVERAGE`), `EMPTY` (→ `NO_MATCH`), `FAILED` (→ `SOURCE_FAILED`). A series with no status is read as `NOT_REQUESTED` (→ `INVALID_RULE`): nothing in the collected file asked for it. `wir-collect` always writes one |
+| `series[].status` | `OK`, `PARTIAL` (points missing from the data's own grid; judged on what is there), `EMPTY` (→ `NO_MATCH`), `FAILED` (→ `SOURCE_FAILED`). `INSUFFICIENT`, which collectors before 4.9.0 wrote, is read as `PARTIAL`. A series with no status is read as `NOT_REQUESTED` (→ `INVALID_RULE`): nothing in the collected file asked for it. `wir-collect` always writes one |
 | `points` | `[timestamp, value]`, the timestamp a whole epoch millisecond on the JTL's clock |
 
 The report refuses a payload that is missing, unparseable, of another `schema`, of another `runId`,

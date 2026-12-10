@@ -1,5 +1,32 @@
 import { test, expect, Page } from '@playwright/test';
-import { loadClean, switchTab } from './helpers';
+import { inZone, loadClean, switchTab } from './helpers';
+
+/**
+ * Spec 007: every series as usable as E26 can make it. Its sources and series OK, no coverage floor, and the two
+ * asserts on series with no point at all disabled: what is left judges, and sparse-coverage over its hole.
+ */
+const allUsable = (firstSeriesFails?: string) => {
+  const W = window as any;
+  const d = JSON.parse(JSON.stringify(W.chartData));
+  d.serverMetrics.sources.forEach((s: any) => { s.status = 'OK'; delete s.error; });
+  d.serverMetrics.series.forEach((x: any) => { x.status = 'OK'; delete x.error; });
+  // init() does not replace window.chartData, so a test that changes more passes it here, in the same copy.
+  if (firstSeriesFails) {
+    d.serverMetrics.series[0].status = 'FAILED';
+    d.serverMetrics.series[0].error = firstSeriesFails;
+  }
+  delete d.annotationsDocument.serverMetrics.collection;
+  d.annotationsDocument.serverMetrics.asserts.forEach((a: any) => {
+    if (a.id === 'nothing-recorded' || a.id === 'source-never-answered') a.enabled = false;
+  });
+  W.WIR.serverKpis.init(d);
+};
+
+/** A time as the Collection writes it, HH:mm:ss in the zone the report names. */
+async function clockOf(page: Page): Promise<(ms: number) => string> {
+  const zone = await page.evaluate(() => (window as any).chartData.reportTimeZone as string);
+  return (ms: number) => inZone(ms, zone).slice(11);
+}
 
 /**
  * The Server tab's board as redesigned (plans/report-design-and-bugs-2026-10.md §3, step 4a):
@@ -214,52 +241,45 @@ test.describe('Server tab — the component board', () => {
     await expect(line).not.toContainText('csv');
     // E26's source is PARTIAL, so the detail is open; an OK one stays a line.
     await expect(page.locator('details.wir-collection')).toHaveAttribute('open', '');
-    await page.evaluate(() => {
-      const W = window as any;
-      const d = JSON.parse(JSON.stringify(W.chartData));
-      d.serverMetrics.sources[0].status = 'OK';
-      delete d.serverMetrics.sources[0].error;
-      // A series with nothing usable also opens it (P3), so make every series usable too.
-      d.serverMetrics.series.forEach((x: any) => { x.status = 'OK'; delete x.error; });
-      W.WIR.serverKpis.init(d);
-    });
+    await page.evaluate(allUsable);
     await expect(page.locator('details.wir-collection')).not.toHaveAttribute('open', '');
+    // Spec 007 (FR-010): a series an assert was judged on over a hole is listed, and opens nothing.
+    await expect(page.locator('.wir-unusable-series li')).toHaveCount(1);
+    await expect(page.locator('.wir-unusable-series li')).toContainText('db/sparse-coverage on 2 points');
   });
 
   test('[R] P3: a series with no usable data opens the Collection and is listed with its reason', async ({ page }) => {
     await loadClean(page, 'E26');
     await switchTab(page, 'server');
-    await page.evaluate(() => {
-      const W = window as any;
-      const d = JSON.parse(JSON.stringify(W.chartData));
-      d.serverMetrics.sources[0].status = 'OK';
-      delete d.serverMetrics.sources[0].error;
-      d.serverMetrics.series.forEach((x: any) => { x.status = 'OK'; delete x.error; });
-      d.serverMetrics.series[0].status = 'FAILED';
-      d.serverMetrics.series[0].error = 'm.csv has 3 rows for app/cpu and none inside the run';
-      W.WIR.serverKpis.init(d);
-    });
+    await page.evaluate(allUsable, 'm.csv has 3 rows for app/cpu and none inside the run');
     await expect(page.locator('details.wir-collection')).toHaveAttribute('open', '');
-    await expect(page.locator('.wir-unusable-series li')).toHaveCount(1);
-    await expect(page.locator('.wir-unusable-series li')).toContainText('none inside the run');
+    const items = page.locator('.wir-unusable-series li');
+    // The failed one first, the reason the panel is open; then allUsable's hole, which opens nothing.
+    await expect(items).toHaveCount(2);
+    await expect(items.first()).toContainText('none inside the run');
+    await expect(items.nth(1)).toContainText('db/sparse-coverage on 2 points');
   });
 
   test('[R] C6: an unusable series no assert reads is listed, and does not open the Collection; an asserted one does', async ({ page }) => {
     // E27 collects every catalogue metric of its two components (D1), and asserts two of them. A
-    // catalogue extra under the coverage floor is worth a line, not an open panel: on petstore F2
-    // an INSUFFICIENT heap.live.growth nobody asserted opened it on every load.
+    // catalogue extra that came back with nothing is worth a line, not an open panel: on petstore F2
+    // an INSUFFICIENT heap.live.growth nobody asserted opened it on every load. Spec 007: a series
+    // missing points is judged (an INSUFFICIENT one is read as PARTIAL), so the shape is a series
+    // with no data.
     await loadClean(page, 'E27');
     await switchTab(page, 'server');
     const mutate = (asserted: boolean) => page.evaluate((assertedToo) => {
       const W = window as any;
       const d = JSON.parse(JSON.stringify(W.chartData));
+      const empty = (metric: string) => {
+        const s = d.serverMetrics.series.find((x: any) => x.component === 'orders-db' && x.metric === metric);
+        s.status = 'EMPTY';
+        s.instances = [];
+      };
       d.serverMetrics.sources.forEach((s: any) => { s.status = 'OK'; delete s.error; });
       d.serverMetrics.series.forEach((x: any) => { x.status = 'OK'; delete x.error; });
-      d.serverMetrics.series.find((x: any) => x.component === 'orders-db' && x.metric === 'up').status = 'INSUFFICIENT';
-      if (assertedToo) {
-        d.serverMetrics.series.find((x: any) => x.component === 'orders-db'
-          && x.metric === 'connections.used.pct').status = 'INSUFFICIENT';
-      }
+      empty('up');
+      if (assertedToo) empty('connections.used.pct');
       W.WIR.serverKpis.init(d);
     }, asserted);
 
@@ -279,11 +299,12 @@ test.describe('Server tab — the component board', () => {
     await expect(items.nth(1)).toContainText('(no assert reads it)');
   });
 
-  test('[R] 5.7: the Collection says No data, or how many steps have a point, and which assert reads it', async ({ page }) => {
+  test('[R] 5.7: the Collection says No data, or what a verdict stands on, and which assert reads it', async ({ page }) => {
     // Petstore F5's Collection listed each series as a bare "INSUFFICIENT", custom ones as raw PromQL,
     // with nothing to match them to a row. Grafana says "No data" for an empty result, its query
     // inspector gives what came back against what was asked, and a notice sits on the panel that used
-    // the query. E27: 1 s steps over 48.464 s, so 49 steps; 24 of them is coverage 0.4898.
+    // the query. Spec 007 (FR-008): what came back is the row's own figures. E27: a point every 1 s,
+    // 48 grid times in the judged window; the 20 points cut from 13:29 to 13:50 leave 28.
     await loadClean(page, 'E27');
     await switchTab(page, 'server');
     await page.evaluate(() => {
@@ -291,16 +312,17 @@ test.describe('Server tab — the component board', () => {
       const d = JSON.parse(JSON.stringify(W.chartData));
       d.serverMetrics.series.forEach((x: any) => { x.status = 'OK'; delete x.error; });
       const conn = d.serverMetrics.series.find((x: any) => x.component === 'orders-db' && x.metric === 'connections.used.pct');
-      conn.status = 'INSUFFICIENT';
-      conn.coverage = 0.4898;
+      conn.instances.forEach((i: any) => { i.points = i.points.slice(0, 10).concat(i.points.slice(30)); });
       const up = d.serverMetrics.series.find((x: any) => x.component === 'orders-db' && x.metric === 'up');
       up.status = 'EMPTY';
-      up.coverage = 0;
+      up.instances = [];
       W.WIR.serverKpis.init(d);
     });
+    const at = await clockOf(page);
     const items = page.locator('.wir-unusable-series li');
     await expect(items).toHaveCount(2);
-    await expect(items.nth(0)).toHaveText('orders-db/connections.used.pct 24 of 49 steps have a point (49%)'
+    await expect(items.nth(0)).toHaveText('orders-db/connections.used.pct on 28 points · one point every 1 s'
+      + ' · coverage 58% (28 of 48) · no point between ' + at(1700000009000) + ' and ' + at(1700000030000)
       + ' · read by orders-db-connections-used-pct');
     await expect(items.nth(1)).toHaveText('orders-db/up No data (no assert reads it)');
   });
@@ -318,23 +340,26 @@ test.describe('Server tab — the component board', () => {
 
     await loadClean(page, 'E26');
     await switchTab(page, 'server');
+    const at = await clockOf(page);
     const items = page.locator('.wir-unusable-series li');
-    await expect(items.first()).toHaveText('db/sparse-coverage 3 of 49 steps have a point (6%)');
+    // Its last point at 13:40, then nothing to the judged window's end.
+    await expect(items.first()).toHaveText('db/sparse-coverage on 2 points · one point every 1 s · coverage 4% (2 of 48)'
+      + ' · no point between ' + at(1700000020000) + ' and ' + at(1700000048490));
     await page.evaluate(() => {
       const W = window as any;
       const d = JSON.parse(JSON.stringify(W.chartData));
       const lag = d.serverMetrics.series.find((x: any) => x.component === 'db' && x.query === 'lag');
-      lag.status = 'INSUFFICIENT';
-      lag.coverage = 0.4898;
+      lag.status = 'EMPTY';
+      lag.instances = [];
       W.WIR.serverKpis.init(d);
     });
-    await expect(items.filter({ hasText: /^db\/lag/ })).toHaveText(
-      ['db/lag-p50-warns 24 of 49 steps have a point (49%) · read by lag-sustained']);
+    await expect(items.filter({ hasText: /^db\/lag/ })).toHaveText(['db/lag-p50-warns No data · read by lag-sustained']);
   });
 
-  test('[R] 5.7 review: past 10,000 steps the Collection says the coverage, never a step count it cannot know', async ({ page }) => {
-    // Coverage reaches the page rounded to four places, so N = coverage x M is exact only below 10,000
-    // steps; past that it was off by one or more (the Stage 5 review). 20,001 one-second steps here.
+  test('[R] 5.7 review: past 10,000 steps the Collection still counts the points exactly', async ({ page }) => {
+    // Coverage used to reach the page rounded to four places, so N = coverage x M was exact only below
+    // 10,000 steps (the Stage 5 review). Spec 007 counts the points themselves (FR-004), so 48 of
+    // 20,000 one-second grid times is exact at any length.
     await loadClean(page, 'E27');
     await switchTab(page, 'server');
     await page.evaluate(() => {
@@ -342,13 +367,12 @@ test.describe('Server tab — the component board', () => {
       const d = JSON.parse(JSON.stringify(W.chartData));
       d.serverMetrics.window.end = d.serverMetrics.window.start + 20_000_000;
       d.serverMetrics.series.forEach((x: any) => { x.status = 'OK'; delete x.error; });
-      const conn = d.serverMetrics.series.find((x: any) => x.component === 'orders-db' && x.metric === 'connections.used.pct');
-      conn.status = 'INSUFFICIENT';
-      conn.coverage = 0.1234;
       W.WIR.serverKpis.init(d);
     });
-    await expect(page.locator('.wir-unusable-series li').first())
-      .toHaveText('orders-db/connections.used.pct coverage 12% · read by orders-db-connections-used-pct');
+    const at = await clockOf(page);
+    await expect(page.locator('.wir-unusable-series li').first()).toHaveText('orders-db/connections.used.pct'
+      + ' on 48 points · one point every 1 s · coverage 0% (48 of 20000) · no point between ' + at(1700000048000)
+      + ' and ' + at(1700020000026) + ' · read by orders-db-connections-used-pct');
   });
 
   test('[U] SF26: a catalogue assert is named by its label, with its id the dim line under it — on the board and in the editor', async ({ page }) => {
@@ -391,15 +415,15 @@ test.describe('Server tab — the component board', () => {
   test('[U] SF24: a LOW COVERAGE row counts the instances the JSON and JUnit count', async ({ page }) => {
     await loadClean(page, 'E26');
     await switchTab(page, 'server');
-    // sparse-coverage was collected (6% of the window) and decided nothing: Coverage read "6%"
-    // and Instances "—", while E26-report.json and JUnit said 1 instance.
+    // sparse-coverage was collected and decided nothing: Coverage read "6%" and Instances "—", while
+    // E26-report.json and JUnit said 1 instance. Spec 007: its coverage of the judged time, with the count.
     const cells = await page.evaluate(() => {
       const W = (window as any).WIR.serverKpis;
       const row = document.querySelector(`tr.wir-kpi-row[data-kpi-key="${W._keyOf('sparse-coverage')}"]`)!;
       return Array.from(row.children).map((td) => td.textContent!.trim());
     });
     expect(cells[0]).toContain('LOW COVERAGE');
-    expect(cells[4]).toBe('6%');      // Coverage
+    expect(cells[4]).toBe('4% (2 of 48)');      // Coverage
     expect(cells[5]).toBe('1');       // Instances, as serverAsserts[].instances
     // A row that measured nothing still reads a dash in both (the typo-reducer pin, server-tab).
     const noValue = await page.evaluate(() => {

@@ -68,7 +68,7 @@ CASES=(
     "G17|gate-server-coverage-no-floor.json|-|server-metrics.json"
 )
 # G17 is spec 007: G7's file with no coverage floor, which no longer has a default. The same data is judged on the
-# points it has - sparse-low-coverage FAILs on 3 points - with the longest hole named, and no configuration error.
+# points it has - sparse-low-coverage FAILs at 3, on 2 points - with the longest hole named, and no configuration error.
 # G16 is A29 (perf hub's owner, 2026-12-09): G14's pair with an old serverMetrics block left in the annotations file,
 # G5's, where kafka FAILs. The server file wins, so the block is not read (a warning in jmeter.log names it; C45 reads
 # it there): below the loop G16 is held to G14 in all three artifacts. Were the old block read, kafka would FAIL.

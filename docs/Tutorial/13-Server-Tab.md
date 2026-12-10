@@ -489,9 +489,9 @@ Each card holds a table, with the same columns on every card so they line up:
 |---|---|
 | **Status** | PASS, WARN or FAIL when the server assert judged something, otherwise why not (below). Marked `edited` (changed on the page), `live` (judged again in the page because the assert, a client rule it names, or its component or the block around it was edited; an untouched row's verdict is the build's, and carries no marker) or `from the build` (a capped series, see [Limits](#limits)). The ▸ beside it opens the row |
 | **Server assert** | A catalogue assert by its metric's label (`Connections used (%)`), with its id under it, dim: the id names the JUnit testcase and is what a CI log is searched for. A custom assert by its id, with its description under it. An assert written without an id gets one derived from its component and its metric or query, marked `derived id`. `needs throughput ≥ 5 /s on POST /api/checkout` marks an assert that [requires a load](#requiresload-judge-only-under-the-load-you-asked-for) |
-| **Actual** | The one number the bands were compared with, and under it, dim, the [points](#judge-only-on-enough-points-minimumpoints) it was taken on: `on 48 points`. No points line when the assert was decided before its series was read (disabled, invalid, a load not reached, nothing collected) |
+| **Actual** | The one number the bands were compared with, and under it, dim, the [points](#judge-only-on-enough-points-minimumpoints) it was taken on: `on 48 points`. No points line when the assert was decided before its series was read (disabled, invalid, nothing collected) |
 | **Criteria** | The bands, `warn > 300 msgs · fail > 500 msgs`, plus the band that was breached. The bands' text is the JUnit `criteria:` line's and the CI/CD JSON's `serverAsserts[].criteria` |
-| **Coverage** | How much of the **collected window** has data (below) |
+| **Coverage** | How much of the **judged time** has a point, on the data's own spacing, with the count: `75% (9 of 12)` (below) |
 | **Instances** | How many series the query returned, all judged. `21 (20 drawn)` when the chart draws fewer than were judged. A dash exactly when Coverage shows a dash too: nothing was measured. A series that was measured and decided nothing, such as `LOW COVERAGE`, still shows its instances, the count the CI/CD JSON and JUnit give |
 | *(actions)* | **Edit**, **Duplicate**, **Disable** / **Enable**, and **Delete**, which offers an **Undo** |
 
@@ -539,7 +539,7 @@ reason, and the board shows the reason with the sentence that explains it undern
 | `NO VALUE` | `NO_VALUE` | No point fell inside the judged window, or the reducer had nothing to say | No |
 | `INVALID` | `INVALID_RULE` | The file is wrong, or the payload was collected for another version of it. In the file: an unknown component, component type or catalogue metric; `metric` and `query` both or neither; a `custom` component with no `query`; no band at all, or an unreadable one; an unknown reducer, or a tolerance it cannot take; a [refused key](16-Server-Reference.md#retired-and-refused-keys). A `requiresLoad` that cannot be read (a client rule's id, which it named before spec 006; an `lt`; no `gte` or `gt`, or both; a number that is not positive), and a retired `divideBy`. Against the run: a `sustainedFor` longer than one step that is not a whole number of the collection's steps. Against the payload: no series was collected for this assert's query (the file changed after `wir-collect` ran). The sentence names which | No by default; **yes** under `webinsight.report.server.failonerror` |
 | `SOURCE FAILED` | `SOURCE_FAILED` | The series could not be fetched: authentication, DNS, timeout, a 5xx, a placeholder the collector could not resolve, a catalogue metric with no Prometheus query asked of Prometheus or a recording, or a CSV row of this series that could not be read | No by default; **yes** under `webinsight.report.server.failonerror` |
-| `LOW COVERAGE` | `LOW_COVERAGE` | Data came back, but below the coverage floor. The reason names the longest stretch with no point from any instance, when two or more steps in a row are empty: `no point between 2026-10-25T17:03:09Z and 2026-10-25T17:04:24Z (75 s)`, which is how a target that went away with its exporter shows (it writes no 0) | No by default; **yes** under `webinsight.report.server.failonerror` |
+| `LOW COVERAGE` | `LOW_COVERAGE` | Data came back, but covered less of the judged time than the [`collection.coverageFloor`](#coverage-is-of-the-judged-time) the file sets; with no floor set it never happens. The reason names the coverage, the spacing and the longest stretch with no point from any instance, when two or more grid times in a row are empty: `coverage 4% (2 of 48) of the judged time, one point every 1 s, is below the floor 90% (collection.coverageFloor); no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)`. A hole is how a target that went away with its exporter shows (it writes no 0) | No by default; **yes** under `webinsight.report.server.failonerror` |
 | `TOO FEW POINTS` | `TOO_FEW_POINTS` | The judged window held fewer [points](#judge-only-on-enough-points-minimumpoints) than `webinsight.report.server.minimumpoints` asks for. The reason names both: `3 points; webinsight.report.server.minimumpoints asks for 10` | No. Like `NO VALUE` it is about the run, not the file: a JUnit `<skipped>`, and STRICT does not refuse it |
 | `LOAD NOT ACHIEVED` | `LOAD_NOT_ACHIEVED` | The run did not reach the load its [`requiresLoad`](#requiresload-judge-only-under-the-load-you-asked-for) asks for, or the condition's target matched no sampler, so the load was never measured. The reason names the throughput measured and where | No. It is neither a verdict nor a configuration error: the assert is counted and reported |
 
@@ -560,27 +560,25 @@ Two more states exist only on the page, while you edit:
 The report's own reasons and words are shared with the client side. See
 [Why a rule was not judged](10-Asserts-Apdex.md#why-a-rule-was-not-judged).
 
-### Coverage is of the collected window
+### Coverage is of the judged time
 
-Coverage is the share of expected steps in the window that have a point. It is decided **when
-`wir-collect` runs**, over the whole collected window. It is not recomputed when the report is
-judged. Every place that shows it says "of the collected window" for that reason.
+Coverage is the share of the judged time that has a point, counted on the data's own spacing (spec 007). The spacing
+is the one you gave (`--step`, `webinsight.report.servermetrics.step`), else the series' own: the most common gap
+between its points, from three points up. The grid starts at the series' first point in the judged time and repeats
+every spacing both ways; expected is the grid times inside the judged time, covered those holding a point of any
+instance. So complete data reads `100%`, an hour scraped every 20 minutes reads `100% (3 of 3)`, and the ramp-up
+left out of the judged window no longer counts.
 
-The judged window can be shorter: a ramp-up is cut from the front. On a run with a long ramp-up,
-that makes coverage **optimistic**. A source that died two thirds of the way through can show 90%
-coverage of the collected window while the judged window holds much less. When an assert's numbers
-look thin, open its row and look at the gaps.
+The board's Coverage cell writes the count beside the share, `75% (9 of 12)`, and an open row says what the verdict
+stands on: `on 9 points · one point every 5 min · coverage 75% (9 of 12) · no point between 10:20:00 and 10:40:00`.
 
-It can be **pessimistic** too. A series that starts late (a rate, which needs two scrapes, or a
-histogram before its first request) misses steps in the ramp-up, and those count against the floor
-although the verdict never reads them. Such an assert can sit at the floor, or read `LOW COVERAGE`,
-with its judged window fully covered. Open the row: when its gaps all lie in the ramp-up, the
-judged numbers are whole.
+Nothing is refused for thin data unless you ask: `collection.coverageFloor` has no default. Set it (`0.9`) and an
+assert whose coverage of the judged time is under it reads `LOW COVERAGE`. It is compared when the report judges, so
+a changed floor applies at the next `jmeter -g`, with no new collection. With no floor, a series with no point in the
+judged time reads `NO VALUE`.
 
-The floor (`collection.coverageFloor`, default `0.9`) is applied at collection time too. Change it
-and re-collect: a raised floor applies only from the next collection. The payload does not record
-the floor it was collected under. A `LOW COVERAGE` row whose coverage the floor in the file would
-now pass says so, and asks you to re-run `wir-collect`.
+The collector's console prints a `coverage=` per series too. That one is the collector's figure, of the collected
+window, and the editor's [Validate query](#validate-query) line quotes it and says so.
 
 ### Opening a row: two panels
 
@@ -669,13 +667,14 @@ metrics were collected is on the Collection line itself, once; hover it for the 
 stamp.
 
 The line is **open by default when the source did not answer in full** (any status but `OK`), or
-when a series an enabled server assert reads came back with nothing usable (`EMPTY`, `INSUFFICIENT`
-or `FAILED`): that is when you need the error. Those series are listed under the table in an
-alerting tool's words: `No data` for an empty answer, `16 of 20 steps have a point (80%)` under the
-coverage floor, or the error of a failed one, each with the server assert that reads it (`read by
-catalog-db-up`); a custom query is named by that assert, not by its PromQL. A catalogue metric no assert reads (collected for the picker) that came back unusable is
-listed too, marked `(no assert reads it)`, and does not open the line. On a clean collection it
-stays one line.
+when a series left an enabled server assert not judged: no data (`EMPTY`), a failure (`FAILED`), no point in the
+judged time, a coverage under the file's floor, or fewer points than the run's minimum. That is when you need the
+error. Those series are listed under the table in an alerting tool's words: `No data` for an empty answer, the error
+of a failed one, or what the verdict stands on (`on 2 points · one point every 1 s · coverage 4% (2 of 48) · no point
+between 22:13:22 and 22:14:08`), each with the server assert that reads it (`read by catalog-db-up`); a custom query
+is named by that assert, not by its PromQL. A series an assert was judged on over a hole is listed the same way, and
+does not open the line. A catalogue metric no assert reads (collected for the picker) that came back with nothing is
+listed too, marked `(no assert reads it)`, and does not open the line. On a clean collection it stays one line.
 
 Under the filter row, the findings list what the file got wrong, under a heading such as
 `1 configuration problem`. The sentences, their order and the names they are filed under are those
@@ -934,7 +933,7 @@ component's `match` expanded. It is an **exact lookup, never an estimate**:
 
 | Line | Means |
 |---|---|
-| `Collected: 3 instances · coverage 98% of the collected window · status OK` | This query was collected. The verdict is real |
+| `Collected: 3 instances · coverage 98% of the collected window · status OK` | This query was collected (`OK`, or `PARTIAL` when points are missing; both are judged). The coverage is the collector's, of the collected window; the board's is of the judged time |
 | `Collected: 21 instances (20 drawn) · … · capped in this page, so it is judged but not re-judged here` | Collected, but the page holds a [capped](#limits) copy. The count is the collector's |
 | `Collected with status EMPTY: … reads UNMATCHED until it is collected again.` | It was collected and will not be judged on its numbers, with the reason |
 | `Not collected. Download the file and re-run wir-collect to fetch it.` | Nothing collected answers for this text. The page will not guess |
@@ -1120,9 +1119,10 @@ jmeter -g results.jtl -o report -Jwebinsight.report.annotations=report-annotatio
        -Jwebinsight.report.servermetrics=server-metrics.json -Jwebinsight.report.server.minimumpoints=10
 ```
 
-- A point is one step of the judged window that holds a value from any instance. Two instances at the same
-  step count once, and data finer than the step counts once per step. At `--step 15s`, a 10-minute run
-  judged without its ramp-up has about 40.
+- A point is one time of the data's own grid in the judged window that holds a value from any instance (spec
+  007: the grid is the step you gave, else the series' own spacing). Two instances at the same time count once,
+  and with a step given, data finer than it counts once per step. At a 15-second spacing, a 10-minute run judged
+  without its ramp-up has about 40.
 - An assert judged on fewer reads `TOO FEW POINTS`, with the reason
   `3 points; webinsight.report.server.minimumpoints asks for 10`. It never fails the build, and the STRICT
   jq line does not refuse it.
@@ -1217,7 +1217,7 @@ The console prints one clause per server component after the client verdict, for
 - **`slope` is per minute.** A least-squares fit over the judged window, in units per minute, so
   `"fail": {"gt": 1048576}` on a bytes series means "growing faster than 1 MiB a minute". Every
   surface writes it per minute: `fail > 1048576 B/min` on the board and in JUnit.
-- **Coverage is of the collected window**, decided at collection time (above).
+- **Coverage is of the judged time**, on the data's own spacing, counted when the report judges (above).
 - **Prometheus answers a range query of at most 11,000 steps (11,001 points) per series.** Keep the
   run's length divided by `--step` at or under 11,000. A ten-hour soak needs a step of 4 s or more. The collector checks it
   before asking and names the step that fits. A non-200 answer is reported with Prometheus's own

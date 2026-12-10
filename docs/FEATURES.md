@@ -465,8 +465,8 @@ Full reference with the meaning and the fix for each:
   Four more reasons belong to server asserts only and never appear on a client rule:
   `SOURCE_FAILED` (the series could not be collected: the source refused or never answered it, a
   placeholder could not be resolved, a catalogue metric has no Prometheus query, or a CSV row of it
-  could not be read; the reason says which), `LOW_COVERAGE` (data arrived below the coverage
-  floor, measured over the collected window), `LOAD_NOT_ACHIEVED` (the run did not reach the load its
+  could not be read; the reason says which), `LOW_COVERAGE` (data covered less of the judged time than the
+  `collection.coverageFloor` the file sets; with none set it never occurs), `LOAD_NOT_ACHIEVED` (the run did not reach the load its
   `requiresLoad` asks for, or the condition's target matched no sampler; the reason names the
   throughput measured), `TOO_FEW_POINTS` (the judged window held fewer points than the run's
   `webinsight.report.server.minimumpoints` asks for; the reason names both). One vocabulary
@@ -694,9 +694,8 @@ when the two disagree.
   column per series (`--columns` maps a column by its exact header), `--csv-columns` and
   `--component` read a long export whose columns have other names and no component — InfluxDB 2's
   annotated CSV, blocks and all, InfluxDB 3 and Dynatrace — and `--time-zone` names the zone of a
-  time written with none). `--step` sets the resolution and the coverage grid (default: a CSV's own interval, measured from its
-  rows as the collector reads them and printed, unless it would leave fewer than 10 points in the
-  run; else `15s`; a Grafana `Time,component/metric,…` header is likewise read as wide
+  time written with none). `--step` sets the resolution, and when given the spacing every series' points are counted on (default: a CSV's own
+  spacing, read from its rows as the report reads them, from three points up, and printed; else `15s`; a Grafana `Time,component/metric,…` header is likewise read as wide
   without `--layout`), and
   `--clock-offset` shifts every timestamp for servers whose clocks are known to be off. `--env NAME`
   picks the `serverMetrics.environments` entry `${env.*}` placeholders are resolved from (default:
@@ -721,8 +720,8 @@ when the two disagree.
   `0.02`). `across` (`max`, `min`, `avg`) folds the instances into one number.
 - **The rest of the block.** `environments` names sets of variables for `${env.NAME}` in queries,
   and `defaultEnv` the one used when `wir-collect` is given no `--env`. `collection.coverageFloor`
-  (default `0.9`) is the share of the collected window a series must cover, below which its assert
-  is `LOW_COVERAGE`; `collection.excludeRampUp` (default `true`) leaves the ramp-up out of the
+  (no default: left out, an assert is judged on whatever points it has) is the share of the judged time a series must
+  cover, counted on its own spacing when the report judges, below which its assert is `LOW_COVERAGE`; `collection.excludeRampUp` (default `true`) leaves the ramp-up out of the
   judged window. `requiresLoad` (on the block, as a default, or on an assert) states the load the
   assert is judged under, `{"target": {…}, "metric": "throughput", "gte": 0.8}` (or `gt`): a target
   of this run and the throughput it must reach there. Not reached, the assert is `LOAD_NOT_ACHIEVED`.
@@ -763,10 +762,12 @@ when the two disagree.
   write instead, so a file carrying one cannot quietly judge less than it says.
 - **Statuses.** The same four as the client side, and the same reasons, plus four that belong to
   server asserts only: `SOURCE_FAILED`, `LOW_COVERAGE`, `LOAD_NOT_ACHIEVED` and `TOO_FEW_POINTS`. Coverage is
-  measured over the **collected window**.
-- **Every verdict says how many points it was taken on** (spec 006): the steps of the judged window
-  holding a value from any instance, written under the board's Actual (`on 48 points`), as the CI/CD
-  JSON's `serverAsserts[].pointsJudged` and as the JUnit body's `points:` line. The run's
+  of the **judged time**, on the data's own spacing, so complete data reads 100% (spec 007).
+- **Every verdict says how many points it was taken on** (spec 006): the times of the data's own grid in
+  the judged window holding a value from any instance, written under the board's Actual (`on 48 points`), as the CI/CD
+  JSON's `serverAsserts[].pointsJudged` and as the JUnit body's `points:` line, with the spacing, the coverage and the
+  longest hole beside it (`on 9 points · one point every 5 min · coverage 75% (9 of 12) · no point between 10:20:00
+  and 10:40:00`, spec 007). A not-judged assert whose series had points keeps the number it measured. The run's
   `webinsight.report.server.minimumpoints` sets the fewest an assert is judged on; under it the assert is
   `TOO_FEW_POINTS`, which never fails a build. Absent, there is no minimum.
 - **Separate from the client verdict, everywhere.** The Server tab, the header chip, the Summary
@@ -1045,9 +1046,11 @@ evaluated (so not on the interim report, and not when the payload was refused):
   console and the Server tab give it.
 - **`serverAsserts[]`** — one entry per server assert: what it asked (`component`, `metric` when
   it names a catalogue metric, `query`, `reduce`, `across`, bands), what was measured
-  (`actual`, `coverage` of the collected window, `instances`) and its status, with `notJudged` and
-  a `reason` when it decided nothing; last, `criteria`, the Server tab's Criteria text in the
-  verdict's unit (`B/min` for a slope).
+  (`actual`, `coverage` of the judged time, `pointsJudged`, `instances`) and its status, with `notJudged` and
+  a `reason` when it decided nothing; then `criteria`, the Server tab's Criteria text in the
+  verdict's unit (`B/min` for a slope); last, what the verdict stands on (spec 007): `firstPointTime`,
+  `lastPointTime` (ISO, UTC), `pointSpacingSeconds` and `dataGap` `{from, to}`, the longest hole. A not-judged assert
+  whose series had points keeps its measured `actual`, so read `actual` with `status`.
 
 The example above is abridged.
 
@@ -1473,7 +1476,7 @@ All settings can be overridden via JMeter `-J` properties. CLI properties take p
 | `webinsight.report.junit` | `false` |
 | `webinsight.report.failonerror` | `true` — an incomplete artifact set, or a gate that could not be built from the file, exits non-zero |
 | `webinsight.report.failonassert` | `false` — `true` exits non-zero on a client FAIL or a FAIL on any server component |
-| `webinsight.report.server.minimumpoints` | none — the fewest points (steps of the judged window holding a value) a server assert is judged on; under it the assert is `TOO_FEW_POINTS`, never a failure. Not a whole number of 1 or more: warned about and ignored |
+| `webinsight.report.server.minimumpoints` | none — the fewest points (times of the data's own grid in the judged window holding a value) a server assert is judged on; under it the assert is `TOO_FEW_POINTS`, never a failure. Not a whole number of 1 or more: warned about and ignored |
 | `webinsight.report.servermetrics.*` | none — for a CSV given to `-g` or to the listener's Rebuild button: `step`, `clockoffset`, `timezone`, `from`, `layout`, `columns`, `csvcolumns`, `component`, `env`, each the collector's flag of the same name |
 | `webinsight.report.servermetrics` | none, never auto-detected — a CSV exported from a monitoring tool, which `jmeter -g` collects in-process, or the `server-metrics.json` payload `wir-collect` wrote for this run. Read by the `-g -o` step and by the listener's **Rebuild report with server data** button, where it wins over the **Server data (CSV)** field. At the end of a run the listener writes its report before the server data exists and ignores the property, so one `run.properties` serves both commands |
 | `webinsight.report.externaldata` | `false` — `true` always writes the chart data to a sibling `-data.js` (see [External Data Mode](#external-data-mode)) |
