@@ -205,8 +205,16 @@ gh release create vX.Y.Z <shaded-jar> \
 
 Match the existing shape: `v1.1.0` is titled `v1.1.0 — audit bugfix release` with
 `jmeter-web-insight-report-1.1.0.jar` attached; a release now carries step 6's six assets beside
-the JAR. Published, not draft, not prerelease
+the JAR. Published, not draft, and not prerelease unless it is a release candidate
 (v1.0.0 is flagged prerelease; later ones are not).
+
+**A release candidate** (`X.Y.Z-rc.N`; the owner's decision M1, 2026-12-10: iterations 1 to 15 ship as
+`5.0.0-rc.1` before 5.0.0) takes the same steps with three differences. The branch, `<revision>` and tag carry
+the whole text (`chore/release-5.0.0-rc.1`, `5.0.0-rc.1`, `v5.0.0-rc.1`; `common.sh` accepts the suffix).
+`gh release create` gets `--prerelease`, so GitHub does not offer it as the latest release and users of the
+last release see no change. Its notes open by saying it is a candidate. The final `X.Y.Z` after it takes its
+range and notes from the last release that was not a candidate
+(`git describe --tags --abbrev=0 --exclude '*-rc.*'`), so they list everything since then.
 
 Compose the notes from `git log --oneline --merges <last-tag>..main` — group them into
 what changed for a user (features, fixes, internals) rather than pasting the raw list —
