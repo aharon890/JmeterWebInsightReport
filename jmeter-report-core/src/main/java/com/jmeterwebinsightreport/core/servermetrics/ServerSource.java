@@ -169,11 +169,21 @@ public final class ServerSource {
     private final String csvColumnSpec;
     private final String csvComponent;
     private final String problem;
+    private final String stepFrom;
 
     private ServerSource(String id, Type type, String url, String path, long stepMillis,
                          long clockOffsetMs, Map<String, String> authEnv, String fromTool,
                          CsvLayout csvLayout, String csvColumns, ZoneId timeZone, String csvColumnSpec,
                          String csvComponent, String problem) {
+        this(id, type, url, path, stepMillis, clockOffsetMs, authEnv, fromTool, csvLayout, csvColumns, timeZone,
+                csvColumnSpec, csvComponent, problem, null);
+    }
+
+    private ServerSource(String id, Type type, String url, String path, long stepMillis,
+                         long clockOffsetMs, Map<String, String> authEnv, String fromTool,
+                         CsvLayout csvLayout, String csvColumns, ZoneId timeZone, String csvColumnSpec,
+                         String csvComponent, String problem, String stepFrom) {
+        this.stepFrom = stepFrom;
         this.id = id;
         this.type = type;
         this.url = url;
@@ -263,6 +273,26 @@ public final class ServerSource {
     public String url() { return url; }
     public String path() { return path; }
     public long stepMillis() { return stepMillis; }
+
+    /** Where the step was given: given, given by the tester; asked, as Prometheus and --recording ask for it;
+     *  measured, read from a CSV's rows; assumed, the default with nothing read. {@code null} when not said. */
+    public static final String STEP_GIVEN = "given";
+    public static final String STEP_ASKED = "asked";
+    public static final String STEP_MEASURED = "measured";
+    public static final String STEP_ASSUMED = "assumed";
+
+    /**
+     * Where {@link #stepMillis} came from (spec 007): {@link #STEP_GIVEN}, {@link #STEP_ASKED},
+     * {@link #STEP_MEASURED} or {@link #STEP_ASSUMED}, or {@code null} when the caller did not say. The collector
+     * writes it beside the step; the judge counts a series on a given step, and on its own spacing otherwise.
+     */
+    public String stepFrom() { return stepFrom; }
+
+    /** This source, saying where its step came from. */
+    public ServerSource withStepFrom(String from) {
+        return new ServerSource(id, type, url, path, stepMillis, clockOffsetMs, authEnv, fromTool, csvLayout,
+                csvColumns, timeZone, csvColumnSpec, csvComponent, problem, from);
+    }
 
     /** Applied on read and always shown — a 30 s skew misattributes every spike in silence. */
     public long clockOffsetMs() { return clockOffsetMs; }

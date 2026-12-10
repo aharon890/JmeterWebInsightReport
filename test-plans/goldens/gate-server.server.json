@@ -1,9 +1,13 @@
 {
   "_comment": [
     "G14 (spec 005): the serverMetrics block of gate-server.json, as a server asserts file.",
-    "Its requiresLoad conditions state their own load (C5), so it names nothing in gate-server.client.json."
+    "Its requiresLoad conditions state their own load (C5), so it names nothing in gate-server.client.json.",
+    "Its coverage floor is gate-server.json's (spec 007: the file sets it; there is no default)."
   ],
   "serverMetrics": {
+    "collection": {
+      "coverageFloor": 0.9
+    },
     "components": {
       "kafka": {
         "type": "custom",

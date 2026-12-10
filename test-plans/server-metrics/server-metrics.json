@@ -12,6 +12,7 @@
     "type" : "csv",
     "status" : "PARTIAL",
     "stepMillis" : 1000,
+    "stepFrom" : "given",
     "clockOffsetMs" : 0,
     "resolvedUrl" : "e26-metrics.csv",
     "error" : "1 of 8 series failed - first: e26-metrics.csv line 1328: time \"2023-11-14 22:13:20\" has no time zone - add one (2026-10-02T14:02:15+03:00, or a Z for UTC), write epoch milliseconds, or give the file's zone with --time-zone"
@@ -196,8 +197,8 @@
     "component" : "db",
     "query" : "sparse",
     "resolvedQuery" : "sparse",
-    "status" : "INSUFFICIENT",
-    "coverage" : 0.0612,
+    "status" : "PARTIAL",
+    "coverage" : 0.0417,
     "instances" : [ {
       "labels" : {
         "instance" : "a"

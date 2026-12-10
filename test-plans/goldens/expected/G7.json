@@ -130,7 +130,11 @@
       "fail": {
         "gt": 1000.0
       },
-      "criteria": "fail > 1000"
+      "criteria": "fail > 1000",
+      "firstPointTime": "2023-11-14T22:13:21Z",
+      "lastPointTime": "2023-11-14T22:14:08Z",
+      "pointSpacingSeconds": 1.0,
+      "dataGap": null
     },
     {
       "id": "sparse-low-coverage",
@@ -144,15 +148,22 @@
       "across": "max",
       "status": "NOT_JUDGED",
       "notJudged": "LOW_COVERAGE",
-      "reason": "coverage 6% of the collected window is below the floor 90%; no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)",
-      "actual": null,
-      "coverage": 0.0612,
-      "pointsJudged": null,
+      "reason": "coverage 4% (2 of 48) of the judged time, one point every 1 s, is below the floor 90% (collection.coverageFloor); no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)",
+      "actual": 3.0,
+      "coverage": 0.0417,
+      "pointsJudged": 2,
       "instances": 1,
       "fail": {
         "gt": 1.0
       },
-      "criteria": "fail > 1"
+      "criteria": "fail > 1",
+      "firstPointTime": "2023-11-14T22:13:21Z",
+      "lastPointTime": "2023-11-14T22:13:22Z",
+      "pointSpacingSeconds": 1.0,
+      "dataGap": {
+        "from": "2023-11-14T22:13:22Z",
+        "to": "2023-11-14T22:14:08.490Z"
+      }
     }
   ],
   "artifacts": {

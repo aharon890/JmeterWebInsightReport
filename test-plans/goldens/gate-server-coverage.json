@@ -7,9 +7,15 @@
     "STRICT one no; an idiom that dropped the collection clause answers differently here.",
     "",
     "Over the committed server-metrics.csv and the committed server-metrics.json, as",
-    "G4. Thresholds are pinned to that data (values 1..50) and are not realistic."
+    "G4. Thresholds are pinned to that data (values 1..50) and are not realistic.",
+    "",
+    "Spec 007: the floor is the file's, compared when the report judges, and there is no default, so it is",
+    "written here. G17 is this file without it: the same data judged, the hole named."
   ],
   "serverMetrics": {
+    "collection": {
+      "coverageFloor": 0.9
+    },
     "components": {
       "db": {
         "type": "custom",

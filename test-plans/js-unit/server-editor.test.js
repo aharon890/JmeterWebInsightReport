@@ -273,15 +273,14 @@ test('F8 review: Validate answers with the series it found before it calls a pad
     try {
         const hopeless = 'Collecting again will not help: the query has an invisible character at its ';
         [HEART, NBSP + 'lag'].forEach((q) => {
-            ['OK', 'PARTIAL'].forEach((status) => {
+            // Spec 007: an older payload's INSUFFICIENT series is judged as OK is - the floor is the file's,
+            // applied when judging - so Validate answers it with the series it found too.
+            ['OK', 'PARTIAL', 'INSUFFICIENT'].forEach((status) => {
                 const v = at(q, status);
                 assert.strictEqual(v.tone, 'ok', status + ' ' + JSON.stringify(q) + ': ' + v.text);
                 assert.ok(v.text.indexOf('Collected: 1 instance') === 0 && v.text.indexOf('status ' + status) > 0,
                     status + ' ' + JSON.stringify(q) + ': ' + v.text);
             });
-            const low = at(q, 'INSUFFICIENT');
-            assert.ok(low.text.indexOf('Collected with status INSUFFICIENT: ') === 0,
-                'points came back, too few of them: ' + low.text);
         });
         // A series that returned nothing, or none at all: the padding is the likeliest reason, and
         // re-running wir-collect over the same text cannot change it.

@@ -64,7 +64,7 @@ def canonical_xml(text):
 
 # The page's server chart data (Stage 6.10b). The .json and .xml are the verdicts; what the Server
 # tab DRAWS - which instances, how many points survived thinning, the numbers Java ships beside a
-# capped copy (judgedMax, judgedActuals, judgedGap) - was compared only by petstore's gitignored
+# capped copy (judgedMax, judgedActuals, judgedFigures) - was compared only by petstore's gitignored
 # cmp.cjs. This pulls chartData out of the report and summarises every server series, so a change
 # that moves what the page draws on an unedited input fails R06 as a verdict change does.
 

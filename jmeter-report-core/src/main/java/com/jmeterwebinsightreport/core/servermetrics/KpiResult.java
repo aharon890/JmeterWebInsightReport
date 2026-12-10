@@ -5,6 +5,7 @@ import com.jmeterwebinsightreport.core.assertion.Judged;
 import com.jmeterwebinsightreport.core.assertion.JudgedResult;
 import com.jmeterwebinsightreport.core.assertion.NotJudged;
 import com.jmeterwebinsightreport.core.assertion.Predicate;
+import com.jmeterwebinsightreport.core.servermetrics.collect.Coverage;
 
 /**
  * What one KPI decided, and against what.
@@ -31,10 +32,17 @@ public final class KpiResult implements JudgedResult {
     private final double coverage;
     private final int instances;
     private final Integer pointsJudged;
+    private final Coverage.Figures figures;
 
     private KpiResult(ServerKpi kpi, AssertionStatus status, double actual, Predicate breached,
                       NotJudged notJudged, String notJudgedDetail, double coverage, int instances,
                       Integer pointsJudged) {
+        this(kpi, status, actual, breached, notJudged, notJudgedDetail, coverage, instances, pointsJudged, null);
+    }
+
+    private KpiResult(ServerKpi kpi, AssertionStatus status, double actual, Predicate breached,
+                      NotJudged notJudged, String notJudgedDetail, double coverage, int instances,
+                      Integer pointsJudged, Coverage.Figures figures) {
         this.kpi = kpi;
         this.status = status;
         this.actual = actual;
@@ -44,6 +52,41 @@ public final class KpiResult implements JudgedResult {
         this.coverage = coverage;
         this.instances = instances;
         this.pointsJudged = pointsJudged;
+        this.figures = figures;
+    }
+
+    /**
+     * This result standing on {@code figures} (spec 007, FR-004): its points, coverage and the rest are theirs, so
+     * every surface reads one count. The verdict, the number and the reason are unchanged.
+     */
+    public KpiResult withFigures(Coverage.Figures figures) {
+        if (figures == null) {
+            return this;
+        }
+        return new KpiResult(kpi, status, actual, breached, notJudged, notJudgedDetail, figures.coverage(), instances,
+                figures.points(), figures);
+    }
+
+    /**
+     * This result over a series of {@code instances} instances: a result the load blocked before its series was read
+     * still says how many instances its number and figures come from (spec 007), as every other result does.
+     */
+    KpiResult withInstances(int instances) {
+        return new KpiResult(kpi, status, actual, breached, notJudged, notJudgedDetail, coverage, instances,
+                pointsJudged, figures);
+    }
+
+    /**
+     * A not-judged result carrying the number its series measured (spec 007, FR-006): under TOO_FEW_POINTS,
+     * LOW_COVERAGE and LOAD_NOT_ACHIEVED a reader still sees what the data said. It decides nothing: the status,
+     * the reason and {@link #breachedBand()} stay as they were, so a number is never read as a verdict.
+     */
+    public KpiResult withMeasured(double measured) {
+        if (status != AssertionStatus.NOT_JUDGED) {
+            throw new IllegalStateException("only a not-judged result carries a measured number: " + this);
+        }
+        return new KpiResult(kpi, status, measured, null, notJudged, notJudgedDetail, coverage, instances,
+                pointsJudged, figures);
     }
 
     /** A KPI that decided something: PASS, WARN or FAIL on {@code actual}. */
@@ -100,25 +143,33 @@ public final class KpiResult implements JudgedResult {
     @Override public NotJudged notJudged() { return notJudged; }
     @Override public String notJudgedDetail() { return notJudgedDetail; }
 
-    /** The reduced value the bands saw, or {@link Double#NaN} when nothing was judged. */
+    /**
+     * The reduced value the bands saw; on a not-judged result, what the series measured where one was taken
+     * ({@link #withMeasured}), else {@link Double#NaN}. A number is not a verdict: read {@link #status()}.
+     */
     public double actual() { return actual; }
 
     /** The band that fired, or {@code null} when the KPI passed or was not judged. */
     public Predicate breachedBand() { return breached; }
 
-    /** Fraction of the window that carried data, or NaN when nothing was collected. */
+    /**
+     * The share of the judged time's grid that holds a point (spec 007, FR-004: {@link Coverage.Figures#coverage}),
+     * 0 with no point, NaN when the spacing could not be read or nothing was looked at.
+     */
     public double coverage() { return coverage; }
 
     /** How many instances the series had before {@link Across} folded them. */
     public int instances() { return instances; }
 
     /**
-     * The step slots of the judged window that carry a point of any instance (spec 006, C7): what the
-     * reducer saw, counted as {@code Coverage} counts slots, over the judged window rather than the
-     * collected one. {@code null} when the assert was decided before its points (DISABLED, a refusal,
-     * its load, the series' collection status).
+     * The points the judged time holds, counted on the data's own grid (spec 007, FR-004: two instances at one
+     * grid time count once). {@code null} when the assert was decided before its series was looked at (DISABLED,
+     * a refusal, no series, the series' collection status).
      */
     public Integer pointsJudged() { return pointsJudged; }
+
+    /** What the result stands on (spec 007, FR-004), or {@code null} where {@link #pointsJudged()} is. */
+    public Coverage.Figures figures() { return figures; }
 
     @Override
     public String toString() {

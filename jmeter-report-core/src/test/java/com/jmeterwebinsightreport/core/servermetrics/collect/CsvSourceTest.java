@@ -1022,7 +1022,10 @@ class CsvSourceTest {
         ServerMetricsPayload blank = collectFrom("datadog", every15s("web", "shop.drops", "", i -> "NaN"), shopKpi("drops"));
         ServerMetricsPayload.SeriesRecord none = seriesOf(blank, "web", "drops");
         assertNull(none.getError(), none.getError());
-        assertEquals(CollectionStatus.INSUFFICIENT, none.collectionStatus());
+        // Spec 007: rows with no value are an instance with no point - PARTIAL at 0%, never INSUFFICIENT; the report
+        // reads it as NO VALUE, or as LOW COVERAGE where the file sets a minimum.
+        assertEquals(CollectionStatus.PARTIAL, none.collectionStatus());
+        assertEquals(0.0, none.getCoverage());
     }
 
     @Test
@@ -2154,10 +2157,15 @@ class CsvSourceTest {
 
     @Test
     void jitteredTimestampsMeasureNoStep() throws IOException {
-        // Gaps of 15001, 14998, 15003, 14998 ms: none is seen three times (F6).
+        // Gaps of 15001, 14998, 15003, 14997 ms: no gap is seen twice (F6).
         ServerSource s = csv("time,component,metric,value\n1700000000000,app,cpu,1\n1700000015001,app,cpu,1\n"
-                + "1700000029999,app,cpu,1\n1700000045002,app,cpu,1\n1700000060000,app,cpu,1\n");
+                + "1700000029999,app,cpu,1\n1700000045002,app,cpu,1\n1700000059999,app,cpu,1\n");
         assertEquals(0, new CsvSource().measuredStepMillis(s, HOUR));
+        // The price of reading a spacing from three points (spec 007): a short jittered file whose equal gaps are
+        // half of all - 14998 ms twice in four - is read at that gap. A long one is not (below).
+        ServerSource half = csv("time,component,metric,value\n1700000000000,app,cpu,1\n1700000015001,app,cpu,1\n"
+                + "1700000029999,app,cpu,1\n1700000045002,app,cpu,1\n1700000060000,app,cpu,1\n");
+        assertEquals(14_998, new CsvSource().measuredStepMillis(half, HOUR));
         // An hour of a raw 15 s export jittered by up to 3 ms, over several instances. Each instance's
         // most common gap repeats dozens of times (14998ms 103 times in 239), so on repeats alone the
         // widest of them, 15002ms, was taken - a step no sustainedFor 30s is a whole number of. None is
@@ -2179,9 +2187,11 @@ class CsvSourceTest {
         assertEquals(0, new CsvSource().measuredStepMillis(csv("time,component,metric,value\n"
                 + "1700000000000,app,cpu,1\n1700000010000,app,cpu,1\n1700000022000,app,cpu,1\n"
                 + "1700000033000,app,cpu,1\n"), HOUR));
-        // Two repeats are not enough.
-        assertEquals(0, new CsvSource().measuredStepMillis(csv("time,component,metric,value\n"
+        // Three rows at one gap are enough (spec 007, FR-003: a spacing is read from three points up), two are not.
+        assertEquals(10_000, new CsvSource().measuredStepMillis(csv("time,component,metric,value\n"
                 + rows("app,cpu", 1_700_000_000_000L, 10_000, 3, false)), HOUR));
+        assertEquals(0, new CsvSource().measuredStepMillis(csv("time,component,metric,value\n"
+                + rows("app,cpu", 1_700_000_000_000L, 10_000, 2, false)), HOUR));
         // Three 5 s gaps among nine scattered ones repeat, and are still not the export's interval.
         long[] gaps = {5000, 7000, 5000, 9000, 11000, 5000, 13000, 17000, 19000, 23000, 29000, 31000};
         StringBuilder sb = new StringBuilder("time,component,metric,value\n");

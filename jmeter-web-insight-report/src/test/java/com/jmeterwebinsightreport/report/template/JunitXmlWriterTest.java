@@ -469,12 +469,14 @@ class JunitXmlWriterTest {
         // answered" was false beside a PARTIAL source whose other series all came back.
         assertEquals("Server assert could not be collected: HTTP 503 from https://prom.corp", downMessage);
         assertFalse(downMessage.contains("never answered"), downMessage);
-        // D28 on the testcase body as on every surface: coverage is the collected window's (SF25).
+        // Spec 007: what the verdict stands on, in the owner's words (2026-12-10) - the points, their spacing and the
+        // coverage of the judged time - and the longest hole, its times in UTC as the JSON writes them.
         String lagBody = ((org.w3c.dom.Element) cases.item(0)).getElementsByTagName("failure").item(0).getTextContent();
-        assertTrue(lagBody.contains("\ncoverage:  100% of the collected window\n"), lagBody);
-        // Spec 006, C7: the step slots the verdict was taken on, beside the actual and before the coverage.
-        assertTrue(java.util.regex.Pattern.compile("\nactual:    [^\n]*\npoints:    \\d+ in the judged window\ncoverage:  ")
-                .matcher(lagBody).find(), lagBody);
+        assertTrue(lagBody.contains("\nactual:    700\n"
+                + "points:    on 2 points · one point every 15 s · coverage 40% (2 of 5)\n"
+                + "gap:       no point between 2023-11-14T22:13:35Z and 2023-11-14T22:14:20Z (45 s)\n"
+                + "instances: 1"), lagBody);
+        assertFalse(lagBody.contains("of the collected window"), "coverage is the judged time's now: " + lagBody);
         String downBody = down.getElementsByTagName("failure").item(0).getTextContent();
         assertFalse(downBody.contains("points:"), "no points are counted on a series never collected: " + downBody);
         org.w3c.dom.Element warm = (org.w3c.dom.Element) cases.item(2);
@@ -504,12 +506,16 @@ class JunitXmlWriterTest {
                 "{\"id\":\"typo\",\"component\":\"G\",\"query\":\"lag\",\"reduce\":{\"kind\":\"maxx\"},\"fail\":{\"gt\":1}}",
                 com.jmeterwebinsightreport.report.gate.ServerFixtures.kpi("fine", "lag", 9999, "G"));
         String payload = com.jmeterwebinsightreport.report.gate.ServerFixtures.payloadJson("r",
-                com.jmeterwebinsightreport.report.gate.ServerFixtures.ok("lag", 100, 700),
+                com.jmeterwebinsightreport.report.gate.ServerFixtures.ok("lag", 100, 700, 700, 700, 700),
                 com.jmeterwebinsightreport.report.gate.ServerFixtures.series("down", "FAILED", null, "HTTP 503", new double[0]),
-                com.jmeterwebinsightreport.report.gate.ServerFixtures.series("sparse", "INSUFFICIENT", 0.4, null, 1, 2));
+                com.jmeterwebinsightreport.report.gate.ServerFixtures.series("sparse", "PARTIAL", 0.4, null, 1, 2));
         com.jmeterwebinsightreport.core.model.ReportData data = com.jmeterwebinsightreport.report.gate.ServerFixtures.run();
 
-        org.w3c.dom.Element suite = serverSuite(data, asserts, payload);
+        // Spec 007: LOW_COVERAGE is the file's floor, compared when the report judges: sparse is 2 of 5, lag 5 of 5.
+        org.w3c.dom.Element suite = serverSuiteOf(data,
+                com.jmeterwebinsightreport.report.gate.ServerFixtures.block("{\"G\":{\"type\":\"custom\"}}", asserts)
+                        .replace("{\"serverMetrics\":{", "{\"serverMetrics\":{\"collection\":{\"coverageFloor\":0.9},"),
+                payload);
         java.util.Map<String, org.w3c.dom.Element> cases = casesOf(suite);
         assertEquals("5", suite.getAttribute("tests"));
         assertEquals("3", suite.getAttribute("failures"), "breach, dead and typo");
@@ -518,6 +524,13 @@ class JunitXmlWriterTest {
         assertEquals(0, sparse.getElementsByTagName("failure").getLength(), "a LOW_COVERAGE is no <failure>");
         String sparseWhy = ((org.w3c.dom.Element) sparse.getElementsByTagName("skipped").item(0)).getAttribute("message");
         assertTrue(sparseWhy.contains("coverage"), "the skipped test keeps its reason: " + sparseWhy);
+        // Spec 007 (FR-006): a not-judged row carries what was measured, beside its problem, and the figures.
+        String sparseBody = sparse.getElementsByTagName("skipped").item(0).getTextContent();
+        assertTrue(java.util.regex.Pattern.compile("\nproblem:   [^\n]*\nactual:    2\npoints:    on 2 points · one point"
+                + " every 15 s · coverage 40% \\(2 of 5\\)\n").matcher(sparseBody).find(), sparseBody);
+        String deadBody = cases.get("dead").getElementsByTagName("failure").item(0).getTextContent();
+        assertFalse(deadBody.contains("actual:") || deadBody.contains("points:"),
+                "a series never collected has no number and no figures: " + deadBody);
         assertTrue(com.jmeterwebinsightreport.core.assertion.NotJudged.LOW_COVERAGE.isConfigError(),
                 "still a check that never ran for STRICT and server.failonerror");
         String breach = ((org.w3c.dom.Element) cases.get("breach").getElementsByTagName("failure").item(0)).getAttribute("message");

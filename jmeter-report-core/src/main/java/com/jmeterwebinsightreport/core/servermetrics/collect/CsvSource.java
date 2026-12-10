@@ -543,9 +543,6 @@ public final class CsvSource implements SeriesSource {
         return s.toLowerCase(Locale.ROOT).replace('_', '.').replace('-', '.');
     }
 
-    /** How many times a measured step's gap must repeat in one instance to be taken for its interval. */
-    static final int MIN_STEP_REPEATS = 3;
-
     /**
      * The interval the CSV was exported at (decision 12), from the index this reader builds for
      * {@code source} - the same rows, layout, column names and time rules {@link #collect} reads, and
@@ -655,11 +652,11 @@ public final class CsvSource implements SeriesSource {
 
     /**
      * The interval one instance's rows ({@code ascending}) were exported at, or 0 when they have none:
-     * the most common gap, the smaller on a tie, taken only when it repeats at least
-     * {@value #MIN_STEP_REPEATS} times and is at least half of the gaps. On repeats alone a jittered
-     * hour at 15 s repeated some millisecond gap often enough to be taken, and 15001ms, which no
-     * {@code sustainedFor} is a whole number of, became the collection's step (F6); an export with no
-     * one interval for most of its rows has none to measure, and is collected at the default.
+     * {@link Coverage#readableSpacingMillis}: the most common gap, the smaller on a tie, taken when it occurs
+     * at least twice - three rows - and is at least half of the gaps (spec 007, FR-003). Half the gaps is what
+     * keeps a jittered hour at 15 s, where some millisecond gap repeats, from giving 15001ms, which no
+     * {@code sustainedFor} is a whole number of (F6); an export with no one interval for most of its rows has
+     * none to measure.
      */
     static long intervalOf(List<Long> ascending) {
         return intervalOfAll(java.util.Collections.singletonList(ascending));
@@ -667,11 +664,8 @@ public final class CsvSource implements SeriesSource {
 
     /** {@link #intervalOf} over several instances' rows at once, their gaps counted together (5.9). */
     static long intervalOfAll(List<List<Long>> instancesAscending) {
-        // Coverage's own count of the gaps (the smaller on a tie), so the measured step and the
-        // spacing the warnings quote are one rule; only the floor is this method's.
-        long[] counts = Coverage.pooledSpacingCounts(instancesAscending);
-        long most = counts[1];
-        return most >= MIN_STEP_REPEATS && most * 2 >= counts[2] ? counts[0] : 0;
+        // The one rule for a series' spacing, so the measured step and the spacing the judge counts on agree.
+        return Coverage.readableSpacingMillis(instancesAscending);
     }
 
     /**

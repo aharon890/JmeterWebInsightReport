@@ -303,6 +303,10 @@ public final class WirCollect {
         //    measures only the series the collection will read, asked as the collection asks.
         CsvSource csvReader = new CsvSource();
         Collector.Run run = new Collector.Run(runId, testName, window);
+        // Where the step comes from (spec 007): given by the tester, read from a CSV's rows, the default with
+        // nothing read, or asked of Prometheus or a recording. The report counts each series on a given step,
+        // and on its own spacing otherwise.
+        boolean stepGiven = opts.containsKey("step");
         if (opts.containsKey("csv") && new File(opts.get("csv")).isFile()) {
             Collector planner = new Collector(Collections.<ServerSource.Type, SeriesSource>emptyMap(), environment);
             ServerMetricsConfig declaration = config;
@@ -313,6 +317,9 @@ public final class WirCollect {
             }
         }
         ServerSource source = collectionSource(opts);
+        source = source.withStepFrom(stepGiven ? ServerSource.STEP_GIVEN
+                : source.type() != ServerSource.Type.CSV ? ServerSource.STEP_ASKED
+                : opts.containsKey("step") ? ServerSource.STEP_MEASURED : ServerSource.STEP_ASSUMED);
         if (source.type() == ServerSource.Type.CSV && !new File(source.path()).isFile()) {
             // As a missing --jtl is: a typo here used to write a payload of failed series and exit 0,
             // to be found only at step 3.
@@ -410,7 +417,8 @@ public final class WirCollect {
                 println(out, "wir-collect: WARNING " + name + ": " + padded);
             }
             // A file's rows are at the interval it was exported at, which the step must match.
-            if (csv) {
+            // Only a step the tester gave counts a series in slots of its own; any other is read off the data.
+            if (csv && ServerSource.STEP_GIVEN.equals(source.stepFrom())) {
                 // The name the rows are under: under --from, the tool's, when the series was read as it; an
                 // interpolating query's, the text the file writes when only it has rows (N5).
                 String key = s.getReadAs() != null ? s.getReadAs().getMetric()
@@ -523,13 +531,14 @@ public final class WirCollect {
     /**
      * The line for a CSV series whose points are further apart than {@code --step} can count, or
      * {@code null}: its spacing ({@link Coverage#spacingMillis}, the finest over its instances, 5.9) more
-     * than 1.5 x the step, or more than 1% above it when the series came back INSUFFICIENT. Coverage
-     * counts one slot per step, so a Grafana export at the panel's 60 s interval read at the default
-     * 15 s covers a quarter of the slots at most and reads LOW_COVERAGE - a correct export judged on
-     * nothing, for a reason no other line gives. Within 1.5 x a slot in every few is missed, which is
-     * said only when it cost the series its coverage floor: 20 s rows, a common panel interval, in
-     * 15 s slots cover three in four, under the default 0.9. A spacing at or finer than the step is
-     * never short of points: a series short of the floor there is missing data, not a coarse export.
+     * than 1.5 x the step, or more than 1% above it when the series came back PARTIAL. Asked only for
+     * a step the tester gave (spec 007): any other is read off the data. A given step counts one slot
+     * per step, so a Grafana export at the panel's 60 s interval given 15 s covers a quarter of the
+     * slots at most - a correct export read as missing three points in four, for a reason no other line
+     * gives. Within 1.5 x a slot in every few is missed, which is said only when it cost the series
+     * coverage: 20 s rows, a common panel interval, in 15 s slots cover three in four. A spacing at or
+     * finer than the step is never short of points: a series short there is missing data, not a coarse
+     * export.
      */
     static String spacingWarning(String name, ServerMetricsPayload.SeriesRecord s, long stepMillis) {
         if (stepMillis <= 0 || s.getInstances() == null) {
@@ -541,13 +550,13 @@ public final class WirCollect {
 
     /**
      * {@link #spacingWarning}'s rule: more than 1.5 x the step, or more than 1% above it when that cost
-     * the series its floor. Within 1% is the step itself, timestamps jittered by a few ms: a raw 15 s
-     * export reads 15002ms apart, which loses no slot, and an outage that left it short of its floor
-     * was advised "pass --step 15.002s".
+     * the series coverage (PARTIAL). Within 1% is the step itself, timestamps jittered by a few ms: a raw
+     * 15 s export reads 15002ms apart, which loses no slot, and an outage that left it short was advised
+     * "pass --step 15.002s".
      */
     private static boolean tooCoarse(long spacing, long stepMillis, ServerMetricsPayload.SeriesRecord s) {
         return spacing * 2 > stepMillis * 3
-                || spacing * 100 > stepMillis * 101 && s.collectionStatus() == CollectionStatus.INSUFFICIENT;
+                || spacing * 100 > stepMillis * 101 && s.collectionStatus() == CollectionStatus.PARTIAL;
     }
 
     private static String spacingSentence(String name, long spacing, long stepMillis) {
@@ -911,9 +920,6 @@ public final class WirCollect {
         return new ObjectMapper().writer(pretty).writeValueAsString(payload);
     }
 
-    /** The fewest points a measured step may leave in the run's window to be adopted (F5). */
-    static final int MIN_MEASURED_POINTS = 10;
-
     /**
      * Decision 12, "measure, don't ask": a CSV's layout and step, when no flag gave them, from the
      * file itself, put into {@code opts} as if they had been passed, and one line each saying so. The
@@ -921,11 +927,10 @@ public final class WirCollect {
      * --csv-columns, no --component); then the step from {@code reader}'s own index of the file under
      * every flag given ({@link CsvSource#measuredStepMillis}), which the collection reuses, over the
      * series {@code asked} says the collection will read from the source those flags make
-     * ({@link #seriesMeasured}; null: every series in the file). A step
-     * coarser than the default that would leave fewer than {@value #MIN_MEASURED_POINTS} points in
-     * {@code window} is not adopted - a few points would judge the whole run at full coverage - and
-     * that is said instead. Nothing measured, a file the reader refuses included, says nothing. An
-     * explicit flag is never overridden.
+     * ({@link #seriesMeasured}; null: every series in the file). A step is adopted however few points
+     * it leaves in {@code window} (spec 007: the 10-points rule, F5, is gone - the report judges what
+     * there is and says on how many points). Nothing measured, a file the reader refuses included, says
+     * nothing. An explicit flag is never overridden.
      */
     static List<String> measureCsv(Map<String, String> opts, CsvSource reader, ServerMetricsPayload.Window window,
                                    Function<ServerSource, List<SeriesSource.Request>> asked) {
@@ -947,13 +952,6 @@ public final class WirCollect {
             return lines;   // the collection says what is wrong with the file
         }
         if (step <= 0) {
-            return lines;
-        }
-        long run = window.getEnd() - window.getStart();
-        if (step > ServerSource.DEFAULT_STEP_MILLIS && run / step + 1 < MIN_MEASURED_POINTS) {
-            lines.add("step " + Durations.format(step) + " measured from the file's rows is too coarse for this "
-                    + Durations.format(Math.round(run / 1000.0) * 1000) + " run (fewer than " + MIN_MEASURED_POINTS + " points) - collecting at "
-                    + Durations.format(ServerSource.DEFAULT_STEP_MILLIS) + "; pass --step to collect at another");
             return lines;
         }
         opts.put("step", Durations.format(step));

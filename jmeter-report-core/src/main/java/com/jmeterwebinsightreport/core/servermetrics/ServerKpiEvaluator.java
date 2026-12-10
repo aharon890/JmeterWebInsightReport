@@ -37,17 +37,27 @@ import java.util.Map;
  *       by the mapper, as INVALID_RULE in the step above.</li>
  *   <li>The series by {@code (source, query as written)}: none collected → INVALID_RULE ("the
  *       payload was collected against an older file — re-collect"); a
- *       {@link CollectionStatus} with a reason → that reason (SOURCE_FAILED, NO_MATCH,
- *       LOW_COVERAGE), with the error or the coverage figure as detail.</li>
- *   <li>The points (spec 006, C7): the step slots of the judged window that carry a point of any instance,
- *       {@link KpiResult#pointsJudged()}. Fewer than the run's {@code webinsight.report.server.minimumpoints}
- *       → NOT_JUDGED / TOO_FEW_POINTS, naming both numbers. No minimum, no check.</li>
+ *       {@link CollectionStatus} with a reason → that reason (SOURCE_FAILED, NO_MATCH), with the error as
+ *       detail. An older payload's INSUFFICIENT is no reason (spec 007, FR-002): it is judged as below.</li>
+ *   <li>What the result stands on (spec 007, FR-004): {@link Coverage#over} the judged window, on the row's
+ *       spacing ({@link Coverage#spacingFor}: a given step, else the series' own, else an asked one). Every
+ *       result from here on carries the figures.</li>
+ *   <li>The block's {@code collection.coverageFloor}, when the file sets one (spec 007, FR-005; there is no
+ *       default): coverage below it, a spacing that could not be read, or no point at all → NOT_JUDGED /
+ *       LOW_COVERAGE, in one of three sentences.</li>
+ *   <li>A {@code sustainedFor} that is not a whole number of the collection's steps → INVALID_RULE.</li>
+ *   <li>The points (spec 006, C7): {@link KpiResult#pointsJudged()}, the figures' points. Fewer than the run's
+ *       {@code webinsight.report.server.minimumpoints} → NOT_JUDGED / TOO_FEW_POINTS, naming both numbers. No
+ *       minimum, no check.</li>
  *   <li>The number: per instance, the points inside the judged window reduced as the KPI says;
  *       then {@link Across} the instances. No point in the window, or a reducer with nothing to
  *       say → NOT_JUDGED / NO_VALUE.</li>
  *   <li>{@code fail} before {@code warn}, on the number, through {@link Predicate#breaches} —
  *       exactly as the client. {@link #judge} is the only producer of PASS, WARN or FAIL.</li>
  * </ol>
+ *
+ * <p>A not-judged result under LOAD_NOT_ACHIEVED, LOW_COVERAGE or TOO_FEW_POINTS still carries the number its
+ * series measured over the judged window (spec 007, FR-006, {@link KpiResult#withMeasured}); it decides nothing.
  *
  * <h2>The window</h2>
  *
@@ -135,11 +145,12 @@ public final class ServerKpiEvaluator {
         }
 
         KpiResult blocked = loadBlocks(kpi, run);
-        if (blocked != null) {
-            return blocked;
-        }
-
         ServerMetricsPayload.SeriesRecord series = payload.findByQuery(kpi.source(), kpi.query(), kpi.gate());
+        if (blocked != null) {
+            // The load decides first; what the series measured is said beside it, when it can be read.
+            return series == null || !returnedPoints(series) ? blocked
+                    : standing(blocked, kpi, series, payload, window);
+        }
         if (series == null) {
             // No source in the sentence: a collection has one (C8), so naming it says nothing.
             return KpiResult.notJudged(kpi, NotJudged.INVALID_RULE, "no series was collected for query "
@@ -163,48 +174,113 @@ public final class ServerKpiEvaluator {
         }
 
         long step = stepOf(payload, kpi.source());
+        Coverage.Figures figures = figuresOf(series, payload, window);
+        int points = figures.points();
+        String low = belowTheFloor(config.coverageFloor(), figures);
+        if (low != null) {
+            return measured(KpiResult.notJudged(kpi, NotJudged.LOW_COVERAGE, low, Double.NaN, instances)
+                    .withFigures(figures), kpi, series, window, step);
+        }
         KpiResult unanswerable = sustainedNeedsWholeSteps(kpi, step);
         if (unanswerable != null) {
-            return unanswerable;
+            return unanswerable.withFigures(figures);
         }
-        int points = pointsJudged(series, window, step);
         if (minimumPoints != null && points < minimumPoints) {
-            return KpiResult.notJudged(kpi, NotJudged.TOO_FEW_POINTS, points + (points == 1 ? " point" : " points")
-                    + "; " + MINIMUM_POINTS_PROPERTY + " asks for " + minimumPoints, coverage, instances, points);
+            return measured(KpiResult.notJudged(kpi, NotJudged.TOO_FEW_POINTS, points + (points == 1 ? " point" : " points")
+                    + "; " + MINIMUM_POINTS_PROPERTY + " asks for " + minimumPoints, Double.NaN, instances)
+                    .withFigures(figures), kpi, series, window, step);
         }
         Double reduced = reduce(kpi, series, window, step);
         if (reduced == null) {
-            KpiResult spacing = sustainedNeedsWholeSpacing(kpi, series, window, step, coverage, instances, points);
+            KpiResult spacing = sustainedNeedsWholeSpacing(kpi, series, window, step, Double.NaN, instances, points);
             if (spacing != null) {
-                return spacing;
+                return spacing.withFigures(figures);
             }
             return KpiResult.notJudged(kpi, NotJudged.NO_VALUE, "no value: " + kpi.reducer().describe()
                     + " over " + describeWindow(window) + " has nothing to reduce - the series carries no "
-                    + "complete window there", coverage, instances, points);
+                    + "complete window there", Double.NaN, instances).withFigures(figures);
         }
-        return judge(kpi, reduced, coverage, instances, points);
+        return judge(kpi, reduced, Double.NaN, instances, points).withFigures(figures);
+    }
+
+    /** Whether the series came back with points to read: not FAILED, EMPTY or not requested. */
+    private static boolean returnedPoints(ServerMetricsPayload.SeriesRecord series) {
+        try {
+            return series.collectionStatus().judgeable();
+        } catch (IllegalArgumentException unknownWireName) {
+            return false;
+        }
+    }
+
+    /** {@code blocked} standing on its series' figures, with the number the series measured (FR-006). */
+    private static KpiResult standing(KpiResult blocked, ServerKpi kpi, ServerMetricsPayload.SeriesRecord series,
+                                      ServerMetricsPayload payload, long[] window) {
+        return measured(blocked.withInstances(series.getInstances().size()).withFigures(figuresOf(series, payload, window)),
+                kpi, series, window, stepOf(payload, series.getSource()));
+    }
+
+    /**
+     * {@code notJudged} with the number its series measured over the judged window (spec 007, FR-006), when the
+     * window holds a point and the reduction answers: the same reduction a verdict would take, never a second one.
+     */
+    private static KpiResult measured(KpiResult notJudged, ServerKpi kpi, ServerMetricsPayload.SeriesRecord series,
+                                      long[] window, long step) {
+        if (notJudged.pointsJudged() == null || notJudged.pointsJudged() == 0 || kpi.reducer() == null
+                || !kpi.reducer().toleranceHasLevel() || !spansWholeSteps(kpi.reducer(), step)) {
+            return notJudged;
+        }
+        Double number = reduce(kpi, series, window, step);
+        return number == null || Double.isNaN(number) ? notJudged : notJudged.withMeasured(number);
+    }
+
+    /**
+     * What a series' points in the judged window stand on (spec 007, FR-004): {@link Coverage#over} on the row's
+     * spacing, {@link ServerMetricsPayload.SourceRecord#spacingFor} - the step the tester gave, else the series'
+     * own, else the step asked of Prometheus or a recording. Mirrored by report.js's {@code dataFigures}.
+     */
+    static Coverage.Figures figuresOf(ServerMetricsPayload.SeriesRecord series, ServerMetricsPayload payload,
+                                      long[] window) {
+        ServerMetricsPayload.SourceRecord source = payload.source(series.getSource());
+        List<List<Long>> times = Coverage.timesInside(series.getInstances(), window[0], window[1]);
+        long spacing = source == null ? Coverage.spacingFor(null, 0, times) : source.spacingFor(times);
+        return Coverage.over(series.getInstances(), window[0], window[1], spacing);
+    }
+
+    /**
+     * Why {@code figures} fall short of the file's {@code collection.coverageFloor}, or {@code null} when there is
+     * no floor or they reach it (spec 007, FR-005). Three sentences, mirrored by report.js's {@code belowTheFloor}:
+     * no point at all, a spacing that could not be read, and coverage below the floor with the longest hole.
+     */
+    static String belowTheFloor(Double floor, Coverage.Figures figures) {
+        if (floor == null || floor <= 0) {
+            return null;
+        }
+        String minimum = "the floor " + floorText(floor) + " (collection.coverageFloor)";
+        if (figures.points() == 0) {
+            return "no point in the judged time: coverage 0% is below " + minimum;
+        }
+        if (!figures.counted()) {
+            return "the spacing of the " + figures.points() + (figures.points() == 1 ? " point" : " points")
+                    + " in the judged time could not be read, so coverage cannot be counted against " + minimum
+                    + " - give the data's step with wir-collect --step (webinsight.report.servermetrics.step on"
+                    + " jmeter -g)";
+        }
+        if (figures.coverage() >= floor) {
+            return null;
+        }
+        return "coverage " + Coverage.Figures.coverageText(figures.points(), figures.expected())
+                + " of the judged time, one point every " + Coverage.Figures.durationText(figures.spacingMillis())
+                + ", is below " + minimum + gapText(figures);
+    }
+
+    /** A floor as a percent, to two decimals where it has them and none where it does not: 90%, 75.5%. */
+    static String floorText(double floor) {
+        double percent = Math.round(floor * 10_000) / 100.0;
+        return (percent == Math.rint(percent) ? String.valueOf((long) percent) : String.valueOf(percent)) + "%";
     }
 
     /** The run property a minimum comes from, as the TOO_FEW_POINTS sentence names it (spec 006, C7). */
     public static final String MINIMUM_POINTS_PROPERTY = "webinsight.report.server.minimumpoints";
-
-    /**
-     * The step slots of the judged window that carry a point of any instance (spec 006, C7): a point belongs
-     * to the slot whose start it is nearest, counted from the judged window's start, so two instances in one
-     * slot count once and data finer than the step counts one per slot - {@code Coverage}'s rule, over the
-     * judged window rather than the collected one. With no step, each distinct time is a slot. Mirrored by
-     * report.js's function of the same name.
-     */
-    static int pointsJudged(ServerMetricsPayload.SeriesRecord series, long[] window, long step) {
-        long origin = window[0] == Long.MIN_VALUE ? 0 : window[0];
-        java.util.Set<Long> slots = new java.util.HashSet<>();
-        for (ServerMetricsPayload.InstanceRecord inst : series.getInstances()) {
-            for (ServerMetricsPayload.Point p : inWindow(inst.getPoints(), window)) {
-                slots.add(step > 0 ? Math.round((p.getTs() - origin) / (double) step) : p.getTs());
-            }
-        }
-        return slots.size();
-    }
 
     /**
      * The only producer of PASS, WARN or FAIL: {@code fail} first, then {@code warn}, on a
@@ -393,6 +469,17 @@ public final class ServerKpiEvaluator {
      * @param config the block the KPIs are judged under, for its ramp-up exclusion; null reads as
      *               the default, which excludes it
      */
+    /**
+     * What an assert over {@code series} stands on (spec 007): the points of the judged window, the spacing they are
+     * counted on, the first and last point and the longest hole - the figures every assert on the series carries,
+     * whatever it decided. The payload writer ships them on a capped series ({@code judgedFigures}), where the page's
+     * thinned copy cannot count them.
+     */
+    public static Coverage.Figures judgedFigures(ServerMetricsConfig config, ServerMetricsPayload payload,
+                                                 ServerMetricsPayload.SeriesRecord series) {
+        return figuresOf(series, payload, judgedWindow(config == null || config.excludeRampUp(), payload.getWindow()));
+    }
+
     public static Double judgedMax(ServerMetricsConfig config, ServerMetricsPayload payload,
                                    ServerMetricsPayload.SeriesRecord series) {
         return judgedActual(config, payload, series, Reducer.of(Reducer.Kind.MAX), Across.MAX);
@@ -801,22 +888,12 @@ public final class ServerKpiEvaluator {
     // ---- the collection step's detail ---------------------------------------------------
 
     /**
-     * {@code "; no point between <from> and <to> (<n> s)"}: the longest stretch of the collected
-     * window with no point from any instance ({@link Coverage#longestGap}), in ISO-8601 UTC to the
-     * second, or "" when there is none. The page's {@code gapText} writes the same words.
+     * {@code "; no point between <from> and <to> (<n> s)"}: the figures' longest hole (spec 007, FR-004), in
+     * ISO-8601 UTC to the second, or "" when there is none. The page's {@code gapText} writes the same words.
      */
-    static String gapText(ServerMetricsPayload.SeriesRecord series, ServerMetricsPayload payload) {
-        long[] gap = Coverage.longestGap(series.getInstances(), payload.getWindow(),
-                stepOf(payload, series.getSource()));
-        if (gap == null) {
-            return "";
-        }
-        return "; no point between " + secondsUtc(gap[0]) + " and " + secondsUtc(gap[1])
-                + " (" + Math.round((gap[1] - gap[0]) / 1000.0) + " s)";
-    }
-
-    private static String secondsUtc(long epochMillis) {
-        return java.time.Instant.ofEpochMilli(epochMillis).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString();
+    static String gapText(Coverage.Figures figures) {
+        String gap = figures.gapText();
+        return gap == null ? "" : "; " + gap;
     }
 
     private static String collectionDetail(CollectionStatus status, ServerMetricsPayload.SeriesRecord series,
@@ -844,35 +921,14 @@ public final class ServerKpiEvaluator {
                 }
                 return "the query matched no series";
             }
-            case INSUFFICIENT: {
-                // The floor was applied at COLLECT time (Collector.statusFor), against whatever
-                // the annotations file declared then. This file may declare a different one now,
-                // and "coverage 40% is below the floor 30%" is arithmetic that cannot be true - so
-                // name the current floor only while it still explains the status the payload carries.
-                // "of the collected window" (D28): coverage is measured over the collected window
-                // while the verdicts are taken over the judged one, and the two can disagree.
-                Double got = series.getCoverage();
-                String gap = gapText(series, payload);
-                if (got != null && !Double.isNaN(got) && got >= config.coverageFloor()) {
-                    return "coverage " + percent(got) + " of the collected window was below the floor "
-                            + "in force when this series was collected; the file now asks for "
-                            + percent(config.coverageFloor())
-                            + " - re-run wir-collect to judge it against the current floor" + gap;
-                }
-                return "coverage " + percent(got) + " of the collected window is below the floor "
-                        + percent(config.coverageFloor()) + gap;
-            }
             case NOT_REQUESTED:
                 return "no series was collected for this server assert - re-run wir-collect";
             case OK:
             case PARTIAL:
+            case INSUFFICIENT:   // an older payload's: judged by the floor at judging (spec 007, FR-002)
                 return null;
         }
         return null;
-    }
-
-    private static String percent(Double fraction) {
-        return fraction == null || Double.isNaN(fraction) ? "?" : Math.round(fraction * 100) + "%";
     }
 
     /**

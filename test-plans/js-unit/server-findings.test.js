@@ -223,7 +223,8 @@ test('SF18 review: a defaultEnv the draft points at no declared environment is s
     assert.strictEqual(WIR.document.replace(doc, WIR.document.source()), null, 'the document was refused');
     assert.deepStrictEqual(findingsOf(WIR).map((f) => [f.severity, f.ruleId, f.message]), [
         ['error', 'serverMetrics.defaultEnv', "'staging' is not one of the declared environments: prod"],
-        ['warning', 'serverMetrics.collection', 'coverageFloor must be a fraction 0..1, not the number 2 — using the default 0.9']
+        // Spec 007 (FR-001): no default to fall back on, so a bad floor sets no minimum, in the mapper's words.
+        ['warning', 'serverMetrics.collection', 'coverageFloor must be a fraction 0..1, not the number 2 — no minimum coverage is set']
     ]);
 });
 

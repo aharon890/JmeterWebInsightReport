@@ -157,7 +157,8 @@ class SourcesAndCollectorTest {
         assertFalse(a.failed(), "a cap is not a failure");
         assertEquals(3, a.instances().get(0).getPoints().size());
         assertTrue(http.calls.size() >= 2 && http.calls.size() <= 3, "polled until the deadline: " + http.calls.size());
-        assertEquals(CollectionStatus.INSUFFICIENT, Collector.statusFor(Coverage.of(a.instances(), WINDOW, 15_000), 0.9));
+        // The cap left the series short of its window: the one count says so (spec 007).
+        assertTrue(Coverage.over(a.instances(), WINDOW.getStart(), WINDOW.getEnd(), 15_000).coverage() < 1.0);
     }
 
     @Test
@@ -273,7 +274,8 @@ class SourcesAndCollectorTest {
                 Collections.<String, String>emptyMap(), PrometheusSource.Settle.none()).collect(skewed, "up", WINDOW);
         String uri = http.calls.get(0).toString();
         assertTrue(uri.contains("start=1699999970&end=1700000030"), uri);
-        assertEquals(1.0, Coverage.of(a.instances(), WINDOW, 15_000), "the whole JTL window, after the offset");
+        assertEquals(1.0, Coverage.over(a.instances(), WINDOW.getStart(), WINDOW.getEnd(), 15_000).coverage(),
+                "the whole JTL window, after the offset");
     }
 
     @Test
@@ -518,6 +520,39 @@ class SourcesAndCollectorTest {
     }
 
     @Test
+    void theSourceSaysWhereItsStepCameFromAndTheCollectionIdDoesNotHearIt() throws Exception {
+        // Spec 007: stepFrom rides the source record beside the step; a re-collection that only learned where its
+        // step came from is the same collection.
+        String q = "every-minute";
+        Files.write(dir.resolve(FileSource.filenameFor(q)),
+                matrix("a", 1_700_000_000L, 1, 1_700_000_060L, 2, 1_700_000_120L, 3).getBytes(StandardCharsets.UTF_8));
+        ServerMetricsPayload given = collectOne(ServerSource.file("rec", dir.toString(), 60_000, 0)
+                .withStepFrom(ServerSource.STEP_GIVEN), q);
+        ServerMetricsPayload unsaid = collectOne(ServerSource.file("rec", dir.toString(), 60_000, 0), q);
+        assertEquals("given", given.getSources().get(0).getStepFrom());
+        assertEquals(unsaid.getCollectionId(), given.getCollectionId());
+        // Asked at 15 s, the data's own minute wins: three points of three, never 9 of 13.
+        ServerMetricsPayload asked = collectOne(ServerSource.file("rec", dir.toString(), 15_000, 0)
+                .withStepFrom(ServerSource.STEP_ASKED), q);
+        assertEquals(1.0, asked.find("rec", q).getCoverage());
+        assertEquals(CollectionStatus.OK, asked.find("rec", q).collectionStatus());
+        // Given at 15 s, the tester's step wins: 3 of 9 grid times in the 2 minutes the data spans.
+        ServerMetricsPayload tester = collectOne(ServerSource.file("rec", dir.toString(), 15_000, 0)
+                .withStepFrom(ServerSource.STEP_GIVEN), q);
+        assertEquals(CollectionStatus.PARTIAL, tester.find("rec", q).collectionStatus());
+    }
+
+    private ServerMetricsPayload collectOne(ServerSource source, String query) throws Exception {
+        ServerMetricsConfig config = ServerMetricsConfig.builder().source(source).kpi(kpi("one", "rec", query)).build();
+        Map<ServerSource.Type, SeriesSource> readers = new EnumMap<>(ServerSource.Type.class);
+        readers.put(ServerSource.Type.FILE, new FileSource());
+        return new Collector(readers, Collections.<String, String>emptyMap()).collect(config, null,
+                new Collector.Run("abcdef0123456789", "Checkout",
+                        new ServerMetricsPayload.Window(1_700_000_000_000L, 1_700_000_120_000L, null)),
+                "2026-08-22T10:00:00Z");
+    }
+
+    @Test
     void theCollectorCollectsEachDistinctQueryOnceAndNamesEveryOutcome() throws Exception {
         String good = "max by (pod) (lag{cluster=\"eu-test\"})";
         Files.write(dir.resolve(FileSource.filenameFor(good)),
@@ -568,8 +603,11 @@ class SourcesAndCollectorTest {
         assertEquals(CollectionStatus.OK, lag.collectionStatus());
         assertEquals(1.0, lag.getCoverage());
         assertEquals("max by (pod) (lag{cluster=\"${env.cluster}\"})", lag.getQuery(), "the query as written travels too");
-        assertEquals(CollectionStatus.INSUFFICIENT, p.find("rec", sparse).collectionStatus());
+        // Spec 007 (FR-002): the collector compares nothing with a floor - it writes what it found, and the report
+        // judges. A sparse series is PARTIAL, its coverage counted on its own grid.
+        assertEquals(CollectionStatus.PARTIAL, p.find("rec", sparse).collectionStatus());
         assertEquals(0.4, p.find("rec", sparse).getCoverage());
+        assertNull(p.getSources().get(0).getStepFrom(), "a source that did not say where its step came from writes nothing");
         assertEquals(CollectionStatus.EMPTY, p.find("rec", "unrecorded").collectionStatus());
         ServerMetricsPayload.SeriesRecord typo = p.find("rec", "up{c=\"${env.nope}\"}");
         assertEquals(CollectionStatus.FAILED, typo.collectionStatus());

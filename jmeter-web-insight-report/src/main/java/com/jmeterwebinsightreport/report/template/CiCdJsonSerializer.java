@@ -20,6 +20,7 @@ import com.jmeterwebinsightreport.core.assertion.AssertionStatus;
 import com.jmeterwebinsightreport.core.assertion.Predicate;
 import com.jmeterwebinsightreport.core.servermetrics.Durations;
 import com.jmeterwebinsightreport.core.servermetrics.KpiResult;
+import com.jmeterwebinsightreport.core.servermetrics.collect.Coverage;
 import com.jmeterwebinsightreport.core.servermetrics.Reducer;
 import com.jmeterwebinsightreport.core.servermetrics.ServerGate;
 import com.jmeterwebinsightreport.core.servermetrics.ServerKpi;
@@ -536,7 +537,8 @@ public class CiCdJsonSerializer {
      * the old 4dp, a FAIL at 2.24146 under {@code lt 2.24148} read "2.2415" - the passing side of
      * its own band - and any actual below 5e-5 read 0. Do not put the rounding back for
      * "consistency": the page's number is not the wire's on purpose. {@code coverage} is the same on
-     * both: the collector already wrote it at 4dp.
+     * both: the collector already wrote it at 4dp. The page also gets {@code figures}, last: the JSON's figure keys
+     * in epoch milliseconds with the grid's size (spec 007), so a baked row says what JUnit's points: line says.
      */
     static List<Map<String, Object>> serverKpiEntries(ServerGateEvaluation server, boolean forPage) {
         List<Map<String, Object>> entries = new ArrayList<>();
@@ -570,9 +572,40 @@ public class CiCdJsonSerializer {
             // builder; its Criteria column writes the same text from its own model, through
             // WIR.javaText.criteria, held to this one by digits-vectors.json.
             putCriteria(entry, null, null, kpi.describeCriteria());
+            putFigures(entry, result.figures());
+            if (forPage) {
+                // The page's exact copy of those figures, with the grid's size the JSON does not write (spec 007):
+                // a baked row writes "coverage 75% (9 of 12)" from it, as JUnit's points: line does.
+                entry.put("figures", result.figures() == null ? null
+                        : ServerMetricsPayloadWriter.figuresOf(result.figures()));
+            }
             entries.add(entry);
         }
         return entries;
+    }
+
+    /**
+     * What a server assert's number stands on (spec 007, FR-008; the owner's names, 2026-12-10), after {@code criteria}:
+     * the first and last point of the judged time and the longest hole as ISO text in UTC, as {@code window.start}
+     * writes a time, and the spacing the points were counted on in seconds. {@code null} where not known - no point in
+     * the judged time, a spacing that could not be read, no hole, a series never found.
+     */
+    static void putFigures(Map<String, Object> entry, Coverage.Figures figures) {
+        entry.put("firstPointTime", figures == null ? null : isoTime(figures.firstPoint()));
+        entry.put("lastPointTime", figures == null ? null : isoTime(figures.lastPoint()));
+        entry.put("pointSpacingSeconds", figures == null || figures.spacingMillis() <= 0 ? null
+                : figures.spacingMillis() / 1000.0);
+        Map<String, Object> gap = null;
+        if (figures != null && figures.gapFrom() != null && figures.gapTo() != null) {
+            gap = new LinkedHashMap<>();
+            gap.put("from", isoTime(figures.gapFrom()));
+            gap.put("to", isoTime(figures.gapTo()));
+        }
+        entry.put("dataGap", gap);
+    }
+
+    private static String isoTime(Long epochMillis) {
+        return epochMillis == null ? null : java.time.Instant.ofEpochMilli(epochMillis).toString();
     }
 
     /**

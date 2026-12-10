@@ -91,12 +91,9 @@ const judgeInPage = ({ v, client }: { v: any; client: any }) => {
     c && c.components ? JSON.parse(JSON.stringify(c.components)) : {});
 
   function configFor(c: any) {
-    const block: any = {
-      collection: {
-        coverageFloor: v.block.coverageFloor,
-        excludeRampUp: v.block.excludeRampUp,
-      },
-    };
+    // No floor unless the block or the case sets one (spec 007, FR-001: there is no default).
+    const block: any = { collection: { excludeRampUp: v.block.excludeRampUp } };
+    if (v.block.coverageFloor !== undefined) block.collection.coverageFloor = v.block.coverageFloor;
     if (c && c.config) {
       if (c.config.excludeRampUp !== undefined) block.collection.excludeRampUp = c.config.excludeRampUp;
       if (c.config.coverageFloor !== undefined) block.collection.coverageFloor = c.config.coverageFloor;
@@ -107,6 +104,15 @@ const judgeInPage = ({ v, client }: { v: any; client: any }) => {
     if (c && c.minimumPoints !== undefined) config.minimumPoints = c.minimumPoints;
     return config;
   }
+
+  // The payload a case is judged over: the vectors' own, with the case's `source` keys over its one source (spec 007:
+  // stepFrom and stepMillis decide the spacing a series is counted on), as ServerParityTest.payloadFor.
+  const payloadFor = (c: any) => {
+    if (!c || !c.source) return v.payload;
+    const copy = JSON.parse(JSON.stringify(v.payload));
+    Object.assign(copy.sources[0], JSON.parse(JSON.stringify(c.source)));
+    return copy;
+  };
 
   // The block a case's assert is parsed in: the file's components, and the case's own requiresLoad -
   // which, as in ServerMetricsMapper, every assert that writes none inherits when it is read.
@@ -140,7 +146,7 @@ const judgeInPage = ({ v, client }: { v: any; client: any }) => {
       // pinning two evaluators while both suites build the rule with a test helper leaves
       // the two PARSERS compared by nothing at all.
       const kpi = SK.kpisFromDocument(blockFor(c, [c.kpi]))[0];
-      return shape(SK.evaluate([kpi], configFor(c), v.payload, run)[0]);
+      return shape(SK.evaluate([kpi], configFor(c), payloadFor(c), run)[0]);
     }),
     // Several asserts in one block: two sharing an id are still two results, in order.
     documents: (v.documentCases || []).map((d: any) => {
@@ -332,6 +338,12 @@ function checkOne(got: any, expected: any, where: string, name: string) {
   }
   if (expected.instances !== undefined) {
     expect(got.instances, `instances for ${name}`).toBe(expected.instances);
+  }
+  // Spec 007: the coverage of the judged time on the data's own grid; null is "not counted", never 0.
+  if (expected.coverage === null) {
+    expect(got.coverage, `coverage is not counted for ${name}`).toBeNull();
+  } else if (expected.coverage !== undefined) {
+    expect(Math.abs(got.coverage - expected.coverage), `coverage for ${name}`).toBeLessThanOrEqual(1e-9);
   }
   // The step slots the verdict was taken on (spec 006, C7), null where the series never reached its points.
   if (expected.pointsJudged !== undefined) {

@@ -1,0 +1,73 @@
+# Tasks: spec 007 (server asserts are judged on whatever data there is)
+
+The owner's go and names: 2026-12-10 (workbook plan N15). Red first in every task that adds a
+test: run it on the old code, see it fail for the right reason, then change the code.
+
+## Stage 1: the count
+
+- [ ] T001 Red: `server-parity-vectors.json` cases for every rule of the spec (spacing from 3 points, not from 2, not
+      from a jittered export; the grid against the judged time's edges; the hole at the start, middle and end; the
+      floor absent, 0, set, and set with no readable spacing; a not-judged row's number; a thinned series' figures).
+      `ServerParityTest` and `server-parity.test.js` fail on them.
+- [ ] T002 Red: `CoverageTest` for `Coverage.readableSpacingMillis` and `Coverage.over` (a grid not on the run's first
+      second, a point just outside each edge, several instances, one and two points, jitter).
+- [ ] T003 `Coverage.readableSpacingMillis` (2 equal gaps, at least half) and `Coverage.over` -> `DataFigures`;
+      `CsvSource.intervalOfAll` calls the first (`MIN_STEP_REPEATS` goes). T002 green.
+
+## Stage 2: the collector writes what it found
+
+- [ ] T004 Red: `CollectPureTest`/`SourcesAndCollectorTest`/`CsvSourceTest` cases: no `insufficient` written; a step
+      read from 3 rows is adopted; `stepFrom` written (`given`, `asked`, `measured`, `assumed`).
+- [ ] T005 `Collector` without `statusFor` and the floor; `series.coverage` by the one count over the collected
+      window; `sources[].stepFrom` (not in `collectionId`); `WirCollect.measureCsv` without the 10-points rule, its
+      console lines (spec FR-010). `CollectionStatus.INSUFFICIENT` read, mapped to no reason.
+- [ ] T006 Re-collect E26's, E27's and the goldens' committed data files with each README's command;
+      `WirCollectTest.theCommittedPayloadsAreWhatTodaysCollectorWritesFromTheirCsv` green.
+
+## Stage 3: the judge
+
+- [ ] T007 Red: `GenericJudgingScenariosTest`, the spec's seventeen scenarios through the real collector and judge
+      (inputs built in the test as the workbook experiment's `run-experiment.mjs` builds them), held to the "After"
+      column. 01 to 11 fail as the experiment recorded; 12 to 17 checked against today's rules when first run.
+- [ ] T008 `ServerMetricsConfig`/`ServerMetricsMapper`: no default floor; 0 = none; a bad value warns and sets none.
+- [ ] T009 `ServerKpiEvaluator`: the row's spacing (given, own series, asked, not known), `Coverage.over` over the
+      judged window, the floor at judging (both sentences), the number of a not-judged row, `pointsJudged` from the
+      figures; `KpiResult` carries the figures; every reader that took a number to mean judged reads the status
+      (listed by grep, one test each). T001 (Java side) and T007 green.
+
+## Stage 4: what the run writes
+
+- [ ] T010 Red: `CiCdJsonSerializerTest`, `JunitXmlWriterTest`, `ServerMetricsPayloadWriterTest` for the new keys
+      (after `criteria`), the JUnit words, a not-judged `actual`, a thinned series' figures.
+- [ ] T011 The three writers. `G7` and `E26` files gain `"coverageFloor": 0.9`; new golden **G17** (G7's data, no
+      floor: judged, the hole named) in `run-goldens.sh`; every moved golden re-accepted and committed with the reason
+      per golden; `selftest_jq_idioms` and `jq-gate.test.js` green.
+
+## Stage 5: the page
+
+- [ ] T012 `WIR.serverKpis`: the same count, the floor at judging, the not-judged number, the figures on the board and
+      in the row detail in JUnit's words; no page default floor; the Collection panel's opening rule. T001 (page side)
+      green; `server-parity.spec.ts` green.
+- [ ] T013 The page unit tests and browser tests the plan lists, each change explained; E28's cases walked one by one.
+- [ ] T014 Scenario 01 end to end through `build-report` as a config scenario (C48): the JSON, JUnit and the page's
+      chart data agree.
+
+## Stage 6: docs and gates
+
+- [ ] T015 Docs: Tutorials 10, 11, 13 (the "three points says little" line), 14, 15, 16 (the default of `--step`),
+      FEATURES (the 10-points rule), Instructions (C48, G17), README, the schema and its published copy, `CLAUDE.md`
+      (D28, decision 12, the LOW COVERAGE sentences). The release notes list (spec) kept for M1.
+- [ ] T016 Revision 4.9.0; build and deploy; `check-deploy-freshness.sh`; `mvn test`, js-unit, sanity, full
+      `run-regression.sh`, counts against the baseline; commit, push, pull request stacked on #67 (security: the scan
+      runs when it targets `main`).
+
+## Stage 7: the proof on runs (with perf hub spec 024)
+
+- [ ] T017 The workbook experiment again with the 4.9.0 jar (its 2026-12-10 results kept aside first); the seventeen
+      scenarios' table with what WIR really said.
+- [ ] T018 perf hub's saved runs built again offline (`jmeter -g` over each run's saved files in a tmp folder, as
+      iteration 12 did; perf hub cannot read a saved run's asserts again), with no new load: petstore SMOKE #1051, tails-mixed #1006, petstore LOAD
+      #1025, against the spec's predictions. Screenshots (before/after) in `tmp/project-convention/part-2-screens/`.
+- [ ] T019 After asking the owner: one petstore-browse SMOKE with JMeter and one with k6 on the second perf hub, with
+      the test beds' files changed (their `coverageFloor` lines removed), and one more JMeter SMOKE with
+      `webinsight.report.server.minimumpoints` above its points (perf hub spec 024's live proof).

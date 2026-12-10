@@ -26,16 +26,13 @@ import java.util.Map;
  */
 public final class ServerMetricsConfig {
 
-    /** The coverage floor a file that names none gets — canvas §4, 90%. */
-    public static final double DEFAULT_COVERAGE_FLOOR = 0.9;
-
     private final Map<String, ServerGate> gates;
     private final boolean gatesDeclared;
     private final Map<String, ServerSource> sources;
     private final List<ServerKpi> kpis;
     private final Map<String, Map<String, String>> environments;
     private final String defaultEnv;
-    private final double coverageFloor;
+    private final Double coverageFloor;
     private final boolean excludeRampUp;
     private final List<AssertionValidator.Finding> problems;
 
@@ -98,8 +95,11 @@ public final class ServerMetricsConfig {
     /** Every KPI in file order, the broken ones included — each is counted. */
     public List<ServerKpi> kpis() { return kpis; }
 
-    /** Fraction of the window that must carry data before a KPI is judged. */
-    public double coverageFloor() { return coverageFloor; }
+    /**
+     * The share of the judged time that must hold points before an assert is judged, or {@code null} for no minimum
+     * (spec 007, FR-001: there is no default; a file that names none, or names 0, judges whatever data there is).
+     */
+    public Double coverageFloor() { return coverageFloor; }
 
     /** Whether the window excludes {@code [startTime, rampUpEnd]} when the run declared a ramp-up. */
     public boolean excludeRampUp() { return excludeRampUp; }
@@ -152,7 +152,7 @@ public final class ServerMetricsConfig {
         private final List<ServerKpi> kpis = new ArrayList<>();
         private final Map<String, Map<String, String>> environments = new LinkedHashMap<>();
         private String defaultEnv;
-        private double coverageFloor = DEFAULT_COVERAGE_FLOOR;
+        private Double coverageFloor;
         private boolean excludeRampUp = true;
         private final List<AssertionValidator.Finding> problems = new ArrayList<>();
 
@@ -175,7 +175,8 @@ public final class ServerMetricsConfig {
             return this;
         }
         public Builder defaultEnv(String v) { this.defaultEnv = v; return this; }
-        public Builder coverageFloor(double v) { this.coverageFloor = v; return this; }
+        /** A floor of 0, or null, is no minimum. */
+        public Builder coverageFloor(Double v) { this.coverageFloor = v == null || v <= 0 ? null : v; return this; }
         public Builder excludeRampUp(boolean v) { this.excludeRampUp = v; return this; }
         public Builder problem(AssertionValidator.Finding f) { problems.add(f); return this; }
 

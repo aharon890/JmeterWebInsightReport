@@ -139,6 +139,7 @@ public final class Collector {
             rec.setColumns(s.csvColumnSpec());
             rec.setComponent(s.csvComponent());
             rec.setStepMillis(s.stepMillis());
+            rec.setStepFrom(s.stepFrom());
             rec.setClockOffsetMs(s.clockOffsetMs());
             if (!s.usable()) {
                 rec.setStatus("FAILED");
@@ -232,9 +233,7 @@ public final class Collector {
                 } else {
                     series.setReadAs(readAs(answer));
                     series.setInstances(answer.instances());
-                    double coverage = Coverage.of(answer.instances(), run.window(), source.stepMillis());
-                    series.setCoverage(Double.isNaN(coverage) ? null : round4(coverage));
-                    series.setStatus(statusFor(coverage, config.coverageFloor()).wireName());
+                    found(series, answer.instances(), run.window(), source);
                 }
             }
             if (kpi.metric() != null) {
@@ -516,24 +515,30 @@ public final class Collector {
                 series.setQuery(template);
                 series.setResolvedQuery(text);
                 series.setInstances(answer.instances());
-                double coverage = Coverage.of(answer.instances(), run.window(), source.stepMillis());
-                series.setCoverage(Double.isNaN(coverage) ? null : round4(coverage));
-                series.setStatus(statusFor(coverage, config.coverageFloor()).wireName());
+                found(series, answer.instances(), run.window(), source);
                 payload.getSeries().add(series);
                 material.add(series.getSource() + "|" + series.getComponent() + "|" + series.getResolvedQuery());
             }
         }
     }
 
-    /** The collector's one judgement about a series that arrived. */
-    static CollectionStatus statusFor(double coverage, double floor) {
-        if (Double.isNaN(coverage)) {
-            return CollectionStatus.EMPTY;
-        }
-        if (coverage < floor) {
-            return CollectionStatus.INSUFFICIENT;
-        }
-        return coverage >= 0.999 ? CollectionStatus.OK : CollectionStatus.PARTIAL;
+    /**
+     * What the collector writes about a series that arrived (spec 007, FR-002): its coverage of the collected window
+     * by the one count ({@link Coverage#over}, on the spacing {@link Coverage#spacingFor} gives), and OK when nothing
+     * on its grid is missing - or when no grid could be laid - else PARTIAL. It compares nothing with a floor: a
+     * minimum coverage is the report's to apply, over the judged time, when it judges. An instance whose rows held no
+     * number is a point-less instance, so such a series is PARTIAL at 0%.
+     */
+    private static void found(ServerMetricsPayload.SeriesRecord series,
+                              List<ServerMetricsPayload.InstanceRecord> instances,
+                              ServerMetricsPayload.Window window, ServerSource source) {
+        Coverage.Figures figures = Coverage.over(instances, window.getStart(), window.getEnd(),
+                Coverage.spacingFor(source.stepFrom(), source.stepMillis(),
+                        Coverage.timesInside(instances, window.getStart(), window.getEnd())));
+        double coverage = figures.coverage();
+        series.setCoverage(Double.isNaN(coverage) ? null : round4(coverage));
+        series.setStatus((Double.isNaN(coverage) || coverage >= 0.999 ? CollectionStatus.OK : CollectionStatus.PARTIAL)
+                .wireName());
     }
 
     private static double round4(double v) {

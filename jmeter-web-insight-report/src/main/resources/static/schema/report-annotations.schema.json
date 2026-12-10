@@ -300,8 +300,7 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1,
-          "default": 0.9,
-          "description": "Fraction 0..1 of the collected window a series must cover. Below it the assert is NOT_JUDGED / LOW_COVERAGE. A bad value warns and keeps the default."
+          "description": "The minimum coverage, a fraction 0..1 of the judged time's grid times that hold a point, counted on the data's own spacing. Below it the assert is NOT_JUDGED / LOW_COVERAGE, with its measured number. Left out or 0: no minimum, every series with points is judged. A bad value warns and sets no minimum."
         },
         "excludeRampUp": {
           "type": "boolean",

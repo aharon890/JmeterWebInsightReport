@@ -550,9 +550,11 @@ class ServerMetricsMapperTest {
             assertTrue(hasReason(nan, KpiUsability.Reason.BAND_UNREADABLE), bad);
         }
         ServerMetricsMapper.Result nanFloor = map("{\"collection\":{\"coverageFloor\":\"NaN\"}}");
-        assertEquals(ServerMetricsConfig.DEFAULT_COVERAGE_FLOOR, nanFloor.config().coverageFloor(),
-                "a NaN floor would switch coverage checking off");
+        // Spec 007 (FR-001): no default to fall back on - a NaN floor sets no minimum, and says so.
+        assertNull(nanFloor.config().coverageFloor());
         assertEquals(1, nanFloor.findings().size());
+        assertTrue(nanFloor.findings().get(0).message().contains("no minimum coverage is set"),
+                nanFloor.findings().get(0).message());
     }
 
     @Test
@@ -571,8 +573,12 @@ class ServerMetricsMapperTest {
         assertFalse(c.excludeRampUp());
 
         ServerMetricsMapper.Result bad = map("{\"collection\":{\"coverageFloor\":90}}");
-        assertEquals(ServerMetricsConfig.DEFAULT_COVERAGE_FLOOR, bad.config().coverageFloor());
+        assertNull(bad.config().coverageFloor());
         assertEquals(AssertionValidator.Severity.WARNING, bad.findings().get(0).severity());
+        // Spec 007 (FR-001): no floor unless the file sets one, and 0 is none.
+        assertNull(map("{" + COMP + ",\"asserts\":[" + kpi("") + "]}").config().coverageFloor());
+        assertNull(map("{\"collection\":{\"coverageFloor\":0}}").config().coverageFloor());
+        assertTrue(map("{\"collection\":{\"coverageFloor\":0}}").findings().isEmpty());
 
         ServerMetricsMapper.Result typo = map("{\"environments\":{\"DEV\":{}},\"defaultEnv\":\"PORD\"}");
         assertEquals(1, typo.config().errorCount(), typo.findings().toString());

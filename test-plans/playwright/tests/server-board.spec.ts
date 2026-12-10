@@ -143,9 +143,9 @@ test.describe('Server tab — the component board', () => {
   });
 
   test('[R] 5.6 review: a capped series names the gap Java found over the full series, not its copy\'s', async ({ page }) => {
-    // E26's many-instances is capped (21 instances, 20 shipped). Made INSUFFICIENT, its row's LOW
-    // COVERAGE reason must name judgedGap - Java's longest stretch over every instance - never one
-    // worked out from the twenty the page holds.
+    // E26's many-instances is capped (21 instances, 20 shipped). Given figures under E26's floor of 90%, its
+    // row's LOW COVERAGE reason must name judgedFigures' hole - Java's longest stretch over every instance -
+    // never one worked out from the twenty the page holds (spec 007: the floor is applied when judging).
     await loadClean(page, 'E26');
     await switchTab(page, 'server');
     const said = await page.evaluate(() => {
@@ -153,9 +153,9 @@ test.describe('Server tab — the component board', () => {
       const d = JSON.parse(JSON.stringify(W.chartData));
       const k = d.serverKpis.find((x: any) => x.id === 'many-instances');
       const s = d.serverMetrics.series.find((x: any) => x.query === k.query);
-      s.status = 'INSUFFICIENT';
-      s.coverage = 0.5;
-      s.judgedGap = [d.serverMetrics.window.start, d.serverMetrics.window.start + 20000];
+      const start = d.serverMetrics.window.start;
+      s.judgedFigures = { points: 2, expected: 61, spacingMillis: 1000, firstPoint: start + 20000,
+        lastPoint: start + 21000, gapFrom: start, gapTo: start + 20000 };
       W.WIR.serverKpis.init(d);
       return new Date(d.serverMetrics.window.start - d.serverMetrics.window.start % 1000).toISOString().replace('.000Z', 'Z');
     });

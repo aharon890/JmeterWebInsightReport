@@ -91,6 +91,9 @@
     }
   ],
   "serverMetrics": {
+    "collection": {
+      "coverageFloor": 0.9
+    },
     "components": {
       "kafka": {
         "type": "custom",

@@ -18,7 +18,17 @@
     <testcase name="up-passes" classname="server-metrics">
     </testcase>
     <testcase name="sparse-low-coverage" classname="server-metrics">
-      <skipped message="Server assert was collected below the coverage floor: coverage 6% of the collected window is below the floor 90%; no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)"/>
+      <skipped message="Server assert was below the coverage floor: coverage 4% (2 of 48) of the judged time, one point every 1 s, is below the floor 90% (collection.coverageFloor); no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)">
+component: db
+query:     sparse
+reduce:    max across max
+criteria:  fail &gt; 1
+problem:   Server assert was below the coverage floor: coverage 4% (2 of 48) of the judged time, one point every 1 s, is below the floor 90% (collection.coverageFloor); no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)
+actual:    3
+points:    on 2 points · one point every 1 s · coverage 4% (2 of 48)
+gap:       no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)
+instances: 1
+      </skipped>
     </testcase>
   </testsuite>
 </testsuites>

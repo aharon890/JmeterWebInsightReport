@@ -139,7 +139,7 @@
   "NO_VALUE": "could not be measured in this run",
   "INVALID_RULE": "could not run",
   "SOURCE_FAILED": "could not be collected",
-  "LOW_COVERAGE": "was collected below the coverage floor",
+  "LOW_COVERAGE": "was below the coverage floor",
   "LOAD_NOT_ACHIEVED": "was not judged because the load it depends on was not established",
   "TOO_FEW_POINTS": "had too few points to be judged"
  },
@@ -229,7 +229,6 @@
   ]
  },
  "block": {
-  "coverageFloor": 0.9,
   "excludeRampUp": true
  },
  "components": {
@@ -256,6 +255,7 @@
     "type": "prometheus",
     "status": "OK",
     "stepMillis": 15000,
+    "stepFrom": "asked",
     "clockOffsetMs": 0,
     "resolvedUrl": "https://prom.corp/api/v1"
    }
@@ -660,6 +660,98 @@
       "points": [
        [60000, 1],
        [75000, 2]
+      ]
+     }
+    ]
+   },
+   {
+    "source": "metrics",
+    "query": "every-minute-3",
+    "resolvedQuery": "every-minute-3",
+    "status": "OK",
+    "coverage": 1,
+    "instances": [
+     {
+      "labels": {
+       "pod": "a"
+      },
+      "points": [
+       [120000, 4],
+       [180000, 5],
+       [240000, 6]
+      ]
+     }
+    ]
+   },
+   {
+    "source": "metrics",
+    "query": "holed",
+    "resolvedQuery": "holed",
+    "status": "OK",
+    "coverage": 1,
+    "instances": [
+     {
+      "labels": {
+       "pod": "a"
+      },
+      "points": [
+       [0, 3],
+       [15000, 3],
+       [30000, 3],
+       [45000, 3],
+       [60000, 3],
+       [75000, 3],
+       [90000, 3],
+       [105000, 3],
+       [120000, 3],
+       [135000, 3],
+       [150000, 3],
+       [165000, 3],
+       [180000, 3],
+       [195000, 3],
+       [210000, 3],
+       [225000, 3],
+       [315000, 3],
+       [330000, 3],
+       [345000, 3],
+       [360000, 3],
+       [375000, 3],
+       [390000, 3],
+       [405000, 3],
+       [420000, 3],
+       [435000, 3],
+       [450000, 3],
+       [465000, 3],
+       [480000, 3],
+       [495000, 3],
+       [510000, 3],
+       [525000, 3],
+       [540000, 3],
+       [555000, 3],
+       [570000, 3],
+       [585000, 3],
+       [600000, 3]
+      ]
+     }
+    ]
+   },
+   {
+    "source": "metrics",
+    "query": "jittered",
+    "resolvedQuery": "jittered",
+    "status": "OK",
+    "coverage": 1,
+    "instances": [
+     {
+      "labels": {
+       "pod": "a"
+      },
+      "points": [
+       [60000, 1],
+       [75003, 2],
+       [89999, 3],
+       [105004, 4],
+       [119998, 5]
       ]
      }
     ]
@@ -2292,7 +2384,10 @@
    }
   },
   {
-   "name": "coverage below the floor",
+   "name": "coverage of the judged time below the file's floor (spec 007: compared when the report judges, with the measured number)",
+   "config": {
+    "coverageFloor": 0.9
+   },
    "kpi": {
     "id": "sparse",
     "component": "c",
@@ -2307,15 +2402,15 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "LOW_COVERAGE",
-    "reason": "coverage 40% of the collected window is below the floor 90%; no point between 1970-01-01T00:01:15Z and 1970-01-01T00:10:00Z (525 s)",
-    "detail": "coverage 40% of the collected window is below the floor 90%; no point between 1970-01-01T00:01:15Z and 1970-01-01T00:10:00Z (525 s)",
-    "coverage": 0.4,
+    "detail": "coverage 5% (2 of 37) of the judged time, one point every 15 s, is below the floor 90% (collection.coverageFloor); no point between 1970-01-01T00:01:15Z and 1970-01-01T00:10:00Z (525 s)",
+    "actual": 2,
+    "coverage": 0.05405405405405406,
     "instances": 1,
-    "pointsJudged": null
+    "pointsJudged": 2
    }
   },
   {
-   "name": "a partial series above the floor is judged",
+   "name": "a series of one point is judged on it, with no floor in the file (spec 007); a step asked of Prometheus counts it on that step: 1 of 37",
    "kpi": {
     "id": "single-last",
     "component": "c",
@@ -2330,7 +2425,7 @@
    "expect": {
     "status": "PASS",
     "actual": 7,
-    "coverage": 0.9,
+    "coverage": 0.02702702702702703,
     "pointsJudged": 1
    }
   },
@@ -2553,7 +2648,9 @@
     "status": "NOT_JUDGED",
     "notJudged": "LOAD_NOT_ACHIEVED",
     "detail": "requiresLoad not met: throughput 12.50/s on GET /api/products, where it asks for ≥ 50 /s",
-    "pointsJudged": null
+    "pointsJudged": 37,
+    "actual": 95,
+    "instances": 1
    }
   },
   {
@@ -2580,7 +2677,8 @@
     "status": "NOT_JUDGED",
     "notJudged": "LOAD_NOT_ACHIEVED",
     "detail": "requiresLoad not met: throughput 12.50/s on GET /api/products, where it asks for ≥ 100000 /s",
-    "pointsJudged": null
+    "pointsJudged": 37,
+    "actual": 95
    }
   },
   {
@@ -2607,7 +2705,8 @@
     "status": "NOT_JUDGED",
     "notJudged": "LOAD_NOT_ACHIEVED",
     "detail": "requiresLoad was not judged - it matched nothing in this run - so the load this server assert depends on was never measured",
-    "pointsJudged": null
+    "pointsJudged": 37,
+    "actual": 95
    }
   },
   {
@@ -2684,7 +2783,8 @@
     "status": "NOT_JUDGED",
     "notJudged": "LOAD_NOT_ACHIEVED",
     "detail": "serverMetrics.requiresLoad not met: throughput 12.50/s on GET /api/products, where it asks for ≥ 50 /s",
-    "pointsJudged": null
+    "pointsJudged": 37,
+    "actual": 95
    }
   },
   {
@@ -2890,11 +2990,14 @@
     "notJudged": "INVALID_RULE",
     "reason": "whole number",
     "detail": "reduce.over sustainedFor 20s is not a whole number of the collection's 15s steps, so no window can ever span it - use a multiple of 15s, or collect with a finer wir-collect --step",
-    "pointsJudged": null
+    "pointsJudged": 37
    }
   },
   {
    "name": "H11: a sustainedFor the data's own spacing cannot span is refused, naming that spacing, not NO_VALUE",
+   "source": {
+    "stepFrom": "given"
+   },
    "kpi": {
     "id": "sust-spaced-30",
     "component": "c",
@@ -2919,6 +3022,9 @@
   },
   {
    "name": "H11: a sustainedFor that is a whole number of both the step and the measured spacing is judged",
+   "source": {
+    "stepFrom": "given"
+   },
    "kpi": {
     "id": "sust-spaced-60",
     "component": "c",
@@ -3124,7 +3230,8 @@
     "status": "NOT_JUDGED",
     "notJudged": "LOAD_NOT_ACHIEVED",
     "reason": "/s on the whole run, where it asks for ≥ 100000 /s",
-    "pointsJudged": null
+    "pointsJudged": 37,
+    "actual": 95
    }
   },
   {
@@ -3152,7 +3259,8 @@
     "status": "NOT_JUDGED",
     "notJudged": "LOAD_NOT_ACHIEVED",
     "detail": "requiresLoad not met: throughput 12.50/s on GET /api/products, where it asks for ≥ 50 /s",
-    "pointsJudged": null
+    "pointsJudged": 37,
+    "actual": 95
    }
   },
   {
@@ -3183,7 +3291,7 @@
    }
   },
   {
-   "name": "a series recorded below the floor in force THEN, at or above the one declared NOW",
+   "name": "a floor the judged time reaches judges the series (spec 007: no collect-time floor to disagree with)",
    "config": {
     "coverageFloor": 0.01
    },
@@ -3199,15 +3307,20 @@
     }
    },
    "expect": {
-    "status": "NOT_JUDGED",
-    "notJudged": "LOW_COVERAGE",
-    "reason": "coverage 40% of the collected window was below the floor in force when this series was collected",
-    "detail": "coverage 40% of the collected window was below the floor in force when this series was collected; the file now asks for 1% - re-run wir-collect to judge it against the current floor; no point between 1970-01-01T00:01:15Z and 1970-01-01T00:10:00Z (525 s)",
-    "pointsJudged": null
+    "status": "FAIL",
+    "actual": 2,
+    "breached": {
+     "gt": 1
+    },
+    "coverage": 0.05405405405405406,
+    "pointsJudged": 2
    }
   },
   {
-   "name": "a single missed step names no gap: Grafana waits two evaluation intervals before NoData (Stage 6)",
+   "name": "a single missed step names no hole: Grafana waits two evaluation intervals before NoData (Stage 6); a floor of 99% is what one miss in 37 falls short of",
+   "config": {
+    "coverageFloor": 0.99
+   },
    "kpi": {
     "id": "one-miss",
     "component": "c",
@@ -3222,12 +3335,16 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "LOW_COVERAGE",
-    "detail": "coverage 85% of the collected window is below the floor 90%",
-    "pointsJudged": null
+    "detail": "coverage 97% (36 of 37) of the judged time, one point every 15 s, is below the floor 99% (collection.coverageFloor)",
+    "actual": 1,
+    "pointsJudged": 36
    }
   },
   {
-   "name": "a gap at the window's start is named from the window's start (Stage 6)",
+   "name": "a hole at the judged time's start is named from its start (Stage 6; spec 007: the judged time, past the ramp-up, not the collected window)",
+   "config": {
+    "coverageFloor": 0.9
+   },
    "kpi": {
     "id": "late",
     "component": "c",
@@ -3242,12 +3359,13 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "LOW_COVERAGE",
-    "detail": "coverage 80% of the collected window is below the floor 90%; no point between 1970-01-01T00:00:00Z and 1970-01-01T00:02:00Z (120 s)",
-    "pointsJudged": null
+    "detail": "coverage 89% (33 of 37) of the judged time, one point every 15 s, is below the floor 90% (collection.coverageFloor); no point between 1970-01-01T00:01:00Z and 1970-01-01T00:02:00Z (60 s)",
+    "actual": 1,
+    "pointsJudged": 33
    }
   },
   {
-   "name": "the whole-step refusal reports no instance count, though one was computable",
+   "name": "the whole-step refusal reports no instance count, though one was computable; it stands on the series' figures (spec 007)",
    "kpi": {
     "id": "sust-20-drops-counts",
     "component": "c",
@@ -3267,7 +3385,7 @@
     "notJudged": "INVALID_RULE",
     "reason": "is not a whole number of the collection's 15s steps",
     "instances": 0,
-    "pointsJudged": null
+    "pointsJudged": 37
    }
   },
   {
@@ -3681,7 +3799,8 @@
     "status": "NOT_JUDGED",
     "notJudged": "LOAD_NOT_ACHIEVED",
     "reason": "requiresLoad not met",
-    "pointsJudged": null
+    "pointsJudged": 37,
+    "actual": 95
    }
   },
   {
@@ -3708,7 +3827,8 @@
     "status": "NOT_JUDGED",
     "notJudged": "LOAD_NOT_ACHIEVED",
     "detail": "requiresLoad not met: throughput 12.496/s on GET /edge, where it asks for ≥ 12.5 /s",
-    "pointsJudged": null
+    "pointsJudged": 37,
+    "actual": 95
    }
   },
   {
@@ -3738,7 +3858,8 @@
     "status": "NOT_JUDGED",
     "notJudged": "LOAD_NOT_ACHIEVED",
     "detail": "requiresLoad not met: throughput 0/s on GET /idle, where it asks for ≥ 100000 /s",
-    "pointsJudged": null
+    "pointsJudged": 37,
+    "actual": 95
    }
   },
   {
@@ -4582,7 +4703,7 @@
    }
   },
   {
-   "name": "a coverage floor outside 0..1 is ignored and the default applies",
+   "name": "a coverage floor outside 0..1 is ignored: no minimum is set (spec 007: there is no default to fall back on)",
    "config": {
     "coverageFloor": 2
    },
@@ -4598,10 +4719,12 @@
     }
    },
    "expect": {
-    "status": "NOT_JUDGED",
-    "notJudged": "LOW_COVERAGE",
-    "reason": "coverage 40% of the collected window is below the floor 90%; no point between 1970-01-01T00:01:15Z and 1970-01-01T00:10:00Z (525 s)",
-    "pointsJudged": null
+    "status": "FAIL",
+    "actual": 2,
+    "breached": {
+     "gt": 1
+    },
+    "pointsJudged": 2
    }
   },
   {
@@ -4623,8 +4746,9 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "LOW_COVERAGE",
-    "reason": "the file now asks for 30%",
-    "pointsJudged": null
+    "reason": "coverage 5% (2 of 37) of the judged time, one point every 15 s, is below the floor 30% (collection.coverageFloor)",
+    "actual": 2,
+    "pointsJudged": 2
    }
   },
   {
@@ -4904,7 +5028,8 @@
     "status": "NOT_JUDGED",
     "notJudged": "LOAD_NOT_ACHIEVED",
     "detail": "requiresLoad not met: throughput 12.50/s on GET /api/products, where it asks for ≥ 12345678.5 /s",
-    "pointsJudged": null
+    "pointsJudged": 37,
+    "actual": 95
    }
   },
   {
@@ -4931,7 +5056,8 @@
     "status": "NOT_JUDGED",
     "notJudged": "LOAD_NOT_ACHIEVED",
     "detail": "requiresLoad not met: throughput 0/s on GET /idle, where it asks for ≥ 0.0005 /s",
-    "pointsJudged": null
+    "pointsJudged": 37,
+    "actual": 95
    }
   },
   {
@@ -6103,7 +6229,8 @@
     "detail": "10 points; webinsight.report.server.minimumpoints asks for 11",
     "coverage": 1,
     "instances": 1,
-    "pointsJudged": 10
+    "pointsJudged": 10,
+    "actual": 150
    }
   },
   {
@@ -6165,7 +6292,8 @@
     "notJudged": "TOO_FEW_POINTS",
     "detail": "1 point; webinsight.report.server.minimumpoints asks for 2",
     "instances": 1,
-    "pointsJudged": 1
+    "pointsJudged": 1,
+    "actual": 7
    }
   },
   {
@@ -6186,14 +6314,18 @@
     "status": "NOT_JUDGED",
     "notJudged": "TOO_FEW_POINTS",
     "detail": "25 points; webinsight.report.server.minimumpoints asks for 26",
-    "coverage": 1,
+    "coverage": 0.6756756756756757,
     "instances": 2,
-    "pointsJudged": 25
+    "pointsJudged": 25,
+    "actual": 700
    }
   },
   {
-   "name": "C7: 4 s data at a 15 s step counts one point per step slot, not one per row",
+   "name": "C7: 4 s data under a given 15 s step counts one point per step slot, not one per row (spec 007: a given step wins)",
    "minimumPoints": 38,
+   "source": {
+    "stepFrom": "given"
+   },
    "kpi": {
     "id": "spaced-few",
     "component": "c",
@@ -6211,7 +6343,8 @@
     "detail": "37 points; webinsight.report.server.minimumpoints asks for 38",
     "coverage": 1,
     "instances": 1,
-    "pointsJudged": 37
+    "pointsJudged": 37,
+    "actual": 200
    }
   },
   {
@@ -6260,8 +6393,11 @@
    }
   },
   {
-   "name": "C7: a minimum does not reach an assert decided before its points - LOW_COVERAGE stays, and nothing is counted",
+   "name": "C7: the floor comes before the minimum - LOW_COVERAGE stays, with the measured number (spec 007)",
    "minimumPoints": 100,
+   "config": {
+    "coverageFloor": 0.9
+   },
    "kpi": {
     "id": "sparse-min",
     "component": "c",
@@ -6276,13 +6412,15 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "LOW_COVERAGE",
-    "coverage": 0.4,
+    "detail": "coverage 5% (2 of 37) of the judged time, one point every 15 s, is below the floor 90% (collection.coverageFloor); no point between 1970-01-01T00:01:15Z and 1970-01-01T00:10:00Z (525 s)",
+    "actual": 2,
+    "coverage": 0.05405405405405406,
     "instances": 1,
-    "pointsJudged": null
+    "pointsJudged": 2
    }
   },
   {
-   "name": "C7: a sustainedFor no step can span is the file's defect, refused before the points are counted",
+   "name": "C7: a sustainedFor no step can span is the file's defect, refused before the minimum is applied; it stands on the series' figures (spec 007)",
    "minimumPoints": 100,
    "kpi": {
     "id": "sust-20-min",
@@ -6302,13 +6440,275 @@
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
     "reason": "is not a whole number of the collection",
-    "pointsJudged": null
+    "pointsJudged": 37
+   }
+  },
+  {
+   "name": "spec 007 (FR-003): with no step given, 4 s data is counted on its own 4 s grid",
+   "kpi": {
+    "id": "own-4s",
+    "component": "c",
+    "query": "spaced-4s",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1000
+    }
+   },
+   "expect": {
+    "status": "PASS",
+    "actual": 200,
+    "coverage": 1,
+    "pointsJudged": 136
+   }
+  },
+  {
+   "name": "spec 007 (FR-003): a given step wins over the data's own spacing - every minute on a 15 s series is 10 of 10",
+   "source": {
+    "stepFrom": "given",
+    "stepMillis": 60000
+   },
+   "kpi": {
+    "id": "given-1m",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1000
+    }
+   },
+   "expect": {
+    "status": "PASS",
+    "actual": 95,
+    "coverage": 1,
+    "pointsJudged": 10
+   }
+  },
+  {
+   "name": "spec 007 (FR-003): three points one minute apart give a spacing; the hole at the end is named to the judged time's end",
+   "source": {
+    "stepFrom": "measured"
+   },
+   "config": {
+    "coverageFloor": 0.9
+   },
+   "kpi": {
+    "id": "three-points",
+    "component": "c",
+    "query": "every-minute-3",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1000
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "LOW_COVERAGE",
+    "detail": "coverage 30% (3 of 10) of the judged time, one point every 1 min, is below the floor 90% (collection.coverageFloor); no point between 1970-01-01T00:04:00Z and 1970-01-01T00:10:00Z (360 s)",
+    "actual": 6,
+    "coverage": 0.3,
+    "pointsJudged": 3
+   }
+  },
+  {
+   "name": "spec 007 (FR-003): two points give no spacing - with no step given and no floor, judged on them, coverage not counted",
+   "source": {
+    "stepFrom": "measured"
+   },
+   "kpi": {
+    "id": "two-points",
+    "component": "c",
+    "query": "sparse",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1000
+    }
+   },
+   "expect": {
+    "status": "PASS",
+    "actual": 2,
+    "coverage": null,
+    "pointsJudged": 2
+   }
+  },
+  {
+   "name": "spec 007 (FR-005): under a floor, a spacing that could not be read is LOW_COVERAGE, naming --step",
+   "source": {
+    "stepFrom": "assumed"
+   },
+   "config": {
+    "coverageFloor": 0.9
+   },
+   "kpi": {
+    "id": "unreadable-spacing",
+    "component": "c",
+    "query": "sparse",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1000
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "LOW_COVERAGE",
+    "detail": "the spacing of the 2 points in the judged time could not be read, so coverage cannot be counted against the floor 90% (collection.coverageFloor) - give the data's step with wir-collect --step (webinsight.report.servermetrics.step on jmeter -g)",
+    "actual": 2,
+    "coverage": null,
+    "pointsJudged": 2
+   }
+  },
+  {
+   "name": "spec 007 (FR-003): a jittered series, where no gap repeats, has no spacing of its own; a step asked of Prometheus counts it",
+   "kpi": {
+    "id": "jitter-asked",
+    "component": "c",
+    "query": "jittered",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1000
+    }
+   },
+   "expect": {
+    "status": "PASS",
+    "actual": 5,
+    "coverage": 0.13513513513513514,
+    "pointsJudged": 5
+   }
+  },
+  {
+   "name": "spec 007 (FR-003): the same jittered series measured from a file has no spacing at all",
+   "source": {
+    "stepFrom": "measured"
+   },
+   "kpi": {
+    "id": "jitter-measured",
+    "component": "c",
+    "query": "jittered",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1000
+    }
+   },
+   "expect": {
+    "status": "PASS",
+    "actual": 5,
+    "coverage": null,
+    "pointsJudged": 5
+   }
+  },
+  {
+   "name": "spec 007 (FR-004): a hole in the middle is named from the last point before it to the first point after it",
+   "config": {
+    "coverageFloor": 0.9
+   },
+   "kpi": {
+    "id": "hole-middle",
+    "component": "c",
+    "query": "holed",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1000
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "LOW_COVERAGE",
+    "detail": "coverage 86% (32 of 37) of the judged time, one point every 15 s, is below the floor 90% (collection.coverageFloor); no point between 1970-01-01T00:03:45Z and 1970-01-01T00:05:15Z (90 s)",
+    "actual": 3,
+    "pointsJudged": 32
+   }
+  },
+  {
+   "name": "spec 007 (FR-005): no point in the judged time under a floor is LOW_COVERAGE at 0%, with no number",
+   "config": {
+    "coverageFloor": 0.9
+   },
+   "kpi": {
+    "id": "ramp-only-floor",
+    "component": "c",
+    "query": "ramp-only",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1000
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "LOW_COVERAGE",
+    "detail": "no point in the judged time: coverage 0% is below the floor 90% (collection.coverageFloor)",
+    "coverage": 0,
+    "pointsJudged": 0
+   }
+  },
+  {
+   "name": "spec 007 (FR-001): a floor of 0 is no minimum",
+   "config": {
+    "coverageFloor": 0
+   },
+   "kpi": {
+    "id": "floor-zero",
+    "component": "c",
+    "query": "sparse",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1
+    }
+   },
+   "expect": {
+    "status": "FAIL",
+    "actual": 2,
+    "breached": {
+     "gt": 1
+    },
+    "pointsJudged": 2
+   }
+  },
+  {
+   "name": "spec 007 (FR-002): an older payload's INSUFFICIENT is no reason - the series is judged by the new rule",
+   "kpi": {
+    "id": "old-insufficient",
+    "component": "c",
+    "query": "one-miss",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 5
+    }
+   },
+   "expect": {
+    "status": "PASS",
+    "actual": 1,
+    "coverage": 0.972972972972973,
+    "pointsJudged": 36
    }
   }
  ],
  "gateCases": [
   {
-   "name": "a mixed gate",
+   "name": "a mixed gate (spec 007: its floor is the gate's own block's, so sparse is LOW_COVERAGE; sust-long is its NO_VALUE)",
+   "config": {
+    "coverageFloor": 0.9
+   },
    "kpiIds": [
     "cpu-max",
     "cpu-avg",
@@ -6319,7 +6719,7 @@
     "parked",
     "ghost",
     "cpu-no-load",
-    "single-slope"
+    "sust-long"
    ],
    "expect": {
     "status": "FAIL",
@@ -6999,7 +7399,7 @@
     {
      "severity": "WARNING",
      "id": "serverMetrics.collection",
-     "message": "coverageFloor must be a fraction 0..1, not the number 2 — using the default 0.9"
+     "message": "coverageFloor must be a fraction 0..1, not the number 2 — no minimum coverage is set"
     }
    ]
   },
@@ -7041,7 +7441,7 @@
     {
      "severity": "WARNING",
      "id": "serverMetrics.collection",
-     "message": "coverageFloor must be a fraction 0..1, not the text \"1.5\" — using the default 0.9"
+     "message": "coverageFloor must be a fraction 0..1, not the text \"1.5\" — no minimum coverage is set"
     }
    ]
   },
