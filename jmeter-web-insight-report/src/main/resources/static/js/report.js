@@ -19001,6 +19001,18 @@ WIR.serverKpis = (function () {
     }
 
     /**
+     * The Coverage cell's markup: the share, and its count on a dim line of its own that never breaks, as the Actual
+     * cell writes "on 9 points" under its number. In the board's 90px column "100% (240 of 240)" broke inside the
+     * parentheses. Its text is still coverageCellText's, "75% (9 of 12)".
+     */
+    function coverageCellHtml(v) {
+        var text = coverageCellText(v);
+        var at = text.indexOf(' (');
+        return at < 0 ? esc(text)
+            : esc(text.slice(0, at)) + ' <div class="wir-dim wir-cov-count">' + esc(text.slice(at + 1)) + '</div>';
+    }
+
+    /**
      * What a verdict stands on, in the owner's words (2026-12-10) - JUnit's points: line, then its longest hole on
      * the report's clock: "on 9 points · one point every 5 min · coverage 75% (9 of 12) · no point between 10:20:00
      * and 10:40:00". Null with no figures. Plain text: the caller escapes.
@@ -20953,7 +20965,7 @@ WIR.serverKpis = (function () {
                spacing - "75% (9 of 12)", JUnit's points: line's words - and the share alone where no grid was laid. */
             + '<td class="num"' + WIR.table.cellAttrs(BOARD, 'coverage')
             + ' title="Coverage of the judged time, on the data\'s own spacing">'
-            + esc(coverageCellText(v)) + '</td>'
+            + coverageCellHtml(v) + '</td>'
             + '<td class="num"' + WIR.table.cellAttrs(BOARD, 'instances')
             + (instances.title ? ' title="' + esc(instances.title) + '"' : '')
             + '>' + esc(instances.text) + '</td>'

@@ -3808,7 +3808,7 @@ body.wir-on-tool-tab #filterRow2 {
 .wir-component-table .wir-col-status { width: 170px; }
 .wir-component-table .wir-col-actual { width: 110px; }
 .wir-component-table .wir-col-criteria { width: 210px; }
-.wir-component-table .wir-col-cov { width: 90px; }
+.wir-component-table .wir-col-cov { width: 110px; }
 .wir-component-table .wir-col-inst { width: 90px; }
 .wir-component-table .wir-col-actions { width: 230px; }
 
@@ -3819,6 +3819,13 @@ body.wir-on-tool-tab #filterRow2 {
     .wir-component-table .wir-col-inst { width: 84px; }
     .wir-component-table .wir-col-actions { width: 120px; }
     .wir-component-table .wir-row-actions { white-space: normal; }
+}
+
+/* The Coverage cell's count, "(9 of 12)", on its own line (spec 007). It breaks only at a space, never inside a
+   number: the cell's anywhere-wrap put "(3 of" and "3)" on two lines. 110px holds a five-digit count, a 4-hour
+   run at 1 s; from 1240px down the column is 84px and a count past three digits wraps after "of". */
+.wir-component-table .wir-cov-count {
+    overflow-wrap: normal;
 }
 
 .wir-component-table td {

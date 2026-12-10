@@ -432,6 +432,25 @@ test.describe('Server tab — the component board', () => {
       return [row.children[4].textContent!.trim(), row.children[5].textContent!.trim()];
     });
     expect(noValue).toEqual(['—', '—']);
+    // The count is a line of its own, never broken inside: the cell's anywhere-wrap wrote "100% (3 of" over "3)"
+    // in the 90px column (spec 007, 2026-12-10). The share on the first line, the count whole on the second, at a
+    // wide window and below 1240px, where the column is 84px.
+    for (const width of [1440, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      const lines = await page.evaluate(() => {
+        const W = (window as any).WIR.serverKpis;
+        const cell = document.querySelector(`tr.wir-kpi-row[data-kpi-key="${W._keyOf('sparse-coverage')}"]`)!.children[4];
+        const count = cell.querySelector('.wir-cov-count');
+        if (!count) return null;
+        const range = document.createRange();
+        range.selectNodeContents(count);
+        const tops = new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top)));
+        return { share: cell.firstChild!.textContent!.trim(), count: count.textContent, countLines: tops.size,
+          countBelowShare: count.getBoundingClientRect().top > cell.getBoundingClientRect().top + 4 };
+      });
+      expect(lines, `${width}px: the Coverage cell has no count line`).not.toBeNull();
+      expect(lines).toEqual({ share: '4%', count: '(2 of 48)', countLines: 1, countBelowShare: true });
+    }
   });
 });
 
