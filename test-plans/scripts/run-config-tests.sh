@@ -2593,9 +2593,10 @@ if stage_on C47; then
 #      (gate-server.client.json and gate-server.server.json): exit 0, stdout one JSON document and nothing else
 #      (UTF-8, LF, the criteria's dot intact), producer.version the pom's, every entry's id and criteria the
 #      golden's (expected/G14.json), and no org.apache.jmeter class loaded (-Xlog:class+load, which writes to a
-#      file so stdout stays the JSON). A server file that cannot be read is exit 0 with the input's problem and
-#      the client file still printed; no input is exit 1 with nothing on stdout; --help exits 0 (perf hub's
-#      probe). Last, the JAR in JMeter's lib/ext, whose lib/ brings log4j: stdout must still be the JSON alone.
+#      file so stdout stays the JSON). Since iteration 14 (D1) the answer is format 2.0: each input a client part
+#      and a server part that share nothing. A server file that cannot be read is exit 0 with the server part's
+#      problem, the client part clean and printed; no input is exit 1 with nothing on stdout; --help exits 0 (perf
+#      hub's probe). Last, the JAR in JMeter's lib/ext, whose lib/ brings log4j: stdout must still be the JSON alone.
 # -----------------------------------------------------------------------------
 echo "[C47] print-asserts: the asserts as JSON, with no JMeter..."
 C47_DIR="$RESULTS/C47"
@@ -2645,14 +2646,18 @@ else
         try { doc = JSON.parse(text); } catch (e) { console.log("stdout is not one JSON document: " + e.message); process.exit(1); }
         if (text.indexOf("\r") >= 0) problems.push("stdout has a CR");
         if (!text.endsWith("}\n")) problems.push("stdout does not end with the document and one LF");
-        if (doc.type !== "asserts" || doc.formatVersion !== "1.0") problems.push("type/formatVersion are " + doc.type + "/" + doc.formatVersion);
+        if (doc.type !== "asserts" || doc.formatVersion !== "2.0") problems.push("type/formatVersion are " + doc.type + "/" + doc.formatVersion);
         if (!doc.producer || doc.producer.name !== "jmeter-web-insight-report" || doc.producer.version !== version)
             problems.push("producer is " + JSON.stringify(doc.producer) + ", not version " + version);
         const input = (doc.inputs || [])[0] || {};
-        if (input.problem !== null) problems.push("the pair has a problem: " + input.problem);
+        if (Object.keys(input).join(",") !== "client,server") problems.push("the pair answers in " + JSON.stringify(Object.keys(input)) + ", not client and server");
+        const parts = { assertions: input.client || {}, serverAsserts: input.server || {} };
+        for (const part of [parts.assertions, parts.serverAsserts]) {
+            if (part.problem !== null) problems.push("a part of the pair has a problem: " + part.problem);
+        }
         const expected = JSON.parse(fs.readFileSync(expectedFile, "utf8"));
         for (const side of ["assertions", "serverAsserts"]) {
-            const got = input[side] || [], want = expected[side] || [];
+            const got = parts[side][side] || [], want = expected[side] || [];
             if (got.length !== want.length) { problems.push(side + ": " + got.length + " printed, " + want.length + " in the golden"); continue; }
             want.forEach((w, i) => {
                 if (got[i].id !== w.id) problems.push(side + "[" + i + "].id " + got[i].id + " is " + w.id + " in the golden");
@@ -2668,8 +2673,10 @@ else
         C47_NOTES="$(append_note "$C47_NOTES" "a broken server file exited $(cat "$C47_DIR/broken.exit"), not 0")"
     elif ! node -e '
         const input = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).inputs[0];
-        if (!/^the server asserts file could not be read/.test(input.problem || "")) { console.log("problem is " + JSON.stringify(input.problem)); process.exit(1); }
-        if (!input.assertions.length) { console.log("the client file of the pair did not print"); process.exit(1); }' \
+        const client = input.client || {}, server = input.server || {};
+        if (!/^the server asserts file could not be read/.test(server.problem || "")) { console.log("the server part'"'"'s problem is " + JSON.stringify(server.problem)); process.exit(1); }
+        if (client.problem !== null) { console.log("the client part has a problem: " + JSON.stringify(client.problem)); process.exit(1); }
+        if (!(client.assertions || []).length) { console.log("the client file of the pair did not print"); process.exit(1); }' \
             "$C47_DIR/broken.json" > "$C47_DIR/broken-check.log" 2>&1; then
         C47_NOTES="$(append_note "$C47_NOTES" "a broken server file: $(head -1 "$C47_DIR/broken-check.log")")"
     fi
@@ -2704,7 +2711,7 @@ else
 fi
 if [[ -z "$C47_NOTES" ]]; then
     record C47 "print-asserts with no JMeter" PASS \
-        "standalone bundle, JMETER_HOME unset: G14's pair printed as one JSON document on stdout (ids and criteria the golden's, version $PLUGIN_VERSION), no org.apache.jmeter class loaded; a broken server file exit 0 with its problem, no input exit 1, --help exit 0; from lib/ext beside log4j stdout is still the JSON alone"
+        "standalone bundle, JMETER_HOME unset: G14's pair printed as one JSON document on stdout, format 2.0 in a client and a server part (ids and criteria the golden's, version $PLUGIN_VERSION), no org.apache.jmeter class loaded; a broken server file exit 0 with the server part's problem and the client part clean, no input exit 1, --help exit 0; from lib/ext beside log4j stdout is still the JSON alone"
 else
     record C47 "print-asserts with no JMeter" FAIL "$C47_NOTES"
 fi

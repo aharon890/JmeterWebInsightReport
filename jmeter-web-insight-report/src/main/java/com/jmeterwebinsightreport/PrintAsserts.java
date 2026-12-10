@@ -1,27 +1,16 @@
 package com.jmeterwebinsightreport;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.jmeterwebinsightreport.core.assertion.AssertionRule;
-import com.jmeterwebinsightreport.core.assertion.AssertionValidator;
-import com.jmeterwebinsightreport.core.assertion.JudgedResult;
-import com.jmeterwebinsightreport.core.assertion.NotJudged;
-import com.jmeterwebinsightreport.core.assertion.RuleResult;
-import com.jmeterwebinsightreport.core.servermetrics.KpiResult;
-import com.jmeterwebinsightreport.core.servermetrics.ServerKpi;
-import com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload;
 import com.jmeterwebinsightreport.report.annotation.AnnotationLoader;
-import com.jmeterwebinsightreport.report.annotation.ReportAnnotations;
 import com.jmeterwebinsightreport.report.gate.GateEvaluation;
 import com.jmeterwebinsightreport.report.gate.ServerGateEvaluation;
 import com.jmeterwebinsightreport.report.template.CiCdJsonSerializer;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,10 +24,16 @@ import java.util.Properties;
  * writers ({@code putClientDeclaration}, {@code putServerDeclaration}, {@code putCriteria}, {@code putNotJudged},
  * {@code findingEntries}), and {@code PrintAssertsTest} holds them to the goldens' expected JSON.
  *
- * <p>Nothing is judged and no run is read. The files go through {@link AnnotationLoader} (both files read as one, as
- * {@code webinsight.report.serverasserts} reads them), {@link GateEvaluation} over no run and
- * {@link ServerGateEvaluation} over no payload, the run's step 1: so an assert the file alone makes unjudgeable says
- * so in the run's own words ({@code DISABLED}, {@code INVALID_RULE}), and every other one is printed as declared.
+ * <p>Nothing is judged and no run is read. The files go through {@link AnnotationLoader}, {@link GateEvaluation} over
+ * no run and {@link ServerGateEvaluation} over no payload, the run's step 1: so an assert the file alone makes
+ * unjudgeable says so in the run's own words ({@code DISABLED}, {@code INVALID_RULE}), and every other one is printed
+ * as declared.
+ *
+ * <p>Each input answers in two parts that share nothing (iteration 14, the owner's D1, format 2.0):
+ * {@link PrintAssertsClientPart} reads the client asserts file alone, and {@link PrintAssertsServerPart} the server
+ * side as a run reads it (the server asserts file, else the client file's own block). Each part has its own
+ * {@code file}, {@code problem}, list and {@code findings}, so nothing of one side can empty or mark the other. A part
+ * is left out when its side was not asked about and the files hold nothing of it, and is never written empty.
  *
  * <p>JDK and Jackson only: no {@code org.apache.jmeter} class is loaded, so it runs from the standalone bundle (C47).
  * stdout is the JSON alone, UTF-8 and LF on every OS; whatever a reader logs goes to stderr.
@@ -51,7 +46,7 @@ public final class PrintAsserts {
 
     /** The document's {@code type} and {@code formatVersion}: what perf hub checks before it reads anything else. */
     static final String TYPE = "asserts";
-    static final String FORMAT_VERSION = "1.0";
+    static final String FORMAT_VERSION = "2.0";
     static final String PRODUCER = "jmeter-web-insight-report";
 
     /** Maven writes the version here, into the JAR; the classes a unit test runs from have none. */
@@ -114,15 +109,18 @@ public final class PrintAsserts {
                 + "  --serverasserts FILE  a server asserts file (webinsight.report.serverasserts): joins the\n"
                 + "                        --annotations before it, or is an input on its own\n"
                 + "\n"
-                + "Each input is read as a run reads it (jmeter -g, build-report) and written in the report JSON's\n"
-                + "own keys and numbers: each assert's id (the file's, else the one a run derives: idDerived), what\n"
-                + "it judges, enabled, warn, fail and criteria. An assert the file alone makes unjudgeable carries\n"
-                + "notJudged (INVALID_RULE or DISABLED) and reason; findings[] is the run's. Nothing is judged, and\n"
-                + "no run is read.\n"
+                + "Each input answers in two parts that share nothing (formatVersion 2.0): client {file, problem,\n"
+                + "assertions, findings} and server {file, problem, serverAsserts, findings}. The server part reads\n"
+                + "the server asserts file, else the client file's own serverMetrics block; a part is left out when\n"
+                + "its side was not asked about and the files hold nothing of it. Each side is read as a run reads\n"
+                + "it (jmeter -g, build-report) and written in the report JSON's own keys and numbers: each assert's\n"
+                + "id (the file's, else the one a run derives: idDerived), what it judges, enabled, warn, fail and\n"
+                + "criteria. An assert the file alone makes unjudgeable carries notJudged (INVALID_RULE or DISABLED)\n"
+                + "and reason; findings[] is the run's. Nothing is judged, and no run is read.\n"
                 + "\n"
                 + "Exit codes: 0 when the JSON was printed, whatever the files held; 1 when nothing could be printed\n"
-                + "(a usage fault, no input). A file that could not be read is its input's problem, and the other\n"
-                + "file of the pair still prints.\n"
+                + "(a usage fault, no input). A file that could not be read is its own part's problem, and the\n"
+                + "other part still prints.\n"
                 + "\n"
                 + "It needs no JMeter: the standalone bundle's JAR runs it as it is.\n";
     }
@@ -187,94 +185,18 @@ public final class PrintAsserts {
         return new ObjectMapper().writer(CiCdJsonSerializer.lfPrettyPrinter()).writeValueAsString(doc) + "\n";
     }
 
-    /** One input's entry: its files as given, the problem, both sides' asserts and the run's findings. */
+    /** One input's entry: its client part, then its server part, each only when there is one (FR-009, FR-013). */
     private static Map<String, Object> input(Input in) {
-        File client = in.annotations == null ? null : new File(in.annotations);
-        File server = in.serverAsserts == null ? null : new File(in.serverAsserts);
-        AnnotationLoader.Result read = new AnnotationLoader().read(client, server);
-        ReportAnnotations annotations = read.annotations();
-
         Map<String, Object> entry = new LinkedHashMap<>();
-        if (in.annotations != null) {
-            entry.put("annotationsFile", in.annotations);
+        Map<String, Object> client = PrintAssertsClientPart.of(in.annotations);
+        if (client != null) {
+            entry.put("client", client);
         }
-        if (in.serverAsserts != null) {
-            entry.put("serverAssertsFile", in.serverAsserts);
+        Map<String, Object> server = PrintAssertsServerPart.of(in.annotations, in.serverAsserts);
+        if (server != null) {
+            entry.put("server", server);
         }
-        List<String> problems = new ArrayList<>();
-        if (read.problem() != null) {
-            problems.add(read.problem());
-        }
-        // A server asserts file that could not be used arrives as its block's carried sentence, exactly as a run
-        // refuses it (one block problem): the client file of the pair still prints.
-        if (annotations.getServerMetrics() != null && annotations.getServerMetrics().getUnreadable() != null) {
-            problems.add(annotations.getServerMetrics().getUnreadable());
-        }
-        entry.put("problem", problems.isEmpty() ? null : String.join("; ", problems));
-
-        GateEvaluation clientSide = GateEvaluation.of(null, annotations, read.problem());
-        ServerGateEvaluation serverSide = ServerGateEvaluation.of(annotations, (ServerMetricsPayload) null, null);
-        entry.put("assertions", clientEntries(clientSide));
-        entry.put("serverAsserts", serverEntries(serverSide));
-        List<AssertionValidator.Finding> findings = new ArrayList<>(clientSide.findings());
-        findings.addAll(serverSide.findings());
-        entry.put("findings", CiCdJsonSerializer.findingEntries(findings));
         return entry;
-    }
-
-    /** Each client rule as the run's {@code assertions[]} names it, then {@code enabled}, the bands and criteria. */
-    private static List<Map<String, Object>> clientEntries(GateEvaluation clientSide) {
-        List<Map<String, Object>> entries = new ArrayList<>();
-        if (clientSide.gate() == null) {
-            return entries;
-        }
-        for (JudgedResult judged : clientSide.gate().results()) {
-            RuleResult result = (RuleResult) judged;
-            AssertionRule rule = result.rule();
-            Map<String, Object> entry = new LinkedHashMap<>();
-            entry.put("id", rule.id());
-            entry.put("idDerived", !rule.idDeclared());
-            CiCdJsonSerializer.putClientDeclaration(entry, rule);
-            entry.put("enabled", rule.enabled());
-            CiCdJsonSerializer.putCriteria(entry, rule.warn(), rule.fail(), rule.describeCriteria());
-            if (decidedByTheFile(result.notJudged())) {
-                CiCdJsonSerializer.putNotJudged(entry, result);
-            }
-            entries.add(entry);
-        }
-        return entries;
-    }
-
-    /**
-     * Each server assert as the run's {@code serverAsserts[]} names it, then {@code enabled}, the bands and criteria.
-     * The refusals are the run's at step 1, where nothing was collected: {@code unrunnableResultsWithUnknownTypes()},
-     * the asserts the file makes unrunnable, the ones on a component of unknown type included.
-     */
-    private static List<Map<String, Object>> serverEntries(ServerGateEvaluation serverSide) {
-        Map<ServerKpi, KpiResult> refused = new IdentityHashMap<>();
-        for (KpiResult r : serverSide.unrunnableResultsWithUnknownTypes()) {
-            refused.put(r.kpi(), r);
-        }
-        List<Map<String, Object>> entries = new ArrayList<>();
-        for (ServerKpi kpi : serverSide.config().kpis()) {
-            Map<String, Object> entry = new LinkedHashMap<>();
-            entry.put("id", kpi.id());
-            entry.put("idDerived", !kpi.idDeclared());
-            CiCdJsonSerializer.putServerDeclaration(entry, kpi);
-            entry.put("enabled", kpi.enabled());
-            CiCdJsonSerializer.putCriteria(entry, kpi.warn(), kpi.fail(), kpi.describeCriteria());
-            KpiResult result = !kpi.enabled() ? KpiResult.notJudged(kpi, NotJudged.DISABLED) : refused.get(kpi);
-            if (result != null) {
-                CiCdJsonSerializer.putNotJudged(entry, result);
-            }
-            entries.add(entry);
-        }
-        return entries;
-    }
-
-    /** The two reasons the file decides by itself; every other one needs a run. */
-    private static boolean decidedByTheFile(NotJudged reason) {
-        return reason == NotJudged.DISABLED || reason == NotJudged.INVALID_RULE;
     }
 
     /** The plugin's own version, from the JAR Maven wrote; "unknown" where there is none (a unit test's classes). */

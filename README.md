@@ -423,8 +423,8 @@ tab's **Download** writes `server-asserts.json`, the server file's own keys and 
 message after each names the file this run read, to save it over.
 
 `java -jar jmeter-web-insight-report-<version>.jar print-asserts --annotations FILE [--serverasserts FILE]`
-prints what a run would be judged with, as JSON in the report JSON's own keys, without running anything
-([Printing the asserts a test declares](docs/Tutorial/12-Asserts-Tab.md#printing-the-asserts-a-test-declares)).
+prints what a run would be judged with, as JSON in the report JSON's own keys, a client part and a server part per
+input, without running anything ([Printing the asserts a test declares](docs/Tutorial/12-Asserts-Tab.md#printing-the-asserts-a-test-declares)).
 
 A **component** is what is measured: a built-in catalogue type — `postgres`, `kafka`, `redis`,
 `host-linux` (a Linux machine through node_exporter), `aws-ec2` (CloudWatch's view of an EC2

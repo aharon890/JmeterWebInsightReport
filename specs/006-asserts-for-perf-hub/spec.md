@@ -59,6 +59,8 @@ criteria the goldens' expected JSON holds.
 
 **Acceptance Scenarios**:
 
+(Scenarios 1 to 3 describe the answer of iteration 3; its shape is replaced by iteration 14, FR-009 to FR-013.)
+
 1. **Given** `java -jar <jar> print-asserts --annotations A [--serverasserts S] [--annotations A2 ...]
    [--serverasserts S-alone]`, **Then** stdout holds one JSON document, UTF-8 with LF: `type` `asserts`,
    `formatVersion` `1.0`, `producer`, and one input per `--annotations` (a following `--serverasserts` joins it) or per
@@ -114,7 +116,7 @@ TOO_FEW_POINTS on the Server board, in the JSON and as JUnit `<skipped>`.
   and one on the page (`WIR.javaText.criteria`, called by both tabs), held together by `criteriaCases` in
   `digits-vectors.json` (`DigitsTest`, `digits.test.js`). Separator ` · `.
 - **FR-003** (2): server criteria stay where server asserts were judged: no change to the interim and refused reports.
-- **FR-004** (3): `print-asserts` reads through the run's own reading point (`AnnotationLoader`), mappers and
+- **FR-004** (3; the answer's shape is iteration 14's, FR-009): `print-asserts` reads through the run's own reading point (`AnnotationLoader`), mappers and
   usability checks; no second reader. Client and server entries use iteration 2's keys and spelling, held by a contract
   test against the goldens' expected JSON.
 - **FR-005** (4): `requiresLoad` is read with the client target and band grammar (`AssertionRuleMapper`), metric only
@@ -137,3 +139,100 @@ TOO_FEW_POINTS on the Server board, in the JSON and as JUnit `<skipped>`.
   `collectionId` do not move.
 - **SC-005**: a golden or config scenario proves the minimum property through a real `jmeter -g`.
 - **SC-006**: `mvn test`, the js-unit tests, the goldens and the full regression green; the docs describe each change.
+
+## Iteration 14 (D1, 2026-12-10): `print-asserts` answers in two parts
+
+**Status**: spec written 2026-12-10. The owner, 2026-12-10: **go, build it**, and the recommended names below (C8):
+parts `client` and `server`, each with `file`, `problem`, its list and `findings`. Plan and tasks of this iteration: `plan.md` and
+`tasks.md` beside this file. It replaces User Story 2's scenarios 1 to 3 and FR-004's flat lists where they describe
+the answer's shape.
+
+**Input**: the owner, 2026-12-10, on the review's finding D1 (one `problem` for both sides): "ADD IT NOW , but should
+it be seaprate for client vs server ? or it will print both if both exists ? how it will work ? i prefer , again ,
+client and server to have separate logic and implementation as much as possible for separate logic and development ."
+
+**Why.** Today each input of the answer holds one `problem` (the client file's read problem and the server block's,
+joined with "; ") and one `findings` list (the client findings, then the server findings). So a client file that still
+holds an old, broken `serverMetrics` block prints the block's problem as the input's problem, and a reader that asked
+about the client side (perf hub) marks the client asserts "not known" although they are fine. Nothing in one side may
+empty or mark the other (C2, A22).
+
+### The answer's keys, before and after (the owner's choice, 2026-12-10, C8)
+
+| Today (`formatVersion` 1.0) | After (`formatVersion` 2.0) |
+|---|---|
+| `inputs[].annotationsFile` | `inputs[].client.file` |
+| `inputs[].serverAssertsFile` | `inputs[].server.file` (the file the server asserts were read from) |
+| `inputs[].problem`, one for both files | `inputs[].client.problem` and `inputs[].server.problem` |
+| `inputs[].assertions` | `inputs[].client.assertions` |
+| `inputs[].serverAsserts` | `inputs[].server.serverAsserts` |
+| `inputs[].findings`, both sides in one list | `inputs[].client.findings` and `inputs[].server.findings` |
+| `formatVersion`: `1.0` | `2.0` |
+
+Unchanged: `type`, `producer`, `inputs`, every entry's keys.
+
+### User Story 2, iteration 14 - each side answers on its own (Priority: P1)
+
+**Independent Test**: over a client file whose old `serverMetrics` block does not bind, `print-asserts --annotations`
+prints a client part with `problem: null` and every client assert, and a server part that holds the block's problem.
+
+**Acceptance Scenarios** (each input of `inputs[]`):
+
+1. **Given** `--annotations A` and A holds no server asserts, **Then** the input has a `client` part only:
+   `{"file": A, "problem": null, "assertions": [...], "findings": [...]}`.
+2. **Given** `--serverasserts S` alone, **Then** the input has a `server` part only:
+   `{"file": S, "problem": null, "serverAsserts": [...], "findings": [...]}`.
+3. **Given** `--annotations A --serverasserts S`, **Then** the input has both parts, client first; the client part is
+   built from A alone and the server part from S alone.
+4. **Given** a good A beside a broken S, **Then** the client part is clean (`problem` null, its asserts, its findings)
+   and the server part carries S's problem and no asserts; **and the reverse** for a broken A beside a good S. A missing
+   file is its own part's problem the same way.
+5. **Given** `--annotations A` alone and A holds a `serverMetrics` block that declares something (a combined file, as
+   WIR's public users keep them), **Then** the input has both parts, the server part's `file` being A; a block that
+   does not bind is the server part's `problem`, and the client part is clean.
+6. **Given** `--annotations A --serverasserts S` and A still holds a `serverMetrics` block, **Then** the server part
+   comes from S (A29: the server file wins); the loader's warning that the block is not read is a `WARNING` finding of
+   the server part; the client part says nothing about the block.
+7. **Given** any input, **Then** a finding of one side is never in the other part, and each part's `problem` speaks of
+   its own file only.
+8. **Given** A cannot be read at all (missing, or not JSON) and no S, **Then** the input has a `client` part with the
+   problem and no `server` part: nothing of the server side was asked about or can be known.
+9. **Given** the goldens' inputs, **Then** every entry of `client.assertions` and `server.serverAsserts` still equals
+   the goldens' expected JSON, key for key (the rule of iteration 3).
+
+### Requirements, iteration 14
+
+- **FR-009**: Each input of the answer is an object with at most two keys, `client` and `server` (the owner's
+  names, 2026-12-10, C8), in that order. A part is written when its side was asked about (`--annotations` asks the client side,
+  `--serverasserts` the server side) or when the files asked about hold that side's asserts (a combined client file's
+  `serverMetrics` block). It is left out otherwise, and never written empty: an empty part would read as "this side
+  has no asserts".
+- **FR-010**: Each part holds, in order, `file` (the path as given: the server part's is the file its block came from),
+  `problem` (null, or one sentence about that file only), its list in the run JSON's name (`assertions` in the client
+  part, `serverAsserts` in the server part, A2), and `findings` (that side's only, in the run JSON's form).
+- **FR-011**: Each part is built by its own piece of code from its own reading of the files: the client piece reads the
+  client file through `AnnotationLoader` and judges nothing of the server block; the server piece reads the server side
+  through `AnnotationLoader` (the server file, or a client file's block) and takes nothing of the client file but its
+  block. The two share only the command, the frame of the answer (`type`, `formatVersion`, `producer`) and
+  `CiCdJsonSerializer`'s writers. Whether a client file's block declares anything is the loader's one rule (an absent
+  block and `{}` declare nothing).
+- **FR-012**: The loader's warnings about the server side (an old block not read, A29; keys beside `serverMetrics` not
+  read) are `WARNING` findings of the server part, in the loader's words, ruleId `serverMetrics` (the id the mapper's
+  block findings use). The plan asks for the first; the second is the same kind of sentence about the same side, so it
+  goes with it (technical call, beyond the plan). A block that does not bind stays both the part's `problem` and the
+  mapper's ERROR finding, as today.
+- **FR-013**: `formatVersion` becomes `2.0`. No older form is kept: `print-asserts` has never been in a release.
+  Exit codes, the command line and `--help`'s exit-code sentence are unchanged; `--help` describes the two parts.
+- **FR-014**: WIR's documentation of the command (Tutorial 12, "Printing the asserts a test declares") is the
+  contract's home: every key of the answer and every rule above. perf hub's `contracts/print-asserts.md` and the
+  workbook's `tmp/project-convention/contract.md` point to it (review item C1).
+
+### Success Criteria, iteration 14
+
+- **SC-007**: red-first `PrintAssertsTest` cases for scenarios 1 to 8, each failing on today's code for the stated
+  reason; the existing contract test (`everyEntryIsTheRunJsonsEntryOverTheGoldens`) reads the two parts and still
+  compares more than 60 entries.
+- **SC-008**: C47 reads the two parts: the G14 pair's client and server parts against `expected/G14.json`; the broken
+  server file's problem in the server part with the client part clean and printed.
+- **SC-009**: `mvn test`, the js-unit tests, sanity and the full regression green; the docs that describe the answer
+  (Tutorial 12, 16, 17, `FEATURES.md`, `Instructions.md`, `README.md`) describe the two parts.

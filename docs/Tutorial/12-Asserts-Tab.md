@@ -579,30 +579,50 @@ java -jar jmeter-web-insight-report-<version>.jar print-asserts      --annotatio
 
 Each `--annotations` starts one input, a `--serverasserts` after it joins that input, and a
 `--serverasserts` with no `--annotations` before it is an input on its own; give as many as you like.
-Each input is read as a run reads it (`jmeter -g`, `build-report`), so a combined file's own
-`serverMetrics` block is its server asserts. It needs no JMeter: from the standalone bundle, or
-from JMeter's `lib/ext`.
+It needs no JMeter: from the standalone bundle, or from JMeter's `lib/ext`.
+
+Each input answers in two parts that share nothing, `client` and `server`, each with its own file,
+problem, list and findings (`formatVersion` 2.0, since 4.8.3):
 
 ```json
 {
   "type" : "asserts",
-  "formatVersion" : "1.0",
+  "formatVersion" : "2.0",
   "producer" : { "name" : "jmeter-web-insight-report", "version" : "<version>" },
   "inputs" : [ {
-    "annotationsFile" : "report-annotations.json",
-    "serverAssertsFile" : "server-asserts.json",
-    "problem" : null,
-    "assertions" : [ {
-      "id" : "checkout-p95", "idDerived" : false, "target" : "POST /checkout", "targetKind" : "sampler",
-      "metric" : "p95", "unit" : "ms", "enabled" : true,
-      "warn" : { "gt" : 300.0 }, "fail" : { "gt" : 600.0 },
-      "criteria" : "warn > 300 ms · fail > 600 ms"
-    } ],
-    "serverAsserts" : [ … ],
-    "findings" : [ … ]
+    "client" : {
+      "file" : "report-annotations.json",
+      "problem" : null,
+      "assertions" : [ {
+        "id" : "checkout-p95", "idDerived" : false, "target" : "POST /checkout", "targetKind" : "sampler",
+        "metric" : "p95", "unit" : "ms", "enabled" : true,
+        "warn" : { "gt" : 300.0 }, "fail" : { "gt" : 600.0 },
+        "criteria" : "warn > 300 ms · fail > 600 ms"
+      } ],
+      "findings" : [ … ]
+    },
+    "server" : {
+      "file" : "server-asserts.json",
+      "problem" : null,
+      "serverAsserts" : [ … ],
+      "findings" : [ … ]
+    }
   } ]
 }
 ```
+
+- **`client`** is the client asserts file (`--annotations`), read alone as a run reads it. Nothing of a
+  `serverMetrics` block the file may still hold is in it: that block is the server side's.
+- **`server`** is the server side as a run reads it (`jmeter -g`, `build-report`): the server asserts file
+  when one is given, else the client file's own `serverMetrics` block (a combined file). Its `file` is the
+  file the server asserts were read from. With a server asserts file given, a block left in the client file
+  is not read, and the warning about it is a finding of this part.
+- A part is left out when its side was not asked about and the files hold nothing of it: a client file
+  with no `serverMetrics` block has no `server` part, and a server file alone has no `client` part. A part
+  is never written empty.
+- `problem` is `null`, or why that part's file could not be read: an unreadable client file is the client
+  part's problem, and a server file, or an old block, that cannot be used is the server part's. Neither
+  ever marks or empties the other part.
 
 - Every entry is written in the report JSON's own keys and numbers ([Export & CI/CD](11-Export-Integration.md)):
   what it judges (`target` and `targetKind`, or `component`, `query`, `reduce` and `across`), its
@@ -611,8 +631,8 @@ from JMeter's `lib/ext`.
 - `id` is the file's, or the id a run derives when the file gives none; `idDerived` says which.
 - An assert the file alone makes unjudgeable carries `notJudged` (`INVALID_RULE` or `DISABLED`) and
   `reason`, in the run's own words. Nothing else is judged: no run is read.
-- `findings` is what a run would report about the files, as the report JSON writes it.
-- `problem` is `null`, or why a file could not be read. The other file of the pair still prints.
+- `findings` is what a run would report about that part's file, as the report JSON writes it; a finding
+  is in one part only.
 
 Exit codes: 0 when the JSON was printed, whatever the files held; 1 when nothing could be printed
 (a usage fault, no input). `print-asserts --help` exits 0. stdout holds the JSON and nothing else

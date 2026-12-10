@@ -904,8 +904,9 @@ The same report, numbers, asserts and Server tab for a run of any load tool, bui
   (`--run-data`) or from k6's own files (`--from k6 --k6-results ... --k6-summary ...`). It runs from the standalone
   bundle on a machine with no JMeter.
 - **`print-asserts`**: `java -jar jmeter-web-insight-report-<version>.jar print-asserts --annotations FILE
-  [--serverasserts FILE] ...` prints the asserts a test's files declare as JSON (`type: asserts`), each entry in the
-  report JSON's own keys and numbers, with `idDerived`, `enabled`, the bands and `criteria`; an assert the file alone
+  [--serverasserts FILE] ...` prints the asserts a test's files declare as JSON (`type: asserts`, format 2.0: each
+  input a `client` part and a `server` part that share nothing, each with its own file, problem, list and findings),
+  each entry in the report JSON's own keys and numbers, with `idDerived`, `enabled`, the bands and `criteria`; an assert the file alone
   makes unjudgeable says why. Exit 0 when printed, 1 when nothing could be. perf hub keeps it as a test's current
   asserts ([Printing the asserts a test declares](Tutorial/12-Asserts-Tab.md#printing-the-asserts-a-test-declares)).
 - **Run data**: the common format, JSON Lines, version 1.0, with a published JSON Schema

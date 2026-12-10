@@ -234,7 +234,7 @@ public class AnnotationLoader {
         ReportAnnotations annotations = client.annotations();
         List<String> warnings = new ArrayList<>(client.warnings());
         ServerFileRead server = new ServerFileRead();
-        if (declaresSomething(annotations.getServerMetrics())) {
+        if (declaresServerAsserts(annotations.getServerMetrics())) {
             server.oldBlock = true;
             String warning = "the annotations file " + (annotationFile == null ? "" : annotationFile.getPath())
                     + " has a serverMetrics block, and the server asserts file " + serverAssertsFile.getPath()
@@ -338,9 +338,11 @@ public class AnnotationLoader {
 
     /**
      * True when the annotations file's own {@code serverMetrics} block says anything: an absent block and an empty
-     * {@code {}} declare nothing, so neither competes with a server asserts file.
+     * {@code {}} declare nothing, so neither competes with a server asserts file. A block that did not bind declares
+     * something (what it holds rides it). The one rule: {@code print-asserts} asks it too, to tell whether a client
+     * file alone has a server part (spec 006, iteration 14).
      */
-    private boolean declaresSomething(ServerMetricsJson block) {
+    public boolean declaresServerAsserts(ServerMetricsJson block) {
         if (block == null) {
             return false;
         }

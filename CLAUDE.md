@@ -498,7 +498,11 @@ and JUnit, mirrored by the page) read the same column's `sampler`/`samplers` thr
 `PageWords.samplerWords(run)`; a parity vector with `"tool": "k6"` holds both sides to k6's. `build-report` runs from the standalone bundle's `lib/` with
 no JMeter (C44): the launcher looks for JMeter's `lib/` as before, and second for a `lib/` beside the JAR.
 `print-asserts` (spec 006, `PrintAsserts`) is the launcher's other word: it prints the asserts a test's files declare
-as JSON on stdout (`type: asserts`), for perf hub, with no run and no JMeter class (C47). It reads them as a run does
+as JSON on stdout (`type: asserts`), for perf hub, with no run and no JMeter class (C47). Each input answers in a `client` and a `server` part
+that share nothing (iteration 14, D1, format 2.0): `PrintAssertsClientPart` reads the client file alone,
+`PrintAssertsServerPart` the server side as a run reads it (the server file, else the client file's own block, asked
+through `AnnotationLoader.declaresServerAsserts`, the rule a run uses), so an old broken block in a client file is the
+server part's problem and never marks the client side. Each reads as a run does
 (`AnnotationLoader`, `GateEvaluation.of(null, …)` over an empty run, `ServerGateEvaluation` over no payload) and writes
 every entry through `CiCdJsonSerializer`'s own writers (`putClientDeclaration`, `putServerDeclaration`, `putCriteria`,
 `putNotJudged`, `findingEntries`), so `PrintAssertsTest` can hold each entry to the goldens' expected JSON key for key.
