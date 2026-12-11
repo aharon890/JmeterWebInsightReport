@@ -17,5 +17,8 @@
   sets unchanged), config tests C35-C48 (12 of 14; C38 and C46 fail on spec 008's stale `save-from-page.js`
   expectation, fixed on feat/008 in 309c2ee); the live check against prom/prometheus:v2.53.0 scraping
   every minute: read 1m, window [4m], step 1m, the ${rateWindow} assert PASS at 0.0443, the fixed [1m] one NO DATA.
+- [x] T009 Stacked on spec 009 (merge 32bd4ba; the pom keeps 4.12.0). On the combined tree: `mvn test` 860 + 1250
+  run, 0 failed (2 skipped as before); full regression 8 of 8 stages, 1305 browser tests (R06: 17 sets, G18 included);
+  `check-deploy-freshness.sh` quiet. Pushed with this line; pull request stacked on #70. Nothing merges without the owner.
 
 <!-- made with love for performance testing -->
