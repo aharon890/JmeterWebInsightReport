@@ -107,6 +107,12 @@ they are listed.
    counts every NO DATA and ERROR and names the SKIPPED ones after it; the `server.failonerror` note keeps naming what it
    makes fatal. Asked of the owner.
 
+**Answered 2026-12-11** (review page with screenshots; verbatim in the workbook's `tmp/wider-testing/answers-2026-12-11.md`):
+question 4, "Count as the words do". On the rest the owner asked for a plan to simplify: "i do not want component's
+verdict in WIR in summary . leave this to detailed view , not summary"; "the whole refactoring was meant to simplify the
+flow and present 1 source of truth , but somehow it became overengeniered"; "perf hub and WIR are separate". Nothing
+more is built here until that plan is approved; question 4 is folded into it.
+
 ## Assumptions
 
 - perf hub (its spec 026) keeps the group WIR gives, never works it out from the codes; a run from before has no group
