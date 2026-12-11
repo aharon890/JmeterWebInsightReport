@@ -946,14 +946,14 @@ You rarely need to open it, but it is plain JSON:
   "window": { "start": 1700000000026, "end": 1700000048490, "rampUpEnd": 1700000010026 },
   "rateWindow": "4m",
   "sources": [
-    { "id": "metrics", "type": "prometheus", "status": "OK", "stepMillis": 15000,
+    { "id": "metrics", "type": "prometheus", "status": "OK", "stepMillis": 60000, "stepFrom": "asked",
       "clockOffsetMs": 0, "resolvedUrl": "https://prom-test.example/api/v1" }
   ],
   "series": [
     { "source": "metrics", "component": "api", "query": "node_load1{cluster=\"${env.cluster}\"}",
       "resolvedQuery": "node_load1{cluster=\"eu-test\"}", "status": "OK", "coverage": 1.0,
       "instances": [ { "labels": { "instance": "api-1:9100" },
-                       "points": [ [1700000000000, 0.42], [1700000015000, 0.57] ] } ] }
+                       "points": [ [1700000000000, 0.42], [1700000060000, 0.57] ] } ] }
   ]
 }
 ```
