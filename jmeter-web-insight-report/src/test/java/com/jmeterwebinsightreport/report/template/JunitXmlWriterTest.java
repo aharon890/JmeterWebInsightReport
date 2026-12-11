@@ -729,6 +729,37 @@ class JunitXmlWriterTest {
         return last;
     }
 
+    /**
+     * Spec 009: a FAIL that whenNoData gave is a {@code <failure>} whose message is the sentence - never "max NaN" - with
+     * a {@code verdict:} line in the body and no {@code problem:} or {@code actual:} line; a PASS it gave is a passed
+     * testcase; and the suite counts them as the verdicts they are.
+     */
+    @Test
+    void aWhenNoDataVerdictSaysSoInJunitAndHasNoNumber() throws Exception {
+        com.jmeterwebinsightreport.core.model.ReportData data = com.jmeterwebinsightreport.report.gate.ServerFixtures.run();
+        String body = "\"component\":\"G\",\"query\":\"empty\",\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":500}";
+        org.w3c.dom.Element suite = serverSuite(data,
+                "{\"id\":\"quiet\"," + body + ",\"whenNoData\":\"pass\"},"
+                        + "{\"id\":\"quiet-fail\"," + body + ",\"whenNoData\":\"fail\",\"description\":\"no rejected order\"}",
+                com.jmeterwebinsightreport.report.gate.ServerFixtures.payloadJson("r",
+                        com.jmeterwebinsightreport.report.gate.ServerFixtures.series("empty", "EMPTY", null, null)));
+        assertEquals("1", suite.getAttribute("failures"), "the FAIL whenNoData gave fails the suite");
+        assertEquals("0", suite.getAttribute("skipped"), "neither is a skip: both were decided");
+
+        java.util.Map<String, org.w3c.dom.Element> cases = casesOf(suite);
+        assertEquals(null, lastElementChild(cases.get("quiet")), "a PASS is a bare testcase");
+
+        org.w3c.dom.Element failure = lastElementChild(cases.get("quiet-fail"));
+        assertEquals("failure", failure.getTagName());
+        assertEquals("Server assert 'quiet-fail': no data, read as FAIL (whenNoData: fail): the query matched no series"
+                + " - no rejected order", failure.getAttribute("message"));
+        String text = failure.getTextContent();
+        assertTrue(text.contains("verdict:   no data, read as FAIL (whenNoData: fail): the query matched no series"), text);
+        assertFalse(text.contains("NaN"), text);
+        assertFalse(text.contains("problem:"), "it decided: " + text);
+        assertFalse(text.contains("actual:"), "it has no number: " + text);
+    }
+
     @Test
     void aKpiBelongingToNoDeclaredGateStillGetsASuite() throws Exception {
         // An orphan is fatal under failonerror (D1) and is in serverKpis[]. Walking gates() alone

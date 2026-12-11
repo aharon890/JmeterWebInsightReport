@@ -33,6 +33,7 @@ public final class KpiResult implements JudgedResult {
     private final int instances;
     private final Integer pointsJudged;
     private final Coverage.Figures figures;
+    private final String decidedBy;
 
     private KpiResult(ServerKpi kpi, AssertionStatus status, double actual, Predicate breached,
                       NotJudged notJudged, String notJudgedDetail, double coverage, int instances,
@@ -43,6 +44,13 @@ public final class KpiResult implements JudgedResult {
     private KpiResult(ServerKpi kpi, AssertionStatus status, double actual, Predicate breached,
                       NotJudged notJudged, String notJudgedDetail, double coverage, int instances,
                       Integer pointsJudged, Coverage.Figures figures) {
+        this(kpi, status, actual, breached, notJudged, notJudgedDetail, coverage, instances, pointsJudged, figures, null);
+    }
+
+    private KpiResult(ServerKpi kpi, AssertionStatus status, double actual, Predicate breached,
+                      NotJudged notJudged, String notJudgedDetail, double coverage, int instances,
+                      Integer pointsJudged, Coverage.Figures figures, String decidedBy) {
+        this.decidedBy = decidedBy;
         this.kpi = kpi;
         this.status = status;
         this.actual = actual;
@@ -64,7 +72,7 @@ public final class KpiResult implements JudgedResult {
             return this;
         }
         return new KpiResult(kpi, status, actual, breached, notJudged, notJudgedDetail, figures.coverage(), instances,
-                figures.points(), figures);
+                figures.points(), figures, decidedBy);
     }
 
     /**
@@ -73,7 +81,25 @@ public final class KpiResult implements JudgedResult {
      */
     KpiResult withInstances(int instances) {
         return new KpiResult(kpi, status, actual, breached, notJudged, notJudgedDetail, coverage, instances,
-                pointsJudged, figures);
+                pointsJudged, figures, decidedBy);
+    }
+
+    /**
+     * This NO DATA result read through its assert's {@code whenNoData} (spec 009): a PASS or a FAIL with no number and
+     * no band, standing on the figures the series had, whose {@link #decidedBy()} says so - {@code no data, read as
+     * PASS (whenNoData: pass): <the no-data sentence>}. Any other result, and an assert that keeps the default, is
+     * returned as it is: an error, a skip and a disabled assert are never read as no data.
+     */
+    public KpiResult readThroughWhenNoData() {
+        WhenNoData when = kpi.whenNoData();
+        if (status != AssertionStatus.NOT_JUDGED || notJudged == null
+                || notJudged.group() != NotJudged.Group.NO_DATA || when == null || when == WhenNoData.NOT_JUDGED) {
+            return this;
+        }
+        AssertionStatus verdict = when == WhenNoData.PASS ? AssertionStatus.PASS : AssertionStatus.FAIL;
+        String said = notJudgedDetail != null ? notJudgedDetail : notJudged.phrase();
+        return new KpiResult(kpi, verdict, Double.NaN, null, null, null, coverage, instances, pointsJudged, figures,
+                "no data, read as " + verdict.name() + " (whenNoData: " + when.key() + "): " + said);
     }
 
     /**
@@ -170,6 +196,12 @@ public final class KpiResult implements JudgedResult {
 
     /** What the result stands on (spec 007, FR-004), or {@code null} where {@link #pointsJudged()} is. */
     public Coverage.Figures figures() { return figures; }
+
+    /**
+     * Where a verdict came from when its assert's {@code whenNoData} gave it (spec 009): one sentence, the page's reason
+     * line and JUnit's. {@code null} on every other result.
+     */
+    public String decidedBy() { return decidedBy; }
 
     @Override
     public String toString() {

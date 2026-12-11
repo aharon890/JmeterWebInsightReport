@@ -298,6 +298,16 @@ function checkResult(result, expect) {
         assert.strictEqual(result.notJudgedDetail, expect.detail, 'detail');
     }
 
+    /* Spec 009: a verdict whenNoData gave says so, in one whole sentence, and has no number and no band. Every
+       other result carries none - so a side that reads no data where the other does not fails every case. */
+    if (expect.decidedBy !== undefined) {
+        assert.strictEqual(result.decidedBy, expect.decidedBy, 'decidedBy');
+        if (expect.actual === undefined) assert.ok(isNaN(result.actual), 'a whenNoData verdict has no number, but measured ' + result.actual);
+        assert.strictEqual(result.breached, null, 'a whenNoData verdict names no band');
+    } else {
+        assert.strictEqual(result.decidedBy == null ? null : result.decidedBy, null, 'only a whenNoData verdict says it was decided on no data');
+    }
+
     if (expect.breached !== undefined) {
         const op = Object.keys(expect.breached)[0];
         assert.ok(result.breached, 'no band fired');

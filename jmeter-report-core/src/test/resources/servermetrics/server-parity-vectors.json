@@ -2402,6 +2402,418 @@
    }
   },
   {
+   "name": "spec 009: whenNoData pass - a query that matched nothing PASSes, and says why",
+   "kpi": {
+    "id": "wnd-pass-empty",
+    "component": "c",
+    "query": "empty",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1
+    },
+    "whenNoData": "pass"
+   },
+   "expect": {
+    "status": "PASS",
+    "decidedBy": "no data, read as PASS (whenNoData: pass): the query matched no series",
+    "pointsJudged": null,
+    "instances": 0
+   }
+  },
+  {
+   "name": "spec 009: whenNoData fail - a query that matched nothing FAILs, with no number and no band",
+   "kpi": {
+    "id": "wnd-fail-empty",
+    "component": "c",
+    "query": "empty",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1
+    },
+    "whenNoData": "fail"
+   },
+   "expect": {
+    "status": "FAIL",
+    "decidedBy": "no data, read as FAIL (whenNoData: fail): the query matched no series",
+    "pointsJudged": null,
+    "instances": 0
+   }
+  },
+  {
+   "name": "spec 009: whenNoData notJudged, written out, is the default",
+   "kpi": {
+    "id": "wnd-notjudged-empty",
+    "component": "c",
+    "query": "empty",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1
+    },
+    "whenNoData": "notJudged"
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "NO_MATCH",
+    "detail": "the query matched no series",
+    "pointsJudged": null
+   }
+  },
+  {
+   "name": "spec 009: whenNoData pass - no point in the judged time (NO_VALUE) PASSes on 0 points",
+   "kpi": {
+    "id": "wnd-pass-ramp",
+    "component": "c",
+    "query": "ramp-only",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 100
+    },
+    "whenNoData": "pass"
+   },
+   "expect": {
+    "status": "PASS",
+    "decidedBy": "no data, read as PASS (whenNoData: pass): no value: max over the judged window [60000, 600000] has nothing to reduce - the series carries no complete window there",
+    "pointsJudged": 0
+   }
+  },
+  {
+   "name": "spec 009: whenNoData fail - no point in the judged time (NO_VALUE) FAILs on 0 points",
+   "kpi": {
+    "id": "wnd-fail-ramp",
+    "component": "c",
+    "query": "ramp-only",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 100
+    },
+    "whenNoData": "fail"
+   },
+   "expect": {
+    "status": "FAIL",
+    "decidedBy": "no data, read as FAIL (whenNoData: fail): no value: max over the judged window [60000, 600000] has nothing to reduce - the series carries no complete window there",
+    "pointsJudged": 0
+   }
+  },
+  {
+   "name": "spec 009: whenNoData pass - a breach budget with no complete window (NO_VALUE)",
+   "kpi": {
+    "id": "wnd-pass-budget",
+    "component": "c",
+    "query": "ramp-only",
+    "reduce": {
+     "kind": "max",
+     "over": {
+      "breachBudget": 0.07
+     }
+    },
+    "fail": {
+     "gt": 100
+    },
+    "whenNoData": "pass"
+   },
+   "expect": {
+    "status": "PASS",
+    "decidedBy": "no data, read as PASS (whenNoData: pass): no value: max breach budget 7% over the judged window [60000, 600000] has nothing to reduce - the series carries no complete window there",
+    "pointsJudged": 0
+   }
+  },
+  {
+   "name": "spec 009: whenNoData fail - a slope on one point (NO_VALUE) FAILs on that 1 point",
+   "kpi": {
+    "id": "wnd-fail-slope",
+    "component": "c",
+    "query": "single",
+    "reduce": {
+     "kind": "slope"
+    },
+    "fail": {
+     "gt": 1
+    },
+    "whenNoData": "fail"
+   },
+   "expect": {
+    "status": "FAIL",
+    "decidedBy": "no data, read as FAIL (whenNoData: fail): no value: slope over the judged window [60000, 600000] has nothing to reduce - the series carries no complete window there",
+    "pointsJudged": 1,
+    "instances": 1
+   }
+  },
+  {
+   "name": "spec 009: whenNoData pass with data - judged on its number, a FAIL stays a FAIL",
+   "kpi": {
+    "id": "wnd-pass-data-fail",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 90
+    },
+    "whenNoData": "pass"
+   },
+   "expect": {
+    "status": "FAIL",
+    "actual": 95,
+    "breached": {
+     "gt": 90
+    },
+    "pointsJudged": 37,
+    "instances": 1
+   }
+  },
+  {
+   "name": "spec 009: whenNoData fail with data - judged on its number, a PASS stays a PASS",
+   "kpi": {
+    "id": "wnd-fail-data-pass",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 96
+    },
+    "whenNoData": "fail"
+   },
+   "expect": {
+    "status": "PASS",
+    "actual": 95,
+    "pointsJudged": 37,
+    "instances": 1
+   }
+  },
+  {
+   "name": "spec 009: whenNoData pass never reads a failed source - SOURCE_FAILED stays an ERROR",
+   "kpi": {
+    "id": "wnd-pass-failed",
+    "component": "c",
+    "query": "failed",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1
+    },
+    "whenNoData": "pass"
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "SOURCE_FAILED",
+    "reason": "HTTP 503",
+    "pointsJudged": null
+   }
+  },
+  {
+   "name": "spec 009: whenNoData pass never reads a broken rule - INVALID_RULE stays an ERROR",
+   "kpi": {
+    "id": "wnd-pass-broken",
+    "component": "c",
+    "query": "empty",
+    "reduce": {
+     "kind": "maximum"
+    },
+    "fail": {
+     "gt": 1
+    },
+    "whenNoData": "pass"
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "INVALID_RULE",
+    "pointsJudged": null
+   }
+  },
+  {
+   "name": "spec 009: whenNoData pass never reads too few points - TOO_FEW_POINTS stays SKIPPED",
+   "minimumPoints": 100,
+   "kpi": {
+    "id": "wnd-pass-few",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 96
+    },
+    "whenNoData": "pass"
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "TOO_FEW_POINTS",
+    "detail": "37 points; webinsight.report.server.minimumpoints asks for 100",
+    "actual": 95,
+    "pointsJudged": 37,
+    "instances": 1
+   }
+  },
+  {
+   "name": "spec 009: whenNoData fail never reads a floor - no point under a coverage floor stays LOW_COVERAGE",
+   "config": {
+    "coverageFloor": 0.9
+   },
+   "kpi": {
+    "id": "wnd-fail-floor",
+    "component": "c",
+    "query": "ramp-only",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 100
+    },
+    "whenNoData": "fail"
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "LOW_COVERAGE",
+    "detail": "no point in the judged time: coverage 0% is below the floor 90% (collection.coverageFloor)",
+    "pointsJudged": 0
+   }
+  },
+  {
+   "name": "spec 009: whenNoData pass never reads a load not reached - LOAD_NOT_ACHIEVED stays SKIPPED",
+   "kpi": {
+    "id": "wnd-pass-noload",
+    "component": "c",
+    "query": "empty",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1
+    },
+    "whenNoData": "pass",
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gte": 50
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "LOAD_NOT_ACHIEVED",
+    "detail": "requiresLoad not met: throughput 12.50/s on GET /api/products, where it asks for ≥ 50 /s",
+    "pointsJudged": null
+   }
+  },
+  {
+   "name": "spec 009: whenNoData pass never reads a disabled assert",
+   "kpi": {
+    "id": "wnd-pass-parked",
+    "component": "c",
+    "query": "empty",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1
+    },
+    "whenNoData": "pass",
+    "enabled": false
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "DISABLED",
+    "pointsJudged": null
+   }
+  },
+  {
+   "name": "spec 009: whenNoData is read as across is - trimmed, any case",
+   "kpi": {
+    "id": "wnd-spelled",
+    "component": "c",
+    "query": "empty",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1
+    },
+    "whenNoData": " PASS "
+   },
+   "expect": {
+    "status": "PASS",
+    "decidedBy": "no data, read as PASS (whenNoData: pass): the query matched no series",
+    "pointsJudged": null
+   }
+  },
+  {
+   "name": "spec 009: an empty whenNoData is the default, as an empty across is",
+   "kpi": {
+    "id": "wnd-blank",
+    "component": "c",
+    "query": "empty",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1
+    },
+    "whenNoData": ""
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "NO_MATCH",
+    "pointsJudged": null
+   }
+  },
+  {
+   "name": "spec 009: a whenNoData that is not one of the three is refused, naming them",
+   "kpi": {
+    "id": "wnd-bad",
+    "component": "c",
+    "query": "empty",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1
+    },
+    "whenNoData": "ok"
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "INVALID_RULE",
+    "detail": "whenNoData 'ok' is not one of notJudged, pass, fail",
+    "pointsJudged": null
+   }
+  },
+  {
+   "name": "spec 009: a whenNoData of true is read by its text, as Jackson binds a string, and refused",
+   "kpi": {
+    "id": "wnd-bool",
+    "component": "c",
+    "query": "empty",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1
+    },
+    "whenNoData": true
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "INVALID_RULE",
+    "detail": "whenNoData 'true' is not one of notJudged, pass, fail",
+    "pointsJudged": null
+   }
+  },
+  {
    "name": "coverage of the judged time below the file's floor (spec 007: compared when the report judges, with the measured number)",
    "config": {
     "coverageFloor": 0.9
@@ -5254,7 +5666,7 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "\"onMissing\" is not a key of a server assert. A series that is missing is NOT_JUDGED with a reason — SOURCE_FAILED, NO_MATCH or LOW_COVERAGE — and the reason, not a policy, decides what happens: a collection failure is a config error under failonerror, and a query matching nothing is counted and never fatal on its own.",
+    "detail": "\"onMissing\" is not a key of a server assert. To say what no data means for this assert, write \"whenNoData\": \"pass\" or \"fail\" (the default is \"notJudged\"). It reads only NO DATA - a query that matched nothing, or no point in the judged time; a failed source and a broken rule stay errors, and a coverage floor or a minimum of points still decides.",
     "pointsJudged": null
    }
   },
@@ -6813,6 +7225,35 @@
      "tooFewPoints": 0
     },
     "configErrors": 0
+   }
+  },
+  {
+   "name": "spec 009: a whenNoData verdict counts as a verdict, never as not judged",
+   "kpiIds": [
+    "wnd-fail-empty",
+    "wnd-pass-ramp",
+    "wnd-fail-data-pass",
+    "wnd-pass-failed"
+   ],
+   "expect": {
+    "status": "FAIL",
+    "declared": 4,
+    "evaluated": 4,
+    "passed": 2,
+    "warned": 0,
+    "failed": 1,
+    "notJudged": {
+     "total": 1,
+     "disabled": 0,
+     "noMatch": 0,
+     "noValue": 0,
+     "invalidRule": 0,
+     "sourceFailed": 1,
+     "lowCoverage": 0,
+     "loadNotAchieved": 0,
+     "tooFewPoints": 0
+    },
+    "configErrors": 1
    }
   }
  ],

@@ -367,6 +367,14 @@
           ],
           "description": "How instances fold into one number. The catalogue's for a metric, otherwise max."
         },
+        "whenNoData": {
+          "enum": [
+            "notJudged",
+            "pass",
+            "fail"
+          ],
+          "description": "What no data means for this assert: a query that matched nothing, or no point in the judged time (NO DATA). notJudged (the default) decides nothing; pass and fail are a verdict with no number, saying it came from no data. A failed source, a broken rule, a coverage floor and a minimum of points are never read as no data."
+        },
         "warn": {
           "$ref": "#/definitions/predicate"
         },

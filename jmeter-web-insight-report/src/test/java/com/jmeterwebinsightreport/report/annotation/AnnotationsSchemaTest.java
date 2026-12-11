@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.introspect.BeanPropertyDefinition;
 import com.jmeterwebinsightreport.core.assertion.Predicate;
 import com.jmeterwebinsightreport.core.servermetrics.Across;
+import com.jmeterwebinsightreport.core.servermetrics.WhenNoData;
 import com.jmeterwebinsightreport.core.servermetrics.Durations;
 import com.jmeterwebinsightreport.core.servermetrics.KpiUsability;
 import com.jmeterwebinsightreport.core.servermetrics.Reducer;
@@ -141,6 +142,15 @@ class AnnotationsSchemaTest {
         definition("serverAssert").path("properties").path("across").path("enum")
                 .forEach(n -> declared.add(n.asText()));
         assertEquals(Across.vocabulary(), String.join(", ", declared));
+    }
+
+    /** Spec 009: the values the schema offers are the ones the mapper reads, in the order its refusal names them. */
+    @Test
+    void whenNoDataIsTheMappersVocabulary() throws IOException {
+        List<String> declared = new ArrayList<>();
+        definition("serverAssert").path("properties").path("whenNoData").path("enum")
+                .forEach(n -> declared.add(n.asText()));
+        assertEquals(WhenNoData.vocabulary(), String.join(", ", declared));
     }
 
     // ---- (c) every key the loader reads, and only those ----------------------------------------

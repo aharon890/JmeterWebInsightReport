@@ -19229,6 +19229,8 @@ WIR.serverKpis = (function () {
             status: baked.status,
             notJudged: baked.notJudged || null,
             notJudgedDetail: baked.reason || null,
+            /* The sentence a verdict whenNoData gave carries (spec 009): chartData's copy, never the JSON's. */
+            decidedBy: baked.decidedBy || null,
             actual: baked.actual === null || baked.actual === undefined ? NaN : baked.actual,
             coverage: baked.coverage === null || baked.coverage === undefined ? NaN : baked.coverage,
             instances: baked.instances || 0,
@@ -19301,6 +19303,10 @@ WIR.serverKpis = (function () {
         if (v && v.status === 'NOT_JUDGED') {
             return { cls: '', text: 'Not judged — ' + (v.notJudgedDetail
                 || S.REASON_PHRASE[v.notJudged] || 'no reason given') };
+        }
+        /* A verdict the assert's whenNoData gave (spec 009) has no number: the line under it says what decided it. */
+        if (v && v.decidedBy) {
+            return { cls: '', text: v.decidedBy.charAt(0).toUpperCase() + v.decidedBy.slice(1) };
         }
         return null;
     }
@@ -22730,11 +22736,10 @@ WIR.serverKpis = (function () {
             + 'on another), each saying which end was missed.',
         warnAt: '"warnAt" is not a key of a server assert. There is no implicit 80% '
             + 'warning; write the warn band you mean: "warn": {"gt": 640}.',
-        onMissing: '"onMissing" is not a key of a server assert. A series that is missing '
-            + 'is NOT_JUDGED '
-            + 'with a reason — SOURCE_FAILED, NO_MATCH or LOW_COVERAGE — and the reason, not a '
-            + 'policy, decides what happens: a collection failure is a config error under '
-            + 'failonerror, and a query matching nothing is counted and never fatal on its own.',
+        onMissing: '"onMissing" is not a key of a server assert. To say what no data means for '
+            + 'this assert, write "whenNoData": "pass" or "fail" (the default is "notJudged"). '
+            + 'It reads only NO DATA - a query that matched nothing, or no point in the judged time; a failed '
+            + 'source and a broken rule stay errors, and a coverage floor or a minimum of points still decides.',
         onLoadShortfall: '"onLoadShortfall" is not a key of a server assert. State the load '
             + 'the assert needs instead — "requiresLoad": {"target": {"scope": "overall"}, '
             + '"metric": "throughput", "gte": 10} — and a run that missed it leaves this server '
@@ -23256,6 +23261,20 @@ WIR.serverKpis = (function () {
             }
         }
 
+        /* What a NO DATA result means (spec 009), read as across is - ServerMetricsMapper's order and words. The key is
+           not in KPI_KEYS: it rides kpi.extra, so every Save writes it back as the file wrote it (the editor has no
+           control for it). */
+        var whenText = json.whenNoData === undefined || json.whenNoData === null ? null : String(jsonText(json.whenNoData));
+        kpi.whenNoData = 'notJudged';
+        if (whenText !== null && javaTrim(whenText) !== '') {
+            var when = javaTrim(whenText).toLowerCase();
+            if (hasOwn(WHEN_NO_DATA_KEYS, when)) {
+                kpi.whenNoData = WHEN_NO_DATA_KEYS[when];
+            } else {
+                problem('UNREADABLE_FIELD', "whenNoData '" + whenText + "' is not one of " + WHEN_NO_DATA_VOCABULARY);
+            }
+        }
+
         var warn = readBand(json.warn, 'warn');
         kpi.warn = warn.band;
         if (!kpi.warn && warn.problem) {
@@ -23286,6 +23305,10 @@ WIR.serverKpis = (function () {
 
         return kpi;
     }
+
+    /** WhenNoData.fromKey: a lower-cased key to the value; WhenNoData.vocabulary() for the refusal (spec 009). */
+    var WHEN_NO_DATA_KEYS = { notjudged: 'notJudged', pass: 'pass', fail: 'fail' };
+    var WHEN_NO_DATA_VOCABULARY = 'notJudged, pass, fail';
 
     /** The keys this build writes. Anything else the file had rides through untouched. */
     var KPI_KEYS = {
@@ -24147,7 +24170,9 @@ WIR.serverKpis = (function () {
             pointsJudged: points === undefined ? null : points,
             breached: null,
             /* KpiResult.figures: what the verdict stands on (spec 007, FR-004), null before its points. */
-            figures: null
+            figures: null,
+            /* KpiResult.decidedBy: set only by readThroughWhenNoData (spec 009). */
+            decidedBy: null
         };
     }
 
@@ -24169,8 +24194,31 @@ WIR.serverKpis = (function () {
         return {
             kpi: kpi, id: kpi.id, status: status, notJudged: null, notJudgedDetail: null,
             actual: actual, coverage: coverage, instances: instances, pointsJudged: points, breached: band,
-            figures: null
+            figures: null, decidedBy: null
         };
+    }
+
+    /**
+     * KpiResult.readThroughWhenNoData (spec 009): a NO DATA result (NO_MATCH, NO_VALUE) read through its assert's
+     * whenNoData - a PASS or a FAIL with no number and no band, on the figures the series had, saying so in
+     * decidedBy. Every other result, and an assert that keeps the default, is returned as it is.
+     */
+    function readThroughWhenNoData(result) {
+        var when = result.kpi && result.kpi.whenNoData;
+        if (result.status !== 'NOT_JUDGED' || !result.notJudged || S.REASON_GROUP[result.notJudged] !== 'NO_DATA'
+                || !when || when === 'notJudged') {
+            return result;
+        }
+        var verdict = when === 'pass' ? 'PASS' : 'FAIL';
+        var said = result.notJudgedDetail !== null && result.notJudgedDetail !== undefined ? result.notJudgedDetail
+            : (S.REASON_PHRASE[result.notJudged] || '');
+        result.status = verdict;
+        result.notJudged = null;
+        result.notJudgedDetail = null;
+        result.actual = NaN;
+        result.breached = null;
+        result.decidedBy = 'no data, read as ' + verdict + ' (whenNoData: ' + when + '): ' + said;
+        return result;
     }
 
     /** KpiResult.withFigures: the result standing on `figures`, its points and coverage theirs (spec 007). */
@@ -24620,8 +24668,9 @@ WIR.serverKpis = (function () {
         }
         var reason = STATUS_REASON[status];
         if (reason) {
-            return notJudged(kpi, reason, collectionDetail(status, series, config, payload),
-                coverage, instances);
+            /* NO_MATCH is NO DATA: read through whenNoData here, the arm a capped row is judged by (spec 009). */
+            return readThroughWhenNoData(notJudged(kpi, reason, collectionDetail(status, series, config, payload),
+                coverage, instances));
         }
 
         /* The figures the floor and the minimum read: the points' own on a series this page can recompute, Java's
@@ -24662,9 +24711,9 @@ WIR.serverKpis = (function () {
         if (reduced === null) {
             var spacing = sustainedNeedsWholeSpacing(kpi, series, window, step, NaN, instances, points);
             if (spacing) return withFigures(spacing, figures);
-            return withFigures(notJudged(kpi, 'NO_VALUE', 'no value: ' + describeReducer(kpi)
+            return readThroughWhenNoData(withFigures(notJudged(kpi, 'NO_VALUE', 'no value: ' + describeReducer(kpi)
                 + ' over the judged window [' + window[0] + ', ' + window[1] + '] has nothing to '
-                + 'reduce - the series carries no complete window there', NaN, instances, points), figures);
+                + 'reduce - the series carries no complete window there', NaN, instances, points), figures));
         }
         return withFigures(judge(kpi, reduced, NaN, instances, points), figures);
     }
@@ -28414,6 +28463,7 @@ WIR.serverKpis = (function () {
                     status: v ? v.status : null,
                     notJudged: v ? v.notJudged || null : null,
                     detail: v ? v.notJudgedDetail || null : null,
+                    decidedBy: v ? v.decidedBy || null : null,
                     actual: v && !isNaN(v.actual) ? v.actual : null,
                     coverage: v && !isNaN(v.coverage) ? v.coverage : null,
                     instances: v ? v.instances : null,
