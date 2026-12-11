@@ -324,6 +324,10 @@ and `{state="active"${andMatch}}` into `{state="active",instance="orders-db:5432
 `match` both expand to nothing. Two components of one type with no `match` resolve to the same
 query, and the payload still keeps their series apart by component.
 
+**The rate window.** A query that takes a rate reads `[${rateWindow}]`, filled with four scrape intervals:
+`[1m]` at 15 s, `[4m]` at 1 m. `wir-collect` reads the interval from Prometheus, or takes `--scrape-interval`
+or `--rate-window` ([The rate window](16-Server-Reference.md#the-rate-window)).
+
 ## A JVM on another library, and a host metric the type lacks: custom queries
 
 The `jvm` type reads Micrometer's names. A JVM instrumented otherwise is a `custom` component whose
@@ -339,12 +343,12 @@ no maximum, and its thread count and CPU are named otherwise.
 | Measures | Query | Reduce | Band direction |
 |---|---|---|---|
 | Heap used, % of max | `100 * sum by (instance) (jvm_memory_used_bytes{area="heap"}) / sum by (instance) (jvm_memory_max_bytes{area="heap"} > 0)` | `max` | `gt` |
-| Time in GC, % | `100 * sum by (instance) (rate(jvm_gc_collection_seconds_sum[1m]))` | `p95` (sustained, not a single spike) | `gt` |
+| Time in GC, % | `100 * sum by (instance) (rate(jvm_gc_collection_seconds_sum[${rateWindow}]))` | `p95` (sustained, not a single spike) | `gt` |
 | Live threads | `max by (instance) (jvm_threads_current)` | `max` | `gt` |
-| Process CPU, cores | `sum by (instance) (rate(process_cpu_seconds_total[1m]))` | `p95` | `gt` |
+| Process CPU, cores | `sum by (instance) (rate(process_cpu_seconds_total[${rateWindow}]))` | `p95` | `gt` |
 
-A `rate(…[1m])` window must cover at least two scrapes. With a 30 s scrape interval, `[1m]` is the
-shortest that works.
+A `rate()` window must cover at least two scrapes. `${rateWindow}` is filled as the catalogue's is, with four
+scrape intervals, so it does. A fixed `[1m]` holds two scrapes at a 30 s interval and none at 1 m.
 
 To aim a query at one environment's hosts, put the selector in an environment variable:
 `node_load1{cluster="${env.cluster}"}` (see [Environments](16-Server-Reference.md#environments-and-interpolation)).

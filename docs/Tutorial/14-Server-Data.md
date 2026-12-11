@@ -194,6 +194,9 @@ flock "$RUN/.rebuild.lock" sh -c "jmeter -g '$RUN/results.jtl' -o '$RUN/report.n
 - Gate with the DEFAULT or STRICT line of the [Server tab's gating section](13-Server-Tab.md#gating-a-pipeline).
 - Prometheus: run `wir-collect --prometheus-url …` in place of the export and name its
   `server-metrics.json` in `webinsight.report.servermetrics` (see [wir-collect](16-Server-Reference.md#wir-collect)).
+  It reads Prometheus's scrape interval and sets the rate window from it
+  ([The rate window](16-Server-Reference.md#the-rate-window)). A CSV names its rows by metric, so the window does not
+  matter for one.
 
 ## Lining up the data with the run
 

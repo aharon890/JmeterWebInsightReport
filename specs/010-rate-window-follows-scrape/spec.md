@@ -47,10 +47,27 @@ same, and fills it in from what Prometheus itself reports.
    - With a live Prometheus, the scrape interval (read or given) is also the default `--step`; a given `--step` wins.
      A CSV keeps its measured step and `--recording` its 15 s.
 4. **The report uses the window the collection used.** The payload records it, `"rateWindow": "4m"` at its top level
-   beside `environment`, **only when it is not `1m`**. The report's mapper fills from it, and the page reads the same
+   after `window`, **only when it is not `1m`**. The report's mapper fills from it, and the page reads the same
    key from its copy of the payload (`chartData.serverMetrics.rateWindow`, also only when present). A payload with a
    `rateWindow` that is not a Prometheus duration is refused as unreadable. Without a payload (the interim report) the
    window is the default.
+5. **Decided while building (2026-12-11).**
+   - The console line, one per collection that is told or reads something (nothing given and no Prometheus: no line,
+     so a CSV collection's console is as before):
+     `scrape interval 1m, read from Prometheus (2 targets) - rate window [4m], step 1m`;
+     `scrape interval 1m, the largest Prometheus reports (3 targets: 15s, 1m) - rate window [4m], step 1m`;
+     `scrape interval not read from Prometheus (it has no active target) - keeping 15s: rate window [1m], step 15s`;
+     `scrape interval 30s, given - rate window [5m] (given), step 15s (given)`. The step is named for Prometheus only.
+   - `--rate-window` and `--step` both given: nothing is left to read, so Prometheus is not asked.
+   - `--recording` and `--csv` never ask. A recording is replayed under the window it was recorded at, so its
+     `--scrape-interval` is given by hand.
+   - An assert with no `id` and its own `${rateWindow}` query derives its id from the filled query
+     (`c-sum-rate-errors-total-4m`), as `ServerKpi.deriveId` derives every id from the query it judges. Documented:
+     give it an `id` to keep one name across windows.
+   - The page's editor shows and saves an assert's own query as the file wrote it, `${rateWindow}` kept; the board
+     and the lookup use the filled text.
+   - A CSV row that answers an assert's own `${rateWindow}` query names the filled text (`rate(x[1m])`), because the
+     query is filled before the rows are matched. Before this feature such a query was refused outright.
 
 ## The names (before / after)
 
