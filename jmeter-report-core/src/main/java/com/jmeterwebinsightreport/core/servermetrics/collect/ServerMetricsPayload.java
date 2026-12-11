@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.jmeterwebinsightreport.core.servermetrics.CollectionStatus;
+import com.jmeterwebinsightreport.core.servermetrics.RateWindow;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -40,6 +41,7 @@ public class ServerMetricsPayload {
     private String environment;
     private String collectedAt;
     private Window window;
+    private String rateWindow;
     private List<SourceRecord> sources = new ArrayList<>();
     private List<SeriesRecord> series = new ArrayList<>();
 
@@ -55,6 +57,22 @@ public class ServerMetricsPayload {
     public void setCollectedAt(String collectedAt) { this.collectedAt = collectedAt; }
     public Window getWindow() { return window; }
     public void setWindow(Window window) { this.window = window; }
+
+    /**
+     * The window every {@code ${rateWindow}} of the collection was filled with (spec 010), as the queries write it
+     * ({@code "4m"}); absent at the default, {@code 1m}, so a collection at the default scrape interval writes the
+     * payload it always wrote. The report maps the block under it, and the page fills its queries with the same text.
+     */
+    public String getRateWindow() { return rateWindow; }
+    public void setRateWindow(String rateWindow) { this.rateWindow = rateWindow; }
+
+    /**
+     * {@link #getRateWindow()} read: the default when none is recorded, {@code null} when the recorded text is not a
+     * Prometheus duration (the loader refuses such a payload).
+     */
+    public RateWindow rateWindow() {
+        return rateWindow == null ? RateWindow.DEFAULT : RateWindow.parse(rateWindow);
+    }
     public List<SourceRecord> getSources() { return sources; }
     public void setSources(List<SourceRecord> sources) { this.sources = sources == null ? new ArrayList<SourceRecord>() : sources; }
     public List<SeriesRecord> getSeries() { return series; }

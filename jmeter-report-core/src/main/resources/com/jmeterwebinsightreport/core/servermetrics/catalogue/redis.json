@@ -55,7 +55,7 @@
       "direction": "higher",
       "dimension": "per Redis node",
       "recommended": true,
-      "queries": { "prometheus": "sum by (instance) (increase(redis_evicted_keys_total${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (increase(redis_evicted_keys_total${match}[${rateWindow}]))" },
       "names": {
         "telegraf": { "metric": "redis.evicted_keys", "kind": "counter", "scale": 60 },
         "datadog": { "metric": "redis.keys.evicted", "kind": "counter", "scale": 60, "note": "a raw total since the server started, although metadata.csv calls it a gauge" },
@@ -110,7 +110,7 @@
       "dimension": "per Redis node",
       "recommended": true,
       "safeDefault": { "fail": { "gt": 0 } },
-      "queries": { "prometheus": "sum by (instance) (increase(redis_rejected_connections_total${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (increase(redis_rejected_connections_total${match}[${rateWindow}]))" },
       "names": {
         "telegraf": { "metric": "redis.rejected_connections", "kind": "counter", "scale": 60 },
         "datadog": { "metric": "redis.net.rejected", "kind": "counter", "scale": 60, "note": "a raw total since the server started, although metadata.csv calls it a gauge" },
@@ -129,7 +129,7 @@
       "ceiling": 100,
       "dimension": "per Redis node",
       "recommended": true,
-      "queries": { "prometheus": "100 * sum by (instance) (rate(redis_keyspace_hits_total${match}[1m])) / (sum by (instance) (rate(redis_keyspace_hits_total${match}[1m])) + sum by (instance) (rate(redis_keyspace_misses_total${match}[1m])))" },
+      "queries": { "prometheus": "100 * sum by (instance) (rate(redis_keyspace_hits_total${match}[${rateWindow}])) / (sum by (instance) (rate(redis_keyspace_hits_total${match}[${rateWindow}])) + sum by (instance) (rate(redis_keyspace_misses_total${match}[${rateWindow}])))" },
       "names": {
         "telegraf": null,
         "datadog": null,
@@ -147,7 +147,7 @@
       "direction": "lower",
       "dimension": "per Redis node",
       "recommended": false,
-      "queries": { "prometheus": "sum by (instance) (rate(redis_commands_processed_total${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (rate(redis_commands_processed_total${match}[${rateWindow}]))" },
       "names": {
         "telegraf": { "metric": "redis.total_commands_processed", "kind": "counter" },
         "datadog": { "metric": "redis.net.commands", "kind": "rate" },
@@ -164,7 +164,7 @@
       "direction": "higher",
       "dimension": "per Redis node",
       "recommended": true,
-      "queries": { "prometheus": "1e6 * sum by (instance) (rate(redis_commands_duration_seconds_total${match}[1m])) / sum by (instance) (rate(redis_commands_total${match}[1m]))" },
+      "queries": { "prometheus": "1e6 * sum by (instance) (rate(redis_commands_duration_seconds_total${match}[${rateWindow}])) / sum by (instance) (rate(redis_commands_total${match}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "datadog": null,
@@ -183,7 +183,7 @@
       "ceiling": 100,
       "dimension": "per Redis node",
       "recommended": true,
-      "queries": { "prometheus": "100 * (sum by (instance) (rate(redis_cpu_sys_main_thread_seconds_total${match}[1m])) + sum by (instance) (rate(redis_cpu_user_main_thread_seconds_total${match}[1m])))" },
+      "queries": { "prometheus": "100 * (sum by (instance) (rate(redis_cpu_sys_main_thread_seconds_total${match}[${rateWindow}])) + sum by (instance) (rate(redis_cpu_user_main_thread_seconds_total${match}[${rateWindow}])))" },
       "names": {
         "telegraf": null,
         "datadog": null,
@@ -276,7 +276,7 @@
       "direction": "higher",
       "dimension": "per Redis node",
       "recommended": true,
-      "queries": { "prometheus": "sum by (instance) (increase(redis_slowlog_last_id${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (increase(redis_slowlog_last_id${match}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "datadog": { "metric": "redis.slowlog.micros.count", "kind": "rate", "scale": 60, "note": "new slow-log entries per second; the check reads at most 128 per run, so a burst saturates" },

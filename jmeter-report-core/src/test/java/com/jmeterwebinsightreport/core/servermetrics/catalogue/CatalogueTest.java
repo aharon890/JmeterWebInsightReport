@@ -182,6 +182,133 @@ class CatalogueTest {
         }
     }
 
+    /**
+     * Spec 010 (US2): today's identity of every catalogue metric, with no match and with two, as the code of
+     * 4.10.0 resolved it before the rate window became the {@code ${rateWindow}} placeholder. Generated once from
+     * the unchanged tree; never regenerated for this feature. A metric added since is not in it.
+     */
+    private static com.fasterxml.jackson.databind.JsonNode identitiesAt15s() throws Exception {
+        try (java.io.InputStream in = CatalogueTest.class.getResourceAsStream(
+                "/servermetrics/catalogue-identities-at-15s.json")) {
+            assertNotNull(in, "the snapshot of today's identities is missing");
+            return new ObjectMapper().readTree(in);
+        }
+    }
+
+    private static List<String> snapshotMatches(com.fasterxml.jackson.databind.JsonNode snapshot) {
+        List<String> matches = new ArrayList<>();
+        for (com.fasterxml.jackson.databind.JsonNode m : snapshot.get("matches")) {
+            matches.add(m.isNull() ? null : m.asText());
+        }
+        return matches;
+    }
+
+    /**
+     * At the default scrape interval (15 s, so a window of {@code 1m}) every identity is the snapshot's text,
+     * character for character: no collectionId, no recorded answer (found by the query's hash), no golden and no
+     * committed payload can move.
+     */
+    @Test
+    void atTheDefaultScrapeIntervalEveryIdentityIsTheTextItHadBefore() throws Exception {
+        com.fasterxml.jackson.databind.JsonNode snapshot = identitiesAt15s();
+        List<String> matches = snapshotMatches(snapshot);
+        com.fasterxml.jackson.databind.JsonNode identities = snapshot.get("identities");
+        int checked = 0;
+        for (java.util.Iterator<String> it = identities.fieldNames(); it.hasNext(); ) {
+            String key = it.next();
+            int dot = key.indexOf('.');
+            CatalogueType type = catalogue.type(key.substring(0, dot));
+            assertNotNull(type, key + ": its type left the catalogue");
+            CatalogueMetric m = type.metrics().get(key.substring(dot + 1));
+            assertNotNull(m, key + " left the catalogue");
+            for (int i = 0; i < matches.size(); i++) {
+                assertEquals(identities.get(key).get(i).asText(), m.identity(matches.get(i)),
+                        key + " with match " + matches.get(i));
+            }
+            checked++;
+        }
+        assertEquals(identities.size(), checked);
+        assertTrue(checked >= 143, "the snapshot holds every metric of 4.10.0: " + checked);
+    }
+
+    /** The same equality through the window-taking overloads, at the default window and at 15 s. */
+    @Test
+    void theDefaultWindowAndAFifteenSecondScrapeFillTheSnapshotsText() throws Exception {
+        com.fasterxml.jackson.databind.JsonNode snapshot = identitiesAt15s();
+        List<String> matches = snapshotMatches(snapshot);
+        for (CatalogueType type : catalogue.types().values()) {
+            for (CatalogueMetric m : type.metrics().values()) {
+                com.fasterxml.jackson.databind.JsonNode row = snapshot.get("identities").get(type.key() + "." + m.name());
+                assertNotNull(row, type.key() + "." + m.name() + " is not in the snapshot");
+                for (int i = 0; i < matches.size(); i++) {
+                    String today = row.get(i).asText();
+                    assertEquals(today, m.identity(matches.get(i), com.jmeterwebinsightreport.core.servermetrics.RateWindow.DEFAULT));
+                    assertEquals(today, m.identity(matches.get(i),
+                            com.jmeterwebinsightreport.core.servermetrics.RateWindow.forScrapeInterval(15_000)));
+                    assertEquals(today, m.identity(matches.get(i), null), "a null window is the default");
+                    if (m.queries().containsKey(Catalogue.PROMETHEUS)) {
+                        assertEquals(today, m.query(Catalogue.PROMETHEUS, matches.get(i),
+                                com.jmeterwebinsightreport.core.servermetrics.RateWindow.DEFAULT));
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Grafana's {@code $__rate_interval}: four scrapes. At 30 s every rate window of the catalogue is {@code [2m]},
+     * at 60 s {@code [4m]}, and nothing else in any query moves.
+     */
+    @Test
+    void aThirtySecondScrapeWidensEveryRateWindowToTwoMinutesAndASixtySecondOneToFour() throws Exception {
+        com.fasterxml.jackson.databind.JsonNode snapshot = identitiesAt15s();
+        List<String> matches = snapshotMatches(snapshot);
+        com.jmeterwebinsightreport.core.servermetrics.RateWindow at30 =
+                com.jmeterwebinsightreport.core.servermetrics.RateWindow.forScrapeInterval(30_000);
+        com.jmeterwebinsightreport.core.servermetrics.RateWindow at60 =
+                com.jmeterwebinsightreport.core.servermetrics.RateWindow.forScrapeInterval(60_000);
+        int windows = 0;
+        for (CatalogueType type : catalogue.types().values()) {
+            for (CatalogueMetric m : type.metrics().values()) {
+                com.fasterxml.jackson.databind.JsonNode row = snapshot.get("identities").get(type.key() + "." + m.name());
+                for (int i = 0; i < matches.size(); i++) {
+                    String today = row.get(i).asText();
+                    String where = type.key() + "." + m.name() + " with match " + matches.get(i);
+                    assertEquals(today.replace("[1m]", "[2m]"), m.identity(matches.get(i), at30), where);
+                    assertEquals(today.replace("[1m]", "[4m]"), m.identity(matches.get(i), at60), where);
+                    if (i == 0) {
+                        windows += today.split("\\[1m]", -1).length - 1;
+                    }
+                }
+            }
+        }
+        assertEquals(100, windows, "the catalogue's rate windows (iteration 17 counted 100)");
+    }
+
+    /** Every window of the type files is the placeholder now; none is written as a fixed minute. */
+    @Test
+    void noTypeFileWritesAFixedOneMinuteWindow() throws Exception {
+        int placeholders = 0;
+        for (CatalogueType type : catalogue.types().values()) {
+            String file = "/com/jmeterwebinsightreport/core/servermetrics/catalogue/" + type.key() + ".json";
+            String text;
+            try (java.io.InputStream in = CatalogueTest.class.getResourceAsStream(file)) {
+                assertNotNull(in, file);
+                text = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            }
+            assertFalse(text.contains("[1m]"), type.key() + ".json still writes a fixed [1m] window");
+            placeholders += text.split("\\[\\$\\{rateWindow}]", -1).length - 1;
+            for (CatalogueMetric m : type.metrics().values()) {
+                String template = m.queries().get(Catalogue.PROMETHEUS);
+                if (template != null && template.contains("rateWindow")) {
+                    assertTrue(template.contains("[${rateWindow}]"),
+                            type.key() + "." + m.name() + ": the placeholder stands only as a range selector's window");
+                }
+            }
+        }
+        assertEquals(100, placeholders);
+    }
+
     @Test
     void safeDefaultsPointTheWayTheMetricIsWorse() {
         for (CatalogueType type : catalogue.types().values()) {
@@ -1293,7 +1420,8 @@ class CatalogueTest {
             String q = m.queries().get(Catalogue.PROMETHEUS);
             if (q != null && q.contains("oracledb_wait_time_")) {
                 waits++;
-                assertTrue(q.matches(".*rate\\(oracledb_wait_time_[a-z_]+\\$\\{match}\\[1m]\\).*"), m.name() + ": " + q);
+                // The template's window is the placeholder (spec 010); the resolved query above is today's [1m].
+                assertTrue(q.matches(".*rate\\(oracledb_wait_time_[a-z_]+\\$\\{match}\\[\\$\\{rateWindow}]\\).*"), m.name() + ": " + q);
             }
         }
         assertEquals(3, waits, "concurrency, user I/O and commit");

@@ -111,7 +111,7 @@
       "direction": "higher",
       "dimension": "per database",
       "recommended": true,
-      "queries": { "prometheus": "sum by (instance) (rate(oracledb_wait_time_concurrency${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (rate(oracledb_wait_time_concurrency${match}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "datadog": null,
@@ -129,7 +129,7 @@
       "direction": "higher",
       "dimension": "per database",
       "recommended": false,
-      "queries": { "prometheus": "sum by (instance) (rate(oracledb_wait_time_user_io${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (rate(oracledb_wait_time_user_io${match}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "datadog": null,
@@ -147,7 +147,7 @@
       "direction": "higher",
       "dimension": "per database",
       "recommended": false,
-      "queries": { "prometheus": "sum by (instance) (rate(oracledb_wait_time_commit${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (rate(oracledb_wait_time_commit${match}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "datadog": null,
@@ -165,7 +165,7 @@
       "direction": "higher",
       "dimension": "per database, its busiest instance",
       "recommended": true,
-      "queries": { "prometheus": "max by (instance) (sum by (instance, inst_id) (rate(oracledb_sysstat_cpu_used_by_this_session${match}[1m])) / max by (instance, inst_id) (oracledb_db_system_value{name=\"cpu_count\"${andMatch}}))" },
+      "queries": { "prometheus": "max by (instance) (sum by (instance, inst_id) (rate(oracledb_sysstat_cpu_used_by_this_session${match}[${rateWindow}])) / max by (instance, inst_id) (oracledb_db_system_value{name=\"cpu_count\"${andMatch}}))" },
       "names": {
         "telegraf": null,
         "datadog": null,
@@ -220,7 +220,7 @@
       "direction": "higher",
       "dimension": "per database",
       "recommended": false,
-      "queries": { "prometheus": "sum by (instance) (rate(oracledb_sysstat_parse_count_hard${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (rate(oracledb_sysstat_parse_count_hard${match}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "datadog": { "metric": "oracle.hard_parses", "kind": "rate", "note": "needs dbm: true in the Oracle check's config" },
@@ -259,7 +259,7 @@
       "dimension": "per database",
       "recommended": true,
       "safeDefault": { "fail": { "gt": 0 } },
-      "queries": { "prometheus": "sum by (instance) (increase(oracledb_sysstat_enqueue_deadlocks${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (increase(oracledb_sysstat_enqueue_deadlocks${match}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "datadog": { "metric": "oracle.enqueue_deadlocks", "kind": "rate", "scale": 60, "note": "needs dbm: true in the Oracle check's config" },

@@ -118,6 +118,10 @@ public final class Collector {
         payload.setEnvironment(envName);
         payload.setCollectedAt(collectedAt);
         payload.setWindow(run.window());
+        // The rate window the block was resolved under (spec 010), only when it is not the one every query had
+        // before the placeholder: a collection at the default writes the payload it always wrote.
+        payload.setRateWindow(config.rateWindow() == null || config.rateWindow().isDefault()
+                ? null : config.rateWindow().text());
 
         // Sources first: resolve the URL once, record the outcome once.
         Map<String, ServerSource> resolved = new LinkedHashMap<>();
@@ -280,6 +284,43 @@ public final class Collector {
     }
 
     /**
+     * The scrape interval {@code source} reports (spec 010), asked through the URL {@link #collect} would use: its
+     * {@code ${env.*}}, {@code ${run.*}} and {@code ${secret.*}} resolved in the same scope, the reason it could not be
+     * read masked by value as every text about the source is. A source that is not a live Prometheus, an undeclared
+     * environment and a URL that does not resolve are each "not read", with the reason.
+     */
+    public ScrapeIntervals scrapeIntervals(ServerMetricsConfig config, String environment, Run run, ServerSource source) {
+        if (source == null || source.type() != ServerSource.Type.PROMETHEUS || !source.usable()) {
+            return ScrapeIntervals.unknown("only a live Prometheus reports its scrape interval");
+        }
+        SeriesSource reader = sources.get(source.type());
+        if (reader == null) {
+            return ScrapeIntervals.unknown("no reader for source type " + source.type());
+        }
+        Interpolation.Scope scope;
+        try {
+            scope = scope(config, environment, run);
+        } catch (CollectionException refused) {
+            return ScrapeIntervals.unknown(refused.getMessage());
+        }
+        List<String> used = new ArrayList<>();
+        for (String envVar : source.authEnv().values()) {
+            String value = secrets.get(envVar);
+            if (value != null && !value.isEmpty()) {
+                used.add(value);
+            }
+        }
+        Interpolation.Result url = Interpolation.resolve(source.url(), scope, Interpolation.Site.URL);
+        used.addAll(url.secretsUsed());
+        if (url.failed()) {
+            return ScrapeIntervals.unknown("url: " + Redaction.values(url.problem(), used));
+        }
+        ScrapeIntervals read = reader.scrapeIntervals(ServerSource.prometheus(source.id(), url.text(),
+                source.stepMillis(), source.clockOffsetMs(), source.authEnv()));
+        return read.known() ? read : ScrapeIntervals.unknown(Redaction.values(read.problem(), used));
+    }
+
+    /**
      * What {@link #collect} asks {@code source} for on behalf of the enabled asserts, as it asks for
      * it - one request per distinct component and resolved query, by the same name, neutral identity
      * and {@code --from} tool name - and nothing is fetched. A query that does not resolve asks for
@@ -336,8 +377,8 @@ public final class Collector {
                 continue;
             }
             for (CatalogueMetric metric : type.metrics().values()) {
-                Interpolation.Result q = Interpolation.resolve(metric.identity(component.match()), scope,
-                        Interpolation.Site.QUERY);
+                Interpolation.Result q = Interpolation.resolve(metric.identity(component.match(), config.rateWindow()),
+                        scope, Interpolation.Site.QUERY);
                 if (!q.failed()) {
                     requests.add(catalogueRequest(component, metric, q.text().trim(), source));
                 }
@@ -435,7 +476,7 @@ public final class Collector {
     private CatalogueMetric neutralMetricOf(ServerMetricsConfig config, ServerKpi kpi) {
         CatalogueMetric metric = catalogueMetricOf(config, kpi);
         return metric != null && metric.neutral()
-                && metric.identity(config.gate(kpi.gate()).match()).equals(kpi.query()) ? metric : null;
+                && metric.identity(config.gate(kpi.gate()).match(), config.rateWindow()).equals(kpi.query()) ? metric : null;
     }
 
     /**
@@ -490,8 +531,9 @@ public final class Collector {
             }
             for (CatalogueMetric metric : type.metrics().values()) {
                 // Its query, or its neutral identity when it has none: what the mapper resolves an
-                // assert naming it to, so the dedupe key below is the one the asserts loop wrote.
-                String template = metric.identity(component.match());
+                // assert naming it to (under the block's rate window), so the dedupe key below is the one
+                // the asserts loop wrote.
+                String template = metric.identity(component.match(), config.rateWindow());
                 Interpolation.Result q = Interpolation.resolve(template, scope, Interpolation.Site.QUERY);
                 if (q.failed()) {
                     continue;

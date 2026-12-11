@@ -10,6 +10,7 @@ import com.jmeterwebinsightreport.core.servermetrics.Across;
 import com.jmeterwebinsightreport.core.servermetrics.Durations;
 import com.jmeterwebinsightreport.core.servermetrics.KpiUsability;
 import com.jmeterwebinsightreport.core.servermetrics.LoadCondition;
+import com.jmeterwebinsightreport.core.servermetrics.RateWindow;
 import com.jmeterwebinsightreport.core.servermetrics.Reducer;
 import com.jmeterwebinsightreport.core.servermetrics.ServerGate;
 import com.jmeterwebinsightreport.core.servermetrics.ServerKpi;
@@ -105,12 +106,23 @@ public final class ServerMetricsMapper {
         this.catalogue = catalogue;
     }
 
+    /** The block at the default rate window, {@code 1m}: the interim report, and every reader with no payload. */
     public Result map(ServerMetricsJson json) {
+        return map(json, RateWindow.DEFAULT);
+    }
+
+    /**
+     * The block with every {@code ${rateWindow}} filled by {@code window} (spec 010): each catalogue metric's
+     * identity and each assert's own {@code query}, so the collector asks for, and the report finds, one text.
+     * The collector passes the window of its scrape interval; the report the payload's {@code rateWindow}.
+     * Null is the default.
+     */
+    public Result map(ServerMetricsJson json, RateWindow window) {
         List<AssertionValidator.Finding> findings = new ArrayList<>();
         if (json == null) {
-            return new Result(ServerMetricsConfig.none(), findings);
+            return new Result(ServerMetricsConfig.builder().rateWindow(window).build(), findings);
         }
-        ServerMetricsConfig.Builder config = ServerMetricsConfig.builder();
+        ServerMetricsConfig.Builder config = ServerMetricsConfig.builder().rateWindow(window);
 
         if (json.getUnreadable() != null) {
             // The block could not be bound; the rest of the file was. One block problem, and
@@ -403,9 +415,10 @@ public final class ServerMetricsMapper {
         // custom assert, the catalogue's for a metric — its prometheus query with the component's
         // match expanded, or, for a metric with none, its neutral <type>:<metric> identity, which
         // only a CSV can answer (CatalogueMetric.identity). ServerKpi trims it (U7); it is passed
-        // here as written.
-        String query = hasQuery ? k.getQuery()
-                : metric != null ? metric.identity(component.match()) : null;
+        // here as written. Either way its ${rateWindow} is filled by the block's window (spec 010), one
+        // function for both, as Grafana fills $__rate_interval in any query.
+        String query = hasQuery ? declared.rateWindow().fill(k.getQuery())
+                : metric != null ? metric.identity(component.match(), declared.rateWindow()) : null;
 
         ServerKpi.Builder b = ServerKpi.builder(ServerSource.COLLECTION_ID, query)
                 .id(k.getId())

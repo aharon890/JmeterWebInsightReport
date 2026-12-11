@@ -2,6 +2,7 @@ package com.jmeterwebinsightreport.core.servermetrics.catalogue;
 
 import com.jmeterwebinsightreport.core.assertion.Predicate;
 import com.jmeterwebinsightreport.core.servermetrics.Across;
+import com.jmeterwebinsightreport.core.servermetrics.RateWindow;
 import com.jmeterwebinsightreport.core.servermetrics.Reducer;
 
 import java.util.Collections;
@@ -25,6 +26,10 @@ import java.util.Map;
  * (plan C5): {@code ${match}} where the metric has no selector of its own
  * ({@code pg_up${match}} → {@code pg_up{instance="db-1"}}), and {@code ${andMatch}} inside one it
  * already has ({@code {state="active"${andMatch}}}). Without a match both expand to nothing.
+ *
+ * <p>A third slot, {@code ${rateWindow}}, is the window of a {@code rate(...[window])} (spec 010): four
+ * scrape intervals, {@link RateWindow}, filled before the match slots. The forms that take no window fill
+ * the default, {@code 1m}, the window every query had before the slot.
  */
 public final class CatalogueMetric {
 
@@ -136,10 +141,15 @@ public final class CatalogueMetric {
     /** Backend → query template, in catalogue order. Possibly empty: see {@link #identity}. */
     public Map<String, String> queries() { return queries; }
 
-    /** The query for one backend with the match slots expanded, or null when it has none. */
+    /** The query for one backend with the match slots expanded at the default window, or null when it has none. */
     public String query(String backend, String match) {
+        return query(backend, match, RateWindow.DEFAULT);
+    }
+
+    /** The query for one backend with the window and match slots filled, or null when it has none. */
+    public String query(String backend, String match, RateWindow window) {
         String template = queries.get(backend);
-        return template == null ? null : expandMatch(template, match);
+        return template == null ? null : expandMatch(RateWindow.fill(window, template), match);
     }
 
     /**
@@ -155,7 +165,16 @@ public final class CatalogueMetric {
      * {@code catalogueIdentity} writes the same string, character for character.
      */
     public String identity(String match) {
-        String query = query(Catalogue.PROMETHEUS, match);
+        return identity(match, RateWindow.DEFAULT);
+    }
+
+    /**
+     * {@link #identity(String)} under a rate window: the prometheus query with {@code ${rateWindow}} filled by
+     * {@code window} (the default when null), so a collection at another scrape interval asks, records and finds
+     * its series under one text. A neutral identity has no window.
+     */
+    public String identity(String match, RateWindow window) {
+        String query = query(Catalogue.PROMETHEUS, match, window);
         if (query != null) {
             return query;
         }

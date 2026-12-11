@@ -55,7 +55,7 @@
       "dimension": "per MySQL server",
       "recommended": true,
       "safeDefault": { "fail": { "gt": 0 } },
-      "queries": { "prometheus": "sum by (instance) (increase(mysql_global_status_connection_errors_total{error=\"max_connections\"${andMatch}}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (increase(mysql_global_status_connection_errors_total{error=\"max_connections\"${andMatch}}[${rateWindow}]))" },
       "names": {
         "telegraf": { "metric": "mysql.connection_errors_max_connections", "kind": "counter", "scale": 60, "note": "metric_version = 2" },
         "datadog": null,
@@ -91,7 +91,7 @@
       "direction": "higher",
       "dimension": "per MySQL server",
       "recommended": true,
-      "queries": { "prometheus": "sum by (instance) (increase(mysql_global_status_innodb_row_lock_waits${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (increase(mysql_global_status_innodb_row_lock_waits${match}[${rateWindow}]))" },
       "names": {
         "telegraf": { "metric": "mysql.innodb_row_lock_waits", "kind": "counter", "scale": 60, "note": "metric_version = 2" },
         "datadog": { "metric": "mysql.innodb.row_lock_waits", "kind": "rate", "scale": 60 },
@@ -109,7 +109,7 @@
       "direction": "higher",
       "dimension": "per MySQL server",
       "recommended": false,
-      "queries": { "prometheus": "sum by (instance) (increase(mysql_global_status_slow_queries${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (increase(mysql_global_status_slow_queries${match}[${rateWindow}]))" },
       "names": {
         "telegraf": { "metric": "mysql.slow_queries", "kind": "counter", "scale": 60, "note": "metric_version = 2" },
         "datadog": { "metric": "mysql.performance.slow_queries", "kind": "rate", "scale": 60 },
@@ -129,7 +129,7 @@
       "ceiling": 100,
       "dimension": "per MySQL server",
       "recommended": false,
-      "queries": { "prometheus": "100 * (1 - sum by (instance) (rate(mysql_global_status_innodb_buffer_pool_reads${match}[1m])) / sum by (instance) (rate(mysql_global_status_innodb_buffer_pool_read_requests${match}[1m])))" },
+      "queries": { "prometheus": "100 * (1 - sum by (instance) (rate(mysql_global_status_innodb_buffer_pool_reads${match}[${rateWindow}])) / sum by (instance) (rate(mysql_global_status_innodb_buffer_pool_read_requests${match}[${rateWindow}])))" },
       "names": {
         "telegraf": null,
         "datadog": null,

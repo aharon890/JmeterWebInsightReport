@@ -67,7 +67,7 @@
       "direction": "higher",
       "dimension": "per JVM",
       "recommended": true,
-      "queries": { "prometheus": "100 * sum by (instance) (rate(jvm_gc_pause_seconds_sum${match}[1m]))" },
+      "queries": { "prometheus": "100 * sum by (instance) (rate(jvm_gc_pause_seconds_sum${match}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "datadog": null,
@@ -84,7 +84,7 @@
       "direction": "higher",
       "dimension": "per JVM",
       "recommended": false,
-      "queries": { "prometheus": "sum by (instance) (increase(jvm_gc_pause_seconds_count${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (increase(jvm_gc_pause_seconds_count${match}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "datadog": null,

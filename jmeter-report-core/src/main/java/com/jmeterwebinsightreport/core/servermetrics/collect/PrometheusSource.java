@@ -1,6 +1,9 @@
 package com.jmeterwebinsightreport.core.servermetrics.collect;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jmeterwebinsightreport.core.servermetrics.Durations;
+import com.jmeterwebinsightreport.core.servermetrics.RateWindow;
 
 import com.jmeterwebinsightreport.core.servermetrics.ServerSource;
 
@@ -12,6 +15,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -270,6 +274,81 @@ public final class PrometheusSource implements SeriesSource {
             Thread.currentThread().interrupt();
             return Answer.failed("interrupted while waiting for " + Redaction.url(uri.toString()));
         }
+    }
+
+    /**
+     * What Prometheus says it scrapes at (spec 010): {@code GET <url>/targets?state=active}, the {@code scrapeInterval}
+     * of each active target. Asked once, with the range queries' headers (its token), and failing as they fail: a
+     * non-200 leads with Prometheus's own error ({@link #httpFailure}), an I/O failure is {@link #describe}d, and the
+     * URL is written redacted. Never an exception: a scrape interval that cannot be read is a default kept, not a
+     * collection refused.
+     */
+    @Override
+    public ScrapeIntervals scrapeIntervals(ServerSource source) {
+        Map<String, String> headers;
+        try {
+            headers = headersFor(source);
+        } catch (IllegalArgumentException e) {
+            return ScrapeIntervals.unknown(e.getMessage());
+        }
+        URI uri;
+        try {
+            uri = targetsUri(source.url());
+        } catch (IllegalArgumentException e) {
+            return ScrapeIntervals.unknown("not a URL: " + Redaction.url(source.url()) + " - " + e.getMessage());
+        }
+        try {
+            Response r = http.get(uri, headers);
+            if (r.status() != 200) {
+                return ScrapeIntervals.unknown(httpFailure(r, uri));
+            }
+            return targetsAnswer(r.body());
+        } catch (IOException e) {
+            return ScrapeIntervals.unknown("GET " + Redaction.url(uri.toString()) + " failed: " + describe(e));
+        }
+    }
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    /** The intervals of a {@code /targets} answer's active targets; a target with none, or none readable, is skipped. */
+    static ScrapeIntervals targetsAnswer(String body) {
+        JsonNode root;
+        try {
+            root = JSON.readTree(body == null ? "" : body);
+        } catch (IOException e) {
+            return ScrapeIntervals.unknown("the targets answer is not JSON");
+        }
+        if (root == null || !root.isObject()) {
+            return ScrapeIntervals.unknown("the targets answer is not JSON");
+        }
+        if (!"success".equals(root.path("status").asText())) {
+            String error = root.path("error").asText("");
+            return ScrapeIntervals.unknown("Prometheus answered " + (error.isEmpty() ? "with no success" : error));
+        }
+        JsonNode active = root.path("data").path("activeTargets");
+        if (!active.isArray() || active.size() == 0) {
+            return ScrapeIntervals.unknown("it has no active target");
+        }
+        List<Long> intervals = new ArrayList<>();
+        for (JsonNode target : active) {
+            Long millis = RateWindow.parseMillis(target.path("scrapeInterval").asText(null));
+            if (millis != null) {
+                intervals.add(millis);
+            }
+        }
+        if (intervals.isEmpty()) {
+            return ScrapeIntervals.unknown("no active target reports a scrapeInterval; an older Prometheus does not");
+        }
+        return ScrapeIntervals.of(intervals);
+    }
+
+    /** {@code <base>/targets?state=active}, a base URL's own query string kept, as {@link #queryRangeUri} keeps it. */
+    static URI targetsUri(String baseUrl) {
+        String base = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+        int q = base.indexOf('?');
+        String path = q < 0 ? base : base.substring(0, q);
+        String carried = q < 0 ? "" : base.substring(q + 1) + "&";
+        return URI.create(path + "/targets?" + carried + "state=active");
     }
 
     /**

@@ -229,4 +229,12 @@ public interface SeriesSource {
         }
         return collect(source, request.resolvedQuery(), window);
     }
+
+    /**
+     * The scrape interval the source itself reports (spec 010), for the rate window and the default step. Only a
+     * live Prometheus can say; a recording and a file cannot.
+     */
+    default ScrapeIntervals scrapeIntervals(ServerSource source) {
+        return ScrapeIntervals.unknown("only a live Prometheus reports its scrape interval");
+    }
 }

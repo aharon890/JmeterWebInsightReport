@@ -194,7 +194,7 @@
       "dimension": "per cluster",
       "recommended": true,
       "safeDefault": { "warn": { "gt": 0 } },
-      "queries": { "prometheus": "sum(increase(kafka_server_replicamanager_isrshrinks_total${match}[1m]))" },
+      "queries": { "prometheus": "sum(increase(kafka_server_replicamanager_isrshrinks_total${match}[${rateWindow}]))" },
       "names": {
         "datadog": { "metric": "kafka.replication.isr_shrinks.rate", "kind": "rate", "scale": 60, "note": "one series per broker: export the sum over brokers" },
         "otel": { "metric": "kafka.isr.operation.count", "kind": "counter", "scale": 60, "note": "operation=shrink; jmxreceiver with target_system kafka, one series per broker: export the sum over brokers" },
@@ -229,7 +229,7 @@
       "dimension": "per cluster",
       "recommended": true,
       "safeDefault": { "fail": { "gt": 0 } },
-      "queries": { "prometheus": "max(increase(kafka_controller_controllerstats_uncleanleaderelections_total${match}[1m]))" },
+      "queries": { "prometheus": "max(increase(kafka_controller_controllerstats_uncleanleaderelections_total${match}[${rateWindow}]))" },
       "names": {
         "datadog": { "metric": "kafka.replication.unclean_leader_elections.rate", "kind": "rate", "scale": 60, "note": "read on the controller: export the max over hosts" },
         "otel": { "metric": "kafka.unclean.election.rate", "kind": "counter", "scale": 60, "note": "a counter despite its name; jmxreceiver with target_system kafka, read on the controller: export the max over hosts" },
@@ -278,7 +278,7 @@
       "dimension": "per cluster",
       "recommended": true,
       "safeDefault": { "warn": { "gt": 0 } },
-      "queries": { "prometheus": "sum(increase(kafka_server_brokertopicmetrics_failedproducerequests_total{topic!=\"\"${andMatch}}[1m]))" },
+      "queries": { "prometheus": "sum(increase(kafka_server_brokertopicmetrics_failedproducerequests_total{topic!=\"\"${andMatch}}[${rateWindow}]))" },
       "names": {
         "datadog": { "metric": "kafka.request.produce.failed.rate", "kind": "rate", "scale": 60, "note": "one series per broker: export the sum over brokers" },
         "otel": { "metric": "kafka.request.failed", "kind": "counter", "scale": 60, "note": "type=produce; jmxreceiver with target_system kafka, one series per broker: export the sum over brokers" },
@@ -346,7 +346,7 @@
       "direction": "none",
       "dimension": "per cluster",
       "recommended": false,
-      "queries": { "prometheus": "sum(rate(kafka_server_brokertopicmetrics_messagesin_total{topic!=\"\"${andMatch}}[1m]))" },
+      "queries": { "prometheus": "sum(rate(kafka_server_brokertopicmetrics_messagesin_total{topic!=\"\"${andMatch}}[${rateWindow}]))" },
       "names": {
         "datadog": { "metric": "kafka.messages_in.rate", "kind": "rate", "note": "one series per broker: export the sum over brokers" },
         "otel": { "metric": "kafka.message.count", "kind": "counter", "note": "jmxreceiver with target_system kafka; export the sum over brokers" },
@@ -363,7 +363,7 @@
       "direction": "none",
       "dimension": "per cluster",
       "recommended": false,
-      "queries": { "prometheus": "sum(rate(kafka_server_brokertopicmetrics_bytesin_total{topic!=\"\"${andMatch}}[1m]))" },
+      "queries": { "prometheus": "sum(rate(kafka_server_brokertopicmetrics_bytesin_total{topic!=\"\"${andMatch}}[${rateWindow}]))" },
       "names": {
         "datadog": { "metric": "kafka.net.bytes_in.rate", "kind": "rate", "note": "one series per broker: export the sum over brokers" },
         "otel": { "metric": "kafka.network.io", "kind": "counter", "note": "state=in; jmxreceiver with target_system kafka; export the sum over brokers" },
@@ -380,7 +380,7 @@
       "direction": "none",
       "dimension": "per cluster",
       "recommended": false,
-      "queries": { "prometheus": "sum(rate(kafka_server_brokertopicmetrics_bytesout_total{topic!=\"\"${andMatch}}[1m]))" },
+      "queries": { "prometheus": "sum(rate(kafka_server_brokertopicmetrics_bytesout_total{topic!=\"\"${andMatch}}[${rateWindow}]))" },
       "names": {
         "datadog": { "metric": "kafka.net.bytes_out.rate", "kind": "rate", "note": "one series per broker: export the sum over brokers" },
         "cloudwatch": { "metric": "AWS/Kafka:BytesOutPerSec", "kind": "rate", "note": "statistic Average, per Cluster Name and Broker ID: export the sum over brokers" }
