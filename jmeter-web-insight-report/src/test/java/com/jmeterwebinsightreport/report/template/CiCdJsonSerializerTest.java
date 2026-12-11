@@ -789,6 +789,77 @@ class CiCdJsonSerializerTest {
         assertEquals(new java.util.TreeSet<>(java.util.Arrays.asList("DISABLED", "ERROR", "NO_DATA")), groups, json.toString());
     }
 
+    /**
+     * Spec 009: an assert whose whenNoData read its NO DATA is a verdict like any other on the wire - PASS or FAIL, no
+     * number, no band, no reason and no group (perf hub stores the reason of an assert that decided nothing, and this one
+     * decided) - and its declaration says whenNoData, written only when it is pass or fail. The page's copy carries the
+     * sentence (decidedBy), the JSON's never does. With data the key changes nothing.
+     */
+    @Test
+    void aWhenNoDataVerdictIsAVerdictWithNoNumberAndItsDeclarationSaysSo() throws Exception {
+        com.jmeterwebinsightreport.core.model.ReportData data = com.jmeterwebinsightreport.report.gate.ServerFixtures.run();
+        String server = "\"component\":\"server\",\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":500}";
+        String doc = com.jmeterwebinsightreport.report.gate.ServerFixtures.block(null,
+                "{\"id\":\"quiet\",\"query\":\"empty\"," + server + ",\"whenNoData\":\"pass\"}",
+                "{\"id\":\"quiet-fail\",\"query\":\"empty\"," + server + ",\"whenNoData\":\"fail\"}",
+                "{\"id\":\"lag\",\"query\":\"lag\"," + server + ",\"whenNoData\":\"pass\"}",
+                "{\"id\":\"said\",\"query\":\"empty\"," + server + ",\"whenNoData\":\"notJudged\"}");
+        com.jmeterwebinsightreport.report.gate.ServerGateEvaluation evaluation =
+                com.jmeterwebinsightreport.report.gate.ServerFixtures.evaluate(doc,
+                        com.jmeterwebinsightreport.report.gate.ServerFixtures.payloadJson("r",
+                                com.jmeterwebinsightreport.report.gate.ServerFixtures.ok("lag", 100, 200, 700),
+                                com.jmeterwebinsightreport.report.gate.ServerFixtures.series("empty", "EMPTY", null, null)),
+                        data);
+        JsonNode json = objectMapper.readTree(serializer.serialize(data, null, null, null, null,
+                Collections.<com.jmeterwebinsightreport.core.assertion.AssertionValidator.Finding>emptyList(), evaluation));
+        Map<String, JsonNode> byId = new HashMap<>();
+        json.get("serverAsserts").forEach(e -> byId.put(e.get("id").asText(), e));
+
+        JsonNode quiet = byId.get("quiet");
+        assertEquals("PASS", quiet.get("status").asText(), quiet.toString());
+        assertEquals("pass", quiet.get("whenNoData").asText(), quiet.toString());
+        assertTrue(quiet.get("actual").isNull(), "no number: " + quiet);
+        for (String absent : new String[] {"notJudged", "reason", "notJudgedGroup", "breached", "decidedBy"}) {
+            assertFalse(quiet.has(absent), absent + " on a judged entry: " + quiet);
+        }
+        List<String> keys = new ArrayList<>();
+        quiet.fieldNames().forEachRemaining(keys::add);
+        assertEquals(keys.indexOf("across") + 1, keys.indexOf("whenNoData"), "declared after across: " + keys);
+
+        JsonNode quietFail = byId.get("quiet-fail");
+        assertEquals("FAIL", quietFail.get("status").asText(), quietFail.toString());
+        assertEquals("fail", quietFail.get("whenNoData").asText());
+        assertTrue(quietFail.get("actual").isNull(), quietFail.toString());
+        assertFalse(quietFail.has("breached"), "no band fired: " + quietFail);
+        assertFalse(quietFail.has("reason"), quietFail.toString());
+
+        JsonNode lag = byId.get("lag");
+        assertEquals("FAIL", lag.get("status").asText(), "with data the key changes nothing: " + lag);
+        assertEquals(700.0, lag.get("actual").asDouble());
+        assertEquals(500.0, lag.get("breached").get("gt").asDouble());
+
+        JsonNode said = byId.get("said");
+        assertEquals("NOT_JUDGED", said.get("status").asText());
+        assertEquals("NO_MATCH", said.get("notJudged").asText());
+        assertFalse(said.has("whenNoData"), "the default is not written: " + said);
+
+        // The page's copy: the same entry, with the sentence a baked row shows.
+        Map<String, Map<String, Object>> page = new HashMap<>();
+        for (Map<String, Object> e : CiCdJsonSerializer.serverKpiEntries(evaluation, true)) {
+            page.put((String) e.get("id"), e);
+        }
+        assertEquals("no data, read as PASS (whenNoData: pass): the query matched no series", page.get("quiet").get("decidedBy"));
+        assertEquals("no data, read as FAIL (whenNoData: fail): the query matched no series", page.get("quiet-fail").get("decidedBy"));
+        assertFalse(page.get("lag").containsKey("decidedBy"), page.get("lag").toString());
+        assertFalse(page.get("said").containsKey("decidedBy"), page.get("said").toString());
+
+        // Counted as verdicts: one pass, two fails, one not judged.
+        JsonNode component = json.get("serverComponents").get(0);
+        assertEquals(1, component.get("passed").asInt(), component.toString());
+        assertEquals(2, component.get("failed").asInt(), component.toString());
+        assertEquals(1, component.get("notJudged").get("total").asInt(), component.toString());
+    }
+
     private JsonNode serverJson(String doc, String payload) throws Exception {
         com.jmeterwebinsightreport.core.model.ReportData data = com.jmeterwebinsightreport.report.gate.ServerFixtures.run();
         com.jmeterwebinsightreport.report.gate.ServerGateEvaluation server =

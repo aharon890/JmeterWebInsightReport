@@ -708,6 +708,8 @@ public class ServerMetricsJson {
         private String unit;
         private Map<String, Object> reduce;
         private String across;
+        /** What a NO DATA result means (spec 009): notJudged, pass or fail, as written; the mapper reads it. */
+        private String whenNoData;
         /** The load this assert needs (C5): an object as written, or the retired string, which the mapper refuses. */
         private Object requiresLoad;
         private Map<String, Object> warn;
@@ -741,6 +743,8 @@ public class ServerMetricsJson {
         public void setReduce(Map<String, Object> reduce) { this.reduce = reduce; }
         public String getAcross() { return across; }
         public void setAcross(String across) { this.across = across; }
+        public String getWhenNoData() { return whenNoData; }
+        public void setWhenNoData(String whenNoData) { this.whenNoData = whenNoData; }
         public Object getRequiresLoad() { return requiresLoad; }
         public void setRequiresLoad(Object requiresLoad) { this.requiresLoad = requiresLoad; }
         public Map<String, Object> getWarn() { return warn; }

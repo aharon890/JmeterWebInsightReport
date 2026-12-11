@@ -66,7 +66,11 @@ CASES=(
     "G15|gate-server-fail.json|-|server-metrics.json|-Jwebinsight.report.server.minimumpoints=49"
     "G16|gate-server.old-block.json|-|server-metrics.json||-|gate-server.server.json"
     "G17|gate-server-coverage-no-floor.json|-|server-metrics.json"
+    "G18|gate-server-when-no-data.json|-|server-metrics.json"
 )
+# G18 is spec 009: whenNoData over G5's payload, whose db series 'nothing' came back EMPTY. pass and fail make that NO DATA
+# a verdict with no number (serverStatus FAIL, from the fail), the default keeps it NO DATA, and an assert with data is
+# judged on its number whatever its whenNoData says.
 # G17 is spec 007: G7's file with no coverage floor, which no longer has a default. The same data is judged on the
 # points it has - sparse-low-coverage FAILs at 3, on 2 points - with the longest hole named, and no configuration error.
 # G16 is A29 (perf hub's owner, 2026-12-09): G14's pair with an old serverMetrics block left in the annotations file,

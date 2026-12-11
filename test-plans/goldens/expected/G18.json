@@ -1,0 +1,261 @@
+{
+  "testName": "JMeter Web Insight Report",
+  "status": "UNKNOWN",
+  "serverStatus": "FAIL",
+  "assertsEvaluated": true,
+  "duration": 48464,
+  "window": {
+    "start": "2023-11-14T22:13:20.026Z",
+    "end": "2023-11-14T22:14:08.490Z",
+    "startMillis": 1700000000026,
+    "endMillis": 1700000048490
+  },
+  "serverData": {
+    "state": "COLLECTED",
+    "series": [
+      {
+        "component": "db",
+        "metric": "nothing"
+      },
+      {
+        "component": "kafka",
+        "metric": "up"
+      }
+    ]
+  },
+  "totalSamples": 1200,
+  "totalErrors": 25,
+  "errorRate": 2.08,
+  "samplers": [
+    {
+      "name": "GET /api/products",
+      "sampleCount": 400,
+      "mean": 119.47,
+      "p95": 182.0,
+      "p99": 223.0,
+      "errorRate": 0.0,
+      "throughput": 8.3,
+      "apdex": 1.0,
+      "errorCount": 0,
+      "min": 8.0,
+      "median": 119.0,
+      "p90": 170.0,
+      "max": 292.0
+    },
+    {
+      "name": "GET /api/search",
+      "sampleCount": 400,
+      "mean": 211.41,
+      "p95": 347.0,
+      "p99": 403.0,
+      "errorRate": 2.0,
+      "throughput": 8.28,
+      "apdex": 0.979,
+      "errorCount": 8,
+      "min": 1.0,
+      "median": 215.0,
+      "p90": 325.0,
+      "max": 538.0
+    },
+    {
+      "name": "POST /api/checkout",
+      "sampleCount": 400,
+      "mean": 373.86,
+      "p95": 608.0,
+      "p99": 692.0,
+      "errorRate": 4.25,
+      "throughput": 8.26,
+      "apdex": 0.866,
+      "errorCount": 17,
+      "min": 8.0,
+      "median": 377.0,
+      "p90": 557.0,
+      "max": 703.0
+    }
+  ],
+  "total": {
+    "sampleCount": 1200,
+    "errorCount": 25,
+    "errorRate": 2.08,
+    "mean": 234.91,
+    "min": 1.0,
+    "median": 198.0,
+    "p90": 448.0,
+    "p95": 528.0,
+    "p99": 633.0,
+    "max": 703.0,
+    "throughput": 24.76
+  },
+  "serverComponents": [
+    {
+      "id": "kafka",
+      "label": "Kafka",
+      "type": "custom",
+      "collectionId": "b089f81bf6c5aa7e",
+      "status": "PASS",
+      "declared": 1,
+      "evaluated": 1,
+      "passed": 1,
+      "warned": 0,
+      "failed": 0,
+      "notJudged": {
+        "total": 0,
+        "disabled": 0,
+        "noMatch": 0,
+        "noValue": 0,
+        "invalidRule": 0,
+        "sourceFailed": 0,
+        "lowCoverage": 0,
+        "loadNotAchieved": 0,
+        "tooFewPoints": 0
+      }
+    },
+    {
+      "id": "db",
+      "label": "DB",
+      "type": "custom",
+      "collectionId": "b089f81bf6c5aa7e",
+      "status": "FAIL",
+      "declared": 3,
+      "evaluated": 3,
+      "passed": 1,
+      "warned": 0,
+      "failed": 1,
+      "notJudged": {
+        "total": 1,
+        "disabled": 0,
+        "noMatch": 1,
+        "noValue": 0,
+        "invalidRule": 0,
+        "sourceFailed": 0,
+        "lowCoverage": 0,
+        "loadNotAchieved": 0,
+        "tooFewPoints": 0
+      }
+    }
+  ],
+  "serverAsserts": [
+    {
+      "id": "nothing-rejected-pass",
+      "description": "no series is the good answer",
+      "component": "db",
+      "query": "nothing",
+      "unit": "",
+      "reduce": {
+        "kind": "max"
+      },
+      "across": "max",
+      "whenNoData": "pass",
+      "status": "PASS",
+      "actual": null,
+      "coverage": 0.0,
+      "pointsJudged": null,
+      "instances": 0,
+      "fail": {
+        "gt": 0.0
+      },
+      "criteria": "fail > 0",
+      "firstPointTime": null,
+      "lastPointTime": null,
+      "pointSpacingSeconds": null,
+      "dataGap": null
+    },
+    {
+      "id": "nothing-rejected-fail",
+      "description": "no series is a failure",
+      "component": "db",
+      "query": "nothing",
+      "unit": "",
+      "reduce": {
+        "kind": "max"
+      },
+      "across": "max",
+      "whenNoData": "fail",
+      "status": "FAIL",
+      "actual": null,
+      "coverage": 0.0,
+      "pointsJudged": null,
+      "instances": 0,
+      "fail": {
+        "gt": 0.0
+      },
+      "criteria": "fail > 0",
+      "firstPointTime": null,
+      "lastPointTime": null,
+      "pointSpacingSeconds": null,
+      "dataGap": null
+    },
+    {
+      "id": "nothing-rejected-default",
+      "description": "no key: NO DATA, as before",
+      "component": "db",
+      "query": "nothing",
+      "unit": "",
+      "reduce": {
+        "kind": "max"
+      },
+      "across": "max",
+      "status": "NOT_JUDGED",
+      "notJudged": "NO_MATCH",
+      "reason": "no row of the CSV names component db, metric nothing",
+      "actual": null,
+      "coverage": 0.0,
+      "pointsJudged": null,
+      "instances": 0,
+      "fail": {
+        "gt": 0.0
+      },
+      "criteria": "fail > 0",
+      "firstPointTime": null,
+      "lastPointTime": null,
+      "pointSpacingSeconds": null,
+      "dataGap": null,
+      "notJudgedGroup": "NO_DATA"
+    },
+    {
+      "id": "up-with-data",
+      "description": "data: the key changes nothing",
+      "component": "kafka",
+      "query": "up",
+      "unit": "",
+      "reduce": {
+        "kind": "max"
+      },
+      "across": "max",
+      "whenNoData": "fail",
+      "status": "PASS",
+      "actual": 49.0,
+      "coverage": 1.0,
+      "pointsJudged": 48,
+      "instances": 1,
+      "fail": {
+        "gt": 1000.0
+      },
+      "criteria": "fail > 1000",
+      "firstPointTime": "2023-11-14T22:13:21Z",
+      "lastPointTime": "2023-11-14T22:14:08Z",
+      "pointSpacingSeconds": 1.0,
+      "dataGap": null
+    }
+  ],
+  "artifacts": {
+    "outputDirectory": "<outputDir>",
+    "html": {
+      "path": "G18-report.html",
+      "outcome": "WRITTEN"
+    },
+    "json": {
+      "path": "G18-report.json",
+      "outcome": "WRITTEN"
+    },
+    "xml": {
+      "path": "G18-report.xml",
+      "outcome": "PLANNED"
+    },
+    "data": {
+      "path": "G18-report-data.js",
+      "outcome": "SKIPPED",
+      "detail": "inline"
+    }
+  }
+}

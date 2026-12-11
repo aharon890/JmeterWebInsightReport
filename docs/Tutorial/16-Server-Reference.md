@@ -859,6 +859,7 @@ no declared environment is a configuration error.
 | `reduce.kind` | `max`, `min`, `avg`, `last`, `pN` (0 < N < 100, e.g. `p95`, `p99.9`, nearest-rank), `slope` (least squares, **per minute**) | the catalogue's for a `metric`; otherwise required |
 | `reduce.over` | `max` and `min` only, one of: `{"sustainedFor": "30s"}`, the highest (lowest) level held for at least that long; `{"breachBudget": 0.02}`, the level exceeded at most that fraction of the time | — |
 | `across` | How instances fold into one number: `max` (the worst instance when higher is worse), `min` (the worst when lower is worse) or `avg` | the catalogue's for a `metric` (`min` on most metrics where lower is worse, such as `up` or a hit ratio, else `max`); otherwise `max` |
+| `whenNoData` | What no data means for this assert: `notJudged`, `pass` or `fail`. It reads only `NO DATA` (`NO_MATCH`: nothing in the data answers for the assert; `NO_VALUE`: no point, or no complete window, in the judged time). `pass` and `fail` are a verdict with no number, and the row and JUnit say `no data, read as PASS (whenNoData: pass): …`. An `ERROR` (a failed source, a broken rule), a `SKIPPED` (a coverage floor, a minimum of points, a load not reached) and `DISABLED` are never read through it. For an assert where no data is the good answer, such as "the rejected-orders counter stays at zero" on an exporter that publishes nothing until the first one. Written in the file only: the editor has no control for it, and every Save keeps it | `notJudged` |
 | `warn`, `fail` | One operator each, `gt`, `gte`, `lt` or `lte`, and a literal number. `fail` is tested first | at least one |
 | `requiresLoad` | The load the assert is judged under: `{"target": {…}, "metric": "throughput", "gte": …}` (or `"gt"`), a target as a client rule writes it and a positive number of requests a second; `metric` may be left out. Not reached: `LOAD_NOT_ACHIEVED` ([Advanced](13-Server-Tab.md#requiresload-judge-only-under-the-load-you-asked-for)) | the block's `requiresLoad` |
 
@@ -922,7 +923,7 @@ is judged. Each is refused with a sentence naming what to write instead.
 | `assert` | `"reduce": {"kind": …}` and `warn`/`fail` bands |
 | `range` | Two bands in opposite directions, on two server asserts |
 | `warnAt` | The warn band you mean, `"warn": {"gt": 640}`. There is no implicit 80% |
-| `onMissing` | Nothing: a missing series is NOT_JUDGED with its reason, and the reason decides |
+| `onMissing` | `whenNoData` (`pass` or `fail`; the default `notJudged`). It reads `NO DATA` only, where `onMissing` defaulted to fail and failed builds over a renamed request |
 | `onLoadShortfall` | `"requiresLoad": {"target": {"scope": "overall"}, "metric": "throughput", "gte": 10}`: a run that missed it leaves the assert `LOAD_NOT_ACHIEVED`, and a band is never rescaled |
 | `loadValidity` | `requiresLoad`, the load stated on the assert or the block |
 | `divideBy` | Nothing: divide inside the query (PromQL `/`), as Prometheus and Grafana do |

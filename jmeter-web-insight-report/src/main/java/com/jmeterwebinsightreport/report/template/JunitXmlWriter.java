@@ -388,6 +388,11 @@ public class JunitXmlWriter {
      */
     private String kpiFailureMessage(KpiResult result) {
         ServerKpi kpi = result.kpi();
+        // A verdict whenNoData gave (spec 009) has no number to write: its sentence says what decided it.
+        if (result.decidedBy() != null) {
+            return "Server assert '" + kpi.id() + "': " + result.decidedBy()
+                    + (kpi.description().isEmpty() ? "" : " - " + kpi.description());
+        }
         String unit = kpi.verdictUnit();
         StringBuilder msg = new StringBuilder("Server assert '").append(kpi.id()).append("': ")
                 .append(kpi.reducer() == null ? "?" : kpi.reducer().describe()).append(' ')
@@ -424,6 +429,9 @@ public class JunitXmlWriter {
         details.append("criteria:  ").append(kpi.describeCriteria()).append('\n');
         if (result.notJudged() != null) {
             details.append("problem:   ").append(kpiSkipMessage(result)).append('\n');
+        }
+        if (result.decidedBy() != null) {
+            details.append("verdict:   ").append(result.decidedBy()).append('\n');
         }
         // The number, judged or not (spec 007, FR-006): a row refused for too few points, a coverage below the floor
         // or a load not reached still says what its series measured, beside the problem that kept it from a verdict.

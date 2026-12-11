@@ -1,0 +1,73 @@
+{
+  "_comment": [
+    "G18 (spec 009): what no data means, per server assert. Over the committed server-metrics.json, as G5:",
+    "the db series 'nothing' came back EMPTY (NO_MATCH, NO DATA). Read through whenNoData it is a PASS or a",
+    "FAIL with no number, whose JUnit message says so; without the key it stays NO DATA. 'up' has data, so",
+    "its whenNoData changes nothing. The JSON's entries carry whenNoData in their declaration and no reason."
+  ],
+  "serverMetrics": {
+    "components": {
+      "kafka": {
+        "type": "custom",
+        "description": "Kafka"
+      },
+      "db": {
+        "type": "custom",
+        "description": "DB"
+      }
+    },
+    "asserts": [
+      {
+        "id": "nothing-rejected-pass",
+        "description": "no series is the good answer",
+        "component": "db",
+        "query": "nothing",
+        "reduce": {
+          "kind": "max"
+        },
+        "fail": {
+          "gt": 0
+        },
+        "whenNoData": "pass"
+      },
+      {
+        "id": "nothing-rejected-fail",
+        "description": "no series is a failure",
+        "component": "db",
+        "query": "nothing",
+        "reduce": {
+          "kind": "max"
+        },
+        "fail": {
+          "gt": 0
+        },
+        "whenNoData": "fail"
+      },
+      {
+        "id": "nothing-rejected-default",
+        "description": "no key: NO DATA, as before",
+        "component": "db",
+        "query": "nothing",
+        "reduce": {
+          "kind": "max"
+        },
+        "fail": {
+          "gt": 0
+        }
+      },
+      {
+        "id": "up-with-data",
+        "description": "data: the key changes nothing",
+        "component": "kafka",
+        "query": "up",
+        "reduce": {
+          "kind": "max"
+        },
+        "fail": {
+          "gt": 1000
+        },
+        "whenNoData": "fail"
+      }
+    ]
+  }
+}

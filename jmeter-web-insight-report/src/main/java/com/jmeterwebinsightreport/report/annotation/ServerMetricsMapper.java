@@ -16,6 +16,7 @@ import com.jmeterwebinsightreport.core.servermetrics.ServerGate;
 import com.jmeterwebinsightreport.core.servermetrics.ServerKpi;
 import com.jmeterwebinsightreport.core.servermetrics.ServerMetricsConfig;
 import com.jmeterwebinsightreport.core.servermetrics.ServerSource;
+import com.jmeterwebinsightreport.core.servermetrics.WhenNoData;
 import com.jmeterwebinsightreport.core.servermetrics.catalogue.Catalogue;
 import com.jmeterwebinsightreport.core.servermetrics.catalogue.CatalogueMetric;
 import com.jmeterwebinsightreport.core.servermetrics.catalogue.CatalogueType;
@@ -487,6 +488,18 @@ public final class ServerMetricsMapper {
             }
         }
 
+        // What a NO DATA result means (spec 009), read as across is: blank is the default, anything else must be one
+        // of the three.
+        if (!blank(k.getWhenNoData())) {
+            WhenNoData when = WhenNoData.fromKey(k.getWhenNoData());
+            if (when == null) {
+                problem(b, label, findings, KpiUsability.unreadableField("whenNoData",
+                        "'" + k.getWhenNoData() + "' is not one of " + WhenNoData.vocabulary()));
+            } else {
+                b.whenNoData(when);
+            }
+        }
+
         b.warn(readBand(k.getWarn(), "warn", label, findings, b));
         b.fail(readBand(k.getFail(), "fail", label, findings, b));
 
@@ -746,11 +759,11 @@ public final class ServerMetricsMapper {
                 + "on another), each saying which end was missed.");
         m.put("warnAt", "\"warnAt\" is not a key of a server assert. There is no implicit 80% "
                 + "warning; write the warn band you mean: \"warn\": {\"gt\": 640}.");
-        m.put("onMissing", "\"onMissing\" is not a key of a server assert. A series that is missing "
-                + "is NOT_JUDGED "
-                + "with a reason — SOURCE_FAILED, NO_MATCH or LOW_COVERAGE — and the reason, not a "
-                + "policy, decides what happens: a collection failure is a config error under "
-                + "failonerror, and a query matching nothing is counted and never fatal on its own.");
+        // Spec 009: it names the key that says what no data means, which reads NO DATA only - never an error or a skip.
+        m.put("onMissing", "\"onMissing\" is not a key of a server assert. To say what no data means for "
+                + "this assert, write \"whenNoData\": \"pass\" or \"fail\" (the default is \"notJudged\"). "
+                + "It reads only NO DATA - a query that matched nothing, or no point in the judged time; a failed "
+                + "source and a broken rule stay errors, and a coverage floor or a minimum of points still decides.");
         m.put("onLoadShortfall", "\"onLoadShortfall\" is not a key of a server assert. State the load "
                 + "the assert needs instead — \"requiresLoad\": {\"target\": {\"scope\": \"overall\"}, "
                 + "\"metric\": \"throughput\", \"gte\": 10} — and a run that missed it leaves this server "

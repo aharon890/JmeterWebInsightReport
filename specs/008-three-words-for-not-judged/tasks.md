@@ -17,6 +17,8 @@
 - [x] T010 The Server tab's box counts as the words do (question 4), red first: `js-unit/server-problems.test.js`
   (8 cases, 7 red on the old box), the E28 pin in `server-fixtures.spec.ts` (4 became 5: the NO VALUE row is NO DATA
   and is now counted), a new E26 pin in `server-board.spec.ts`, the Server tab tutorial.
-- [ ] T011 Push and the pull request stacked on #68, after the full regression. Nothing merges without the owner.
+- [x] T011 Push and the pull request stacked on #68, after the full regression. Nothing merges without the owner.
+  (2026-12-11: regression 4 at 4c8d181, 8 of 8 stages, 1305 browser tests; pushed with this line, which changes no
+  stamped file.)
 
 <!-- made with love for performance testing -->

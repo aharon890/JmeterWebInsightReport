@@ -40,6 +40,7 @@ public final class ServerKpi implements Judged {
     private final String unit;
     private final Reducer reducer;
     private final Across across;
+    private final WhenNoData whenNoData;
     private final Object requiresLoad;
     private final LoadCondition load;
     private final Predicate warn;
@@ -68,6 +69,7 @@ public final class ServerKpi implements Judged {
         this.unit = b.unit == null ? "" : b.unit.trim();
         this.reducer = b.reducer;
         this.across = b.across == null ? Across.defaultValue() : b.across;
+        this.whenNoData = b.whenNoData == null ? WhenNoData.NOT_JUDGED : b.whenNoData;
         this.requiresLoad = b.requiresLoad;
         this.load = b.load;
         this.warn = b.warn;
@@ -169,6 +171,9 @@ public final class ServerKpi implements Judged {
 
     public Across across() { return across; }
 
+    /** What a NO DATA result of this assert means (spec 009); {@link WhenNoData#NOT_JUDGED} when the file says nothing. */
+    public WhenNoData whenNoData() { return whenNoData; }
+
     /** The assert's own {@code requiresLoad} as the file wrote it (an object, or the retired string), or {@code null}. */
     public Object requiresLoad() { return requiresLoad; }
 
@@ -261,6 +266,7 @@ public final class ServerKpi implements Judged {
         private String unit;
         private Reducer reducer;
         private Across across;
+        private WhenNoData whenNoData;
         private Object requiresLoad;
         private LoadCondition load;
         private Predicate warn;
@@ -283,6 +289,7 @@ public final class ServerKpi implements Judged {
         public Builder unit(String v) { this.unit = v; return this; }
         public Builder reducer(Reducer v) { this.reducer = v; return this; }
         public Builder across(Across v) { this.across = v; return this; }
+        public Builder whenNoData(WhenNoData v) { this.whenNoData = v; return this; }
         public Builder requiresLoad(Object v) { this.requiresLoad = v; return this; }
         public Builder load(LoadCondition v) { this.load = v; return this; }
         public Builder warn(Predicate v) { this.warn = v; return this; }
