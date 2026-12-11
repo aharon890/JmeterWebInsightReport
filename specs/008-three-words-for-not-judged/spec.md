@@ -100,6 +100,12 @@ they are listed.
 2. The look of the three words on the page: the standard tools' (Grafana's grey "No data", red-orange "Error";
    Jenkins' grey "skipped"), shown in screenshots.
 3. The two editing states keep their words (FR-006).
+4. Found in the screenshots (2026-12-11): the Server tab's line "N server asserts were not judged" counts the
+   configuration and collection errors and NO_MATCH (`problemsHtml`, older than this spec), so it leaves out NO_VALUE,
+   which now reads NO DATA, and the SKIPPED reasons of the load and the points, while it counts LOW_COVERAGE (SKIPPED,
+   fatal under `server.failonerror`). E26 reads "4" above 2 ERROR, 1 NO DATA and 2 SKIPPED rows. Recommended: the number
+   counts every NO DATA and ERROR and names the SKIPPED ones after it; the `server.failonerror` note keeps naming what it
+   makes fatal. Asked of the owner.
 
 ## Assumptions
 
