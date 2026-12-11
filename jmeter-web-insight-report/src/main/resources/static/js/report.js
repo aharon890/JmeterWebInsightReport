@@ -18639,6 +18639,10 @@ WIR.serverKpis = (function () {
            different state from "none was given", with a different remedy. */
         state.refused = (data && data.serverPayloadRefused) || null;
         state.metrics = (data && data.serverMetrics) || null;
+        /* The window the collection filled ${rateWindow} with (spec 010), absent at 1m: read before the
+           declared asserts are parsed, so each resolves to the text the collector asked for. */
+        runRateWindow = state.metrics && typeof state.metrics.rateWindow === 'string'
+            ? state.metrics.rateWindow : DEFAULT_RATE_WINDOW;
         runCache = Object.create(null);
         state.excludeRampUp = readExcludeRampUp(data);
         /* webinsight.report.server.minimumpoints, as the build read it (spec 006, C7): a property of the
@@ -22994,6 +22998,20 @@ WIR.serverKpis = (function () {
         return CATALOGUE.order.concat([CUSTOM_TYPE]).join(', ');
     }
 
+    /** RateWindow.DEFAULT's text: four scrapes of 15 s, the window every catalogue query had before the slot. */
+    var DEFAULT_RATE_WINDOW = '1m';
+
+    /** The window this page fills ${rateWindow} with: its payload's rateWindow (readPayload), else 1m. */
+    var runRateWindow = DEFAULT_RATE_WINDOW;
+
+    /**
+     * RateWindow.fill (spec 010): every ${rateWindow} filled with the collection's window, in a catalogue
+     * template and in an assert's own query alike, as Java's mapper fills both.
+     */
+    function fillRateWindow(query) {
+        return query === null || query === undefined ? query : String(query).split('${rateWindow}').join(runRateWindow);
+    }
+
     /** CatalogueMetric.expandMatch: the two match slots, removed when there is no match. */
     function expandMatch(template, match) {
         var m = match === null || match === undefined || javaTrim(match) === '' ? null : javaTrim(match);
@@ -23008,7 +23026,8 @@ WIR.serverKpis = (function () {
        asks for a series the payload holds under another name. */
     function catalogueIdentity(type, metric, match) {
         if (metric.queries && typeof metric.queries.prometheus === 'string') {
-            return expandMatch(metric.queries.prometheus, match);
+            /* The window first, then the match: CatalogueMetric.query's order. */
+            return expandMatch(fillRateWindow(metric.queries.prometheus), match);
         }
         var m = match === null || match === undefined || javaTrim(match) === '' ? null : javaTrim(match);
         return type.key + ':' + metric.name + (m === null ? '' : '{' + m + '}');
@@ -23128,7 +23147,7 @@ WIR.serverKpis = (function () {
         /* The query is the series' identity whatever the backend: written for a custom assert, the
            catalogue's for a metric, the component's match expanded (plan §7a) — its neutral
            `<type>:<metric>` identity when it has no prometheus query (catalogueIdentity). */
-        var query = hasQuery ? writtenQuery
+        var query = hasQuery ? fillRateWindow(writtenQuery)
             : metric ? javaTrim(catalogueIdentity(type, metric, component.match)) : null;
         var writtenUnit = json.unit === undefined || json.unit === null ? null : String(jsonText(json.unit));
         var unit = (writtenUnit === null || javaTrim(writtenUnit) === '') && metric ? (metric.unit || '')
@@ -25129,8 +25148,10 @@ WIR.serverKpis = (function () {
             component: kpi ? (kpi.component || '')
                 : (presetComponent && components.indexOf(presetComponent) >= 0 ? presetComponent : (components[0] || '')),
             metric: kpi ? (kpi.metric || '') : '',
-            /* A catalogue assert's query is the catalogue's; the field is for a custom one. */
-            query: kpi ? (kpi.metric ? '' : kpi.query) : '',
+            /* A catalogue assert's query is the catalogue's; the field is for a custom one, as the file wrote
+               it: ${rateWindow} kept, or a Save would write this collection's window over it (spec 010). */
+            query: kpi ? (kpi.metric ? '' : kpi.writtenQuery !== null && kpi.writtenQuery !== undefined
+                ? kpi.writtenQuery : kpi.query) : '',
             /* What the file wrote, not what the catalogue supplied: an empty unit on a metric
                means "the catalogue's". */
             unit: kpi ? (kpi.metric ? (kpi.writtenUnit !== null && kpi.writtenUnit !== undefined

@@ -126,6 +126,43 @@ class ServerMetricsPayloadWriterTest {
         assertEquals(metrics.size(), drawnChecked, "every built-in metric folds across max or min");
     }
 
+    /**
+     * Spec 010, the round trip: a collection at a 60 s scrape interval asks every rate query with [4m] and records
+     * "rateWindow": "4m". The report maps the block under the payload's window, so the assert finds its series and is
+     * judged, the catalogue's number is carried for it, and the page's copy says the window it must fill with. Without
+     * the window in the payload the same series is one the file never asked for.
+     */
+    @Test
+    void aPayloadCollectedAtAnotherRateWindowIsJudgedUnderItAndThePageIsToldIt() throws Exception {
+        com.jmeterwebinsightreport.core.servermetrics.RateWindow at60 =
+                com.jmeterwebinsightreport.core.servermetrics.RateWindow.forScrapeInterval(60_000);
+        ServerMetricsPayload.SeriesRecord commits = catalogueSeries("orders-db", "postgres", "throughput.commits",
+                (i, t) -> 10 + i + t);   // capped, so the page is handed the catalogue number
+        String windowed = Catalogue.builtIn().type("postgres").metric("throughput.commits").identity(null, at60);
+        assertTrue(windowed.contains("[4m]"), windowed);
+        commits.setQuery(windowed);
+        commits.setResolvedQuery(windowed);
+        String block = ServerFixtures.block(COMPONENTS, withDefaults("orders-db", "throughput.commits",
+                "\"fail\":{\"gt\":1000}"));
+
+        ServerMetricsPayload p = payload(commits);
+        p.setRateWindow("4m");
+        Judged j = judge(block, p);
+        KpiResult r = j.result("orders-db", "throughput.commits");
+        assertEquals(AssertionStatus.PASS, r.status(), r.toString());
+        assertEquals(windowed, r.kpi().query());
+        assertEquals(at60, j.server.config().rateWindow());
+        assertEquals("4m", j.chart.get("serverMetrics").get("rateWindow").asText());
+        assertEquals(r.actual(), actualOf(j.series("orders-db", "throughput.commits"), "throughput.commits"), 0.0);
+
+        ServerMetricsPayload unsaid = payload(commits);
+        Judged lost = judge(block, unsaid);
+        KpiResult notFound = lost.result("orders-db", "throughput.commits");
+        assertEquals(NotJudged.INVALID_RULE, notFound.notJudged(), "the window is what finds the series");
+        assertTrue(notFound.notJudgedDetail().startsWith("no series was collected for query "), notFound.notJudgedDetail());
+        assertFalse(lost.chart.get("serverMetrics").has("rateWindow"), "absent at the default: the page's copy as before");
+    }
+
     @Test
     void theAssertsInstancesComeFirstThenTheCataloguesThenCollectorOrder() {
         // L9-12/SF2: an instance a verdict came from is never displaced by one a catalogue number

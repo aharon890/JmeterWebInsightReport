@@ -117,6 +117,11 @@ final class ServerMetricsPayloadWriter {
             w.put("rampUpEnd", payload.getWindow().getRampUpEnd());
             block.put("window", w);
         }
+        // The window the page fills ${rateWindow} with (spec 010), only when the collection used another than 1m:
+        // a payload at the default gives the page the copy it always had.
+        if (payload.getRateWindow() != null) {
+            block.put("rateWindow", payload.getRateWindow());
+        }
 
         List<Map<String, Object>> sources = new ArrayList<>();
         for (ServerMetricsPayload.SourceRecord s : payload.getSources()) {
@@ -473,7 +478,7 @@ final class ServerMetricsPayloadWriter {
         }
         for (CatalogueMetric metric : type.metrics().values()) {
             // The key the mapper resolves an assert naming it to: its query, or its neutral identity.
-            String query = metric.identity(component.match());
+            String query = metric.identity(component.match(), config.rateWindow());
             if (payload.findByQuery(ServerSource.COLLECTION_ID, query, component.id()) == s) {
                 out.add(metric);
             }
