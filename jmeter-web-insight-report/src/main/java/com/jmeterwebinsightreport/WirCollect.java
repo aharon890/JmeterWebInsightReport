@@ -10,6 +10,7 @@ import com.jmeterwebinsightreport.core.rundata.RunDataReader;
 import com.jmeterwebinsightreport.core.servermetrics.CollectionStatus;
 import com.jmeterwebinsightreport.core.servermetrics.Durations;
 import com.jmeterwebinsightreport.core.servermetrics.KpiUsability;
+import com.jmeterwebinsightreport.core.servermetrics.RateWindow;
 import com.jmeterwebinsightreport.core.servermetrics.ServerGate;
 import com.jmeterwebinsightreport.core.servermetrics.ServerMetricsConfig;
 import com.jmeterwebinsightreport.core.servermetrics.ServerSource;
@@ -21,6 +22,7 @@ import com.jmeterwebinsightreport.core.servermetrics.collect.CsvShape;
 import com.jmeterwebinsightreport.core.servermetrics.collect.CsvSource;
 import com.jmeterwebinsightreport.core.servermetrics.collect.FileSource;
 import com.jmeterwebinsightreport.core.servermetrics.collect.PrometheusSource;
+import com.jmeterwebinsightreport.core.servermetrics.collect.ScrapeIntervals;
 import com.jmeterwebinsightreport.core.servermetrics.collect.SeriesSource;
 import com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload;
 import com.jmeterwebinsightreport.core.util.AtomicFileWriter;
@@ -111,7 +113,7 @@ public final class WirCollect {
             + " --out <server-metrics.json> (--prometheus-url URL [--prometheus-token-env NAME] | --recording DIR"
             + " | --csv FILE [--from TOOL] [--layout wide [--columns MAP]] [--csv-columns SPEC] [--component ID]"
             + " [--time-zone ZONE])"
-            + " [--step 15s] [--clock-offset 0s] [--env NAME] [--test-name NAME] [--rampup MILLIS] [--max-wait 10m] [--no-wait]";
+            + " [--step 15s] [--scrape-interval 15s] [--rate-window 1m] [--clock-offset 0s] [--env NAME] [--test-name NAME] [--rampup MILLIS] [--max-wait 10m] [--no-wait]";
 
     /** What {@code --time-zone} reads, for the sentences that refuse one. */
     private static final String ZONE_GRAMMAR = "an IANA id such as Europe/Berlin, UTC, or an offset such as +03:00";
@@ -130,7 +132,7 @@ public final class WirCollect {
      * arguments are parsed, where an option can stand and never as an option's value. */
     static final Set<String> OPTIONS = new LinkedHashSet<>(Arrays.asList(
             "jtl", "run-data", "k6-results", "annotations", "out", "prometheus-url", "prometheus-token-env", "recording", "csv", "from",
-            "layout", "columns", "csv-columns", "component", "time-zone", "step", "clock-offset", "env", "test-name",
+            "layout", "columns", "csv-columns", "component", "time-zone", "step", "scrape-interval", "rate-window", "clock-offset", "env", "test-name",
             "rampup", "max-wait", "no-wait", "collected-at"));
 
     private WirCollect() {
@@ -270,7 +272,14 @@ public final class WirCollect {
             println(err, "wir-collect: " + loaded.problem());
             return 1;
         }
-        ServerMetricsMapper.Result mapped = new ServerMetricsMapper().map(loaded.annotations().getServerMetrics());
+        // Under the rate window the collection asks with (spec 010): given, four given scrape intervals, or 1m until
+        // a live Prometheus says its own (step 3).
+        RateWindow windowGiven = opts.containsKey("rate-window") ? RateWindow.parse(opts.get("rate-window").trim()) : null;
+        Long scrapeGiven = opts.containsKey("scrape-interval") ? Durations.parseMillis(opts.get("scrape-interval")) : null;
+        RateWindow rateWindow = windowGiven != null ? windowGiven
+                : scrapeGiven != null ? RateWindow.forScrapeInterval(scrapeGiven) : RateWindow.DEFAULT;
+        ServerMetricsMapper.Result mapped = new ServerMetricsMapper().map(loaded.annotations().getServerMetrics(),
+                rateWindow);
         for (AssertionValidator.Finding f : mapped.findings()) {
             println(err, "wir-collect: " + f.describe());
         }
@@ -317,6 +326,46 @@ public final class WirCollect {
             }
         }
         ServerSource source = collectionSource(opts);
+        // The scrape interval (spec 010): given, else read from a live Prometheus's active targets when the window or
+        // the step still needs it, else 15 s. It is a live Prometheus's default step, and four of it the rate window.
+        // --recording and --csv ask nothing: a recording is replayed under the window it was recorded at, and a CSV
+        // names its rows by metric.
+        boolean prometheus = source.type() == ServerSource.Type.PROMETHEUS;
+        long scrapeMillis = RateWindow.DEFAULT_SCRAPE_INTERVAL_MILLIS;
+        String scrapeSaid = null;
+        if (scrapeGiven != null) {
+            scrapeMillis = scrapeGiven;
+            scrapeSaid = "scrape interval " + RateWindow.format(scrapeMillis) + ", given - ";
+        } else if (prometheus && (windowGiven == null || !stepGiven)) {
+            Map<ServerSource.Type, SeriesSource> asker = new EnumMap<>(ServerSource.Type.class);
+            asker.put(ServerSource.Type.PROMETHEUS, PrometheusSource.live(environment, PrometheusSource.Settle.none()));
+            ScrapeIntervals read = new Collector(asker, environment).scrapeIntervals(config, opts.get("env"), run, source);
+            if (read.known()) {
+                scrapeMillis = read.largestMillis();
+                scrapeSaid = "scrape interval " + RateWindow.format(scrapeMillis) + (read.disagree()
+                        ? ", the largest Prometheus reports (" + read.targets() + " targets: "
+                                + durationList(read.distinctMillis()) + ") - "
+                        : ", read from Prometheus (" + read.targets() + (read.targets() == 1 ? " target) - " : " targets) - "));
+            } else {
+                scrapeSaid = "scrape interval not read from Prometheus (" + read.problem() + ") - keeping "
+                        + RateWindow.format(scrapeMillis) + ": ";
+            }
+        }
+        RateWindow resolved = windowGiven != null ? windowGiven : RateWindow.forScrapeInterval(scrapeMillis);
+        if (!resolved.equals(rateWindow)) {
+            // Read from Prometheus: the block again, under it. Its findings were printed above and do not depend on it.
+            rateWindow = resolved;
+            config = new ServerMetricsMapper().map(loaded.annotations().getServerMetrics(), rateWindow).config();
+        }
+        if (prometheus && !stepGiven && scrapeMillis != ServerSource.DEFAULT_STEP_MILLIS) {
+            opts.put("step", Durations.format(scrapeMillis));
+            source = collectionSource(opts);
+        }
+        if (scrapeSaid != null || windowGiven != null) {
+            println(out, "wir-collect: " + (scrapeSaid == null ? "" : scrapeSaid) + "rate window [" + rateWindow.text() + "]"
+                    + (windowGiven != null ? " (given)" : "")
+                    + (prometheus ? ", step " + Durations.format(source.stepMillis()) + (stepGiven ? " (given)" : "") : ""));
+        }
         source = source.withStepFrom(stepGiven ? ServerSource.STEP_GIVEN
                 : source.type() != ServerSource.Type.CSV ? ServerSource.STEP_ASKED
                 : opts.containsKey("step") ? ServerSource.STEP_MEASURED : ServerSource.STEP_ASSUMED);
@@ -721,7 +770,18 @@ public final class WirCollect {
                 + "                        Formatted data - an IANA id (Europe/Berlin), UTC, or an offset\n"
                 + "                        (+03:00). Without it such a time is refused, never guessed\n"
                 + "  --step DURATION       the resolution asked for and the coverage grid (default: with --csv,\n"
-                + "                        the interval measured from the file's rows, printed; else 15s)\n"
+                + "                        the interval measured from the file's rows, printed; with\n"
+                + "                        --prometheus-url, its scrape interval; else 15s)\n"
+                + "  --scrape-interval DURATION\n"
+                + "                        how often Prometheus scrapes the servers (default: read from\n"
+                + "                        Prometheus's active targets, the largest when they differ, printed;\n"
+                + "                        else 15s). The rate window is four of it: 1m at 15s, 4m at 1m\n"
+                + "  --rate-window DURATION\n"
+                + "                        the range every catalogue rate query reads, and ${rateWindow} in an\n"
+                + "                        assert's own query (default: four scrape intervals). A Prometheus\n"
+                + "                        duration such as 1m, 90s or 2m30s. Matters for --prometheus-url and\n"
+                + "                        --recording (replayed under the window it was recorded at); a\n"
+                + "                        --csv names its rows by metric, whatever the window\n"
                 + "  --clock-offset DURATION\n"
                 + "                        added to every timestamp, e.g. -30s when the servers' clocks run\n"
                 + "                        30 s ahead of the load generator (default 0)\n"
@@ -971,6 +1031,15 @@ public final class WirCollect {
                                                      Collector.Run run, ServerSource source) {
         List<SeriesSource.Request> asserts = planner.assertRequests(config, env, run, source);
         return asserts.isEmpty() ? planner.catalogueRequests(config, env, run, source) : asserts;
+    }
+
+    /** Durations in Prometheus's spelling, comma-separated: the scrape intervals targets disagree on. */
+    static String durationList(List<Long> millis) {
+        List<String> out = new ArrayList<>();
+        for (Long m : millis) {
+            out.add(RateWindow.format(m));
+        }
+        return String.join(", ", out);
     }
 
     /** The collection's one source, from the flags parseArgs has already checked. */
@@ -1235,6 +1304,18 @@ public final class WirCollect {
             if (step == null || step <= 0) {
                 throw new IllegalArgumentException("--step must be " + Durations.grammar());
             }
+        }
+        if (opts.containsKey("scrape-interval")) {
+            Long scrape = opts.get("scrape-interval") == null ? null : Durations.parseMillis(opts.get("scrape-interval"));
+            if (scrape == null || scrape <= 0) {
+                throw new IllegalArgumentException("--scrape-interval must be " + Durations.grammar() + " - how often"
+                        + " Prometheus scrapes the servers (default: read from Prometheus, else 15s)");
+            }
+        }
+        if (opts.containsKey("rate-window")
+                && (opts.get("rate-window") == null || RateWindow.parse(opts.get("rate-window").trim()) == null)) {
+            throw new IllegalArgumentException("--rate-window must be a Prometheus duration such as 1m, 90s or 2m30s"
+                    + " - the range every rate query reads (default: four scrape intervals)");
         }
         if (opts.containsKey("clock-offset") && clockOffsetMillis(opts.get("clock-offset")) == null) {
             throw new IllegalArgumentException("--clock-offset must be a signed duration such as -30s, +2500ms or 1m"

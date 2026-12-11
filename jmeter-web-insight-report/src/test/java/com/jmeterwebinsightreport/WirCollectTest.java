@@ -1634,4 +1634,274 @@ class WirCollectTest {
                             + ", which wir-collect does not take");
         }
     }
+    // -------------------------------------------------------------------------------------------
+    // Spec 010: the rate window follows the scrape interval, and Prometheus's own is the default.
+
+    /** Prometheus's /api/v1/targets answer: one active target per interval (null: one that reports none). */
+    private static String targets(String... intervals) {
+        StringBuilder active = new StringBuilder();
+        for (String interval : intervals) {
+            if (active.length() > 0) active.append(',');
+            active.append("{\"labels\":{\"job\":\"j\"},\"health\":\"up\"")
+                    .append(interval == null ? "" : ",\"scrapeInterval\":\"" + interval + "\"").append('}');
+        }
+        return "{\"status\":\"success\",\"data\":{\"activeTargets\":[" + active + "],\"droppedTargets\":[]}}";
+    }
+
+    /**
+     * A Prometheus on 127.0.0.1: /api/v1/targets answers {@code targetsBody} with {@code targetsStatus}, and every
+     * range query one instance at the step it asked for, over the window it asked for. What was asked is kept.
+     */
+    private static final class FakePrometheus implements AutoCloseable {
+        final com.sun.net.httpserver.HttpServer server;
+        final List<String> targetsAsked = Collections.synchronizedList(new java.util.ArrayList<String>());
+        final List<String> queries = Collections.synchronizedList(new java.util.ArrayList<String>());
+        final List<String> steps = Collections.synchronizedList(new java.util.ArrayList<String>());
+
+        FakePrometheus(int targetsStatus, String targetsBody) throws Exception {
+            server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext("/api/v1/targets", exchange -> {
+                targetsAsked.add(String.valueOf(exchange.getRequestURI().getRawQuery()));
+                respond(exchange, targetsStatus, targetsBody);
+            });
+            server.createContext("/api/v1/query_range", exchange -> {
+                Map<String, String> q = new java.util.LinkedHashMap<>();
+                for (String pair : exchange.getRequestURI().getRawQuery().split("&")) {
+                    int eq = pair.indexOf('=');
+                    q.put(pair.substring(0, eq), java.net.URLDecoder.decode(pair.substring(eq + 1), "UTF-8"));
+                }
+                queries.add(q.get("query"));
+                steps.add(q.get("step"));
+                String step = q.get("step");
+                long stepSeconds = Math.max(1, step.endsWith("ms") ? Long.parseLong(step.substring(0, step.length() - 2)) / 1000
+                        : Long.parseLong(step.substring(0, step.length() - 1)));
+                long from = (long) Math.ceil(Double.parseDouble(q.get("start")));
+                long to = (long) Math.floor(Double.parseDouble(q.get("end")));
+                StringBuilder values = new StringBuilder();
+                for (long t = from; t <= to; t += stepSeconds) {
+                    if (values.length() > 0) values.append(',');
+                    values.append('[').append(t).append(",\"5\"]");
+                }
+                respond(exchange, 200, "{\"status\":\"success\",\"data\":{\"resultType\":\"matrix\",\"result\":["
+                        + "{\"metric\":{\"instance\":\"a\"},\"values\":[" + values + "]}]}}");
+            });
+            server.start();
+        }
+
+        private static void respond(com.sun.net.httpserver.HttpExchange exchange, int status, String body)
+                throws java.io.IOException {
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(status, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        }
+
+        String url() {
+            return "http://127.0.0.1:" + server.getAddress().getPort() + "/api/v1";
+        }
+
+        @Override
+        public void close() {
+            server.stop(0);
+        }
+    }
+
+    private static final String OWN_WINDOWED_QUERY = "sum(rate(http_requests_total[${rateWindow}]))";
+
+    /** A postgres component (every catalogue metric collected) and a custom assert whose query writes the window. */
+    private File windowedAnnotations() throws Exception {
+        String json = "{\"serverMetrics\":{\"components\":{\"db\":{\"type\":\"postgres\",\"match\":\"instance=\\\"db-1:9187\\\"\"},"
+                + "\"web\":{\"type\":\"custom\"}},\"asserts\":["
+                + "{\"component\":\"db\",\"metric\":\"throughput.commits\",\"fail\":{\"gt\":1000000}},"
+                + "{\"id\":\"reqs\",\"component\":\"web\",\"query\":\"" + OWN_WINDOWED_QUERY + "\",\"reduce\":{\"kind\":\"max\"},"
+                + "\"fail\":{\"gt\":1000000}}]}}";
+        Path p = dir.resolve("windowed-annotations.json");
+        Files.write(p, json.getBytes(StandardCharsets.UTF_8));
+        return p.toFile();
+    }
+
+    private Streams collectFrom(FakePrometheus prometheus, File out, String... more) throws Exception {
+        String[] base = {"--jtl", PLAIN_JTL.getPath(), "--annotations", windowedAnnotations().getPath(),
+                "--out", out.getPath(), "--prometheus-url", prometheus.url(), "--no-wait"};
+        String[] all = new String[base.length + more.length];
+        System.arraycopy(base, 0, all, 0, base.length);
+        System.arraycopy(more, 0, all, base.length, more.length);
+        Streams s = new Streams();
+        assertEquals(0, WirCollect.run(all, s.outStream(), s.errStream(), Collections.<String, String>emptyMap()),
+                s.out() + s.err());
+        for (String line : (s.out() + s.err()).split("\n")) {
+            assertTrue(line.chars().allMatch(c -> c < 128), "non-ASCII console line: " + line);
+        }
+        return s;
+    }
+
+    private static void everyRateQueryReads(FakePrometheus prometheus, String window) {
+        assertFalse(prometheus.queries.isEmpty());
+        for (String query : prometheus.queries) {
+            assertFalse(query.contains("${"), query);
+            if (query.contains("rate(")) {
+                assertTrue(query.contains("[" + window + "]"), "asked " + query + ", not under [" + window + "]");
+            }
+        }
+        assertTrue(prometheus.queries.contains(OWN_WINDOWED_QUERY.replace("${rateWindow}", window)), prometheus.queries.toString());
+    }
+
+    @Test
+    void theScrapeIntervalPrometheusReportsSetsTheRateWindowAndTheDefaultStepAndTheReportJudgesUnderIt() throws Exception {
+        File out = dir.resolve("read.json").toFile();
+        try (FakePrometheus prometheus = new FakePrometheus(200, targets("1m", "1m"))) {
+            Streams s = collectFrom(prometheus, out);
+            assertTrue(s.out().contains("wir-collect: scrape interval 1m, read from Prometheus (2 targets) - rate window [4m],"
+                    + " step 1m\n") || s.out().contains("step 1m\r\n"), s.out());
+            assertEquals(Collections.singletonList("state=active"), prometheus.targetsAsked, "asked once, active targets only");
+            everyRateQueryReads(prometheus, "4m");
+            assertEquals(Collections.singleton("60s"), new java.util.HashSet<>(prometheus.steps), "the step is the scrape interval");
+        }
+        JsonNode payload = new ObjectMapper().readTree(out);
+        assertEquals("4m", payload.get("rateWindow").asText());
+        assertEquals(60_000L, payload.get("sources").get(0).get("stepMillis").asLong());
+        assertEquals("asked", payload.get("sources").get(0).get("stepFrom").asText());
+
+        // The report maps the file under the window the payload records, so both asserts find their series.
+        ReportData run = new JtlParser().parse(PLAIN_JTL, WirCollect.DEFAULT_TEST_NAME);
+        ServerMetricsPayloadLoader.Result loaded = new ServerMetricsPayloadLoader().read(out, RunIdentity.of(run));
+        assertNull(loaded.problem());
+        com.jmeterwebinsightreport.report.gate.ServerGateEvaluation judged =
+                com.jmeterwebinsightreport.report.gate.ServerGateEvaluation.of(
+                        new com.jmeterwebinsightreport.report.annotation.AnnotationLoader().read(windowedAnnotations()).annotations(),
+                        loaded.payload(), run);
+        assertEquals(2, judged.results().size());
+        for (com.jmeterwebinsightreport.core.servermetrics.KpiResult r : judged.results()) {
+            assertEquals(com.jmeterwebinsightreport.core.assertion.AssertionStatus.PASS, r.status(),
+                    r.kpi().id() + " " + r.notJudged() + " " + r.notJudgedDetail());
+            assertTrue(r.kpi().query().contains("[4m]"), r.kpi().query());
+        }
+    }
+
+    @Test
+    void targetsThatDisagreeAreNamedAndTheLargestIsTaken() throws Exception {
+        try (FakePrometheus prometheus = new FakePrometheus(200, targets("15s", "1m", "1m"))) {
+            Streams s = collectFrom(prometheus, dir.resolve("mixed.json").toFile());
+            assertTrue(s.out().contains("wir-collect: scrape interval 1m, the largest Prometheus reports"
+                    + " (3 targets: 15s, 1m) - rate window [4m], step 1m"), s.out());
+            everyRateQueryReads(prometheus, "4m");
+        }
+    }
+
+    @Test
+    void aScrapeIntervalPrometheusCannotSayKeepsFifteenSecondsAndSaysWhy() throws Exception {
+        File out = dir.resolve("unread.json").toFile();
+        try (FakePrometheus prometheus = new FakePrometheus(200,
+                "{\"status\":\"success\",\"data\":{\"activeTargets\":[],\"droppedTargets\":[]}}")) {
+            Streams s = collectFrom(prometheus, out);
+            assertTrue(s.out().contains("wir-collect: scrape interval not read from Prometheus (it has no active target)"
+                    + " - keeping 15s: rate window [1m], step 15s"), s.out());
+            everyRateQueryReads(prometheus, "1m");
+            assertEquals(Collections.singleton("15s"), new java.util.HashSet<>(prometheus.steps));
+        }
+        assertFalse(new ObjectMapper().readTree(out).has("rateWindow"), "the default window is not recorded");
+        try (FakePrometheus prometheus = new FakePrometheus(404, "404 page not found")) {
+            Streams s = collectFrom(prometheus, dir.resolve("old.json").toFile());
+            assertTrue(s.out().contains("wir-collect: scrape interval not read from Prometheus ("), s.out());
+            assertTrue(s.out().contains("404"), s.out());
+            assertTrue(s.out().contains(") - keeping 15s: rate window [1m], step 15s"), s.out());
+        }
+    }
+
+    @Test
+    void aGivenScrapeIntervalSkipsTheRequestAndAGivenWindowOrStepWins() throws Exception {
+        File out = dir.resolve("given.json").toFile();
+        try (FakePrometheus prometheus = new FakePrometheus(200, targets("1m"))) {
+            Streams s = collectFrom(prometheus, out, "--scrape-interval", "30s");
+            assertTrue(s.out().contains("wir-collect: scrape interval 30s, given - rate window [2m], step 30s"), s.out());
+            assertTrue(prometheus.targetsAsked.isEmpty(), "a given --scrape-interval asks Prometheus nothing");
+            everyRateQueryReads(prometheus, "2m");
+            assertEquals(Collections.singleton("30s"), new java.util.HashSet<>(prometheus.steps));
+        }
+        assertEquals("2m", new ObjectMapper().readTree(out).get("rateWindow").asText());
+
+        File both = dir.resolve("both.json").toFile();
+        try (FakePrometheus prometheus = new FakePrometheus(200, targets("1m"))) {
+            Streams s = collectFrom(prometheus, both, "--scrape-interval", "30s", "--rate-window", "5m", "--step", "15s");
+            assertTrue(s.out().contains("wir-collect: scrape interval 30s, given - rate window [5m] (given), step 15s (given)"),
+                    s.out());
+            everyRateQueryReads(prometheus, "5m");
+            assertEquals(Collections.singleton("15s"), new java.util.HashSet<>(prometheus.steps));
+        }
+        assertEquals("5m", new ObjectMapper().readTree(both).get("rateWindow").asText());
+
+        // A window and a step both given leave nothing to read the interval for.
+        try (FakePrometheus prometheus = new FakePrometheus(200, targets("1m"))) {
+            Streams s = collectFrom(prometheus, dir.resolve("window.json").toFile(), "--rate-window", "90s", "--step", "15s");
+            assertTrue(prometheus.targetsAsked.isEmpty(), prometheus.targetsAsked.toString());
+            assertTrue(s.out().contains("wir-collect: rate window [90s] (given), step 15s (given)"), s.out());
+            everyRateQueryReads(prometheus, "90s");
+        }
+    }
+
+    @Test
+    void aRecordingIsReplayedUnderTheWindowItWasRecordedAt() throws Exception {
+        ReportData run = new JtlParser().parse(PLAIN_JTL, WirCollect.DEFAULT_TEST_NAME);
+        long start = run.getMetadata().getStartTime().toEpochMilli();
+        long end = run.getMetadata().getEndTime().toEpochMilli();
+        Path recordings = dir.resolve("rec60");
+        Files.createDirectories(recordings);
+        Files.write(recordings.resolve(FileSource.filenameFor("rate(x[4m])")),
+                matrix(start / 1000 - 1, 1, (int) ((end - start) / 1000) + 3).getBytes(StandardCharsets.UTF_8));
+        Path file = dir.resolve("recorded.json");
+        Files.write(file, ("{\"serverMetrics\":{\"components\":{\"bus\":{\"type\":\"custom\"}},\"asserts\":[{\"id\":\"x\","
+                + "\"component\":\"bus\",\"query\":\"rate(x[${rateWindow}])\",\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":1000}}]}}")
+                .getBytes(StandardCharsets.UTF_8));
+
+        Streams at60 = new Streams();
+        assertEquals(0, WirCollect.run(collect(PLAIN_JTL.getPath(), file.toString(), dir.resolve("r60.json").toString(),
+                recordings, "--scrape-interval", "60s"), at60.outStream(), at60.errStream(),
+                Collections.<String, String>emptyMap()), at60.out() + at60.err());
+        assertTrue(at60.out().contains("wir-collect: scrape interval 1m, given - rate window [4m]\n")
+                || at60.out().contains("rate window [4m]\r\n"), at60.out());
+        assertTrue(at60.out().contains("wir-collect: OK bus/rate(x[4m])"), at60.out());
+
+        // Not told, the collector asks for the 15 s default's [1m], which was never recorded.
+        Streams plain = new Streams();
+        assertEquals(0, WirCollect.run(collect(PLAIN_JTL.getPath(), file.toString(), dir.resolve("r15.json").toString(),
+                recordings), plain.outStream(), plain.errStream(), Collections.<String, String>emptyMap()));
+        assertTrue(plain.out().contains("wir-collect: EMPTY bus/rate(x[1m])"), plain.out());
+        assertFalse(plain.out().contains("rate window"), "nothing given, nothing to say off Prometheus: " + plain.out());
+    }
+
+    @Test
+    void theScrapeIntervalAndTheRateWindowAreFlagsWithTheirOwnRefusals() {
+        String[] base = {"--jtl", "a", "--annotations", "b", "--out", "c", "--prometheus-url", "https://p/api/v1"};
+        java.util.function.Function<String[], String> refusal = more -> {
+            String[] args = new String[base.length + more.length];
+            System.arraycopy(base, 0, args, 0, base.length);
+            System.arraycopy(more, 0, args, base.length, more.length);
+            return assertThrows(IllegalArgumentException.class, () -> WirCollect.parseArgs(args)).getMessage();
+        };
+        String scrape = "--scrape-interval must be a duration such as \"30s\", \"2m\", \"500ms\" or \"1h\" - how often"
+                + " Prometheus scrapes the servers (default: read from Prometheus, else 15s)";
+        assertEquals(scrape, refusal.apply(new String[] {"--scrape-interval", "15"}));
+        assertEquals(scrape, refusal.apply(new String[] {"--scrape-interval", "0s"}));
+        String window = "--rate-window must be a Prometheus duration such as 1m, 90s or 2m30s - the range every"
+                + " rate query reads (default: four scrape intervals)";
+        assertEquals(window, refusal.apply(new String[] {"--rate-window", "1.5m"}));
+        assertEquals(window, refusal.apply(new String[] {"--rate-window", "0s"}));
+        assertEquals(window, refusal.apply(new String[] {"--rate-window", "4 minutes"}));
+        Map<String, String> good = WirCollect.parseArgs(new String[] {"--jtl", "a", "--annotations", "b", "--out", "c",
+                "--prometheus-url", "https://p/api/v1", "--scrape-interval", "1.5m", "--rate-window", "2m30s"});
+        assertEquals("1.5m", good.get("scrape-interval"));
+        assertEquals("2m30s", good.get("rate-window"));
+
+        String help = WirCollect.help("jmeter-web-insight-report-4.12.0.jar");
+        assertTrue(help.contains("  --scrape-interval DURATION\n"), help);
+        assertTrue(help.contains("  --rate-window DURATION\n"), help);
+        assertTrue(WirCollect.USAGE.contains(" [--scrape-interval 15s] [--rate-window 1m]"), WirCollect.USAGE);
+        // -g and the GUI's Rebuild hand both on under these flags.
+        List<String> pairs = new java.util.ArrayList<>();
+        for (String[] option : com.jmeterwebinsightreport.report.exporter.ReportRebuild.CSV_OPTIONS) {
+            pairs.add(option[0] + "=" + option[1]);
+        }
+        assertTrue(pairs.contains("scrapeinterval=--scrape-interval"), pairs.toString());
+        assertTrue(pairs.contains("ratewindow=--rate-window"), pairs.toString());
+    }
 }

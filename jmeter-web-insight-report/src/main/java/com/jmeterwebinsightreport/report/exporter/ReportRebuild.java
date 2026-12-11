@@ -70,7 +70,9 @@ public final class ReportRebuild {
     public static final String[][] CSV_OPTIONS = {
             {"step", "--step"}, {"clockoffset", "--clock-offset"}, {"timezone", "--time-zone"}, {"from", "--from"},
             {"layout", "--layout"}, {"columns", "--columns"}, {"csvcolumns", "--csv-columns"},
-            {"component", "--component"}, {"env", "--env"}};
+            {"component", "--component"}, {"env", "--env"},
+            // Spec 010: the window every catalogue rate query reads. Asked of nothing on -g: a CSV names its rows by metric.
+            {"scrapeinterval", "--scrape-interval"}, {"ratewindow", "--rate-window"}};
 
     /**
      * Who runs the rebuild, which decides where two of its sentences send the reader. Both are written
