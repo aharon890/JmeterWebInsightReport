@@ -494,6 +494,8 @@ class PrintAssertsTest {
                         what + " " + r.path("id").asText() + ".notJudged");
                 assertEquals(r.path("reason").asText(), p.path("reason").asText(),
                         what + " " + r.path("id").asText() + ".reason");
+                assertEquals(r.path("notJudgedGroup").asText(), p.path("notJudgedGroup").asText(),
+                        what + " " + r.path("id").asText() + ".notJudgedGroup");
             }
             if (disabled || "INVALID_RULE".equals(r.path("notJudged").asText()) && !runTimeOnly(r)) {
                 assertNotNull(p.get("notJudged"), what + " " + r.path("id").asText() + " is unjudgeable from the file");

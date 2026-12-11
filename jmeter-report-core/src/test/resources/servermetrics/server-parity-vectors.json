@@ -154,6 +154,24 @@
   "LOAD_NOT_ACHIEVED": "loadNotAchieved",
   "TOO_FEW_POINTS": "tooFewPoints"
  },
+ "reasonGroups": {
+  "_comment": "Spec 008 (G2): NotJudged.group() and WIR.status.REASON_GROUP - the one of three words a reason reads as, beside DISABLED. The JSON's notJudgedGroup is this value.",
+  "DISABLED": "DISABLED",
+  "NO_MATCH": "NO_DATA",
+  "NO_VALUE": "NO_DATA",
+  "INVALID_RULE": "ERROR",
+  "SOURCE_FAILED": "ERROR",
+  "LOW_COVERAGE": "SKIPPED",
+  "LOAD_NOT_ACHIEVED": "SKIPPED",
+  "TOO_FEW_POINTS": "SKIPPED"
+ },
+ "groupWords": {
+  "_comment": "Spec 008: NotJudged.Group.word() and WIR.status.GROUP_WORD - how a group reads on the page and the console.",
+  "NO_DATA": "NO DATA",
+  "ERROR": "ERROR",
+  "SKIPPED": "SKIPPED",
+  "DISABLED": "DISABLED"
+ },
  "configErrorReasons": [
   "INVALID_RULE",
   "SOURCE_FAILED",

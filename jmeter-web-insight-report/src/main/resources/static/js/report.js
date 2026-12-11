@@ -7958,6 +7958,19 @@ WIR.status = (function () {
         TOO_FEW_POINTS: 'had too few points to be judged'
     };
 
+    /* Spec 008 (G2): the group each reason reads as - NotJudged.group() - and each group's word -
+       NotJudged.Group.word(). server-parity-vectors.json's reasonGroups and groupWords pin both copies.
+       The JSON and the payload carry the group as notJudgedGroup; a payload from before has none, and
+       this map answers for it. */
+    var REASON_GROUP = {
+        DISABLED: 'DISABLED',
+        NO_MATCH: 'NO_DATA', NO_VALUE: 'NO_DATA',
+        INVALID_RULE: 'ERROR', SOURCE_FAILED: 'ERROR',
+        LOW_COVERAGE: 'SKIPPED', LOAD_NOT_ACHIEVED: 'SKIPPED', TOO_FEW_POINTS: 'SKIPPED'
+    };
+
+    var GROUP_WORD = { ERROR: 'ERROR', NO_DATA: 'NO DATA', SKIPPED: 'SKIPPED', DISABLED: 'DISABLED' };
+
     /* Mirrors NotJudged.isConfigError(): the reasons that mean a check the file asked for
        never ran. Three surfaces used to test `=== 'INVALID_RULE'` separately — three copies
        of a decision Java makes once, already diverged before the first server reason. */
@@ -8029,6 +8042,8 @@ WIR.status = (function () {
         STATUS_ORDER: STATUS_ORDER,
         REASON_KEY: REASON_KEY,
         REASON_PHRASE: REASON_PHRASE,
+        REASON_GROUP: REASON_GROUP,
+        GROUP_WORD: GROUP_WORD,
         isConfigErrorReason: isConfigErrorReason,
         chipStatus: chipStatus,
         displayStatus: displayStatus,

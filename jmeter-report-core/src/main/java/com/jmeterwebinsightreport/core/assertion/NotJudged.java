@@ -249,6 +249,71 @@ public enum NotJudged {
     }
 
     /**
+     * The one of three words a reader is shown for this reason (spec 008, the owner's G2, 2026-12-10: "too
+     * many statuses for not judged"), beside {@link Group#DISABLED}, which stays itself. The reason stays the
+     * sentence under the word; every key and count of the JSON keeps the reason, and {@code notJudgedGroup}
+     * beside {@code notJudged} names the group.
+     *
+     * <p>Grouped by what the reader does next, as Grafana's alert states and Jenkins' test counts are:
+     * {@link Group#NO_DATA}, nothing in the data answers for the assert; {@link Group#ERROR}, the file or the
+     * source is wrong; {@link Group#SKIPPED}, the data is there and the run or a minimum the tester set stood the
+     * assert down. LOW_COVERAGE reads SKIPPED and stays a config error ({@link #isConfigError()}): STRICT and
+     * {@code server.failonerror} still count it as a check that never ran. JUnit is unchanged.
+     *
+     * <p>No {@code default} arm, as {@link #countKey()}: a reason added later must choose its group.
+     * {@code WIR.status.REASON_GROUP} mirrors it; {@code server-parity-vectors.json}'s {@code reasonGroups}
+     * holds both.
+     */
+    public Group group() {
+        switch (this) {
+            case DISABLED:          return Group.DISABLED;
+            case NO_MATCH:
+            case NO_VALUE:          return Group.NO_DATA;
+            case INVALID_RULE:
+            case SOURCE_FAILED:     return Group.ERROR;
+            case LOW_COVERAGE:
+            case LOAD_NOT_ACHIEVED:
+            case TOO_FEW_POINTS:    return Group.SKIPPED;
+        }
+        throw new IllegalStateException("no group for " + this);
+    }
+
+    /**
+     * The words a not-judged result is shown in (spec 008). {@link #word()} is the page's and the console's
+     * word ({@code WIR.status.GROUP_WORD}, pinned by {@code groupWords}); {@link #wireName()} is the value of
+     * the JSON's {@code notJudgedGroup}. The declaration order is the order a human-facing list counts them
+     * in: errors first, as {@link NotJudged#displayOrder()} puts the config errors first, and DISABLED, the
+     * one the tester chose, last.
+     */
+    public enum Group {
+        ERROR("ERROR"),
+        NO_DATA("NO DATA"),
+        SKIPPED("SKIPPED"),
+        DISABLED("DISABLED");
+
+        private final String word;
+
+        Group(String word) {
+            this.word = word;
+        }
+
+        /** How the group reads on the page and the console: NO DATA, ERROR, SKIPPED, DISABLED. */
+        public String word() {
+            return word;
+        }
+
+        /** How a count line names the group: "2 error, 1 no data" - the word in lower case. */
+        public String label() {
+            return word.toLowerCase(java.util.Locale.ROOT);
+        }
+
+        /** How the group is named in the CI/CD JSON's {@code notJudgedGroup} and the report payload. */
+        public String wireName() {
+            return name();
+        }
+    }
+
+    /**
      * True when only a server-metric KPI can produce this reason.
      *
      * <p>The client evaluator — and its mirror in {@code report.js} — never emits one of these,

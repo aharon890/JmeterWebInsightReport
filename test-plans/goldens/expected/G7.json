@@ -163,7 +163,8 @@
       "dataGap": {
         "from": "2023-11-14T22:13:22Z",
         "to": "2023-11-14T22:14:08.490Z"
-      }
+      },
+      "notJudgedGroup": "SKIPPED"
     }
   ],
   "artifacts": {

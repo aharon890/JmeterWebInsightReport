@@ -487,6 +487,42 @@ try {
     console.log('       ' + (e && e.message ? e.message.split('\n')[0] : e));
 }
 
+/* Spec 008 (G2): the group each reason reads as, and the word each group is written in - the
+   other copies of NotJudged in WIR.status. ServerParityTest checks the same two maps against the enum. */
+try {
+    const groups = VECTORS.reasonGroups || {};
+    const words = VECTORS.groupWords || {};
+    const pinned = Object.keys(groups).filter((k) => k !== '_comment');
+    assert.ok(pinned.length >= 8, `only ${pinned.length} reason groups are pinned`);
+    assert.ok(WIR.status.REASON_GROUP, 'WIR.status has no REASON_GROUP');
+    assert.ok(WIR.status.GROUP_WORD, 'WIR.status has no GROUP_WORD');
+    pinned.forEach((k) => assert.strictEqual(WIR.status.REASON_GROUP[k], groups[k], `group for ${k}`));
+    Object.keys(WIR.status.REASON_GROUP).forEach((k) =>
+        assert.ok(pinned.indexOf(k) >= 0, `REASON_GROUP.${k} is pinned by no vector`));
+    const pinnedWords = Object.keys(words).filter((k) => k !== '_comment');
+    pinnedWords.forEach((g) => assert.strictEqual(WIR.status.GROUP_WORD[g], words[g], `word for ${g}`));
+    Object.keys(WIR.status.GROUP_WORD).forEach((g) =>
+        assert.ok(pinnedWords.indexOf(g) >= 0, `GROUP_WORD.${g} is pinned by no vector`));
+    console.log('  ok   every reason group and group word matches the vector file');
+} catch (e) {
+    failed++;
+    console.log('  FAIL every reason group and group word matches the vector file');
+    console.log('       ' + (e && e.message ? e.message.split('\n')[0] : e));
+}
+
+/* Spec 008: a reason reads as its group's word wherever the page shows it (WIR.status.DISPLAY). */
+try {
+    const groups = VECTORS.reasonGroups || {};
+    const words = VECTORS.groupWords || {};
+    Object.keys(groups).filter((k) => k !== '_comment').forEach((k) =>
+        assert.strictEqual(WIR.status.DISPLAY[k], words[groups[k]], `display word for ${k}`));
+    console.log('  ok   every reason reads as its group word on the page');
+} catch (e) {
+    failed++;
+    console.log('  FAIL every reason reads as its group word on the page');
+    console.log('       ' + (e && e.message ? e.message.split('\n')[0] : e));
+}
+
 /* F8: the INVISIBLE_PADDING WARNING's class, code point by code point — what ServerParityTest
    sweeps in Java, here through the page's own door: kpiWarnings, which the editor's footer, a drag
    and the parity cases ask, with no reducer so that only the query is looked at. Every code point

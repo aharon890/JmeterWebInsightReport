@@ -736,6 +736,59 @@ class CiCdJsonSerializerTest {
         assertTrue(offenders.isEmpty(), "the server block speaks the retired dialect: " + offenders);
     }
 
+    /**
+     * Spec 008 (G2): every assert that decided nothing names its group, NO_DATA, ERROR, SKIPPED or DISABLED, in
+     * {@code notJudgedGroup}, the LAST key of its entry (key order is the contract: every key a pipeline read before
+     * stays where it was), on both sides. A judged assert writes none.
+     */
+    @Test
+    void everyNotJudgedAssertNamesItsGroupLastAndAJudgedOneNamesNone() throws Exception {
+        com.jmeterwebinsightreport.core.model.ReportData data = com.jmeterwebinsightreport.report.gate.ServerFixtures.run();
+        String doc = "{\"assertions\":["
+                + "{\"id\":\"judged\",\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"mean\",\"fail\":{\"gt\":1000000000}},"
+                + "{\"id\":\"parked\",\"enabled\":false,\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"mean\",\"fail\":{\"gt\":1}},"
+                + "{\"id\":\"typo\",\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"nope\",\"fail\":{\"gt\":1}},"
+                + "{\"id\":\"ghost\",\"target\":{\"sampler\":\"no such sampler\"},\"metric\":\"mean\",\"fail\":{\"gt\":1}}"
+                + "],"
+                + com.jmeterwebinsightreport.report.gate.ServerFixtures.block(null,
+                        com.jmeterwebinsightreport.report.gate.ServerFixtures.kpi("lag", "lag", 500, null),
+                        com.jmeterwebinsightreport.report.gate.ServerFixtures.kpi("empty", "empty", 500, null),
+                        com.jmeterwebinsightreport.report.gate.ServerFixtures.kpi("broken", "broken", 500, null)).substring(1);
+        com.jmeterwebinsightreport.report.gate.GateEvaluation client = com.jmeterwebinsightreport.report.gate.GateEvaluation.of(
+                data, com.jmeterwebinsightreport.report.gate.ServerFixtures.annotations(doc));
+        com.jmeterwebinsightreport.report.gate.ServerGateEvaluation server =
+                com.jmeterwebinsightreport.report.gate.ServerFixtures.evaluate(doc,
+                        com.jmeterwebinsightreport.report.gate.ServerFixtures.payloadJson("r",
+                                com.jmeterwebinsightreport.report.gate.ServerFixtures.ok("lag", 100, 200, 300),
+                                com.jmeterwebinsightreport.report.gate.ServerFixtures.series("empty", "EMPTY", null, null),
+                                com.jmeterwebinsightreport.report.gate.ServerFixtures.series("broken", "FAILED", null, "boom")),
+                        data);
+        JsonNode json = objectMapper.readTree(serializer.serialize(data, null, null, null, client.gate(),
+                new ArrayList<>(client.findings()), server));
+
+        java.util.Set<String> groups = new java.util.TreeSet<>();
+        int judged = 0;
+        for (String array : new String[] {"assertions", "serverAsserts"}) {
+            assertTrue(json.has(array), "no " + array + " in " + json);
+            for (JsonNode entry : json.get(array)) {
+                List<String> keys = new ArrayList<>();
+                entry.fieldNames().forEachRemaining(keys::add);
+                if (!entry.has("notJudged")) {
+                    judged++;
+                    assertFalse(entry.has("notJudgedGroup"), "a judged assert names no group: " + entry);
+                    continue;
+                }
+                com.jmeterwebinsightreport.core.assertion.NotJudged reason =
+                        com.jmeterwebinsightreport.core.assertion.NotJudged.valueOf(entry.get("notJudged").asText());
+                assertEquals(reason.group().wireName(), entry.path("notJudgedGroup").asText(null), array + ": " + entry);
+                assertEquals("notJudgedGroup", keys.get(keys.size() - 1), array + ": the new key comes last: " + keys);
+                groups.add(entry.get("notJudgedGroup").asText());
+            }
+        }
+        assertEquals(2, judged, "the client and the server assert that judged: " + json);
+        assertEquals(new java.util.TreeSet<>(java.util.Arrays.asList("DISABLED", "ERROR", "NO_DATA")), groups, json.toString());
+    }
+
     private JsonNode serverJson(String doc, String payload) throws Exception {
         com.jmeterwebinsightreport.core.model.ReportData data = com.jmeterwebinsightreport.report.gate.ServerFixtures.run();
         com.jmeterwebinsightreport.report.gate.ServerGateEvaluation server =

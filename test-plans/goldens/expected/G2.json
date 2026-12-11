@@ -242,7 +242,8 @@
       "fail": {
         "gt": 1.0
       },
-      "criteria": "fail > 1 ms"
+      "criteria": "fail > 1 ms",
+      "notJudgedGroup": "DISABLED"
     },
     {
       "id": "renamed-sampler",
@@ -259,7 +260,8 @@
       "fail": {
         "gt": 1.0
       },
-      "criteria": "fail > 1 ms"
+      "criteria": "fail > 1 ms",
+      "notJudgedGroup": "NO_DATA"
     },
     {
       "id": "offgrid-percentile",
@@ -305,7 +307,8 @@
       "fail": {
         "gt": 1.0
       },
-      "criteria": "fail > 1"
+      "criteria": "fail > 1",
+      "notJudgedGroup": "ERROR"
     }
   ],
   "findings": [

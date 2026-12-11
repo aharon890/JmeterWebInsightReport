@@ -596,6 +596,26 @@ class ServerParityTest {
     }
 
     @Test
+    void everyReasonBelongsToTheGroupTheVectorFilePinsAndEveryGroupReadsItsWord() throws IOException {
+        // Spec 008 (G2): three words for "no verdict" beside DISABLED. The page reads a reason's group
+        // with WIR.status.REASON_GROUP and writes it with GROUP_WORD; server-parity.test.js checks the
+        // same two maps against the page, so a reason added here without the mirror fails one side.
+        JsonNode root = vectors();
+        JsonNode groups = root.get("reasonGroups");
+        JsonNode words = root.get("groupWords");
+        assertNotNull(groups, "the vector file pins no reason groups");
+        assertNotNull(words, "the vector file pins no group words");
+        for (NotJudged r : NotJudged.values()) {
+            assertTrue(groups.has(r.name()), "no pinned group for " + r);
+            assertEquals(groups.get(r.name()).asText(), r.group().wireName(), "group for " + r);
+        }
+        for (NotJudged.Group g : NotJudged.Group.values()) {
+            assertTrue(words.has(g.name()), "no pinned word for " + g);
+            assertEquals(words.get(g.name()).asText(), g.word(), "word for " + g);
+        }
+    }
+
+    @Test
     void theVectorFileCoversEveryStatusEveryReasonAndEveryReducer() throws IOException {
         // Coverage is what rots: the server-only reasons in particular have no other vector
         // file to live in, and the client file deliberately refuses them.

@@ -209,7 +209,7 @@ class ServerGateEvaluationTest {
         assertNotNull(chip);
         assertEquals("kafka", chip.getGateId());
         assertEquals("NOT_EVALUATED", chip.getStatus());
-        assertEquals("NOT EVALUATED", chip.getStatusLabel(), "spelled for a reader");
+        assertEquals("NOT JUDGED", chip.getStatusLabel(), "spelled for a reader (spec 008)");
         assertEquals("badge-none", chip.getBadgeClass(), "no colour for a component with no verdict");
     }
 
@@ -225,7 +225,7 @@ class ServerGateEvaluationTest {
         assertTrue(e.fatalConfigErrors() > 0, "sanity: and it exits 1 under failonerror");
         ServerGateEvaluation.Chip chip = e.headerChip();
         assertEquals("kafka", chip.getGateId(), "the component that decided nothing, not api's PASS");
-        assertEquals("Server · Kafka NOT EVALUATED · 1 pass", chip.getText());
+        assertEquals("Server · Kafka NOT JUDGED · 1 pass", chip.getText());
         assertEquals("NOT_EVALUATED", e.serverStatus());
     }
 
@@ -245,7 +245,7 @@ class ServerGateEvaluationTest {
         ServerGateEvaluation.Chip chip = e.headerChip();
         assertEquals("kafka", chip.getGateId(), "the rank stays D24's");
         assertEquals("NOT_EVALUATED", e.serverStatus());
-        assertEquals("Server · Kafka NOT EVALUATED · 1 warn · 1 pass", chip.getText());
+        assertEquals("Server · Kafka NOT JUDGED · 1 warn · 1 pass", chip.getText());
         assertEquals(2, chip.getOthers(), "the count of the rest is unchanged");
     }
 
@@ -353,7 +353,7 @@ class ServerGateEvaluationTest {
                 payloadJson("r", ok("lag", 100)), run());
         assertEquals(ServerGateEvaluation.NO_GATE_ID, reserved.headerChip().getGateId());
         assertEquals(2, reserved.headerChip().getOthers(), "kafka and db");
-        assertEquals("Server · (no component) NOT EVALUATED · 2 pass", reserved.headerChip().getText());
+        assertEquals("Server · (no component) NOT JUDGED · 2 pass", reserved.headerChip().getText());
     }
 
     @Test
@@ -419,9 +419,9 @@ class ServerGateEvaluationTest {
             }
         }
         assertEquals(2, unjudged.size(), "one line per run: " + logged);
-        assertTrue(unjudged.get(0).startsWith("Server: NOT COLLECTED - 1 server assert(s) declared, no payload given"),
+        assertTrue(unjudged.get(0).startsWith("Server: NO DATA - 1 server assert(s) declared, no payload given"),
                 unjudged.get(0));
-        assertTrue(unjudged.get(1).startsWith("Server: REFUSED - 1 server assert(s) declared, and the payload given was refused"),
+        assertTrue(unjudged.get(1).startsWith("Server: ERROR - 1 server assert(s) declared, and the payload given was refused"),
                 unjudged.get(1));
     }
 
@@ -497,7 +497,7 @@ class ServerGateEvaluationTest {
         ServerGateEvaluation interim = evaluate(doc, null, run());
         ServerGateEvaluation.Chip waiting = interim.headerChip();
         assertNotNull(waiting, "the interim report: declared, nothing collected yet");
-        assertEquals("Server · NOT COLLECTED", waiting.getText());
+        assertEquals("Server · NO DATA", waiting.getText());
         assertEquals(ServerGateEvaluation.Chip.NOT_COLLECTED, waiting.getStatus());
         assertEquals("badge-none", waiting.getBadgeClass());
         assertNull(waiting.getGateId(), "no component was judged, so none is named");
@@ -506,7 +506,7 @@ class ServerGateEvaluationTest {
         ServerGateEvaluation refused = evaluateRefused(doc, run());
         ServerGateEvaluation.Chip chip = refused.headerChip();
         assertNotNull(chip, "a refused payload is a CONFIG ERROR here, and the header said nothing");
-        assertEquals("Server · REFUSED", chip.getText());
+        assertEquals("Server · ERROR", chip.getText());
         assertEquals("badge-none", chip.getBadgeClass());
         assertTrue(chip.getTitle().contains("was refused"), chip.getTitle());
 

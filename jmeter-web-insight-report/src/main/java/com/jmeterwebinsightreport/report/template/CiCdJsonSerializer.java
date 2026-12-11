@@ -461,6 +461,7 @@ public class CiCdJsonSerializer {
             }
             entry.put("results", results);
             putCriteria(entry, rule.warn(), rule.fail(), rule.describeCriteria());
+            putNotJudgedGroup(entry, result);
             entries.add(entry);
         }
         return entries;
@@ -573,6 +574,8 @@ public class CiCdJsonSerializer {
             // WIR.javaText.criteria, held to this one by digits-vectors.json.
             putCriteria(entry, null, null, kpi.describeCriteria());
             putFigures(entry, result.figures());
+            // The last key of the JSON's entry (spec 008); the page's copy adds its figures after it.
+            putNotJudgedGroup(entry, result);
             if (forPage) {
                 // The page's exact copy of those figures, with the grid's size the JSON does not write (spec 007):
                 // a baked row writes "coverage 75% (9 of 12)" from it, as JUnit's points: line does.
@@ -701,6 +704,18 @@ public class CiCdJsonSerializer {
             entry.put("notJudged", result.notJudged().wireName());
             entry.put("reason", result.notJudgedDetail() != null
                     ? result.notJudgedDetail() : result.notJudged().phrase());
+        }
+    }
+
+    /**
+     * The group of why an assert decided nothing (spec 008, G2): {@code notJudgedGroup}, {@code NO_DATA}, {@code ERROR},
+     * {@code SKIPPED} or {@code DISABLED} ({@link NotJudged#group()}), nothing for an assert that was judged. Written
+     * LAST in its entry, after every key a pipeline already reads (key order is the contract), by every writer of an
+     * entry that has a {@code notJudged}: both arrays of this file and {@code print-asserts}.
+     */
+    public static void putNotJudgedGroup(Map<String, Object> entry, JudgedResult result) {
+        if (result.notJudged() != null) {
+            entry.put("notJudgedGroup", result.notJudged().group().wireName());
         }
     }
 

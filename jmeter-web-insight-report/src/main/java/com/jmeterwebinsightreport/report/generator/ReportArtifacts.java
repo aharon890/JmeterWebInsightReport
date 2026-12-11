@@ -457,9 +457,9 @@ public final class ReportArtifacts {
     public String verdictLine() {
         StringBuilder sb = new StringBuilder();
         if (gate == null || !gate.hasGate()) {
-            sb.append("Asserts: NOT EVALUATED — nothing was declared, so nothing was judged");
+            sb.append("Asserts: NOT JUDGED — nothing was declared, so nothing was judged");
         } else {
-            sb.append("Asserts: ").append(gate.status() == null ? "NOT EVALUATED" : gate.status().name());
+            sb.append("Asserts: ").append(gate.status() == null ? "NOT JUDGED" : gate.status().name());
             appendCounts(sb, gate);
         }
         // One clause per server gate, the same shape, the word "Server" and the gate's id in
@@ -487,7 +487,7 @@ public final class ReportArtifacts {
             for (Map.Entry<String, GateSummary> e : serverGates.reportedGates().entrySet()) {
                 GateSummary g = e.getValue();
                 sb.append("; Server ").append(ServerGateEvaluation.displayId(e.getKey()));
-                sb.append(": ").append(g.status() == null ? "NOT EVALUATED" : g.status().name());
+                sb.append(": ").append(g.status() == null ? "NOT JUDGED" : g.status().name());
                 appendCounts(sb, g);
             }
         }
@@ -500,14 +500,11 @@ public final class ReportArtifacts {
         appendCount(sb, gate.passed(), "passed");
         appendCount(sb, gate.warned(), "warned");
         appendCount(sb, gate.failed(), "failed");
-        // Config errors first among the not-judged: those are the reasons that mean a check the
-        // FILE asked for never ran, and they are what this line most needs to put in front of
-        // someone who is reading a console and nothing else. NotJudged.displayOrder(), not a
-        // hand-written list (which named four reasons and would have gone on naming four after
-        // the fifth existed) and not values() (which is the wire order, and put "disabled"
-        // ahead of "unmatched" on every run that had both).
-        for (NotJudged r : NotJudged.displayOrder()) {
-            appendCount(sb, gate.notJudged(r), r.label());
+        // The not-judged by group since spec 008 (the owner's G2): "2 error, 1 no data, 1 skipped, 1 disabled",
+        // errors first, as the config errors were. The reasons are the JSON's notJudged block and the CONFIG ERROR
+        // line's; GateSummary.notJudgedCounts() is the one list the log lines write too.
+        for (String count : gate.notJudgedCounts()) {
+            sb.append(", ").append(count);
         }
     }
 

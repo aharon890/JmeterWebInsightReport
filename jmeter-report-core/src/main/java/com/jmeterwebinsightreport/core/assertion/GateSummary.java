@@ -166,6 +166,34 @@ public final class GateSummary {
     /** How many rules were not judged for this reason. */
     public int notJudged(NotJudged reason) { return reasons.get(reason); }
 
+    /** How many rules were not judged for a reason of this group (spec 008). */
+    public int notJudged(NotJudged.Group group) {
+        int n = 0;
+        for (NotJudged r : NotJudged.values()) {
+            if (r.group() == group) {
+                n += reasons.get(r);
+            }
+        }
+        return n;
+    }
+
+    /**
+     * The not-judged as a count line names them (spec 008, G2): {@code ["2 error", "1 no data"]}, one entry per group
+     * that holds any, in {@link NotJudged.Group}'s order. The console's verdict line and both evaluations' log lines
+     * write these, so the terminal and the log count one run in one set of words; the reasons stay in the JSON's
+     * {@code notJudged} block and in the CONFIG ERROR line that lists them.
+     */
+    public java.util.List<String> notJudgedCounts() {
+        java.util.List<String> counts = new java.util.ArrayList<>();
+        for (NotJudged.Group g : NotJudged.Group.values()) {
+            int n = notJudged(g);
+            if (n > 0) {
+                counts.add(n + " " + g.label());
+            }
+        }
+        return counts;
+    }
+
     /**
      * Rules not judged for a reason that means the file asked for a check that never ran —
      * {@link NotJudged#isConfigError()} decides which, once, for every consumer.
