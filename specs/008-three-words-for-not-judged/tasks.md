@@ -12,7 +12,11 @@
   JMeter's shared `temp` folder while four `-g` producers ran side by side (passed alone; a harness race older than this
   spec), and U9b still pinned "invalid (could not run)", now "1 error (could not run)". `check-deploy-freshness.sh`
   quiet. Screenshots: the workbook's `tmp/wider-testing/screens/008/`, on the owner's review page.)
-- [ ] T009 The owner sees the words with screenshots and answers the three open questions (spec.md); then commit,
-  push and the pull request stacked on #68. Nothing merges without the owner.
+- [x] T009 The owner sees the words with screenshots and answers the open questions (spec.md). (2026-12-11: the
+  words stay as built; question 4 "Count as the words do".)
+- [x] T010 The Server tab's box counts as the words do (question 4), red first: `js-unit/server-problems.test.js`
+  (8 cases, 7 red on the old box), the E28 pin in `server-fixtures.spec.ts` (4 became 5: the NO VALUE row is NO DATA
+  and is now counted), a new E26 pin in `server-board.spec.ts`, the Server tab tutorial.
+- [ ] T011 Push and the pull request stacked on #68, after the full regression. Nothing merges without the owner.
 
 <!-- made with love for performance testing -->

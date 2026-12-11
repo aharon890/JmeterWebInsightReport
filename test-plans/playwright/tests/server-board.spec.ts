@@ -57,6 +57,18 @@ test.describe('Server tab — the component board', () => {
     await expect(page.locator('#serverEditor select[data-field="component"]')).toHaveValue('db');
   });
 
+  test('[R] spec 008: the box counts ERROR and NO DATA, names the skipped after them, never the disabled', async ({ page }) => {
+    // E26: INVALID_RULE and SOURCE_FAILED (ERROR), NO_MATCH (NO DATA), LOW_COVERAGE and LOAD_NOT_ACHIEVED (SKIPPED),
+    // one DISABLED. The owner's answer of 2026-12-11: "Count as the words do".
+    await loadClean(page, 'E26');
+    await switchTab(page, 'server');
+    const box = page.locator('#serverProblems');
+    await expect(box).toContainText('3 server asserts were not judged (2 error, 1 no data); 2 skipped');
+    await expect(box).toContainText('webinsight.report.server.failonerror=true makes the 2 ERROR ones and the 1 '
+      + 'skipped for low coverage fatal; the others never fail the build.');
+    await expect(box).not.toContainText('disabled');
+  });
+
   test('[R] every row starts closed — a FAIL included — and opens to two panels', async ({ page }) => {
     await loadClean(page, 'E26');
     await switchTab(page, 'server');

@@ -361,9 +361,12 @@ card's "Needs looking at", the JUnit `<failure>` (for `LOW_COVERAGE` a `<skipped
 too short for its rate windows lists no failed test in Jenkins) and the STRICT jq line below. It does not change the
 exit code unless `webinsight.report.server.failonerror=true` is set, in which case the run exits 1
 and the console line reads `CONFIG ERROR`. The DEFAULT line reads that run as a pass; use STRICT to
-refuse it from the JSON. The "not judged" box does not count an assert with too few points
-([`minimumpoints`](#judge-only-on-enough-points-minimumpoints)): its row in the table reads
-`SKIPPED` (`TOO_FEW_POINTS`), and the box leaves it out.
+refuse it from the JSON. The "not judged" box counts every row that reads `ERROR` or `NO DATA` and names the
+`SKIPPED` ones after the number, for example "3 server asserts were not judged (2 error, 1 no data); 2 skipped". A
+skipped row is one the tester's own condition left out: too few points
+([`minimumpoints`](#judge-only-on-enough-points-minimumpoints)), too little coverage, or a load that was not reached.
+A `DISABLED` row is not named. The box ends with what `webinsight.report.server.failonerror=true` makes fatal:
+every `ERROR` row and a row skipped for low coverage, never a `NO DATA` row or another skip.
 
 ### The header and filters
 

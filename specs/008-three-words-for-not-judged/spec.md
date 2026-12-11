@@ -113,6 +113,12 @@ verdict in WIR in summary . leave this to detailed view , not summary"; "the who
 flow and present 1 source of truth , but somehow it became overengeniered"; "perf hub and WIR are separate". Nothing
 more is built here until that plan is approved; question 4 is folded into it.
 
+**Later the same day the owner set that plan aside:** "just return to original plan, finish it , get it done . i want
+to test it as a whole instead of patches ... do it according to the original plan, test it ... then give it to me
+straight". So the words stay as built, and question 4 is built: the Server tab's box counts every ERROR and NO DATA
+row and names the SKIPPED ones after the number (T010). The simplify feedback is kept in the workbook's
+`tmp/simpler-asserts/plan.md` for later.
+
 ## Assumptions
 
 - perf hub (its spec 026) keeps the group WIR gives, never works it out from the codes; a run from before has no group

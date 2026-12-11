@@ -20606,27 +20606,44 @@ WIR.serverKpis = (function () {
     /* Server data problems never change the exit code (decision B: the server tab is a bonus on
        the client report), so a check that never ran must be said here instead, above the board,
        where nobody can read a quiet PASS beside it as "everything was judged". From the baked
-       entries: this is the run as judged. */
+       entries: this is the run as judged.
+       Spec 008 (the owner's answer of 2026-12-11, "Count as the words do"): the number counts every
+       row that reads ERROR or NO DATA, the words in brackets; the SKIPPED rows are named after it,
+       and a DISABLED one never. The flag sentence names what it makes fatal: NotJudged.isConfigError,
+       every ERROR and a skip for LOW_COVERAGE. */
     function problemsHtml() {
         if (!state.evaluated) return '';
-        var unjudged = state.kpis.filter(function (k) {
-            return S.isConfigErrorReason(k.notJudged) || k.notJudged === 'NO_MATCH';
+        var n = { ERROR: 0, NO_DATA: 0, SKIPPED: 0 };
+        var fatal = 0, lowCoverage = 0;
+        state.kpis.forEach(function (k) {
+            var g = k.notJudged != null ? S.REASON_GROUP[k.notJudged] : null;
+            if (!g || n[g] === undefined) return;
+            n[g]++;
+            if (S.isConfigErrorReason(k.notJudged)) fatal++;
+            if (k.notJudged === 'LOW_COVERAGE') lowCoverage++;
         });
-        if (!unjudged.length) return '';
-        /* The flag acts on configuration and collection errors only (NotJudged.isConfigError); an
-           UNMATCHED row is not one, and was said to become fatal under it. */
-        var fatal = unjudged.filter(function (k) { return S.isConfigErrorReason(k.notJudged); }).length;
-        var flag = fatal === unjudged.length
-            ? 'webinsight.report.server.failonerror=true makes them fatal.'
-            : fatal > 0
-                ? 'webinsight.report.server.failonerror=true makes the ' + fatal + ' configuration or collection '
-                    + (fatal === 1 ? 'error' : 'errors') + ' among them fatal; a ' + S.DISPLAY.NO_MATCH
-                    + ' one never is.'
-                : 'A ' + S.DISPLAY.NO_MATCH + ' assert never fails the build, not even under '
-                    + 'webinsight.report.server.failonerror=true.';
+        var unjudged = n.ERROR + n.NO_DATA;
+        var total = unjudged + n.SKIPPED;
+        if (!total) return '';
+        var plural = function (c, one, many) { return c + ' ' + (c === 1 ? one : many); };
+        var words = [];
+        if (n.ERROR) words.push(n.ERROR + ' error');
+        if (n.NO_DATA) words.push(n.NO_DATA + ' no data');
+        var head = unjudged
+            ? plural(unjudged, 'server assert was', 'server asserts were') + ' not judged (' + words.join(', ') + ')'
+                + (n.SKIPPED ? '; ' + n.SKIPPED + ' skipped' : '')
+            : plural(n.SKIPPED, 'server assert was', 'server asserts were') + ' skipped';
+        var fatalParts = [];
+        if (n.ERROR) fatalParts.push('the ' + plural(n.ERROR, 'ERROR one', 'ERROR ones'));
+        if (lowCoverage) fatalParts.push('the ' + lowCoverage + ' skipped for low coverage');
+        var flag = fatal === 0
+            ? 'None of them fails the build, not even under webinsight.report.server.failonerror=true.'
+            : fatal === total
+                ? 'webinsight.report.server.failonerror=true makes ' + (total === 1 ? 'it' : 'them') + ' fatal.'
+                : 'webinsight.report.server.failonerror=true makes ' + fatalParts.join(' and ')
+                    + ' fatal; the others never fail the build.';
         return '<div class="wir-server-problems" id="serverProblems" role="note">'
-            + '<strong>' + esc(unjudged.length + ' server assert' + (unjudged.length === 1 ? ' was' : 's were')
-                + ' not judged') + '</strong> '
+            + '<strong>' + esc(head) + '</strong> '
             + esc(EM_DASH + ' each row below says why. Server data problems do not fail the build: the '
                 + 'client report and its verdict are complete. ' + flag)
             + '</div>';
