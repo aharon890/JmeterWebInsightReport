@@ -192,9 +192,9 @@ public final class PrometheusSource implements SeriesSource {
         // three hundred characters long.
         long step = Math.max(1, source.stepMillis());
         long span = window.getEnd() - window.getStart();
-        long steps = span / step;
+        long steps = stepsOver(span, step);
         if (steps > MAX_STEPS_PER_QUERY) {
-            long fits = Math.max(1, (span + MAX_STEPS_PER_QUERY * 1000 - 1) / (MAX_STEPS_PER_QUERY * 1000)) * 1000;
+            long fits = smallestStepFor(span);
             return Answer.failed("the run is " + steps + " steps long at --step " + Durations.format(step)
                     + ", and Prometheus answers at most " + MAX_STEPS_PER_QUERY + " steps per range query - collect"
                     + " with --step " + Durations.format(fits) + " or coarser");
@@ -494,7 +494,20 @@ public final class PrometheusSource implements SeriesSource {
      * Prometheus's answer-size limit: a range query is refused when {@code (end - start) / step},
      * in whole steps, is more than this — so it answers up to 11,001 points per series.
      */
-    static final long MAX_STEPS_PER_QUERY = 11_000;
+    public static final long MAX_STEPS_PER_QUERY = 11_000;
+
+    /** How many whole steps a window of {@code spanMillis} is at {@code stepMillis}, as Prometheus counts them. */
+    public static long stepsOver(long spanMillis, long stepMillis) {
+        return spanMillis / Math.max(1, stepMillis);
+    }
+
+    /**
+     * The smallest whole-second step at which Prometheus answers a window of {@code spanMillis}: the step the refusal
+     * names, and the one wir-collect takes when the scrape interval would ask for more than 11,000 steps.
+     */
+    public static long smallestStepFor(long spanMillis) {
+        return Math.max(1, (spanMillis + MAX_STEPS_PER_QUERY * 1000 - 1) / (MAX_STEPS_PER_QUERY * 1000)) * 1000;
+    }
 
     /**
      * A non-200 answer as a sentence: Prometheus's own error first when the body carries one (a 400

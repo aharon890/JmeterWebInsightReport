@@ -42,7 +42,10 @@ same, and fills it in from what Prometheus itself reports.
      `PropertyCheck`.
    - **With a live Prometheus and no `--scrape-interval`**: `GET <url>/targets?state=active`, each active target's
      `scrapeInterval`, with the token, error handling and redaction of the range queries. The targets disagree: the
-     largest, and the console says so. Not readable (an error, no targets, no field): 15 s, said in one ASCII line.
+     largest, and the console says so. **Changed by the code review of 2026-12-12 (owner R1):** the most common, a tie
+     to the slower, and a WARNING naming the slower targets; one slow unrelated target no longer sets every query's
+     step and window. The window is also Grafana's whole rule, max(4 x scrape, step + scrape), and a run longer than
+     11,000 scrape intervals is asked at the smallest whole-second step that fits. Not readable (an error, no targets, no field): 15 s, said in one ASCII line.
      A given `--scrape-interval` skips the request.
    - With a live Prometheus, the scrape interval (read or given) is also the default `--step`; a given `--step` wins.
      A CSV keeps its measured step and `--recording` its 15 s.

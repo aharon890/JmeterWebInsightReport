@@ -1227,9 +1227,10 @@ The console prints one clause per server component after the client verdict, for
   true, and the assert is `INVALID_RULE`, naming the step. A CSV keeps its own spacing whatever
   `--step` says, so the same holds for the spacing the data really has: 4 s rows collected at `15s`
   under a `sustainedFor` of `30s` are `INVALID_RULE`, naming the measured 4 s spacing (`60s` works).
-- **The rate window follows the scrape interval.** Every catalogue rate reads four scrape intervals
-  (`[${rateWindow}]`, Grafana's `$__rate_interval`): `[1m]` at 15 s, `[4m]` at 1 m. Against a live Prometheus
-  `wir-collect` reads the interval from its targets and makes it the default `--step` too. Write
+- **The rate window follows the scrape interval.** Every catalogue rate reads four scrape intervals, or one step and
+  one scrape when that is wider (`[${rateWindow}]`, Grafana's `$__rate_interval`): `[1m]` at 15 s, `[4m]` at 1 m.
+  Against a live Prometheus `wir-collect` reads the interval most of its targets report and makes it the default
+  `--step` too. Write
   `${rateWindow}` in an assert's own query for the same ([The rate window](16-Server-Reference.md#the-rate-window)).
 - **`slope` is per minute.** A least-squares fit over the judged window, in units per minute, so
   `"fail": {"gt": 1048576}` on a bytes series means "growing faster than 1 MiB a minute". Every

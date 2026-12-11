@@ -33,9 +33,9 @@ usage: wir-collect --jtl <results.jtl> --annotations <report-annotations.json> -
 | `--csv-columns SPEC` | With a long `--csv`: the file's names for the columns, as `key=column` pairs — `time`, `component`, `metric`, `instance`, `value`; a key not given keeps its own name. `metric=_measurement+_field` joins two columns as `<measurement>.<field>`. See [From InfluxDB 2](#from-influxdb-2-csv-columns-and-a-fixed-component) |
 | `--component ID` | With a long `--csv`: every row belongs to component `ID`, for an export with no component column whose asserts are all on `ID` — an assert on any other component finds no rows and reads `NO DATA` (`NO_MATCH`). Refused beside `--csv-columns component=` (exit 1). Beside a component column of the file's own, the file is refused and every series fails ([below](#from-influxdb-2-csv-columns-and-a-fixed-component)) |
 | `--time-zone ZONE` | With `--csv`: the zone of a time written with none — an IANA id (`Europe/Berlin`), `UTC`, or an offset (`+03:00`). Without it such a time is refused |
-| `--step DURATION` | The resolution asked for. Given, it is also the spacing every series' points are counted on (`stepFrom: given`). Default: with `--csv`, the spacing measured from the file's rows as the report reads them (the most common gap between rows with a value within the run's window, taken when at least two gaps are equal and it is at least half the gaps; within a series the finest of its instances, then the widest over the series the asserts read; with no assert yet, over the declared components' catalogue metrics), printed as `wir-collect: step 5s, measured from the file's rows - pass --step to collect at another` (`measured`); with no measurable spacing, `15s` (`assumed`). Prometheus uses its scrape interval, read from its targets as [The rate window](#the-rate-window) says (`15s` when it cannot say), and `--recording` `15s` (both `asked`). Without a given step the report counts each series on its own spacing |
-| `--scrape-interval DURATION` | How often Prometheus scrapes the servers. Default: read from Prometheus's active targets, else `15s`. Given, Prometheus is not asked. Four of it is the rate window. See [The rate window](#the-rate-window) |
-| `--rate-window DURATION` | The range every catalogue rate query reads, and `${rateWindow}` in an assert's own query: a Prometheus duration such as `1m`, `90s` or `2m30s`. Default: four scrape intervals. It wins over `--scrape-interval` |
+| `--step DURATION` | The resolution asked for. Given, it is also the spacing every series' points are counted on (`stepFrom: given`). Default: with `--csv`, the spacing measured from the file's rows as the report reads them (the most common gap between rows with a value within the run's window, taken when at least two gaps are equal and it is at least half the gaps; within a series the finest of its instances, then the widest over the series the asserts read; with no assert yet, over the declared components' catalogue metrics), printed as `wir-collect: step 5s, measured from the file's rows - pass --step to collect at another` (`measured`); with no measurable spacing, `15s` (`assumed`). Prometheus uses its scrape interval, read from its targets as [The rate window](#the-rate-window) says (`15s` when it cannot say; the smallest whole second that fits when the run is longer than 11,000 of them), and `--recording` `15s` (both `asked`). Without a given step the report counts each series on its own spacing |
+| `--scrape-interval DURATION` | How often Prometheus scrapes the servers. Default: the interval most of Prometheus's active targets report, else `15s`. Given, Prometheus is not asked. Four of it is the rate window. See [The rate window](#the-rate-window) |
+| `--rate-window DURATION` | The range every catalogue rate query reads, and `${rateWindow}` in an assert's own query: a Prometheus duration such as `1m`, `90s` or `2m30s`. Default: four scrape intervals, or one step and one scrape interval when that is wider. It wins over `--scrape-interval` |
 | `--clock-offset DURATION` | Added to every timestamp the source reports: `-30s` lines up servers whose clocks run 30 s ahead. Default `0` |
 | `--env NAME` | The `serverMetrics.environments` entry to resolve `${env.*}` from. Default: the file's `defaultEnv` |
 | `--test-name NAME` | The same text as `-Jwebinsight.report.title` when step 3 sets one. Default: `JMeter Web Insight Report` |
@@ -651,18 +651,25 @@ time,component,metric,instance,value
 
 ### The rate window
 
-Every catalogue query that takes a rate reads `[${rateWindow}]`, and the collector fills it with four scrape
-intervals, as Grafana's `$__rate_interval` does: `[1m]` at Prometheus's default 15 s, `[2m]` at 30 s, `[4m]` at 1 m.
-A shorter window holds fewer than two scrapes, and `rate()` then returns nothing. Write `${rateWindow}` in an
-assert's own query (`sum(rate(http_requests_total[${rateWindow}]))`) and it is filled the same way.
+Every catalogue query that takes a rate reads `[${rateWindow}]`, and the collector fills it as Grafana's
+`$__rate_interval` does: four scrape intervals, or one step and one scrape interval when that is wider. That is
+`[1m]` at Prometheus's default 15 s, `[2m]` at 30 s, `[4m]` at 1 m, and `[315s]` at 15 s under `--step 5m`, so no
+stretch of the run falls between two points' windows. A shorter window holds fewer than two scrapes, and `rate()`
+then returns nothing. Write `${rateWindow}` in an assert's own query (`sum(rate(http_requests_total[${rateWindow}]))`)
+and it is filled the same way.
 
 Against `--prometheus-url`, `wir-collect` asks Prometheus for its active targets (`GET /api/v1/targets`,
-with the range queries' token) and takes the largest scrape interval they report. That is also the default
-`--step`. The console says what it used:
+with the range queries' token) and takes the scrape interval most of them report: Prometheus's global
+`scrape_interval`, wherever a job does not set its own. A tie goes to the slower one. A target slower than that is
+named in a WARNING, with the `--scrape-interval` to give when an assert reads it, rather than slowing every query.
+The interval is also the default `--step`, unless the run is longer than 11,000 of them: then the step is the
+smallest whole second Prometheus answers the run at. The console says what it used:
 
 ```text
 wir-collect: scrape interval 1m, read from Prometheus (3 targets) - rate window [4m], step 1m
-wir-collect: scrape interval 1m, the largest Prometheus reports (5 targets: 15s, 1m) - rate window [4m], step 1m
+wir-collect: scrape interval 15s, the most common of 4 targets (15s x3, 5m x1) - rate window [1m], step 15s
+wir-collect: WARNING 1 target scrapes every 5m, slower than 15s - a rate over [1m] spans fewer than four of its scrapes; give --scrape-interval 5m if an assert reads it
+wir-collect: scrape interval 4s, read from Prometheus (1 target) - rate window [16s], step 5s (at 4s the run is 11700 steps, and Prometheus answers at most 11000)
 wir-collect: scrape interval not read from Prometheus (it has no active target) - keeping 15s: rate window [1m], step 15s
 ```
 
