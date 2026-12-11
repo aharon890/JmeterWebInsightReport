@@ -120,7 +120,7 @@ JMeter's own HTML report does the same. The CI/CD JSON's `generatedAt` carries t
   - `ASSERTS PASS` / `ASSERTS WARNING` / `ASSERTS FAIL` (when the run declared asserts) — click
     it to open the Asserts tab
   - `NO ASSERTS DECLARED` (nothing was declared — reported, not judged)
-  - `ASSERTS NOT EVALUATED` (asserts were declared and none of them judged anything — a renamed
+  - `ASSERTS NOT JUDGED` (asserts were declared and none of them judged anything — a renamed
     sampler, a metric this run could not produce, a rule the file got wrong, everything parked, or
     only server asserts on a report that has not judged them: the interim report, or one whose
     payload was refused)
@@ -131,11 +131,11 @@ JMeter's own HTML report does the same. The CI/CD JSON's `generatedAt` carries t
   errors — an error count is not a verdict, and errors have their own header card and tab.
 - **Server chip** — beside the badge, on a run that declares server asserts. It speaks for the
   server side, which is judged separately and never folded into the badge:
-  - `Server · Kafka FAIL · 1 warn · 1 pass` — the worst component (FAIL, then NOT EVALUATED, then
+  - `Server · Kafka FAIL · 1 warn · 1 pass` — the worst component (FAIL, then NOT JUDGED, then
     WARN, then PASS), and the other components counted by their state
   - `Server · nothing judged` — the server asserts were evaluated, but no component was reported
-  - `Server · NOT COLLECTED` — the interim report: nothing has been collected yet
-  - `Server · REFUSED` — the server-metrics payload given to the report was refused
+  - `Server · NO DATA` — the interim report: nothing has been collected yet
+  - `Server · ERROR` — the server-metrics payload given to the report was refused
 
   Click it to open the Server tab.
 

@@ -507,7 +507,7 @@ class ServerGateEvaluationTest {
         ServerGateEvaluation.Chip chip = refused.headerChip();
         assertNotNull(chip, "a refused payload is a CONFIG ERROR here, and the header said nothing");
         assertEquals("Server · ERROR", chip.getText());
-        assertEquals("badge-none", chip.getBadgeClass());
+        assertEquals("badge-error", chip.getBadgeClass(), "spec 008: ERROR reads red-outlined, as on every surface");
         assertTrue(chip.getTitle().contains("was refused"), chip.getTitle());
 
         // Words, not verdicts: serverStatus stays absent on both, as serverComponents[] does.

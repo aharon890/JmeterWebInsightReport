@@ -363,8 +363,8 @@ test.describe('The KPI editor', () => {
         { baked: 'NOT_EVALUATED', would: null, unknown: false, changed: false });
     }
     expect(strip.filter((g: any) => g.changed).map((g: any) => g.id)).toEqual([]);
-    await expect(page.locator('.wir-gate-badge').nth(2)).toHaveText('NOT EVALUATED');
-    await expect(page.locator('.wir-gate-badge').nth(2)).toHaveAttribute('aria-label', /^Idle NOT EVALUATED/);
+    await expect(page.locator('.wir-gate-badge').nth(2)).toHaveText('NOT JUDGED');
+    await expect(page.locator('.wir-gate-badge').nth(2)).toHaveAttribute('aria-label', /^Idle NOT JUDGED/);
     await expect(page.locator('.wir-would-be')).toHaveCount(0);
     await expect(page.locator('.wir-gate-note')).toHaveCount(0);
 
@@ -378,7 +378,7 @@ test.describe('The KPI editor', () => {
     });
     // kafka keeps needs-load (LOAD NOT ACHIEVED) and parked (DISABLED) only: nothing decided.
     await expect(page.locator('.wir-gate-badge').nth(0).locator('.wir-would-be'))
-      .toHaveText('→ NOT EVALUATED if saved');
+      .toHaveText('→ NOT JUDGED if saved');
     // idle now holds cpu-headroom, and the cpu series this run collected is kafka's: a series is
     // its component and its query (backends plan §8b), so under idle it needs re-collecting and
     // the badge cannot know its verdict — but it does move, which is what this half pins.
@@ -706,7 +706,7 @@ test.describe('The KPI editor', () => {
     await page.locator('#serverEditor [data-field="loadValue"]').fill('100000');
     await page.click('#serverEditorSave');
     expect((await written()).requiresLoad.gte).toBe(100000);
-    await expect(row.locator('.wir-chip')).toHaveText('LOAD NOT ACHIEVED');
+    await expect(row.locator('.wir-chip')).toHaveText('SKIPPED');
     await expect(row).toContainText('needs throughput ≥ 100000 /s on the whole run');
     expect(await page.evaluate(() => (window as any).WIR.serverKpis._board()
       .find((r: any) => r.id === 'cpu-headroom').detail))
@@ -779,8 +779,8 @@ test.describe('The KPI editor', () => {
     async ({ page }) => {
       await openServer(page);
       for (const [id, status, reads] of [
-        ['source-never-answered', 'FAILED', 'SOURCE FAILED'],
-        ['nothing-recorded', 'EMPTY', 'UNMATCHED'],
+        ['source-never-answered', 'FAILED', 'ERROR'],
+        ['nothing-recorded', 'EMPTY', 'NO DATA'],
       ]) {
         await editKpi(page, id);
         const line = page.locator('#serverEditor .wir-validate');

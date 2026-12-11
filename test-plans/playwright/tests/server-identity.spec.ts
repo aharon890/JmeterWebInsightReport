@@ -195,7 +195,7 @@ test.describe('A capped series is never re-judged under a definition the build d
       await expect(page.locator('#serverKpiTable tbody tr.wir-kpi-row')).toHaveCount(1);
     });
 
-  test('[U] a duplicate of a capped KPI is withheld, not left NOT EVALUATED (R3-9)', async ({ page }) => {
+  test('[U] a duplicate of a capped KPI is withheld, not left NOT JUDGED (R3-9)', async ({ page }) => {
     await openServer(page);
     await page.evaluate(() => {
       const W = (window as any).WIR.serverKpis;
@@ -425,7 +425,7 @@ test.describe('A capped series is never re-judged under a definition the build d
 });
 
 test.describe('A retired key is shown, refused and removable in the editor (R1-11)', () => {
-  test('[U] the KPI stays INVALID until the key is removed, and the Save drops it', async ({ page }) => {
+  test('[U] the KPI stays ERROR until the key is removed, and the Save drops it', async ({ page }) => {
     await openServer(page);
     await page.evaluate(() => {
       const W = (window as any).WIR;
@@ -435,7 +435,7 @@ test.describe('A retired key is shown, refused and removable in the editor (R1-1
       W.serverKpis.reread();
     });
     // Java: INVALID_RULE — a top-level "sustainedFor" is ignored. The mirror judged it FAIL.
-    await expect(rowsNamed(page, 'lag-spike').locator('.wir-chip')).toHaveText('INVALID');
+    await expect(rowsNamed(page, 'lag-spike').locator('.wir-chip')).toHaveText('ERROR');
 
     await page.evaluate(() => {
       const W = (window as any).WIR.serverKpis;
@@ -457,12 +457,12 @@ test.describe('A retired key is shown, refused and removable in the editor (R1-1
     const written = (await writtenKpis(page)).find((k: any) => k.id === 'lag-spike');
     expect(written.sustainedFor, 'the retired key survived the Save').toBeUndefined();
     expect(written.reduce).toEqual({ kind: 'max', over: { sustainedFor: '5s' } });
-    await expect(rowsNamed(page, 'lag-spike').locator('.wir-chip')).not.toHaveText('INVALID');
+    await expect(rowsNamed(page, 'lag-spike').locator('.wir-chip')).not.toHaveText('ERROR');
   });
 });
 
 test.describe('divideBy is retired: a ratio is divided in the query (spec 006)', () => {
-  test('[U] an assert carrying divideBy is INVALID in the mapper\'s words until the key is removed', async ({ page }) => {
+  test('[U] an assert carrying divideBy is ERROR in the mapper\'s words until the key is removed', async ({ page }) => {
     await openServer(page);
     await page.evaluate(() => {
       const W = (window as any).WIR;
@@ -472,7 +472,7 @@ test.describe('divideBy is retired: a ratio is divided in the query (spec 006)',
       W.serverKpis.reread();
     });
     // Java: INVALID_RULE — a retired key, refused with the replacement named.
-    await expect(rowsNamed(page, 'cpu-load-met').locator('.wir-chip')).toHaveText('INVALID');
+    await expect(rowsNamed(page, 'cpu-load-met').locator('.wir-chip')).toHaveText('ERROR');
 
     await page.evaluate(() => {
       const W = (window as any).WIR.serverKpis;

@@ -35,11 +35,11 @@ test('configuration and collection errors only: the flag makes them fatal', () =
     assert.ok(html.includes('webinsight.report.server.failonerror=true makes them fatal.'), html);
 });
 
-test('UNMATCHED only: never fatal, and said so', () => {
+test('NO DATA only (NO_MATCH): never fatal, and said so', () => {
     const html = banner(['NO_MATCH']);
     assert.ok(html.includes('1 server assert was not judged'), html);
     assert.ok(!html.includes('makes them fatal'), html);
-    assert.ok(html.includes('An UNMATCHED assert never fails the build, not even under '
+    assert.ok(html.includes('A NO DATA assert never fails the build, not even under '
         + 'webinsight.report.server.failonerror=true.'), html);
 });
 
@@ -47,7 +47,7 @@ test('a mix: the flag is said to make only the errors among them fatal', () => {
     const html = banner(['NO_MATCH', 'SOURCE_FAILED', 'NO_MATCH']);
     assert.ok(html.includes('3 server asserts were not judged'), html);
     assert.ok(html.includes('makes the 1 configuration or collection error among them fatal; '
-        + 'an UNMATCHED one never is.'), html);
+        + 'a NO DATA one never is.'), html);
 });
 
 test('rows that decided nothing for another reason are not counted', () => {

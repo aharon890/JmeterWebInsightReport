@@ -50,7 +50,7 @@ in a tab.
 It carries:
 
 - **The verdict** — the worst status across the declared rules that decided something, and
-  `NOT EVALUATED` when none of them did. A run that declared no client rule has no strip.
+  `NOT JUDGED` when none of them did. A run that declared no client rule has no strip.
 - **How it was made up** — chips counting failed, warned and passed, then why the rest judged
   nothing: invalid, unmatched, not measurable or disabled. Only the counts above zero get a chip.
   They add up to the number declared, deliberately; nothing falls between the buckets.
@@ -83,7 +83,7 @@ being interesting.
 
 | Column | What it tells you |
 |---|---|
-| **Status** | PASS, WARN or FAIL when the rule judged something; otherwise which kind of nothing — INVALID, UNMATCHED, NO VALUE or DISABLED |
+| **Status** | PASS, WARN or FAIL when the rule judged something; otherwise which kind of nothing — ERROR, NO DATA, SKIPPED or DISABLED |
 | **Rule** | The id (which also names the JUnit testcase) and its description |
 | **Target** | A kind chip — SAMPLER, SAMPLERS, MATCH or OVERALL — and what it selects |
 | **Metric** | What is being measured |
@@ -93,11 +93,13 @@ being interesting.
 | **Matches** | How many samplers the rule judged — click to expand |
 
 **Four statuses, seven words.** A rule has one of four statuses and only three of them are
-verdicts; the fourth, `NOT_JUDGED`, carries a reason. The table shows the *reason* rather than the
-status, because "3 not judged" sends you nowhere and "1 invalid, 1 unmatched, 1 disabled" sends
-you to three different places. Worst first means FAIL, WARN, INVALID, then PASS, then NO VALUE,
-UNMATCHED and DISABLED: a rule that could not run sorts above a pass, because a check the file
-asked for never ran. Full reference, with the wire name behind each word:
+verdicts; the fourth, `NOT_JUDGED`, carries a reason. The table shows one of three words for the
+reason rather than the status, because "3 not judged" sends you nowhere and "1 error, 1 no data,
+1 disabled" sends you to three different places: ERROR (the check could not run: fix the file or
+the source), NO DATA (nothing in the run answered it) and SKIPPED (a condition said not to judge),
+beside DISABLED. The sentence under the row names the reason. Worst first means FAIL, WARN, ERROR,
+then PASS, then NO DATA, SKIPPED and DISABLED: a rule that could not run sorts above a pass,
+because a check the file asked for never ran. Full reference, with the wire name behind each word:
 [Asserts & Apdex → The statuses](10-Asserts-Apdex.md#the-statuses).
 
 **Finding a rule.** The search box above the table matches a rule's id, description, target,
@@ -202,8 +204,8 @@ That one is a thread group that never started, or a run that stopped early, not 
 **A parked rule is dimmed, not hidden.** `"enabled": false` keeps a rule in the file without
 evaluating it, and you should still be able to see it is there.
 
-**DISABLED, UNMATCHED and NO VALUE never look like a pass.** They take a
-neutral grey, because they are not verdicts. INVALID borrows the fail colours and adds an outline:
+**DISABLED, NO DATA and SKIPPED never look like a pass.** They take a
+neutral grey, because they are not verdicts. ERROR borrows the fail colours and adds an outline:
 it is not a verdict either, but it fails the run under `failonerror`, and "this rule could not
 run" and "this rule failed" should not be indistinguishable at a glance.
 
@@ -366,8 +368,8 @@ Two verdicts therefore exist at once, and the report never confuses them:
 - **The tab shows what the verdict would be** if the drafts were saved and the run repeated —
   labelled as such, in as many words: *Client verdict if saved and re-run*. The chip at the start
   of the tab's toolbar is that verdict, with the counts beside it (`13 declared · 12 evaluated ·
-  8 passed · 1 warned · 1 failed · 1 unmatched · 1 invalid (could not run) · 1 disabled`); it reads
-  `NOT EVALUATED` when no rule decides anything, a page with no rules included. The badges in the
+  8 passed · 1 warned · 1 failed · 1 error (could not run) · 1 no data · 1 disabled`); it reads
+  `NOT JUDGED` when no rule decides anything, a page with no rules included. The badges in the
   Samplers table follow the draft too.
 
 **One document, two slices.** The annotations file holds the client rules here and the server

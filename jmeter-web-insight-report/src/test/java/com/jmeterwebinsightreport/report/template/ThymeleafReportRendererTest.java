@@ -150,7 +150,7 @@ class ThymeleafReportRendererTest {
 
         // Rules were declared; none of them judged anything. The badge must say exactly that
         // — not "ASSERTS FAIL" (nothing failed) and not "NO ASSERTS DECLARED" (they were).
-        assertTrue(html.contains("ASSERTS NOT EVALUATED"),
+        assertTrue(html.contains("ASSERTS NOT JUDGED"),
                 "a declared gate that judged nothing must say so, not claim a verdict");
         assertFalse(html.contains("NO ASSERTS DECLARED"),
                 "rules WERE declared — the badge must not deny it");

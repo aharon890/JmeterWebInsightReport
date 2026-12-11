@@ -264,7 +264,7 @@ test.describe('Generate from this run', () => {
       await expect(actions.locator('.wir-seed-blocked')).toContainText(
         'Generate from this run is unavailable: serverMetrics.requiresLoad not met: throughput 24.76/s '
         + 'on the whole run, where it asks for ≥ 100000 /s');
-      await expect(actions.locator('.wir-seed-blocked')).toContainText('LOAD NOT ACHIEVED');
+      await expect(actions.locator('.wir-seed-blocked')).toContainText('SKIPPED');
 
       // A client rule retuned is not the block's load: the note stays.
       await switchTab(page, 'asserts');

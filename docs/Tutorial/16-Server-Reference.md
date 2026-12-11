@@ -31,7 +31,7 @@ usage: wir-collect --jtl <results.jtl> --annotations <report-annotations.json> -
 | `--columns MAP` | With `--layout wide`: a CSV of `column,component,metric,instance` naming each export column by its exact header |
 | (no `--layout`) | A header whose first column is `Time` and whose every other column is `component/metric` or `component/metric/instance` is read as wide, and the console says `layout wide, read from the header`; `--layout long` reads it otherwise. Any other header is long |
 | `--csv-columns SPEC` | With a long `--csv`: the file's names for the columns, as `key=column` pairs — `time`, `component`, `metric`, `instance`, `value`; a key not given keeps its own name. `metric=_measurement+_field` joins two columns as `<measurement>.<field>`. See [From InfluxDB 2](#from-influxdb-2-csv-columns-and-a-fixed-component) |
-| `--component ID` | With a long `--csv`: every row belongs to component `ID`, for an export with no component column whose asserts are all on `ID` — an assert on any other component finds no rows and reads `UNMATCHED`. Refused beside `--csv-columns component=` (exit 1). Beside a component column of the file's own, the file is refused and every series fails ([below](#from-influxdb-2-csv-columns-and-a-fixed-component)) |
+| `--component ID` | With a long `--csv`: every row belongs to component `ID`, for an export with no component column whose asserts are all on `ID` — an assert on any other component finds no rows and reads `NO DATA` (`NO_MATCH`). Refused beside `--csv-columns component=` (exit 1). Beside a component column of the file's own, the file is refused and every series fails ([below](#from-influxdb-2-csv-columns-and-a-fixed-component)) |
 | `--time-zone ZONE` | With `--csv`: the zone of a time written with none — an IANA id (`Europe/Berlin`), `UTC`, or an offset (`+03:00`). Without it such a time is refused |
 | `--step DURATION` | The resolution asked for. Given, it is also the spacing every series' points are counted on (`stepFrom: given`). Default: with `--csv`, the spacing measured from the file's rows as the report reads them (the most common gap between rows with a value within the run's window, taken when at least two gaps are equal and it is at least half the gaps; within a series the finest of its instances, then the widest over the series the asserts read; with no assert yet, over the declared components' catalogue metrics), printed as `wir-collect: step 5s, measured from the file's rows - pass --step to collect at another` (`measured`); with no measurable spacing, `15s` (`assumed`). Prometheus and `--recording` use the step they ask for, `15s` by default (`asked`). Without a given step the report counts each series on its own spacing |
 | `--clock-offset DURATION` | Added to every timestamp the source reports: `-30s` lines up servers whose clocks run 30 s ahead. Default `0` |
@@ -144,13 +144,13 @@ time,component,metric,instance,value
   outside the run is said**, not dropped in silence: `server.csv has 62 rows for db/connections and
   none inside the run: they run 2026-10-20T23:21:44Z .. 2026-10-20T23:22:45Z, after the run (…). They
   start 3h late, which is usually a time zone: were local times written with Z? Give the file's zone
-  with --time-zone, or move the rows with --clock-offset -3h` — the series is `SOURCE FAILED` with
+  with --time-zone, or move the rows with --clock-offset -3h` — the series is `SOURCE_FAILED` (ERROR) with
   that sentence on the console and the Server tab. A shift of seconds is named as clock skew, with
   the `--clock-offset` that moves it; rows before and after the run with none inside it (an export
   of two other runs) are named as such, with `export the run's window`. Nothing is ever shifted
   without being asked. Rows inside the run whose every value is a gap make an instance with no point,
-  as a live series of `NaN` samples does: its assert reads `NO VALUE` (`LOW COVERAGE` under a
-  `collection.coverageFloor`), never `SOURCE FAILED`, which is for a file or a row that could not be read. Under
+  as a live series of `NaN` samples does: its assert reads `NO DATA` (`NO_VALUE`; `SKIPPED`, `LOW_COVERAGE`, under a
+  `collection.coverageFloor`), never `SOURCE_FAILED`, which is for a file or a row that could not be read. Under
   `--from`, rows that hold numbers a counter conversion leaves nothing of (no row before the run to
   take a rate from) are said as that, with `export from one step before the run`.
 - **The names must match exactly.** `component` and `metric` are compared as written; a row whose
@@ -310,7 +310,7 @@ nothing, and the console says so.
 - **An empty cell, `NaN`, or an infinity (`+Inf`, `-Inf`, `Inf`, `Infinity`, as Grafana's export and
   Prometheus write them) is a gap**, never a zero. Joined by time is an outer join, so an empty cell
   is a series with no point at another series' timestamp. A column with no number in the run is an
-  instance with no point: `NO VALUE` (`LOW COVERAGE` under a floor), as in the long layout.
+  instance with no point: `NO DATA` (`SKIPPED` under a floor), as in the long layout.
 - **A cell that is not a plain number fails its series**, naming the line. One that looks formatted
   says so: `value "41.5%" is not a plain number - it looks formatted, with a unit or a thousands
   separator: export it with Formatted data off`.
@@ -390,7 +390,7 @@ influx query --raw 'from(bucket: "telegraf")
   by the catalogue's own name (`connections.active`).
 - **`--component ID`** puts every row in that component. It is for a file whose asserts are all on
   that one component: a payload is one collection, and step 3 reads one, so an assert on any other
-  component finds no rows and reads `UNMATCHED` — counted and reported, never judged. A file that
+  component finds no rows and reads `NO DATA` — counted and reported, never judged. A file that
   covers several components needs a component column, or `--csv-columns component=<tag>` naming a tag
   whose values are the component ids. An id the annotations do not declare is refused (exit 1), and so
   is `--component` beside `--csv-columns component=`: the component is said in one place. Beside a

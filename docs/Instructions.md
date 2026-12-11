@@ -64,7 +64,7 @@ would put coverage at zero. Every number on the tab is therefore a constant a sp
 on, and it renders every state a judged board can show but one — two `custom` components, `kafka`
 and `db`, and a server assert for PASS, WARN, FAIL and six of the seven `NOT_JUDGED` reasons
 (`NO_VALUE` is the missing one). Being a step-3 report, it cannot show the interim or refused
-states (`NOT EVALUATED` rows, `Server · NOT COLLECTED` / `REFUSED`). Its `SOURCE_FAILED` comes from
+states (`NOT JUDGED` rows, `Server · NO DATA` / `ERROR`). Its `SOURCE_FAILED` comes from
 one CSV row whose time has no zone: that series fails, the others come back, and the source reads
 `PARTIAL`. Beside its two client load rules (no server assert names them since spec 006: its two
 `requiresLoad` asserts state their own load, one the run reached and one it did not) it carries four near-band client rules — means the

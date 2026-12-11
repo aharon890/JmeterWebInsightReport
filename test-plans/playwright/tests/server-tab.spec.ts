@@ -407,13 +407,13 @@ test.describe('Server tab — the board', () => {
     const db = byCard.db;
     expect(kafka[0]).toBe('FAIL');
     expect(db[0]).toBe('WARN');
-    // The three config errors sort above PASS: each means a check the file asked for never ran,
-    // which is more interesting than one that passed.
-    expect(db.indexOf('INVALID')).toBeLessThan(db.indexOf('PASS'));
-    expect(db.indexOf('SOURCE FAILED')).toBeLessThan(db.indexOf('PASS'));
-    expect(db.indexOf('LOW COVERAGE')).toBeLessThan(db.indexOf('PASS'));
-    // ...and the reasons that are not config errors sink below it.
-    expect(kafka.indexOf('PASS')).toBeLessThan(kafka.indexOf('LOAD NOT ACHIEVED'));
+    // ERROR sorts above PASS: a check the file asked for never ran, which is more interesting
+    // than one that passed (spec 008: an INVALID rule and a source that failed both read ERROR).
+    expect(db.indexOf('ERROR')).toBeGreaterThanOrEqual(0);
+    expect(db.lastIndexOf('ERROR')).toBeLessThan(db.indexOf('PASS'));
+    // ...and the other words sink below it: LOW COVERAGE reads SKIPPED, as LOAD NOT ACHIEVED does.
+    expect(db.indexOf('PASS')).toBeLessThan(db.indexOf('SKIPPED'));
+    expect(kafka.indexOf('PASS')).toBeLessThan(kafka.indexOf('SKIPPED'));
     expect(kafka.indexOf('PASS')).toBeLessThan(kafka.indexOf('DISABLED'));
     const statuses = kafka.concat(db);
 
@@ -422,8 +422,7 @@ test.describe('Server tab — the board', () => {
       Array.from(document.querySelectorAll('#serverKpiTable tbody tr.wir-reason-row'))
         .map((r) => r.textContent!.trim()));
     expect(reasons.length).toBe(statuses.filter((s) =>
-      ['INVALID', 'SOURCE FAILED', 'LOW COVERAGE', 'LOAD NOT ACHIEVED', 'UNMATCHED', 'DISABLED',
-        'NO VALUE'].includes(s)).length);
+      ['ERROR', 'SKIPPED', 'NO DATA', 'DISABLED'].includes(s)).length);
     expect(reasons.some((r) => r.includes('is not a reducer'))).toBe(true);
     expect(reasons.some((r) => r.includes('coverage'))).toBe(true);
   });
@@ -1773,18 +1772,18 @@ test.describe('Server tab — the honest empty states', () => {
       const chip = (id: string) => page.locator('#serverKpiTable tbody tr.wir-kpi-row')
         .filter({ has: page.locator(`.wir-kpi-name:text-is("${id}")`) }).locator('.wir-chip');
       // What needs no series is exact without one — a file defect, a parked assert, a load condition.
-      await expect(chip('typo-reducer')).toHaveText('INVALID');
+      await expect(chip('typo-reducer')).toHaveText('ERROR');
       await expect(chip('parked')).toHaveText('DISABLED');
-      await expect(chip('needs-load')).toHaveText('LOAD NOT ACHIEVED');
+      await expect(chip('needs-load')).toHaveText('SKIPPED');
       // Everything else waits for its actual half, and says so.
-      await expect(chip('lag-spike')).toHaveText('NOT EVALUATED');
+      await expect(chip('lag-spike')).toHaveText('NOT JUDGED');
       await expect(page.locator('.wir-uncollected-row').first()).toContainText('Not collected yet');
       await expect(board).toContainText('nothing collected yet');
       // The status filter chip for those rows reads as the row's chip does, never the raw token
       // (review:C) — NOT_EVALUATED is a value appended past the fixed order on this report.
       const statusChips = await page.locator('#tab-server .wir-table-toolbar[data-table="serverKpiTable"] .wir-status-chip')
         .allTextContents();
-      expect(statusChips.some((c) => /^NOT EVALUATED \d+$/.test(c)), statusChips.join(' | ')).toBe(true);
+      expect(statusChips.some((c) => /^NOT JUDGED \d+$/.test(c)), statusChips.join(' | ')).toBe(true);
       expect(statusChips.some((c) => c.indexOf('_') >= 0), 'a raw token on a chip: ' + statusChips.join(' | '))
         .toBe(false);
 
@@ -1797,7 +1796,7 @@ test.describe('Server tab — the honest empty states', () => {
       await page.locator('#serverEditor [data-field="fail.value"]').fill('500');
       await page.click('#serverEditorSave');
       await expect(page.locator('#serverKpiTable tbody tr.wir-kpi-row')).toHaveCount(13);
-      await expect(chip('first-expected')).toHaveText('NOT EVALUATED');
+      await expect(chip('first-expected')).toHaveText('NOT JUDGED');
     });
 
   test('[U] a block with sources and no asserts yet is where authoring starts (R1-6)', async ({ page }) => {

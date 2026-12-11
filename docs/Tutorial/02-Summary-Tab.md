@@ -28,7 +28,7 @@ the gated run's and do not follow a draft.
 When the run declares server asserts, a second card sits under the strip, in the same shape: the
 server verdict (the worst component's, as the header chip says it), one count per component, the
 three server asserts that most need looking at with actual against limit, and **Open Server →**.
-On the interim report it says NOT COLLECTED, and over a refused payload REFUSED. See
+On the interim report it says NO DATA, and over a refused payload ERROR. See
 [Server tab](13-Server-Tab.md).
 
 ## Metric Cards

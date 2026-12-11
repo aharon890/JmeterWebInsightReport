@@ -950,6 +950,7 @@ public final class ServerGateEvaluation {
             if ("PASS".equals(status)) return "badge-pass";
             if ("WARN".equals(status)) return "badge-warn";
             if ("FAIL".equals(status)) return "badge-fail";
+            if (REFUSED.equals(status)) return "badge-error";   // reads ERROR (spec 008)
             return "badge-none";
         }
 

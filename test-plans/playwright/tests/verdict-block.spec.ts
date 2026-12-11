@@ -87,7 +87,7 @@ test.describe('AF5: Copy Verdict', () => {
     await loadClean(page, 'E26');
     const v = await page.evaluate(() => (window as any).globalChartData.serverVerdict);
     expect(v, 'E26 is judged against its payload').toBeTruthy();
-    const word = v.status === 'NOT_EVALUATED' ? 'NOT EVALUATED' : v.status;
+    const word = v.status === 'NOT_EVALUATED' ? 'NOT JUDGED' : v.status;
     const lines = await copyVerdict(page);
     const server = lines.filter((l) => l.startsWith('Server:'));
     expect(server).toEqual([`Server: ${word}` + (v.label ? ` — ${v.label}` : '')

@@ -29,7 +29,7 @@ const FULL = {
     testName: 'E25 Asserts',
     generated: 'Generated: 16 Oct 2026, 14:02',
     asserts: { badge: 'ASSERTS FAIL', status: 'FAIL', declared: 13,
-        counts: [{ n: 3, label: 'failed' }, { n: 6, label: 'passed' }, { n: 1, label: 'invalid' }] },
+        counts: [{ n: 3, label: 'failed' }, { n: 6, label: 'passed' }, { n: 1, label: 'error' }] },
     server: { word: 'FAIL', label: 'Kafka', others: 1, othersText: '1 warn' },
     draftDiffers: true,
     fileName: 'E25-report.html'
@@ -38,7 +38,7 @@ const FULL = {
 test('AF5: every line, in order', () => {
     assert.strictEqual(text(FULL), [
         'E25 Asserts — Generated: 16 Oct 2026, 14:02',
-        'Asserts: FAIL — 13 rules declared: 3 failed, 6 passed, 1 invalid',
+        'Asserts: FAIL — 13 rules declared: 3 failed, 6 passed, 1 error',
         'Server: FAIL — Kafka · 1 warn',
         'Draft differs — see Asserts',
         'E25-report.html'
@@ -49,13 +49,13 @@ test('AF5: the client word is the header badge\'s — WARNING, not the strip chi
     const facts = Object.assign({}, FULL, { asserts: Object.assign({}, FULL.asserts,
         { badge: 'ASSERTS WARNING', status: 'WARN', counts: [{ n: 1, label: 'warned' }] }) });
     assert.strictEqual(text(facts).split('\n')[1], 'Asserts: WARNING — 13 rules declared: 1 warned');
-    // A run whose every rule decided nothing: the badge's NOT EVALUATED.
+    // A run whose every rule decided nothing: the badge's NOT JUDGED (spec 008).
     const none = Object.assign({}, FULL, { asserts: Object.assign({}, FULL.asserts,
-        { badge: 'ASSERTS NOT EVALUATED', status: null, declared: 1, counts: [{ n: 1, label: 'unmatched' }] }) });
-    assert.strictEqual(text(none).split('\n')[1], 'Asserts: NOT EVALUATED — 1 rule declared: 1 unmatched');
+        { badge: 'ASSERTS NOT JUDGED', status: null, declared: 1, counts: [{ n: 1, label: 'no data' }] }) });
+    assert.strictEqual(text(none).split('\n')[1], 'Asserts: NOT JUDGED — 1 rule declared: 1 no data');
     // No badge in the header (a page without metadata): the strip's own word.
     const bare = Object.assign({}, FULL, { asserts: Object.assign({}, FULL.asserts, { badge: null }) });
-    assert.strictEqual(text(bare).split('\n')[1], 'Asserts: FAIL — 13 rules declared: 3 failed, 6 passed, 1 invalid');
+    assert.strictEqual(text(bare).split('\n')[1], 'Asserts: FAIL — 13 rules declared: 3 failed, 6 passed, 1 error');
 });
 
 test('AF5: a run with no client gate says so, and claims nothing', () => {
@@ -75,7 +75,7 @@ test('AF5 review: a page whose payload did not arrive says the header\'s verdict
     // The strip has no model (state.gate stayed null), and the Thymeleaf badge still carries Java's
     // verdict. It wrote "Asserts: none declared" under ASSERTS FAIL — the contradiction SF3 took off
     // the Asserts tab.
-    for (const word of ['FAIL', 'WARNING', 'PASS', 'NOT EVALUATED']) {
+    for (const word of ['FAIL', 'WARNING', 'PASS', 'NOT JUDGED']) {
         const a = facts(null, 'ASSERTS ' + word, 'The chart payload could not be loaded');
         assert.deepStrictEqual(a, { badge: 'ASSERTS ' + word, status: null, declared: null, counts: null,
             unread: true }, word);
@@ -106,10 +106,10 @@ test('AF5 review: with the strip\'s model, its counts and the badge\'s word, as 
 
 test('AF5: no server line unless server asserts are declared — and the unjudged states are named', () => {
     assert.ok(!/Server:/.test(text(Object.assign({}, FULL, { server: null }))));
-    assert.strictEqual(text(Object.assign({}, FULL, { server: { word: 'NOT COLLECTED' } })).split('\n')[2],
-        'Server: NOT COLLECTED');
-    assert.strictEqual(text(Object.assign({}, FULL, { server: { word: 'REFUSED', label: null, others: 0 } })).split('\n')[2],
-        'Server: REFUSED');
+    assert.strictEqual(text(Object.assign({}, FULL, { server: { word: 'NO DATA' } })).split('\n')[2],
+        'Server: NO DATA');
+    assert.strictEqual(text(Object.assign({}, FULL, { server: { word: 'ERROR', label: null, others: 0 } })).split('\n')[2],
+        'Server: ERROR');
     assert.strictEqual(text(Object.assign({}, FULL, { server: { word: 'PASS', label: 'Orders DB', others: 0 } })).split('\n')[2],
         'Server: PASS — Orders DB');
 });

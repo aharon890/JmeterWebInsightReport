@@ -49,7 +49,7 @@ test.describe('Assertion Rules — filtering [E25]', () => {
     await openTab(page);
     const before = await page.locator('#tab-asserts .wir-status-chip').allInnerTexts();
     expect(before.map(s => s.trim())).toEqual(
-      ['FAIL 1', 'WARN 1', 'INVALID 1', 'PASS 8', 'UNMATCHED 1', 'DISABLED 1']);
+      ['FAIL 1', 'WARN 1', 'ERROR 1', 'PASS 8', 'NO DATA 1', 'DISABLED 1']);
 
     await page.click('#tab-asserts .wir-status-chip[data-status="FAIL"]');
     const after = await page.locator('#tab-asserts .wir-status-chip').allInnerTexts();
@@ -57,10 +57,10 @@ test.describe('Assertion Rules — filtering [E25]', () => {
   });
 
   test('a reason with no rules gets no chip', async ({ page }) => {
-    // E25 has nothing the run could not measure, so NO VALUE must not render an empty chip.
+    // E25 has nothing skipped, so SKIPPED must not render an empty chip.
     // Chips are the run's own contents; a zero one would be noise that reads as a category.
     await openTab(page);
-    await expect(page.locator('#tab-asserts .wir-status-chip[data-status="NO VALUE"]')).toHaveCount(0);
+    await expect(page.locator('#tab-asserts .wir-status-chip[data-status="SKIPPED"]')).toHaveCount(0);
   });
 
   test('searching a sampler name finds the rules that judge it without naming it',
@@ -208,12 +208,12 @@ test.describe('Assertion Rules — filtering [E25]', () => {
    * Since the collapse, an unmatched rule IS a display status with its own chip in the strip —
    * so the checkbox was a second, less discoverable way to press the same button.
    */
-  test('the UNMATCHED chip is how you isolate unmatched rules', async ({ page }) => {
+  test('the NO DATA chip is how you isolate unmatched rules', async ({ page }) => {
     await openTab(page);
     await expect(page.locator('#assertsFilter-unmatchedOnly'),
       'the redundant checkbox must be gone').toHaveCount(0);
 
-    await page.click('#tab-asserts .wir-status-chip[data-status="UNMATCHED"]');
+    await page.click('#tab-asserts .wir-status-chip[data-status="NO DATA"]');
     expect(await visible(page)).toEqual(['renamed-sampler']);
   });
 
