@@ -485,6 +485,10 @@ test.describe('Summary — the server card', () => {
     // "Kafka", not the id, as the Server tab's card does.
     await expect(rows.first()).toContainText('Kafka · lag-spike');
     await expect(rows.first()).toContainText('900 msgs vs > 500 msgs');
+    // The third reads NOT JUDGED, and the one that could not run comes before the coverage floor: spec 011 made
+    // ERROR and SKIPPED one word, and the reason keeps 5.0.0's order (sparse-coverage is declared first).
+    await expect(rows.nth(2).locator('.wir-chip')).toHaveText('NOT JUDGED');
+    await expect(rows.nth(2)).toContainText('DB · source-never-answered');
     await card.locator('#openServerBtn').click();
     await expect(page.locator('#tab-server')).toHaveClass(/\bactive\b/);
   });

@@ -19614,15 +19614,17 @@ WIR.serverKpis = (function () {
            the Asserts card's rule. From the baked entries: this is the run as judged. An assert
            that matched nothing is among them: server data problems never change the exit code,
            so the page is where "this was never judged" has to be said (decision B). */
+        var NEEDS_LOOKING_ORDER = { INVALID_RULE: 0, SOURCE_FAILED: 0, NO_MATCH: 1, LOW_COVERAGE: 2 };
         var worstRows = state.kpis.filter(function (k) {
             return k.status === 'FAIL' || k.status === 'WARN' || S.isConfigErrorReason(k.notJudged)
                 || k.notJudged === 'NO_MATCH';
         }).sort(function (a, b) {
             /* FAIL ranks 0, so `rank || 99` would sort it LAST — explicit undefined only. Within NOT
-               JUDGED, the ones that could not run (a configuration or collection error) come first. */
+               JUDGED the reason orders the rows, as ERROR, NO DATA and SKIPPED did until spec 011 made them one
+               word: the ones that could not run first, then a query that matched nothing, then the coverage floor. */
             var rank = function (k) {
                 var r = S.SORT_RANK[S.displayStatus(k)];
-                return (r === undefined ? 99 : r) * 2 + (S.isConfigErrorReason(k.notJudged) ? 0 : 1);
+                return (r === undefined ? 99 : r) * 3 + (NEEDS_LOOKING_ORDER[k.notJudged] || 0);
             };
             return rank(a) - rank(b);
         }).slice(0, 3);

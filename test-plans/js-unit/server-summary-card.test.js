@@ -62,6 +62,24 @@ test('needs looking at: worst first, the ones that could not run before the ones
     }
 });
 
+test('needs looking at keeps 5.0.0\'s order among NOT JUDGED: could not run, then no data, then the floor', () => {
+    // One word now covers what ERROR, NO DATA and SKIPPED split, so the word no longer orders these rows: the
+    // reason does, as the three words did. A coverage floor declared first must not push out a source that died.
+    const kpis = [
+        { id: 'sparse', component: 'db', query: 'sparse', status: 'NOT_JUDGED', notJudged: 'LOW_COVERAGE',
+            reason: 'coverage 4% (2 of 48) of the judged time' },
+        { id: 'gone', component: 'db', query: 'gone', status: 'NOT_JUDGED', notJudged: 'NO_MATCH',
+            reason: 'the query matched no series' },
+        { id: 'broken', component: 'db', query: 'broken', status: 'NOT_JUDGED', notJudged: 'SOURCE_FAILED',
+            reason: 'the source failed: connection refused' },
+        KPIS[0]
+    ];
+    const html = card(Object.assign({}, JUDGED, { kpis: kpis, loadedKpis: kpis }));
+    const at = (id) => html.indexOf('· ' + id + '</strong>');
+    assert.ok(at('lag') > 0 && at('broken') > at('lag') && at('gone') > at('broken'), html);
+    assert.strictEqual(at('sparse'), -1, 'three rows only, and the floor is the third kind: ' + html);
+});
+
 test('a verdict with no count line writes none, and claims no count', () => {
     const html = card(Object.assign({}, JUDGED, { verdict: { status: 'WARN', reserved: null } }));
     assert.ok(!html.includes('wir-gate-sub'), html);
