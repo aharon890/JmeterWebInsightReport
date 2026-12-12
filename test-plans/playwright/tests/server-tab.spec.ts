@@ -179,7 +179,7 @@ test.describe('Server tab — the board', () => {
     const board = await sweep('the board');
     expect(board.tab, 'the sweep must see the board, not an empty pane').toContain('cpu-headroom');
     // innerText is what is painted, so the chip's text-transform makes it upper case.
-    expect(board.chip.toLowerCase(), 'the sweep must see the chip').toContain('kafka fail');
+    expect(board.chip.toLowerCase(), 'the sweep must see the chip').toContain('server fail');
 
     // Every reason row and every chart, open at once.
     await page.evaluate(() => {
@@ -1847,7 +1847,8 @@ test.describe('Server tab — the honest empty states', () => {
       await expect(board).toContainText('declare no server asserts');
       await expect(board).toContainText('generated with 12');
       await expect(board).toContainText('the header still shows the verdict the build took');
-      await expect(page.locator('.wir-server-chip')).toContainText('Kafka FAIL');
+      // The header keeps the build's word (spec 011: the side's word alone, no component).
+      await expect(page.locator('.wir-server-chip')).toHaveText('Server FAIL');
     });
 
   test('[U] ...and on the interim report it claims no verdict the header does not show (review:D)',

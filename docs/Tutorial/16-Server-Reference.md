@@ -31,7 +31,7 @@ usage: wir-collect --jtl <results.jtl> --annotations <report-annotations.json> -
 | `--columns MAP` | With `--layout wide`: a CSV of `column,component,metric,instance` naming each export column by its exact header |
 | (no `--layout`) | A header whose first column is `Time` and whose every other column is `component/metric` or `component/metric/instance` is read as wide, and the console says `layout wide, read from the header`; `--layout long` reads it otherwise. Any other header is long |
 | `--csv-columns SPEC` | With a long `--csv`: the file's names for the columns, as `key=column` pairs — `time`, `component`, `metric`, `instance`, `value`; a key not given keeps its own name. `metric=_measurement+_field` joins two columns as `<measurement>.<field>`. See [From InfluxDB 2](#from-influxdb-2-csv-columns-and-a-fixed-component) |
-| `--component ID` | With a long `--csv`: every row belongs to component `ID`, for an export with no component column whose asserts are all on `ID` — an assert on any other component finds no rows and reads `NO DATA` (`NO_MATCH`). Refused beside `--csv-columns component=` (exit 1). Beside a component column of the file's own, the file is refused and every series fails ([below](#from-influxdb-2-csv-columns-and-a-fixed-component)) |
+| `--component ID` | With a long `--csv`: every row belongs to component `ID`, for an export with no component column whose asserts are all on `ID` — an assert on any other component finds no rows and reads `NOT JUDGED` (`NO_MATCH`). Refused beside `--csv-columns component=` (exit 1). Beside a component column of the file's own, the file is refused and every series fails ([below](#from-influxdb-2-csv-columns-and-a-fixed-component)) |
 | `--time-zone ZONE` | With `--csv`: the zone of a time written with none — an IANA id (`Europe/Berlin`), `UTC`, or an offset (`+03:00`). Without it such a time is refused |
 | `--step DURATION` | The resolution asked for. Given, it is also the spacing every series' points are counted on (`stepFrom: given`). Default: with `--csv`, the spacing measured from the file's rows as the report reads them (the most common gap between rows with a value within the run's window, taken when at least two gaps are equal and it is at least half the gaps; within a series the finest of its instances, then the widest over the series the asserts read; with no assert yet, over the declared components' catalogue metrics), printed as `wir-collect: step 5s, measured from the file's rows - pass --step to collect at another` (`measured`); with no measurable spacing, `15s` (`assumed`). Prometheus uses its scrape interval, read from its targets as [The rate window](#the-rate-window) says (`15s` when it cannot say; the smallest whole second that fits when the run is longer than 11,000 of them), and `--recording` `15s` (both `asked`). Without a given step the report counts each series on its own spacing |
 | `--scrape-interval DURATION` | How often Prometheus scrapes the servers. Default: the interval most of Prometheus's active targets report, else `15s`. Given, Prometheus is not asked. Four of it is the rate window. See [The rate window](#the-rate-window) |
@@ -151,7 +151,7 @@ time,component,metric,instance,value
   the `--clock-offset` that moves it; rows before and after the run with none inside it (an export
   of two other runs) are named as such, with `export the run's window`. Nothing is ever shifted
   without being asked. Rows inside the run whose every value is a gap make an instance with no point,
-  as a live series of `NaN` samples does: its assert reads `NO DATA` (`NO_VALUE`; `SKIPPED`, `LOW_COVERAGE`, under a
+  as a live series of `NaN` samples does: its assert reads `NOT JUDGED` (`NO_VALUE`; `LOW_COVERAGE` under a
   `collection.coverageFloor`), never `SOURCE_FAILED`, which is for a file or a row that could not be read. Under
   `--from`, rows that hold numbers a counter conversion leaves nothing of (no row before the run to
   take a rate from) are said as that, with `export from one step before the run`.
@@ -314,7 +314,7 @@ nothing, and the console says so.
 - **An empty cell, `NaN`, or an infinity (`+Inf`, `-Inf`, `Inf`, `Infinity`, as Grafana's export and
   Prometheus write them) is a gap**, never a zero. Joined by time is an outer join, so an empty cell
   is a series with no point at another series' timestamp. A column with no number in the run is an
-  instance with no point: `NO DATA` (`SKIPPED` under a floor), as in the long layout.
+  instance with no point: `NOT JUDGED` (`NO_VALUE`; `LOW_COVERAGE` under a floor), as in the long layout.
 - **A cell that is not a plain number fails its series**, naming the line. One that looks formatted
   says so: `value "41.5%" is not a plain number - it looks formatted, with a unit or a thousands
   separator: export it with Formatted data off`.
@@ -394,7 +394,7 @@ influx query --raw 'from(bucket: "telegraf")
   by the catalogue's own name (`connections.active`).
 - **`--component ID`** puts every row in that component. It is for a file whose asserts are all on
   that one component: a payload is one collection, and step 3 reads one, so an assert on any other
-  component finds no rows and reads `NO DATA` — counted and reported, never judged. A file that
+  component finds no rows and reads `NOT JUDGED` (`NO_MATCH`) — counted and reported, never judged. A file that
   covers several components needs a component column, or `--csv-columns component=<tag>` naming a tag
   whose values are the component ids. An id the annotations do not declare is refused (exit 1), and so
   is `--component` beside `--csv-columns component=`: the component is said in one place. Beside a
@@ -866,7 +866,7 @@ no declared environment is a configuration error.
 | `reduce.kind` | `max`, `min`, `avg`, `last`, `pN` (0 < N < 100, e.g. `p95`, `p99.9`, nearest-rank), `slope` (least squares, **per minute**) | the catalogue's for a `metric`; otherwise required |
 | `reduce.over` | `max` and `min` only, one of: `{"sustainedFor": "30s"}`, the highest (lowest) level held for at least that long; `{"breachBudget": 0.02}`, the level exceeded at most that fraction of the time | — |
 | `across` | How instances fold into one number: `max` (the worst instance when higher is worse), `min` (the worst when lower is worse) or `avg` | the catalogue's for a `metric` (`min` on most metrics where lower is worse, such as `up` or a hit ratio, else `max`); otherwise `max` |
-| `whenNoData` | What no data means for this assert: `notJudged`, `pass` or `fail`. It reads only `NO DATA` (`NO_MATCH`: nothing in the data answers for the assert; `NO_VALUE`: no point, or no complete window, in the judged time). `pass` and `fail` are a verdict with no number, and the row and JUnit say `no data, read as PASS (whenNoData: pass): …`. An `ERROR` (a failed source, a broken rule), a `SKIPPED` (a coverage floor, a minimum of points, a load not reached) and `DISABLED` are never read through it. For an assert where no data is the good answer, such as "the rejected-orders counter stays at zero" on an exporter that publishes nothing until the first one. Written in the file only: the editor has no control for it, and every Save keeps it | `notJudged` |
+| `whenNoData` | What no data means for this assert: `notJudged`, `pass` or `fail`. It reads only no data (`NO_MATCH`: nothing in the data answers for the assert; `NO_VALUE`: no point, or no complete window, in the judged time). `pass` and `fail` are a verdict with no number, and the row and JUnit say `no data, read as PASS (whenNoData: pass): …`. A failed source, a broken rule, a coverage floor, a minimum of points, a load not reached and `DISABLED` are never read through it. For an assert where no data is the good answer, such as "the rejected-orders counter stays at zero" on an exporter that publishes nothing until the first one. Written in the file only: the editor has no control for it, and every Save keeps it | `notJudged` |
 | `warn`, `fail` | One operator each, `gt`, `gte`, `lt` or `lte`, and a literal number. `fail` is tested first | at least one |
 | `requiresLoad` | The load the assert is judged under: `{"target": {…}, "metric": "throughput", "gte": …}` (or `"gt"`), a target as a client rule writes it and a positive number of requests a second; `metric` may be left out. Not reached: `LOAD_NOT_ACHIEVED` ([Advanced](13-Server-Tab.md#requiresload-judge-only-under-the-load-you-asked-for)) | the block's `requiresLoad` |
 
@@ -930,7 +930,7 @@ is judged. Each is refused with a sentence naming what to write instead.
 | `assert` | `"reduce": {"kind": …}` and `warn`/`fail` bands |
 | `range` | Two bands in opposite directions, on two server asserts |
 | `warnAt` | The warn band you mean, `"warn": {"gt": 640}`. There is no implicit 80% |
-| `onMissing` | `whenNoData` (`pass` or `fail`; the default `notJudged`). It reads `NO DATA` only, where `onMissing` defaulted to fail and failed builds over a renamed request |
+| `onMissing` | `whenNoData` (`pass` or `fail`; the default `notJudged`). It reads no data only (`NO_MATCH`, `NO_VALUE`), where `onMissing` defaulted to fail and failed builds over a renamed request |
 | `onLoadShortfall` | `"requiresLoad": {"target": {"scope": "overall"}, "metric": "throughput", "gte": 10}`: a run that missed it leaves the assert `LOAD_NOT_ACHIEVED`, and a band is never rescaled |
 | `loadValidity` | `requiresLoad`, the load stated on the assert or the block |
 | `divideBy` | Nothing: divide inside the query (PromQL `/`), as Prometheus and Grafana do |

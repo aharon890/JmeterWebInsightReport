@@ -282,13 +282,12 @@ The Summary tab carries a **Server** card under the Asserts card, in the same sh
   the actual against the limit (`900 msgs vs > 500 msgs`); a check that never ran shows its reason.
 - **Open Server →** opens this tab.
 
-Before anything is collected (step 1's report) the card reads `NO DATA`, and says how many
-server asserts were declared. Over a refused payload it reads `ERROR`. The header chip says the
-same word. On a large report whose data file (`web-insight-data.js` beside the default report,
+Before anything is collected (step 1's report) the card reads `NOT JUDGED`, and says how many
+server asserts were declared and that nothing was collected yet. Over a refused payload it reads
+`NOT JUDGED` too, and says the payload was refused. The header chip says the same word. On a large report whose data file (`web-insight-data.js` beside the default report,
 `<name>-data.js` beside a report you named) did not load, the card reads `UNAVAILABLE` and says the
 server verdict in the header came from the run itself and is correct. On step 1's report or over a
-refused payload, it still reads `NO DATA` or `ERROR`, and says it cannot list what was
-declared.
+refused payload, it still reads `NOT JUDGED`, and says it cannot list what was declared.
 A run that declared no server asserts has no card at all: it has not passed anything, so nothing
 claims it did.
 
@@ -300,14 +299,12 @@ Beside the client badge, one chip speaks for the server side:
 
 | Chip | Means |
 |---|---|
-| `Server · Kafka FAIL · 1 warn · 1 pass` | The worst component (Kafka) and its status, then every other component counted by its state, in the same order (FAIL, NOT JUDGED, WARN, PASS; only the states that occur), as an alerting tool's summary counts them. A WARN behind a component that judged nothing is never hidden |
-| `Server · nothing judged` | The asserts were evaluated, but no component was reported |
-| `Server · NO DATA` | Server asserts are declared and no payload was given yet: the interim report, step 1 |
-| `Server · ERROR` | Server asserts are declared and the payload given was refused. The tab says why. It does not change the exit code unless `webinsight.report.server.failonerror=true` is set |
+| `Server FAIL`, `Server WARN`, `Server PASS` | The server side's verdict: the worst of its components (FAIL, then NOT JUDGED, then WARN, then PASS), the JSON's `serverStatus`. The chip names no component and counts nothing; the component cards below do |
+| `Server NOT JUDGED` | The server side decided nothing. No component judged anything; or the asserts are declared and no payload was given yet (the interim report, step 1); or the payload given was refused, which the tab explains and which does not change the exit code unless `webinsight.report.server.failonerror=true` is set. Point at the chip: its tooltip says which |
 | *(no chip)* | No server assert is declared: no `serverMetrics` block, or components and no asserts yet |
 
-`NO DATA` is drawn in the neutral style and `ERROR` in the fail colours with an outline, as a row's chip is. They are states, not verdicts: the
-CI/CD JSON has no `serverStatus` on such a run. JUnit carries a `serverMetrics` suite that says the
+`NOT JUDGED` is drawn in the neutral style, as a row's chip is. On the interim report and over a refused payload it is a
+state, not a verdict: the CI/CD JSON has no `serverStatus` on such a run. JUnit carries a `serverMetrics` suite that says the
 same thing (see [Export & CI/CD](11-Export-Integration.md#when-server-asserts-are-declared-and-nothing-was-judged)).
 
 "Worst" is ranked **FAIL > NOT JUDGED > WARN > PASS** (`serverStatus` writes NOT JUDGED as `NOT_EVALUATED`). NOT JUDGED ranks above WARN because a
@@ -351,8 +348,8 @@ before its points were counted. The full shape, and the JUnit suites, are in
 
 A component's status is the worst of its asserts **that decided something**. That matches the
 client gate, where a broken rule contributes nothing to `gate.status`. The consequence: suppose a
-component holds one server assert that PASSed, and another whose source failed (`SOURCE_FAILED`, which reads ERROR) or
-whose data came in under the floor (`LOW_COVERAGE`, which reads SKIPPED). The component reads **PASS**, and so do
+component holds one server assert that PASSed, and another whose source failed (`SOURCE_FAILED`) or
+whose data came in under the floor (`LOW_COVERAGE`), both of which read NOT JUDGED. The component reads **PASS**, and so do
 `serverStatus` and the chip.
 
 The status is the verdict on what was measured. The check that never ran is reported beside it: the
@@ -361,12 +358,13 @@ card's "Needs looking at", the JUnit `<failure>` (for `LOW_COVERAGE` a `<skipped
 too short for its rate windows lists no failed test in Jenkins) and the STRICT jq line below. It does not change the
 exit code unless `webinsight.report.server.failonerror=true` is set, in which case the run exits 1
 and the console line reads `CONFIG ERROR`. The DEFAULT line reads that run as a pass; use STRICT to
-refuse it from the JSON. The "not judged" box counts every row that reads `ERROR` or `NO DATA` and names the
-`SKIPPED` ones after the number, for example "3 server asserts were not judged (2 error, 1 no data); 2 skipped". A
-skipped row is one the tester's own condition left out: too few points
+refuse it from the JSON. The "not judged" box counts every row that reads `NOT JUDGED` in one number, for example "5 server asserts were not
+judged — each row below says why". That includes a row the tester's own condition left out: too few points
 ([`minimumpoints`](#judge-only-on-enough-points-minimumpoints)), too little coverage, or a load that was not reached.
-A `DISABLED` row is not named. The box ends with what `webinsight.report.server.failonerror=true` makes fatal:
-every `ERROR` row and a row skipped for low coverage, never a `NO DATA` row or another skip.
+A `DISABLED` row is not counted. The box ends with what `webinsight.report.server.failonerror=true` makes fatal, for
+example "makes the 2 that could not run and the 1 under the coverage floor fatal; the others never fail the build":
+a row that could not run (`INVALID_RULE`, `SOURCE_FAILED`) and one under the coverage floor, never one that had no
+data or another condition's.
 
 ### The header and filters
 
@@ -533,27 +531,27 @@ run did not reach its `requiresLoad`, which quotes the measured throughput besid
 ### Why a server assert was not judged
 
 A server assert has the same four statuses as a client rule. The fourth, NOT_JUDGED, carries a
-reason. The board shows one of the [three words for "no verdict"](10-Asserts-Apdex.md#why-a-rule-was-not-judged)
-for it, ERROR, NO DATA or SKIPPED (or DISABLED), with the sentence that names the reason underneath:
+reason. The board shows the [one word for "no verdict"](10-Asserts-Apdex.md#why-a-rule-was-not-judged),
+NOT JUDGED (or DISABLED), with the sentence that names the reason underneath:
 
 | Board reads | Reason | Cause | Fails the run? |
 |---|---|---|---|
 | `DISABLED` | `DISABLED` | `"enabled": false`. A custom `query` is not collected either; a catalogue metric still is, as every metric of the component is, for the picker | No |
-| `NO DATA` | `NO_MATCH` | The source answered and the query matched no series (for a CSV: no row of the file names this component and metric — a file whose rows for it are all outside the run, or named with another case, is `SOURCE_FAILED` instead, with the reason) | No, it is counted and reported |
-| `NO DATA` | `NO_VALUE` | No point fell inside the judged window, or the reducer had nothing to say | No |
-| `ERROR` | `INVALID_RULE` | The file is wrong, or the payload was collected for another version of it. In the file: an unknown component, component type or catalogue metric; `metric` and `query` both or neither; a `custom` component with no `query`; no band at all, or an unreadable one; an unknown reducer, or a tolerance it cannot take; a [refused key](16-Server-Reference.md#retired-and-refused-keys). A `requiresLoad` that cannot be read (a client rule's id, which it named before spec 006; an `lt`; no `gte` or `gt`, or both; a number that is not positive), and a retired `divideBy`. Against the run: a `sustainedFor` longer than one step that is not a whole number of the collection's steps. Against the payload: no series was collected for this assert's query (the file changed after `wir-collect` ran). The sentence names which | No by default; **yes** under `webinsight.report.server.failonerror` |
-| `ERROR` | `SOURCE_FAILED` | The series could not be fetched: authentication, DNS, timeout, a 5xx, a placeholder the collector could not resolve, a catalogue metric with no Prometheus query asked of Prometheus or a recording, or a CSV row of this series that could not be read | No by default; **yes** under `webinsight.report.server.failonerror` |
-| `SKIPPED` | `LOW_COVERAGE` | Data came back, but covered less of the judged time than the [`collection.coverageFloor`](#coverage-is-of-the-judged-time) the file sets; with no floor set it never happens. The reason names the coverage, the spacing and the longest stretch with no point from any instance, when two or more grid times in a row are empty: `coverage 4% (2 of 48) of the judged time, one point every 1 s, is below the floor 90% (collection.coverageFloor); no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)`. A hole is how a target that went away with its exporter shows (it writes no 0) | No by default; **yes** under `webinsight.report.server.failonerror` |
-| `SKIPPED` | `TOO_FEW_POINTS` | The judged window held fewer [points](#judge-only-on-enough-points-minimumpoints) than `webinsight.report.server.minimumpoints` asks for. The reason names both: `3 points; webinsight.report.server.minimumpoints asks for 10` | No. Like `NO_VALUE` it is about the run, not the file: a JUnit `<skipped>`, and STRICT does not refuse it |
-| `SKIPPED` | `LOAD_NOT_ACHIEVED` | The run did not reach the load its [`requiresLoad`](#requiresload-judge-only-under-the-load-you-asked-for) asks for, or the condition's target matched no sampler, so the load was never measured. The reason names the throughput measured and where | No. It is neither a verdict nor a configuration error: the assert is counted and reported |
+| `NOT JUDGED` | `NO_MATCH` | The source answered and the query matched no series (for a CSV: no row of the file names this component and metric — a file whose rows for it are all outside the run, or named with another case, is `SOURCE_FAILED` instead, with the reason) | No, it is counted and reported |
+| `NOT JUDGED` | `NO_VALUE` | No point fell inside the judged window, or the reducer had nothing to say | No |
+| `NOT JUDGED` | `INVALID_RULE` | The file is wrong, or the payload was collected for another version of it. In the file: an unknown component, component type or catalogue metric; `metric` and `query` both or neither; a `custom` component with no `query`; no band at all, or an unreadable one; an unknown reducer, or a tolerance it cannot take; a [refused key](16-Server-Reference.md#retired-and-refused-keys). A `requiresLoad` that cannot be read (a client rule's id, which it named before spec 006; an `lt`; no `gte` or `gt`, or both; a number that is not positive), and a retired `divideBy`. Against the run: a `sustainedFor` longer than one step that is not a whole number of the collection's steps. Against the payload: no series was collected for this assert's query (the file changed after `wir-collect` ran). The sentence names which | No by default; **yes** under `webinsight.report.server.failonerror` |
+| `NOT JUDGED` | `SOURCE_FAILED` | The series could not be fetched: authentication, DNS, timeout, a 5xx, a placeholder the collector could not resolve, a catalogue metric with no Prometheus query asked of Prometheus or a recording, or a CSV row of this series that could not be read | No by default; **yes** under `webinsight.report.server.failonerror` |
+| `NOT JUDGED` | `LOW_COVERAGE` | Data came back, but covered less of the judged time than the [`collection.coverageFloor`](#coverage-is-of-the-judged-time) the file sets; with no floor set it never happens. The reason names the coverage, the spacing and the longest stretch with no point from any instance, when two or more grid times in a row are empty: `coverage 4% (2 of 48) of the judged time, one point every 1 s, is below the floor 90% (collection.coverageFloor); no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)`. A hole is how a target that went away with its exporter shows (it writes no 0) | No by default; **yes** under `webinsight.report.server.failonerror` |
+| `NOT JUDGED` | `TOO_FEW_POINTS` | The judged window held fewer [points](#judge-only-on-enough-points-minimumpoints) than `webinsight.report.server.minimumpoints` asks for. The reason names both: `3 points; webinsight.report.server.minimumpoints asks for 10` | No. Like `NO_VALUE` it is about the run, not the file: a JUnit `<skipped>`, and STRICT does not refuse it |
+| `NOT JUDGED` | `LOAD_NOT_ACHIEVED` | The run did not reach the load its [`requiresLoad`](#requiresload-judge-only-under-the-load-you-asked-for) asks for, or the condition's target matched no sampler, so the load was never measured. The reason names the throughput measured and where | No. It is neither a verdict nor a configuration error: the assert is counted and reported |
 
-**When no data is the good answer** (spec 009): an assert can say what its `NO DATA` means, with
+**When no data is the good answer** (spec 009): an assert can say what its no data (`NO_MATCH`, `NO_VALUE`) means, with
 `"whenNoData": "pass"` or `"fail"` in the file ([reference](16-Server-Reference.md#server-asserts)). "The rejected-orders counter
 stays at zero" is the case: many exporters publish no series until the first rejection, so on a healthy run the
-assert reads `NO DATA` and decides nothing. With `pass`, the row reads `PASS`, the Actual cell is a dash, and the
+assert reads `NOT JUDGED` and decides nothing. With `pass`, the row reads `PASS`, the Actual cell is a dash, and the
 line under it says where the verdict came from: *No data, read as PASS (whenNoData: pass): the query matched no
-series*. JUnit's message says the same. It reads `NO_MATCH` and `NO_VALUE` only: an `ERROR` and a `SKIPPED` row stay what
-they are, and an assert with data is judged on its number as always. The editor has no control for the key; every
+series*. JUnit's message says the same. It reads `NO_MATCH` and `NO_VALUE` only: a failed source, a broken rule, a coverage floor and a minimum of points
+stay what they are, and an assert with data is judged on its number as always. The editor has no control for the key; every
 Save keeps it as the file wrote it.
 
 On a report with no collected metrics (step 1's report, or one whose payload was refused), a server
@@ -561,7 +559,7 @@ assert has no verdict to show:
 
 | Board reads | Means |
 |---|---|
-| `NOT JUDGED` | The report has no collected metrics to judge the assert against. On step 1's report the line under the row reads *Not collected yet — run wir-collect with this file against this run's results, then regenerate the report to judge this server assert.* Over a refused payload it reads *Not judged — the server-metrics payload given to this report was refused, so nothing collected answers for this server assert.*, and the tab's notice says why it was refused. What needs no metrics is still decided on such a report: a disabled assert reads `DISABLED`, a refused one `ERROR`, one whose `requiresLoad` the run did not reach `SKIPPED`. A `NOT JUDGED` row sorts last in its card, and its chip is drawn in the same neutral style as `DISABLED` |
+| `NOT JUDGED` | The report has no collected metrics to judge the assert against. On step 1's report the line under the row reads *Not collected yet — run wir-collect with this file against this run's results, then regenerate the report to judge this server assert.* Over a refused payload it reads *Not judged — the server-metrics payload given to this report was refused, so nothing collected answers for this server assert.*, and the tab's notice says why it was refused. What needs no metrics is still decided on such a report: a disabled assert reads `DISABLED`, and a refused one, or one whose `requiresLoad` the run did not reach, reads `NOT JUDGED` with that reason under it. A `NOT JUDGED` row sorts above `PASS` and `DISABLED` in its card, and its chip is drawn in the same neutral style as `DISABLED` |
 
 Two more states exist only on the page, while you edit:
 
@@ -586,9 +584,9 @@ The board's Coverage cell writes the count beside the share, `75% (9 of 12)`, an
 stands on: `on 9 points · one point every 5 min · coverage 75% (9 of 12) · no point between 10:20:00 and 10:40:00`.
 
 Nothing is refused for thin data unless you ask: `collection.coverageFloor` has no default. Set it (`0.9`) and an
-assert whose coverage of the judged time is under it reads `SKIPPED` (`LOW_COVERAGE`). It is compared when the report judges, so
+assert whose coverage of the judged time is under it reads `NOT JUDGED` (`LOW_COVERAGE`). It is compared when the report judges, so
 a changed floor applies at the next `jmeter -g`, with no new collection. With no floor, a series with no point in the
-judged time reads `NO DATA` (`NO_VALUE`).
+judged time reads `NOT JUDGED` (`NO_VALUE`).
 
 The collector's console prints a `coverage=` per series too. That one is the collector's figure, of the collected
 window, and the editor's [Validate query](#validate-query) line quotes it and says so.
@@ -948,7 +946,7 @@ component's `match` expanded. It is an **exact lookup, never an estimate**:
 |---|---|
 | `Collected: 3 instances · coverage 98% of the collected window · status OK` | This query was collected (`OK`, or `PARTIAL` when points are missing; both are judged). The coverage is the collector's, of the collected window; the board's is of the judged time |
 | `Collected: 21 instances (20 drawn) · … · capped in this page, so it is judged but not re-judged here` | Collected, but the page holds a [capped](#limits) copy. The count is the collector's |
-| `Collected with status EMPTY: … reads NO DATA until it is collected again.` | It was collected and will not be judged on its numbers, with the reason |
+| `Collected with status EMPTY: … reads NOT JUDGED until it is collected again.` | It was collected and will not be judged on its numbers, with the reason |
 | `Not collected. Download the file and re-run wir-collect to fetch it.` | Nothing collected answers for this text. The page will not guess |
 | `Collecting again will not help: the query has an invisible character at its start (U+00A0) …` | The query starts or ends with an invisible character that is not trimmed: a no-break or zero-width space, a bidi mark, a soft hyphen, a variation selector, a tag character or a C1 control. The warning names it by its code point. No source returns that series, so delete the character rather than re-collect. Said only when nothing came back for that text: a series that returned points (a source whose name carries the same character, or an emoji that ends in a variation selector) is answered with the `Collected` line instead |
 | `Nothing has been collected for this report yet.` | The report has no collected metrics: step 1's report, or a payload that was refused |
@@ -1136,7 +1134,7 @@ jmeter -g results.jtl -o report -Jwebinsight.report.annotations=report-annotatio
   007: the grid is the step you gave, else the series' own spacing). Two instances at the same time count once,
   and with a step given, data finer than it counts once per step. At a 15-second spacing, a 10-minute run judged
   without its ramp-up has about 40.
-- An assert judged on fewer reads `SKIPPED`, with the reason (`TOO_FEW_POINTS`)
+- An assert judged on fewer reads `NOT JUDGED`, with the reason (`TOO_FEW_POINTS`)
   `3 points; webinsight.report.server.minimumpoints asks for 10`. It never fails the build, and the STRICT
   jq line does not refuse it.
 - Without the property there is no minimum: an assert is judged on the points it has. A value that is not
