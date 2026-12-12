@@ -307,6 +307,18 @@ class ServerParityTest {
         if (expect.hasNonNull("detail")) {
             assertEquals(expect.get("detail").asText(), result.notJudgedDetail(), "detail for " + id);
         }
+        // Spec 009: a verdict whenNoData gave says so, in one whole sentence, and has no number and no band. Every
+        // other result carries none - so a side that reads no data where the other does not fails every case.
+        if (expect.hasNonNull("decidedBy")) {
+            assertEquals(expect.get("decidedBy").asText(), result.decidedBy(), "decidedBy for " + id);
+            if (!expect.hasNonNull("actual")) {
+                assertTrue(Double.isNaN(result.actual()), "a whenNoData verdict has no number, but measured "
+                        + result.actual() + ": " + id);
+            }
+            assertNull(result.breachedBand(), "a whenNoData verdict names no band: " + id);
+        } else {
+            assertNull(result.decidedBy(), "only a whenNoData verdict says it was decided on no data: " + id);
+        }
         if (expect.hasNonNull("breached")) {
             String op = expect.get("breached").fieldNames().next();
             assertNotNull(result.breachedBand(), "no band fired for " + id);

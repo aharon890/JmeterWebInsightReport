@@ -129,7 +129,8 @@ public final class ServerKpiEvaluator {
         ReportData judgedOver = run != null ? run : new ReportData();
         long[] window = judgedWindow(config, payload.getWindow());
         for (ServerKpi kpi : config.kpis()) {
-            results.add(evaluateOne(kpi, config, payload, judgedOver, window));
+            // Spec 009: a NO DATA result read through the assert's whenNoData; every other result as it is.
+            results.add(evaluateOne(kpi, config, payload, judgedOver, window).readThroughWhenNoData());
         }
         return results;
     }

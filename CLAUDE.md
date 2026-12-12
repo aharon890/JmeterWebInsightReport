@@ -802,7 +802,8 @@ inputs (every Server-tab state, and the capped 21-instance `many` series); G15, 
 FAIL decides nothing and both jq lines pass it (spec 006, C7); G16, G14's pair with an old `serverMetrics` block (G5's)
 left in the annotations file, held to G14 in all three artifacts: the server file wins (A29, 2026-12-09); G17, G7's file with no
 `coverageFloor` (spec 007): the same data judged on its points, `sparse-low-coverage` FAILs at 3 on 2 points with its hole
-in `dataGap`. G6, the observe-only
+in `dataGap`; G18, `whenNoData` over G5's payload (spec 009): its EMPTY `db` series read as PASS, as FAIL with JUnit's
+message saying so, and as the default NO DATA. G6, the observe-only
 gate, was retired with `failsBuild` (C6) and its id is not reused — and diffs the canonicalised
 `.json` and `.xml` against `test-plans/goldens/expected/`, plus, for every case whose page carries
 server series, `<id>.server.json`: the page's server chart data, summarised from the HTML's
@@ -860,6 +861,11 @@ The server evaluator is mirrored the same way, with its own vectors:
 `jmeter-report-core/src/test/resources/servermetrics/server-parity-vectors.json`, run by
 `ServerParityTest` (through the real `ServerMetricsMapper`, not a helper — a vector parsed by a
 helper pins the helper), `test-plans/js-unit/server-parity.test.js` and `server-parity.spec.ts`.
+A case's `expect.decidedBy` is the whole sentence a verdict an assert's `whenNoData` gave carries (spec 009: a NO DATA
+result, `NO_MATCH` or `NO_VALUE`, read as PASS or FAIL with no number and no band; never an ERROR, a SKIPPED or
+DISABLED), and every runner holds every other case to none, so a side that reads no data where the other does not fails
+the whole file. Java reads it once, in `ServerKpiEvaluator.evaluate` (`KpiResult.readThroughWhenNoData`), the page in the
+mirror's two NO DATA arms (`verdictBeforePoints` for NO_MATCH, the arm a capped row is judged by, and `evaluateOne`).
 The mirror reads a source, a band and a number as the mapper does, check for check and in its
 words; `WIR.javaText` is the one copy of Java's number formatters both tabs write through, and of
 `Double.parseDouble`'s grammar both read through (`parseDouble`, hex floats rounded as Java rounds
@@ -1680,7 +1686,7 @@ docs/FEATURES.md             Feature reference, by area (not numbered; E-ids nam
 docs/TEST-COVERAGE-GAPS.md   Coverage tracker
 test-plans/*.jmx             Scenario test plans
 test-plans/annotations/      Assert/annotation fixtures used by E10-E13
-test-plans/goldens/          R06: plain.jtl, the G1-G17 annotation cases (no G6; G10 = G4 through the in-process CSV route; G11 catalogue; G12 E26's inputs; G15 G5 under a minimum points; G16 G14 with an old block in the client file; G17 G7 with no floor), server-metrics.csv, expected/, jq-gate.txt
+test-plans/goldens/          R06: plain.jtl, the G1-G17 annotation cases (no G6; G10 = G4 through the in-process CSV route; G11 catalogue; G12 E26's inputs; G15 G5 under a minimum points; G16 G14 with an old block in the client file; G17 G7 with no floor; G18 whenNoData), server-metrics.csv, expected/, jq-gate.txt
 test-plans/server-metrics/   E26's committed annotations, CSV server data and payload
 test-plans/server-catalogue/ E27's: two catalogue components (postgres, kafka) with D1 data, the picker's fixture
 test-plans/server-fixtures/  E28 (a CSV that does not line up, plus real interim and refused pages) and E29 (a generated 4 h soak)

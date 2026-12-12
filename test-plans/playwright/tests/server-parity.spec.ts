@@ -127,6 +127,7 @@ const judgeInPage = ({ v, client }: { v: any; client: any }) => {
     status: r.status,
     notJudged: r.notJudged,
     detail: r.notJudgedDetail,
+    decidedBy: r.decidedBy == null ? null : r.decidedBy,
     actual: isNaN(r.actual) ? null : r.actual,
     coverage: isNaN(r.coverage) ? null : r.coverage,
     instances: r.instances,
@@ -328,6 +329,14 @@ function checkOne(got: any, expected: any, where: string, name: string) {
   if (expected.detail !== undefined) {
     expect(got.detail, `the whole detail for ${name}`).toBe(expected.detail);
   }
+  // Spec 009: a verdict whenNoData gave says so, in one whole sentence, and has no number and no band.
+  if (expected.decidedBy !== undefined) {
+    expect(got.decidedBy, `decidedBy for ${name}`).toBe(expected.decidedBy);
+    if (expected.actual === undefined) expect(got.actual, `a whenNoData verdict has no number: ${name}`).toBeNull();
+    expect(got.breached, `a whenNoData verdict names no band: ${name}`).toBeNull();
+  } else {
+    expect(got.decidedBy, `only a whenNoData verdict says it was decided on no data: ${name}`).toBeNull();
+  }
   if (expected.breached !== undefined) {
     const op = Object.keys(expected.breached)[0];
     expect(got.breached, `no band fired for ${name}`).not.toBeNull();
@@ -391,6 +400,8 @@ const judgeTwice = () => {
         mineActual: m && !isNaN(m.actual) ? m.actual : null,
         bakedDetail: b.reason || null,
         mineDetail: m ? m.notJudgedDetail || null : null,
+        bakedDecidedBy: b.decidedBy || null,
+        mineDecidedBy: m ? m.decidedBy || null : null,
         bakedInstances: b.instances,
         mineInstances: m ? m.instances : null,
         bakedCoverage: b.coverage === null || b.coverage === undefined ? null : b.coverage,
@@ -431,6 +442,8 @@ test.describe('Server parity — the end-to-end twin', () => {
         // the CI JSON carries Java's. needs-load's read "breached < 100,000 /s" here — the reader's
         // locale — where the build wrote "< 100000 /s".
         expect(c.mineDetail, `detail for ${c.id}`).toBe(c.bakedDetail);
+        // Spec 009: the sentence a verdict whenNoData gave, null on every other row.
+        expect(c.mineDecidedBy, `decidedBy for ${c.id}`).toBe(c.bakedDecidedBy);
         expect(c.mineInstances, `instances for ${c.id}`).toBe(c.bakedInstances);
         expect(c.minePoints, `pointsJudged for ${c.id}`).toBe(c.bakedPoints);
         if (c.bakedCoverage !== null) {
@@ -543,6 +556,8 @@ test.describe('Server parity — the end-to-end twin', () => {
         expect(c.mineStatus, `status for ${c.id}`).toBe(c.bakedStatus);
         expect(c.mineReason, `reason for ${c.id}`).toBe(c.bakedReason);
         expect(c.mineDetail, `detail for ${c.id}`).toBe(c.bakedDetail);
+        // Spec 009: the sentence a verdict whenNoData gave, null on every other row.
+        expect(c.mineDecidedBy, `decidedBy for ${c.id}`).toBe(c.bakedDecidedBy);
         expect(c.mineInstances, `instances for ${c.id}`).toBe(c.bakedInstances);
         expect(c.minePoints, `pointsJudged for ${c.id}`).toBe(c.bakedPoints);
         if (c.bakedCoverage !== null) {

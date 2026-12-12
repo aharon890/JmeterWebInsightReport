@@ -547,6 +547,15 @@ for it, ERROR, NO DATA or SKIPPED (or DISABLED), with the sentence that names th
 | `SKIPPED` | `TOO_FEW_POINTS` | The judged window held fewer [points](#judge-only-on-enough-points-minimumpoints) than `webinsight.report.server.minimumpoints` asks for. The reason names both: `3 points; webinsight.report.server.minimumpoints asks for 10` | No. Like `NO_VALUE` it is about the run, not the file: a JUnit `<skipped>`, and STRICT does not refuse it |
 | `SKIPPED` | `LOAD_NOT_ACHIEVED` | The run did not reach the load its [`requiresLoad`](#requiresload-judge-only-under-the-load-you-asked-for) asks for, or the condition's target matched no sampler, so the load was never measured. The reason names the throughput measured and where | No. It is neither a verdict nor a configuration error: the assert is counted and reported |
 
+**When no data is the good answer** (spec 009): an assert can say what its `NO DATA` means, with
+`"whenNoData": "pass"` or `"fail"` in the file ([reference](16-Server-Reference.md#server-asserts)). "The rejected-orders counter
+stays at zero" is the case: many exporters publish no series until the first rejection, so on a healthy run the
+assert reads `NO DATA` and decides nothing. With `pass`, the row reads `PASS`, the Actual cell is a dash, and the
+line under it says where the verdict came from: *No data, read as PASS (whenNoData: pass): the query matched no
+series*. JUnit's message says the same. It reads `NO_MATCH` and `NO_VALUE` only: an `ERROR` and a `SKIPPED` row stay what
+they are, and an assert with data is judged on its number as always. The editor has no control for the key; every
+Save keeps it as the file wrote it.
+
 On a report with no collected metrics (step 1's report, or one whose payload was refused), a server
 assert has no verdict to show:
 

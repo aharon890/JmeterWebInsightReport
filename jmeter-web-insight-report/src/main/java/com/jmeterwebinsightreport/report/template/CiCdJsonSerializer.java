@@ -24,6 +24,7 @@ import com.jmeterwebinsightreport.core.servermetrics.collect.Coverage;
 import com.jmeterwebinsightreport.core.servermetrics.Reducer;
 import com.jmeterwebinsightreport.core.servermetrics.ServerGate;
 import com.jmeterwebinsightreport.core.servermetrics.ServerKpi;
+import com.jmeterwebinsightreport.core.servermetrics.WhenNoData;
 import com.jmeterwebinsightreport.report.gate.ServerGateEvaluation;
 
 import java.util.*;
@@ -577,6 +578,11 @@ public class CiCdJsonSerializer {
             // The last key of the JSON's entry (spec 008); the page's copy adds its figures after it.
             putNotJudgedGroup(entry, result);
             if (forPage) {
+                // The sentence a verdict whenNoData gave says on the board (spec 009). The page only: the JSON's entry
+                // is a verdict like any other, and its declaration says whenNoData.
+                if (result.decidedBy() != null) {
+                    entry.put("decidedBy", result.decidedBy());
+                }
                 // The page's exact copy of those figures, with the grid's size the JSON does not write (spec 007):
                 // a baked row writes "coverage 75% (9 of 12)" from it, as JUnit's points: line does.
                 entry.put("figures", result.figures() == null ? null
@@ -674,6 +680,11 @@ public class CiCdJsonSerializer {
         entry.put("unit", kpi.unit());
         entry.put("reduce", kpi.reducer() == null ? null : reduceOf(kpi.reducer()));
         entry.put("across", kpi.across().key());
+        // What a NO DATA result means (spec 009), only when it is not the default: a file without the key writes
+        // what it always wrote.
+        if (kpi.whenNoData() != WhenNoData.NOT_JUDGED) {
+            entry.put("whenNoData", kpi.whenNoData().key());
+        }
         if (kpi.requiresLoad() != null) {
             entry.put("requiresLoad", kpi.requiresLoad());
         }
