@@ -58,6 +58,16 @@ class PropertyCheckTest {
         assertEquals("webinsight.report.servermetrics.step", PropertyCheck.nearest("webinsight.report.servermetrics.stepp"));
     }
 
+    /** Spec 010: the scrape interval and the rate window are reader options -g and Rebuild hand to the collector. */
+    @Test
+    void theScrapeIntervalAndTheRateWindowAreKnownReaderOptions() {
+        for (String name : new String[] {"webinsight.report.servermetrics.scrapeinterval",
+                "webinsight.report.servermetrics.ratewindow"}) {
+            assertTrue(PropertyCheck.KNOWN.contains(name), name);
+            assertTrue(check(name, "30s").isEmpty(), name);
+        }
+    }
+
     /**
      * The reader options are {@code ReportRebuild.CSV_OPTIONS}, the table the in-process collection
      * reads, and {@code PropertyCheck} now takes its list from it. This still pins the result: an

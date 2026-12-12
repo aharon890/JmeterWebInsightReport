@@ -274,7 +274,10 @@ public final class ServerGateEvaluation {
         if (annotations == null || annotations.getServerMetrics() == null) {
             return notDeclared(collected);
         }
-        ServerMetricsMapper.Result mapped = new ServerMetricsMapper().map(annotations.getServerMetrics());
+        // Under the rate window the collection used (spec 010), so every catalogue query, and every assert's own that
+        // writes ${rateWindow}, is the text the collector asked for and recorded. No payload: the default.
+        ServerMetricsMapper.Result mapped = new ServerMetricsMapper().map(annotations.getServerMetrics(),
+                payload == null ? null : payload.rateWindow());
         // The run's word for a sampler, for the client judge a requiresLoad condition is judged by (contracts/page-words.md).
         ServerKpiEvaluator evaluator = new ServerKpiEvaluator(PageWords.samplerWords(run), minimumPoints);
         ServerMetricsConfig config = mapped.config();

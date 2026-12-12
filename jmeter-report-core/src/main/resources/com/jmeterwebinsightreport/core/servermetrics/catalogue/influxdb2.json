@@ -36,7 +36,7 @@
       "direction": "lower",
       "dimension": "per InfluxDB server",
       "recommended": false,
-      "queries": { "prometheus": "sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/write|/write\"${andMatch}}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/write|/write\"${andMatch}}[${rateWindow}]))" },
       "names": {
         "telegraf": null
       }
@@ -52,7 +52,7 @@
       "direction": "lower",
       "dimension": "per InfluxDB server",
       "recommended": false,
-      "queries": { "prometheus": "sum by (instance) (rate(storage_writer_ok_points_sum${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (rate(storage_writer_ok_points_sum${match}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "cloudwatch": null
@@ -69,7 +69,7 @@
       "ceiling": 10,
       "dimension": "per InfluxDB server",
       "recommended": true,
-      "queries": { "prometheus": "histogram_quantile(0.95, sum by (instance, le) (rate(http_api_request_duration_seconds_bucket{path=~\"/api/v2/write|/write\"${andMatch}}[1m])))" },
+      "queries": { "prometheus": "histogram_quantile(0.95, sum by (instance, le) (rate(http_api_request_duration_seconds_bucket{path=~\"/api/v2/write|/write\"${andMatch}}[${rateWindow}])))" },
       "names": {
         "telegraf": null,
         "cloudwatch": null
@@ -87,7 +87,7 @@
       "dimension": "per InfluxDB server",
       "recommended": true,
       "safeDefault": { "warn": { "gt": 0 }, "fail": { "gt": 1 } },
-      "queries": { "prometheus": "100 * sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/write|/write\",status=\"5XX\"${andMatch}}[1m])) / sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/write|/write\"${andMatch}}[1m]))" },
+      "queries": { "prometheus": "100 * sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/write|/write\",status=\"5XX\"${andMatch}}[${rateWindow}])) / sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/write|/write\"${andMatch}}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "cloudwatch": null
@@ -104,7 +104,7 @@
       "dimension": "per InfluxDB server",
       "recommended": true,
       "safeDefault": { "warn": { "gt": 0 } },
-      "queries": { "prometheus": "sum by (instance) (increase(storage_writer_dropped_points_sum${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (increase(storage_writer_dropped_points_sum${match}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "cloudwatch": null
@@ -121,7 +121,7 @@
       "direction": "lower",
       "dimension": "per InfluxDB server",
       "recommended": false,
-      "queries": { "prometheus": "sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/query|/query\"${andMatch}}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/query|/query\"${andMatch}}[${rateWindow}]))" },
       "names": {
         "telegraf": null
       }
@@ -137,7 +137,7 @@
       "ceiling": 10,
       "dimension": "per InfluxDB server",
       "recommended": true,
-      "queries": { "prometheus": "histogram_quantile(0.95, sum by (instance, le) (rate(http_api_request_duration_seconds_bucket{path=~\"/api/v2/query|/query\"${andMatch}}[1m])))" },
+      "queries": { "prometheus": "histogram_quantile(0.95, sum by (instance, le) (rate(http_api_request_duration_seconds_bucket{path=~\"/api/v2/query|/query\"${andMatch}}[${rateWindow}])))" },
       "names": {
         "telegraf": null,
         "cloudwatch": null
@@ -155,7 +155,7 @@
       "dimension": "per InfluxDB server",
       "recommended": true,
       "safeDefault": { "warn": { "gt": 0 }, "fail": { "gt": 1 } },
-      "queries": { "prometheus": "100 * sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/query|/query\",status=\"5XX\"${andMatch}}[1m])) / sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/query|/query\"${andMatch}}[1m]))" },
+      "queries": { "prometheus": "100 * sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/query|/query\",status=\"5XX\"${andMatch}}[${rateWindow}])) / sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/query|/query\"${andMatch}}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "cloudwatch": null
@@ -202,7 +202,7 @@
       "dimension": "per InfluxDB server",
       "recommended": true,
       "safeDefault": { "fail": { "gt": 0 } },
-      "queries": { "prometheus": "sum by (instance) (increase(storage_compactions_failed${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (increase(storage_compactions_failed${match}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "cloudwatch": null

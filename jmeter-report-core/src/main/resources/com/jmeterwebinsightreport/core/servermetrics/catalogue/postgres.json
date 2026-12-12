@@ -111,7 +111,7 @@
       "ceiling": 100,
       "dimension": "per database server",
       "recommended": false,
-      "queries": { "prometheus": "100 * sum by (instance) (rate(pg_stat_database_xact_rollback${match}[1m])) / (sum by (instance) (rate(pg_stat_database_xact_commit${match}[1m])) + sum by (instance) (rate(pg_stat_database_xact_rollback${match}[1m])))" },
+      "queries": { "prometheus": "100 * sum by (instance) (rate(pg_stat_database_xact_rollback${match}[${rateWindow}])) / (sum by (instance) (rate(pg_stat_database_xact_commit${match}[${rateWindow}])) + sum by (instance) (rate(pg_stat_database_xact_rollback${match}[${rateWindow}])))" },
       "names": {
         "telegraf": null,
         "datadog": null,
@@ -130,7 +130,7 @@
       "direction": "lower",
       "dimension": "per database server",
       "recommended": false,
-      "queries": { "prometheus": "sum by (instance) (rate(pg_stat_database_xact_commit${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (rate(pg_stat_database_xact_commit${match}[${rateWindow}]))" },
       "names": {
         "telegraf": { "metric": "postgresql.xact_commit", "kind": "counter", "note": "one series per db tag: export the sum per server" },
         "datadog": { "metric": "postgresql.commits", "kind": "rate", "note": "one series per db tag: export the sum by host" },
@@ -167,7 +167,7 @@
       "dimension": "per database server",
       "recommended": true,
       "safeDefault": { "fail": { "gt": 0 } },
-      "queries": { "prometheus": "sum by (instance) (increase(pg_stat_database_deadlocks${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (increase(pg_stat_database_deadlocks${match}[${rateWindow}]))" },
       "names": {
         "telegraf": { "metric": "postgresql.deadlocks", "kind": "counter", "scale": 60, "note": "one series per db tag: export the sum per server" },
         "datadog": { "metric": "postgresql.deadlocks", "kind": "rate", "scale": 60, "note": "one series per db tag: export the sum by host" },
@@ -187,7 +187,7 @@
       "ceiling": 100,
       "dimension": "per database server",
       "recommended": true,
-      "queries": { "prometheus": "100 * sum by (instance) (rate(pg_stat_database_blks_hit${match}[1m])) / (sum by (instance) (rate(pg_stat_database_blks_hit${match}[1m])) + sum by (instance) (rate(pg_stat_database_blks_read${match}[1m])))" },
+      "queries": { "prometheus": "100 * sum by (instance) (rate(pg_stat_database_blks_hit${match}[${rateWindow}])) / (sum by (instance) (rate(pg_stat_database_blks_hit${match}[${rateWindow}])) + sum by (instance) (rate(pg_stat_database_blks_read${match}[${rateWindow}])))" },
       "names": {
         "telegraf": null,
         "datadog": null,
@@ -241,7 +241,7 @@
       "direction": "higher",
       "dimension": "per database server",
       "recommended": false,
-      "queries": { "prometheus": "sum by (instance) (rate(pg_stat_database_temp_bytes${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (rate(pg_stat_database_temp_bytes${match}[${rateWindow}]))" },
       "names": {
         "telegraf": { "metric": "postgresql.temp_bytes", "kind": "counter", "note": "one series per db tag: export the sum per server" },
         "datadog": { "metric": "postgresql.temp_bytes", "kind": "rate", "note": "one series per db tag: export the sum by host" },
@@ -259,7 +259,7 @@
       "direction": "higher",
       "dimension": "per database server",
       "recommended": false,
-      "queries": { "prometheus": "sum by (instance) (increase(pg_stat_database_temp_files${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (increase(pg_stat_database_temp_files${match}[${rateWindow}]))" },
       "names": {
         "telegraf": { "metric": "postgresql.temp_files", "kind": "counter", "scale": 60, "note": "one series per db tag: export the sum per server" },
         "datadog": { "metric": "postgresql.temp_files", "kind": "rate", "scale": 60, "note": "one series per db tag: export the sum by host" },
@@ -277,7 +277,7 @@
       "direction": "higher",
       "dimension": "per database server",
       "recommended": false,
-      "queries": { "prometheus": "sum by (instance) (increase(pg_stat_bgwriter_checkpoints_req_total${match}[1m])) or sum by (instance) (increase(pg_stat_checkpointer_num_requested_total${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (increase(pg_stat_bgwriter_checkpoints_req_total${match}[${rateWindow}])) or sum by (instance) (increase(pg_stat_checkpointer_num_requested_total${match}[${rateWindow}]))" },
       "names": {
         "telegraf": { "metric": "postgresql.checkpoints_req", "kind": "counter", "scale": 60, "note": "PostgreSQL 16 and earlier: 17 moved it to pg_stat_checkpointer, which the input does not read" },
         "datadog": { "metric": "postgresql.bgwriter.checkpoints_requested", "kind": "sum-per-period", "scale": 60, "note": "a count per check interval; read from pg_stat_checkpointer on PostgreSQL 17" },

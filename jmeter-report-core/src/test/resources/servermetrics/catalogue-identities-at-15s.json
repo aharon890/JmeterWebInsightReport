@@ -1,0 +1,724 @@
+{
+  "matches" : [
+    null,
+    "instance=\"db-1:9187\"",
+    "app=\"catalog\",uri!~\"/actuator/.*\""
+  ],
+  "identities" : {
+    "postgres.up" : [
+      "min by (instance) (pg_up)",
+      "min by (instance) (pg_up{instance=\"db-1:9187\"})",
+      "min by (instance) (pg_up{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "postgres.connections.used.pct" : [
+      "100 * sum by (instance) (pg_stat_activity_count) / max by (instance) (pg_settings_max_connections)",
+      "100 * sum by (instance) (pg_stat_activity_count{instance=\"db-1:9187\"}) / max by (instance) (pg_settings_max_connections{instance=\"db-1:9187\"})",
+      "100 * sum by (instance) (pg_stat_activity_count{app=\"catalog\",uri!~\"/actuator/.*\"}) / max by (instance) (pg_settings_max_connections{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "postgres.connections.active" : [
+      "sum by (instance) (pg_stat_activity_count{state=\"active\"})",
+      "sum by (instance) (pg_stat_activity_count{state=\"active\",instance=\"db-1:9187\"})",
+      "sum by (instance) (pg_stat_activity_count{state=\"active\",app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "postgres.transaction.longest.seconds" : [
+      "max by (instance) (pg_stat_activity_max_tx_duration)",
+      "max by (instance) (pg_stat_activity_max_tx_duration{instance=\"db-1:9187\"})",
+      "max by (instance) (pg_stat_activity_max_tx_duration{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "postgres.transactions.idle.in.tx" : [
+      "sum by (instance) (pg_stat_activity_count{state=\"idle in transaction\"})",
+      "sum by (instance) (pg_stat_activity_count{state=\"idle in transaction\",instance=\"db-1:9187\"})",
+      "sum by (instance) (pg_stat_activity_count{state=\"idle in transaction\",app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "postgres.rollback.ratio.pct" : [
+      "100 * sum by (instance) (rate(pg_stat_database_xact_rollback[1m])) / (sum by (instance) (rate(pg_stat_database_xact_commit[1m])) + sum by (instance) (rate(pg_stat_database_xact_rollback[1m])))",
+      "100 * sum by (instance) (rate(pg_stat_database_xact_rollback{instance=\"db-1:9187\"}[1m])) / (sum by (instance) (rate(pg_stat_database_xact_commit{instance=\"db-1:9187\"}[1m])) + sum by (instance) (rate(pg_stat_database_xact_rollback{instance=\"db-1:9187\"}[1m])))",
+      "100 * sum by (instance) (rate(pg_stat_database_xact_rollback{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])) / (sum by (instance) (rate(pg_stat_database_xact_commit{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])) + sum by (instance) (rate(pg_stat_database_xact_rollback{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])))"
+    ],
+    "postgres.throughput.commits" : [
+      "sum by (instance) (rate(pg_stat_database_xact_commit[1m]))",
+      "sum by (instance) (rate(pg_stat_database_xact_commit{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (rate(pg_stat_database_xact_commit{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "postgres.locks.waiting" : [
+      "sum by (instance) (pg_stat_activity_count{wait_event_type=\"Lock\"}) or 0 * max by (instance) (pg_stat_activity_count{wait_event_type!=\"\"})",
+      "sum by (instance) (pg_stat_activity_count{wait_event_type=\"Lock\",instance=\"db-1:9187\"}) or 0 * max by (instance) (pg_stat_activity_count{wait_event_type!=\"\",instance=\"db-1:9187\"})",
+      "sum by (instance) (pg_stat_activity_count{wait_event_type=\"Lock\",app=\"catalog\",uri!~\"/actuator/.*\"}) or 0 * max by (instance) (pg_stat_activity_count{wait_event_type!=\"\",app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "postgres.deadlocks" : [
+      "sum by (instance) (increase(pg_stat_database_deadlocks[1m]))",
+      "sum by (instance) (increase(pg_stat_database_deadlocks{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (increase(pg_stat_database_deadlocks{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "postgres.cache.hit.pct" : [
+      "100 * sum by (instance) (rate(pg_stat_database_blks_hit[1m])) / (sum by (instance) (rate(pg_stat_database_blks_hit[1m])) + sum by (instance) (rate(pg_stat_database_blks_read[1m])))",
+      "100 * sum by (instance) (rate(pg_stat_database_blks_hit{instance=\"db-1:9187\"}[1m])) / (sum by (instance) (rate(pg_stat_database_blks_hit{instance=\"db-1:9187\"}[1m])) + sum by (instance) (rate(pg_stat_database_blks_read{instance=\"db-1:9187\"}[1m])))",
+      "100 * sum by (instance) (rate(pg_stat_database_blks_hit{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])) / (sum by (instance) (rate(pg_stat_database_blks_hit{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])) + sum by (instance) (rate(pg_stat_database_blks_read{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])))"
+    ],
+    "postgres.replication.lag.seconds" : [
+      "max by (instance) (pg_replication_lag_seconds)",
+      "max by (instance) (pg_replication_lag_seconds{instance=\"db-1:9187\"})",
+      "max by (instance) (pg_replication_lag_seconds{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "postgres.replication.slot.retained.bytes" : [
+      "max by (instance) (pg_replication_slots_pg_wal_lsn_diff)",
+      "max by (instance) (pg_replication_slots_pg_wal_lsn_diff{instance=\"db-1:9187\"})",
+      "max by (instance) (pg_replication_slots_pg_wal_lsn_diff{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "postgres.temp.bytes.rate" : [
+      "sum by (instance) (rate(pg_stat_database_temp_bytes[1m]))",
+      "sum by (instance) (rate(pg_stat_database_temp_bytes{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (rate(pg_stat_database_temp_bytes{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "postgres.temp.files" : [
+      "sum by (instance) (increase(pg_stat_database_temp_files[1m]))",
+      "sum by (instance) (increase(pg_stat_database_temp_files{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (increase(pg_stat_database_temp_files{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "postgres.checkpoints.requested" : [
+      "sum by (instance) (increase(pg_stat_bgwriter_checkpoints_req_total[1m])) or sum by (instance) (increase(pg_stat_checkpointer_num_requested_total[1m]))",
+      "sum by (instance) (increase(pg_stat_bgwriter_checkpoints_req_total{instance=\"db-1:9187\"}[1m])) or sum by (instance) (increase(pg_stat_checkpointer_num_requested_total{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (increase(pg_stat_bgwriter_checkpoints_req_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])) or sum by (instance) (increase(pg_stat_checkpointer_num_requested_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "postgres.database.size.growth" : [
+      "sum by (instance) (pg_database_size_bytes)",
+      "sum by (instance) (pg_database_size_bytes{instance=\"db-1:9187\"})",
+      "sum by (instance) (pg_database_size_bytes{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "kafka.consumer.lag.max" : [
+      "max by (consumergroup, topic) (kafka_consumergroup_lag)",
+      "max by (consumergroup, topic) (kafka_consumergroup_lag{instance=\"db-1:9187\"})",
+      "max by (consumergroup, topic) (kafka_consumergroup_lag{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "kafka.consumer.lag.seconds.max" : [
+      "kafka:consumer.lag.seconds.max",
+      "kafka:consumer.lag.seconds.max{instance=\"db-1:9187\"}",
+      "kafka:consumer.lag.seconds.max{app=\"catalog\",uri!~\"/actuator/.*\"}"
+    ],
+    "kafka.consumer.lag.total" : [
+      "sum by (consumergroup, topic) (kafka_consumergroup_lag)",
+      "sum by (consumergroup, topic) (kafka_consumergroup_lag{instance=\"db-1:9187\"})",
+      "sum by (consumergroup, topic) (kafka_consumergroup_lag{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "kafka.consumer.lag.final" : [
+      "sum by (consumergroup, topic) (kafka_consumergroup_lag)",
+      "sum by (consumergroup, topic) (kafka_consumergroup_lag{instance=\"db-1:9187\"})",
+      "sum by (consumergroup, topic) (kafka_consumergroup_lag{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "kafka.consumer.group.members" : [
+      "min by (consumergroup) (kafka_consumergroup_members)",
+      "min by (consumergroup) (kafka_consumergroup_members{instance=\"db-1:9187\"})",
+      "min by (consumergroup) (kafka_consumergroup_members{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "kafka.brokers" : [
+      "min(kafka_brokers)",
+      "min(kafka_brokers{instance=\"db-1:9187\"})",
+      "min(kafka_brokers{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "kafka.partitions.under_replicated" : [
+      "sum(kafka_topic_partition_under_replicated_partition)",
+      "sum(kafka_topic_partition_under_replicated_partition{instance=\"db-1:9187\"})",
+      "sum(kafka_topic_partition_under_replicated_partition{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "kafka.partitions.under_min_isr" : [
+      "sum(kafka_server_replicamanager_underminisrpartitioncount)",
+      "sum(kafka_server_replicamanager_underminisrpartitioncount{instance=\"db-1:9187\"})",
+      "sum(kafka_server_replicamanager_underminisrpartitioncount{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "kafka.partitions.offline" : [
+      "sum(kafka_controller_kafkacontroller_offlinepartitionscount)",
+      "sum(kafka_controller_kafkacontroller_offlinepartitionscount{instance=\"db-1:9187\"})",
+      "sum(kafka_controller_kafkacontroller_offlinepartitionscount{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "kafka.controller.active" : [
+      "sum(kafka_controller_kafkacontroller_activecontrollercount)",
+      "sum(kafka_controller_kafkacontroller_activecontrollercount{instance=\"db-1:9187\"})",
+      "sum(kafka_controller_kafkacontroller_activecontrollercount{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "kafka.isr.shrinks" : [
+      "sum(increase(kafka_server_replicamanager_isrshrinks_total[1m]))",
+      "sum(increase(kafka_server_replicamanager_isrshrinks_total{instance=\"db-1:9187\"}[1m]))",
+      "sum(increase(kafka_server_replicamanager_isrshrinks_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "kafka.replica.max.lag" : [
+      "max(kafka_server_replicafetchermanager_maxlag)",
+      "max(kafka_server_replicafetchermanager_maxlag{instance=\"db-1:9187\"})",
+      "max(kafka_server_replicafetchermanager_maxlag{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "kafka.elections.unclean" : [
+      "max(increase(kafka_controller_controllerstats_uncleanleaderelections_total[1m]))",
+      "max(increase(kafka_controller_controllerstats_uncleanleaderelections_total{instance=\"db-1:9187\"}[1m]))",
+      "max(increase(kafka_controller_controllerstats_uncleanleaderelections_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "kafka.request.produce.latency.p99" : [
+      "kafka:request.produce.latency.p99",
+      "kafka:request.produce.latency.p99{instance=\"db-1:9187\"}",
+      "kafka:request.produce.latency.p99{app=\"catalog\",uri!~\"/actuator/.*\"}"
+    ],
+    "kafka.request.fetch_consumer.latency.p99" : [
+      "kafka:request.fetch_consumer.latency.p99",
+      "kafka:request.fetch_consumer.latency.p99{instance=\"db-1:9187\"}",
+      "kafka:request.fetch_consumer.latency.p99{app=\"catalog\",uri!~\"/actuator/.*\"}"
+    ],
+    "kafka.requests.produce.failed" : [
+      "sum(increase(kafka_server_brokertopicmetrics_failedproducerequests_total{topic!=\"\"}[1m]))",
+      "sum(increase(kafka_server_brokertopicmetrics_failedproducerequests_total{topic!=\"\",instance=\"db-1:9187\"}[1m]))",
+      "sum(increase(kafka_server_brokertopicmetrics_failedproducerequests_total{topic!=\"\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "kafka.request.handler.idle" : [
+      "kafka:request.handler.idle",
+      "kafka:request.handler.idle{instance=\"db-1:9187\"}",
+      "kafka:request.handler.idle{app=\"catalog\",uri!~\"/actuator/.*\"}"
+    ],
+    "kafka.network.processor.idle" : [
+      "100 * min(kafka_network_socketserver_networkprocessoravgidle_percent)",
+      "100 * min(kafka_network_socketserver_networkprocessoravgidle_percent{instance=\"db-1:9187\"})",
+      "100 * min(kafka_network_socketserver_networkprocessoravgidle_percent{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "kafka.request.queue.size" : [
+      "max(kafka_network_requestchannel_requestqueuesize)",
+      "max(kafka_network_requestchannel_requestqueuesize{instance=\"db-1:9187\"})",
+      "max(kafka_network_requestchannel_requestqueuesize{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "kafka.messages.in.rate" : [
+      "sum(rate(kafka_server_brokertopicmetrics_messagesin_total{topic!=\"\"}[1m]))",
+      "sum(rate(kafka_server_brokertopicmetrics_messagesin_total{topic!=\"\",instance=\"db-1:9187\"}[1m]))",
+      "sum(rate(kafka_server_brokertopicmetrics_messagesin_total{topic!=\"\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "kafka.bytes.in.rate" : [
+      "sum(rate(kafka_server_brokertopicmetrics_bytesin_total{topic!=\"\"}[1m]))",
+      "sum(rate(kafka_server_brokertopicmetrics_bytesin_total{topic!=\"\",instance=\"db-1:9187\"}[1m]))",
+      "sum(rate(kafka_server_brokertopicmetrics_bytesin_total{topic!=\"\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "kafka.bytes.out.rate" : [
+      "sum(rate(kafka_server_brokertopicmetrics_bytesout_total{topic!=\"\"}[1m]))",
+      "sum(rate(kafka_server_brokertopicmetrics_bytesout_total{topic!=\"\",instance=\"db-1:9187\"}[1m]))",
+      "sum(rate(kafka_server_brokertopicmetrics_bytesout_total{topic!=\"\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "redis.up" : [
+      "min by (instance) (redis_up)",
+      "min by (instance) (redis_up{instance=\"db-1:9187\"})",
+      "min by (instance) (redis_up{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "redis.memory.used.pct" : [
+      "100 * max by (instance) (redis_memory_used_bytes) / max by (instance) (redis_memory_max_bytes > 0)",
+      "100 * max by (instance) (redis_memory_used_bytes{instance=\"db-1:9187\"}) / max by (instance) (redis_memory_max_bytes{instance=\"db-1:9187\"} > 0)",
+      "100 * max by (instance) (redis_memory_used_bytes{app=\"catalog\",uri!~\"/actuator/.*\"}) / max by (instance) (redis_memory_max_bytes{app=\"catalog\",uri!~\"/actuator/.*\"} > 0)"
+    ],
+    "redis.keys.evicted" : [
+      "sum by (instance) (increase(redis_evicted_keys_total[1m]))",
+      "sum by (instance) (increase(redis_evicted_keys_total{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (increase(redis_evicted_keys_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "redis.clients.connected.pct" : [
+      "100 * max by (instance) (redis_connected_clients) / max by (instance) (redis_config_maxclients)",
+      "100 * max by (instance) (redis_connected_clients{instance=\"db-1:9187\"}) / max by (instance) (redis_config_maxclients{instance=\"db-1:9187\"})",
+      "100 * max by (instance) (redis_connected_clients{app=\"catalog\",uri!~\"/actuator/.*\"}) / max by (instance) (redis_config_maxclients{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "redis.clients.blocked" : [
+      "max by (instance) (redis_blocked_clients)",
+      "max by (instance) (redis_blocked_clients{instance=\"db-1:9187\"})",
+      "max by (instance) (redis_blocked_clients{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "redis.connections.rejected" : [
+      "sum by (instance) (increase(redis_rejected_connections_total[1m]))",
+      "sum by (instance) (increase(redis_rejected_connections_total{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (increase(redis_rejected_connections_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "redis.keyspace.hit.pct" : [
+      "100 * sum by (instance) (rate(redis_keyspace_hits_total[1m])) / (sum by (instance) (rate(redis_keyspace_hits_total[1m])) + sum by (instance) (rate(redis_keyspace_misses_total[1m])))",
+      "100 * sum by (instance) (rate(redis_keyspace_hits_total{instance=\"db-1:9187\"}[1m])) / (sum by (instance) (rate(redis_keyspace_hits_total{instance=\"db-1:9187\"}[1m])) + sum by (instance) (rate(redis_keyspace_misses_total{instance=\"db-1:9187\"}[1m])))",
+      "100 * sum by (instance) (rate(redis_keyspace_hits_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])) / (sum by (instance) (rate(redis_keyspace_hits_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])) + sum by (instance) (rate(redis_keyspace_misses_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])))"
+    ],
+    "redis.commands.rate" : [
+      "sum by (instance) (rate(redis_commands_processed_total[1m]))",
+      "sum by (instance) (rate(redis_commands_processed_total{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (rate(redis_commands_processed_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "redis.command.latency.avg" : [
+      "1e6 * sum by (instance) (rate(redis_commands_duration_seconds_total[1m])) / sum by (instance) (rate(redis_commands_total[1m]))",
+      "1e6 * sum by (instance) (rate(redis_commands_duration_seconds_total{instance=\"db-1:9187\"}[1m])) / sum by (instance) (rate(redis_commands_total{instance=\"db-1:9187\"}[1m]))",
+      "1e6 * sum by (instance) (rate(redis_commands_duration_seconds_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])) / sum by (instance) (rate(redis_commands_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "redis.cpu.main.pct" : [
+      "100 * (sum by (instance) (rate(redis_cpu_sys_main_thread_seconds_total[1m])) + sum by (instance) (rate(redis_cpu_user_main_thread_seconds_total[1m])))",
+      "100 * (sum by (instance) (rate(redis_cpu_sys_main_thread_seconds_total{instance=\"db-1:9187\"}[1m])) + sum by (instance) (rate(redis_cpu_user_main_thread_seconds_total{instance=\"db-1:9187\"}[1m])))",
+      "100 * (sum by (instance) (rate(redis_cpu_sys_main_thread_seconds_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])) + sum by (instance) (rate(redis_cpu_user_main_thread_seconds_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])))"
+    ],
+    "redis.replication.link.up" : [
+      "min by (instance) (redis_master_link_up)",
+      "min by (instance) (redis_master_link_up{instance=\"db-1:9187\"})",
+      "min by (instance) (redis_master_link_up{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "redis.replication.lag.bytes" : [
+      "max by (instance) (redis_master_repl_offset) - min by (instance) (redis_connected_slave_offset_bytes)",
+      "max by (instance) (redis_master_repl_offset{instance=\"db-1:9187\"}) - min by (instance) (redis_connected_slave_offset_bytes{instance=\"db-1:9187\"})",
+      "max by (instance) (redis_master_repl_offset{app=\"catalog\",uri!~\"/actuator/.*\"}) - min by (instance) (redis_connected_slave_offset_bytes{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "redis.replication.lag.seconds" : [
+      "max by (instance) (redis_connected_slave_lag_seconds)",
+      "max by (instance) (redis_connected_slave_lag_seconds{instance=\"db-1:9187\"})",
+      "max by (instance) (redis_connected_slave_lag_seconds{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "redis.memory.fragmentation.ratio" : [
+      "max by (instance) (redis_mem_fragmentation_ratio)",
+      "max by (instance) (redis_mem_fragmentation_ratio{instance=\"db-1:9187\"})",
+      "max by (instance) (redis_mem_fragmentation_ratio{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "redis.slowlog.entries" : [
+      "sum by (instance) (increase(redis_slowlog_last_id[1m]))",
+      "sum by (instance) (increase(redis_slowlog_last_id{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (increase(redis_slowlog_last_id{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "host-linux.cpu.busy.pct" : [
+      "100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[1m])))",
+      "100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\",instance=\"db-1:9187\"}[1m])))",
+      "100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m])))"
+    ],
+    "host-linux.cpu.iowait.pct" : [
+      "100 * avg by (instance) (rate(node_cpu_seconds_total{mode=\"iowait\"}[1m]))",
+      "100 * avg by (instance) (rate(node_cpu_seconds_total{mode=\"iowait\",instance=\"db-1:9187\"}[1m]))",
+      "100 * avg by (instance) (rate(node_cpu_seconds_total{mode=\"iowait\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "host-linux.cpu.steal.pct" : [
+      "100 * avg by (instance) (rate(node_cpu_seconds_total{mode=\"steal\"}[1m]))",
+      "100 * avg by (instance) (rate(node_cpu_seconds_total{mode=\"steal\",instance=\"db-1:9187\"}[1m]))",
+      "100 * avg by (instance) (rate(node_cpu_seconds_total{mode=\"steal\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "host-linux.load.per.core" : [
+      "max by (instance) (node_load1) / count by (instance) (node_cpu_seconds_total{mode=\"idle\"})",
+      "max by (instance) (node_load1{instance=\"db-1:9187\"}) / count by (instance) (node_cpu_seconds_total{mode=\"idle\",instance=\"db-1:9187\"})",
+      "max by (instance) (node_load1{app=\"catalog\",uri!~\"/actuator/.*\"}) / count by (instance) (node_cpu_seconds_total{mode=\"idle\",app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "host-linux.memory.available.pct" : [
+      "100 * min by (instance) (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)",
+      "100 * min by (instance) (node_memory_MemAvailable_bytes{instance=\"db-1:9187\"} / node_memory_MemTotal_bytes{instance=\"db-1:9187\"})",
+      "100 * min by (instance) (node_memory_MemAvailable_bytes{app=\"catalog\",uri!~\"/actuator/.*\"} / node_memory_MemTotal_bytes{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "host-linux.swap.pages.rate" : [
+      "sum by (instance) (rate(node_vmstat_pswpin[1m]) + rate(node_vmstat_pswpout[1m]))",
+      "sum by (instance) (rate(node_vmstat_pswpin{instance=\"db-1:9187\"}[1m]) + rate(node_vmstat_pswpout{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (rate(node_vmstat_pswpin{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]) + rate(node_vmstat_pswpout{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "host-linux.oom.kills" : [
+      "sum by (instance) (increase(node_vmstat_oom_kill[1m]))",
+      "sum by (instance) (increase(node_vmstat_oom_kill{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (increase(node_vmstat_oom_kill{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "host-linux.disk.busy.pct" : [
+      "100 * max by (instance) (rate(node_disk_io_time_seconds_total[1m]))",
+      "100 * max by (instance) (rate(node_disk_io_time_seconds_total{instance=\"db-1:9187\"}[1m]))",
+      "100 * max by (instance) (rate(node_disk_io_time_seconds_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "host-linux.disk.await.ms" : [
+      "1000 * max by (instance) ((rate(node_disk_read_time_seconds_total[1m]) + rate(node_disk_write_time_seconds_total[1m])) / (rate(node_disk_reads_completed_total[1m]) + rate(node_disk_writes_completed_total[1m])))",
+      "1000 * max by (instance) ((rate(node_disk_read_time_seconds_total{instance=\"db-1:9187\"}[1m]) + rate(node_disk_write_time_seconds_total{instance=\"db-1:9187\"}[1m])) / (rate(node_disk_reads_completed_total{instance=\"db-1:9187\"}[1m]) + rate(node_disk_writes_completed_total{instance=\"db-1:9187\"}[1m])))",
+      "1000 * max by (instance) ((rate(node_disk_read_time_seconds_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]) + rate(node_disk_write_time_seconds_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])) / (rate(node_disk_reads_completed_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]) + rate(node_disk_writes_completed_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])))"
+    ],
+    "host-linux.disk.queue.depth" : [
+      "max by (instance) (rate(node_disk_io_time_weighted_seconds_total[1m]))",
+      "max by (instance) (rate(node_disk_io_time_weighted_seconds_total{instance=\"db-1:9187\"}[1m]))",
+      "max by (instance) (rate(node_disk_io_time_weighted_seconds_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "host-linux.filesystem.free.pct" : [
+      "100 * min by (instance) (node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay\"})",
+      "100 * min by (instance) (node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay\",instance=\"db-1:9187\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay\",instance=\"db-1:9187\"})",
+      "100 * min by (instance) (node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay\",app=\"catalog\",uri!~\"/actuator/.*\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay\",app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "host-linux.network.bytes.rate" : [
+      "sum by (instance) (rate(node_network_receive_bytes_total{device!=\"lo\"}[1m]) + rate(node_network_transmit_bytes_total{device!=\"lo\"}[1m]))",
+      "sum by (instance) (rate(node_network_receive_bytes_total{device!=\"lo\",instance=\"db-1:9187\"}[1m]) + rate(node_network_transmit_bytes_total{device!=\"lo\",instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (rate(node_network_receive_bytes_total{device!=\"lo\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m]) + rate(node_network_transmit_bytes_total{device!=\"lo\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "host-linux.network.errors.rate" : [
+      "sum by (instance) (rate(node_network_receive_errs_total[1m]) + rate(node_network_transmit_errs_total[1m]) + rate(node_network_receive_drop_total[1m]) + rate(node_network_transmit_drop_total[1m]))",
+      "sum by (instance) (rate(node_network_receive_errs_total{instance=\"db-1:9187\"}[1m]) + rate(node_network_transmit_errs_total{instance=\"db-1:9187\"}[1m]) + rate(node_network_receive_drop_total{instance=\"db-1:9187\"}[1m]) + rate(node_network_transmit_drop_total{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (rate(node_network_receive_errs_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]) + rate(node_network_transmit_errs_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]) + rate(node_network_receive_drop_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]) + rate(node_network_transmit_drop_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "host-linux.tcp.retransmit.pct" : [
+      "100 * sum by (instance) (rate(node_netstat_Tcp_RetransSegs[1m])) / sum by (instance) (rate(node_netstat_Tcp_OutSegs[1m]))",
+      "100 * sum by (instance) (rate(node_netstat_Tcp_RetransSegs{instance=\"db-1:9187\"}[1m])) / sum by (instance) (rate(node_netstat_Tcp_OutSegs{instance=\"db-1:9187\"}[1m]))",
+      "100 * sum by (instance) (rate(node_netstat_Tcp_RetransSegs{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])) / sum by (instance) (rate(node_netstat_Tcp_OutSegs{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "host-linux.fd.used.pct" : [
+      "100 * max by (instance) (node_filefd_allocated / node_filefd_maximum)",
+      "100 * max by (instance) (node_filefd_allocated{instance=\"db-1:9187\"} / node_filefd_maximum{instance=\"db-1:9187\"})",
+      "100 * max by (instance) (node_filefd_allocated{app=\"catalog\",uri!~\"/actuator/.*\"} / node_filefd_maximum{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "host-linux.context.switches.rate" : [
+      "sum by (instance) (rate(node_context_switches_total[1m]))",
+      "sum by (instance) (rate(node_context_switches_total{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (rate(node_context_switches_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "aws-ec2.cpu.credit.balance" : [
+      "aws-ec2:cpu.credit.balance",
+      "aws-ec2:cpu.credit.balance{instance=\"db-1:9187\"}",
+      "aws-ec2:cpu.credit.balance{app=\"catalog\",uri!~\"/actuator/.*\"}"
+    ],
+    "aws-ec2.ebs.burst.balance.pct" : [
+      "aws-ec2:ebs.burst.balance.pct",
+      "aws-ec2:ebs.burst.balance.pct{instance=\"db-1:9187\"}",
+      "aws-ec2:ebs.burst.balance.pct{app=\"catalog\",uri!~\"/actuator/.*\"}"
+    ],
+    "aws-ec2.ebs.limit.exceeded" : [
+      "aws-ec2:ebs.limit.exceeded",
+      "aws-ec2:ebs.limit.exceeded{instance=\"db-1:9187\"}",
+      "aws-ec2:ebs.limit.exceeded{app=\"catalog\",uri!~\"/actuator/.*\"}"
+    ],
+    "aws-ec2.ebs.iops" : [
+      "aws-ec2:ebs.iops",
+      "aws-ec2:ebs.iops{instance=\"db-1:9187\"}",
+      "aws-ec2:ebs.iops{app=\"catalog\",uri!~\"/actuator/.*\"}"
+    ],
+    "aws-ec2.ebs.throughput.rate" : [
+      "aws-ec2:ebs.throughput.rate",
+      "aws-ec2:ebs.throughput.rate{instance=\"db-1:9187\"}",
+      "aws-ec2:ebs.throughput.rate{app=\"catalog\",uri!~\"/actuator/.*\"}"
+    ],
+    "aws-ec2.status.check.failed" : [
+      "aws-ec2:status.check.failed",
+      "aws-ec2:status.check.failed{instance=\"db-1:9187\"}",
+      "aws-ec2:status.check.failed{app=\"catalog\",uri!~\"/actuator/.*\"}"
+    ],
+    "aws-ec2.network.allowance.exceeded" : [
+      "aws-ec2:network.allowance.exceeded",
+      "aws-ec2:network.allowance.exceeded{instance=\"db-1:9187\"}",
+      "aws-ec2:network.allowance.exceeded{app=\"catalog\",uri!~\"/actuator/.*\"}"
+    ],
+    "oracle.up" : [
+      "min by (instance) (oracledb_up)",
+      "min by (instance) (oracledb_up{instance=\"db-1:9187\"})",
+      "min by (instance) (oracledb_up{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "oracle.sessions.used.pct" : [
+      "100 * max by (instance) (oracledb_resource_current_utilization{resource_name=\"sessions\"} / (oracledb_resource_limit_value{resource_name=\"sessions\"} > 0))",
+      "100 * max by (instance) (oracledb_resource_current_utilization{resource_name=\"sessions\",instance=\"db-1:9187\"} / (oracledb_resource_limit_value{resource_name=\"sessions\",instance=\"db-1:9187\"} > 0))",
+      "100 * max by (instance) (oracledb_resource_current_utilization{resource_name=\"sessions\",app=\"catalog\",uri!~\"/actuator/.*\"} / (oracledb_resource_limit_value{resource_name=\"sessions\",app=\"catalog\",uri!~\"/actuator/.*\"} > 0))"
+    ],
+    "oracle.processes.used.pct" : [
+      "100 * max by (instance) (oracledb_resource_current_utilization{resource_name=\"processes\"} / (oracledb_resource_limit_value{resource_name=\"processes\"} > 0))",
+      "100 * max by (instance) (oracledb_resource_current_utilization{resource_name=\"processes\",instance=\"db-1:9187\"} / (oracledb_resource_limit_value{resource_name=\"processes\",instance=\"db-1:9187\"} > 0))",
+      "100 * max by (instance) (oracledb_resource_current_utilization{resource_name=\"processes\",app=\"catalog\",uri!~\"/actuator/.*\"} / (oracledb_resource_limit_value{resource_name=\"processes\",app=\"catalog\",uri!~\"/actuator/.*\"} > 0))"
+    ],
+    "oracle.sessions.active.per.cpu" : [
+      "max by (instance) (sum by (instance, inst_id) (oracledb_sessions_value{status=\"ACTIVE\",type=\"USER\"}) / max by (instance, inst_id) (oracledb_db_system_value{name=\"cpu_count\"}))",
+      "max by (instance) (sum by (instance, inst_id) (oracledb_sessions_value{status=\"ACTIVE\",type=\"USER\",instance=\"db-1:9187\"}) / max by (instance, inst_id) (oracledb_db_system_value{name=\"cpu_count\",instance=\"db-1:9187\"}))",
+      "max by (instance) (sum by (instance, inst_id) (oracledb_sessions_value{status=\"ACTIVE\",type=\"USER\",app=\"catalog\",uri!~\"/actuator/.*\"}) / max by (instance, inst_id) (oracledb_db_system_value{name=\"cpu_count\",app=\"catalog\",uri!~\"/actuator/.*\"}))"
+    ],
+    "oracle.sessions.blocked" : [
+      "max by (instance) (oracledb_blocked_sessions_value)",
+      "max by (instance) (oracledb_blocked_sessions_value{instance=\"db-1:9187\"})",
+      "max by (instance) (oracledb_blocked_sessions_value{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "oracle.wait.concurrency.sessions" : [
+      "sum by (instance) (rate(oracledb_wait_time_concurrency[1m]))",
+      "sum by (instance) (rate(oracledb_wait_time_concurrency{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (rate(oracledb_wait_time_concurrency{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "oracle.wait.user_io.sessions" : [
+      "sum by (instance) (rate(oracledb_wait_time_user_io[1m]))",
+      "sum by (instance) (rate(oracledb_wait_time_user_io{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (rate(oracledb_wait_time_user_io{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "oracle.wait.commit.sessions" : [
+      "sum by (instance) (rate(oracledb_wait_time_commit[1m]))",
+      "sum by (instance) (rate(oracledb_wait_time_commit{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (rate(oracledb_wait_time_commit{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "oracle.db.cpu.pct" : [
+      "max by (instance) (sum by (instance, inst_id) (rate(oracledb_sysstat_cpu_used_by_this_session[1m])) / max by (instance, inst_id) (oracledb_db_system_value{name=\"cpu_count\"}))",
+      "max by (instance) (sum by (instance, inst_id) (rate(oracledb_sysstat_cpu_used_by_this_session{instance=\"db-1:9187\"}[1m])) / max by (instance, inst_id) (oracledb_db_system_value{name=\"cpu_count\",instance=\"db-1:9187\"}))",
+      "max by (instance) (sum by (instance, inst_id) (rate(oracledb_sysstat_cpu_used_by_this_session{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])) / max by (instance, inst_id) (oracledb_db_system_value{name=\"cpu_count\",app=\"catalog\",uri!~\"/actuator/.*\"}))"
+    ],
+    "oracle.tablespace.used.pct" : [
+      "max by (instance) (oracledb_tablespace_used_percent{type!=\"TEMPORARY\"})",
+      "max by (instance) (oracledb_tablespace_used_percent{type!=\"TEMPORARY\",instance=\"db-1:9187\"})",
+      "max by (instance) (oracledb_tablespace_used_percent{type!=\"TEMPORARY\",app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "oracle.log.switches.per.min" : [
+      "max by (instance) (oracledb_log_switches_last_minute)",
+      "max by (instance) (oracledb_log_switches_last_minute{instance=\"db-1:9187\"})",
+      "max by (instance) (oracledb_log_switches_last_minute{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "oracle.parses.hard.rate" : [
+      "sum by (instance) (rate(oracledb_sysstat_parse_count_hard[1m]))",
+      "sum by (instance) (rate(oracledb_sysstat_parse_count_hard{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (rate(oracledb_sysstat_parse_count_hard{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "oracle.cache.buffer.hit.pct" : [
+      "min by (instance) (oracledb_cache_hit_ratio_value{cache_hit_type=\"Buffer Cache Hit Ratio\"})",
+      "min by (instance) (oracledb_cache_hit_ratio_value{cache_hit_type=\"Buffer Cache Hit Ratio\",instance=\"db-1:9187\"})",
+      "min by (instance) (oracledb_cache_hit_ratio_value{cache_hit_type=\"Buffer Cache Hit Ratio\",app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "oracle.deadlocks" : [
+      "sum by (instance) (increase(oracledb_sysstat_enqueue_deadlocks[1m]))",
+      "sum by (instance) (increase(oracledb_sysstat_enqueue_deadlocks{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (increase(oracledb_sysstat_enqueue_deadlocks{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "influxdb2.up" : [
+      "min by (instance) (up)",
+      "min by (instance) (up{instance=\"db-1:9187\"})",
+      "min by (instance) (up{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "influxdb2.write.requests.rate" : [
+      "sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/write|/write\"}[1m]))",
+      "sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/write|/write\",instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/write|/write\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "influxdb2.write.points.rate" : [
+      "sum by (instance) (rate(storage_writer_ok_points_sum[1m]))",
+      "sum by (instance) (rate(storage_writer_ok_points_sum{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (rate(storage_writer_ok_points_sum{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "influxdb2.write.latency.p95" : [
+      "histogram_quantile(0.95, sum by (instance, le) (rate(http_api_request_duration_seconds_bucket{path=~\"/api/v2/write|/write\"}[1m])))",
+      "histogram_quantile(0.95, sum by (instance, le) (rate(http_api_request_duration_seconds_bucket{path=~\"/api/v2/write|/write\",instance=\"db-1:9187\"}[1m])))",
+      "histogram_quantile(0.95, sum by (instance, le) (rate(http_api_request_duration_seconds_bucket{path=~\"/api/v2/write|/write\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m])))"
+    ],
+    "influxdb2.write.errors.pct" : [
+      "100 * sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/write|/write\",status=\"5XX\"}[1m])) / sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/write|/write\"}[1m]))",
+      "100 * sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/write|/write\",status=\"5XX\",instance=\"db-1:9187\"}[1m])) / sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/write|/write\",instance=\"db-1:9187\"}[1m]))",
+      "100 * sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/write|/write\",status=\"5XX\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m])) / sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/write|/write\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "influxdb2.write.rejected" : [
+      "sum by (instance) (increase(storage_writer_dropped_points_sum[1m]))",
+      "sum by (instance) (increase(storage_writer_dropped_points_sum{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (increase(storage_writer_dropped_points_sum{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "influxdb2.query.requests.rate" : [
+      "sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/query|/query\"}[1m]))",
+      "sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/query|/query\",instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/query|/query\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "influxdb2.query.latency.p95" : [
+      "histogram_quantile(0.95, sum by (instance, le) (rate(http_api_request_duration_seconds_bucket{path=~\"/api/v2/query|/query\"}[1m])))",
+      "histogram_quantile(0.95, sum by (instance, le) (rate(http_api_request_duration_seconds_bucket{path=~\"/api/v2/query|/query\",instance=\"db-1:9187\"}[1m])))",
+      "histogram_quantile(0.95, sum by (instance, le) (rate(http_api_request_duration_seconds_bucket{path=~\"/api/v2/query|/query\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m])))"
+    ],
+    "influxdb2.query.errors.pct" : [
+      "100 * sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/query|/query\",status=\"5XX\"}[1m])) / sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/query|/query\"}[1m]))",
+      "100 * sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/query|/query\",status=\"5XX\",instance=\"db-1:9187\"}[1m])) / sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/query|/query\",instance=\"db-1:9187\"}[1m]))",
+      "100 * sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/query|/query\",status=\"5XX\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m])) / sum by (instance) (rate(http_api_requests_total{path=~\"/api/v2/query|/query\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "influxdb2.memory.used.bytes" : [
+      "max by (instance) (go_memstats_heap_inuse_bytes)",
+      "max by (instance) (go_memstats_heap_inuse_bytes{instance=\"db-1:9187\"})",
+      "max by (instance) (go_memstats_heap_inuse_bytes{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "influxdb2.series.count" : [
+      "sum by (instance) (storage_bucket_series_num)",
+      "sum by (instance) (storage_bucket_series_num{instance=\"db-1:9187\"})",
+      "sum by (instance) (storage_bucket_series_num{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "influxdb2.compactions.failed" : [
+      "sum by (instance) (increase(storage_compactions_failed[1m]))",
+      "sum by (instance) (increase(storage_compactions_failed{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (increase(storage_compactions_failed{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "influxdb2.query.queued" : [
+      "sum by (instance) (qc_queueing_active)",
+      "sum by (instance) (qc_queueing_active{instance=\"db-1:9187\"})",
+      "sum by (instance) (qc_queueing_active{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "influxdb2.disk.growth" : [
+      "sum by (instance) (storage_shard_disk_size)",
+      "sum by (instance) (storage_shard_disk_size{instance=\"db-1:9187\"})",
+      "sum by (instance) (storage_shard_disk_size{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "influxdb3.up" : [
+      "min by (instance) (up)",
+      "min by (instance) (up{instance=\"db-1:9187\"})",
+      "min by (instance) (up{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "influxdb3.write.requests.rate" : [
+      "sum by (instance) (rate(http_requests_total{path=~\"/api/v3/write_lp|/api/v2/write|/write\"}[1m]))",
+      "sum by (instance) (rate(http_requests_total{path=~\"/api/v3/write_lp|/api/v2/write|/write\",instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (rate(http_requests_total{path=~\"/api/v3/write_lp|/api/v2/write|/write\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "influxdb3.write.points.rate" : [
+      "sum by (instance) (rate(influxdb3_write_lines_total[1m]))",
+      "sum by (instance) (rate(influxdb3_write_lines_total{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (rate(influxdb3_write_lines_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "influxdb3.write.latency.p95" : [
+      "histogram_quantile(0.95, sum by (instance, le) (rate(http_request_duration_seconds_bucket{path=~\"/api/v3/write_lp|/api/v2/write|/write\"}[1m])))",
+      "histogram_quantile(0.95, sum by (instance, le) (rate(http_request_duration_seconds_bucket{path=~\"/api/v3/write_lp|/api/v2/write|/write\",instance=\"db-1:9187\"}[1m])))",
+      "histogram_quantile(0.95, sum by (instance, le) (rate(http_request_duration_seconds_bucket{path=~\"/api/v3/write_lp|/api/v2/write|/write\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m])))"
+    ],
+    "influxdb3.write.errors.pct" : [
+      "100 * sum by (instance) (rate(http_requests_total{path=~\"/api/v3/write_lp|/api/v2/write|/write\",status=\"server_error\"}[1m])) / sum by (instance) (rate(http_requests_total{path=~\"/api/v3/write_lp|/api/v2/write|/write\"}[1m]))",
+      "100 * sum by (instance) (rate(http_requests_total{path=~\"/api/v3/write_lp|/api/v2/write|/write\",status=\"server_error\",instance=\"db-1:9187\"}[1m])) / sum by (instance) (rate(http_requests_total{path=~\"/api/v3/write_lp|/api/v2/write|/write\",instance=\"db-1:9187\"}[1m]))",
+      "100 * sum by (instance) (rate(http_requests_total{path=~\"/api/v3/write_lp|/api/v2/write|/write\",status=\"server_error\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m])) / sum by (instance) (rate(http_requests_total{path=~\"/api/v3/write_lp|/api/v2/write|/write\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "influxdb3.write.rejected" : [
+      "sum by (instance) (increase(influxdb3_write_lines_rejected_total[1m]))",
+      "sum by (instance) (increase(influxdb3_write_lines_rejected_total{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (increase(influxdb3_write_lines_rejected_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "influxdb3.query.requests.rate" : [
+      "sum by (instance) (rate(http_requests_total{path=~\"/api/v3/query_sql|/api/v3/query_influxql|/query\"}[1m]))",
+      "sum by (instance) (rate(http_requests_total{path=~\"/api/v3/query_sql|/api/v3/query_influxql|/query\",instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (rate(http_requests_total{path=~\"/api/v3/query_sql|/api/v3/query_influxql|/query\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "influxdb3.query.latency.p95" : [
+      "histogram_quantile(0.95, sum by (instance, le) (rate(influxdb_iox_query_log_end2end_duration_seconds_bucket[1m])))",
+      "histogram_quantile(0.95, sum by (instance, le) (rate(influxdb_iox_query_log_end2end_duration_seconds_bucket{instance=\"db-1:9187\"}[1m])))",
+      "histogram_quantile(0.95, sum by (instance, le) (rate(influxdb_iox_query_log_end2end_duration_seconds_bucket{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])))"
+    ],
+    "influxdb3.query.errors.pct" : [
+      "100 * sum by (instance) (rate(influxdb_iox_query_log_phase_entered_total{phase=\"fail\"}[1m])) / sum by (instance) (rate(influxdb_iox_query_log_phase_entered_total{phase=~\"success|fail|cancel\"}[1m]))",
+      "100 * sum by (instance) (rate(influxdb_iox_query_log_phase_entered_total{phase=\"fail\",instance=\"db-1:9187\"}[1m])) / sum by (instance) (rate(influxdb_iox_query_log_phase_entered_total{phase=~\"success|fail|cancel\",instance=\"db-1:9187\"}[1m]))",
+      "100 * sum by (instance) (rate(influxdb_iox_query_log_phase_entered_total{phase=\"fail\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m])) / sum by (instance) (rate(influxdb_iox_query_log_phase_entered_total{phase=~\"success|fail|cancel\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "influxdb3.memory.used.bytes" : [
+      "max by (instance) (jemalloc_memstats_bytes{stat=\"resident\"})",
+      "max by (instance) (jemalloc_memstats_bytes{stat=\"resident\",instance=\"db-1:9187\"})",
+      "max by (instance) (jemalloc_memstats_bytes{stat=\"resident\",app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "influxdb3.query.permit.wait.p95" : [
+      "histogram_quantile(0.95, sum by (instance, le) (rate(influxdb_iox_query_log_permit_duration_seconds_bucket[1m])))",
+      "histogram_quantile(0.95, sum by (instance, le) (rate(influxdb_iox_query_log_permit_duration_seconds_bucket{instance=\"db-1:9187\"}[1m])))",
+      "histogram_quantile(0.95, sum by (instance, le) (rate(influxdb_iox_query_log_permit_duration_seconds_bucket{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])))"
+    ],
+    "influxdb3.query.ooms" : [
+      "sum by (instance) (increase(query_datafusion_query_execution_ooms_total[1m]))",
+      "sum by (instance) (increase(query_datafusion_query_execution_ooms_total{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (increase(query_datafusion_query_execution_ooms_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "influxdb3.objectstore.errors" : [
+      "sum by (instance) (increase(object_store_op_duration_seconds_count{result=\"error\"}[1m]))",
+      "sum by (instance) (increase(object_store_op_duration_seconds_count{result=\"error\",instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (increase(object_store_op_duration_seconds_count{result=\"error\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "influxdb3.panics" : [
+      "sum by (instance) (increase(thread_panic_count_total[1m]))",
+      "sum by (instance) (increase(thread_panic_count_total{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (increase(thread_panic_count_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "jvm.heap.used.pct" : [
+      "100 * sum by (instance) (jvm_memory_used_bytes{area=\"heap\"}) / sum by (instance) (jvm_memory_max_bytes{area=\"heap\",id!~\"ZGC Young Generation|Shenandoah Young Gen\"} > 0)",
+      "100 * sum by (instance) (jvm_memory_used_bytes{area=\"heap\",instance=\"db-1:9187\"}) / sum by (instance) (jvm_memory_max_bytes{area=\"heap\",id!~\"ZGC Young Generation|Shenandoah Young Gen\",instance=\"db-1:9187\"} > 0)",
+      "100 * sum by (instance) (jvm_memory_used_bytes{area=\"heap\",app=\"catalog\",uri!~\"/actuator/.*\"}) / sum by (instance) (jvm_memory_max_bytes{area=\"heap\",id!~\"ZGC Young Generation|Shenandoah Young Gen\",app=\"catalog\",uri!~\"/actuator/.*\"} > 0)"
+    ],
+    "jvm.heap.live.growth" : [
+      "sum by (instance) (jvm_gc_live_data_size_bytes > 0)",
+      "sum by (instance) (jvm_gc_live_data_size_bytes{instance=\"db-1:9187\"} > 0)",
+      "sum by (instance) (jvm_gc_live_data_size_bytes{app=\"catalog\",uri!~\"/actuator/.*\"} > 0)"
+    ],
+    "jvm.gc.pause.max" : [
+      "1000 * max by (instance) (jvm_gc_pause_seconds_max)",
+      "1000 * max by (instance) (jvm_gc_pause_seconds_max{instance=\"db-1:9187\"})",
+      "1000 * max by (instance) (jvm_gc_pause_seconds_max{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "jvm.gc.pause.time.pct" : [
+      "100 * sum by (instance) (rate(jvm_gc_pause_seconds_sum[1m]))",
+      "100 * sum by (instance) (rate(jvm_gc_pause_seconds_sum{instance=\"db-1:9187\"}[1m]))",
+      "100 * sum by (instance) (rate(jvm_gc_pause_seconds_sum{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "jvm.gc.pauses.rate" : [
+      "sum by (instance) (increase(jvm_gc_pause_seconds_count[1m]))",
+      "sum by (instance) (increase(jvm_gc_pause_seconds_count{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (increase(jvm_gc_pause_seconds_count{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "jvm.threads.live" : [
+      "max by (instance) (jvm_threads_live_threads)",
+      "max by (instance) (jvm_threads_live_threads{instance=\"db-1:9187\"})",
+      "max by (instance) (jvm_threads_live_threads{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "jvm.cpu.process.pct" : [
+      "100 * max by (instance) (process_cpu_usage)",
+      "100 * max by (instance) (process_cpu_usage{instance=\"db-1:9187\"})",
+      "100 * max by (instance) (process_cpu_usage{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "http-service.requests.rate" : [
+      "sum by (instance) (rate(http_server_requests_seconds_count[1m]))",
+      "sum by (instance) (rate(http_server_requests_seconds_count{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (rate(http_server_requests_seconds_count{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "http-service.errors.5xx.pct" : [
+      "100 * (sum by (instance) (rate(http_server_requests_seconds_count{status=~\"5..\"}[1m])) or 0 * sum by (instance) (rate(http_server_requests_seconds_count[1m]))) / sum by (instance) (rate(http_server_requests_seconds_count[1m]))",
+      "100 * (sum by (instance) (rate(http_server_requests_seconds_count{status=~\"5..\",instance=\"db-1:9187\"}[1m])) or 0 * sum by (instance) (rate(http_server_requests_seconds_count{instance=\"db-1:9187\"}[1m]))) / sum by (instance) (rate(http_server_requests_seconds_count{instance=\"db-1:9187\"}[1m]))",
+      "100 * (sum by (instance) (rate(http_server_requests_seconds_count{status=~\"5..\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m])) or 0 * sum by (instance) (rate(http_server_requests_seconds_count{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))) / sum by (instance) (rate(http_server_requests_seconds_count{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "http-service.latency.mean" : [
+      "1000 * sum by (instance) (rate(http_server_requests_seconds_sum[1m])) / sum by (instance) (rate(http_server_requests_seconds_count[1m]))",
+      "1000 * sum by (instance) (rate(http_server_requests_seconds_sum{instance=\"db-1:9187\"}[1m])) / sum by (instance) (rate(http_server_requests_seconds_count{instance=\"db-1:9187\"}[1m]))",
+      "1000 * sum by (instance) (rate(http_server_requests_seconds_sum{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])) / sum by (instance) (rate(http_server_requests_seconds_count{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "http-service.latency.max" : [
+      "1000 * max by (instance) (http_server_requests_seconds_max)",
+      "1000 * max by (instance) (http_server_requests_seconds_max{instance=\"db-1:9187\"})",
+      "1000 * max by (instance) (http_server_requests_seconds_max{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "http-service.latency.p95" : [
+      "1000 * histogram_quantile(0.95, sum by (instance, le) (rate(http_server_requests_seconds_bucket[1m])))",
+      "1000 * histogram_quantile(0.95, sum by (instance, le) (rate(http_server_requests_seconds_bucket{instance=\"db-1:9187\"}[1m])))",
+      "1000 * histogram_quantile(0.95, sum by (instance, le) (rate(http_server_requests_seconds_bucket{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])))"
+    ],
+    "kubernetes-pod.cpu.limit.used.pct" : [
+      "100 * sum by (namespace, pod, container) (rate(container_cpu_usage_seconds_total{container!=\"\",image!=\"\"}[1m])) / sum by (namespace, pod, container) (kube_pod_container_resource_limits{resource=\"cpu\"})",
+      "100 * sum by (namespace, pod, container) (rate(container_cpu_usage_seconds_total{container!=\"\",image!=\"\",instance=\"db-1:9187\"}[1m])) / sum by (namespace, pod, container) (kube_pod_container_resource_limits{resource=\"cpu\",instance=\"db-1:9187\"})",
+      "100 * sum by (namespace, pod, container) (rate(container_cpu_usage_seconds_total{container!=\"\",image!=\"\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m])) / sum by (namespace, pod, container) (kube_pod_container_resource_limits{resource=\"cpu\",app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "kubernetes-pod.cpu.throttled.pct" : [
+      "100 * sum by (namespace, pod, container) (rate(container_cpu_cfs_throttled_periods_total{container!=\"\"}[1m])) / sum by (namespace, pod, container) (rate(container_cpu_cfs_periods_total{container!=\"\"}[1m]))",
+      "100 * sum by (namespace, pod, container) (rate(container_cpu_cfs_throttled_periods_total{container!=\"\",instance=\"db-1:9187\"}[1m])) / sum by (namespace, pod, container) (rate(container_cpu_cfs_periods_total{container!=\"\",instance=\"db-1:9187\"}[1m]))",
+      "100 * sum by (namespace, pod, container) (rate(container_cpu_cfs_throttled_periods_total{container!=\"\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m])) / sum by (namespace, pod, container) (rate(container_cpu_cfs_periods_total{container!=\"\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "kubernetes-pod.memory.limit.used.pct" : [
+      "100 * max by (namespace, pod, container) (container_memory_working_set_bytes{container!=\"\",image!=\"\"}) / max by (namespace, pod, container) (kube_pod_container_resource_limits{resource=\"memory\"})",
+      "100 * max by (namespace, pod, container) (container_memory_working_set_bytes{container!=\"\",image!=\"\",instance=\"db-1:9187\"}) / max by (namespace, pod, container) (kube_pod_container_resource_limits{resource=\"memory\",instance=\"db-1:9187\"})",
+      "100 * max by (namespace, pod, container) (container_memory_working_set_bytes{container!=\"\",image!=\"\",app=\"catalog\",uri!~\"/actuator/.*\"}) / max by (namespace, pod, container) (kube_pod_container_resource_limits{resource=\"memory\",app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "kubernetes-pod.restarts" : [
+      "sum by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total[1m]))",
+      "sum by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total{instance=\"db-1:9187\"}[1m]))",
+      "sum by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "kubernetes-pod.restarts.oom" : [
+      "sum by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total[1m]) and on (namespace, pod, container) kube_pod_container_status_last_terminated_reason{reason=\"OOMKilled\"}) or 0 * sum by (namespace, pod, container) (kube_pod_container_status_restarts_total)",
+      "sum by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total{instance=\"db-1:9187\"}[1m]) and on (namespace, pod, container) kube_pod_container_status_last_terminated_reason{reason=\"OOMKilled\",instance=\"db-1:9187\"}) or 0 * sum by (namespace, pod, container) (kube_pod_container_status_restarts_total{instance=\"db-1:9187\"})",
+      "sum by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]) and on (namespace, pod, container) kube_pod_container_status_last_terminated_reason{reason=\"OOMKilled\",app=\"catalog\",uri!~\"/actuator/.*\"}) or 0 * sum by (namespace, pod, container) (kube_pod_container_status_restarts_total{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "mysql.up" : [
+      "min by (instance) (mysql_up)",
+      "min by (instance) (mysql_up{instance=\"db-1:9187\"})",
+      "min by (instance) (mysql_up{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "mysql.connections.used.pct" : [
+      "100 * max by (instance) (mysql_global_status_threads_connected) / max by (instance) (mysql_global_variables_max_connections)",
+      "100 * max by (instance) (mysql_global_status_threads_connected{instance=\"db-1:9187\"}) / max by (instance) (mysql_global_variables_max_connections{instance=\"db-1:9187\"})",
+      "100 * max by (instance) (mysql_global_status_threads_connected{app=\"catalog\",uri!~\"/actuator/.*\"}) / max by (instance) (mysql_global_variables_max_connections{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "mysql.connections.refused" : [
+      "sum by (instance) (increase(mysql_global_status_connection_errors_total{error=\"max_connections\"}[1m]))",
+      "sum by (instance) (increase(mysql_global_status_connection_errors_total{error=\"max_connections\",instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (increase(mysql_global_status_connection_errors_total{error=\"max_connections\",app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "mysql.threads.running" : [
+      "max by (instance) (mysql_global_status_threads_running)",
+      "max by (instance) (mysql_global_status_threads_running{instance=\"db-1:9187\"})",
+      "max by (instance) (mysql_global_status_threads_running{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ],
+    "mysql.row.lock.waits" : [
+      "sum by (instance) (increase(mysql_global_status_innodb_row_lock_waits[1m]))",
+      "sum by (instance) (increase(mysql_global_status_innodb_row_lock_waits{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (increase(mysql_global_status_innodb_row_lock_waits{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "mysql.slow.queries" : [
+      "sum by (instance) (increase(mysql_global_status_slow_queries[1m]))",
+      "sum by (instance) (increase(mysql_global_status_slow_queries{instance=\"db-1:9187\"}[1m]))",
+      "sum by (instance) (increase(mysql_global_status_slow_queries{app=\"catalog\",uri!~\"/actuator/.*\"}[1m]))"
+    ],
+    "mysql.buffer.pool.hit.pct" : [
+      "100 * (1 - sum by (instance) (rate(mysql_global_status_innodb_buffer_pool_reads[1m])) / sum by (instance) (rate(mysql_global_status_innodb_buffer_pool_read_requests[1m])))",
+      "100 * (1 - sum by (instance) (rate(mysql_global_status_innodb_buffer_pool_reads{instance=\"db-1:9187\"}[1m])) / sum by (instance) (rate(mysql_global_status_innodb_buffer_pool_read_requests{instance=\"db-1:9187\"}[1m])))",
+      "100 * (1 - sum by (instance) (rate(mysql_global_status_innodb_buffer_pool_reads{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])) / sum by (instance) (rate(mysql_global_status_innodb_buffer_pool_read_requests{app=\"catalog\",uri!~\"/actuator/.*\"}[1m])))"
+    ],
+    "mysql.replication.lag.seconds" : [
+      "max by (instance) (mysql_slave_status_seconds_behind_master or mysql_slave_status_seconds_behind_source)",
+      "max by (instance) (mysql_slave_status_seconds_behind_master{instance=\"db-1:9187\"} or mysql_slave_status_seconds_behind_source{instance=\"db-1:9187\"})",
+      "max by (instance) (mysql_slave_status_seconds_behind_master{app=\"catalog\",uri!~\"/actuator/.*\"} or mysql_slave_status_seconds_behind_source{app=\"catalog\",uri!~\"/actuator/.*\"})"
+    ]
+  }
+}

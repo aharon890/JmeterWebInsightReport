@@ -14,7 +14,7 @@ component of a catalogue type and keeps the ones that returned data, which is wh
 file that declares catalogue components and no assert yet is collected too.
 
 ```text
-usage: wir-collect --jtl <results.jtl> --annotations <report-annotations.json> --out <server-metrics.json> (--prometheus-url URL [--prometheus-token-env NAME] | --recording DIR | --csv FILE [--from TOOL] [--layout wide [--columns MAP]] [--csv-columns SPEC] [--component ID] [--time-zone ZONE]) [--step 15s] [--clock-offset 0s] [--env NAME] [--test-name NAME] [--rampup MILLIS] [--max-wait 10m] [--no-wait]
+usage: wir-collect --jtl <results.jtl> --annotations <report-annotations.json> --out <server-metrics.json> (--prometheus-url URL [--prometheus-token-env NAME] | --recording DIR | --csv FILE [--from TOOL] [--layout wide [--columns MAP]] [--csv-columns SPEC] [--component ID] [--time-zone ZONE]) [--step 15s] [--scrape-interval 15s] [--rate-window 1m] [--clock-offset 0s] [--env NAME] [--test-name NAME] [--rampup MILLIS] [--max-wait 10m] [--no-wait]
 ```
 
 | Option | |
@@ -33,7 +33,9 @@ usage: wir-collect --jtl <results.jtl> --annotations <report-annotations.json> -
 | `--csv-columns SPEC` | With a long `--csv`: the file's names for the columns, as `key=column` pairs — `time`, `component`, `metric`, `instance`, `value`; a key not given keeps its own name. `metric=_measurement+_field` joins two columns as `<measurement>.<field>`. See [From InfluxDB 2](#from-influxdb-2-csv-columns-and-a-fixed-component) |
 | `--component ID` | With a long `--csv`: every row belongs to component `ID`, for an export with no component column whose asserts are all on `ID` — an assert on any other component finds no rows and reads `NO DATA` (`NO_MATCH`). Refused beside `--csv-columns component=` (exit 1). Beside a component column of the file's own, the file is refused and every series fails ([below](#from-influxdb-2-csv-columns-and-a-fixed-component)) |
 | `--time-zone ZONE` | With `--csv`: the zone of a time written with none — an IANA id (`Europe/Berlin`), `UTC`, or an offset (`+03:00`). Without it such a time is refused |
-| `--step DURATION` | The resolution asked for. Given, it is also the spacing every series' points are counted on (`stepFrom: given`). Default: with `--csv`, the spacing measured from the file's rows as the report reads them (the most common gap between rows with a value within the run's window, taken when at least two gaps are equal and it is at least half the gaps; within a series the finest of its instances, then the widest over the series the asserts read; with no assert yet, over the declared components' catalogue metrics), printed as `wir-collect: step 5s, measured from the file's rows - pass --step to collect at another` (`measured`); with no measurable spacing, `15s` (`assumed`). Prometheus and `--recording` use the step they ask for, `15s` by default (`asked`). Without a given step the report counts each series on its own spacing |
+| `--step DURATION` | The resolution asked for. Given, it is also the spacing every series' points are counted on (`stepFrom: given`). Default: with `--csv`, the spacing measured from the file's rows as the report reads them (the most common gap between rows with a value within the run's window, taken when at least two gaps are equal and it is at least half the gaps; within a series the finest of its instances, then the widest over the series the asserts read; with no assert yet, over the declared components' catalogue metrics), printed as `wir-collect: step 5s, measured from the file's rows - pass --step to collect at another` (`measured`); with no measurable spacing, `15s` (`assumed`). Prometheus uses its scrape interval, read from its targets as [The rate window](#the-rate-window) says (`15s` when it cannot say), and `--recording` `15s` (both `asked`). Without a given step the report counts each series on its own spacing |
+| `--scrape-interval DURATION` | How often Prometheus scrapes the servers. Default: read from Prometheus's active targets, else `15s`. Given, Prometheus is not asked. Four of it is the rate window. See [The rate window](#the-rate-window) |
+| `--rate-window DURATION` | The range every catalogue rate query reads, and `${rateWindow}` in an assert's own query: a Prometheus duration such as `1m`, `90s` or `2m30s`. Default: four scrape intervals. It wins over `--scrape-interval` |
 | `--clock-offset DURATION` | Added to every timestamp the source reports: `-30s` lines up servers whose clocks run 30 s ahead. Default `0` |
 | `--env NAME` | The `serverMetrics.environments` entry to resolve `${env.*}` from. Default: the file's `defaultEnv` |
 | `--test-name NAME` | The same text as `-Jwebinsight.report.title` when step 3 sets one. Default: `JMeter Web Insight Report` |
@@ -179,7 +181,7 @@ Whichever flag is used, the payload names the collection's one source `metrics`.
 #### The reader options as properties
 
 `jmeter -g` and the GUI's **Rebuild report with server data** read a CSV themselves, and take the
-reader options as JMeter properties. Three of them are not spelled as the flag is:
+reader options as JMeter properties. Five of them are not spelled as the flag is:
 
 | Property | Flag |
 |---|---|
@@ -192,6 +194,8 @@ reader options as JMeter properties. Three of them are not spelled as the flag i
 | `webinsight.report.servermetrics.csvcolumns` | `--csv-columns` |
 | `webinsight.report.servermetrics.component` | `--component` |
 | `webinsight.report.servermetrics.env` | `--env` |
+| `webinsight.report.servermetrics.scrapeinterval` | `--scrape-interval` |
+| `webinsight.report.servermetrics.ratewindow` | `--rate-window` |
 
 The reader's sentences name the flag on both paths: under `jmeter -g`, `move the rows with
 --clock-offset -3h` means `webinsight.report.servermetrics.clockoffset=-3h`. A property spelt as
@@ -645,6 +649,33 @@ time,component,metric,instance,value
   fraction, read ×100 as `connections.used.pct`. Several responses go in one file:
   `node datadog-to-csv.js orders-db postgresql.percent_usage_connections=connections.json postgresql.deadlocks=deadlocks.json`.
 
+### The rate window
+
+Every catalogue query that takes a rate reads `[${rateWindow}]`, and the collector fills it with four scrape
+intervals, as Grafana's `$__rate_interval` does: `[1m]` at Prometheus's default 15 s, `[2m]` at 30 s, `[4m]` at 1 m.
+A shorter window holds fewer than two scrapes, and `rate()` then returns nothing. Write `${rateWindow}` in an
+assert's own query (`sum(rate(http_requests_total[${rateWindow}]))`) and it is filled the same way.
+
+Against `--prometheus-url`, `wir-collect` asks Prometheus for its active targets (`GET /api/v1/targets`,
+with the range queries' token) and takes the largest scrape interval they report. That is also the default
+`--step`. The console says what it used:
+
+```text
+wir-collect: scrape interval 1m, read from Prometheus (3 targets) - rate window [4m], step 1m
+wir-collect: scrape interval 1m, the largest Prometheus reports (5 targets: 15s, 1m) - rate window [4m], step 1m
+wir-collect: scrape interval not read from Prometheus (it has no active target) - keeping 15s: rate window [1m], step 15s
+```
+
+`--scrape-interval` skips the question. `--rate-window` and `--step` each win over what was read; with both
+given, nothing is asked. The setting matters for Prometheus and for `--recording`: a recording is replayed
+under the window it was recorded at, so give the scrape interval it was recorded with. A `--csv` names its rows
+by metric, and the window does not change what is read.
+
+The payload records the window as `rateWindow` when it is not `1m`, and the report and the page fill the same
+slot from it, so each assert finds the series that was collected for it. An assert with no `id` and its own
+`${rateWindow}` query is named after the filled query (`c-sum-rate-errors-total-4m`); give it an `id` to keep
+one name across windows.
+
 ### Why `--test-name` must match the report title
 
 The payload carries the run's `runId`, a hash of the run that includes its name. The report refuses
@@ -914,15 +945,16 @@ You rarely need to open it, but it is plain JSON:
   "environment": "TEST",
   "collectedAt": "2026-08-22T14:30:47.216764100Z",
   "window": { "start": 1700000000026, "end": 1700000048490, "rampUpEnd": 1700000010026 },
+  "rateWindow": "4m",
   "sources": [
-    { "id": "metrics", "type": "prometheus", "status": "OK", "stepMillis": 15000,
+    { "id": "metrics", "type": "prometheus", "status": "OK", "stepMillis": 60000, "stepFrom": "asked",
       "clockOffsetMs": 0, "resolvedUrl": "https://prom-test.example/api/v1" }
   ],
   "series": [
     { "source": "metrics", "component": "api", "query": "node_load1{cluster=\"${env.cluster}\"}",
       "resolvedQuery": "node_load1{cluster=\"eu-test\"}", "status": "OK", "coverage": 1.0,
       "instances": [ { "labels": { "instance": "api-1:9100" },
-                       "points": [ [1700000000000, 0.42], [1700000015000, 0.57] ] } ] }
+                       "points": [ [1700000000000, 0.42], [1700000060000, 0.57] ] } ] }
   ]
 }
 ```
@@ -932,7 +964,8 @@ You rarely need to open it, but it is plain JSON:
 | `runId` | The run the payload belongs to. Must equal the report's, or the payload is refused |
 | `collectionId` | A hash of the source, the resolved queries, the window and `collectedAt`. Stamped into each `serverComponents[]` entry. A page's server-assert drafts are tied to it: a draft made against another collection is not restored ([Drafts and saving](13-Server-Tab.md#drafts-and-saving)) |
 | `window` | Epoch milliseconds. `rampUpEnd` only when `--rampup` was given |
-| `sources[]` | The collection's one source, `metrics`: `type` is `prometheus`, `file` (`--recording`) or `csv`. `status` is `OK`, `PARTIAL` (some series failed, others came back) or `FAILED` (nothing came back). `stepFrom` says where `stepMillis` came from: `given` (by you), `asked` (Prometheus and `--recording`), `measured` (from a CSV's rows) or `assumed` (nothing to read) |
+| `rateWindow` | The window every `${rateWindow}` was filled with ([The rate window](#the-rate-window)), only when it is not `1m`. A value that is not a Prometheus duration is refused |
+| `sources[]` | The collection's one source, `metrics`: `type` is `prometheus`, `file` (`--recording`) or `csv`. `status` is `OK`, `PARTIAL` (some series failed, others came back) or `FAILED` (nothing came back). `stepFrom` says where `stepMillis` came from: `given` (by you), `asked` (Prometheus, at its scrape interval, and `--recording`), `measured` (from a CSV's rows) or `assumed` (nothing to read) |
 | `sources[].resolvedUrl`, `error` | The URL, recording directory or CSV path. A URL is redacted: userinfo stripped, credential parameters and every secret value masked |
 | `sources[].from`, `layout`, `timeZone`, `columns`, `component` | How a CSV was read: `--from`, `--layout wide`, `--time-zone`, `--csv-columns` and `--component`, each only when given |
 | `series[]` | One per distinct component and query. `component` says which component it was collected for, and `metric` which catalogue metric it is, when it is one |

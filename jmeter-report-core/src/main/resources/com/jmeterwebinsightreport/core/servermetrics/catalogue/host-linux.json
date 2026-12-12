@@ -17,7 +17,7 @@
       "ceiling": 100,
       "dimension": "per host",
       "recommended": true,
-      "queries": { "prometheus": "100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\"${andMatch}}[1m])))" },
+      "queries": { "prometheus": "100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\"${andMatch}}[${rateWindow}])))" },
       "names": {
         "telegraf": { "metric": "cpu.usage_active", "kind": "gauge", "note": "needs report_active = true in inputs.cpu; tag cpu=cpu-total" },
         "datadog": null,
@@ -36,7 +36,7 @@
       "ceiling": 100,
       "dimension": "per host",
       "recommended": false,
-      "queries": { "prometheus": "100 * avg by (instance) (rate(node_cpu_seconds_total{mode=\"iowait\"${andMatch}}[1m]))" },
+      "queries": { "prometheus": "100 * avg by (instance) (rate(node_cpu_seconds_total{mode=\"iowait\"${andMatch}}[${rateWindow}]))" },
       "names": {
         "telegraf": { "metric": "cpu.usage_iowait", "kind": "gauge", "note": "tag cpu=cpu-total" },
         "datadog": { "metric": "system.cpu.iowait", "kind": "gauge" },
@@ -54,7 +54,7 @@
       "ceiling": 100,
       "dimension": "per host",
       "recommended": true,
-      "queries": { "prometheus": "100 * avg by (instance) (rate(node_cpu_seconds_total{mode=\"steal\"${andMatch}}[1m]))" },
+      "queries": { "prometheus": "100 * avg by (instance) (rate(node_cpu_seconds_total{mode=\"steal\"${andMatch}}[${rateWindow}]))" },
       "names": {
         "telegraf": { "metric": "cpu.usage_steal", "kind": "gauge", "note": "tag cpu=cpu-total" },
         "datadog": { "metric": "system.cpu.stolen", "kind": "gauge" },
@@ -111,7 +111,7 @@
       "dimension": "per host",
       "recommended": true,
       "safeDefault": { "warn": { "gt": 0 } },
-      "queries": { "prometheus": "sum by (instance) (rate(node_vmstat_pswpin${match}[1m]) + rate(node_vmstat_pswpout${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (rate(node_vmstat_pswpin${match}[${rateWindow}]) + rate(node_vmstat_pswpout${match}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "datadog": null,
@@ -129,7 +129,7 @@
       "dimension": "per host",
       "recommended": true,
       "safeDefault": { "fail": { "gt": 0 } },
-      "queries": { "prometheus": "sum by (instance) (increase(node_vmstat_oom_kill${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (increase(node_vmstat_oom_kill${match}[${rateWindow}]))" },
       "names": {
         "telegraf": { "metric": "kernel_vmstat.oom_kill", "kind": "counter", "scale": 60 },
         "datadog": { "metric": "oom_kill.oom_process.count", "kind": "sum-per-period", "scale": 60, "note": "needs the system-probe OOM Kill check (eBPF, kernel 4.9 or later)" },
@@ -148,7 +148,7 @@
       "ceiling": 100,
       "dimension": "per host, its busiest device",
       "recommended": false,
-      "queries": { "prometheus": "100 * max by (instance) (rate(node_disk_io_time_seconds_total${match}[1m]))" },
+      "queries": { "prometheus": "100 * max by (instance) (rate(node_disk_io_time_seconds_total${match}[${rateWindow}]))" },
       "names": {
         "telegraf": { "metric": "diskio.io_util", "kind": "gauge", "note": "one series per device (tag name): export the max per host" },
         "datadog": { "metric": "system.io.util", "kind": "gauge", "note": "one series per device: export the max by host" },
@@ -166,7 +166,7 @@
       "direction": "higher",
       "dimension": "per host, its slowest device",
       "recommended": true,
-      "queries": { "prometheus": "1000 * max by (instance) ((rate(node_disk_read_time_seconds_total${match}[1m]) + rate(node_disk_write_time_seconds_total${match}[1m])) / (rate(node_disk_reads_completed_total${match}[1m]) + rate(node_disk_writes_completed_total${match}[1m])))" },
+      "queries": { "prometheus": "1000 * max by (instance) ((rate(node_disk_read_time_seconds_total${match}[${rateWindow}]) + rate(node_disk_write_time_seconds_total${match}[${rateWindow}])) / (rate(node_disk_reads_completed_total${match}[${rateWindow}]) + rate(node_disk_writes_completed_total${match}[${rateWindow}])))" },
       "names": {
         "telegraf": { "metric": "diskio.io_await", "kind": "gauge", "note": "one series per device (tag name): export the max per host" },
         "datadog": { "metric": "system.io.await", "kind": "gauge", "note": "one series per device: export the max by host" },
@@ -184,7 +184,7 @@
       "direction": "higher",
       "dimension": "per host, its busiest device",
       "recommended": false,
-      "queries": { "prometheus": "max by (instance) (rate(node_disk_io_time_weighted_seconds_total${match}[1m]))" },
+      "queries": { "prometheus": "max by (instance) (rate(node_disk_io_time_weighted_seconds_total${match}[${rateWindow}]))" },
       "names": {
         "telegraf": { "metric": "diskio.weighted_io_time", "kind": "counter", "scale": 0.001, "note": "milliseconds, one series per device (tag name): keep the device in the instance column" },
         "datadog": { "metric": "system.io.avg_q_sz", "kind": "gauge", "note": "one series per device: export the max by host" },
@@ -222,7 +222,7 @@
       "direction": "higher",
       "dimension": "per host",
       "recommended": false,
-      "queries": { "prometheus": "sum by (instance) (rate(node_network_receive_bytes_total{device!=\"lo\"${andMatch}}[1m]) + rate(node_network_transmit_bytes_total{device!=\"lo\"${andMatch}}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (rate(node_network_receive_bytes_total{device!=\"lo\"${andMatch}}[${rateWindow}]) + rate(node_network_transmit_bytes_total{device!=\"lo\"${andMatch}}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "datadog": null,
@@ -240,7 +240,7 @@
       "direction": "higher",
       "dimension": "per host",
       "recommended": true,
-      "queries": { "prometheus": "sum by (instance) (rate(node_network_receive_errs_total${match}[1m]) + rate(node_network_transmit_errs_total${match}[1m]) + rate(node_network_receive_drop_total${match}[1m]) + rate(node_network_transmit_drop_total${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (rate(node_network_receive_errs_total${match}[${rateWindow}]) + rate(node_network_transmit_errs_total${match}[${rateWindow}]) + rate(node_network_receive_drop_total${match}[${rateWindow}]) + rate(node_network_transmit_drop_total${match}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "datadog": null,
@@ -259,7 +259,7 @@
       "ceiling": 100,
       "dimension": "per host",
       "recommended": true,
-      "queries": { "prometheus": "100 * sum by (instance) (rate(node_netstat_Tcp_RetransSegs${match}[1m])) / sum by (instance) (rate(node_netstat_Tcp_OutSegs${match}[1m]))" },
+      "queries": { "prometheus": "100 * sum by (instance) (rate(node_netstat_Tcp_RetransSegs${match}[${rateWindow}])) / sum by (instance) (rate(node_netstat_Tcp_OutSegs${match}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "datadog": null,
@@ -296,7 +296,7 @@
       "direction": "higher",
       "dimension": "per host",
       "recommended": false,
-      "queries": { "prometheus": "sum by (instance) (rate(node_context_switches_total${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (rate(node_context_switches_total${match}[${rateWindow}]))" },
       "names": {
         "telegraf": { "metric": "kernel.context_switches", "kind": "counter" },
         "datadog": { "metric": "system.cpu.context_switches", "kind": "sum-per-period", "note": "a count per check interval" },

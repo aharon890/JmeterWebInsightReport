@@ -16,7 +16,7 @@
       "direction": "higher",
       "dimension": "per container",
       "recommended": true,
-      "queries": { "prometheus": "100 * sum by (namespace, pod, container) (rate(container_cpu_usage_seconds_total{container!=\"\",image!=\"\"${andMatch}}[1m])) / sum by (namespace, pod, container) (kube_pod_container_resource_limits{resource=\"cpu\"${andMatch}})" },
+      "queries": { "prometheus": "100 * sum by (namespace, pod, container) (rate(container_cpu_usage_seconds_total{container!=\"\",image!=\"\"${andMatch}}[${rateWindow}])) / sum by (namespace, pod, container) (kube_pod_container_resource_limits{resource=\"cpu\"${andMatch}})" },
       "names": {
         "telegraf": null,
         "datadog": null,
@@ -34,7 +34,7 @@
       "ceiling": 100,
       "dimension": "per container",
       "recommended": true,
-      "queries": { "prometheus": "100 * sum by (namespace, pod, container) (rate(container_cpu_cfs_throttled_periods_total{container!=\"\"${andMatch}}[1m])) / sum by (namespace, pod, container) (rate(container_cpu_cfs_periods_total{container!=\"\"${andMatch}}[1m]))" },
+      "queries": { "prometheus": "100 * sum by (namespace, pod, container) (rate(container_cpu_cfs_throttled_periods_total{container!=\"\"${andMatch}}[${rateWindow}])) / sum by (namespace, pod, container) (rate(container_cpu_cfs_periods_total{container!=\"\"${andMatch}}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "datadog": null,
@@ -68,7 +68,7 @@
       "dimension": "per container",
       "recommended": true,
       "safeDefault": { "fail": { "gt": 0 } },
-      "queries": { "prometheus": "sum by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total${match}[1m]))" },
+      "queries": { "prometheus": "sum by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total${match}[${rateWindow}]))" },
       "names": {
         "telegraf": { "metric": "kubernetes_pod_container.restarts_total", "kind": "counter", "scale": 60, "note": "inputs.kube_inventory; one series per container_name" },
         "datadog": { "metric": "kubernetes_state.container.restarts", "kind": "counter", "scale": 60, "note": "a raw restart count, although metadata.csv calls it a gauge; one series per kube_container_name" },
@@ -86,7 +86,7 @@
       "dimension": "per container",
       "recommended": false,
       "safeDefault": { "fail": { "gt": 0 } },
-      "queries": { "prometheus": "sum by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total${match}[1m]) and on (namespace, pod, container) kube_pod_container_status_last_terminated_reason{reason=\"OOMKilled\"${andMatch}}) or 0 * sum by (namespace, pod, container) (kube_pod_container_status_restarts_total${match})" },
+      "queries": { "prometheus": "sum by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total${match}[${rateWindow}]) and on (namespace, pod, container) kube_pod_container_status_last_terminated_reason{reason=\"OOMKilled\"${andMatch}}) or 0 * sum by (namespace, pod, container) (kube_pod_container_status_restarts_total${match})" },
       "names": {
         "telegraf": null,
         "datadog": null,

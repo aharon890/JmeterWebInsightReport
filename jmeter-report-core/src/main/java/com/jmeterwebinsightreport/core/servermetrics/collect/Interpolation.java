@@ -124,7 +124,8 @@ public final class Interpolation {
         Matcher left = LEFTOVER.matcher(out);
         if (left.find()) {
             return new Result(null, left.group() + " is not a placeholder this collector resolves "
-                    + "(${env.*}, ${run.*}, ${secret.*}); left in place it would reach the source as a "
+                    + "(${env.*}, ${run.*}, ${secret.*}, and ${rateWindow} in a query); left in place it would reach the "
+                    + "source as a "
                     + "literal and match nothing", secretsUsed);
         }
         return new Result(out.toString(), null, secretsUsed);

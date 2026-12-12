@@ -992,7 +992,10 @@ jmeter -g results.jtl -o report -Jwebinsight.report.annotations=report-annotatio
 
 Step 2 takes exactly one of `--prometheus-url URL [--prometheus-token-env NAME]`, `--recording DIR`
 or `--csv FILE`, plus `--step` (default `15s`) and `--clock-offset` (a signed duration added to every
-timestamp, for servers whose clocks are known to be off). Where the metrics come from is **never** in the
+timestamp, for servers whose clocks are known to be off). Every catalogue rate reads `[${rateWindow}]`, four scrape intervals
+(spec 010, `RateWindow`): `wir-collect` reads the interval from Prometheus's `/api/v1/targets` (also its default `--step`)
+or takes `--scrape-interval`/`--rate-window`, and the payload's `rateWindow`, written only when it is not `1m`, is what the
+mapper and the page fill the same slot with, in a catalogue query and in an assert's own query alike. Where the metrics come from is **never** in the
 file (C8): the annotations file says *what* is expected of *which component*, the collector's
 command line says where to fetch it, and a report reads only the payload the collector wrote.
 Step 3 needs both properties. `-g -o` demands an empty output directory, so there is nothing to
@@ -1106,7 +1109,7 @@ grammar, handed the report's own parse of the JTL so it is read once (F22; the p
 `wir-collect` writes from the file, `WebInsightDataExporterTest` compares them whole) — into a temp payload, with `--test-name` = the report title, `--rampup` = the configured
 ramp-up and `--collected-at` = the CSV's mtime (so a rebuild keeps the collectionId and the drafts).
 Reader options are `webinsight.report.servermetrics.<step|clockoffset|timezone|from|layout|columns|
-csvcolumns|component|env>`. A collection the collector refuses becomes `ReportConfiguration
+csvcolumns|component|env|scrapeinterval|ratewindow>`. A collection the collector refuses becomes `ReportConfiguration
 .serverDataProblem` → a refused (UNREADABLE) payload, never an ExportException (decision B). A relative
 path missing in the cwd is looked up beside the JTL. Never at test end: the listener's `testEnded` runs
 before the data exists, and ignores `webinsight.report.servermetrics` altogether (an INFO line), so one
@@ -1155,7 +1158,7 @@ read from three points up is used. The payload says where the step came from, `s
 `asked`, `measured`, `assumed`); the judge counts a series on a given step, and on its own spacing otherwise. `measureCsv` puts either into the
 options only when the flag was absent and prints `step 5s, measured from the file's rows` / `layout wide,
 read from the header`, naming the override; nothing measured says nothing. Both paths (`wir-collect`,
-`jmeter -g`) get it. Prometheus and `--recording` keep 15 s. E28 sets 15 s explicitly to keep its H11 case.
+`jmeter -g`) get it. Prometheus's default step is its scrape interval (spec 010), `--recording` keeps 15 s. E28 sets 15 s explicitly to keep its H11 case.
 
 **The committed payloads cannot drift.** `WirCollectTest.theCommittedPayloadsAreWhatTodaysCollectorWritesFromTheirCsv`
 re-collects E26's, E27's and the goldens' CSVs with today's collector and compares every series and

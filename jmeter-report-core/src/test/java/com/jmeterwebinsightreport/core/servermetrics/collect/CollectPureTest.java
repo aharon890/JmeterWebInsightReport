@@ -187,6 +187,10 @@ class CollectPureTest {
         assertTrue(Interpolation.resolve("up{c=\"${evn.cluster}\"}", scope, Interpolation.Site.QUERY).problem()
                 .contains("${evn.cluster} is not a placeholder this collector resolves"));
         assertTrue(Interpolation.resolve("${ENV.cluster}", scope, Interpolation.Site.QUERY).failed());
+        // Spec 010: a misspelt rate window names the one the mapper fills.
+        assertEquals("${ratewindow} is not a placeholder this collector resolves (${env.*}, ${run.*}, ${secret.*},"
+                + " and ${rateWindow} in a query); left in place it would reach the source as a literal and match nothing",
+                Interpolation.resolve("rate(x[${ratewindow}])", scope, Interpolation.Site.QUERY).problem());
         assertTrue(Interpolation.resolve("${env.${run.runId}}", scope, Interpolation.Site.QUERY).failed());
     }
 }

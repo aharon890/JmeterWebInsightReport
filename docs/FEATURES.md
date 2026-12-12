@@ -695,9 +695,13 @@ when the two disagree.
   `--component` read a long export whose columns have other names and no component — InfluxDB 2's
   annotated CSV, blocks and all, InfluxDB 3 and Dynatrace — and `--time-zone` names the zone of a
   time written with none). `--step` sets the resolution, and when given the spacing every series' points are counted on (default: a CSV's own
-  spacing, read from its rows as the report reads them, from three points up, and printed; else `15s`; a Grafana `Time,component/metric,…` header is likewise read as wide
+  spacing, read from its rows as the report reads them, from three points up, and printed; with `--prometheus-url`, the scrape
+  interval its targets report; else `15s`; a Grafana `Time,component/metric,…` header is likewise read as wide
   without `--layout`), and
-  `--clock-offset` shifts every timestamp for servers whose clocks are known to be off. `--env NAME`
+  `--clock-offset` shifts every timestamp for servers whose clocks are known to be off. Every catalogue rate reads
+  `[${rateWindow}]`, four scrape intervals (Grafana's `$__rate_interval`): `[1m]` at 15 s, `[4m]` at 1 m, read from
+  Prometheus's targets or given by `--scrape-interval` or `--rate-window`, and filled the same way in an assert's own
+  query; the payload records it as `rateWindow` when it is not `1m`, and the report and the page fill from it. `--env NAME`
   picks the `serverMetrics.environments` entry `${env.*}` placeholders are resolved from (default:
   the file's `defaultEnv`), `--max-wait` sets how long a source may take to settle (default `10m`),
   and `--no-wait` takes what the sources hold now. Connection details are never in the file.
@@ -1477,7 +1481,7 @@ All settings can be overridden via JMeter `-J` properties. CLI properties take p
 | `webinsight.report.failonerror` | `true` — an incomplete artifact set, or a gate that could not be built from the file, exits non-zero |
 | `webinsight.report.failonassert` | `false` — `true` exits non-zero on a client FAIL or a FAIL on any server component |
 | `webinsight.report.server.minimumpoints` | none — the fewest points (times of the data's own grid in the judged window holding a value) a server assert is judged on; under it the assert is `TOO_FEW_POINTS`, never a failure. Not a whole number of 1 or more: warned about and ignored |
-| `webinsight.report.servermetrics.*` | none — for a CSV given to `-g` or to the listener's Rebuild button: `step`, `clockoffset`, `timezone`, `from`, `layout`, `columns`, `csvcolumns`, `component`, `env`, each the collector's flag of the same name |
+| `webinsight.report.servermetrics.*` | none — for a CSV given to `-g` or to the listener's Rebuild button: `step`, `clockoffset`, `timezone`, `from`, `layout`, `columns`, `csvcolumns`, `component`, `env`, `scrapeinterval`, `ratewindow`, each the collector's flag of the same name |
 | `webinsight.report.servermetrics` | none, never auto-detected — a CSV exported from a monitoring tool, which `jmeter -g` collects in-process, or the `server-metrics.json` payload `wir-collect` wrote for this run. Read by the `-g -o` step and by the listener's **Rebuild report with server data** button, where it wins over the **Server data (CSV)** field. At the end of a run the listener writes its report before the server data exists and ignores the property, so one `run.properties` serves both commands |
 | `webinsight.report.externaldata` | `false` — `true` always writes the chart data to a sibling `-data.js` (see [External Data Mode](#external-data-mode)) |
 | `webinsight.report.externaldata.threshold` | `10000000` (characters) — the size above which the chart data goes to the sibling file |

@@ -314,6 +314,200 @@ class SourcesAndCollectorTest {
         }
     }
 
+    // ---- the scrape interval Prometheus reports (spec 010) ----------------------------
+
+    private static String targets(String... intervals) {
+        StringBuilder active = new StringBuilder();
+        for (String interval : intervals) {
+            if (active.length() > 0) active.append(',');
+            active.append("{\"labels\":{\"job\":\"j\"},\"health\":\"up\"")
+                    .append(interval == null ? "" : ",\"scrapeInterval\":\"" + interval + "\"").append('}');
+        }
+        return "{\"status\":\"success\",\"data\":{\"activeTargets\":[" + active + "],\"droppedTargets\":[]}}";
+    }
+
+    /** One JDK HttpServer answering {@code /api/v1/targets} with {@code status} and {@code body}. */
+    private static ScrapeIntervals askRealServer(int status, String body, Map<String, String> secrets,
+                                                 Map<String, String> authEnv, List<String> seen) throws Exception {
+        com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/targets", exchange -> {
+            seen.add(exchange.getRequestURI().getRawQuery() + " | " + exchange.getRequestHeaders().getFirst("Authorization"));
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(status, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        server.start();
+        try {
+            ServerSource src = ServerSource.prometheus("prom",
+                    "http://127.0.0.1:" + server.getAddress().getPort() + "/api/v1", 15_000, 0, authEnv);
+            return PrometheusSource.live(secrets, PrometheusSource.Settle.none()).scrapeIntervals(src);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void theScrapeIntervalIsReadFromPrometheussActiveTargetsWithTheRangeQueriesToken() throws Exception {
+        Map<String, String> secrets = new LinkedHashMap<>();
+        secrets.put("PROM_TOKEN", "t0k3n");
+        Map<String, String> bearer = new LinkedHashMap<>();
+        bearer.put("bearerTokenEnv", "PROM_TOKEN");
+        List<String> seen = new ArrayList<>();
+
+        ScrapeIntervals one = askRealServer(200, targets("1m", "1m"), secrets, bearer, seen);
+
+        assertTrue(one.known(), one.problem());
+        assertEquals(60_000L, one.largestMillis());
+        assertEquals(2, one.targets());
+        assertFalse(one.disagree());
+        assertEquals(Collections.singletonList("state=active | Bearer t0k3n"), seen);
+    }
+
+    @Test
+    void targetsThatDisagreeAreAllReportedAndTheLargestIsTheScrapeInterval() throws Exception {
+        ScrapeIntervals mixed = askRealServer(200, targets("15s", "1m", "30s", "1m30s", null),
+                Collections.<String, String>emptyMap(), Collections.<String, String>emptyMap(), new ArrayList<String>());
+        assertTrue(mixed.known(), mixed.problem());
+        assertEquals(90_000L, mixed.largestMillis());
+        assertEquals(java.util.Arrays.asList(15_000L, 30_000L, 60_000L, 90_000L), mixed.distinctMillis());
+        assertEquals(4, mixed.targets(), "a target that reports no interval is not counted");
+        assertTrue(mixed.disagree());
+    }
+
+    @Test
+    void anIntervalPrometheusCannotSayIsUnknownWithTheReason() throws Exception {
+        Map<String, String> none = Collections.<String, String>emptyMap();
+        ScrapeIntervals noTargets = askRealServer(200, targets(), none, none, new ArrayList<String>());
+        assertFalse(noTargets.known());
+        assertEquals("it has no active target", noTargets.problem());
+
+        ScrapeIntervals noField = askRealServer(200, targets(null, null), none, none, new ArrayList<String>());
+        assertFalse(noField.known());
+        assertEquals("no active target reports a scrapeInterval; an older Prometheus does not", noField.problem());
+
+        ScrapeIntervals error = askRealServer(500, "{\"status\":\"error\",\"errorType\":\"internal\",\"error\":\"boom\"}",
+                none, none, new ArrayList<String>());
+        assertFalse(error.known());
+        assertTrue(error.problem().startsWith("HTTP 500: "), error.problem());
+        assertTrue(error.problem().contains("/api/v1/targets?state=active"), error.problem());
+
+        ScrapeIntervals denied = askRealServer(401, "", none, none, new ArrayList<String>());
+        assertTrue(denied.problem().contains("--prometheus-token-env"), denied.problem());
+
+        ScrapeIntervals notJson = askRealServer(200, "<html>proxy</html>", none, none, new ArrayList<String>());
+        assertFalse(notJson.known());
+        assertTrue(notJson.problem().startsWith("the targets answer is not JSON"), notJson.problem());
+
+        ScrapeIntervals odd = askRealServer(200, targets("soon"), none, none, new ArrayList<String>());
+        assertFalse(odd.known());
+        assertEquals("no active target reports a scrapeInterval; an older Prometheus does not", odd.problem());
+    }
+
+    @Test
+    void aClosedPortIsUnknownNamingTheConnectionAndNoOtherReaderCanSay() throws Exception {
+        int port;
+        try (java.net.ServerSocket s = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))) {
+            port = s.getLocalPort();
+        }
+        ScrapeIntervals closed = PrometheusSource.live(Collections.<String, String>emptyMap(), PrometheusSource.Settle.none())
+                .scrapeIntervals(ServerSource.prometheus("prom", "http://127.0.0.1:" + port + "/api/v1", 15_000, 0,
+                        Collections.<String, String>emptyMap()));
+        assertFalse(closed.known());
+        assertTrue(closed.problem().startsWith("GET http://127.0.0.1:" + port + "/api/v1/targets?state=active failed: "),
+                closed.problem());
+        assertTrue(closed.problem().contains("ConnectException"), closed.problem());
+
+        ScrapeIntervals file = new FileSource().scrapeIntervals(ServerSource.file("rec", "x", 15_000, 0));
+        assertFalse(file.known());
+    }
+
+    /** The collector asks through the source's resolved URL, its secrets masked by value in whatever comes back. */
+    @Test
+    void theCollectorAsksTheResolvedUrlAndMasksItsSecretsInTheReason() throws Exception {
+        Map<String, String> secrets = new LinkedHashMap<>();
+        secrets.put("T", "s3cr3t-canary");
+        FakeHttp http = new FakeHttp("{\"status\":\"error\",\"error\":\"denied for s3cr3t-canary\"}");
+        http.status = 500;
+        ServerMetricsConfig config = ServerMetricsConfig.builder()
+                .source(ServerSource.prometheus("prom", "https://h/${secret.T}/api/v1?t=${secret.T}", 15_000, 0,
+                        Collections.<String, String>emptyMap()))
+                .build();
+        Map<ServerSource.Type, SeriesSource> readers = new EnumMap<>(ServerSource.Type.class);
+        readers.put(ServerSource.Type.PROMETHEUS, new PrometheusSource(http, new FakeTiming(WINDOW.getEnd()),
+                secrets, PrometheusSource.Settle.none()));
+
+        ScrapeIntervals read = new Collector(readers, secrets).scrapeIntervals(config, null,
+                new Collector.Run("abcdef0123456789", "Checkout", WINDOW), config.source("prom"));
+
+        assertEquals("https://h/s3cr3t-canary/api/v1/targets?t=s3cr3t-canary&state=active", http.calls.get(0).toString());
+        assertFalse(read.known());
+        assertFalse(read.problem().contains("s3cr3t-canary"), read.problem());
+        assertTrue(read.problem().contains("denied for ***"), read.problem());
+
+        FakeHttp ok = new FakeHttp(targets("30s"));
+        readers.put(ServerSource.Type.PROMETHEUS, new PrometheusSource(ok, new FakeTiming(WINDOW.getEnd()),
+                secrets, PrometheusSource.Settle.none()));
+        assertEquals(30_000L, new Collector(readers, secrets).scrapeIntervals(config, null,
+                new Collector.Run("abcdef0123456789", "Checkout", WINDOW), config.source("prom")).largestMillis());
+    }
+
+    /**
+     * A collection under a non-default window asks every rate query with it, the asserts' and the catalogue's own
+     * (D1) alike, and records it in the payload; at the default the payload carries no such key.
+     */
+    @Test
+    void theCollectionAsksUnderItsRateWindowAndRecordsItOnlyOffTheDefault() throws Exception {
+        Catalogue acme = Catalogue.fromFiles(Collections.singletonMap("acme", new ObjectMapper().readTree(
+                "{\"type\":\"acme\",\"version\":1,\"exporter\":\"acme_exporter\",\"metrics\":["
+                        + "{\"name\":\"reqs\",\"queries\":{\"prometheus\":\"sum(rate(acme_reqs_total${match}[${rateWindow}]))\"}},"
+                        + "{\"name\":\"errs\",\"queries\":{\"prometheus\":\"sum(rate(acme_errs_total${match}[${rateWindow}]))\"}}]}")));
+        CatalogueMetric reqs = acme.type("acme").metric("reqs");
+        for (com.jmeterwebinsightreport.core.servermetrics.RateWindow window : java.util.Arrays.asList(
+                com.jmeterwebinsightreport.core.servermetrics.RateWindow.DEFAULT,
+                com.jmeterwebinsightreport.core.servermetrics.RateWindow.forScrapeInterval(60_000))) {
+            ServerMetricsConfig config = ServerMetricsConfig.builder()
+                    .source(ServerSource.prometheus(ServerSource.COLLECTION_ID, "https://prom.corp/api/v1", 15_000, 0,
+                            Collections.<String, String>emptyMap()))
+                    .gate(ServerGate.component("db", null, "acme", DB_MATCH))
+                    .rateWindow(window)
+                    .kpi(ServerKpi.builder(ServerSource.COLLECTION_ID, reqs.identity(DB_MATCH, window)).id("db-reqs")
+                            .metric(reqs.name()).reducer(Reducer.parse("max")).gate("db")
+                            .fail(Predicate.of(Predicate.Op.GT, 90)).build())
+                    .build();
+            FakeHttp http = new FakeHttp(matrix("a", 1_700_000_000L, 1, 1_700_000_015L, 2, 1_700_000_030L, 3,
+                    1_700_000_045L, 4, 1_700_000_060L, 5));
+            Map<ServerSource.Type, SeriesSource> readers = new EnumMap<>(ServerSource.Type.class);
+            readers.put(ServerSource.Type.PROMETHEUS, new PrometheusSource(http, new FakeTiming(WINDOW.getEnd() + 60_000),
+                    Collections.<String, String>emptyMap(), PrometheusSource.Settle.none()));
+
+            ServerMetricsPayload p = new Collector(readers, Collections.<String, String>emptyMap(), acme)
+                    .collect(config, null, new Collector.Run("abcdef0123456789", "Checkout", WINDOW), "now");
+
+            String w = window.text();
+            assertEquals(2, http.calls.size(), http.calls.toString());
+            for (URI call : http.calls) {
+                assertTrue(call.getRawQuery().contains("%5B" + w + "%5D"), w + ": " + call);
+            }
+            assertNotNull(p.findByQuery(ServerSource.COLLECTION_ID,
+                    "sum(rate(acme_reqs_total{instance=\"db-1\"}[" + w + "]))", "db"), p.getSeries().toString());
+            assertNotNull(p.findByQuery(ServerSource.COLLECTION_ID,
+                    "sum(rate(acme_errs_total{instance=\"db-1\"}[" + w + "]))", "db"), "the catalogue's extra too");
+            assertEquals(2, p.getSeries().size(), "the assert's series is not asked twice");
+            String written = new ObjectMapper().writeValueAsString(p);
+            if (window.isDefault()) {
+                assertNull(p.getRateWindow());
+                assertFalse(written.contains("rateWindow"), written);
+            } else {
+                assertEquals("4m", p.getRateWindow());
+                assertTrue(written.contains("\"window\":{\"start\":1700000000000,\"end\":1700000060000"), written);
+                assertTrue(written.contains("},\"rateWindow\":\"4m\",\"sources\":["), "after the window: " + written);
+                assertEquals(window, p.rateWindow());
+            }
+        }
+    }
+
     @Test
     void aRefusedConnectionSaysSoInsteadOfFailedNull() throws Exception {
         // R3-16. The JDK client reports a refused connection as a ConnectException with a null

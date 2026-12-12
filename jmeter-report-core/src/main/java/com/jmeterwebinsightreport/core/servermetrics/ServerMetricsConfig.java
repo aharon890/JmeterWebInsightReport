@@ -34,6 +34,7 @@ public final class ServerMetricsConfig {
     private final String defaultEnv;
     private final Double coverageFloor;
     private final boolean excludeRampUp;
+    private final RateWindow rateWindow;
     private final List<AssertionValidator.Finding> problems;
 
     private ServerMetricsConfig(Builder b) {
@@ -53,6 +54,7 @@ public final class ServerMetricsConfig {
         this.defaultEnv = b.defaultEnv;
         this.coverageFloor = b.coverageFloor;
         this.excludeRampUp = b.excludeRampUp;
+        this.rateWindow = b.rateWindow;
         this.problems = Collections.unmodifiableList(new ArrayList<>(b.problems));
     }
 
@@ -104,6 +106,13 @@ public final class ServerMetricsConfig {
     /** Whether the window excludes {@code [startTime, rampUpEnd]} when the run declared a ramp-up. */
     public boolean excludeRampUp() { return excludeRampUp; }
 
+    /**
+     * The window every {@code ${rateWindow}} of this block was filled with (spec 010): the catalogue's queries and
+     * the asserts' own. Not a key of the file: the mapper is handed it (the collector's scrape interval, or the
+     * payload's {@code rateWindow}), so every reader of the block resolves a catalogue metric with the same text.
+     */
+    public RateWindow rateWindow() { return rateWindow; }
+
     /** Config-level faults, as findings under the id {@code serverMetrics}. */
     public List<AssertionValidator.Finding> problems() { return problems; }
 
@@ -141,6 +150,7 @@ public final class ServerMetricsConfig {
         b.defaultEnv = defaultEnv;
         b.coverageFloor = coverageFloor;
         b.excludeRampUp = excludeRampUp;
+        b.rateWindow = rateWindow;
         b.problems.addAll(problems);
         return b.build();
     }
@@ -154,6 +164,7 @@ public final class ServerMetricsConfig {
         private String defaultEnv;
         private Double coverageFloor;
         private boolean excludeRampUp = true;
+        private RateWindow rateWindow = RateWindow.DEFAULT;
         private final List<AssertionValidator.Finding> problems = new ArrayList<>();
 
         private Builder() {
@@ -178,6 +189,7 @@ public final class ServerMetricsConfig {
         /** A floor of 0, or null, is no minimum. */
         public Builder coverageFloor(Double v) { this.coverageFloor = v == null || v <= 0 ? null : v; return this; }
         public Builder excludeRampUp(boolean v) { this.excludeRampUp = v; return this; }
+        public Builder rateWindow(RateWindow v) { this.rateWindow = v == null ? RateWindow.DEFAULT : v; return this; }
         public Builder problem(AssertionValidator.Finding f) { problems.add(f); return this; }
 
         public ServerMetricsConfig build() {

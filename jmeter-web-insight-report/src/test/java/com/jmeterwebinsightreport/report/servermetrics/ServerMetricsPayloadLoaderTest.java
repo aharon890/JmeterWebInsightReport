@@ -143,6 +143,36 @@ class ServerMetricsPayloadLoaderTest {
         assertTrue(r.problem().contains("sm.json"));
     }
 
+    /**
+     * Spec 010: the rate window the collection used travels in the payload, and the report fills its queries with
+     * it. One that is not a Prometheus duration would fill every catalogue query with text Prometheus refuses, so
+     * the payload is refused as unreadable, naming it; absent, it is the default.
+     */
+    @Test
+    void theRateWindowTravelsAndOneThatIsNotAPrometheusDurationIsRefused() throws Exception {
+        String good = payload(ServerMetricsPayload.SCHEMA, "abc");
+        ServerMetricsPayloadLoader.Result absent = new ServerMetricsPayloadLoader().read(write("a.json", good), "abc");
+        assertTrue(absent.present(), absent.problem());
+        assertNull(absent.payload().getRateWindow());
+        assertEquals("1m", absent.payload().rateWindow().text());
+
+        ServerMetricsPayloadLoader.Result four = new ServerMetricsPayloadLoader().read(write("b.json",
+                good.replace("\"window\":", "\"rateWindow\":\"4m\",\"window\":")), "abc");
+        assertTrue(four.present(), four.problem());
+        assertEquals("4m", four.payload().getRateWindow());
+        assertEquals(240_000L, four.payload().rateWindow().millis());
+
+        ServerMetricsPayloadLoader.Result bad = new ServerMetricsPayloadLoader().read(write("c.json",
+                good.replace("\"window\":", "\"rateWindow\":\"4 minutes\",\"window\":")), "abc");
+        assertFalse(bad.present());
+        assertEquals(ServerMetricsPayloadLoader.Refusal.UNREADABLE, bad.refusal());
+        assertTrue(bad.problem().contains("c.json"), bad.problem());
+        assertTrue(bad.problem().endsWith("carries rateWindow '4 minutes', which is not a Prometheus duration such as"
+                + " \"1m\" or \"90s\" - was it edited by hand?"), bad.problem());
+        assertEquals("the server-metrics payload 'c.json' carries rateWindow '4 minutes', which is not a Prometheus"
+                + " duration such as \"1m\" or \"90s\" - was it edited by hand?", bad.detail());
+    }
+
     @Test
     void anotherRunsPayloadIsRefusedOutright() throws Exception {
         // Not rendered under a banner: a foreign payload drawn under this run's headings is the

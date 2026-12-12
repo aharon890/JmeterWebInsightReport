@@ -155,6 +155,15 @@ public final class ServerMetricsPayloadLoader {
                     + "(leave both unset to use the default). Re-run wir-collect against this run's "
                     + "results with the matching name");
         }
+        // The rate window every catalogue query is filled with (spec 010): text Prometheus would refuse would turn every
+        // rate query into a series the collection never asked for, so it is refused here, in one sentence, not as a
+        // NOT_JUDGED on every assert.
+        if (payload.getRateWindow() != null && payload.rateWindow() == null) {
+            String rateWindow = payload.getRateWindow();
+            return refuse(Refusal.UNREADABLE, file, where -> "the server-metrics payload " + where
+                    + " carries rateWindow '" + rateWindow + "', which is not a Prometheus duration such as \"1m\" or"
+                    + " \"90s\" - was it edited by hand?");
+        }
         // Every series status must be one this version knows: a hand-edited file or a newer
         // writer's word is a problem here, never an IllegalArgumentException in the evaluator.
         for (ServerMetricsPayload.SeriesRecord s : payload.getSeries()) {

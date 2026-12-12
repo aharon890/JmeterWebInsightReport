@@ -1,0 +1,137 @@
+package com.jmeterwebinsightreport.core.servermetrics;
+
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * The window of the catalogue's {@code rate(...[window])} queries (spec 010): the text the
+ * {@code ${rateWindow}} placeholder is filled with, beside {@code ${match}} and {@code ${andMatch}}.
+ *
+ * <p>A rate needs two scrapes inside its window, so the window follows the scrape interval: four of
+ * them, Grafana's {@code $__rate_interval} rule. At the default 15 s that is {@code 1m}, the window every
+ * catalogue query was written with before the placeholder, so a collection at the default resolves every
+ * query to the text it always had. It is written as a Prometheus duration in the largest whole unit
+ * ({@code 1m}, {@code 40s}, {@code 90s}, {@code 4h}): {@link Durations#format}'s {@code 1.5m} is not one.
+ *
+ * <p>A window read from a payload keeps the text it was written with, so the mapper and the page, which
+ * fills the same text from its copy of the payload, resolve one query.
+ */
+public final class RateWindow {
+
+    /** The placeholder a query template (or an assert's own query) writes for the window. */
+    public static final String PLACEHOLDER = "${rateWindow}";
+
+    /** The scrape interval assumed when none is given or read: Prometheus's step default, 15 s. */
+    public static final long DEFAULT_SCRAPE_INTERVAL_MILLIS = 15_000L;
+
+    /** How many scrape intervals the window spans: Grafana's {@code $__rate_interval}. */
+    public static final int SCRAPES = 4;
+
+    /** Four times 15 s: {@code 1m}. */
+    public static final RateWindow DEFAULT = forScrapeInterval(DEFAULT_SCRAPE_INTERVAL_MILLIS);
+
+    /** Prometheus's duration grammar (model.ParseDuration): units largest first, each at most once. */
+    private static final Pattern PROMETHEUS_DURATION = Pattern.compile(
+            "(?:(\\d+)y)?(?:(\\d+)w)?(?:(\\d+)d)?(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?(?:(\\d+)ms)?");
+    private static final long[] UNIT_MILLIS = {
+            365L * 86_400_000L, 7L * 86_400_000L, 86_400_000L, 3_600_000L, 60_000L, 1_000L, 1L};
+
+    private final long millis;
+    private final String text;
+
+    private RateWindow(long millis, String text) {
+        this.millis = millis;
+        this.text = text;
+    }
+
+    /** Four times the scrape interval. */
+    public static RateWindow forScrapeInterval(long scrapeIntervalMillis) {
+        if (scrapeIntervalMillis <= 0) {
+            throw new IllegalArgumentException("a scrape interval must be positive: " + scrapeIntervalMillis);
+        }
+        return of(SCRAPES * scrapeIntervalMillis);
+    }
+
+    /** A window given in milliseconds, written in the largest whole unit. */
+    public static RateWindow of(long millis) {
+        if (millis <= 0) {
+            throw new IllegalArgumentException("a rate window must be positive: " + millis);
+        }
+        return new RateWindow(millis, format(millis));
+    }
+
+    /** A window as written (a payload's {@code rateWindow}), or {@code null} when it is not a Prometheus duration. */
+    public static RateWindow parse(String text) {
+        Long millis = parseMillis(text);
+        return millis == null ? null : new RateWindow(millis, text);
+    }
+
+    /**
+     * Milliseconds of a Prometheus duration — {@code 15s}, {@code 1m30s}, {@code 500ms}, {@code 1d}, as a
+     * target's {@code scrapeInterval} is written — or {@code null} when the text is not one, or is zero.
+     * No space, no fraction, no sign: Prometheus refuses each.
+     */
+    public static Long parseMillis(String text) {
+        if (text == null || text.isEmpty()) return null;
+        Matcher m = PROMETHEUS_DURATION.matcher(text);
+        if (!m.matches()) return null;
+        long total = 0;
+        try {
+            for (int i = 0; i < UNIT_MILLIS.length; i++) {
+                String n = m.group(i + 1);
+                if (n != null) {
+                    total = Math.addExact(total, Math.multiplyExact(Long.parseLong(n), UNIT_MILLIS[i]));
+                }
+            }
+        } catch (ArithmeticException | NumberFormatException e) {
+            return null;
+        }
+        return total > 0 ? total : null;
+    }
+
+    /** The largest whole unit of ms, s, m, h, d: 60000 is {@code 1m}, 90000 {@code 90s}, 1500 {@code 1500ms}. */
+    public static String format(long millis) {
+        if (millis % 86_400_000L == 0) return millis / 86_400_000L + "d";
+        if (millis % 3_600_000L == 0) return millis / 3_600_000L + "h";
+        if (millis % 60_000L == 0) return millis / 60_000L + "m";
+        if (millis % 1_000L == 0) return millis / 1_000L + "s";
+        return millis + "ms";
+    }
+
+    /** {@code query} with every {@code ${rateWindow}} filled by {@code window}, the default when it is null. */
+    public static String fill(RateWindow window, String query) {
+        return (window == null ? DEFAULT : window).fill(query);
+    }
+
+    /** {@code query} with every {@code ${rateWindow}} filled; null stays null. */
+    public String fill(String query) {
+        return query == null || !query.contains(PLACEHOLDER) ? query : query.replace(PLACEHOLDER, text);
+    }
+
+    public long millis() { return millis; }
+
+    /** The window as a query writes it: {@code 1m}, {@code 4m}. */
+    public String text() { return text; }
+
+    /** Whether this is the window every query had before the placeholder: the text {@code 1m}. */
+    public boolean isDefault() {
+        return DEFAULT_TEXT.equals(text);
+    }
+
+    private static final String DEFAULT_TEXT = "1m";
+
+    @Override
+    public boolean equals(Object o) {
+        return o instanceof RateWindow && ((RateWindow) o).text.equals(text);
+    }
+
+    @Override
+    public int hashCode() {
+        return text.hashCode();
+    }
+
+    @Override
+    public String toString() {
+        return text;
+    }
+}

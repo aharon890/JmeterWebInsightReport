@@ -149,6 +149,41 @@ class ServerMetricsMapperTest {
     }
 
     /**
+     * Spec 010: the block is mapped under a rate window, and both a catalogue metric's identity and an assert's own
+     * query get it, by one function. With none given, the window is {@code 1m}: today's text.
+     */
+    @Test
+    void theRateWindowFillsTheCatalogueQueryAndAnAssertsOwnQuery() throws Exception {
+        String block = "{\"components\":{\"db\":{\"type\":\"postgres\"},\"c\":{\"type\":\"custom\"}},\"asserts\":["
+                + "{\"component\":\"db\",\"metric\":\"throughput.commits\",\"fail\":{\"gt\":1000}},"
+                + "{\"id\":\"reqs\",\"component\":\"c\",\"query\":\"sum(rate(http_requests_total[${rateWindow}]))\","
+                + "\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":5}},"
+                + "{\"component\":\"c\",\"query\":\"sum(rate(errors_total[${rateWindow}]))\",\"reduce\":{\"kind\":\"max\"},"
+                + "\"fail\":{\"gt\":5}}]}";
+        ServerMetricsJson json = parse("{\"serverMetrics\":" + block + "}").getServerMetrics();
+
+        ServerMetricsMapper.Result atDefault = new ServerMetricsMapper().map(json);
+        assertEquals(com.jmeterwebinsightreport.core.servermetrics.RateWindow.DEFAULT, atDefault.config().rateWindow());
+        assertEquals("sum by (instance) (rate(pg_stat_database_xact_commit[1m]))", atDefault.config().kpis().get(0).query());
+        assertEquals("sum(rate(http_requests_total[1m]))", atDefault.config().kpis().get(1).query());
+
+        com.jmeterwebinsightreport.core.servermetrics.RateWindow at60 =
+                com.jmeterwebinsightreport.core.servermetrics.RateWindow.forScrapeInterval(60_000);
+        ServerMetricsMapper.Result r = new ServerMetricsMapper().map(json, at60);
+        assertTrue(r.findings().isEmpty(), r.findings().toString());
+        assertEquals(at60, r.config().rateWindow());
+        List<ServerKpi> kpis = r.config().kpis();
+        assertEquals("sum by (instance) (rate(pg_stat_database_xact_commit[4m]))", kpis.get(0).query());
+        assertEquals("db-throughput-commits", kpis.get(0).id(), "a catalogue assert's id names the metric, whatever the window");
+        assertEquals("sum(rate(http_requests_total[4m]))", kpis.get(1).query());
+        assertEquals("reqs", kpis.get(1).id());
+        // A custom assert with no id is named after its query as it is judged: the filled one.
+        assertEquals("c-sum-rate-errors-total-4m", kpis.get(2).id());
+        assertEquals(at60, r.config().withSource(ServerSource.file(ServerSource.COLLECTION_ID, "rec", 15_000, 0))
+                .rateWindow(), "the collection's source keeps the window");
+    }
+
+    /**
      * A catalogue metric with no prometheus query - only a tool's name for it - is still a series
      * the collector can fetch from a CSV, so its assert resolves to the neutral identity
      * {@code <type>:<metric>}, the component's match in braces, rather than to no query at all.

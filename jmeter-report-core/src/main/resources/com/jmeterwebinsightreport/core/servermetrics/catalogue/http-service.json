@@ -17,7 +17,7 @@
       "direction": "lower",
       "dimension": "per service instance",
       "recommended": false,
-      "queries": { "prometheus": "sum by (instance) (rate(http_server_requests_seconds_count${match}[1m]))" },
+      "queries": { "prometheus": "sum by (instance) (rate(http_server_requests_seconds_count${match}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "datadog": null,
@@ -36,7 +36,7 @@
       "dimension": "per service instance",
       "recommended": true,
       "safeDefault": { "warn": { "gt": 0 } },
-      "queries": { "prometheus": "100 * (sum by (instance) (rate(http_server_requests_seconds_count{status=~\"5..\"${andMatch}}[1m])) or 0 * sum by (instance) (rate(http_server_requests_seconds_count${match}[1m]))) / sum by (instance) (rate(http_server_requests_seconds_count${match}[1m]))" },
+      "queries": { "prometheus": "100 * (sum by (instance) (rate(http_server_requests_seconds_count{status=~\"5..\"${andMatch}}[${rateWindow}])) or 0 * sum by (instance) (rate(http_server_requests_seconds_count${match}[${rateWindow}]))) / sum by (instance) (rate(http_server_requests_seconds_count${match}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "datadog": null,
@@ -53,7 +53,7 @@
       "direction": "higher",
       "dimension": "per service instance",
       "recommended": true,
-      "queries": { "prometheus": "1000 * sum by (instance) (rate(http_server_requests_seconds_sum${match}[1m])) / sum by (instance) (rate(http_server_requests_seconds_count${match}[1m]))" },
+      "queries": { "prometheus": "1000 * sum by (instance) (rate(http_server_requests_seconds_sum${match}[${rateWindow}])) / sum by (instance) (rate(http_server_requests_seconds_count${match}[${rateWindow}]))" },
       "names": {
         "telegraf": null,
         "datadog": null,
@@ -87,7 +87,7 @@
       "direction": "higher",
       "dimension": "per service instance",
       "recommended": false,
-      "queries": { "prometheus": "1000 * histogram_quantile(0.95, sum by (instance, le) (rate(http_server_requests_seconds_bucket${match}[1m])))" },
+      "queries": { "prometheus": "1000 * histogram_quantile(0.95, sum by (instance, le) (rate(http_server_requests_seconds_bucket${match}[${rateWindow}])))" },
       "names": {
         "telegraf": null,
         "datadog": null,
