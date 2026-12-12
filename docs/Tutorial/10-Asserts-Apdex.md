@@ -269,19 +269,36 @@ every way of not reaching one.
 
 ### Why a rule was not judged
 
+**Three words for "no verdict".** The page, the console and the header do not show the reason
+itself: they show one of three words for it, chosen by what you do about it, and the reason is in
+the sentence under the row.
+
+| Word | Reasons | Means |
+|---|---|---|
+| `ERROR` | `INVALID_RULE`, `SOURCE_FAILED` | The check could not run: the file is wrong, or the data could not be read. Fix the file or the source. Drawn in the fail colours with an outline |
+| `NO DATA` | `NO_MATCH`, `NO_VALUE` | Nothing in this run answered it: the target matched nothing, or the run has no value for it |
+| `SKIPPED` | `LOW_COVERAGE`, `TOO_FEW_POINTS`, `LOAD_NOT_ACHIEVED` | The data was there, and a condition the file or the run sets said not to judge on it |
+| `DISABLED` | `DISABLED` | Switched off on purpose |
+
+The reason is unchanged on the wire: `notJudged.reason` in the CI/CD JSON, the JUnit message, and
+the console's CONFIG ERROR line. The JSON adds the word beside it as `notJudgedGroup` (`ERROR`,
+`NO_DATA`, `SKIPPED` or `DISABLED`), the last key of the entry. The word decides nothing:
+`LOW_COVERAGE` reads SKIPPED and is still a configuration error for the STRICT jq line and
+`webinsight.report.server.failonerror`, as below.
+
 The first column is the reason as the CI/CD JSON and JUnit write it; the second is the word the
 report's tables, chips and filters show for it.
 
 | reason | Page reads | Cause | Fix |
 |---|---|---|---|
 | `DISABLED` | `DISABLED` | `enabled: false`. | Nothing; it was parked on purpose. |
-| `NO_MATCH` | `UNMATCHED` | The target selected nothing — no sampler matched, or every match recorded no samples. | Usually the target: check it against the sampler names the run produced. The report offers a did-you-mean. |
-| `NO_VALUE` | `NO VALUE` | The metric is real but this run cannot produce it — an off-grid percentile with no retained distribution, a JTL column the test did not write. On a server assert: no point fell inside the judged window. | **The run**, not the file. The rule would work against a run carrying the data. |
-| `INVALID_RULE` | `INVALID` | The file is wrong: unknown metric, a metric that does not exist in the rule's scope, an unparseable pattern, no bands, an unreadable target. A server assert has causes of its own (an unknown component, a `requiresLoad` that cannot be read, a `sustainedFor` the collection's step cannot hold, …), listed on the [Server tab](13-Server-Tab.md#why-a-server-assert-was-not-judged). | The rule. The message names what is wrong and suggests the nearest valid name. |
-| `SOURCE_FAILED` | `SOURCE FAILED` | *Server asserts only.* The series could not be collected — the metric source refused it or never answered (authentication, timeout, DNS, a 5xx), a placeholder the collector could not resolve, a catalogue metric with no Prometheus query asked of Prometheus or a recording, or a row of a `--csv` export that could not be read. The reason quotes the collector's error, and the rest of the source may still have answered (`PARTIAL`). | What the reason names: credentials or the endpoint, usually DevOps, not the test author; or, for a CSV row, the file that was exported. |
-| `LOW_COVERAGE` | `LOW COVERAGE` | *Server asserts only.* Data arrived, but covered less of the judged time than the `collection.coverageFloor` the file sets (no floor, no LOW COVERAGE). The reason names the coverage, the spacing and the longest hole. | The collector's wait, the data's spacing, or the floor. |
-| `TOO_FEW_POINTS` | `TOO FEW POINTS` | *Server asserts only.* The judged window held fewer points than the run's `webinsight.report.server.minimumpoints` asks for. The reason names both: `3 points; webinsight.report.server.minimumpoints asks for 10`. | The run: a longer run, a finer `--step`, or a lower minimum. |
-| `LOAD_NOT_ACHIEVED` | `LOAD NOT ACHIEVED` | *Server asserts only.* The run did not reach the load the assert's `requiresLoad` asks for (a target of this run and the throughput it must reach there), or that target matched no sampler, so the load was never measured — so a band written for the target load says nothing about this run. The reason names the throughput measured. | The run: re-run the test at the load the assert was written for, or lower the `requiresLoad` the assert states. |
+| `NO_MATCH` | `NO DATA` | The target selected nothing — no sampler matched, or every match recorded no samples. | Usually the target: check it against the sampler names the run produced. The report offers a did-you-mean. |
+| `NO_VALUE` | `NO DATA` | The metric is real but this run cannot produce it — an off-grid percentile with no retained distribution, a JTL column the test did not write. On a server assert: no point fell inside the judged window. | **The run**, not the file. The rule would work against a run carrying the data. |
+| `INVALID_RULE` | `ERROR` | The file is wrong: unknown metric, a metric that does not exist in the rule's scope, an unparseable pattern, no bands, an unreadable target. A server assert has causes of its own (an unknown component, a `requiresLoad` that cannot be read, a `sustainedFor` the collection's step cannot hold, …), listed on the [Server tab](13-Server-Tab.md#why-a-server-assert-was-not-judged). | The rule. The message names what is wrong and suggests the nearest valid name. |
+| `SOURCE_FAILED` | `ERROR` | *Server asserts only.* The series could not be collected — the metric source refused it or never answered (authentication, timeout, DNS, a 5xx), a placeholder the collector could not resolve, a catalogue metric with no Prometheus query asked of Prometheus or a recording, or a row of a `--csv` export that could not be read. The reason quotes the collector's error, and the rest of the source may still have answered (`PARTIAL`). | What the reason names: credentials or the endpoint, usually DevOps, not the test author; or, for a CSV row, the file that was exported. |
+| `LOW_COVERAGE` | `SKIPPED` | *Server asserts only.* Data arrived, but covered less of the judged time than the `collection.coverageFloor` the file sets (no floor, no `LOW_COVERAGE`). The reason names the coverage, the spacing and the longest hole. | The collector's wait, the data's spacing, or the floor. |
+| `TOO_FEW_POINTS` | `SKIPPED` | *Server asserts only.* The judged window held fewer points than the run's `webinsight.report.server.minimumpoints` asks for. The reason names both: `3 points; webinsight.report.server.minimumpoints asks for 10`. | The run: a longer run, a finer `--step`, or a lower minimum. |
+| `LOAD_NOT_ACHIEVED` | `SKIPPED` | *Server asserts only.* The run did not reach the load the assert's `requiresLoad` asks for (a target of this run and the throughput it must reach there), or that target matched no sampler, so the load was never measured — so a band written for the target load says nothing about this run. The reason names the throughput measured. | The run: re-run the test at the load the assert was written for, or lower the `requiresLoad` the assert states. |
 
 The four server-only reasons are counted on every gate and are always zero on a client rule; they
 are in the vocabulary so a server assert and a client rule that matched nothing say the same word.
@@ -344,7 +361,7 @@ Plus one state that belongs to the run rather than to a rule:
 
 | | |
 |---|---|
-| **NOT EVALUATED** | No rule gated. Either nothing was declared, or every declared rule is `NOT_JUDGED`. **This is not a pass.** A run with no gate has not passed one — it was reported, not judged. The CI/CD JSON's `status` is `UNKNOWN` in both cases. With no client rule declared there is no `gate` block, and `"assertsEvaluated"` is `false` unless server asserts were judged; with rules declared and none judged, `gate.status` is `NOT_EVALUATED`. With no client verdict, the header badge reads one of three things: `NO ASSERTS DECLARED` when the file declares neither client rules nor server asserts, `SERVER ASSERTS ONLY` when server asserts were judged (their verdict is the server chip beside it), and `ASSERTS NOT EVALUATED` otherwise. |
+| **NOT JUDGED** | No rule gated. Either nothing was declared, or every declared rule is `NOT_JUDGED`. **This is not a pass.** A run with no gate has not passed one — it was reported, not judged. The CI/CD JSON's `status` is `UNKNOWN` in both cases. With no client rule declared there is no `gate` block, and `"assertsEvaluated"` is `false` unless server asserts were judged; with rules declared and none judged, `gate.status` is `NOT_EVALUATED`. With no client verdict, the header badge reads one of three things: `NO ASSERTS DECLARED` when the file declares neither client rules nor server asserts, `SERVER ASSERTS ONLY` when server asserts were judged (their verdict is the server chip beside it), and `ASSERTS NOT JUDGED` otherwise. |
 
 > **Why there is no "inconclusive".** In CI such a status has to resolve to pass or fail anyway:
 > if it fails the build it is FAIL with extra vocabulary, and if it passes it is a silent green —
@@ -381,7 +398,7 @@ Plus one state that belongs to the run rather than to a rule:
    match is kept, passing ones included.
 5. **The run verdict is the worst status across rules that decided something.** `NOT_JUDGED` is
    neutral whatever its reason — it never moves the verdict in either direction. A gate of
-   nothing but `NOT_JUDGED` rules reports **NOT EVALUATED**, which is not a pass.
+   nothing but `NOT_JUDGED` rules reports **NOT JUDGED** (`gate.status` `NOT_EVALUATED`), which is not a pass.
 
 Declaring nothing is not the same as passing. A run with no gate, and no server asserts judged,
 reports `"assertsEvaluated": false`; it was reported, not judged.

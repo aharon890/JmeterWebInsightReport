@@ -440,8 +440,8 @@ test.describe('External data mode', () => {
   });
 
   for (const [state, word, sentence] of [
-    ['NOT_COLLECTED', 'NOT COLLECTED', 'Nothing has been collected for this run yet, so no server assert was judged.'],
-    ['REFUSED', 'REFUSED', 'The server-metrics payload given to this report was refused, so no server assert was judged.'],
+    ['NOT_COLLECTED', 'NO DATA', 'Nothing has been collected for this run yet, so no server assert was judged.'],
+    ['REFUSED', 'ERROR', 'The server-metrics payload given to this report was refused, so no server assert was judged.'],
   ]) {
     test(`[C] SF47: with the sidecar missing beside a ${word} chip, the Summary server card claims no verdict`, async ({ page }, testInfo) => {
       // Since SF47 the chip is on interim and refused runs too. The card keyed on the chip alone,

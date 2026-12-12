@@ -60,6 +60,7 @@ final class PrintAssertsClientPart {
             CiCdJsonSerializer.putCriteria(entry, rule.warn(), rule.fail(), rule.describeCriteria());
             if (decidedByTheFile(result.notJudged())) {
                 CiCdJsonSerializer.putNotJudged(entry, result);
+                CiCdJsonSerializer.putNotJudgedGroup(entry, result);
             }
             entries.add(entry);
         }

@@ -189,7 +189,7 @@ test.describe('+ Add component', () => {
 
     const toast = page.locator('#wir-undo-toast.visible');
     await expect(toast).toContainText('Component "billing-db" has no server assert yet — saved like this it '
-      + 'reads NOT EVALUATED on the next run, and so does the server verdict unless another component FAILs');
+      + 'reads NOT JUDGED on the next run, and so does the server verdict unless another component FAILs');
     // The toast is read out, not focused: focus goes back to the new card's "+ metric" (SF29).
     await expect(page.locator('.wir-component-card[data-component="billing-db"] .wir-component-add')).toBeFocused();
     await page.click('#wirUndoBtn');
@@ -850,7 +850,7 @@ test.describe('Batch 2: the numbers a band is taken from are the ones Java compa
     const reason = card.locator('.wir-reason-row', { hasText: 'has no data for' });
     await expect(reason).toHaveCount(1);
     await expect(reason).toContainText('on orders-db — the exporter may not publish it. Download the file '
-      + 'and re-run wir-collect with this file to judge it; if it still has none, this server assert reads UNMATCHED.');
+      + 'and re-run wir-collect with this file to judge it; if it still has none, this server assert reads NO DATA.');
     await expect(page.locator('#serverBoard')).not.toContainText('source or query changed');
     await expect(page.locator('#serverBoard')).not.toContainText(' changed, so nothing collected');
   });
@@ -961,7 +961,7 @@ test.describe('SF5: the catalogue reaches every report', () => {
     });
     const kafka = page.locator('.wir-component-card[data-component="kafka"]');
     await expect(kafka.locator('tr.wir-kpi-row', { hasText: 'needs-load' }).locator('.wir-chip'))
-      .toHaveText('LOAD NOT ACHIEVED');
+      .toHaveText('SKIPPED');
     await expect(page.locator('.wir-would-be')).toHaveCount(0);
 
     // Only a client rule moves: load:unreachable lowered below what the run achieved. No server
@@ -970,7 +970,7 @@ test.describe('SF5: the catalogue reaches every report', () => {
     expect(await page.evaluate(() => (window as any).WIR.document.countOf('server'))).toBe(0);
     expect(await page.evaluate(() => (window as any).WIR.document.count())).toBe(1);
     await expect(kafka.locator('tr.wir-kpi-row', { hasText: 'needs-load' }).locator('.wir-chip'))
-      .toHaveText('LOAD NOT ACHIEVED');
+      .toHaveText('SKIPPED');
     await expect(page.locator('.wir-would-be')).toHaveCount(0);
 
     // needs-load's own condition lowered to 10/s, which the run reached.

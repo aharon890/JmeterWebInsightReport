@@ -97,6 +97,7 @@ final class PrintAssertsServerPart {
             KpiResult result = !kpi.enabled() ? KpiResult.notJudged(kpi, NotJudged.DISABLED) : refused.get(kpi);
             if (result != null) {
                 CiCdJsonSerializer.putNotJudged(entry, result);
+                CiCdJsonSerializer.putNotJudgedGroup(entry, result);
             }
             entries.add(entry);
         }

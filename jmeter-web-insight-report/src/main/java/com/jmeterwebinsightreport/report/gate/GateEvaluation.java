@@ -169,7 +169,7 @@ public final class GateEvaluation {
             // typo'd annotations path, a malformed file and a tag selection that matched
             // nothing all land here, and each used to be indistinguishable from a run that was
             // never meant to have a gate.
-            log.info("Quality gate: NOT EVALUATED — no assertions were declared");
+            log.info("Quality gate: NOT JUDGED — no assertions were declared");
             return;
         }
         // The reasons come from the enum, not a hand-written format string: the string named
@@ -178,20 +178,11 @@ public final class GateEvaluation {
         // words — the same line the console prints, so the log and the terminal cannot describe
         // one run in two vocabularies. (The old line printed every reason including zeroes;
         // with seven of them that is wallpaper.)
-        StringBuilder reasons = new StringBuilder();
-        for (NotJudged r : NotJudged.displayOrder()) {
-            int n = gate.notJudged(r);
-            if (n == 0) {
-                continue;
-            }
-            if (reasons.length() > 0) {
-                reasons.append(", ");
-            }
-            reasons.append(n).append(' ').append(r.label());
-        }
+        // By group since spec 008 ("2 error, 1 no data"), the console's words: GateSummary.notJudgedCounts().
+        String reasons = String.join(", ", gate.notJudgedCounts());
         log.info("Quality gate: {} — {} declared, {} passed, {} warned, {} failed, "
                         + "{} not judged{}",
-                gate.status() == null ? "NOT EVALUATED" : gate.status(),
+                gate.status() == null ? "NOT JUDGED" : gate.status(),
                 gate.declared(), gate.passed(), gate.warned(), gate.failed(),
                 gate.notJudged(), reasons.length() == 0 ? "" : " (" + reasons + ")");
     }

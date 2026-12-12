@@ -199,12 +199,12 @@ test.describe('Client asserts — Group A fixes', () => {
     await expect(page.locator('.tab-btn[data-tab="asserts"]')).toHaveClass(/active/);
   });
 
-  test('U9b: the count line names disabled rules and says the invalid one could not run', async ({ page }) => {
+  test('U9b: the count line names disabled rules and says the one in error could not run (spec 008: ERROR)', async ({ page }) => {
     await loadClean(page, 'E25');
     await switchTab(page, 'asserts');
     const counts = page.locator('#assertsToolbar .wir-toolbar-counts');
     await expect(counts).toContainText('1 disabled');
-    await expect(counts).toContainText('invalid (could not run)');
+    await expect(counts).toContainText('1 error (could not run)');
   });
 
   test('U9c: Cancel after a ⊕ goes back to the Samplers tab', async ({ page }) => {

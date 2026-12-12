@@ -45,7 +45,7 @@ const VOCABULARY = 'postgres, kafka, redis, host-linux, aws-ec2, oracle, influxd
 const UNKNOWN_TYPE_REFUSAL = "component 'kafka' has type 'nosuchdb', which is not one of " + VOCABULARY;
 
 test.describe('A component the mapper refuses', () => {
-  test('[U] makes every assert on it INVALID on the board, in the mapper\'s words', async ({ page }) => {
+  test('[U] makes every assert on it ERROR on the board, in the mapper\'s words', async ({ page }) => {
     await openServer(page);
     const before = (await board(page)).find((r) => r.id === 'cpu-headroom');
     expect(before.display, 'E26 judges cpu-headroom on kafka').toBe('PASS');
@@ -59,7 +59,7 @@ test.describe('A component the mapper refuses', () => {
     // Every assert on kafka — PASS, FAIL and the rest alike — is the run's INVALID_RULE now...
     onKafka.filter((id: string) => id !== 'parked').forEach((id: string) => {
       const r = rows.find((x) => x.id === id);
-      expect(r.display, `${id} was judged live on a component the run refuses`).toBe('INVALID');
+      expect(r.display, `${id} was judged live on a component the run refuses`).toBe('ERROR');
       expect(r.notJudged).toBe('INVALID_RULE');
     });
     expect(rows.find((r) => r.id === 'cpu-headroom').detail).toBe(UNKNOWN_TYPE_REFUSAL);
@@ -169,7 +169,7 @@ test.describe('A component edited or removed on its card (SF44)', () => {
       + 'Save writes none — the badge is the verdict this run was gated on.');
     await expect(gone.locator('.wir-component-add, .wir-component-more')).toHaveCount(0);
     await expect(page.locator('.wir-component-card[data-component=""]')).toHaveCount(0);
-    expect((await board(page)).filter((r) => r.display === 'INVALID')).toEqual([]);
+    expect((await board(page)).filter((r) => r.display === 'ERROR')).toEqual([]);
     await expect(page.locator('#wir-undo-toast')).toContainText(
       'Component "orders-db" and its 1 server assert deleted — draft');
     await expect(page.locator('#wirUndoBtn')).toBeFocused();
@@ -439,7 +439,7 @@ test.describe('A Server-tab write leaves the client gate judged (N1)', () => {
     const enabled = await page.evaluate(() => JSON.parse((window as any).WIR.document.text())
       .assertions.find((r: any) => r.id === 'load:unreachable').enabled !== false);
     const rows = await clientRows(page);
-    expect(rows.map((r) => r[1]), 'a row the page did not judge').not.toContain('NOT EVALUATED');
+    expect(rows.map((r) => r[1]), 'a row the page did not judge').not.toContain('NOT JUDGED');
     expect(rows.find((r) => r[0] === 'load:unreachable')![1]).toBe(enabled ? 'FAIL' : 'DISABLED');
     const fails = rows.filter((r) => r[1] === 'FAIL').length;
     await expect(page.locator('#assertsVerdict')).toHaveText(fails > 0 ? 'FAIL' : 'PASS');

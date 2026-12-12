@@ -437,20 +437,10 @@ public final class ServerGateEvaluation {
         // its asserts exit 1, so a log that skipped it read as a run with nothing wrong.
         for (Map.Entry<String, GateSummary> e : reportedGates().entrySet()) {
             GateSummary gate = e.getValue();
-            StringBuilder reasons = new StringBuilder();
-            for (NotJudged r : NotJudged.displayOrder()) {
-                int n = gate.notJudged(r);
-                if (n == 0) {
-                    continue;
-                }
-                if (reasons.length() > 0) {
-                    reasons.append(", ");
-                }
-                reasons.append(n).append(' ').append(r.label());
-            }
+            String reasons = String.join(", ", gate.notJudgedCounts());   // by group, spec 008
             log.info("Server component {}: {} - {} declared, {} passed, {} warned, {} failed, {} not judged{}",
                     displayId(e.getKey()),
-                    gate.status() == null ? "NOT EVALUATED" : gate.status(),
+                    gate.status() == null ? "NOT JUDGED" : gate.status(),
                     gate.declared(), gate.passed(), gate.warned(), gate.failed(), gate.notJudged(),
                     reasons.length() == 0 ? "" : " (" + reasons + ")");
         }
@@ -885,7 +875,7 @@ public final class ServerGateEvaluation {
                     text.append(" · ");
                 }
                 text.append(state.getValue()).append(' ')
-                        .append(state.getKey().replace('_', ' ').toLowerCase(java.util.Locale.ROOT));
+                        .append(wordOf(state.getKey()).toLowerCase(java.util.Locale.ROOT));
             }
             return text.toString();
         }
@@ -960,15 +950,25 @@ public final class ServerGateEvaluation {
             if ("PASS".equals(status)) return "badge-pass";
             if ("WARN".equals(status)) return "badge-warn";
             if ("FAIL".equals(status)) return "badge-fail";
+            if (REFUSED.equals(status)) return "badge-error";   // reads ERROR (spec 008)
             return "badge-none";
         }
 
-        /** The word the chip shows, with the two underscored wire names spelled for a reader. */
+        /** The word the chip shows for its state (spec 008, G2). */
         public String getStatusLabel() {
-            if ("NOT_JUDGED".equals(status)) return "NOT JUDGED";
-            if ("NOT_EVALUATED".equals(status)) return "NOT EVALUATED";
-            if (NOT_COLLECTED.equals(status)) return "NOT COLLECTED";
-            return status;
+            return wordOf(status);
+        }
+
+        /**
+         * A state as a reader is shown it, in the words of spec 008 (the owner's G2): a component that judged
+         * nothing is NOT JUDGED, a run given no server data reads NO DATA, refused server data ERROR. The states
+         * keep their names everywhere else (the JSON, the page's {@code data-wir-chip-state}).
+         */
+        static String wordOf(String state) {
+            if ("NOT_JUDGED".equals(state) || "NOT_EVALUATED".equals(state)) return "NOT JUDGED";
+            if (NOT_COLLECTED.equals(state)) return "NO DATA";
+            if (REFUSED.equals(state)) return "ERROR";
+            return state;
         }
     }
 

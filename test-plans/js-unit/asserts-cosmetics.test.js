@@ -217,12 +217,12 @@ function previewChip(html) {
     return { cls: m[1], text: m[2] };
 }
 
-test('CN23: a rule that cannot run previews INVALID, as its row says — never NOT_JUDGED', () => {
+test('CN23: a rule that cannot run previews ERROR (spec 008), as its row says — never NOT_JUDGED', () => {
     const W = javaPage([{ id: 'lag', target: { sampler: 'A' }, metric: 'p95', warn: { gt: 30 }, fail: { gtt: 90 } }]);
     W.asserts.edit(W.asserts._keyOf('lag'));
     const chip = previewChip(W.asserts._editorPreview());
-    assert.strictEqual(chip.text, 'INVALID');
-    assert.ok(/\bwir-chip-invalid\b/.test(chip.cls), chip.cls);
+    assert.strictEqual(chip.text, 'ERROR');
+    assert.ok(/\bwir-chip-error\b/.test(chip.cls), chip.cls);
 });
 
 test('CN23: a rule switched off previews DISABLED', () => {

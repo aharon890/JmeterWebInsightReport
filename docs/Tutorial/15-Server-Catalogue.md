@@ -14,7 +14,7 @@ with `max`, the instance that is worst when higher is worse. Where lower is wors
 hit ratio, free memory or disk, a credit balance — they fold with `min`, so one database that went
 down fails `up`'s `fail < 1` however healthy its twin was, as long as its exporter is there to say
 0. An exporter that goes with its target (a sidecar, a deleted pod) leaves no 0, only a gap: the assert is
-judged on the points left, with the hole named beside the verdict, and reads `LOW COVERAGE` only under a
+judged on the points left, with the hole named beside the verdict, and reads `SKIPPED` (`LOW_COVERAGE`) only under a
 `collection.coverageFloor` the file sets. The bands are still yours: the right
 number depends on the hardware, the workload and what "healthy" means for that service. A safe
 default ships only where a healthy machine meets it whatever it runs. For example: `up` fails below

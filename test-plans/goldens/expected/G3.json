@@ -109,7 +109,8 @@
       "warn": {
         "gt": 100000.0
       },
-      "criteria": "warn > 100000 ms"
+      "criteria": "warn > 100000 ms",
+      "notJudgedGroup": "ERROR"
     },
     {
       "id": "unreachable-band",
@@ -126,7 +127,8 @@
       "fail": {
         "lt": -19.0
       },
-      "criteria": "fail < -19 ms"
+      "criteria": "fail < -19 ms",
+      "notJudgedGroup": "ERROR"
     },
     {
       "id": "retired-observe",
@@ -143,7 +145,8 @@
       "fail": {
         "gt": 1.0
       },
-      "criteria": "fail > 1 ms"
+      "criteria": "fail > 1 ms",
+      "notJudgedGroup": "ERROR"
     },
     {
       "id": "retired-onmissing",
@@ -160,7 +163,8 @@
       "fail": {
         "gt": 100000.0
       },
-      "criteria": "fail > 100000 ms"
+      "criteria": "fail > 100000 ms",
+      "notJudgedGroup": "ERROR"
     },
     {
       "id": "retired-outside-operator",
@@ -173,7 +177,8 @@
       "notJudged": "INVALID_RULE",
       "reason": "fail outside is no longer an operator. A corridor is two rules: one with \"lt\" at the low bound and one with \"gt\" at the high bound. Written that way each says which end was missed, and each reports how far past its own limit the run was. — so this rule declares a limit it cannot apply, and would report PASS without ever testing fail",
       "matched": 0,
-      "results": []
+      "results": [],
+      "notJudgedGroup": "ERROR"
     },
     {
       "id": "unreadable-target",
@@ -190,7 +195,8 @@
       "fail": {
         "gt": 1.0
       },
-      "criteria": "fail > 1 ms"
+      "criteria": "fail > 1 ms",
+      "notJudgedGroup": "ERROR"
     },
     {
       "id": "healthy-control",

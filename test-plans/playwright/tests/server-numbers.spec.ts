@@ -361,7 +361,7 @@ test.describe('SF36: a row that decided nothing draws its Per instance limits mu
     await switchTab(page, 'server');
     // needs-load decided nothing (its requiresLoad was not met): its bar past a full-strength fail line
     // read as a breach the run never earned. Value over time already muted it (F4).
-    expect((await rowCells(page, 'needs-load'))![0]).toBe('LOAD NOT ACHIEVED');
+    expect((await rowCells(page, 'needs-load'))![0]).toBe('SKIPPED');
     await openRow(page, 'needs-load');
     const plain = (await instanceChart(page, 'needs-load'))!;
     expect(plain.lines).toEqual([1]);
@@ -374,7 +374,7 @@ test.describe('SF36: a row that decided nothing draws its Per instance limits mu
       W.set('fail.value', '-150');
       W.applyEditor();
     });
-    expect((await rowCells(page, 'needs-load'))![0]).toBe('LOAD NOT ACHIEVED');
+    expect((await rowCells(page, 'needs-load'))![0]).toBe('SKIPPED');
     const slope = (await instanceChart(page, 'needs-load'))!;
     expect(slope.name).toBe('%/min');
     expect(slope.lines).toEqual([-150]);
@@ -475,7 +475,7 @@ test.describe('Spec 006: the board says how many points each verdict was taken o
     const judged = json.serverAsserts.find((k: any) => k.id === 'cpu-headroom');
     expect(typeof judged.pointsJudged, 'cpu-headroom is judged on its points in E26').toBe('number');
     const cells = (await rowCells(page, 'cpu-headroom'))!;
-    expect(cells[0]).toBe('TOO FEW POINTS');
+    expect(cells[0]).toBe('SKIPPED');
     expect(await pointsLine(page, 'cpu-headroom')).toBe('on ' + judged.pointsJudged + ' points');
     // The reason is the full-width row under the assert's, the evaluator's sentence verbatim.
     const detail = await page.evaluate(() => {

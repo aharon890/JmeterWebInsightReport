@@ -495,7 +495,7 @@ Full reference with the meaning and the fix for each:
   worst judged rule — the same function both times, so a badge and the row it summarises
   cannot be computed by two different rules. A rule that measured eleven samplers and could not
   measure a twelfth reports the worst of the eleven, so a genuine `FAIL` among them stands.
-- **Nothing gated ≠ passed.** A gate of nothing but NOT_JUDGED rules reports NOT EVALUATED
+- **Nothing gated ≠ passed.** A gate of nothing but NOT_JUDGED rules reports NOT JUDGED
   (`gate.status` `NOT_EVALUATED`). A run with no rules at all has no gate: the header reads
   NO ASSERTS DECLARED, and the JSON reports `assertsEvaluated: false` unless server asserts were
   judged. Either way the top-level `status` is `UNKNOWN`. It was reported, not judged.
@@ -506,16 +506,16 @@ Full reference with the meaning and the fix for each:
 
 ### Display
 - **Header badge** — the client gate's verdict (ASSERTS PASS / ASSERTS WARNING / ASSERTS FAIL;
-  when no client rule decided anything, NO ASSERTS DECLARED, ASSERTS NOT EVALUATED, or SERVER
+  when no client rule decided anything, NO ASSERTS DECLARED, ASSERTS NOT JUDGED, or SERVER
   ASSERTS ONLY on a run whose server asserts alone were judged), never a draft, and never moved by
   a server assert
 - **Server chip** — beside the badge on a run with server asserts, and a link to the Server tab.
-  It names the worst component, ranked FAIL > NOT EVALUATED > WARN > PASS — the same fold
+  It names the worst component, ranked FAIL > NOT JUDGED > WARN > PASS — the same fold
   as the JSON's `serverStatus`, so the two cannot disagree — and counts the other declared
   components by state: `Server · Kafka FAIL · 1 warn · 1 pass`. With no component reported it reads
   `Server · nothing judged`. With server asserts declared and nothing judged it says which, in
-  the Summary card's words and the neutral style: `Server · NOT COLLECTED` on the interim report,
-  which has collected nothing yet, and `Server · REFUSED` when the payload given was refused. No
+  the Summary card's words: `Server · NO DATA` on the interim report, in the neutral style,
+  which has collected nothing yet, and `Server · ERROR`, red-outlined, when the payload given was refused. No
   chip at all on a run that declared no server assert
 - **Summary gate strip** — verdict, counts, and the three worst breaches with actual vs limit
 - **Asserts tab** — every rule, its verdict, its matches; the editor; drafts; saving

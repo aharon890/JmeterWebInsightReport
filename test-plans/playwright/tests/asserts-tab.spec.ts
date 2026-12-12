@@ -43,7 +43,7 @@ test.describe('Asserts tab [E25]', () => {
       .allInnerTexts();
     const seen = new Set(statuses.map(s => s.trim()));
 
-    for (const state of ['PASS', 'WARN', 'FAIL', 'UNMATCHED', 'DISABLED', 'INVALID']) {
+    for (const state of ['PASS', 'WARN', 'FAIL', 'NO DATA', 'DISABLED', 'ERROR']) {
       expect(seen, `no row rendered with status ${state}`).toContain(state);
     }
   });
@@ -53,15 +53,12 @@ test.describe('Asserts tab [E25]', () => {
     await loadClean(page, 'E25');
     await switchTab(page, 'asserts');
 
-    // The DISPLAY vocabulary, worst first — a mirror of SORT_RANK in report.js. INVALID, and
-    // the two server-side config errors after it, sit between WARN and PASS: none is a verdict
-    // any more, but a check the file asked for that never ran is still more interesting than
-    // one that passed, and the table is read top-down until it stops being interesting. Only
-    // the client subset can appear on E25; a server value maps here so a row carrying one
-    // fails this spec loudly rather than sorting as undefined.
+    // The DISPLAY vocabulary, worst first — a mirror of SORT_RANK in report.js. ERROR sits
+    // between WARN and PASS: it is not a verdict, but a check the file asked for that never ran
+    // is still more interesting than one that passed, and the table is read top-down until it
+    // stops being interesting. The other words for "no verdict" (spec 008) sink below PASS.
     const rank: Record<string, number> = {
-      FAIL: 0, WARN: 1, INVALID: 2, 'SOURCE FAILED': 3, 'LOW COVERAGE': 4, PASS: 5,
-      'NO VALUE': 6, 'TOO FEW POINTS': 7, 'LOAD NOT ACHIEVED': 8, UNMATCHED: 9, DISABLED: 10,
+      FAIL: 0, WARN: 1, ERROR: 2, PASS: 3, 'NO DATA': 4, SKIPPED: 5, DISABLED: 6,
     };
     const statuses = (await page.locator('#assertsTable tbody tr.wir-rule-row td:first-child')
       .allInnerTexts()).map(s => rank[s.trim()]);
@@ -346,7 +343,7 @@ test.describe('Summary gate strip [E25]', () => {
 
 test.describe('A gate that decided nothing', () => {
 
-  test('reads NOT EVALUATED rather than rendering a blank chip', async ({ page }) => {
+  test('reads NOT JUDGED rather than rendering a blank chip', async ({ page }) => {
     // chipClass(null) produced `wir-chip-null`, which matches no CSS rule, and chipLabel(null)
     // produced '' — an empty unstyled box where the verdict goes. Null is what evaluateAll
     // returns when nothing gates, which needs every rule disabled: DISABLED is not in GATES,
@@ -371,10 +368,10 @@ test.describe('A gate that decided nothing', () => {
       () => (window as any).WIR.asserts._state.draftGate.status)).toBeNull();
 
     const verdict = page.locator('#assertsVerdict');
-    await expect(verdict).toHaveText('NOT EVALUATED');
+    await expect(verdict).toHaveText('NOT JUDGED');
     await expect(verdict).toHaveClass(/wir-chip-not_evaluated/);
     // The draft banner renders through the same chipLabel/chipClass pair.
-    await expect(page.locator('#assertsWouldBe')).toHaveText('NOT EVALUATED');
+    await expect(page.locator('#assertsWouldBe')).toHaveText('NOT JUDGED');
   });
 });
 
@@ -402,7 +399,7 @@ test.describe('No gate declared [E02]', () => {
     // The toolbar is the other half: seeding is only useful if it ends at a file, so Download
     // has to exist before there is anything to download.
     await expect(page.locator('#saveAssertsBtn')).toBeVisible();
-    await expect(page.locator('#assertsVerdict')).toHaveText('NOT EVALUATED');
+    await expect(page.locator('#assertsVerdict')).toHaveText('NOT JUDGED');
 
     // The metric vocabulary is the thing the payload used to withhold here. Without it the
     // editor this button opens has an empty dropdown.

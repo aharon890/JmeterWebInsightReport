@@ -65,23 +65,25 @@ test.describe('E28 — server data that does not line up with the run', () => {
   test('[R] H11: 4 s rows under sustainedFor 30s at the default step are refused for their measured spacing', async ({ page }) => {
     await expect(page.locator('#serverBoard')).toContainText(
       "reduce.over sustainedFor 30s is not a whole number of the data's measured 4s spacing (collected at --step 15s)");
-    await expect(row(page, 'spaced')).toContainText('INVALID');
+    await expect(row(page, 'spaced')).toContainText('ERROR');
   });
 
   test('[R] the not-judged asserts are counted, and said not to fail the build', async ({ page }) => {
-    // The box counts collection and configuration problems and UNMATCHED: shifted, heap, split and spaced.
-    // Spec 007 (FR-005): the blank values, no point in the judged time and no floor set, are NO VALUE, which it
-    // never counted - as it counts no DISABLED or LOAD NOT ACHIEVED row. They were LOW COVERAGE under the old
-    // default floor.
+    // Spec 008 (the owner's answer of 2026-12-11): the box counts every row that reads ERROR or NO DATA. Here four
+    // errors (shifted, heap, split and spaced) and the blank values, no point in the judged time (NO DATA); it was
+    // 4 while NO VALUE was not counted.
     await expect(page.locator('#serverBoard')).toContainText(
-      '4 server asserts were not judged — each row below says why. Server data problems do not fail the build');
+      '5 server asserts were not judged (4 error, 1 no data) — each row below says why. Server data problems do not '
+      + 'fail the build');
+    await expect(page.locator('#serverProblems')).toContainText(
+      'webinsight.report.server.failonerror=true makes the 4 ERROR ones fatal; the others never fail the build.');
   });
 });
 
 test.describe('E28 — the interim and refused pages of the same file', () => {
-  test('[R] interim: NOT COLLECTED, the window, the six names, and no wir-collect-only instruction', async ({ page }) => {
+  test('[R] interim: NO DATA, the window, the six names, and no wir-collect-only instruction', async ({ page }) => {
     await openPage(page, 'E28/interim/E28-interim.html');
-    await expect(page.locator('.wir-server-chip')).toHaveText('Server · NOT COLLECTED');
+    await expect(page.locator('.wir-server-chip')).toHaveText('Server · NO DATA');
     const finish = page.locator('#serverFinish');
     await expect(finish).toContainText('2023-11-14T22:13:20.026Z');
     await expect(finish).toContainText('1700000000026');
@@ -96,9 +98,9 @@ test.describe('E28 — the interim and refused pages of the same file', () => {
       .toHaveText('Not collected yet — add this run’s server data (below) and regenerate the report to judge this server assert.');
   });
 
-  test('[R] refused: REFUSED, the two run ids and the --test-name rule, nothing judged', async ({ page }) => {
+  test('[R] refused: ERROR, the two run ids and the --test-name rule, nothing judged', async ({ page }) => {
     await openPage(page, 'E28/refused/E28-refused.html');
-    await expect(page.locator('.wir-server-chip')).toHaveText('Server · REFUSED');
+    await expect(page.locator('.wir-server-chip')).toHaveText('Server · ERROR');
     const board = page.locator('#serverBoard');
     await expect(board).toContainText('belongs to run 967a1b397b7fb1d2');
     await expect(board).toContainText("wir-collect's --test-name must be the same text as -Jwebinsight.report.title");

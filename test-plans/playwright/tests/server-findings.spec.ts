@@ -196,7 +196,7 @@ test.describe('The Server tab\'s findings (SF18)', () => {
     // many-instances is E26's capped series (21 instances, 20 drawn): its points are not re-judged
     // here, but its record and the collection's step are exact, so the refusal the next run makes
     // is made here. It read NOT RE-JUDGED and left the pane, while the editor's footer said it.
-    await expect(rowOf(page, 'many-instances').locator('.wir-chip')).toHaveText('INVALID');
+    await expect(rowOf(page, 'many-instances').locator('.wir-chip')).toHaveText('ERROR');
     const refusal = pane(page).locator('.wir-finding-error', { hasText: WHOLE_STEP });
     await expect(refusal).toHaveCount(1);
     await expect(refusal.locator('.wir-rule-id')).toHaveText('many-instances');
@@ -236,7 +236,7 @@ test.describe('The Server tab\'s findings (SF18)', () => {
     // rather than dropping it because the row now holds a definition the build did not judge.
     await editDocument(page, 'many-instances description', 'retitled');
     await switchTab(page, 'server');
-    await expect(rowOf(page, 'many-instances').locator('.wir-chip')).toHaveText('INVALID');
+    await expect(rowOf(page, 'many-instances').locator('.wir-chip')).toHaveText('ERROR');
     expect(await listed()).toEqual([['error', 'typo-reducer', MAXX], ['error', 'many-instances', WHOLE_STEP]]);
     await expect(pane(page).locator('.wir-findings-title')).toHaveText('2 configuration problems');
     await expect(pane(page)).toHaveAttribute('data-wir-findings-scope', 'draft');

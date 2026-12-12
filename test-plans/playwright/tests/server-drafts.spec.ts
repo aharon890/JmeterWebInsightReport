@@ -279,7 +279,7 @@ test.describe('Server drafts survive a reload', () => {
       W.asserts.setDocumentText(JSON.stringify(doc, null, 2));
       W.asserts.applyDocument();
     });
-    expect(await kpiStatus(page, 'cpu-headroom')).not.toBe('INVALID');
+    expect(await kpiStatus(page, 'cpu-headroom')).not.toBe('ERROR');
 
     await loadDirty(page, 'E26');
 
@@ -293,8 +293,8 @@ test.describe('Server drafts survive a reload', () => {
 
     await switchTab(page, 'server');
     expect(await kpiStatus(page, 'cpu-headroom'), 'restored onto a block without its component')
-      .not.toBe('INVALID');
-    expect(await kpiStatus(page, 'lag-spike')).not.toBe('INVALID');
+      .not.toBe('ERROR');
+    expect(await kpiStatus(page, 'lag-spike')).not.toBe('ERROR');
   });
 
   test('[U] an opened file is still the document after a reload, and still says so',
@@ -1434,7 +1434,7 @@ test.describe('A server assert states the load it needs; no client rule decides 
   test('[U] retuning a client load rule leaves the server assert alone; editing its own condition re-decides it', async ({ page }) => {
     await loadClean(page, 'E26');
     await switchTab(page, 'server');
-    expect(await kpiStatus(page, 'needs-load')).toBe('LOAD NOT ACHIEVED');
+    expect(await kpiStatus(page, 'needs-load')).toBe('SKIPPED');
 
     // load:unreachable asks for 100000/s, as needs-load does; lower the CLIENT rule to what the run achieved.
     await switchTab(page, 'asserts');
@@ -1444,7 +1444,7 @@ test.describe('A server assert states the load it needs; no client rule decides 
     await expect(page.locator('#assertsUnsavedPill')).toHaveText('1 unsaved change');
     await switchTab(page, 'server');
     expect(await kpiStatus(page, 'needs-load'), 'a client rule re-decided a server assert')
-      .toBe('LOAD NOT ACHIEVED');
+      .toBe('SKIPPED');
 
     // Its own condition lowered to what the run achieved: judged now — on cpu's maximum, far over
     // needs-load's limit of 1.

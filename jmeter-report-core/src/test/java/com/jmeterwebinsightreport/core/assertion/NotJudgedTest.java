@@ -8,6 +8,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -30,6 +31,20 @@ class NotJudgedTest {
             // Touch both decisions so an unlisted constant throws here, not in a serializer.
             r.isConfigError();
             r.serverOnly();
+            assertNotNull(r.group(), r + " has no group");
+        }
+    }
+
+    @Test
+    void onlyDisabledIsItsOwnGroupAndEveryOtherGroupHoldsAReason() {
+        // Spec 008 (G2): three words for "no verdict" beside DISABLED. A group no reason reads as would be a
+        // word the page can show and nothing can produce.
+        for (NotJudged r : NotJudged.values()) {
+            assertEquals(r == NotJudged.DISABLED, r.group() == NotJudged.Group.DISABLED, "group of " + r);
+        }
+        for (NotJudged.Group g : NotJudged.Group.values()) {
+            assertTrue(java.util.Arrays.stream(NotJudged.values()).anyMatch(r -> r.group() == g), g + " holds no reason");
+            assertEquals(g.name(), g.wireName(), "the wire name is the constant name");
         }
     }
 

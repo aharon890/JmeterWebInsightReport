@@ -475,14 +475,13 @@ test('every status chip class is a single CSS class', () => {
     // `NO VALUE`.toLowerCase() is `no value`, which as a class attribute is TWO classes, and
     // neither of them exists in the stylesheet. Two call sites built it by hand that way while
     // chipClass three lines above did the replace correctly.
-    // The three server-only display values are the same multi-word shape as NO VALUE — one
-    // of them has two spaces — so they are the cases a hand-built .toLowerCase() would break.
-    ['PASS', 'WARN', 'FAIL', 'NO VALUE', 'UNMATCHED', 'DISABLED', 'INVALID',
-        'SOURCE FAILED', 'LOW COVERAGE', 'LOAD NOT ACHIEVED'].forEach((s) => {
+    // Spec 008's NO DATA and NOT JUDGED are the same multi-word shape — the cases a hand-built
+    // .toLowerCase() would break.
+    ['PASS', 'WARN', 'FAIL', 'NO DATA', 'SKIPPED', 'ERROR', 'DISABLED', 'NOT JUDGED'].forEach((s) => {
         const cls = A._chipClass(s);
         assert.ok(!/\s\s|wir-chip-\S*\s+\S/.test(cls.replace('wir-chip ', '')),
             'class for ' + s + ' splits into more than one: ' + cls);
-        assert.ok(!cls.includes(' value'), 'NO VALUE lost its dash: ' + cls);
+        assert.ok(!cls.includes(' data') && !cls.includes(' judged'), 'a two-word status lost its dash: ' + cls);
     });
 });
 

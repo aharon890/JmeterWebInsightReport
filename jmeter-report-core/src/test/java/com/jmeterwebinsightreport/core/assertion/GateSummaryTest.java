@@ -85,6 +85,28 @@ class GateSummaryTest {
     }
 
     @Test
+    void theNotJudgedAreCountedByGroupInTheConsolesWordsAndOrder() {
+        // Spec 008 (G2): a count line names the group, "2 error, 3 skipped, 2 no data, 1 disabled" in
+        // the order ERROR, NO DATA, SKIPPED, DISABLED, zero groups left out; the groups sum to notJudged.
+        GateSummary gate = GateSummary.of(oneOfEachReason());
+        int sum = 0;
+        for (NotJudged.Group g : NotJudged.Group.values()) {
+            sum += gate.notJudged(g);
+        }
+        assertEquals(gate.notJudged(), sum, "the groups must sum to notJudged");
+        assertEquals(2, gate.notJudged(NotJudged.Group.ERROR));
+        assertEquals(2, gate.notJudged(NotJudged.Group.NO_DATA));
+        assertEquals(3, gate.notJudged(NotJudged.Group.SKIPPED));
+        assertEquals(1, gate.notJudged(NotJudged.Group.DISABLED));
+        assertEquals(Arrays.asList("2 error", "2 no data", "3 skipped", "1 disabled"), gate.notJudgedCounts());
+
+        List<RuleResult> some = Arrays.asList(
+                RuleResult.of(rule("ok"), AssertionStatus.PASS, new ArrayList<>(), 1),
+                RuleResult.notJudged(rule("short"), NotJudged.TOO_FEW_POINTS));
+        assertEquals(Arrays.asList("1 skipped"), GateSummary.of(some).notJudgedCounts());
+    }
+
+    @Test
     void aServerReasonDoesNotMoveTheVerdict() {
         List<RuleResult> results = Arrays.asList(
                 RuleResult.of(rule("ok"), AssertionStatus.PASS, new ArrayList<>(), 1),

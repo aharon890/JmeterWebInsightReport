@@ -81,7 +81,7 @@
                      rather than claiming one; M5's server chip is what carries it (D17). */-->
                 <span class="status-badge badge-none" th:if="${overallAssertStatus == null}"
                       th:text="${!assertsDeclared} ? 'NO ASSERTS DECLARED'
-                               : (${serverEvaluated} ? 'SERVER ASSERTS ONLY' : 'ASSERTS NOT EVALUATED')">STATUS</span>
+                               : (${serverEvaluated} ? 'SERVER ASSERTS ONLY' : 'ASSERTS NOT JUDGED')">STATUS</span>
                 <!--/* The server chip (D17): the client badge above is unchanged and keeps
                      answering only for the client rules, and this stands BESIDE it. There is
                      deliberately no combined word anywhere - two sides, two statements, and a

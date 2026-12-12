@@ -688,8 +688,8 @@ The verdict line that opens the summary block every run prints carries one claus
 never a rollup:
 `Asserts: FAIL — …` for the client gate, then one `Server <component>: …` clause per server
 component, e.g. `Server kafka: FAIL — 3 declared, 2 passed, 1 failed`. With server asserts declared
-and nothing judged it names the state in the header chip's word: `Server: NOT COLLECTED — 12 server
-assert(s) declared, no payload given` on the interim report, `Server: REFUSED — …, the payload given
+and nothing judged it names the state in the header chip's word: `Server: NO DATA — 12 server
+assert(s) declared, no payload given` on the interim report, `Server: ERROR — …, the payload given
 was refused` over a refused payload.
 
 ```bash

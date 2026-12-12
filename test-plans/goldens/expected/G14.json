@@ -437,7 +437,8 @@
       "firstPointTime": "2023-11-14T22:13:21Z",
       "lastPointTime": "2023-11-14T22:14:08Z",
       "pointSpacingSeconds": 1.0,
-      "dataGap": null
+      "dataGap": null,
+      "notJudgedGroup": "SKIPPED"
     },
     {
       "id": "sparse-low-coverage",
@@ -466,7 +467,8 @@
       "dataGap": {
         "from": "2023-11-14T22:13:22Z",
         "to": "2023-11-14T22:14:08.490Z"
-      }
+      },
+      "notJudgedGroup": "SKIPPED"
     },
     {
       "id": "nothing-recorded",
@@ -492,7 +494,8 @@
       "firstPointTime": null,
       "lastPointTime": null,
       "pointSpacingSeconds": null,
-      "dataGap": null
+      "dataGap": null,
+      "notJudgedGroup": "NO_DATA"
     },
     {
       "id": "parked",
@@ -518,7 +521,8 @@
       "firstPointTime": null,
       "lastPointTime": null,
       "pointSpacingSeconds": null,
-      "dataGap": null
+      "dataGap": null,
+      "notJudgedGroup": "DISABLED"
     },
     {
       "id": "typo-reducer",
@@ -542,7 +546,8 @@
       "firstPointTime": null,
       "lastPointTime": null,
       "pointSpacingSeconds": null,
-      "dataGap": null
+      "dataGap": null,
+      "notJudgedGroup": "ERROR"
     }
   ],
   "findings": [

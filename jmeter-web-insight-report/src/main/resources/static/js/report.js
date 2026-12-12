@@ -5890,7 +5890,7 @@ function verdictFacts() {
             server = { word: WIR.status.chipLabel(verdict.status), label: verdict.label || null, others: verdict.others || 0,
                 othersText: verdict.othersText || '' };
         } else if (chipState === 'REFUSED' || chipState === 'NOT_COLLECTED') {
-            server = { word: chipState === 'REFUSED' ? 'REFUSED' : 'NOT COLLECTED', label: null, others: 0 };
+            server = { word: WIR.status.chipLabel(chipState), label: null, others: 0 };
         } else {
             server = { word: shown(chip).replace(/^Server\s*·\s*/, ''), label: null, others: 0 };
         }
@@ -7898,38 +7898,46 @@ WIR.status = (function () {
 
     var EM_DASH = '—';
 
-    /* The DISPLAY vocabulary, which is not the status vocabulary.
-     *
-     * A rule or KPI has one of four statuses and only three of them are verdicts. But
-     * "3 not judged" is a worse thing to show a reader than "1 invalid, 1 unmatched,
-     * 1 disabled" — the reasons have completely different fixes, and collapsing them on
-     * screen would send someone to the wrong place. So tables, chips and filters key on a
-     * DISPLAY value that expands NOT_JUDGED into its reason, while the verdict arithmetic
-     * keeps using the four statuses. */
-    var DISPLAY = {
-        FAIL: 'FAIL', WARN: 'WARN', PASS: 'PASS',
-        DISABLED: 'DISABLED', NO_MATCH: 'UNMATCHED',
-        NO_VALUE: 'NO VALUE', INVALID_RULE: 'INVALID',
-        SOURCE_FAILED: 'SOURCE FAILED', LOW_COVERAGE: 'LOW COVERAGE',
-        LOAD_NOT_ACHIEVED: 'LOAD NOT ACHIEVED', TOO_FEW_POINTS: 'TOO FEW POINTS'
+    /* Spec 008 (G2): the group each reason reads as - NotJudged.group() - and each group's word -
+       NotJudged.Group.word(). server-parity-vectors.json's reasonGroups and groupWords pin both copies.
+       The JSON carries the group as notJudgedGroup; the page reads it from the reason, through this
+       map, because its mirror re-judges as the reader edits and a draft has no JSON. */
+    var REASON_GROUP = {
+        DISABLED: 'DISABLED',
+        NO_MATCH: 'NO_DATA', NO_VALUE: 'NO_DATA',
+        INVALID_RULE: 'ERROR', SOURCE_FAILED: 'ERROR',
+        LOW_COVERAGE: 'SKIPPED', LOAD_NOT_ACHIEVED: 'SKIPPED', TOO_FEW_POINTS: 'SKIPPED'
     };
 
+    var GROUP_WORD = { ERROR: 'ERROR', NO_DATA: 'NO DATA', SKIPPED: 'SKIPPED', DISABLED: 'DISABLED' };
+
+    /* The DISPLAY vocabulary, which is not the status vocabulary.
+     *
+     * A rule or KPI has one of four statuses and only three of them are verdicts. A row that
+     * decided nothing shows one of three words beside DISABLED (the owner's G2, 2026-12-10: "too
+     * many statuses for not judged"): NO DATA, ERROR or SKIPPED, its reason's group, with the
+     * reason's own sentence under it, which says what to fix. Tables, chips and filters key on
+     * this DISPLAY value; the verdict arithmetic keeps using the four statuses. */
+    var DISPLAY = (function () {
+        var d = { FAIL: 'FAIL', WARN: 'WARN', PASS: 'PASS' };
+        Object.keys(REASON_GROUP).forEach(function (r) { d[r] = GROUP_WORD[REASON_GROUP[r]]; });
+        return d;
+    }());
+
     /* Worst first, then id — a table you read top-down and stop when it stops being
-       interesting. The reasons sink below PASS: none of them is a verdict. The three config
-       errors (INVALID, SOURCE FAILED, LOW COVERAGE — NotJudged.isConfigError()) sit above PASS
-       because each means a check the file asked for never ran, which is more interesting than
-       one that passed; the rest sit below it. */
-    var SORT_RANK = {
-        FAIL: 0, WARN: 1, INVALID: 2, 'SOURCE FAILED': 3, 'LOW COVERAGE': 4, PASS: 5,
-        'NO VALUE': 6, 'TOO FEW POINTS': 7, 'LOAD NOT ACHIEVED': 8, UNMATCHED: 9, DISABLED: 10
-    };
+       interesting. ERROR sits above PASS: it means a check the file asked for never ran, which is
+       more interesting than one that passed. The other words decided nothing and sink below it, in
+       the console's order (GateSummary.notJudgedCounts): no data, skipped, disabled. */
+    var SORT_RANK = { FAIL: 0, WARN: 1, ERROR: 2, PASS: 3, 'NO DATA': 4, SKIPPED: 5, DISABLED: 6 };
 
     /* Fixed chip order, worst first, over the DISPLAY vocabulary. Independent of SORT_RANK,
        which orders rows — these two happen to agree today and need not. */
-    var STATUS_ORDER = ['FAIL', 'WARN', 'INVALID', 'SOURCE FAILED', 'LOW COVERAGE', 'PASS',
-        'NO VALUE', 'TOO FEW POINTS', 'LOAD NOT ACHIEVED', 'UNMATCHED', 'DISABLED'];
+    var STATUS_ORDER = ['FAIL', 'WARN', 'ERROR', 'PASS', 'NO DATA', 'SKIPPED', 'DISABLED'];
 
-    var CHIP_LABEL = { NOT_EVALUATED: 'NOT EVALUATED' };
+    /* A state as a reader is shown it, mirroring ServerGateEvaluation.Chip.wordOf (spec 008): a gate or
+       component that judged nothing reads NOT JUDGED, a run given no server data NO DATA, refused server
+       data ERROR. The states keep their names in the data (data-wir-chip-state, chartData). */
+    var CHIP_LABEL = { NOT_EVALUATED: 'NOT JUDGED', NOT_JUDGED: 'NOT JUDGED', NOT_COLLECTED: 'NO DATA', REFUSED: 'ERROR' };
 
     /* payload reason -> the key it is counted under in gate.notJudged. Mirrors
        NotJudged.countKey() in full: a recomputed draft gate does
@@ -7962,6 +7970,20 @@ WIR.status = (function () {
        never ran. Three surfaces used to test `=== 'INVALID_RULE'` separately — three copies
        of a decision Java makes once, already diverged before the first server reason. */
     var CONFIG_ERROR_REASONS = { INVALID_RULE: true, SOURCE_FAILED: true, LOW_COVERAGE: true };
+
+    /* A notJudged block counted by group (spec 008), as GateSummary.notJudgedCounts counts it for the
+       console: [{group, label, n}] in the order ERROR, NO DATA, SKIPPED, DISABLED, groups with none
+       left out. label is the word in lower case, "2 error, 1 no data"; cls the word's chip token. */
+    function groupCounts(nj) {
+        if (!nj) return [];
+        return ['ERROR', 'NO_DATA', 'SKIPPED', 'DISABLED'].map(function (g) {
+            var n = 0;
+            Object.keys(REASON_GROUP).forEach(function (r) {
+                if (REASON_GROUP[r] === g) n += nj[REASON_KEY[r]] || 0;
+            });
+            return { group: g, label: GROUP_WORD[g].toLowerCase(), cls: chipToken(GROUP_WORD[g]), n: n };
+        }).filter(function (c) { return c.n > 0; });
+    }
 
     function isConfigErrorReason(reason) {
         return reason != null && CONFIG_ERROR_REASONS[reason] === true;
@@ -8029,6 +8051,9 @@ WIR.status = (function () {
         STATUS_ORDER: STATUS_ORDER,
         REASON_KEY: REASON_KEY,
         REASON_PHRASE: REASON_PHRASE,
+        REASON_GROUP: REASON_GROUP,
+        GROUP_WORD: GROUP_WORD,
+        groupCounts: groupCounts,
         isConfigErrorReason: isConfigErrorReason,
         chipStatus: chipStatus,
         displayStatus: displayStatus,
@@ -10907,25 +10932,16 @@ WIR.asserts = (function () {
     var REASON_KEY = WIR.status.REASON_KEY;
     var isConfigErrorReason = WIR.status.isConfigErrorReason;
 
-    /* The toolbar's not-judged counts: what needs attention — unmatched, then every config
-       error — zero counts omitted. It used to name noMatch and invalidRule only, so a gate
-       whose source never answered would have read "… 0 failed" with no hint. */
+    /* The toolbar's not-judged counts, by group (spec 008), in the console's words and order —
+       zero counts omitted. `disabled` is here because "13 declared · 12 evaluated" otherwise left
+       the reader to work out the missing one, which the Summary strip beside it names (U9b). An
+       ERROR is "evaluated" by the contract's definition — asked, and unable to answer, the same
+       count GateSummary writes to the JSON — so its label says it could not run, in the words of
+       the banner above this line, rather than leaving it looking judged. */
     function toolbarReasonCounts(nj) {
-        if (!nj) return '';
-        /* `disabled` is here because "13 declared · 12 evaluated" otherwise left the reader to
-           work out the missing one, which the Summary strip beside it names (U9b). An invalid
-           rule is "evaluated" by the contract's definition — asked, and unable to answer, the
-           same count GateSummary writes to the JSON — so the label says it could not run, in the
-           words of the banner above this line, rather than leaving it looking judged. */
-        return [
-            { n: nj.noMatch, label: 'unmatched' },
-            { n: nj.invalidRule, label: 'invalid (could not run)' },
-            { n: nj.sourceFailed, label: 'source failed' },
-            { n: nj.lowCoverage, label: 'low coverage' },
-            { n: nj.disabled, label: 'disabled' }
-        ].filter(function (p) { return p.n > 0; })
-            .map(function (p) { return ' ' + MIDDOT + ' ' + p.n + ' ' + p.label; })
-            .join('');
+        return WIR.status.groupCounts(nj).map(function (c) {
+            return ' ' + MIDDOT + ' ' + c.n + ' ' + c.label + (c.group === 'ERROR' ? ' (could not run)' : '');
+        }).join('');
     }
 
     /* A fresh notJudged block with every reason at zero — one key per REASON_KEY entry, so
@@ -11981,21 +11997,14 @@ WIR.asserts = (function () {
         var counts = [
             { n: g.failed, label: 'failed', cls: 'fail' },
             { n: g.warned, label: 'warned', cls: 'warn' },
-            { n: g.passed, label: 'passed', cls: 'pass' },
-            /* The reasons stay apart here rather than collapsing to one "not judged".
-               A run with an invalid rule and a run with a parked one are not the same run,
-               and the strip is the first thing read on the Summary tab. Config errors first
-               (the file asked for a check that never ran), then the rest. The labels are
-               NotJudged.label()'s, so the strip and the console line count in one vocabulary. */
-            { n: nj.invalidRule, label: 'invalid', cls: 'invalid' },
-            { n: nj.sourceFailed, label: 'source failed', cls: 'invalid' },
-            { n: nj.lowCoverage, label: 'low coverage', cls: 'invalid' },
-            { n: nj.noMatch, label: 'unmatched', cls: 'unmatched' },
-            { n: nj.noValue, label: 'not measurable', cls: 'no-value' },
-            { n: nj.tooFewPoints, label: 'too few points', cls: 'no-value' },
-            { n: nj.loadNotAchieved, label: 'load not achieved', cls: 'no-value' },
-            { n: nj.disabled, label: 'disabled', cls: 'disabled' }
-        ].filter(function (c) { return c.n > 0; });
+            { n: g.passed, label: 'passed', cls: 'pass' }
+        ].filter(function (c) { return c.n > 0; }).concat(
+            /* The not-judged by group (spec 008) rather than one "not judged": a run with an
+               ERROR and a run with a parked rule are not the same run, and the strip is the
+               first thing read on the Summary tab. Errors first (the file asked for a check
+               that never ran). The words are GateSummary.notJudgedCounts()'s, so the strip and
+               the console line count in one vocabulary; each row's sentence says which reason. */
+            WIR.status.groupCounts(nj).map(function (c) { return { n: c.n, label: c.label, cls: c.cls }; }));
 
         /* The three worst, each with the number and the limit that rejected it.
            A verdict without actual-versus-limit is what the old badge got wrong:
@@ -19316,7 +19325,7 @@ WIR.serverKpis = (function () {
             if (k.metric && c && catalogueType(c.type)) {
                 return 'This run’s collection has no data for ' + (label || k.metric) + ' on ' + k.gate
                     + ' — the exporter may not publish it. Download the file and ' + rerun
-                    + '; if it still has none, this server assert reads UNMATCHED.';
+                    + '; if it still has none, this server assert reads NO DATA.';
             }
             return 'This server assert is new in this draft, and nothing in this run’s collection answers '
                 + 'for it — download the file and ' + rerun + '.';
@@ -19332,7 +19341,7 @@ WIR.serverKpis = (function () {
        interesting than one that passed. */
     function rowRank(row) {
         if (row.stale) return 2.5;
-        if (row.withheld) return 4.5;
+        if (row.withheld) return 2.75;
         var rank = S.SORT_RANK[rowDisplay(row)];
         return rank === undefined ? 99 : rank;
     }
@@ -19572,7 +19581,7 @@ WIR.serverKpis = (function () {
         var verdict = state.verdict;
         var reserved = verdict && verdict.reserved ? verdict.reserved : null;
         var status = state.evaluated ? ((verdict && verdict.status) || 'NOT_EVALUATED') : null;
-        var word = status === null ? (state.refused ? 'REFUSED' : 'NOT COLLECTED') : S.chipLabel(status);
+        var word = S.chipLabel(status === null ? (state.refused ? 'REFUSED' : 'NOT_COLLECTED') : status);
         var sub = state.evaluated
             ? state.gates.length + ' component' + (state.gates.length === 1 ? '' : 's') + ', '
                 + state.kpis.length + ' server assert' + (state.kpis.length === 1 ? '' : 's')
@@ -19676,8 +19685,8 @@ WIR.serverKpis = (function () {
                 || String(state.unavailable || '').replace(/,\s*so the server metrics[\s\S]*$/, '');
             return '<div class="wir-gate-strip wir-server-strip wir-gate-not_evaluated">'
                 + '<div class="wir-gate-verdict"><div class="wir-gate-label">Server</div>'
-                + '<div><span class="wir-chip wir-chip-lg wir-chip-not_evaluated">'
-                + (refused ? 'REFUSED' : 'NOT COLLECTED') + '</span></div>'
+                + '<div><span class="wir-chip wir-chip-lg wir-chip-' + S.chipToken(S.chipLabel(chipState)) + '">'
+                + esc(S.chipLabel(chipState)) + '</span></div>'
                 + '<div class="wir-gate-sub">' + esc((refused
                     ? 'The server-metrics payload given to this report was refused, so no server assert was judged.'
                     : 'Nothing has been collected for this run yet, so no server assert was judged.')
@@ -19958,7 +19967,7 @@ WIR.serverKpis = (function () {
             + (!seeds.length && plan.loadBlocked
                 ? '<p class="wir-dim wir-seed-blocked">' + esc(GENERATE_LABEL + ' is '
                     + 'unavailable: ' + plan.loadBlocked + ' — so every seeded server assert would '
-                    + 'read LOAD NOT ACHIEVED and decide nothing.') + '</p>'
+                    + 'read SKIPPED and decide nothing.') + '</p>'
                 : '')
             + '</div>';
         html += restoredDraftHtml() + droppedDraftHtml();
@@ -20597,27 +20606,44 @@ WIR.serverKpis = (function () {
     /* Server data problems never change the exit code (decision B: the server tab is a bonus on
        the client report), so a check that never ran must be said here instead, above the board,
        where nobody can read a quiet PASS beside it as "everything was judged". From the baked
-       entries: this is the run as judged. */
+       entries: this is the run as judged.
+       Spec 008 (the owner's answer of 2026-12-11, "Count as the words do"): the number counts every
+       row that reads ERROR or NO DATA, the words in brackets; the SKIPPED rows are named after it,
+       and a DISABLED one never. The flag sentence names what it makes fatal: NotJudged.isConfigError,
+       every ERROR and a skip for LOW_COVERAGE. */
     function problemsHtml() {
         if (!state.evaluated) return '';
-        var unjudged = state.kpis.filter(function (k) {
-            return S.isConfigErrorReason(k.notJudged) || k.notJudged === 'NO_MATCH';
+        var n = { ERROR: 0, NO_DATA: 0, SKIPPED: 0 };
+        var fatal = 0, lowCoverage = 0;
+        state.kpis.forEach(function (k) {
+            var g = k.notJudged != null ? S.REASON_GROUP[k.notJudged] : null;
+            if (!g || n[g] === undefined) return;
+            n[g]++;
+            if (S.isConfigErrorReason(k.notJudged)) fatal++;
+            if (k.notJudged === 'LOW_COVERAGE') lowCoverage++;
         });
-        if (!unjudged.length) return '';
-        /* The flag acts on configuration and collection errors only (NotJudged.isConfigError); an
-           UNMATCHED row is not one, and was said to become fatal under it. */
-        var fatal = unjudged.filter(function (k) { return S.isConfigErrorReason(k.notJudged); }).length;
-        var flag = fatal === unjudged.length
-            ? 'webinsight.report.server.failonerror=true makes them fatal.'
-            : fatal > 0
-                ? 'webinsight.report.server.failonerror=true makes the ' + fatal + ' configuration or collection '
-                    + (fatal === 1 ? 'error' : 'errors') + ' among them fatal; an ' + S.DISPLAY.NO_MATCH
-                    + ' one never is.'
-                : 'An ' + S.DISPLAY.NO_MATCH + ' assert never fails the build, not even under '
-                    + 'webinsight.report.server.failonerror=true.';
+        var unjudged = n.ERROR + n.NO_DATA;
+        var total = unjudged + n.SKIPPED;
+        if (!total) return '';
+        var plural = function (c, one, many) { return c + ' ' + (c === 1 ? one : many); };
+        var words = [];
+        if (n.ERROR) words.push(n.ERROR + ' error');
+        if (n.NO_DATA) words.push(n.NO_DATA + ' no data');
+        var head = unjudged
+            ? plural(unjudged, 'server assert was', 'server asserts were') + ' not judged (' + words.join(', ') + ')'
+                + (n.SKIPPED ? '; ' + n.SKIPPED + ' skipped' : '')
+            : plural(n.SKIPPED, 'server assert was', 'server asserts were') + ' skipped';
+        var fatalParts = [];
+        if (n.ERROR) fatalParts.push('the ' + plural(n.ERROR, 'ERROR one', 'ERROR ones'));
+        if (lowCoverage) fatalParts.push('the ' + lowCoverage + ' skipped for low coverage');
+        var flag = fatal === 0
+            ? 'None of them fails the build, not even under webinsight.report.server.failonerror=true.'
+            : fatal === total
+                ? 'webinsight.report.server.failonerror=true makes ' + (total === 1 ? 'it' : 'them') + ' fatal.'
+                : 'webinsight.report.server.failonerror=true makes ' + fatalParts.join(' and ')
+                    + ' fatal; the others never fail the build.';
         return '<div class="wir-server-problems" id="serverProblems" role="note">'
-            + '<strong>' + esc(unjudged.length + ' server assert' + (unjudged.length === 1 ? ' was' : 's were')
-                + ' not judged') + '</strong> '
+            + '<strong>' + esc(head) + '</strong> '
             + esc(EM_DASH + ' each row below says why. Server data problems do not fail the build: the '
                 + 'client report and its verdict are complete. ' + flag)
             + '</div>';
@@ -24833,7 +24859,7 @@ WIR.serverKpis = (function () {
         var shown = length >= 1000 ? Math.round(length / 1000) * 1000 : length;
         return 'sustained for ' + formatDuration(over.sustainedForMillis) + ' is longer than the '
             + 'window this run is judged over (' + formatDuration(shown) + '), so no stretch of it '
-            + 'can hold that long — on this run the server assert reads NO VALUE and decides nothing';
+            + 'can hold that long — on this run the server assert reads NO DATA and decides nothing';
     }
 
     /* The block's components as the mapper reads them. Read once per text of the components: the
@@ -26662,7 +26688,7 @@ WIR.serverKpis = (function () {
            "+ metric", and a toast still saying "no server assert yet" offered an Undo that removed
            the component and the assert just added, with nothing to bring them back (SF44). */
         showUndoToast('Component "' + fresh.id + '" has no server assert yet — saved like this it reads '
-            + 'NOT EVALUATED on the next run, and so does the server verdict unless another component '
+            + 'NOT JUDGED on the next run, and so does the server verdict unless another component '
             + 'FAILs — draft', function () {
                 restoreDocument(fresh.doc, fresh.source, fresh.before);
                 var add = document.getElementById('serverAddComponent');
