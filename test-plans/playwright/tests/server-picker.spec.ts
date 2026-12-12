@@ -850,7 +850,7 @@ test.describe('Batch 2: the numbers a band is taken from are the ones Java compa
     const reason = card.locator('.wir-reason-row', { hasText: 'has no data for' });
     await expect(reason).toHaveCount(1);
     await expect(reason).toContainText('on orders-db — the exporter may not publish it. Download the file '
-      + 'and re-run wir-collect with this file to judge it; if it still has none, this server assert reads NO DATA.');
+      + 'and re-run wir-collect with this file to judge it; if it still has none, this server assert reads NOT JUDGED.');
     await expect(page.locator('#serverBoard')).not.toContainText('source or query changed');
     await expect(page.locator('#serverBoard')).not.toContainText(' changed, so nothing collected');
   });
@@ -961,7 +961,7 @@ test.describe('SF5: the catalogue reaches every report', () => {
     });
     const kafka = page.locator('.wir-component-card[data-component="kafka"]');
     await expect(kafka.locator('tr.wir-kpi-row', { hasText: 'needs-load' }).locator('.wir-chip'))
-      .toHaveText('SKIPPED');
+      .toHaveText('NOT JUDGED');
     await expect(page.locator('.wir-would-be')).toHaveCount(0);
 
     // Only a client rule moves: load:unreachable lowered below what the run achieved. No server
@@ -970,7 +970,7 @@ test.describe('SF5: the catalogue reaches every report', () => {
     expect(await page.evaluate(() => (window as any).WIR.document.countOf('server'))).toBe(0);
     expect(await page.evaluate(() => (window as any).WIR.document.count())).toBe(1);
     await expect(kafka.locator('tr.wir-kpi-row', { hasText: 'needs-load' }).locator('.wir-chip'))
-      .toHaveText('SKIPPED');
+      .toHaveText('NOT JUDGED');
     await expect(page.locator('.wir-would-be')).toHaveCount(0);
 
     // needs-load's own condition lowered to 10/s, which the run reached.

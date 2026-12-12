@@ -78,23 +78,24 @@
                      server side can answer them differently from the client side. A run that
                      declares only server KPIs HAS been evaluated - saying ASSERTS NOT EVALUATED
                      over it contradicts the same run's own .json. The badge withholds the verdict
-                     rather than claiming one; M5's server chip is what carries it (D17). */-->
+                     rather than claiming one; M5's server chip is what carries it (D17). That arm
+                     is for a run with no client rule: client rules that judged nothing read
+                     NOT JUDGED whatever the server side did (spec 011), as the JSON's status says. */-->
                 <span class="status-badge badge-none" th:if="${overallAssertStatus == null}"
                       th:text="${!assertsDeclared} ? 'NO ASSERTS DECLARED'
-                               : (${serverEvaluated} ? 'SERVER ASSERTS ONLY' : 'ASSERTS NOT JUDGED')">STATUS</span>
+                               : (${serverEvaluated and clientAssertsDeclared != true} ? 'SERVER ASSERTS ONLY' : 'ASSERTS NOT JUDGED')">STATUS</span>
                 <!--/* The server chip (D17): the client badge above is unchanged and keeps
                      answering only for the client rules, and this stands BESIDE it. There is
                      deliberately no combined word anywhere - two sides, two statements, and a
                      pipeline that wants one answer writes the `and` itself.
 
-                     Every component builds (C6), so any of them can be the one named; the rest
-                     are counted by state ("1 warn · 3 pass", B2), a pointer to the tab. Declared and judged
-                     against nothing, it says which state that is - REFUSED or NOT COLLECTED, the
-                     Summary card's words (SF47) - and absent only when no server assert was
-                     declared. Which gate wins is
-                     decided in ServerGateEvaluation.headerChip(), not here: a th: expression that
-                     picked one would be a second place a verdict is chosen. The same fold writes
-                     the CI/CD JSON's serverStatus (D24), so the two cannot disagree.
+                     It says the server side's word and nothing else (spec 011): no component is
+                     named and nothing counted here; the Server tab's cards do that. Declared and
+                     judged against nothing - REFUSED or NOT COLLECTED (SF47) - it reads NOT JUDGED,
+                     its tooltip says which state, and it is absent only when no server assert was
+                     declared. The word is decided in ServerGateEvaluation.headerChip(), not here: a
+                     th: expression that picked one would be a second place a verdict is chosen. The
+                     same fold writes the CI/CD JSON's serverStatus (D24), so the two cannot disagree.
 
                      A button, because it IS the pointer (L3-6): data-wir-tab is bound by
                      report.js initTabs() to the same switchTab() the tab bar uses - a listener,

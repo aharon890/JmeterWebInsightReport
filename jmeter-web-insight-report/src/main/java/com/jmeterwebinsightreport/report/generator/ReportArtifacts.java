@@ -471,9 +471,9 @@ public final class ReportArtifacts {
             if (!serverGates.evaluated()) {
                 // "No payload given" is false when one was given and refused, and it sends the
                 // reader to re-run the step that produced the refused file. The refusal's own
-                // sentence is in the CONFIG ERROR reason; this names which state it is — in the
-                // header chip's word for it (NOT COLLECTED or REFUSED, SF47), so the console and
-                // the page describe one run in one word.
+                // sentence is in the CONFIG ERROR reason; this says which state it is, after the
+                // header chip's word for both (NOT JUDGED, spec 011), so the console and the page
+                // describe one run in one word.
                 sb.append("; Server: ").append(serverGates.headerChip().getStatusLabel()).append(" — ")
                         .append(serverGates.config().kpis().size())
                         .append(serverGates.payloadRefusal() != null
@@ -494,30 +494,22 @@ public final class ReportArtifacts {
         return sb.toString();
     }
 
-    /** " — N declared, a passed, b warned, c failed, d could not run, …" — zero counts omitted. */
+    /**
+     * " — N declared, a passed, b warned, c failed, d not judged, e disabled" — zero counts omitted. The counts
+     * are GateSummary.countsText(), the one line the log lines and the Summary card write too (spec 011); the
+     * reasons are the JSON's notJudged block and the CONFIG ERROR line's.
+     */
     private static void appendCounts(StringBuilder sb, GateSummary gate) {
         sb.append(" — ").append(gate.declared()).append(" declared");
-        appendCount(sb, gate.passed(), "passed");
-        appendCount(sb, gate.warned(), "warned");
-        appendCount(sb, gate.failed(), "failed");
-        // The not-judged by group since spec 008 (the owner's G2): "2 error, 1 no data, 1 skipped, 1 disabled",
-        // errors first, as the config errors were. The reasons are the JSON's notJudged block and the CONFIG ERROR
-        // line's; GateSummary.notJudgedCounts() is the one list the log lines write too.
-        for (String count : gate.notJudgedCounts()) {
-            sb.append(", ").append(count);
+        String counts = gate.countsText();
+        if (!counts.isEmpty()) {
+            sb.append(", ").append(counts);
         }
     }
 
     /** True when the client gate FAILED or any building server gate did — what {@code failonassert} acts on. */
     public boolean anyGateFailsBuild() {
         return (gate != null && gate.status() == AssertionStatus.FAIL) || serverFailsBuild();
-    }
-
-    /** Zero counts are omitted — a clean gate should read as one short line, not nine zeroes. */
-    private static void appendCount(StringBuilder sb, int count, String label) {
-        if (count > 0) {
-            sb.append(", ").append(count).append(' ').append(label);
-        }
     }
 
     // ---- state -------------------------------------------------------------------

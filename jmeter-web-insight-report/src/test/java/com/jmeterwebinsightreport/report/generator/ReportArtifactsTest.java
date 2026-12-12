@@ -279,7 +279,7 @@ class ReportArtifactsTest {
                 AssertionRule.builder(AssertionTarget.sampler("A"), "nope").id("broken")
                         .fail(Predicate.of(Predicate.Op.GT, 1)).build()));
 
-        assertEquals("Asserts: NOT JUDGED — 3 declared, 1 error, 1 no data, 1 disabled",
+        assertEquals("Asserts: NOT JUDGED — 3 declared, 2 not judged, 1 disabled",
                 a.verdictLine());
     }
 
@@ -287,7 +287,7 @@ class ReportArtifactsTest {
     @Test
     void verdictLineDoesNotClaimAPassForAGateThatDecidedNothing() {
         ReportArtifacts a = inlineRun();
-        // Targets a sampler the run does not contain: unmatched, so SKIPPED, so no verdict.
+        // Targets a sampler the run does not contain: unmatched, so NOT JUDGED, so no verdict.
         a.recordGate(evaluate(AssertionRule.builder(AssertionTarget.sampler("Nope"), "p95")
                 .id("watched").fail(Predicate.of(Predicate.Op.GT, 1)).build()));
 
@@ -580,12 +580,12 @@ class ReportArtifactsTest {
         ReportArtifacts beside = inlineRun().recordServerGates(server(GATES, lag,
                 com.jmeterwebinsightreport.report.gate.ServerFixtures.kpi("k", "lag", 500, "kafka"), typo));
         assertTrue(beside.verdictLine().endsWith("; Server kafka: PASS — 1 declared, 1 passed; Server db: NOT JUDGED"
-                + " — 0 declared; Server (no component): NOT JUDGED — 1 declared, 1 error"), beside.verdictLine());
+                + " — 0 declared; Server (no component): NOT JUDGED — 1 declared, 1 not judged"), beside.verdictLine());
         assertTrue(beside.configProblemReason().contains("1 server check(s) never ran ((no component): 1 invalid)"),
                 beside.configProblemReason());
 
         ReportArtifacts none = inlineRun().recordServerGates(server("{}", lag, typo));
-        assertTrue(none.verdictLine().endsWith("; Server (no component): NOT JUDGED — 1 declared, 1 error"),
+        assertTrue(none.verdictLine().endsWith("; Server (no component): NOT JUDGED — 1 declared, 1 not judged"),
                 "no component declared still says what the server side did: " + none.verdictLine());
         for (ReportArtifacts a : new ReportArtifacts[] {beside, none}) {
             assertFalse(a.verdictLine().contains("(no gate)"), "the wire id is not a reader's word: " + a.verdictLine());
@@ -599,7 +599,7 @@ class ReportArtifactsTest {
         // read NOT COLLECTED on the interim report, and the console said NOT EVALUATED.
         ReportArtifacts a = inlineRun().recordServerGates(server(null, null,
                 com.jmeterwebinsightreport.report.gate.ServerFixtures.kpi("k", "lag", 500, null)));
-        assertTrue(a.verdictLine().endsWith("; Server: NO DATA — 1 server assert(s) declared, no payload given"), a.verdictLine());
+        assertTrue(a.verdictLine().endsWith("; Server: NOT JUDGED — 1 server assert(s) declared, no payload given"), a.verdictLine());
         assertFalse(a.hasConfigProblem());
         assertFalse(a.anyGateFailsBuild());
 
@@ -609,8 +609,8 @@ class ReportArtifactsTest {
                         com.jmeterwebinsightreport.report.gate.ServerFixtures.block(null,
                                 com.jmeterwebinsightreport.report.gate.ServerFixtures.kpi("k", "lag", 500, null)),
                         com.jmeterwebinsightreport.report.gate.ServerFixtures.run());
-        assertEquals("Server · ERROR", refused.headerChip().getText());
+        assertEquals("Server NOT JUDGED", refused.headerChip().getText());
         String line = inlineRun().recordServerGates(refused).verdictLine();
-        assertTrue(line.endsWith("; Server: ERROR — 1 server assert(s) declared, the payload given was refused"), line);
+        assertTrue(line.endsWith("; Server: NOT JUDGED — 1 server assert(s) declared, the payload given was refused"), line);
     }
 }

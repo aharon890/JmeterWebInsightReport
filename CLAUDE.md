@@ -803,7 +803,9 @@ FAIL decides nothing and both jq lines pass it (spec 006, C7); G16, G14's pair w
 left in the annotations file, held to G14 in all three artifacts: the server file wins (A29, 2026-12-09); G17, G7's file with no
 `coverageFloor` (spec 007): the same data judged on its points, `sparse-low-coverage` FAILs at 3 on 2 points with its hole
 in `dataGap`; G18, `whenNoData` over G5's payload (spec 009): its EMPTY `db` series read as PASS, as FAIL with JUnit's
-message saying so, and as the default NO DATA. G6, the observe-only
+message saying so, and as the default, not judged (`NO_MATCH`); G19 `gate-judged-nothing.json`, two client rules
+that judge nothing (one matching no sampler, one disabled), so the top-level `status` reads NOT_EVALUATED, as
+`gate.status` does (spec 011; `UNKNOWN` is kept for a run with no client rule). G6, the observe-only
 gate, was retired with `failsBuild` (C6) and its id is not reused — and diffs the canonicalised
 `.json` and `.xml` against `test-plans/goldens/expected/`, plus, for every case whose page carries
 server series, `<id>.server.json`: the page's server chart data, summarised from the HTML's
@@ -861,11 +863,11 @@ The server evaluator is mirrored the same way, with its own vectors:
 `jmeter-report-core/src/test/resources/servermetrics/server-parity-vectors.json`, run by
 `ServerParityTest` (through the real `ServerMetricsMapper`, not a helper — a vector parsed by a
 helper pins the helper), `test-plans/js-unit/server-parity.test.js` and `server-parity.spec.ts`.
-A case's `expect.decidedBy` is the whole sentence a verdict an assert's `whenNoData` gave carries (spec 009: a NO DATA
-result, `NO_MATCH` or `NO_VALUE`, read as PASS or FAIL with no number and no band; never an ERROR, a SKIPPED or
-DISABLED), and every runner holds every other case to none, so a side that reads no data where the other does not fails
+A case's `expect.decidedBy` is the whole sentence a verdict an assert's `whenNoData` gave carries (spec 009: a no-data
+result, `NO_MATCH` or `NO_VALUE`, read as PASS or FAIL with no number and no band; never a failed source, a broken
+rule, a coverage floor, a minimum of points, a load not reached or DISABLED), and every runner holds every other case to none, so a side that reads no data where the other does not fails
 the whole file. Java reads it once, in `ServerKpiEvaluator.evaluate` (`KpiResult.readThroughWhenNoData`), the page in the
-mirror's two NO DATA arms (`verdictBeforePoints` for NO_MATCH, the arm a capped row is judged by, and `evaluateOne`).
+mirror's two no-data arms (`verdictBeforePoints` for NO_MATCH, the arm a capped row is judged by, and `evaluateOne`).
 The mirror reads a source, a band and a number as the mapper does, check for check and in its
 words; `WIR.javaText` is the one copy of Java's number formatters both tabs write through, and of
 `Double.parseDouble`'s grammar both read through (`parseDouble`, hex floats rounded as Java rounds
@@ -1283,18 +1285,19 @@ NOT_EVALUATED (a component that judged nothing) > WARN > PASS — and NOT_EVALUA
 reported. `ServerGateEvaluation.worstBuildingGate()` is that fold, and the only one:
 `serverStatus()` and `headerChip()` both read it, so the JSON's word and the header's cannot be
 chosen by two rules (a component whose source died used to lose the header word to a sibling's
-PASS). The chip's word is the worst component's; every other declared component is counted by its
-state in the fold's order (`· 1 warn · 3 pass`, B2: "N more" hid a WARN behind a component that judged
-nothing; Grafana's rule stats and the Prometheus alerts page count every state). The page is handed the same word as `chartData.serverVerdict` (status, the
-chip's entry and label, and the reserved entry when there is one), so the Summary card prints it
-rather than folding again. Asserts that name no declared component are reported as one more
+PASS). The chip reads `Server <word>` and nothing else — `Server FAIL`, `Server NOT JUDGED` — naming no
+component and counting nothing (spec 011, the owner's S2, 2026-12-12: "leave this to detailed view"; it read
+`Server · Kafka FAIL · 1 warn · 3 pass` from B2 to 5.0.0). `ServerGateEvaluation.Chip.wordOf` gives every state its word,
+and `server-parity-vectors.json`'s `chipWords` holds the page to the same. The page is handed the same word as
+`chartData.serverVerdict` (status, a `countLine` — `12 server asserts: 4 passed, 1 warned, 1 failed, 5 not judged,
+1 disabled`, `GateSummary.countsText` over every server assert, the console's words — and the reserved entry when there
+is one), so the Summary card prints it rather than folding or counting again. Asserts that name no declared component are reported as one more
 component, the reserved `(no gate)` entry, in the fold and in `serverComponents[]` (where it has no
 `type`), as JUnit always had them. `(no gate)` is its id on the wire — the JSON's `id`, the JUnit
 suite's name — and nothing else: everywhere a reader is shown it, the JSON's `label` included, it is
 `(no component)` (`ServerGateEvaluation.NO_GATE_LABEL`, SF22). Declared and judged against nothing,
-the chip names that state instead, in the neutral style and the Summary card's words: `Server ·
-NOT COLLECTED` on the interim report, `Server · REFUSED` over a refused payload (SF47). Those are
-states, not verdicts — `serverStatus` stays absent on both — and the chip is absent only when no
+the chip reads `Server NOT JUDGED` in the neutral style, its `data-wir-chip-state` and tooltip saying which: NOT_COLLECTED
+on the interim report, REFUSED over a refused payload (SF47). Those are states, not verdicts — `serverStatus` stays absent on both — and the chip is absent only when no
 server assert is declared. It used to be absent on both, by a decision `headerChip`'s javadoc
 recorded, and was then silent about the one CONFIG ERROR a refused run exits 1 over.
 
@@ -1691,7 +1694,7 @@ docs/FEATURES.md             Feature reference, by area (not numbered; E-ids nam
 docs/TEST-COVERAGE-GAPS.md   Coverage tracker
 test-plans/*.jmx             Scenario test plans
 test-plans/annotations/      Assert/annotation fixtures used by E10-E13
-test-plans/goldens/          R06: plain.jtl, the G1-G17 annotation cases (no G6; G10 = G4 through the in-process CSV route; G11 catalogue; G12 E26's inputs; G15 G5 under a minimum points; G16 G14 with an old block in the client file; G17 G7 with no floor; G18 whenNoData), server-metrics.csv, expected/, jq-gate.txt
+test-plans/goldens/          R06: plain.jtl, the G1-G19 annotation cases (no G6; G10 = G4 through the in-process CSV route; G11 catalogue; G12 E26's inputs; G15 G5 under a minimum points; G16 G14 with an old block in the client file; G17 G7 with no floor; G18 whenNoData; G19 client rules that judged nothing), server-metrics.csv, expected/, jq-gate.txt
 test-plans/server-metrics/   E26's committed annotations, CSV server data and payload
 test-plans/server-catalogue/ E27's: two catalogue components (postgres, kafka) with D1 data, the picker's fixture
 test-plans/server-fixtures/  E28 (a CSV that does not line up, plus real interim and refused pages) and E29 (a generated 4 h soak)

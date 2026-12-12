@@ -419,8 +419,9 @@ test.describe('External data mode', () => {
     // into the forwarded copy: the chip is rendered from the run's own evaluation, and it is what
     // the card keys on. The card used to be blank beside it.
     const chip = '<button type="button" class="status-badge wir-server-chip badge-fail" data-wir-tab="server"\n'
-      + '                        title="The worst server component - open the Server tab for every component">'
-      + 'Server · Kafka FAIL · 1 warn</button>';
+      + '                        data-wir-chip-state="FAIL"\n'
+      + '                        title="The server asserts&#39; verdict - open the Server tab for every component and assert">'
+      + 'Server FAIL</button>';
     const copy = forwardedCopy(testInfo, 'forwarded-chip', (html) => {
       const anchor = 'NO ASSERTS DECLARED</span>';
       expect(html.indexOf(anchor), 'E19\'s header badge').toBeGreaterThan(0);
@@ -439,17 +440,21 @@ test.describe('External data mode', () => {
     await expect(page.locator('#serverBoard')).toContainText('so the server metrics and their verdicts could not be loaded');
   });
 
-  for (const [state, word, sentence] of [
-    ['NOT_COLLECTED', 'NO DATA', 'Nothing has been collected for this run yet, so no server assert was judged.'],
-    ['REFUSED', 'ERROR', 'The server-metrics payload given to this report was refused, so no server assert was judged.'],
+  for (const [state, word, sentence, title] of [
+    ['NOT_COLLECTED', 'NOT JUDGED', 'Nothing has been collected for this run yet, so no server assert was judged.',
+      'Nothing has been collected for this report yet, so no server assert was judged - open the Server tab for what was declared'],
+    ['REFUSED', 'NOT JUDGED', 'The server-metrics payload given to this report was refused, so no server assert was judged.',
+      'The server-metrics payload given to this report was refused, so no server assert was judged - open the Server tab for why'],
   ]) {
-    test(`[C] SF47: with the sidecar missing beside a ${word} chip, the Summary server card claims no verdict`, async ({ page }, testInfo) => {
+    test(`[C] SF47: with the sidecar missing beside a ${state} chip, the Summary server card claims no verdict`, async ({ page }, testInfo) => {
       // Since SF47 the chip is on interim and refused runs too. The card keyed on the chip alone,
       // so a forwarded interim report read "the server metrics and their verdicts could not be
       // loaded. The server verdict in the header above came from the run itself and is correct" —
-      // beside Server · NOT COLLECTED, which is not a verdict, on a run that has no metrics.
+      // beside a chip that is not a verdict, on a run that has no metrics. Both states read NOT JUDGED
+      // since spec 011, so the card tells them apart by the chip's data-wir-chip-state, as the chip's
+      // title does.
       const chip = '<button type="button" class="status-badge wir-server-chip badge-none" data-wir-tab="server"\n'
-        + `                        data-wir-chip-state="${state}" title="open the Server tab">Server · ${word}</button>`;
+        + `                        data-wir-chip-state="${state}" title="${title}">Server ${word}</button>`;
       const copy = forwardedCopy(testInfo, 'forwarded-' + state.toLowerCase(), (html) => {
         const anchor = 'NO ASSERTS DECLARED</span>';
         expect(html.indexOf(anchor), 'E19\'s header badge').toBeGreaterThan(0);
@@ -479,7 +484,7 @@ test.describe('External data mode', () => {
           const [hi, lo] = [lum(parse(s.color)), lum(parse(s.backgroundColor))].sort((a, b) => b - a);
           return (hi + 0.05) / (lo + 0.05);
         });
-        expect(ratio, `${dark ? 'dark' : 'light'}: Server · ${word}`).toBeGreaterThanOrEqual(4.5);
+        expect(ratio, `${dark ? 'dark' : 'light'}: Server ${word} (${state})`).toBeGreaterThanOrEqual(4.5);
       }
     });
   }

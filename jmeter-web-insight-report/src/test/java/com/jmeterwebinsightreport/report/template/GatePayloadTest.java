@@ -617,7 +617,8 @@ class GatePayloadTest {
         // SF22 / D24. The Summary card folded chartData.serverGates itself - the DECLARED components
         // only - so on a run whose assert named an undeclared component it read WARN beside a
         // "(no component) NOT EVALUATED" chip and a NOT_EVALUATED serverStatus. One fold: the page
-        // is handed its word, and the entry the chip names.
+        // is handed its word, and since spec 011 one line of counts over every server assert, which the
+        // card prints under it; no component is named (the Server tab names them).
         ReportData data = com.jmeterwebinsightreport.report.gate.ServerFixtures.run();
         String doc = com.jmeterwebinsightreport.report.gate.ServerFixtures.block(
                 "{\"kafka\":{\"type\":\"custom\",\"description\":\"Kafka\"},\"db\":{\"type\":\"custom\",\"description\":\"DB\"}}",
@@ -636,9 +637,11 @@ class GatePayloadTest {
         assertNotNull(verdict, chart.toString());
         assertEquals(server.serverStatus(), verdict.get("status").asText(), "the CI/CD JSON's serverStatus, verbatim");
         assertEquals("NOT_EVALUATED", verdict.get("status").asText(), "not db's WARN: the reserved entry decided nothing");
-        assertEquals("(no gate)", verdict.get("component").asText(), "the chip's entry, by its wire id");
-        assertEquals("(no component)", verdict.get("label").asText(), "and by the word a reader sees");
-        assertEquals(2, verdict.get("others").asInt(), "kafka and db, as the chip counts them");
+        assertEquals("3 server asserts: 1 passed, 1 warned, 1 not judged", verdict.get("countLine").asText(),
+                "every server assert counted once, the console's order, zeros left out");
+        for (String gone : new String[] {"component", "label", "others", "othersText"}) {
+            assertFalse(verdict.has(gone), "spec 011: the card names no component: " + gone);
+        }
         JsonNode reserved = verdict.get("reserved");
         assertEquals("(no gate)", reserved.get("id").asText());
         assertEquals("(no component)", reserved.get("label").asText());
@@ -658,8 +661,7 @@ class GatePayloadTest {
         JsonNode cleanVerdict = json.readTree(serializer.serializeChartData(data, ca, null, GateEvaluation.of(data, ca),
                 cleanServer.payload(), cleanServer)).get("serverVerdict");
         assertEquals("FAIL", cleanVerdict.get("status").asText());
-        assertEquals("kafka", cleanVerdict.get("component").asText());
-        assertEquals("Kafka", cleanVerdict.get("label").asText());
+        assertEquals("1 server assert: 1 failed", cleanVerdict.get("countLine").asText(), "one assert, singular");
         assertFalse(cleanVerdict.has("reserved"));
     }
 

@@ -26,9 +26,11 @@ the gated run's and do not follow a draft.
 ## Server card
 
 When the run declares server asserts, a second card sits under the strip, in the same shape: the
-server verdict (the worst component's, as the header chip says it), one count per component, the
-three server asserts that most need looking at with actual against limit, and **Open Server →**.
-On the interim report it says NO DATA, and over a refused payload ERROR. See
+server verdict (as the header chip says it), one line counting every server assert in the
+console's words — `12 server asserts: 4 passed, 1 warned, 1 failed, 5 not judged, 1 disabled` —
+the three server asserts that most need looking at with actual against limit, and **Open Server →**.
+The card names no component in its counts; the Server tab's component cards do. On the interim
+report and over a refused payload it says NOT JUDGED, and a sentence says which. See
 [Server tab](13-Server-Tab.md).
 
 ## Metric Cards

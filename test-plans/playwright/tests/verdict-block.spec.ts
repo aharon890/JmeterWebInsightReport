@@ -90,15 +90,14 @@ test.describe('AF5: Copy Verdict', () => {
     const word = v.status === 'NOT_EVALUATED' ? 'NOT JUDGED' : v.status;
     const lines = await copyVerdict(page);
     const server = lines.filter((l) => l.startsWith('Server:'));
-    expect(server).toEqual([`Server: ${word}` + (v.label ? ` — ${v.label}` : '')
-      + (v.othersText ? ` · ${v.othersText}` : '')]);
-    // E26 is a fixed fixture: kafka FAILs and db WARNs. Pinned as text, not from serverVerdict.othersText -
-    // the field the line is built from, so a wrong count there passed the line above (Stage 6, the audit).
-    expect(server).toEqual(['Server: FAIL — Kafka · 1 warn']);
-    // The same word and component the header chip shows, and the same counts by state (5.5, B2).
+    expect(server).toEqual([`Server: ${word}` + (v.countLine ? ` — ${v.countLine}` : '')]);
+    // E26 is a fixed fixture. Pinned as text, not from serverVerdict.countLine - the field the line is built from,
+    // so a wrong count there passed the line above (Stage 6, the audit). Spec 011: the Summary card's count line, and
+    // no component.
+    expect(server).toEqual(['Server: FAIL — 12 server asserts: 4 passed, 1 warned, 1 failed, 5 not judged, 1 disabled']);
+    // The same word the header chip shows.
     const chip = await shown(page, '.wir-server-chip');
-    expect(chip).toBe('Server · Kafka FAIL · 1 warn');
-    if (v.label) expect(chip).toContain(`${v.label} ${word}`);
+    expect(chip).toBe(`Server ${word}`);
     expect(lines[1]).toBe(await assertsLine(page));
     expect(lines.length).toBeLessThanOrEqual(6);
   });

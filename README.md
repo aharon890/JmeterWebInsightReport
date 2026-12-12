@@ -124,7 +124,7 @@ Precedence: **`-J` property > GUI field > default.**
 | `webinsight.report.externaldata.threshold` | Payload size (chars) above which that happens automatically. Values ≤ 0 are rejected with a warning | `10000000` |
 | `webinsight.report.failonerror` | Exit non-zero when the plugin could not do what it was told: the artifact set is incomplete (the report itself, or its `.json`/`.xml` sibling, could not be written), **or** the client gate could not be built from what the annotations file declared — a rule that cannot run, an annotations file that is not JSON, or a `webinsight.report.*` setting PowerShell split into a property named `webinsight`. Server-side problems are governed by `webinsight.report.server.failonerror` instead. **On by default**; `=false` makes these exit 0 and changes nothing else — every marker still prints | `true` |
 | `webinsight.report.server.failonerror` | Exit non-zero when a server check never ran: a server assert that cannot run, a series that could not be collected (SOURCE FAILED), data under a `collection.coverageFloor` the file sets, a `serverMetrics` block that does not read, a refused or missing server-metrics payload when an enabled server assert is declared. **Off by default**: the server tab is a bonus on the client report, so these are said (`SERVER NOT JUDGED` on stderr, the Server tab, the JSON, JUnit) and never change the exit code unless this is set | `false` |
-| `webinsight.report.server.minimumpoints` | The fewest points a server assert is judged on: steps of the judged window that hold a value from any instance. Under it the assert reads `SKIPPED` (`TOO_FEW_POINTS`) (`3 points; webinsight.report.server.minimumpoints asks for 10`), which never fails a build. A value that is not a whole number of 1 or more is ignored, with a warning | none: judged on the points it has |
+| `webinsight.report.server.minimumpoints` | The fewest points a server assert is judged on: steps of the judged window that hold a value from any instance. Under it the assert reads `NOT JUDGED` (`TOO_FEW_POINTS`) (`3 points; webinsight.report.server.minimumpoints asks for 10`), which never fails a build. A value that is not a whole number of 1 or more is ignored, with a warning | none: judged on the points it has |
 | `webinsight.report.failonassert` | Exit non-zero when the client gate's verdict is `FAIL`, or any server component FAILed. **Off by default and staying that way** — a verdict is yours to act on. Fires on `FAIL` only, never on `WARN` or a rule that did not judge | `false` |
 | `webinsight.apdex.threshold` | Apdex satisfied threshold in ms | `500` |
 | `webinsight.error.body.maxsize` | Response-body characters kept per error record. Listener runs only: the `-g` path reads no response bodies from the JTL. Negative values are rejected | `16384` |
@@ -528,8 +528,9 @@ Every report generation produces `web-insight-report.json` (abridged here — ea
 }
 ```
 
-`status` is the client verdict: `PASS`, `WARN` or `FAIL`; `NOT_JUDGED` when client rules were
-declared and none of them judged anything; and `UNKNOWN` when the file declares no client rule —
+`status` is the client verdict: `PASS`, `WARN` or `FAIL`; `NOT_EVALUATED` when client rules were
+declared and none of them judged anything, as `gate.status` says (5.1.0; it read `UNKNOWN` before); and `UNKNOWN`
+when the file declares no client rule —
 including a file with only server asserts, so a pipeline that tests `.status == "PASS"` fails every
 server-only run. `serverStatus` is the server verdict — the worst status over all server
 components, `FAIL` > `NOT_EVALUATED` > `WARN` > `PASS`. They are never folded into

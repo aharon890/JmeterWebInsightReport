@@ -178,20 +178,40 @@ public final class GateSummary {
     }
 
     /**
-     * The not-judged as a count line names them (spec 008, G2): {@code ["2 error", "1 no data"]}, one entry per group
-     * that holds any, in {@link NotJudged.Group}'s order. The console's verdict line and both evaluations' log lines
-     * write these, so the terminal and the log count one run in one set of words; the reasons stay in the JSON's
-     * {@code notJudged} block and in the CONFIG ERROR line that lists them.
+     * The not-judged as a count line names them: {@code ["2 not judged", "1 disabled"]}, one entry per word that
+     * holds any, in {@link NotJudged.Group}'s order. Since spec 011 three groups share the word NOT JUDGED, so their
+     * counts are one entry (spec 008 counted "2 error, 1 no data"). The console's verdict line, both evaluations'
+     * log lines and the Summary card write these, so every surface counts one run in one set of words; the reasons
+     * stay in the JSON's {@code notJudged} block and in the CONFIG ERROR line that lists them.
      */
     public java.util.List<String> notJudgedCounts() {
-        java.util.List<String> counts = new java.util.ArrayList<>();
+        Map<String, Integer> byWord = new java.util.LinkedHashMap<>();
         for (NotJudged.Group g : NotJudged.Group.values()) {
             int n = notJudged(g);
             if (n > 0) {
-                counts.add(n + " " + g.label());
+                byWord.merge(g.label(), n, Integer::sum);
             }
         }
+        java.util.List<String> counts = new java.util.ArrayList<>();
+        for (Map.Entry<String, Integer> e : byWord.entrySet()) {
+            counts.add(e.getValue() + " " + e.getKey());
+        }
         return counts;
+    }
+
+    /**
+     * Every count in one line, the console's order, zero parts left out (spec 011): {@code "32 passed, 2 warned"},
+     * {@code "4 passed, 1 warned, 1 failed, 5 not judged, 1 disabled"}; empty when nothing was declared. The
+     * console's verdict line writes it after "N declared", and the Summary card's server line after "N server
+     * asserts:".
+     */
+    public String countsText() {
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        if (passed > 0) parts.add(passed + " passed");
+        if (warned > 0) parts.add(warned + " warned");
+        if (failed > 0) parts.add(failed + " failed");
+        parts.addAll(notJudgedCounts());
+        return String.join(", ", parts);
     }
 
     /**
