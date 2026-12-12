@@ -108,7 +108,8 @@
         "invalidRule": 0,
         "sourceFailed": 0,
         "lowCoverage": 0,
-        "loadNotAchieved": 0
+        "loadNotAchieved": 0,
+        "tooFewPoints": 0
       }
     },
     {
@@ -130,7 +131,8 @@
         "invalidRule": 0,
         "sourceFailed": 0,
         "lowCoverage": 0,
-        "loadNotAchieved": 0
+        "loadNotAchieved": 0,
+        "tooFewPoints": 0
       }
     }
   ],
@@ -148,10 +150,12 @@
       "status": "PASS",
       "actual": 68.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 2,
       "fail": {
         "gt": 85.0
-      }
+      },
+      "criteria": "fail > 85 %"
     },
     {
       "id": "orders-db-connections-p95",
@@ -166,6 +170,7 @@
       "status": "WARN",
       "actual": 68.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 2,
       "warn": {
         "gt": 60.0
@@ -175,7 +180,8 @@
       },
       "breached": {
         "gt": 60.0
-      }
+      },
+      "criteria": "warn > 60 % · fail > 85 %"
     },
     {
       "id": "events-consumer-lag-max",
@@ -190,6 +196,7 @@
       "status": "FAIL",
       "actual": 676.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 1,
       "warn": {
         "gt": 300.0
@@ -199,7 +206,8 @@
       },
       "breached": {
         "gt": 600.0
-      }
+      },
+      "criteria": "warn > 300 msgs · fail > 600 msgs"
     }
   ],
   "artifacts": {

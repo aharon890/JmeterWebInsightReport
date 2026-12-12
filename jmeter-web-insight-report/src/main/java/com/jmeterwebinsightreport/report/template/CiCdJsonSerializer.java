@@ -8,6 +8,7 @@ import com.jmeterwebinsightreport.core.model.TestMetadata;
 import com.jmeterwebinsightreport.core.assertion.AssertionValidator;
 import com.jmeterwebinsightreport.core.assertion.AssertionRule;
 import com.jmeterwebinsightreport.core.assertion.AssertionTarget;
+import com.jmeterwebinsightreport.core.assertion.JudgedResult;
 import com.jmeterwebinsightreport.core.assertion.Attainment;
 import com.jmeterwebinsightreport.core.assertion.Digits;
 import com.jmeterwebinsightreport.core.assertion.GateSummary;
@@ -304,15 +305,7 @@ public class CiCdJsonSerializer {
         // reason a verdict is missing or smaller than the file asked for, and the runs that
         // carry the most findings are exactly the ones with no gate block at all.
         if (findings != null && !findings.isEmpty()) {
-            List<Map<String, Object>> out = new ArrayList<>(findings.size());
-            for (AssertionValidator.Finding f : findings) {
-                Map<String, Object> entry = new LinkedHashMap<>();
-                entry.put("severity", f.severity().name().toLowerCase(Locale.ROOT));
-                entry.put("ruleId", f.ruleId());
-                entry.put("message", f.message());
-                out.add(entry);
-            }
-            cicd.put("findings", out);
+            cicd.put("findings", findingEntries(findings));
         }
 
         cicd.put("generatedAt", meta != null ? meta.getReportGeneratedAt() : null);
@@ -335,7 +328,7 @@ public class CiCdJsonSerializer {
      * printer ends a line with the platform separator, so the same run was a different file on
      * Windows, and a pipeline hashing or diffing it saw a change where there was none.
      */
-    static com.fasterxml.jackson.core.util.DefaultPrettyPrinter lfPrettyPrinter() {
+    public static com.fasterxml.jackson.core.util.DefaultPrettyPrinter lfPrettyPrinter() {
         com.fasterxml.jackson.core.util.DefaultPrettyPrinter pretty =
                 new com.fasterxml.jackson.core.util.DefaultPrettyPrinter();
         pretty.indentObjectsWith(new com.fasterxml.jackson.core.util.DefaultIndenter("  ", "\n"));
@@ -403,21 +396,9 @@ public class CiCdJsonSerializer {
             AssertionRule rule = result.rule();
             Map<String, Object> entry = new LinkedHashMap<>();
             entry.put("id", rule.id());
-            if (!rule.description().isEmpty()) {
-                entry.put("description", rule.description());
-            }
-            entry.put("target", rule.target().describe());
-            entry.put("targetKind", rule.target().kind().name().toLowerCase(Locale.ROOT));
-            entry.put("metric", rule.metric() != null
-                    ? rule.metric().canonicalName() : rule.metricName());
-            MetricRef metric = rule.metric();
-            entry.put("unit", metric != null ? metric.unit().suffix() : "");
+            putClientDeclaration(entry, rule);
             entry.put("status", result.status().wireName());
-            if (result.notJudged() != null) {
-                entry.put("notJudged", result.notJudged().wireName());
-                entry.put("reason", result.notJudgedDetail() != null
-                        ? result.notJudgedDetail() : result.notJudged().phrase());
-            }
+            putNotJudged(entry, result);
             entry.put("matched", result.matchedTotal());
 
             // How close it was. Until this block a PASS carried its measured value and nothing
@@ -478,6 +459,7 @@ public class CiCdJsonSerializer {
                 results.add(m);
             }
             entry.put("results", results);
+            putCriteria(entry, rule.warn(), rule.fail(), rule.describeCriteria());
             entries.add(entry);
         }
         return entries;
@@ -528,12 +510,11 @@ public class CiCdJsonSerializer {
      * number it decided on. No matches — a KPI judges one number, folded across its instances;
      * the per-instance series are chart data, in the payload beside the series (D19).
      *
-     * <p>{@code unit} is the declared unit — the series' — always: for a {@code divideBy} assert
-     * the {@code actual} and the bands are in {@code unit ÷ <divideBy rule>}, and for a
-     * {@code slope} in {@code unit/min} (a slope ratio in both), which is how the report and JUnit
-     * write them ({@code ServerKpi.verdictUnit()}). The field is left as declared because it is a
-     * consumed contract, and no second field is added (SF16): {@code reduce.kind} and
-     * {@code divideBy} already tell a machine everything the verdict unit says.
+     * <p>{@code unit} is the declared unit — the series' — always: for a {@code slope} the
+     * {@code actual} and the bands are in {@code unit/min}, which is how the report and JUnit write
+     * them ({@code ServerKpi.verdictUnit()}). The field is left as declared because it is a consumed
+     * contract, and no second field is added (SF16): {@code reduce.kind} already tells a machine
+     * everything the verdict unit says.
      */
     static List<Map<String, Object>> serverKpiEntries(ServerGateEvaluation server) {
         return serverKpiEntries(server, false);
@@ -542,7 +523,7 @@ public class CiCdJsonSerializer {
     /**
      * As above, for the JSON ({@code forPage} false) or for the page's chart data
      * ({@code chartData.serverKpis}, {@code forPage} true). One builder, so the two cannot drift:
-     * the page reads the entry's {@code reduce}, {@code divideBy}, bands and {@code breached}
+     * the page reads the entry's {@code reduce}, {@code requiresLoad}, bands and {@code breached}
      * exactly as the JSON writes them.
      *
      * <p>They differ in {@code actual} alone (F7). The JSON writes four places, with the digits
@@ -563,37 +544,18 @@ public class CiCdJsonSerializer {
             ServerKpi kpi = result.kpi();
             Map<String, Object> entry = new LinkedHashMap<>();
             entry.put("id", kpi.id());
-            if (!kpi.description().isEmpty()) {
-                entry.put("description", kpi.description());
-            }
-            // The component it judges, and the catalogue metric when it names one (C7). No
-            // "source": a collection has one, given to wir-collect, never the file's (C8).
-            entry.put("component", kpi.gate());
-            if (kpi.metric() != null) {
-                entry.put("metric", kpi.metric());
-            }
-            entry.put("query", kpi.query());
-            entry.put("unit", kpi.unit());
-            entry.put("reduce", kpi.reducer() == null ? null : reduceOf(kpi.reducer()));
-            entry.put("across", kpi.across().key());
-            if (kpi.requiresLoad() != null) {
-                entry.put("requiresLoad", kpi.requiresLoad());
-            }
-            if (kpi.divideBy() != null) {
-                entry.put("divideBy", kpi.divideBy());
-            }
+            putServerDeclaration(entry, kpi);
             entry.put("status", result.status().wireName());
-            if (result.notJudged() != null) {
-                entry.put("notJudged", result.notJudged().wireName());
-                entry.put("reason", result.notJudgedDetail() != null
-                        ? result.notJudgedDetail() : result.notJudged().phrase());
-            }
+            putNotJudged(entry, result);
             double actual = result.actual();
             // The page: Java's double, and null rather than an Infinity Jackson would write and
             // JSON.parse refuse. The JSON: four places beside the assert's bands (serverActualOf).
             entry.put("actual", forPage ? (Double.isFinite(actual) ? actual : null)
                     : (Double.isNaN(actual) ? null : serverActualOf(actual, kpi)));
             entry.put("coverage", Double.isNaN(result.coverage()) ? null : round4(result.coverage()));
+            // The step slots of the judged window that carry a point (spec 006, C7), null where the assert was
+            // decided before its series' points were counted.
+            entry.put("pointsJudged", result.pointsJudged());
             entry.put("instances", result.instances());
             if (kpi.warn() != null) {
                 entry.put("warn", bandOf(kpi.warn()));
@@ -604,6 +566,10 @@ public class CiCdJsonSerializer {
             if (result.breachedBand() != null) {
                 entry.put("breached", bandOf(result.breachedBand()));
             }
+            // The criteria text in the verdict's unit (spec 006). The page's copy carries it too, one
+            // builder; its Criteria column writes the same text from its own model, through
+            // WIR.javaText.criteria, held to this one by digits-vectors.json.
+            putCriteria(entry, null, null, kpi.describeCriteria());
             entries.add(entry);
         }
         return entries;
@@ -633,6 +599,98 @@ public class CiCdJsonSerializer {
             r.put("over", o);
         }
         return r;
+    }
+
+    /**
+     * What a client rule judges, after its {@code id}: {@code description} (when it has one), {@code target},
+     * {@code targetKind}, {@code metric} and {@code unit}. One writer for this file's {@code assertions[]} and
+     * {@code print-asserts} (spec 006, iteration 3), so the two cannot spell a key two ways.
+     */
+    public static void putClientDeclaration(Map<String, Object> entry, AssertionRule rule) {
+        if (!rule.description().isEmpty()) {
+            entry.put("description", rule.description());
+        }
+        entry.put("target", rule.target().describe());
+        entry.put("targetKind", rule.target().kind().name().toLowerCase(Locale.ROOT));
+        entry.put("metric", rule.metric() != null
+                ? rule.metric().canonicalName() : rule.metricName());
+        MetricRef metric = rule.metric();
+        entry.put("unit", metric != null ? metric.unit().suffix() : "");
+    }
+
+    /**
+     * What a server assert judges, after its {@code id}: {@code description} (when it has one), {@code component},
+     * {@code metric} (when it names a catalogue one), {@code query}, {@code unit}, {@code reduce}, {@code across},
+     * and {@code requiresLoad} when declared, as the file wrote it (C5: the load condition, an object). One writer for this file's
+     * {@code serverAsserts[]} and {@code print-asserts}.
+     */
+    public static void putServerDeclaration(Map<String, Object> entry, ServerKpi kpi) {
+        if (!kpi.description().isEmpty()) {
+            entry.put("description", kpi.description());
+        }
+        // The component it judges, and the catalogue metric when it names one (C7). No
+        // "source": a collection has one, given to wir-collect, never the file's (C8).
+        entry.put("component", kpi.gate());
+        if (kpi.metric() != null) {
+            entry.put("metric", kpi.metric());
+        }
+        entry.put("query", kpi.query());
+        entry.put("unit", kpi.unit());
+        entry.put("reduce", kpi.reducer() == null ? null : reduceOf(kpi.reducer()));
+        entry.put("across", kpi.across().key());
+        if (kpi.requiresLoad() != null) {
+            entry.put("requiresLoad", kpi.requiresLoad());
+        }
+    }
+
+    /**
+     * {@code findings[]}: each finding's {@code severity} (lower case), {@code ruleId} and {@code message}. One writer for
+     * this file and {@code print-asserts}.
+     */
+    public static List<Map<String, Object>> findingEntries(List<AssertionValidator.Finding> findings) {
+        List<Map<String, Object>> out = new ArrayList<>(findings.size());
+        for (AssertionValidator.Finding f : findings) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("severity", f.severity().name().toLowerCase(Locale.ROOT));
+            entry.put("ruleId", f.ruleId());
+            entry.put("message", f.message());
+            out.add(entry);
+        }
+        return out;
+    }
+
+    /**
+     * Why an assert decided nothing, when it did not: {@code notJudged} (the reason's wire name) and {@code reason} (its
+     * sentence, else the reason's phrase). One writer for both arrays of this file and {@code print-asserts}.
+     */
+    public static void putNotJudged(Map<String, Object> entry, JudgedResult result) {
+        if (result.notJudged() != null) {
+            entry.put("notJudged", result.notJudged().wireName());
+            entry.put("reason", result.notJudgedDetail() != null
+                    ? result.notJudgedDetail() : result.notJudged().phrase());
+        }
+    }
+
+    /**
+     * Spec 006, iteration 2 (A1): what an assert is judged against, appended after every key a
+     * pipeline already reads (key order is the contract). {@code warn} and {@code fail} in
+     * {@link #bandOf}'s {@code {"gt": 300.0}} form, each only when the band could be read - a client
+     * assert's, whatever it decided; a server assert keeps writing its own before {@code breached},
+     * so it hands in none here - then {@code criteria}, {@link Predicate#describeCriteria}'s text, the
+     * one JUnit's {@code criteria:} line and both tabs' Criteria columns write. Absent when no band is
+     * readable: the entry's {@code notJudged} and {@code reason} say what is wrong, and an empty text
+     * would read as "judged against nothing".
+     */
+    public static void putCriteria(Map<String, Object> entry, Predicate warn, Predicate fail, String criteria) {
+        if (warn != null) {
+            entry.put("warn", bandOf(warn));
+        }
+        if (fail != null) {
+            entry.put("fail", bandOf(fail));
+        }
+        if (!criteria.isEmpty()) {
+            entry.put("criteria", criteria);
+        }
     }
 
     /**

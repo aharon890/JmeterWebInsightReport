@@ -57,6 +57,8 @@ java -jar jmeter-web-insight-report-<version>.jar build-report --from k6 --k6-re
 Unzip `jmeter-web-insight-report-<version>-standalone.zip`: the plugin JAR, and a `lib/` holding the libraries it
 takes from JMeter's `lib/` inside JMeter (Jackson, Commons Math 3, SLF4J). Run the JAR from that folder:
 `java -jar jmeter-web-insight-report-<version>.jar build-report ...`. It needs a Java 21 runtime, and nothing else.
+The same JAR prints a test's asserts as JSON with `print-asserts`
+([Printing the asserts a test declares](12-Asserts-Tab.md#printing-the-asserts-a-test-declares)).
 
 ## k6
 

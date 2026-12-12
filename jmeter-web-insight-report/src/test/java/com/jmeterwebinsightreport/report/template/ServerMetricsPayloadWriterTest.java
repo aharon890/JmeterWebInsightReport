@@ -624,7 +624,7 @@ class ServerMetricsPayloadWriterTest {
         // type - a finding, and the component is kept: its type and match are all the writer reads.
         ReportAnnotations a = ServerFixtures.annotations(
                 ServerFixtures.block("{\"pool\":{\"type\":\"acme\",\"match\":\"instance=\\\"db-1\\\"\"}}"));
-        ServerGateEvaluation server = ServerGateEvaluation.of(a, p, GateEvaluation.of(ServerFixtures.run(), a).gate());
+        ServerGateEvaluation server = ServerGateEvaluation.of(a, p, ServerFixtures.run());
         Map<String, Object> chart = new LinkedHashMap<>();
         ServerMetricsPayloadWriter.addTo(chart, p, server, acme);
         JsonNode out = JSON.valueToTree(chart).get("serverMetrics").get("series").get(0);
@@ -807,7 +807,7 @@ class ServerMetricsPayloadWriterTest {
         ReportData data = ServerFixtures.run();
         ReportAnnotations a = ServerFixtures.annotations(annotationsJson);
         GateEvaluation client = GateEvaluation.of(data, a);
-        ServerGateEvaluation server = ServerGateEvaluation.of(a, payload, client.gate());
+        ServerGateEvaluation server = ServerGateEvaluation.of(a, payload, data);
         JsonNode chart = JSON.readTree(new ReportDataSerializer().serializeChartData(data, a, null, client, payload, server));
         return new Judged(server, chart);
     }

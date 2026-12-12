@@ -125,7 +125,8 @@
       "invalidRule": 0,
       "sourceFailed": 0,
       "lowCoverage": 0,
-      "loadNotAchieved": 0
+      "loadNotAchieved": 0,
+      "tooFewPoints": 0
     }
   },
   "assertions": [
@@ -150,7 +151,11 @@
           "actual": 24.76,
           "status": "PASS"
         }
-      ]
+      ],
+      "fail": {
+        "lt": 0.001
+      },
+      "criteria": "fail < 0.001 /s"
     },
     {
       "id": "load:unreachable",
@@ -175,7 +180,11 @@
           "predicate": "lt",
           "threshold": 100000.0
         }
-      ]
+      ],
+      "fail": {
+        "lt": 100000.0
+      },
+      "criteria": "fail < 100000 /s"
     },
     {
       "id": "checkout-p95-fails",
@@ -200,7 +209,14 @@
           "predicate": "gt",
           "threshold": 20.0
         }
-      ]
+      ],
+      "warn": {
+        "gt": 10.0
+      },
+      "fail": {
+        "gt": 20.0
+      },
+      "criteria": "warn > 10 ms · fail > 20 ms"
     }
   ],
   "serverComponents": [
@@ -222,7 +238,8 @@
         "invalidRule": 0,
         "sourceFailed": 0,
         "lowCoverage": 0,
-        "loadNotAchieved": 1
+        "loadNotAchieved": 1,
+        "tooFewPoints": 0
       }
     },
     {
@@ -243,7 +260,8 @@
         "invalidRule": 1,
         "sourceFailed": 0,
         "lowCoverage": 1,
-        "loadNotAchieved": 0
+        "loadNotAchieved": 0,
+        "tooFewPoints": 0
       }
     }
   ],
@@ -261,10 +279,12 @@
       "status": "PASS",
       "actual": 49.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 1,
       "fail": {
         "gt": 1000.0
-      }
+      },
+      "criteria": "fail > 1000"
     },
     {
       "id": "up-fails",
@@ -279,6 +299,7 @@
       "status": "FAIL",
       "actual": 49.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 1,
       "warn": {
         "gt": 10.0
@@ -288,7 +309,8 @@
       },
       "breached": {
         "gt": 20.0
-      }
+      },
+      "criteria": "warn > 10 msgs · fail > 20 msgs"
     },
     {
       "id": "up-p50-warns",
@@ -303,6 +325,7 @@
       "status": "WARN",
       "actual": 25.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 1,
       "warn": {
         "gt": 10.0
@@ -312,7 +335,8 @@
       },
       "breached": {
         "gt": 10.0
-      }
+      },
+      "criteria": "warn > 10 · fail > 1000"
     },
     {
       "id": "up-sustained",
@@ -330,14 +354,16 @@
       "status": "PASS",
       "actual": 39.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 1,
       "fail": {
         "gt": 1000.0
-      }
+      },
+      "criteria": "fail > 1000"
     },
     {
-      "id": "up-per-rps",
-      "description": "divideBy the load rule's measured throughput",
+      "id": "up-load-met",
+      "description": "judged: the run reached the load it requires (requiresLoad met)",
       "component": "db",
       "query": "up",
       "unit": "",
@@ -345,18 +371,26 @@
         "kind": "max"
       },
       "across": "max",
-      "divideBy": "load:throughput",
+      "requiresLoad": {
+        "target": {
+          "scope": "overall"
+        },
+        "metric": "throughput",
+        "gte": 0.001
+      },
       "status": "PASS",
-      "actual": 1.9789,
+      "actual": 49.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 1,
       "fail": {
         "gt": 1000000.0
-      }
+      },
+      "criteria": "fail > 1000000"
     },
     {
       "id": "up-needs-load",
-      "description": "NOT_JUDGED / LOAD_NOT_ACHIEVED — the load rule it names FAILED",
+      "description": "NOT_JUDGED / LOAD_NOT_ACHIEVED — the run did not reach the load it requires",
       "component": "kafka",
       "query": "up",
       "unit": "",
@@ -364,16 +398,24 @@
         "kind": "max"
       },
       "across": "max",
-      "requiresLoad": "load:unreachable",
+      "requiresLoad": {
+        "target": {
+          "scope": "overall"
+        },
+        "metric": "throughput",
+        "gte": 100000
+      },
       "status": "NOT_JUDGED",
       "notJudged": "LOAD_NOT_ACHIEVED",
-      "reason": "load rule 'load:unreachable' FAILED: throughput 24.76/s breached < 100000 /s",
+      "reason": "requiresLoad not met: throughput 24.76/s on the whole run, where it asks for ≥ 100000 /s",
       "actual": null,
       "coverage": null,
+      "pointsJudged": null,
       "instances": 0,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1"
     },
     {
       "id": "sparse-low-coverage",
@@ -390,10 +432,12 @@
       "reason": "coverage 6% of the collected window is below the floor 90%; no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)",
       "actual": null,
       "coverage": 0.0612,
+      "pointsJudged": null,
       "instances": 1,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1"
     },
     {
       "id": "nothing-recorded",
@@ -410,10 +454,12 @@
       "reason": "no row of the CSV names component db, metric nothing",
       "actual": null,
       "coverage": 0.0,
+      "pointsJudged": null,
       "instances": 0,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1"
     },
     {
       "id": "parked",
@@ -430,10 +476,12 @@
       "reason": "was parked with enabled: false",
       "actual": null,
       "coverage": null,
+      "pointsJudged": null,
       "instances": 0,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1"
     },
     {
       "id": "typo-reducer",
@@ -448,10 +496,12 @@
       "reason": "reduce.kind 'maxx' is not a reducer — valid here: max, min, avg, last, slope, pN (e.g. p95)",
       "actual": null,
       "coverage": null,
+      "pointsJudged": null,
       "instances": 0,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1"
     }
   ],
   "findings": [

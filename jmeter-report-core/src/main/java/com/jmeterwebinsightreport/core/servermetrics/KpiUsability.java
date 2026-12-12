@@ -232,6 +232,15 @@ public final class KpiUsability {
                 field + " " + problem);
     }
 
+    /**
+     * A {@code requiresLoad} that cannot be judged (C5): the retired string naming a client rule, a value that
+     * is not an object, a metric other than throughput, no {@code gte}/{@code gt} or a band that is not a positive
+     * number, or a target the client rule mapper refuses. The sentence names the field it was written under.
+     */
+    public static KpiUsability unreadableLoad(String sentence) {
+        return new KpiUsability(Reason.UNREADABLE_FIELD, AssertionValidator.Severity.ERROR, sentence);
+    }
+
     /** A band that was written and could not be read. {@code which} is "warn" or "fail". */
     public static KpiUsability unreadableBand(String which, String problem) {
         return new KpiUsability(Reason.BAND_UNREADABLE, AssertionValidator.Severity.ERROR,
@@ -583,15 +592,14 @@ public final class KpiUsability {
      * <p>Not refused: the page never proposes such a band, but one typed or dragged is still judged
      * as written, and some ceilings are nominal ({@code connections.used.pct}'s 100 is a share of
      * a setting, not a law), so the sentence is conditional. Exempt where the ceiling does not
-     * bound the number judged: a {@code slope} (per minute, not in the metric's unit) and a
-     * {@code divideBy} ratio (per unit of the load). Every {@link Across} fold (max, min, avg) and
+     * bound the number judged: a {@code slope} (per minute, not in the metric's unit). Every
+     * {@link Across} fold (max, min, avg) and
      * every other reducer stays inside the points' range, so none of them is.
      */
     private static void addIfAboveCeiling(List<KpiUsability> found, ServerKpi kpi, Predicate band,
                                           String which) {
         Double ceiling = kpi.ceiling();
-        if (band == null || ceiling == null || kpi.divideBy() != null
-                || kpi.reducer().kind() == Reducer.Kind.SLOPE) {
+        if (band == null || ceiling == null || kpi.reducer().kind() == Reducer.Kind.SLOPE) {
             return;
         }
         boolean aboveOnly = band.op() == Predicate.Op.GT ? band.value() >= ceiling

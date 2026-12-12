@@ -23,14 +23,11 @@ import java.util.Locale;
  * <p>Reducer × band, not nine assert types: see {@link Reducer}. {@code range} is two KPIs or
  * opposite-direction bands, exactly as the client's corridor migration did it.
  *
- * <p>{@code requiresLoad} names a <em>client</em> rule — the load-validity rule the file already
- * declares ({@code load:throughput}) — rather than repeating target and tolerance on every KPI.
- * One declaration of load. The mapper carries the reference verbatim; M4's evaluator resolves
- * it against the client rules, and only then does a FAIL on that rule make the KPI
- * NOT_JUDGED / LOAD_NOT_ACHIEVED, a NOT_JUDGED on it inherited, and a dangling reference
- * INVALID_RULE. {@code divideBy} is the ratio form, carried the same way: M4 divides the
- * reduced value by that load rule's measured value before the bands see it. Until M4 neither
- * is validated — a typo here maps with no finding.
+ * <p>{@code requiresLoad} states the load the assert needs, in the server file itself (C5): a
+ * {@link LoadCondition}, judged by the client judge over the run's samplers. Not met makes the KPI
+ * NOT_JUDGED / LOAD_NOT_ACHIEVED. The KPI carries what the file wrote ({@link #requiresLoad()}, for the
+ * CI/CD JSON and the page) and the condition it is judged under ({@link #load()}: its own, else the
+ * block's). {@code divideBy} is retired: a ratio is divided inside the query.
  */
 public final class ServerKpi implements Judged {
 
@@ -43,8 +40,8 @@ public final class ServerKpi implements Judged {
     private final String unit;
     private final Reducer reducer;
     private final Across across;
-    private final String requiresLoad;
-    private final String divideBy;
+    private final Object requiresLoad;
+    private final LoadCondition load;
     private final Predicate warn;
     private final Predicate fail;
     private final String gate;
@@ -71,8 +68,8 @@ public final class ServerKpi implements Judged {
         this.unit = b.unit == null ? "" : b.unit.trim();
         this.reducer = b.reducer;
         this.across = b.across == null ? Across.defaultValue() : b.across;
-        this.requiresLoad = blankToNull(b.requiresLoad);
-        this.divideBy = blankToNull(b.divideBy);
+        this.requiresLoad = b.requiresLoad;
+        this.load = b.load;
         this.warn = b.warn;
         this.fail = b.fail;
         this.gate = b.gate;
@@ -159,19 +156,12 @@ public final class ServerKpi implements Judged {
      *       {@code deadlocks}). The suffix is appended whatever the unit says, so an author who
      *       already wrote {@code B/min} on a slope reads {@code B/min/min}: {@code unit} is the
      *       series' unit, and Tutorial 13 says so.</li>
-     *   <li>Then, for a {@code divideBy} ratio, {@code " ÷ <rule id>"}, as the board and the
-     *       chart's axis write it: {@code % ÷ load:throughput}, {@code B/min ÷ load:throughput},
-     *       or {@code ÷ load:throughput} alone when there is no unit to divide.</li>
      * </ul>
      *
      * <p>An unreadable reducer ({@code null}) keeps the declared unit: nothing says it is a rate.
      */
     public String verdictUnit() {
-        String verdict = reducer != null && reducer.kind() == Reducer.Kind.SLOPE ? unit + "/min" : unit;
-        if (divideBy == null) {
-            return verdict;
-        }
-        return (verdict.isEmpty() ? "" : verdict + " ") + "÷ " + divideBy;
+        return reducer != null && reducer.kind() == Reducer.Kind.SLOPE ? unit + "/min" : unit;
     }
 
     /** {@code null} when the file's {@code reduce} could not be read — a declaration problem. */
@@ -179,11 +169,11 @@ public final class ServerKpi implements Judged {
 
     public Across across() { return across; }
 
-    /** The client load rule this KPI depends on, or {@code null}. */
-    public String requiresLoad() { return requiresLoad; }
+    /** The assert's own {@code requiresLoad} as the file wrote it (an object, or the retired string), or {@code null}. */
+    public Object requiresLoad() { return requiresLoad; }
 
-    /** The client load rule whose measured value divides the reduced value, or {@code null}. */
-    public String divideBy() { return divideBy; }
+    /** The load condition this KPI is judged under — its own, else the block's — or {@code null}: none, or refused. */
+    public LoadCondition load() { return load; }
 
     public Predicate warn() { return warn; }
     public Predicate fail() { return fail; }
@@ -251,19 +241,11 @@ public final class ServerKpi implements Judged {
 
     /**
      * Human-readable criteria in the {@link #verdictUnit()}, e.g.
-     * {@code "warn > 640 msgs  ·  fail > 800 msgs"}, or {@code "fail > 50000000 B/min"} on a slope.
+     * {@code "warn > 640 msgs · fail > 800 msgs"}, or {@code "fail > 50000000 B/min"} on a slope:
+     * {@link Predicate#describeCriteria}, empty when no band is readable.
      */
     public String describeCriteria() {
-        String verdictUnit = verdictUnit();
-        StringBuilder sb = new StringBuilder();
-        if (warn != null) {
-            sb.append("warn ").append(warn.describe(verdictUnit));
-        }
-        if (fail != null) {
-            if (sb.length() > 0) sb.append("  ·  ");
-            sb.append("fail ").append(fail.describe(verdictUnit));
-        }
-        return sb.toString();
+        return Predicate.describeCriteria(warn, fail, verdictUnit());
     }
 
     public static Builder builder(String source, String query) {
@@ -279,8 +261,8 @@ public final class ServerKpi implements Judged {
         private String unit;
         private Reducer reducer;
         private Across across;
-        private String requiresLoad;
-        private String divideBy;
+        private Object requiresLoad;
+        private LoadCondition load;
         private Predicate warn;
         private Predicate fail;
         private String gate;
@@ -301,8 +283,8 @@ public final class ServerKpi implements Judged {
         public Builder unit(String v) { this.unit = v; return this; }
         public Builder reducer(Reducer v) { this.reducer = v; return this; }
         public Builder across(Across v) { this.across = v; return this; }
-        public Builder requiresLoad(String v) { this.requiresLoad = v; return this; }
-        public Builder divideBy(String v) { this.divideBy = v; return this; }
+        public Builder requiresLoad(Object v) { this.requiresLoad = v; return this; }
+        public Builder load(LoadCondition v) { this.load = v; return this; }
         public Builder warn(Predicate v) { this.warn = v; return this; }
         public Builder fail(Predicate v) { this.fail = v; return this; }
         public Builder gate(String v) { this.gate = v; return this; }

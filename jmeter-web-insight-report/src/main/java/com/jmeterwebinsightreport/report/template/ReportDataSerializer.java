@@ -608,8 +608,8 @@ public class ReportDataSerializer {
                 if (stat.getAlsoRunsInside() != null && !stat.getAlsoRunsInside().isEmpty()) {
                     s.put("alsoInside", stat.getAlsoRunsInside());
                 }
-                // Full precision, unlike its neighbours: throughput is the number requiresLoad and
-                // divideBy judge, and the browser re-judges server KPIs from this payload. Java
+                // Full precision, unlike its neighbours: throughput is the number a requiresLoad
+                // condition judges, and the browser re-judges server KPIs from this payload. Java
                 // judges stat.getThroughput() as is, so a round2'd 12.496 req/s sat ON a `lt 12.5`
                 // load rule and passed it on the board while the build stood the KPI down (R2-1).
                 // The JS formats every number it shows; this one is never displayed raw.

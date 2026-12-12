@@ -31,8 +31,8 @@
 #            default (the server tab is a bonus on the client report) - INVALID_RULE,
 #            SOURCE_FAILED, LOW_COVERAGE and a refused payload an enabled server assert needed are
 #            fatal only under webinsight.report.server.failonerror=true. It never does for
-#            NO_MATCH, NO_VALUE, DISABLED or LOAD_NOT_ACHIEVED, nor for a component with no
-#            asserts: those exit 0, and neither DEFAULT nor STRICT refuses them. The four
+#            NO_MATCH, NO_VALUE, DISABLED, LOAD_NOT_ACHIEVED or TOO_FEW_POINTS, nor for a component
+#            with no asserts: those exit 0, and neither DEFAULT nor STRICT refuses them. The five
 #            not-judged reasons are counted in serverComponents[].notJudged; a component with no
 #            asserts is counted in none of them - it reads status NOT_EVALUATED with declared 0.
 #            A query that matches nothing therefore passes the build - check notJudged.noMatch if
@@ -60,8 +60,11 @@
 #   (G6, the observe-only gate, was retired with failsBuild — C6. Ids are not reused.)
 #   G8  gate-server-fail.json, no payload  refused where kafka builds: no server block, and one
 #                                          ERROR finding (serverMetrics.payload)
+#   G15 G5 under server.minimumpoints=49   every assert TOO_FEW_POINTS (48 points): kafka's FAIL
+#                                          decides nothing, serverStatus NOT_EVALUATED, and too few
+#                                          points is no check that never ran (spec 006, C7)
 #
-CASES      G1    G2    G3    G4    G5    G7    G8
-# NAME     G1    G2    G3    G4    G5    G7    G8     program
-DEFAULT    true  false true  false false true  true   (.gate.failed // 0) == 0 and (.serverStatus // "PASS") != "FAIL"
-STRICT     true  false false false false false false  (.gate.failed // 0) == 0 and (.serverStatus // "PASS") != "FAIL" and (.gate.notJudged.invalidRule // 0) == 0 and ([.serverComponents[]? | .notJudged.invalidRule + .notJudged.sourceFailed + .notJudged.lowCoverage] | add // 0) == 0 and ([.findings[]? | select(.severity == "error")] | length) == 0
+CASES      G1    G2    G3    G4    G5    G7    G8    G15
+# NAME     G1    G2    G3    G4    G5    G7    G8    G15    program
+DEFAULT    true  false true  false false true  true  true   (.gate.failed // 0) == 0 and (.serverStatus // "PASS") != "FAIL"
+STRICT     true  false false false false false false true   (.gate.failed // 0) == 0 and (.serverStatus // "PASS") != "FAIL" and (.gate.notJudged.invalidRule // 0) == 0 and ([.serverComponents[]? | .notJudged.invalidRule + .notJudged.sourceFailed + .notJudged.lowCoverage] | add // 0) == 0 and ([.findings[]? | select(.severity == "error")] | length) == 0

@@ -173,6 +173,19 @@ class AnnotationsSchemaTest {
     }
 
     @Test
+    void aLoadConditionDeclaresExactlyTheKeysTheMapperReads() throws IOException {
+        // C5: requiresLoad states the load - a target, throughput, gte or gt (ServerMetricsMapper.readLoad) - on an
+        // assert and as the block's default alike, one definition for both, and its target is a client rule's.
+        assertEquals(new TreeSet<>(Arrays.asList("gt", "gte", "metric", "target")), schemaKeys("serverLoad"));
+        assertEquals("#/definitions/serverLoad",
+                definition("serverAssert").path("properties").path("requiresLoad").path("$ref").asText());
+        assertEquals("#/definitions/serverLoad",
+                definition("serverMetrics").path("properties").path("requiresLoad").path("$ref").asText());
+        assertEquals("#/definitions/target",
+                definition("serverLoad").path("properties").path("target").path("$ref").asText());
+    }
+
+    @Test
     void aBandDeclaresExactlyThePredicateOperators() throws IOException {
         Set<String> ops = new TreeSet<>();
         for (Predicate.Op op : Predicate.Op.values()) {

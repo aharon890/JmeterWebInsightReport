@@ -7,9 +7,10 @@
  * uncapped payload read "live": a word that told the reader nothing (the mirror answers to the
  * parity vectors, so an untouched row's verdict IS the build's) and suggested the verdict was
  * somehow provisional. It is said now only where the verdict can differ from the one the build was
- * gated on: the assert was edited, or what it is judged under moved — a client rule it names
- * (requiresLoad, divideBy), or the block around it (judgedFrameOf: the run-level requiresLoad, its
- * component, the environments).
+ * gated on: the assert was edited, or what it is judged under moved — the block around it
+ * (judgedFrameOf: the run-level requiresLoad an assert inherits, its component, the environments).
+ * No client rule decides a server assert (C5: a requiresLoad states its own load), so a client edit
+ * marks none.
  *
  * `live` itself, on _board(), keeps its meaning — "judged here, not borrowed from the build" —
  * which server-identity.spec.ts and save-from-page.js read. The marker is `markedLive`.
@@ -29,14 +30,14 @@ const plain = (v) => JSON.parse(JSON.stringify(v === undefined ? null : v));
 const SAMPLERS = [{ name: 'A', count: 600, p95: 50, mean: 30, throughput: 1 }];
 const OVERALL = { totalSamples: 600, p95: 50, mean: 30, throughput: 1, duration: 600 };
 
-/* A client load rule the server asserts can name. */
+/* A client rule on the same run: retuning it decides no server assert. */
 const CLIENT = [{ id: 'load', target: { scope: 'overall' }, metric: 'throughput', fail: { lt: 0.5 } }];
 
 const ASSERTS = [
     { id: 'lag', component: 'db', query: 'lag', reduce: { kind: 'max' }, fail: { gt: 500 } },
     { id: 'cpu', component: 'db', query: 'cpu', reduce: { kind: 'max' }, fail: { gt: 90 } },
-    { id: 'lag-per-req', component: 'db', query: 'lag', reduce: { kind: 'max' }, divideBy: 'load',
-        fail: { gt: 1000 } }
+    { id: 'lag-under-load', component: 'db', query: 'lag', reduce: { kind: 'max' }, fail: { gt: 1000 },
+        requiresLoad: { target: { scope: 'overall' }, metric: 'throughput', gte: 0.5 } }
 ];
 
 function points(value) {
@@ -87,7 +88,7 @@ const marked = (W) => board(W).filter((r) => r.markedLive).map((r) => r.id);
 test('precondition: every row is judged here (live) and passes', () => {
     const W = page();
     assert.deepStrictEqual(board(W).map((r) => [r.id, r.display, r.live]),
-        [['lag', 'PASS', true], ['cpu', 'PASS', true], ['lag-per-req', 'PASS', true]]);
+        [['lag', 'PASS', true], ['cpu', 'PASS', true], ['lag-under-load', 'PASS', true]]);
 });
 
 test('an untouched page marks no row "live" — its verdicts are the build\'s', () => {
@@ -123,19 +124,19 @@ test('an edit put back is no edit — the marker goes with it', () => {
     assert.deepStrictEqual(marked(W), []);
 });
 
-test('a client rule the assert names, retuned, marks that assert "live" — and no other', () => {
+test('a client rule retuned marks no server assert "live" — none is judged against it (C5)', () => {
     const W = page();
     W.asserts._retune('load', 0.25, 'fail');
-    assert.deepStrictEqual(marked(W), ['lag-per-req']);
+    assert.deepStrictEqual(marked(W), []);
 });
 
-test('the run-level requiresLoad, set in the block, marks every assert it now stands on', () => {
+test('the run-level requiresLoad, set in the block, marks every assert that inherits it — and no other', () => {
     const W = page();
     const doc = JSON.parse(W.document.text());
-    doc.serverMetrics.requiresLoad = 'load';
+    doc.serverMetrics.requiresLoad = { target: { scope: 'overall' }, metric: 'throughput', gte: 0.5 };
     assert.strictEqual(W.document.replace(doc, W.document.source()), null);
     W.serverKpis.rerender();
-    assert.deepStrictEqual(marked(W), ['lag', 'cpu', 'lag-per-req']);
+    assert.deepStrictEqual(marked(W), ['lag', 'cpu'], 'lag-under-load states its own load and never reads the block\'s');
 });
 
 // ---------------------------------------------------------------------------

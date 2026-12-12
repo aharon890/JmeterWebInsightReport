@@ -241,17 +241,18 @@ test.describe('Generate from this run', () => {
       expect(seeded).toEqual([['cpu-a', 'cpu{a}'], ['cpu-a-2', 'cpu.a']]);
     });
 
-  test('[U] the toolbar says why nothing can be generated when the run-level requiresLoad failed (review:D)',
+  test('[U] the toolbar says why nothing can be generated when the run-level requiresLoad was not met (review:D)',
     async ({ page }) => {
-      // Every seed inherits serverMetrics.requiresLoad. With that load rule FAILed, each would read
+      // Every seed inherits serverMetrics.requiresLoad. With that load not reached, each would read
       // LOAD NOT ACHIEVED and decide nothing, so none is offered — and the button used to vanish
-      // with no word, on the very run a reader would most want to know why.
+      // with no word, on the very run a reader would most want to know why. Since spec 006 the
+      // block states the load itself rather than naming a client rule.
       await openServer(page);
       await page.evaluate(() => {
         const W = (window as any).WIR;
         W.asserts.openDocument();
         const doc = JSON.parse(W.document.text());
-        doc.serverMetrics.requiresLoad = 'load:unreachable';
+        doc.serverMetrics.requiresLoad = { target: { scope: 'overall' }, metric: 'throughput', gte: 100000 };
         doc.serverMetrics.asserts = doc.serverMetrics.asserts.filter((k: any) => k.query !== 'lag');
         W.asserts.setDocumentText(JSON.stringify(doc, null, 2));
         W.asserts.applyDocument();
@@ -261,13 +262,25 @@ test.describe('Generate from this run', () => {
       await expect(actions).not.toContainText('Generate from this run (');
       // "Generate from this run" (Q11, U8h) — it said "from sources", which a file has not had since C8.
       await expect(actions.locator('.wir-seed-blocked')).toContainText(
-        "Generate from this run is unavailable: serverMetrics.requiresLoad did not hold — "
-        + "load rule 'load:unreachable' FAILED");
+        'Generate from this run is unavailable: serverMetrics.requiresLoad not met: throughput 24.76/s '
+        + 'on the whole run, where it asks for ≥ 100000 /s');
       await expect(actions.locator('.wir-seed-blocked')).toContainText('LOAD NOT ACHIEVED');
 
-      // The load rule retuned to what the run achieved: the seed is offered again, and the note goes.
+      // A client rule retuned is not the block's load: the note stays.
       await switchTab(page, 'asserts');
       await page.evaluate(() => (window as any).WIR.asserts._retune('load:unreachable', 10, 'fail'));
+      await switchTab(page, 'server');
+      await expect(actions.locator('.wir-seed-blocked')).toHaveCount(1);
+
+      // The block's load lowered to what the run achieved: the seed is offered again, and the note goes.
+      await page.evaluate(() => {
+        const W = (window as any).WIR;
+        W.asserts.openDocument();
+        const doc = JSON.parse(W.document.text());
+        doc.serverMetrics.requiresLoad.gte = 10;
+        W.asserts.setDocumentText(JSON.stringify(doc, null, 2));
+        W.asserts.applyDocument();
+      });
       await switchTab(page, 'server');
       // lag, once per component that collected it (backends plan §8b).
       await expect(actions).toContainText('Generate from this run (2)');

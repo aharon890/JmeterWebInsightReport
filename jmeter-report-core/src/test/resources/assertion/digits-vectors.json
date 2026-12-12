@@ -59,4 +59,21 @@
     { "name": "1e22 is 1.0E22 written out", "value": 1e22, "expect": "10000000000000000000000" },
     { "name": "1e23 is not a double: the band is the double nearest it, written as Double.toString's 1.0E23 - not that double's exact 99999999999999991611392", "value": 1e23, "expect": "100000000000000000000000" },
     { "name": "past 2^63 a band with more digits than a double holds is its shortest digits padded with zeros, not its exact 12345678901234567741440", "value": 12345678901234567890123, "expect": "12345678901234568000000" }
+  ],
+  "_criteriaComment": "Iteration 2 (spec 006, A1): an assert's criteria text, written once - Predicate.describeCriteria (Java: AssertionRule's and ServerKpi's describeCriteria, so JUnit's criteria: line and the CI/CD JSON's assertions[].criteria and serverAsserts[].criteria) and WIR.javaText.criteria (report.js: the Criteria column of both tabs). 'warn <band>' then 'fail <band>', each band its operator's symbol (> ≥ < ≤), one space, the band in Predicate.trim's plain digits (bandWriteCases), then one space and the unit when there is one; the two joined by ' · ', ONE space each side (the owner's own example, A1; JUnit and the Asserts tab used to write two). The unit is handed in as the verdict reads it (ServerKpi.verdictUnit: '/min' added for a slope). No band at all is the empty text: the JSON then writes no criteria and the page an em dash. warn and fail are the file's form, {\"<op>\": number}, or null. Compared as text. DigitsTest and digits.test.js run these.",
+  "criteriaCases": [
+    { "name": "both bands, one direction: the owner's example", "warn": {"gt": 300}, "fail": {"gt": 600}, "unit": "ms", "expect": "warn > 300 ms · fail > 600 ms" },
+    { "name": "a warn band alone", "warn": {"gt": 2000}, "fail": null, "unit": "ms", "expect": "warn > 2000 ms" },
+    { "name": "a fail band alone", "warn": null, "fail": {"gt": 500}, "unit": "ms", "expect": "fail > 500 ms" },
+    { "name": "opposite directions: warn under, fail over", "warn": {"lt": 10}, "fail": {"gt": 50}, "unit": "/s", "expect": "warn < 10 /s · fail > 50 /s" },
+    { "name": "the two inclusive operators are their own symbols", "warn": {"gte": 211.41}, "fail": {"lte": 1}, "unit": "%", "expect": "warn ≥ 211.41 % · fail ≤ 1 %" },
+    { "name": "no unit (a count, apdex): no trailing space", "warn": {"lt": 0.94}, "fail": {"lt": 0.85}, "unit": "", "expect": "warn < 0.94 · fail < 0.85" },
+    { "name": "an errorRate fail band at 0, which has no attainment, still has criteria", "warn": null, "fail": {"gt": 0}, "unit": "%", "expect": "fail > 0 %" },
+    { "name": "no band at all is the empty text", "warn": null, "fail": null, "unit": "ms", "expect": "" },
+    { "name": "a slope is in its verdict unit, handed in", "warn": null, "fail": {"gt": 50000000}, "unit": "B/min", "expect": "fail > 50000000 B/min" },
+    { "name": "a band below 1e-3 is plain digits, not E notation", "warn": {"lt": 0.002}, "fail": {"lt": 0.0005}, "unit": "/s", "expect": "warn < 0.002 /s · fail < 0.0005 /s" },
+    { "name": "a loadValidity band keeps its float noise: every digit, never rounded", "warn": {"lt": 929.9999999999999}, "fail": {"lt": 899.9999999999999}, "unit": "/s", "expect": "warn < 929.9999999999999 /s · fail < 899.9999999999999 /s" },
+    { "name": "an integral band below 2^63 is its exact digits", "warn": null, "fail": {"gt": 4611686018427387904}, "unit": "B", "expect": "fail > 4611686018427387904 B" },
+    { "name": "a decimal band keeps every digit, ungrouped", "warn": {"gt": 119.46}, "fail": {"gt": 1234567.5}, "unit": "ms", "expect": "warn > 119.46 ms · fail > 1234567.5 ms" },
+    { "name": "an errorRate rule in percent, as G9's JUnit writes it", "warn": {"gt": 1}, "fail": {"gt": 2.08}, "unit": "%", "expect": "warn > 1 % · fail > 2.08 %" }
   ] }

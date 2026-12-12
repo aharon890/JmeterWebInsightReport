@@ -1,7 +1,7 @@
 {
   "_comment": [
     "G14 (spec 005): the serverMetrics block of gate-server.json, as a server asserts file.",
-    "Its requiresLoad and divideBy name client rules of gate-server.client.json."
+    "Its requiresLoad conditions state their own load (C5), so it names nothing in gate-server.client.json."
   ],
   "serverMetrics": {
     "components": {
@@ -74,27 +74,39 @@
         }
       },
       {
-        "id": "up-per-rps",
-        "description": "divideBy the load rule's measured throughput",
+        "id": "up-load-met",
+        "description": "judged: the run reached the load it requires (requiresLoad met)",
         "component": "db",
         "query": "up",
         "reduce": {
           "kind": "max"
         },
-        "divideBy": "load:throughput",
+        "requiresLoad": {
+          "target": {
+            "scope": "overall"
+          },
+          "metric": "throughput",
+          "gte": 0.001
+        },
         "fail": {
           "gt": 1000000
         }
       },
       {
         "id": "up-needs-load",
-        "description": "NOT_JUDGED / LOAD_NOT_ACHIEVED — the load rule it names FAILED",
+        "description": "NOT_JUDGED / LOAD_NOT_ACHIEVED — the run did not reach the load it requires",
         "component": "kafka",
         "query": "up",
         "reduce": {
           "kind": "max"
         },
-        "requiresLoad": "load:unreachable",
+        "requiresLoad": {
+          "target": {
+            "scope": "overall"
+          },
+          "metric": "throughput",
+          "gte": 100000
+        },
         "fail": {
           "gt": 1
         }

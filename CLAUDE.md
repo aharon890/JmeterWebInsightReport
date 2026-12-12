@@ -147,9 +147,10 @@ That is forced rather than convenient: a live run's `runId` is a fingerprint of 
 `ServerMetricsPayloadLoader` refuses a committed payload against it, and the committed CSV's
 fixed timestamps share no milliseconds with a live window, so collecting at run time would
 put coverage at zero. It renders every state the Server tab has — two `custom` components,
-`kafka` and `db`, and a server assert for `PASS`, `WARN`, `FAIL` and six of the seven `NOT_JUDGED`
+`kafka` and `db`, and a server assert for `PASS`, `WARN`, `FAIL` and six of the eight `NOT_JUDGED`
 reasons; its `SOURCE_FAILED` comes from a CSV row with no time zone, so that one series fails and
-the source reads `PARTIAL`. Beside its two client load rules it carries four near-band client
+the source reads `PARTIAL`. Beside its two client load rules (which no server assert names since spec 006: `cpu-load-met` and
+`needs-load` state their own `requiresLoad`, one the run reached and one it did not) it carries four near-band client
 rules, means the client's rounding put on or across their bands — three within a hundredth, the
 whole-run mean 0.09 under its whole-ms band (a FAIL on `gt 373.86`, a PASS under `gt 235` and
 under `gte 211.41`, a WARN over `warn gt 119.46`), which `client-numbers.spec.ts` holds every
@@ -172,7 +173,7 @@ Run them before a release:
 
 ```bash
 ./test-plans/scripts/run-all-tests.sh      # E01-E13, E15, E19, E20, E22, E24-E29, E31
-./test-plans/scripts/run-config-tests.sh   # C01-C46 plus C17b, C19 records once
+./test-plans/scripts/run-config-tests.sh   # C01-C47 plus C17b, C19 records once
 ./test-plans/scripts/run-error-tests.sh    # N01-N09
 ./test-plans/scripts/run-docker-tests.sh   # E16, E17
 ```
@@ -185,7 +186,7 @@ PC's 24 threads on their own, and beside the lanes 5 to 25 of 1222 timed out in 
 (2026-11-25), where a lower priority for the other lanes made no difference. `test-plans/scripts/`
 ships **16** `run-*.sh`: the release runner, sanity, the regression's R06 and R08 (goldens,
 run-data), and the **12** in its lanes — the regression (`--no-browser-tests`, then `--browser-tests-only`), the four above (`run-config-tests.sh` as two halves, `--stages C01-C23`
-and `--stages C24-C46`; `run-all-tests.sh --suite release`: the scenarios the regression does not
+and `--stages C24-C47`; `run-all-tests.sh --suite release`: the scenarios the regression does not
 produce, with its own CSV and markers), the six `run-family-*` scripts and
 `run-title-junit-tests.sh`, which carry their own A/B, C/D, E, F/H, G, I/J and T ranges.
 `verify_release_tier` (S03/R03) fails when a runner is in no lane, or when the lanes leave out the
@@ -496,6 +497,16 @@ run gets JMeter's column, which is today's text exactly. The judge's four senten
 and JUnit, mirrored by the page) read the same column's `sampler`/`samplers` through core's `SamplerWords`, handed in by
 `PageWords.samplerWords(run)`; a parity vector with `"tool": "k6"` holds both sides to k6's. `build-report` runs from the standalone bundle's `lib/` with
 no JMeter (C44): the launcher looks for JMeter's `lib/` as before, and second for a `lib/` beside the JAR.
+`print-asserts` (spec 006, `PrintAsserts`) is the launcher's other word: it prints the asserts a test's files declare
+as JSON on stdout (`type: asserts`), for perf hub, with no run and no JMeter class (C47). Each input answers in a `client` and a `server` part
+that share nothing (iteration 14, D1, format 2.0): `PrintAssertsClientPart` reads the client file alone,
+`PrintAssertsServerPart` the server side as a run reads it (the server file, else the client file's own block, asked
+through `AnnotationLoader.declaresServerAsserts`, the rule a run uses), so an old broken block in a client file is the
+server part's problem and never marks the client side. Each reads as a run does
+(`AnnotationLoader`, `GateEvaluation.of(null, …)` over an empty run, `ServerGateEvaluation` over no payload) and writes
+every entry through `CiCdJsonSerializer`'s own writers (`putClientDeclaration`, `putServerDeclaration`, `putCriteria`,
+`putNotJudged`, `findingEntries`), so `PrintAssertsTest` can hold each entry to the goldens' expected JSON key for key.
+It sends `System.out` to stderr while it reads, because log4j's default configuration under JMeter's `lib/` logs there.
 
 `ReportRebuild` (parse, companion files with the in-process CSV collection, generate and announce) is
 the one rebuild, so the button cannot drift from `-g` the way `failonassert` once drifted between the
@@ -728,8 +739,8 @@ so all of them are `failonerror` territory rather than verdicts:
   past it, `fail: {gt: 150}` on `connections.used.pct` — is `KpiUsability`'s `BAND_ABOVE_CEILING`,
   mirrored by the page's `kpiWarnings` in its words and pinned by the server parity vectors. It is
   judged as written and worded conditionally ("If it never reads above its ceiling…"), because
-  some ceilings are nominal (that 100 is a share of a setting); a `slope` and a `divideBy` ratio
-  are exempt, since neither is in the metric's unit. `LoadValidityMigration` no longer clamps
+  some ceilings are nominal (that 100 is a share of a setting); a `slope` is exempt, since it is
+  not in the metric's unit. `LoadValidityMigration` no longer clamps
   tolerance at 1, because that clamp was authoring this exact shape.
 - **a retired rule-level key** — currently `observe` and `onMissing` only, listed in
   `AssertionRuleMapper`. `tags` is deliberately **not** retired and is still ignored in
@@ -786,7 +797,10 @@ that can see a number written on or across its band: every other one's nearest c
 24 away); G10, G4's inputs given to `-g` as the CSV; G11 `gate-catalogue.json`, the one golden with
 catalogue components (postgres and kafka over E27's payload, one assert overriding the catalogue's
 reducer, `events` FAILing so the JUnit body's `metric:` line is written); and G12, E26's committed
-inputs (every Server-tab state, and the capped 21-instance `many` series). G6, the observe-only
+inputs (every Server-tab state, and the capped 21-instance `many` series); G15, G5 under
+`-Jwebinsight.report.server.minimumpoints=49`, one above its 48 points, so every assert is TOO_FEW_POINTS, kafka's
+FAIL decides nothing and both jq lines pass it (spec 006, C7); G16, G14's pair with an old `serverMetrics` block (G5's)
+left in the annotations file, held to G14 in all three artifacts: the server file wins (A29, 2026-12-09). G6, the observe-only
 gate, was retired with `failsBuild` (C6) and its id is not reused — and diffs the canonicalised
 `.json` and `.xml` against `test-plans/goldens/expected/`, plus, for every case whose page carries
 server series, `<id>.server.json`: the page's server chart data, summarised from the HTML's
@@ -862,7 +876,8 @@ nearest double's exact `99999999999999991611392` (L12: `Predicate.trim` and `WIR
 held by `digits-vectors.json`'s `bandWriteCases`; a duration and a percentile key keep
 `Durations.trim`'s notation, and the tables' `formatBand` matches it within 20 decimals below
 2^53 and from 2^63, and between them only where a double's shortest digits are its exact ones —
-2^53+2 alike, 2^62 not). `WIR.digits` (between `WIR.javaText` and `WIR.document`) is the
+2^53+2 alike, 2^62 not; both tabs' Criteria columns write through `WIR.javaText.criteria`, trim's
+digits, so a Criteria cell is the JSON's `criteria` to the character). `WIR.digits` (between `WIR.javaText` and `WIR.document`) is the
 page's one copy — `beside`, `measured`, `enDigits`, `formatBand` — and both tabs write through
 it: the Server tab's formatters delegate to it, and `WIR.asserts.formatActual` keeps the client's
 base precision (whole ms and s, two decimals otherwise) and adds digits only where that base would
@@ -974,8 +989,15 @@ file (C8): the annotations file says *what* is expected of *which component*, th
 command line says where to fetch it, and a report reads only the payload the collector wrote.
 Step 3 needs both properties. `-g -o` demands an empty output directory, so there is nothing to
 auto-detect, and the payload is **never** auto-detected on either path — a wrong path must be
-loud rather than silently absent. `requiresLoad` and `divideBy` are optional, advanced keys,
-inert when unused; the core flow is the three steps above.
+loud rather than silently absent. `requiresLoad` is an optional, advanced key, inert when
+unused; the core flow is the three steps above. Since spec 006 (C5) it states the load itself —
+`{"target": {…}, "metric": "throughput", "gte"|"gt": n}`, judged over the run by
+`ServerMetricsMapper.readLoad` as a client rule's band would be, so a server asserts file names nothing
+in the annotations file and a client retune never moves a server verdict — and a run that did not
+reach it leaves the assert `NOT_JUDGED / LOAD_NOT_ACHIEVED` (`requiresLoad not met: throughput
+24.76/s on the whole run, where it asks for ≥ 100000 /s`). The string form (a client rule id) is
+`INVALID_RULE`, and so is `divideBy`, retired: a ratio is divided in the query, as Prometheus and
+Grafana divide it.
 
 **Where it lives.** `core/servermetrics/` is the model and the judging — `ServerKpi`,
 `ServerGate`, `Reducer` (incl. `slope`, in units per **minute**), `Across`, `KpiResult`,
@@ -1271,15 +1293,30 @@ are null there and a credential beside `"asserts": {}` was published verbatim. A
 bind (`Nulls.FAIL`), so it isolates the block the same way rather than reaching the mapper as a NullPointerException. A JSON *syntax* error
 still loses both sides. `PropertyCheck` (both paths) makes a property named exactly `webinsight` —
 PowerShell's split of an unquoted `-Jwebinsight.report.x=y` — a client CONFIG ERROR, and warns on an
-unknown `webinsight.*` name and on a path a properties file mangled.
+unknown `webinsight.*` name and on a path a properties file mangled, and on a
+`webinsight.report.server.minimumpoints` that is not a whole number of 1 or more.
+
+**The minimum points (spec 006, C7).** `webinsight.report.server.minimumpoints` is a property of the run, never a
+key of the file. `WebInsightReportGenerator` reads it through `configuration.getProperties()`, as the comparison
+thresholds are read, so the listener, `-g`, Rebuild and `build-report --property` all apply it
+(`report/generator/MinimumPoints` parses it; absent, empty or bad is no minimum), and hands it to
+`ServerGateEvaluation.of(…, minimumPoints)`. `ServerKpiEvaluator` counts the judged window's step slots holding a
+point of any instance (`pointsJudged`, `Math.round` from the window's start, so finer data counts once per slot)
+after the sustainedFor whole-steps check and before the reduction; under the minimum the assert is
+`NOT_JUDGED / TOO_FEW_POINTS` (`3 points; webinsight.report.server.minimumpoints asks for 10`): server-only, no
+config error, a JUnit `<skipped>`, not in STRICT. The page gets it as `chartData.serverMinimumPoints` and the
+mirror applies it to every edit; the parity vectors' `minimumPoints` cases hold both sides to it.
 
 One thing that looks like a bug and is not. A component whose judged asserts PASS beside a
 SOURCE_FAILED or LOW_COVERAGE one reads PASS — and so do `serverStatus` and the chip (G7 pins
 exactly this). The status is the verdict; a configuration or collection error is reported beside it
 (SERVER NOT JUDGED, the Server tab's not-judged box, JUnit, STRICT), exactly as a broken client rule
 contributes nothing to `gate.status`, and making only the server side differ would give the two
-statuses different meanings. In JUnit a server FAIL, and a SOURCE_FAILED, LOW_COVERAGE or `INVALID_RULE`
-(D4), is a `<failure>`; the other NOT_JUDGED reasons are `<skipped>`, and WARN is `<system-out>`.
+statuses different meanings. In JUnit a server FAIL, and a SOURCE_FAILED or `INVALID_RULE`
+(D4), is a `<failure>`; a LOW_COVERAGE, not enough data to judge, is a `<skipped>` carrying its reason (perf hub's
+owner, A30, 2026-12-09: a SMOKE too short for its rate windows listed them as failed tests in Jenkins, which a default
+`junit` step turns into an UNSTABLE build; the test beds' jobs skip that), still a config error
+for STRICT and `server.failonerror`; the other NOT_JUDGED reasons are `<skipped>`, and WARN is `<system-out>`.
 (D29 — an observe-only gate's FAIL and collection failures as `<skipped>`, so Jenkins' `junit`
 step would not mark the build UNSTABLE — is retired with observe-only, C6.) With server asserts
 declared and nothing judged there are no component suites, so the XML gets one
@@ -1330,8 +1367,8 @@ assert by its metric's label with its id as a dim line under it (the id is the J
 name), a custom one by its id; the wire keeps ids. So a spec finds a board row by its key
 (`_keyOf`), not by the text of `.wir-kpi-name`, which is the id only for a custom assert.
 Its mirror judges uncapped series as you edit. A capped series keeps Java's **baked** verdict,
-because thinned points cannot be re-judged honestly, and once its assert (or a client rule it
-names) is edited that verdict is withheld — NOT RE-JUDGED — rather than shown beside a threshold
+because thinned points cannot be re-judged honestly, and once its assert (or the block's
+`requiresLoad` it inherits) is edited that verdict is withheld — NOT RE-JUDGED — rather than shown beside a threshold
 it was not taken against. A row that decided nothing (NOT_JUDGED) draws its band lines muted and
 **no breach wash**: a row that decided nothing must not look like a breach.
 
@@ -1421,7 +1458,15 @@ tool's catalogue name) and a CSV template written by its own writer (`csvTemplat
 On the client side the `.json` carries `assertViolations[]` (every sampler that did not pass; the
 whole run's entry keeps `"sampler": "Whole run"` and adds `"scope": "overall"`, CORE-1, because a
 sampler can be called that — `SamplerVerdicts.Verdict.isWholeRun()`), `gate` and `assertions[]`,
-whose `attainment` (`actual`, `failThreshold`, `consumed`, `breached`) describes one match. **There
+whose `attainment` (`actual`, `failThreshold`, `consumed`, `breached`) describes one match, and which
+end with what the rule is judged against, whatever it decided (spec 006, iteration 2): `warn` and `fail` in
+`bandOf`'s `{"gt": 300.0}` form, each only when readable, then `criteria`. **One criteria text, written
+once**: `Predicate.describeCriteria` (`warn > 300 ms · fail > 600 ms`, ONE space each side of the dot, the
+owner's A1), which `AssertionRule`'s and `ServerKpi`'s `describeCriteria` call, so JUnit's `criteria:` line and
+the JSON's `criteria` on both sides; the page's twin is `WIR.javaText.criteria`, which both tabs' Criteria
+columns write; `digits-vectors.json`'s `criteriaCases` hold the two to one text (`DigitsTest`,
+`digits.test.js`), and `client-numbers.spec.ts`/`server-numbers.spec.ts` hold each E26 Criteria cell to
+the JSON's. No readable band: no `criteria` key, an em dash on the page. **There
 is one definition of a rule's worst match, `RuleResult.worstJudged()`** (L13): the highest severity,
 then the furthest past the band that status was decided against — a FAIL's fail band, a WARN's warn
 band, a PASS's fail band (else its warn band) — the earliest on a tie (NIT-2: it took the fail band's
@@ -1440,15 +1485,17 @@ When server asserts were evaluated, the `.json` also carries `serverStatus`, `se
 `evaluated`, `passed`, `warned`, `failed` and `notJudged{...}` — the same block of counts as
 `gate`; the reserved `(no gate)` entry has no `type`, and its `label` is `(no component)`) and
 `serverAsserts[]` (one per assert, with its `component`, its `metric` when it names one, `query`,
-`reduce`, `actual`, `coverage` and
-`instances`); the `.xml` carries one `<testsuite name="<testName> - <componentId>">` per
+`reduce`, `actual`, `coverage`, `pointsJudged` (spec 006, C7: the step slots of the judged window that hold a
+point of any instance, `null` where the assert was decided before its points were counted),
+`instances`, the bands and, last, `criteria` in the verdict unit — in the page's copy too, one builder); the `.xml` carries one `<testsuite name="<testName> - <componentId>">` per
 component, whose testcase body lists `component:`, `metric:` (when named), `query:`, `reduce:`
-(when the reducer parsed), `divideBy:` (for a ratio) and `criteria:`, and the root counts stay the
+(when the reducer parsed) and `criteria:`, then what was measured (`actual:` or `problem:`, `points:` when
+`pointsJudged` is set, `coverage:`, `instances:`), and the root counts stay the
 sampler suite's. When
 server asserts were declared and nothing was judged (interim, or a refused payload), the `.json`
 carries none of that and the `.xml` carries one `<testName> - serverMetrics` suite instead (above). A verdict
-number there is in `ServerKpi.verdictUnit()` — the declared unit, `/min` added for a `slope`,
-` ÷ <rule>` for a `divideBy` — which the page mirrors; the JSON's `unit` stays the declared one
+number there is in `ServerKpi.verdictUnit()` — the declared unit, `/min` added for a `slope`
+— which the page mirrors; the JSON's `unit` stays the declared one
 (SF16). `server-metrics.json` is not an output: the
 collector writes it, and the report reads it.
 
@@ -1619,7 +1666,7 @@ docs/FEATURES.md             Feature reference, by area (not numbered; E-ids nam
 docs/TEST-COVERAGE-GAPS.md   Coverage tracker
 test-plans/*.jmx             Scenario test plans
 test-plans/annotations/      Assert/annotation fixtures used by E10-E13
-test-plans/goldens/          R06: plain.jtl, the G1-G12 annotation cases (no G6; G10 = G4 through the in-process CSV route; G11 catalogue; G12 E26's inputs), server-metrics.csv, expected/, jq-gate.txt
+test-plans/goldens/          R06: plain.jtl, the G1-G16 annotation cases (no G6; G10 = G4 through the in-process CSV route; G11 catalogue; G12 E26's inputs; G15 G5 under a minimum points; G16 G14 with an old block in the client file), server-metrics.csv, expected/, jq-gate.txt
 test-plans/server-metrics/   E26's committed annotations, CSV server data and payload
 test-plans/server-catalogue/ E27's: two catalogue components (postgres, kafka) with D1 data, the picker's fixture
 test-plans/server-fixtures/  E28 (a CSV that does not line up, plus real interim and refused pages) and E29 (a generated 4 h soak)

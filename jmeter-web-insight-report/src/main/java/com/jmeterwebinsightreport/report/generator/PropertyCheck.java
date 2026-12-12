@@ -97,6 +97,7 @@ public final class PropertyCheck {
             "webinsight.report.resolved.filename",
             "webinsight.report.resolved.title",
             NonZeroExit.FAIL_ON_SERVER_ERROR,
+            MinimumPoints.PROPERTY,
             "webinsight.report.serverasserts",
             "webinsight.report.servermetrics",
             "webinsight.report.title"));
@@ -155,6 +156,9 @@ public final class PropertyCheck {
                 problems.add(new Problem(Severity.WARNING, "the JMeter property " + name + " is not one the "
                         + "Web Insight plugin reads, so it does nothing"
                         + (near != null ? " — did you mean " + near + "?" : "")));
+            }
+            if (MinimumPoints.PROPERTY.equals(name) && MinimumPoints.problem(value) != null) {
+                problems.add(new Problem(Severity.WARNING, MinimumPoints.problem(value)));
             }
             if (PATHS.contains(name) && hasControlCharacter(value)) {
                 problems.add(new Problem(Severity.WARNING, name + " holds a control character (a tab, "

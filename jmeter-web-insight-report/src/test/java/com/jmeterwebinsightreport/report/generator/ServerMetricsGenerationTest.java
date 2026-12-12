@@ -3,6 +3,7 @@ package com.jmeterwebinsightreport.report.generator;
 import com.jmeterwebinsightreport.core.model.ReportData;
 import com.jmeterwebinsightreport.core.model.SamplerStatistics;
 import com.jmeterwebinsightreport.core.model.TestMetadata;
+import com.jmeterwebinsightreport.core.servermetrics.ServerKpiEvaluator;
 import com.jmeterwebinsightreport.core.util.RunIdentity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -281,6 +282,58 @@ class ServerMetricsGenerationTest {
         assertTrue(html.contains(inHtml("\"serverGates\"")), "the page gets the gates");
         assertTrue(html.contains(inHtml("\"serverEvaluated\":true")));
         assertFalse(html.contains("NO ASSERTS DECLARED"), "a file declaring only server KPIs has declared asserts");
+    }
+
+    @Test
+    void theMinimumPointsPropertyStandsDownAnAssertJudgedOnFewerPointsOnEveryOutput() throws Exception {
+        // Spec 006, C7. The property is the run's, read through the configuration's properties - what every
+        // path hands the generator (JMeter's on the listener, -g and Rebuild; the command line's on build-report).
+        // The payload helper's 10 points, one a second at a 1 s step over a 60 s window: up-max is judged on 10.
+        ReportData data = run();
+        String doc = "{\"serverMetrics\":{\"components\":" + GATES + ",\"asserts\":[{\"id\":\"up-max\",\"component\":\"kafka\","
+                + "\"query\":\"up\",\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":5}}]}}";
+        File annotations = annotations(doc);
+
+        ReportConfiguration judged = config(payload(RunIdentity.of(data), 10), annotations);
+        judged.setOutputDirectory(dir.resolve("minimum-absent").toFile());
+        ReportArtifacts plain = new WebInsightReportGenerator(judged).generateReport(data);
+        String json = read(plain.file(ReportArtifacts.Kind.JSON));
+        assertTrue(java.util.regex.Pattern.compile("\"coverage\" : 1\\.0,\\s+\"pointsJudged\" : 10,").matcher(json).find(),
+                "pointsJudged right after coverage: " + json);
+        assertTrue(read(plain.file(ReportArtifacts.Kind.XML)).contains("points:    10 in the judged window"));
+        assertTrue(read(plain.html()).contains(inHtml("\"pointsJudged\":10")), "the page gets the count");
+
+        ReportConfiguration strict = config(payload(RunIdentity.of(data), 10), annotations);
+        strict.setOutputDirectory(dir.resolve("minimum-11").toFile());
+        strict.setProperties(name -> ServerKpiEvaluator.MINIMUM_POINTS_PROPERTY.equals(name) ? "11" : null);
+        ReportArtifacts a = new WebInsightReportGenerator(strict).generateReport(data);
+
+        assertFalse(a.hasConfigProblem(), "too few points is not a config error: " + a.configProblemReason());
+        assertFalse(a.serverFailsBuild(), "an assert that decided nothing fails no build");
+        String cicd = read(a.file(ReportArtifacts.Kind.JSON));
+        assertTrue(cicd.contains("\"notJudged\" : \"TOO_FEW_POINTS\""), cicd);
+        assertTrue(cicd.contains("10 points; webinsight.report.server.minimumpoints asks for 11"), cicd);
+        assertTrue(cicd.contains("\"tooFewPoints\" : 1"), cicd);
+        String xml = read(a.file(ReportArtifacts.Kind.XML));
+        assertTrue(xml.contains("<skipped message="), "TOO_FEW_POINTS is skipped, like NO_VALUE: " + xml);
+        assertFalse(xml.contains("<failure"), xml);
+        String html = read(a.html());
+        assertTrue(html.contains(inHtml("\"serverMinimumPoints\":11")), "the page judges an edit under the same minimum");
+    }
+
+    @Test
+    void aMinimumPointsValueThatIsNotAWholeNumberOfOneOrMoreIsIgnored() throws Exception {
+        ReportData data = run();
+        String doc = "{\"serverMetrics\":{\"components\":" + GATES + ",\"asserts\":[{\"id\":\"up-max\",\"component\":\"kafka\","
+                + "\"query\":\"up\",\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":5}}]}}";
+        for (String bad : new String[] {"0", "-3", "ten", "2.5", ""}) {
+            ReportConfiguration c = config(payload(RunIdentity.of(data), 10), annotations(doc));
+            c.setOutputDirectory(dir.resolve("minimum-bad-" + Math.abs(bad.hashCode())).toFile());
+            c.setProperties(name -> ServerKpiEvaluator.MINIMUM_POINTS_PROPERTY.equals(name) ? bad : null);
+            String cicd = read(new WebInsightReportGenerator(c).generateReport(data).file(ReportArtifacts.Kind.JSON));
+            assertTrue(cicd.contains("\"status\" : \"FAIL\""), "'" + bad + "' sets no minimum: " + cicd);
+            assertFalse(cicd.contains("TOO_FEW_POINTS"), bad);
+        }
     }
 
     @Test

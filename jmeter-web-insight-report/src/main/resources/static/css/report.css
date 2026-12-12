@@ -1863,6 +1863,7 @@ body.dark-mode .wir-undo-btn {
 .wir-chip-unmatched,
 .wir-chip-no-value,
 .wir-chip-load-not-achieved,
+.wir-chip-too-few-points,
 .wir-chip-not_judged {
     background: var(--color-ramp-badge-bg);
     color: var(--color-ramp-badge-text);
@@ -2983,6 +2984,7 @@ body.dark-mode .wir-preview { background: var(--color-bg-deep); }
 .wir-status-chip-on.wir-chip-unmatched,
 .wir-status-chip-on.wir-chip-no-value,
 .wir-status-chip-on.wir-chip-load-not-achieved,
+.wir-status-chip-on.wir-chip-too-few-points,
 .wir-status-chip-on.wir-chip-disabled {
     background: var(--color-ramp-badge-bg);
     color: var(--color-ramp-badge-text);

@@ -351,7 +351,7 @@ class ReportRebuildTest {
     @Test
     void aServerAssertsFileGivesTheReportItsOneFileGives() throws Exception {
         // Spec 005, User Story 1: the CSV is collected from the server asserts file, and the run is judged as
-        // the one file judges it - G4's requiresLoad and divideBy across the two files included.
+        // the one file judges it, G4's requiresLoad conditions included (C5: they name nothing in the other file).
         File[] split = splitAnnotations();
         JsonNode[] one = rebuild("one-file", ANNOTATIONS, null);
         JsonNode[] two = rebuild("two-files", split[0], split[1]);

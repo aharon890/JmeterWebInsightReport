@@ -183,7 +183,8 @@ public class JunitXmlWriter {
      * a check the file asked for that never ran are {@code <failure>} ("never ran" is
      * {@code NotJudged.isConfigError()} — a source that could not be reached vanishing into
      * {@code <skipped>} is a component that stopped gating and told nobody); the other not-judged
-     * reasons are {@code <skipped>}; WARN is {@code <system-out>}. Every component builds (C6), so
+     * reasons are {@code <skipped>}, and so is a LOW_COVERAGE, not enough data to judge (A30, 2026-12-09);
+     * WARN is {@code <system-out>}. Every component builds (C6), so
      * there is no observe-only rendering any more (D29 went with it).
      *
      * <p>Every evaluated assert reaches a suite: the ones that named no declared component go to
@@ -301,7 +302,11 @@ public class JunitXmlWriter {
     /** The one decision, for the testcase and for the suite's counts alike, so the two cannot disagree. */
     private static Rendering renderingOf(KpiResult result) {
         NotJudged reason = result.notJudged();
-        if (reason != null && reason.isConfigError()) {
+        // A LOW_COVERAGE - not enough data to judge - is a <skipped> carrying its reason (perf hub's owner, A30,
+        // 2026-12-09), so a SMOKE too short for its rate windows does not mark a Jenkins build UNSTABLE. It is still a
+        // check that never ran for the STRICT jq line and server.failonerror (isConfigError), and the console still
+        // says SERVER NOT JUDGED.
+        if (reason != null && reason.isConfigError() && reason != NotJudged.LOW_COVERAGE) {
             return Rendering.FAILURE;
         }
         switch (result.status()) {
@@ -404,11 +409,6 @@ public class JunitXmlWriter {
             details.append("reduce:    ").append(kpi.reducer().describe())
                     .append(" across ").append(kpi.across().key()).append('\n');
         }
-        // What the reduction was divided by, beside how it was reduced: the body never said a
-        // ratio was one, so "actual: 36.35 msgs" read as a lag (SF16, the F5 leftovers).
-        if (kpi.divideBy() != null) {
-            details.append("divideBy:  ").append(kpi.divideBy()).append('\n');
-        }
         // criteria and actual in the verdict's unit, as the failure message is (SF16) - so the
         // assert's own bands are the ones its actual is printed beside, unconverted.
         details.append("criteria:  ").append(kpi.describeCriteria()).append('\n');
@@ -419,6 +419,11 @@ public class JunitXmlWriter {
             details.append("actual:    ")
                     .append(formatValue(result.actual(), Digits.bands(kpi.warn(), kpi.fail())))
                     .append(unit.isEmpty() ? "" : " " + unit).append('\n');
+        }
+        // The step slots of the judged window the verdict was taken on, or the minimum turned it down on (spec 006,
+        // C7): absent where the series never reached its points, as the JSON's pointsJudged is null there.
+        if (result.pointsJudged() != null) {
+            details.append("points:    ").append(result.pointsJudged()).append(" in the judged window\n");
         }
         // "of the collected window" (D28): coverage is measured at collect time over the window
         // the collector fetched, while the verdict is taken over the judged one, and with a

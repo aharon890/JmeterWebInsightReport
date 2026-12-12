@@ -7,8 +7,8 @@
  *     and is never zero when it is not; a band's constant is never rounded at all; an actual beside
  *     a band is never written onto it. warn 0.4 / fail 0.6 read "warn > 0 s · fail > 1 s", 3.6 and
  *     4.3 both read "4 s", and 2.95 read "3 s vs > 3 s".
- *   - SF16: the unit a verdict number is in is ServerKpi.verdictUnit()'s — "/min" on a slope, then
- *     " ÷ <rule>" on a ratio — read off a declared assert and a baked entry alike.
+ *   - SF16: the unit a verdict number is in is ServerKpi.verdictUnit()'s — "/min" on a slope — read
+ *     off a declared assert and a baked entry alike. C5 retired the ratio (divideBy).
  *   - SF17: one spelling of one quantity: the same digits on every value, the picker's Suggested
  *     line written as the board writes a band, axis ticks short enough to fit and in one prefix per
  *     axis — and '.' decimals with no thousands separator in every reader's locale, on both tabs, as
@@ -166,7 +166,7 @@ test('SF15: a band is never rounded — 0.4, 0.6, 3.6, 4.3, 2.95, 2.955 are them
     assert.strictEqual(SK._describeBand({ gt: 3.6 }, 's'), '> 3.6 s');
     assert.strictEqual(SK._describeBand({ lte: 0.6 }, 'ms'), '≤ 0.6 ms');
     // server-tab.spec.ts F5 pins the board's grouping on the same band.
-    assert.strictEqual(SK._describeBand({ gt: 10000 }, '% ÷ load:throughput'), '> 10000 % ÷ load:throughput');
+    assert.strictEqual(SK._describeBand({ gt: 10000 }, '%'), '> 10000 %');
 });
 
 test('SF15: a band\'s digits are Predicate.describe\'s, from 1e-3 to 1e7, grouped', () => {
@@ -195,7 +195,7 @@ test('SF17: a German reader gets the same digits — both tabs write en-US, as t
     assert.strictEqual(DS._formatValue(1234.567, ''), '1234.57');
     assert.strictEqual(DS._formatValue(2.95, 's'), '2.95');
     assert.strictEqual(DS._formatBand(3.6), '3.6');
-    assert.strictEqual(DS._describeBand({ gt: 10000 }, '% ÷ load:throughput'), '> 10000 % ÷ load:throughput');
+    assert.strictEqual(DS._describeBand({ gt: 10000 }, '%'), '> 10000 %');
     assert.strictEqual(DS._formatActual(3.004, 's', [3]), '3.004');
     assert.strictEqual(DS._axisTick(1.5e9), '1.5G');
     // The client's formatter, the same rule: "1.250 ms" was ten thousand's spelling one cell away.
@@ -208,27 +208,22 @@ test('SF17: a German reader gets the same digits — both tabs write en-US, as t
 
 // ---------------------------------------------------------------- SF16: the verdict unit
 
-test('SF16: a slope verdict is per minute, a ratio is per unit of its load, and both together', () => {
+test('SF16: a slope verdict is per minute, and a retired divideBy names no divisor', () => {
     assert.strictEqual(SK._verdictUnit(kpi({ unit: 'B', reduce: { kind: 'max' } })), 'B');
     assert.strictEqual(SK._verdictUnit(kpi({ unit: 'B', reduce: { kind: 'slope' } })), 'B/min');
     // No unit: "/min" alone, ServerKpi.verdictUnit()'s spelling (the catalogue's deadlocks unit).
     assert.strictEqual(SK._verdictUnit(kpi({ reduce: { kind: 'slope' } })), '/min');
-    assert.strictEqual(SK._verdictUnit(kpi({ unit: 'msgs', reduce: { kind: 'max' }, divideBy: 'load:throughput' })),
-        'msgs ÷ load:throughput');
-    assert.strictEqual(SK._verdictUnit(kpi({ unit: 'B', reduce: { kind: 'slope' }, divideBy: 'load:throughput' })),
-        'B/min ÷ load:throughput');
-    assert.strictEqual(SK._verdictUnit(kpi({ reduce: { kind: 'max' }, divideBy: 'load:throughput' })), '÷ load:throughput');
+    // C5: a ratio is divided inside the query; divideBy is a retired key, and the unit is the series'.
+    assert.strictEqual(SK._verdictUnit(kpi({ unit: 'msgs', reduce: { kind: 'max' }, divideBy: 'load:throughput' })), 'msgs');
+    assert.strictEqual(SK._verdictUnit(kpi({ unit: 'B', reduce: { kind: 'slope' }, divideBy: 'load:throughput' })), 'B/min');
     // An unreadable reducer keeps the declared unit: nothing says it is a rate.
     assert.strictEqual(SK._verdictUnit(kpi({ unit: 'B', reduce: { kind: 'slopee' } })), 'B');
 });
 
 test('SF16: a baked entry (chartData.serverKpis) reads the same way, from its wire reduce', () => {
-    // What the Summary card draws: the build's entries carry `reduce: {kind}` and `divideBy`.
+    // What the Summary card draws: the build's entries carry `reduce: {kind}`.
     assert.strictEqual(SK._verdictUnit({ unit: 'B', reduce: { kind: 'slope' } }), 'B/min');
-    assert.strictEqual(SK._verdictUnit({ unit: 'msgs', reduce: { kind: 'max' }, divideBy: 'load:unreachable' }),
-        'msgs ÷ load:unreachable');
-    assert.strictEqual(SK._verdictUnit({ unit: '%', reduce: { kind: 'slope' }, divideBy: 'load:throughput' }),
-        '%/min ÷ load:throughput');
+    assert.strictEqual(SK._verdictUnit({ unit: 'msgs', reduce: { kind: 'max' } }), 'msgs');
     assert.strictEqual(SK._verdictUnit({ unit: 'B', reduce: null }), 'B');
 });
 

@@ -279,7 +279,6 @@ const REFUSED = [
     ['collection is a list', docWith({ collection: [] }), 'collection'],
     ['excludeRampUp is "x"', docWith({ collection: { excludeRampUp: 'x' } }), 'excludeRampUp'],
     ['defaultEnv is an object', docWith({ defaultEnv: {} }), 'defaultEnv'],
-    ['block requiresLoad is an object', docWith({ requiresLoad: {} }), 'requiresLoad'],
     ['reduce is a number', kpiDoc({ reduce: 5 }), 'reduce'],
     ['reduce is text', kpiDoc({ reduce: 'max' }), 'reduce'],
     ['warn is a number', kpiDoc({ warn: 5 }), 'warn'],
@@ -326,7 +325,12 @@ const ACCEPTED = [
     ['enabled is "null"', kpiDoc({ enabled: 'null' })],
     ['excludeRampUp is ""', docWith({ collection: { excludeRampUp: '' } })],
     ['excludeRampUp is "  "', docWith({ collection: { excludeRampUp: '  ' } })],
+    // C5: Jackson binds any value under requiresLoad (an Object) and under a retired divideBy; the mapper
+    // refuses a value it cannot read as a load condition, per assert, never the whole file.
     ['requiresLoad is a number', kpiDoc({ requiresLoad: 5 })],
+    ['requiresLoad is an object', kpiDoc({ requiresLoad: { target: { scope: 'overall' }, gte: 1 } })],
+    ['block requiresLoad is an object', docWith({ requiresLoad: {} })],
+    ['divideBy is an object', kpiDoc({ divideBy: {} })],
     ['an unreadable band OBJECT (a KPI finding, not a file refusal)', kpiDoc({ fail: { gtt: 9 } })],
 ];
 

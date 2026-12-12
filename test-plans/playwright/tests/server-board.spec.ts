@@ -464,7 +464,7 @@ test.describe('Summary — the server card', () => {
                 actual: null, coverage: null, instances: 0, fail: { gt: 1 },
               });
               const counts = { total: 1, disabled: 0, noMatch: 0, invalidRule: 1, loadNotAchieved: 0,
-                noValue: 0, sourceFailed: 0, lowCoverage: 0 };
+                noValue: 0, sourceFailed: 0, lowCoverage: 0, tooFewPoints: 0 };
               value.serverVerdict = {
                 status: 'NOT_EVALUATED', component: '(no gate)', label: '(no component)', others: 2,
                 reserved: { id: '(no gate)', label: '(no component)',

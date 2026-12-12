@@ -66,7 +66,8 @@ and `db`, and a server assert for PASS, WARN, FAIL and six of the seven `NOT_JUD
 (`NO_VALUE` is the missing one). Being a step-3 report, it cannot show the interim or refused
 states (`NOT EVALUATED` rows, `Server · NOT COLLECTED` / `REFUSED`). Its `SOURCE_FAILED` comes from
 one CSV row whose time has no zone: that series fails, the others come back, and the source reads
-`PARTIAL`. Beside its two client load rules it carries four near-band client rules — means the
+`PARTIAL`. Beside its two client load rules (no server assert names them since spec 006: its two
+`requiresLoad` asserts state their own load, one the run reached and one it did not) it carries four near-band client rules — means the
 client's rounding put on or across their bands, three within a hundredth and the whole-run mean
 0.09 under its whole-ms band — that `client-numbers.spec.ts` holds every Asserts-tab surface and the
 Budget bar to; no server assert names them, so `runId` and every `collectionId` are unchanged by
@@ -128,7 +129,7 @@ is machine-independent work, which is the entire criterion for what belongs ther
 
 **The jq idiom check.** The jq lines a pipeline gates with — a DEFAULT and a STRICT line — live
 in exactly one file, `test-plans/goldens/jq-gate.txt`, which the docs copy from. Its `CASES` line
-names golden CI/CD documents (G1–G5, G7 and G8) and each idiom line states the answer it must
+names golden CI/CD documents (G1–G5, G7, G8 and G15) and each idiom line states the answer it must
 give over each one. `verify_jq_idioms` runs every line with `jq -e` over those goldens and fails on
 any answer that differs; `selftest_jq_idioms` feeds it a known-wrong idiom (one that errors on a
 client-only run), a malformed line, and a one-clause mutant of each clause of the real lines, and
@@ -469,7 +470,7 @@ it (the family runners reuse C01–C08 and E01–E07).
 C14 waits 61s for the `${timestamp}` placeholder to roll over to a new minute.
 Shorten that for a quick local run with `TIMESTAMP_WAIT=5`.
 
-**Config tests (C01-C46 plus C17b; C19 runs JMeter twice, once with `failonerror=false`, and
+**Config tests (C01-C47 plus C17b; C19 runs JMeter twice, once with `failonerror=false`, and
 records one stage):** defaults
 (output dir, filename, title, JSON), the `${timestamp}` placeholder, relative and auto-created
 paths, special characters, JUnit XML on and off, custom Apdex, ramp-up marking, and from C16 up
@@ -506,7 +507,7 @@ jq gate keeps a dead source from ending the script. **C38** is the save promise 
 the next `jmeter -g` exactly as the page showed it — the page's save re-judged by `jmeter -g`. `save-from-page.js` runs the report's own
 `report.js` in node over E26's page, saves an untouched document, one after a scripted session
 (a client drag, a server drag whose rounding crosses the measured value, an editor retune, a park,
-an add), and one where Generate from this run seeded an assert on a freed series, and each is re-judged by
+an add, and a `requiresLoad` lowered in the editor so a LOAD NOT ACHIEVED assert is judged), and one where Generate from this run seeded an assert on a freed series, and each is re-judged by
 `jmeter -g` over the same committed payload and diffed against the page field by field — every
 server assert, every server component, the client gate. A fourth document is an untouched Download
 of a page built from G3's `gate-broken.json`, six of whose seven rules Java refuses (the seventh is
@@ -533,6 +534,26 @@ node: `postgresql.percent_usage_connections`, a 0-1 fraction, read x100 as `conn
 `kafka.consumer_lag` read as it is; each series recording the name, kind and scale it was read as
 and every point back to E27's own value; and `up`, which Datadog has no single metric for, read
 under the catalogue's own name with no `readAs`. It needs `node` on `PATH` too.
+
+**C45** runs the server asserts file (spec 005) on a real JMeter. The example's annotations are split
+in two: `client.json` (its asserts, notes and markers) and `server.json` (its `serverMetrics` block).
+A live `jmeter -n` whose listener names both files in its fields must declare the server asserts (the
+interim report reads `NOT_COLLECTED`) and print a NEXT line naming `webinsight.report.serverasserts`;
+then `jmeter -g` with that property and the CSV written for the run's window must judge every
+component. The whole example given as the annotations file beside `server.json`, its own
+`serverMetrics` block left in: the server file wins (A29, 2026-12-09), so every component is judged
+from `server.json`, a warning in `jmeter.log` names the block that was not read, and the exit code
+stays 0. Last, `server.json` alone, with no annotations file (spec 006): of two asserts that state
+their own `requiresLoad`, the one the run reached is judged and the other reads
+`NOT_JUDGED / LOAD_NOT_ACHIEVED`, naming the throughput measured. **C46** is C38's round trip on a
+run given two files (spec 005): E26's annotations split into `client.json` and a `server.json` with a
+`_comment` of its own, built with `webinsight.report.annotations` and
+`webinsight.report.serverasserts`. Each of C38's three saved cases is saved as the two files the two
+Downloads write: `report-annotations.json`, which must hold no `serverMetrics` block, and
+`server-asserts.json`, which must hold the server file's own `_comment` and the block and nothing of
+the client's. Each pair, built again with `jmeter -g` as two files, must judge as the page showed,
+field by field, and must not be refused as two files declaring server asserts. Both need `node` on
+`PATH`.
 
 **Error handling (N01-N09):** zero samples, unparseable annotations, missing baseline, long
 title, empty sampler name, report overwrite, empty title property, and — N08 — a *well-formed*
@@ -615,7 +636,11 @@ figure, shows 0.00.
 JMeter plugin as a producer, E02 and E31 through `jmeter -g -Jwebinsight.report.rundata=true` and `build-report` over
 the run data written, whose CI/CD JSON must equal the `-g` report's. `--accept` rewrites `expected/`; commit it with the
 change that moved it. Config scenario **C44** runs `build-report` and `wir-collect` from the standalone bundle with no
-JMeter, and requires that no `org.apache.jmeter` class was loaded.
+JMeter, and requires that no `org.apache.jmeter` class was loaded. **C47** runs `print-asserts` (spec 006) the same way, over the goldens' G14 pair:
+stdout must be one JSON document and nothing else, format 2.0 with a `client` and a `server` part, each entry's id and
+criteria the golden's (`expected/G14.json`); a server file that cannot be read exits 0 with the server part's `problem` and
+the client part clean, no input exits 1, `--help` exits 0, and from JMeter's
+`lib/ext`, whose `lib/` brings log4j, stdout is still the JSON alone.
 
 R07 checks the JSON; `whole-run-totals.spec.ts` (R05) checks what each tab shows against that JSON,
 reading the page as a reader does and knowing nothing of where a number comes from: the Summary
@@ -701,6 +726,12 @@ without either — a golden check that cannot run must not look like one that pa
 | G8 | `gate-server-fail.json`, payload missing | refused where a server assert needed it: no server block, one ERROR finding |
 | G9 | `gate-digits.json` | client rules only, each band within a hundredth of plain.jtl's measured value: every client `actual` and JUnit number stays on its own side of every band its rule declares (`119.361` beside `"threshold": 119.36`, not `119.36`) |
 | G10 | `gate-server.json` + `server-metrics.csv` | G4's inputs with the CSV given straight to `jmeter -g` (`webinsight.report.servermetrics.step=1s`): collected in-process, the results read as G4's; `collectionId` is not compared (it is the CSV's file time) |
+| G11 | `gate-catalogue.json` + E27's payload (`../server-catalogue/server-metrics.json`) | the one golden with catalogue components: a `postgres` and a `kafka` component, each assert naming a catalogue metric and one overriding the catalogue's reducer; `events` FAILs, so the JUnit body's `metric:` line is written |
+| G12 | `../server-metrics/e26-server.json` + E26's payload | E26's committed inputs: every state the Server tab has, and the 21-instance `many` series capped to the 20 the page draws |
+| G13 | `gate-server.json` + `server-metrics.csv`, run `../run-data/S1/k6-run-data.jsonl` | G10's inputs over plain.jtl's samples as k6 run data, built by `build-report` with no `jmeter -g`: held to G10, equal but for the run's tool (spec 001) |
+| G14 | `gate-server.client.json` + `gate-server.server.json` (`webinsight.report.serverasserts`) + payload | G4's file split in two, the client asserts and the `serverMetrics` block: held to G4 in the `.json`, the `.xml` and the server chart data (spec 005) |
+| G15 | `gate-server-fail.json` + payload | G5 under `-Jwebinsight.report.server.minimumpoints=49`, one above the 48 points each assert is judged on: every assert is `TOO_FEW_POINTS` (a JUnit `<skipped>`), `serverStatus` NOT_EVALUATED, and both jq idioms pass it (spec 006, C7) |
+| G16 | `gate-server.old-block.json` + `gate-server.server.json` + payload | G14's pair with an old `serverMetrics` block (G5's, where kafka FAILs) left in the annotations file: the server file wins, so G16 is held to G14 in all three artifacts (A29, 2026-12-09) |
 
 There is no G6, and case ids are not reused.
 
@@ -714,8 +745,10 @@ run over no document where it decides anything. The same goldens are what
 
 Three semantics bite immediately:
 
-- **It compares the `.json` and `.xml` only, never the HTML.** The comparison block lives only in
-  the HTML, which is why no case runs against a baseline JTL. It does not cover the
+- **It compares the `.json` and `.xml`, and of the HTML only the server chart data.** A case whose
+  page carries server series also gets `<id>.server.json`, the page's chart data read from the HTML;
+  the rest of the HTML is not compared. The comparison block lives only in the HTML, which is why no
+  case runs against a baseline JTL. It does not cover the
   live-listener path either, which is not reproducible.
 - **`--accept` regenerates the baselines, and it is a deliberate act.** Commit them **with** the
   change that caused them and say which in the message: the diff then appears in the pull request

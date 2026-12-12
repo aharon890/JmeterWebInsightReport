@@ -147,13 +147,14 @@
       "invalidRule": 0,
       "sourceFailed": 0,
       "lowCoverage": 0,
-      "loadNotAchieved": 0
+      "loadNotAchieved": 0,
+      "tooFewPoints": 0
     }
   },
   "assertions": [
     {
       "id": "load:throughput",
-      "description": "the load the run achieved — PASSes on plain.jtl, so its dependants judge",
+      "description": "the load the run achieved — PASSes on plain.jtl",
       "target": "Whole run",
       "targetKind": "overall",
       "metric": "throughput",
@@ -172,11 +173,15 @@
           "actual": 24.76,
           "status": "PASS"
         }
-      ]
+      ],
+      "fail": {
+        "lt": 0.001
+      },
+      "criteria": "fail < 0.001 /s"
     },
     {
       "id": "load:unreachable",
-      "description": "a load target this run misses, so its dependants are LOAD_NOT_ACHIEVED",
+      "description": "a load target this run misses — a client FAIL; server asserts state their own load",
       "target": "Whole run",
       "targetKind": "overall",
       "metric": "throughput",
@@ -197,7 +202,11 @@
           "predicate": "lt",
           "threshold": 100000.0
         }
-      ]
+      ],
+      "fail": {
+        "lt": 100000.0
+      },
+      "criteria": "fail < 100000 /s"
     },
     {
       "id": "checkout-mean-on-band",
@@ -222,7 +231,11 @@
           "predicate": "gt",
           "threshold": 373.86
         }
-      ]
+      ],
+      "fail": {
+        "gt": 373.86
+      },
+      "criteria": "fail > 373.86 ms"
     },
     {
       "id": "run-mean-whole-ms",
@@ -245,7 +258,11 @@
           "actual": 234.91,
           "status": "PASS"
         }
-      ]
+      ],
+      "fail": {
+        "gt": 235.0
+      },
+      "criteria": "fail > 235 ms"
     },
     {
       "id": "search-mean-gte-on-band",
@@ -268,7 +285,11 @@
           "actual": 211.405,
           "status": "PASS"
         }
-      ]
+      ],
+      "fail": {
+        "gte": 211.41
+      },
+      "criteria": "fail ≥ 211.41 ms"
     },
     {
       "id": "products-mean-warns",
@@ -293,7 +314,14 @@
           "predicate": "gt",
           "threshold": 119.46
         }
-      ]
+      ],
+      "warn": {
+        "gt": 119.46
+      },
+      "fail": {
+        "gt": 1000.0
+      },
+      "criteria": "warn > 119.46 ms · fail > 1000 ms"
     }
   ],
   "serverComponents": [
@@ -316,7 +344,8 @@
         "invalidRule": 0,
         "sourceFailed": 0,
         "lowCoverage": 0,
-        "loadNotAchieved": 1
+        "loadNotAchieved": 1,
+        "tooFewPoints": 0
       }
     },
     {
@@ -338,7 +367,8 @@
         "invalidRule": 1,
         "sourceFailed": 1,
         "lowCoverage": 1,
-        "loadNotAchieved": 0
+        "loadNotAchieved": 0,
+        "tooFewPoints": 0
       }
     }
   ],
@@ -356,10 +386,12 @@
       "status": "PASS",
       "actual": 65.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 2,
       "fail": {
         "gt": 95.0
-      }
+      },
+      "criteria": "fail > 95 %"
     },
     {
       "id": "lag-spike",
@@ -374,6 +406,7 @@
       "status": "FAIL",
       "actual": 900.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 1,
       "warn": {
         "gt": 300.0
@@ -383,7 +416,8 @@
       },
       "breached": {
         "gt": 500.0
-      }
+      },
+      "criteria": "warn > 300 msgs · fail > 500 msgs"
     },
     {
       "id": "lag-p50-warns",
@@ -398,6 +432,7 @@
       "status": "WARN",
       "actual": 120.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 1,
       "warn": {
         "gt": 100.0
@@ -407,7 +442,8 @@
       },
       "breached": {
         "gt": 100.0
-      }
+      },
+      "criteria": "warn > 100 msgs · fail > 5000 msgs"
     },
     {
       "id": "lag-sustained",
@@ -425,29 +461,39 @@
       "status": "PASS",
       "actual": 900.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 1,
       "fail": {
         "gt": 5000.0
-      }
+      },
+      "criteria": "fail > 5000 msgs"
     },
     {
-      "id": "cpu-per-rps",
-      "description": "divideBy the load rule's measured throughput",
+      "id": "cpu-load-met",
+      "description": "judged: the run reached the load it requires (requiresLoad met)",
       "component": "db",
       "query": "cpu",
       "unit": "%",
       "reduce": {
-        "kind": "max"
+        "kind": "avg"
       },
       "across": "avg",
-      "divideBy": "load:throughput",
+      "requiresLoad": {
+        "target": {
+          "scope": "overall"
+        },
+        "metric": "throughput",
+        "gte": 0.001
+      },
       "status": "PASS",
-      "actual": 2.2415,
+      "actual": 52.9688,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 2,
       "fail": {
         "gt": 10000.0
-      }
+      },
+      "criteria": "fail > 10000 %"
     },
     {
       "id": "many-instances",
@@ -462,14 +508,16 @@
       "status": "PASS",
       "actual": 32.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 21,
       "fail": {
         "gt": 10000.0
-      }
+      },
+      "criteria": "fail > 10000"
     },
     {
       "id": "needs-load",
-      "description": "NOT_JUDGED / LOAD_NOT_ACHIEVED — the load rule it names FAILED",
+      "description": "NOT_JUDGED / LOAD_NOT_ACHIEVED — the run did not reach the load it requires",
       "component": "kafka",
       "query": "cpu",
       "unit": "%",
@@ -477,16 +525,24 @@
         "kind": "max"
       },
       "across": "max",
-      "requiresLoad": "load:unreachable",
+      "requiresLoad": {
+        "target": {
+          "scope": "overall"
+        },
+        "metric": "throughput",
+        "gte": 100000
+      },
       "status": "NOT_JUDGED",
       "notJudged": "LOAD_NOT_ACHIEVED",
-      "reason": "load rule 'load:unreachable' FAILED: throughput 24.76/s breached < 100000 /s",
+      "reason": "requiresLoad not met: throughput 24.76/s on the whole run, where it asks for ≥ 100000 /s",
       "actual": null,
       "coverage": null,
+      "pointsJudged": null,
       "instances": 0,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1 %"
     },
     {
       "id": "sparse-coverage",
@@ -503,10 +559,12 @@
       "reason": "coverage 6% of the collected window is below the floor 90%; no point between 2023-11-14T22:13:40Z and 2023-11-14T22:14:08Z (28 s)",
       "actual": null,
       "coverage": 0.0612,
+      "pointsJudged": null,
       "instances": 1,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1"
     },
     {
       "id": "nothing-recorded",
@@ -523,10 +581,12 @@
       "reason": "no row of the CSV names component db, metric nothing",
       "actual": null,
       "coverage": 0.0,
+      "pointsJudged": null,
       "instances": 0,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1"
     },
     {
       "id": "source-never-answered",
@@ -543,10 +603,12 @@
       "reason": "e26-metrics.csv line 1328: time \"2023-11-14 22:13:20\" has no time zone - add one (2026-10-02T14:02:15+03:00, or a Z for UTC), write epoch milliseconds, or give the file's zone with --time-zone",
       "actual": null,
       "coverage": null,
+      "pointsJudged": null,
       "instances": 0,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1"
     },
     {
       "id": "parked",
@@ -563,10 +625,12 @@
       "reason": "was parked with enabled: false",
       "actual": null,
       "coverage": null,
+      "pointsJudged": null,
       "instances": 0,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1 %"
     },
     {
       "id": "typo-reducer",
@@ -581,10 +645,12 @@
       "reason": "reduce.kind 'maxx' is not a reducer — valid here: max, min, avg, last, slope, pN (e.g. p95)",
       "actual": null,
       "coverage": null,
+      "pointsJudged": null,
       "instances": 0,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1 %"
     }
   ],
   "findings": [

@@ -226,42 +226,55 @@ test.describe('A capped series is never re-judged under a definition the build d
       await expect(row).toContainText('21 instances against a cap of 20');
     });
 
-  test('[U] retuning the client rule a capped KPI names withholds the build\'s verdict (review:C)',
+  test('[U] a capped assert keeps the build\'s verdict through a client retune, and withholds it once its load condition changes (spec 006)',
     async ({ page }) => {
-      // The load rule a KPI requires or divides by is part of what Java judged. A LOAD_NOT_ACHIEVED
-      // (or a ratio) baked against the OLD rule fell back to "from the build" once the rule was
-      // retuned to pass — the capped series cannot be re-judged here, so the honest answer is none.
-      // E26's capped KPI names no client rule, so each case ships the page a file where it does:
-      // the build's answer for it is the same PASS (load:throughput passes on plain.jtl).
+      // The load an assert requires is part of what Java judged. Until spec 006 it was a client rule
+      // the assert named, so retuning that rule withheld the build's verdict (review:C). Now the
+      // assert states the load itself (requiresLoad: target, throughput, gte), so a client retune
+      // cannot move it, and an edit of the condition — its own, or the block's it inherits — must.
+      // E26's capped assert states no load, so each case ships the page a file where it does: the
+      // build's answer for it is the same PASS (the run reached 0.001/s).
+      const MET = { target: { scope: 'overall' }, metric: 'throughput', gte: 0.001 };
       const variants = [
-        { name: 'its own requiresLoad', assertKey: 'requiresLoad' },
-        { name: 'its divideBy', assertKey: 'divideBy' },
-        { name: 'the block-level requiresLoad', blockKey: 'requiresLoad' },
+        { name: 'its own requiresLoad', own: true },
+        { name: 'the block-level requiresLoad', own: false },
       ];
       for (const v of variants) {
         await openServer(page);
-        await page.evaluate((variant: any) => {
+        await page.evaluate(([variant, met]: any) => {
           const W = window as any;
           const d = { ...W.chartData, annotationsDocument: JSON.parse(JSON.stringify(W.chartData.annotationsDocument)) };
           const block = d.annotationsDocument.serverMetrics;
-          if (variant.assertKey) block.asserts.find((k: any) => k.id === 'many-instances')[variant.assertKey] = 'load:throughput';
-          if (variant.blockKey) block[variant.blockKey] = 'load:throughput';
+          if (variant.own) block.asserts.find((k: any) => k.id === 'many-instances').requiresLoad = met;
+          else block.requiresLoad = met;
           // The page as the build wrote it for that file: the shipped document IS this one.
           W.globalChartData = d;
           W.chartData = d;
           W.WIR.serverKpis.init(d);
-        }, v);
+        }, [v, MET]);
         const row = rowsNamed(page, 'many-instances');
         await expect(row.locator('.wir-chip'), `${v.name}: the build's verdict, untouched`).toHaveText('PASS');
         await expect(row, v.name).toContainText('from the build');
 
-        // Retuned (lt 0.001 -> lt 1), and the run still passes it at 24.76 req/s: nothing on the
-        // page can re-judge the capped series against the new rule, so nothing is shown.
+        // The client load rule retuned (lt 0.001 -> lt 1): it is no longer anything this assert reads.
         await page.evaluate(() => (window as any).WIR.asserts._retune('load:throughput', 1, 'fail'));
-        const load = await page.evaluate(() => (window as any).WIR.asserts.currentRules()
-          .find((r: any) => r.id === 'load:throughput'));
-        expect(load.status, 'the retuned load rule still passes').toBe('PASS');
-        await expect(row.locator('.wir-chip'), `${v.name}: the build's PASS was shown under a retuned load rule`)
+        await expect(row.locator('.wir-chip'), `${v.name}: a client retune withheld a server verdict`)
+          .toHaveText('PASS');
+        await expect(row, v.name).toContainText('from the build');
+
+        // The condition itself edited (gte 0.001 -> 0.002): the capped series cannot be re-judged
+        // here against the new condition, so nothing is shown.
+        await page.evaluate((own: boolean) => {
+          const W = (window as any).WIR;
+          W.asserts.openDocument();
+          const doc = JSON.parse(W.document.text());
+          const holder = own ? doc.serverMetrics.asserts.find((k: any) => k.id === 'many-instances') : doc.serverMetrics;
+          holder.requiresLoad.gte = 0.002;
+          W.asserts.setDocumentText(JSON.stringify(doc, null, 2));
+          W.asserts.applyDocument();
+        }, v.own);
+        await switchTab(page, 'server');
+        await expect(row.locator('.wir-chip'), `${v.name}: the build's PASS was shown under an edited load condition`)
           .toHaveText('NOT RE-JUDGED');
       }
     });
@@ -448,37 +461,37 @@ test.describe('A retired key is shown, refused and removable in the editor (R1-1
   });
 });
 
-test.describe('A client rule with no id is named the way Java names it (R1-3, R2-3)', () => {
-  test('[U] divideBy "run-throughput" resolves on the board and in the editor', async ({ page }) => {
+test.describe('divideBy is retired: a ratio is divided in the query (spec 006)', () => {
+  test('[U] an assert carrying divideBy is INVALID in the mapper\'s words until the key is removed', async ({ page }) => {
     await openServer(page);
-    await switchTab(page, 'asserts');
-    // load:throughput loses its id — Java calls it run-throughput — and cpu-per-rps names that.
     await page.evaluate(() => {
       const W = (window as any).WIR;
-      W.asserts.openDocument();
-      const doc = JSON.parse(W.document.text());
-      delete doc.assertions.find((a: any) => a.id === 'load:throughput').id;
-      doc.serverMetrics.asserts.find((k: any) => k.id === 'cpu-per-rps').divideBy = 'run-throughput';
-      W.asserts.setDocumentText(JSON.stringify(doc, null, 2));
-      W.asserts.applyDocument();
+      const doc = JSON.parse(JSON.stringify((window as any).globalChartData.annotationsDocument));
+      doc.serverMetrics.asserts.find((k: any) => k.id === 'cpu-load-met').divideBy = 'load:throughput';
+      W.document.adopt(doc);
+      W.serverKpis.reread();
     });
-    await switchTab(page, 'server');
-
-    const row = (await board(page)).find((r) => r.id === 'cpu-per-rps');
-    // The verdict Java takes: cpu's maximum over the run's measured throughput, far under 10000.
-    // `not INVALID` alone also passed on NOT EVALUATED or LOAD NOT ACHIEVED (review:C).
-    expect(row.display, 'judged in CI, INVALID on the board: "not a declared client rule"').toBe('PASS');
-    expect(row.notJudged).toBeNull();
-    expect(row.live, 'judged here, not borrowed from the build').toBe(true);
+    // Java: INVALID_RULE — a retired key, refused with the replacement named.
+    await expect(rowsNamed(page, 'cpu-load-met').locator('.wir-chip')).toHaveText('INVALID');
 
     await page.evaluate(() => {
       const W = (window as any).WIR.serverKpis;
-      W.edit(W._keyOf('cpu-per-rps'));
+      W.edit(W._keyOf('cpu-load-met'));
     });
-    const select = page.locator('#serverEditor select[data-field="divideBy"]');
-    await expect(select).toHaveValue('run-throughput');
-    const options = await select.locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
-    expect(options).toContain('run-throughput');
-    expect(options.filter((o) => o === ''), 'an id-less rule appeared as a blank option').toHaveLength(1);
+    await expect(page.locator('#serverEditor .wir-retired-keys'))
+      .toContainText('"divideBy" is not a key of a server assert: divide inside the query (PromQL /), as Prometheus and Grafana do.');
+    await expect(page.locator('#serverEditor button.wir-btn-primary')).toBeDisabled();
+    // The editor offers no divisor any more: the load is a condition, not a number to divide by.
+    await expect(page.locator('#serverEditor [data-field="divideBy"]')).toHaveCount(0);
+
+    await page.locator('#serverEditor button', { hasText: 'Remove "divideBy"' }).click();
+    await expect(page.locator('#serverEditor .wir-retired-keys')).toHaveCount(0);
+    await expect(page.locator('#serverEditor button.wir-btn-primary')).toBeEnabled();
+    await page.evaluate(() => (window as any).WIR.serverKpis.applyEditor());
+
+    const written = (await writtenKpis(page)).find((k: any) => k.id === 'cpu-load-met');
+    expect(written.divideBy, 'the retired key survived the Save').toBeUndefined();
+    expect(written.requiresLoad).toEqual({ target: { scope: 'overall' }, metric: 'throughput', gte: 0.001 });
+    await expect(rowsNamed(page, 'cpu-load-met').locator('.wir-chip')).toHaveText('PASS');
   });
 });

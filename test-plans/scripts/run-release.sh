@@ -41,7 +41,7 @@ esac
 LANES=(
     "run-regression.sh --no-browser-tests"
     "run-config-tests.sh --stages C01-C23"
-    "run-config-tests.sh --stages C24-C46"
+    "run-config-tests.sh --stages C24-C47"
     "run-family-g-tests.sh"
     "run-family-ab-tests.sh"
     "run-family-e-tests.sh|run-error-tests.sh"

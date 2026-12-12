@@ -85,6 +85,43 @@ class DigitsTest {
         return tests.stream();
     }
 
+    /**
+     * Spec 006, iteration 2: the file's {@code criteriaCases}, against {@link Predicate#describeCriteria} -
+     * the one criteria text JUnit's {@code criteria:} line and the CI/CD JSON write. {@code digits.test.js}
+     * runs the same cases against {@code WIR.javaText.criteria}, which both tabs' Criteria columns write.
+     */
+    @TestFactory
+    Stream<DynamicTest> everyCriteriaTextIsWrittenOneWay() throws IOException {
+        JsonNode cases = vectors().get("criteriaCases");
+        assertNotNull(cases, "digits-vectors.json carries no criteriaCases");
+        assertTrue(cases.size() >= 14, "digits-vectors.json carries " + cases.size() + " criteria cases");
+        List<DynamicTest> tests = new ArrayList<>();
+        for (JsonNode c : cases) {
+            tests.add(DynamicTest.dynamicTest(c.get("name").asText(), () ->
+                    assertEquals(c.get("expect").asText(), Predicate.describeCriteria(
+                            bandOf(c.get("warn")), bandOf(c.get("fail")), c.get("unit").asText()),
+                            c.get("name").asText())));
+        }
+        return tests.stream();
+    }
+
+    /** A vector's band, in the file's form: {@code {"gt": 300}}, or null. */
+    private static Predicate bandOf(JsonNode band) {
+        if (band == null || band.isNull()) {
+            return null;
+        }
+        String op = band.fieldNames().next();
+        return Predicate.of(Predicate.Op.fromKey(op), band.get(op).asDouble());
+    }
+
+    /** The rule's and the server assert's own describeCriteria are this one text. */
+    @Test
+    void bothSidesDescribeTheirCriteriaThroughOneWriter() {
+        AssertionRule rule = AssertionRule.builder(AssertionTarget.sampler("GET /a"), "p95")
+                .warn(Predicate.of(Predicate.Op.GT, 300)).fail(Predicate.of(Predicate.Op.GT, 600)).build();
+        assertEquals("warn > 300 ms · fail > 600 ms", rule.describeCriteria());
+    }
+
     /** A band that is not a finite number is its own word, and describe() writes a band through trim. */
     @Test
     void trimNamesANonFiniteBandAndDescribeWritesThroughIt() {

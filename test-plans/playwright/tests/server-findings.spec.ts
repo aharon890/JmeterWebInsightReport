@@ -248,7 +248,8 @@ test.describe('The Server tab\'s findings (SF18)', () => {
       reduce: { kind: 'max' }, fail: { gt: 1 }, requiresLoad: 'load:nope' });
     await switchTab(page, 'server');
     await expect(rowOf(page, 'needs-typo')).toContainText('NEEDS RE-COLLECTION');
-    const refusal = pane(page).locator('.wir-finding-error', { hasText: "requiresLoad names 'load:nope'" });
+    // Spec 006: a requiresLoad that names a client rule is refused; the condition states the load itself.
+    const refusal = pane(page).locator('.wir-finding-error', { hasText: 'requiresLoad now states the load itself' });
     await expect(refusal).toHaveCount(1);
     await expect(refusal.locator('.wir-rule-id')).toHaveText('needs-typo');
     // Never "no series was collected": the re-collection the row asks for answers that one.

@@ -106,7 +106,8 @@
         "invalidRule": 0,
         "sourceFailed": 0,
         "lowCoverage": 0,
-        "loadNotAchieved": 0
+        "loadNotAchieved": 0,
+        "tooFewPoints": 0
       }
     },
     {
@@ -128,7 +129,8 @@
         "invalidRule": 0,
         "sourceFailed": 0,
         "lowCoverage": 0,
-        "loadNotAchieved": 0
+        "loadNotAchieved": 0,
+        "tooFewPoints": 0
       }
     }
   ],
@@ -146,10 +148,12 @@
       "status": "PASS",
       "actual": 49.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 1,
       "fail": {
         "gt": 1000.0
-      }
+      },
+      "criteria": "fail > 1000"
     },
     {
       "id": "up-fails",
@@ -164,6 +168,7 @@
       "status": "FAIL",
       "actual": 49.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 1,
       "warn": {
         "gt": 10.0
@@ -173,7 +178,8 @@
       },
       "breached": {
         "gt": 20.0
-      }
+      },
+      "criteria": "warn > 10 · fail > 20"
     },
     {
       "id": "up-p50-warns",
@@ -188,6 +194,7 @@
       "status": "WARN",
       "actual": 25.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 1,
       "warn": {
         "gt": 10.0
@@ -197,7 +204,8 @@
       },
       "breached": {
         "gt": 10.0
-      }
+      },
+      "criteria": "warn > 10 · fail > 1000"
     }
   ],
   "artifacts": {

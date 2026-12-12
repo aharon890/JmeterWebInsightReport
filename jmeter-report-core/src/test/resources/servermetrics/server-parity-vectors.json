@@ -4,12 +4,12 @@
   "",
   "ServerParityTest runs it in Java; server-parity.test.js and server-parity.spec.ts are to run",
   "the same cases in node and in a real report. Neither side owns the definition of a reducer,",
-  "a tolerance, the window, requiresLoad or divideBy: this file does. A case only one side passes",
+  "a tolerance, the window, or requiresLoad: this file does. A case only one side passes",
   "is the bug the file exists to catch. Add a case whenever either side gains behaviour.",
   "",
   "`payload` is a literal server-metrics.json (read through the same bean the generator reads).",
-  "`samplers` and `clientRules` build the client gate requiresLoad/divideBy resolve against,",
-  "through the client evaluator. `config` per case overrides the block's run-level settings.",
+  "`samplers` is the run a requiresLoad condition is judged over, by the client evaluator (C5: the server file",
+  "states its own load, and names no client rule). `config` per case overrides the block's run-level settings.",
   "Expected `actual` values are compared to 1e-6; `reason` is a substring of the detail.",
   "`kpi` is the RAW file entry - one server assert, an element of serverMetrics.asserts (the key",
   "keeps its internal name; D25 renamed only what a user writes): every runner puts it in a block's",
@@ -55,7 +55,15 @@
   "A case with a `tool` is judged on a run that tool recorded (spec 001, contracts/page-words.md): a",
   "sentence that names a sampler says the tool's word from the page-words table - 'request' on a k6",
   "run. Java judges it over a run naming that tool, node loads report.js with the tool's words, and",
-  "the browser spec runs it on a k6 report (K1). A case without one is a JMeter run's."
+  "the browser spec runs it on a k6 report (K1). A case without one is a JMeter run's.",
+  "`pointsJudged` (spec 006, C7): the step slots of the judged window - the payload window, minus the",
+  "ramp-up when excludeRampUp - that carry a point of any instance, a slot being the step a point is",
+  "nearest to from the judged window's start (Coverage's rule, over the judged window). Two instances",
+  "in one slot count once, and 4 s data at a 15 s step counts one per slot. Counted once the series",
+  "reached its points (a judged case, NO_VALUE, a refused spacing, TOO_FEW_POINTS); null on every case",
+  "decided before them. A case's `minimumPoints` is the run property webinsight.report.server.minimumpoints,",
+  "not a key of the file: under it the assert is NOT_JUDGED / TOO_FEW_POINTS, \"<n> points; webinsight.report.server.minimumpoints",
+  "asks for <m>\", checked after the series' collection status and before the reduction."
  ],
  "samplers": [
   {
@@ -124,218 +132,6 @@
   "durationMillis": 600000,
   "totalThreads": 10
  },
- "clientRules": [
-  {
-   "id": "load:throughput",
-   "target": {
-    "sampler": "GET /api/products"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 10
-   }
-  },
-  {
-   "id": "load:too-low",
-   "target": {
-    "sampler": "GET /api/products"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 50
-   }
-  },
-  {
-   "id": "load:warns",
-   "target": {
-    "sampler": "GET /api/products"
-   },
-   "metric": "throughput",
-   "warn": {
-    "lt": 50
-   },
-   "fail": {
-    "lt": 1
-   }
-  },
-  {
-   "id": "load:unmatched",
-   "target": {
-    "sampler": "GET /nope"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 1
-   }
-  },
-  {
-   "id": "load:zero",
-   "target": {
-    "sampler": "GET /idle"
-   },
-   "metric": "throughput",
-   "fail": {
-    "gt": 1000
-   }
-  },
-  {
-   "id": "load:unparseable",
-   "target": {
-    "scope": "overall"
-   },
-   "metric": "thruughput",
-   "fail": {
-    "lt": 1
-   }
-  },
-  {
-   "id": "load:everything",
-   "target": {
-    "samplers": [
-     "GET /api/products",
-     "GET /idle"
-    ]
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 0.0001
-   }
-  },
-  {
-   "id": "not-a-load-rule",
-   "target": {
-    "sampler": "GET /api/products"
-   },
-   "metric": "p95",
-   "fail": {
-    "gt": 100000
-   }
-  },
-  {
-   "id": "load:parked",
-   "enabled": false,
-   "target": {
-    "sampler": "GET /api/products"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 1
-   }
-  },
-  {
-   "_comment": "R1-3: no id. Java derives target.slug()-metric = run-throughput; the mirror must too.",
-   "target": {
-    "scope": "overall"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 1
-   }
-  },
-  {
-   "_comment": "R2-3: an explicit null, as the page's annotationsDocument serialises an id-less rule. Derived: get-api-products-throughput.",
-   "id": null,
-   "target": {
-    "sampler": "GET /api/products"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 1
-   }
-  },
-  {
-   "_comment": "C-3: Java canonicalises the metric before asking whether it is throughput.",
-   "id": "load:cased",
-   "target": {
-    "sampler": "GET /api/products"
-   },
-   "metric": "Throughput",
-   "fail": {
-    "lt": 1
-   }
-  },
-  {
-   "id": "load:edge",
-   "target": {
-    "sampler": "GET /edge"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 12.5
-   }
-  },
-  {
-   "id": "load:edge-measure",
-   "target": {
-    "sampler": "GET /edge"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 0.001
-   }
-  },
-  {
-   "_comment": "C38: a load target with six digits. Its FAILED sentence quotes the band, and the page wrote it with the reader's grouping separator (100,000) where Java writes 100000.",
-   "id": "load:far",
-   "target": {
-    "sampler": "GET /api/products"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 100000
-   }
-  },
-  {
-   "_comment": "M7d X: a load target Java wrote in E notation (Double.toString from 1e7), where the page wrote 12345678.5. L12: a band is written in plain digits, so both write 12345678.5.",
-   "id": "load:huge",
-   "target": {
-    "sampler": "GET /api/products"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 12345678.5
-   }
-  },
-  {
-   "_comment": "M7d X: a load target Java wrote in E notation (Double.toString below 1e-3), FAILed by GET /idle's 0 req/s, where the page wrote 0.0005. L12: a band is written in plain digits, so both write 0.0005.",
-   "id": "load:tiny",
-   "target": {
-    "sampler": "GET /idle"
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 0.0005
-   }
-  },
-  {
-   "_comment": "Q19 (item 3): a load rule whose fail band covers its warn band (a WARNING, still judged), so GET /edge's 12.496 FAILs lt 13 beside warn lt 12.5. The quoted measurement counts the warn band too: the fail band alone would write 12.50, on the warn band it crossed.",
-   "id": "load:edge-warned",
-   "target": {
-    "sampler": "GET /edge"
-   },
-   "metric": "throughput",
-   "warn": {
-    "lt": 12.5
-   },
-   "fail": {
-    "lt": 13
-   }
-  },
-  {
-   "_comment": "L13: one 'worst'. Two FAILs of one load rule: GET /api/products' 12.5 first, then GET /idle's 0, further past the downward band. RuleResult.worstJudged() and the mirror's worstJudged both name the furthest past it, not the first.",
-   "id": "load:two-fail",
-   "target": {
-    "samplers": [
-     "GET /api/products",
-     "GET /idle"
-    ]
-   },
-   "metric": "throughput",
-   "fail": {
-    "lt": 100000
-   }
-  }
- ],
  "reasonPhrases": {
   "_comment": "NotJudged.phrase() and WIR.status.REASON_PHRASE, word for word: the load-rule sentences are built from them on both sides.",
   "DISABLED": "was parked with enabled: false",
@@ -344,7 +140,8 @@
   "INVALID_RULE": "could not run",
   "SOURCE_FAILED": "could not be collected",
   "LOW_COVERAGE": "was collected below the coverage floor",
-  "LOAD_NOT_ACHIEVED": "was not judged because the load it depends on was not established"
+  "LOAD_NOT_ACHIEVED": "was not judged because the load it depends on was not established",
+  "TOO_FEW_POINTS": "had too few points to be judged"
  },
  "reasonCountKeys": {
   "_comment": "A1-9: NotJudged.countKey() and WIR.status.REASON_KEY - the key a reason is counted under in gate.notJudged on both sides.",
@@ -354,7 +151,8 @@
   "INVALID_RULE": "invalidRule",
   "SOURCE_FAILED": "sourceFailed",
   "LOW_COVERAGE": "lowCoverage",
-  "LOAD_NOT_ACHIEVED": "loadNotAchieved"
+  "LOAD_NOT_ACHIEVED": "loadNotAchieved",
+  "TOO_FEW_POINTS": "tooFewPoints"
  },
  "configErrorReasons": [
   "INVALID_RULE",
@@ -1760,7 +1558,8 @@
     "status": "PASS",
     "actual": 10,
     "instances": 1,
-    "coverage": 1
+    "coverage": 1,
+    "pointsJudged": 37
    }
   },
   {
@@ -1780,7 +1579,8 @@
     "status": "PASS",
     "actual": 70,
     "instances": 1,
-    "coverage": 1
+    "coverage": 1,
+    "pointsJudged": 37
    }
   },
   {
@@ -1800,7 +1600,8 @@
     "status": "PASS",
     "actual": 95,
     "instances": 1,
-    "coverage": 1
+    "coverage": 1,
+    "pointsJudged": 37
    }
   },
   {
@@ -1824,7 +1625,8 @@
     "actual": 99,
     "breached": {
      "gt": 96
-    }
+    },
+    "pointsJudged": 41
    }
   },
   {
@@ -1842,7 +1644,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 20
+    "actual": 20,
+    "pointsJudged": 37
    }
   },
   {
@@ -1866,7 +1669,8 @@
     "actual": 22.2972972973,
     "breached": {
      "gt": 22
-    }
+    },
+    "pointsJudged": 37
    }
   },
   {
@@ -1890,7 +1694,8 @@
     "actual": 30,
     "breached": {
      "gt": 25
-    }
+    },
+    "pointsJudged": 37
    }
   },
   {
@@ -1908,7 +1713,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 30
+    "actual": 30,
+    "pointsJudged": 37
    }
   },
   {
@@ -1926,7 +1732,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 20
+    "actual": 20,
+    "pointsJudged": 37
    }
   },
   {
@@ -1947,7 +1754,8 @@
     "actual": 95,
     "breached": {
      "gt": 50
-    }
+    },
+    "pointsJudged": 37
    }
   },
   {
@@ -1968,7 +1776,8 @@
     "actual": 5,
     "breached": {
      "gt": 4.5
-    }
+    },
+    "pointsJudged": 10
    }
   },
   {
@@ -1987,7 +1796,8 @@
    "expect": {
     "status": "PASS",
     "actual": 5,
-    "warnings": []
+    "warnings": [],
+    "pointsJudged": 10
    }
   },
   {
@@ -2006,7 +1816,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "NO_VALUE",
-    "reason": "nothing to reduce"
+    "reason": "nothing to reduce",
+    "pointsJudged": 1
    }
   },
   {
@@ -2024,7 +1835,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 95
+    "actual": 95,
+    "pointsJudged": 37
    }
   },
   {
@@ -2048,7 +1860,8 @@
     "actual": 95,
     "breached": {
      "gt": 90
-    }
+    },
+    "pointsJudged": 37
    }
   },
   {
@@ -2070,7 +1883,8 @@
     "instances": 2,
     "breached": {
      "gt": 500
-    }
+    },
+    "pointsJudged": 37
    }
   },
   {
@@ -2090,7 +1904,8 @@
    "expect": {
     "status": "PASS",
     "actual": 400,
-    "instances": 2
+    "instances": 2,
+    "pointsJudged": 37
    }
   },
   {
@@ -2114,7 +1929,8 @@
     "actual": 150,
     "breached": {
      "gt": 100
-    }
+    },
+    "pointsJudged": 37
    }
   },
   {
@@ -2138,7 +1954,8 @@
     "actual": 150,
     "breached": {
      "gt": 100
-    }
+    },
+    "pointsJudged": 37
    }
   },
   {
@@ -2159,7 +1976,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 10
+    "actual": 10,
+    "pointsJudged": 37
    }
   },
   {
@@ -2183,7 +2001,8 @@
     "actual": 200,
     "breached": {
      "gt": 100
-    }
+    },
+    "pointsJudged": 37
    }
   },
   {
@@ -2204,7 +2023,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 10
+    "actual": 10,
+    "pointsJudged": 37
    }
   },
   {
@@ -2228,7 +2048,8 @@
     "actual": 150,
     "breached": {
      "gt": 100
-    }
+    },
+    "pointsJudged": 37
    }
   },
   {
@@ -2249,7 +2070,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 10
+    "actual": 10,
+    "pointsJudged": 37
    }
   },
   {
@@ -2271,7 +2093,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "NO_VALUE",
-    "reason": "no value: max breach budget 7% over the judged window"
+    "reason": "no value: max breach budget 7% over the judged window",
+    "pointsJudged": 0
    }
   },
   {
@@ -2299,7 +2122,8 @@
     },
     "warnings": [
      "warn can never fire: fail > 200 msgs is tested first and already covers warn > 500 msgs. Swapped values?"
-    ]
+    ],
+    "pointsJudged": 37
    }
   },
   {
@@ -2324,7 +2148,8 @@
     "warnings": [
      "warn ≤ -0.5 can only fire on a negative value. If this metric is never negative the band never fires and the server assert reports PASS on every run; a band is written in the unit the values are judged in",
      "fail < -1 can only fire on a negative value. If this metric is never negative the band never fires and the server assert reports PASS on every run; a band is written in the unit the values are judged in"
-    ]
+    ],
+    "pointsJudged": 37
    }
   },
   {
@@ -2350,7 +2175,8 @@
     "actual": 5,
     "warnings": [
      "warn can never fire: fail > 200 B/min is tested first and already covers warn > 500 B/min. Swapped values?"
-    ]
+    ],
+    "pointsJudged": 10
    }
   },
   {
@@ -2375,87 +2201,8 @@
     "actual": 5,
     "warnings": [
      "warn can never fire: fail > 20 /min is tested first and already covers warn > 50 /min. Swapped values?"
-    ]
-   }
-  },
-  {
-   "_comment": "SF16 (F5 leftovers): a divideBy ratio's bands are per unit of the load rule, written as the board writes the ratio: '<unit> ÷ <divideBy>'.",
-   "name": "SF16: a ratio's warning quotes its bands in the ratio's unit",
-   "kpi": {
-    "id": "lag-per-rps-swapped",
-    "component": "c",
-    "query": "lag",
-    "unit": "msgs",
-    "reduce": {
-     "kind": "max"
-    },
-    "warn": {
-     "gt": 100
-    },
-    "fail": {
-     "gt": 60
-    },
-    "divideBy": "load:throughput"
-   },
-   "expect": {
-    "status": "PASS",
-    "actual": 56,
-    "warnings": [
-     "warn can never fire: fail > 60 msgs ÷ load:throughput is tested first and already covers warn > 100 msgs ÷ load:throughput. Swapped values?"
-    ]
-   }
-  },
-  {
-   "_comment": "SF16: slope + divideBy is per minute, then per unit of the load rule: 5 B/min over 12.5 is 0.4 'B/min ÷ load:throughput'.",
-   "name": "SF16: a slope ratio's warning quotes its bands per minute and per unit of load",
-   "kpi": {
-    "id": "heap-slope-per-rps-swapped",
-    "component": "c",
-    "query": "heap",
-    "unit": "B",
-    "reduce": {
-     "kind": "slope"
-    },
-    "warn": {
-     "gt": 2
-    },
-    "fail": {
-     "gt": 1
-    },
-    "divideBy": "load:throughput"
-   },
-   "expect": {
-    "status": "PASS",
-    "actual": 0.4,
-    "warnings": [
-     "warn can never fire: fail > 1 B/min ÷ load:throughput is tested first and already covers warn > 2 B/min ÷ load:throughput. Swapped values?"
-    ]
-   }
-  },
-  {
-   "_comment": "SF16: the negative-only warning quotes the ratio too. With no declared unit the ratio is '÷ <divideBy>' alone, as the board writes it.",
-   "name": "SF16: a negative-only band on a ratio with no unit is quoted per unit of load",
-   "kpi": {
-    "id": "lag-per-rps-negative-only",
-    "component": "c",
-    "query": "lag",
-    "reduce": {
-     "kind": "max"
-    },
-    "warn": {
-     "lt": 0
-    },
-    "fail": {
-     "gt": 60
-    },
-    "divideBy": "load:throughput"
-   },
-   "expect": {
-    "status": "PASS",
-    "actual": 56,
-    "warnings": [
-     "warn < 0 ÷ load:throughput can only fire on a negative value. If this metric is never negative the band never fires and the server assert reports PASS on every run; a band is written in the unit the values are judged in"
-    ]
+    ],
+    "pointsJudged": 10
    }
   },
   {
@@ -2476,7 +2223,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 10
+    "actual": 10,
+    "pointsJudged": 37
    }
   },
   {
@@ -2498,7 +2246,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "only defined on max and min"
+    "reason": "only defined on max and min",
+    "pointsJudged": null
    }
   },
   {
@@ -2518,7 +2267,8 @@
     "status": "NOT_JUDGED",
     "notJudged": "SOURCE_FAILED",
     "reason": "HTTP 503",
-    "instances": 0
+    "instances": 0,
+    "pointsJudged": null
    }
   },
   {
@@ -2537,7 +2287,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "NO_MATCH",
-    "reason": "matched no series"
+    "reason": "matched no series",
+    "pointsJudged": null
    }
   },
   {
@@ -2559,7 +2310,8 @@
     "reason": "coverage 40% of the collected window is below the floor 90%; no point between 1970-01-01T00:01:15Z and 1970-01-01T00:10:00Z (525 s)",
     "detail": "coverage 40% of the collected window is below the floor 90%; no point between 1970-01-01T00:01:15Z and 1970-01-01T00:10:00Z (525 s)",
     "coverage": 0.4,
-    "instances": 1
+    "instances": 1,
+    "pointsJudged": null
    }
   },
   {
@@ -2578,7 +2330,8 @@
    "expect": {
     "status": "PASS",
     "actual": 7,
-    "coverage": 0.9
+    "coverage": 0.9,
+    "pointsJudged": 1
    }
   },
   {
@@ -2597,7 +2350,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "re-run wir-collect"
+    "reason": "re-run wir-collect",
+    "pointsJudged": null
    }
   },
   {
@@ -2616,7 +2370,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "NO_VALUE",
-    "reason": "nothing to reduce"
+    "reason": "nothing to reduce",
+    "pointsJudged": 0
    }
   },
   {
@@ -2640,7 +2395,8 @@
     "actual": 5,
     "breached": {
      "gt": 1
-    }
+    },
+    "pointsJudged": 4
    }
   },
   {
@@ -2659,7 +2415,8 @@
    },
    "expect": {
     "status": "NOT_JUDGED",
-    "notJudged": "DISABLED"
+    "notJudged": "DISABLED",
+    "pointsJudged": null
    }
   },
   {
@@ -2678,7 +2435,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "component 'ghost' is not declared under serverMetrics.components (declared: c, db)"
+    "reason": "component 'ghost' is not declared under serverMetrics.components (declared: c, db)",
+    "pointsJudged": null
    }
   },
   {
@@ -2694,7 +2452,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "no warn or fail band"
+    "reason": "no warn or fail band",
+    "pointsJudged": null
    }
   },
   {
@@ -2713,13 +2472,148 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "component 'kafka' is not declared under serverMetrics.components (declared: c, db)"
+    "reason": "component 'kafka' is not declared under serverMetrics.components (declared: c, db)",
+    "pointsJudged": null
    }
   },
   {
-   "name": "requiresLoad on a PASSing load rule judges",
+   "name": "requiresLoad met: the target ran at its gte or more, so the assert is judged",
    "kpi": {
     "id": "cpu-under-load",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gte": 10
+    }
+   },
+   "expect": {
+    "status": "PASS",
+    "actual": 95,
+    "pointsJudged": 37
+   }
+  },
+  {
+   "name": "requiresLoad with gt: met above it",
+   "kpi": {
+    "id": "cpu-under-gt",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gt": 12
+    }
+   },
+   "expect": {
+    "status": "PASS",
+    "actual": 95,
+    "pointsJudged": 37
+   }
+  },
+  {
+   "name": "requiresLoad not met withholds the verdict",
+   "kpi": {
+    "id": "cpu-no-load",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gte": 50
+    }
+   },
+   "expect": {
+    "_comment": "The whole sentence, word for word (C38): the measurement as String.format(\"%.2f\") writes it - 12.50, not 12.5 - and the condition as Predicate.describe writes it.",
+    "status": "NOT_JUDGED",
+    "notJudged": "LOAD_NOT_ACHIEVED",
+    "detail": "requiresLoad not met: throughput 12.50/s on GET /api/products, where it asks for ≥ 50 /s",
+    "pointsJudged": null
+   }
+  },
+  {
+   "name": "requiresLoad's number is quoted as Java writes it, never in the reader's locale",
+   "kpi": {
+    "id": "cpu-far-load",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gte": 100000
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "LOAD_NOT_ACHIEVED",
+    "detail": "requiresLoad not met: throughput 12.50/s on GET /api/products, where it asks for ≥ 100000 /s",
+    "pointsJudged": null
+   }
+  },
+  {
+   "name": "requiresLoad on a target that matched nothing says it was not judged, never that the load was missed",
+   "kpi": {
+    "id": "cpu-load-unjudged",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /nope"
+     },
+     "metric": "throughput",
+     "gte": 1
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "LOAD_NOT_ACHIEVED",
+    "detail": "requiresLoad was not judged - it matched nothing in this run - so the load this server assert depends on was never measured",
+    "pointsJudged": null
+   }
+  },
+  {
+   "name": "the old string form naming a client rule is refused in its own words",
+   "kpi": {
+    "id": "cpu-load-typo",
     "component": "c",
     "query": "cpu",
     "reduce": {
@@ -2731,112 +2625,14 @@
     "requiresLoad": "load:throughput"
    },
    "expect": {
-    "status": "PASS",
-    "actual": 95
-   }
-  },
-  {
-   "name": "requiresLoad on a WARNing load rule still judges",
-   "kpi": {
-    "id": "cpu-under-warn",
-    "component": "c",
-    "query": "cpu",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 96
-    },
-    "requiresLoad": "load:warns"
-   },
-   "expect": {
-    "status": "PASS",
-    "actual": 95
-   }
-  },
-  {
-   "name": "requiresLoad on a FAILed load rule withholds the verdict",
-   "kpi": {
-    "id": "cpu-no-load",
-    "component": "c",
-    "query": "cpu",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 96
-    },
-    "requiresLoad": "load:too-low"
-   },
-   "expect": {
-    "status": "NOT_JUDGED",
-    "notJudged": "LOAD_NOT_ACHIEVED",
-    "_comment": "The whole sentence, word for word (C38): Java quotes the measurement as String.format(\"%.2f\") — 12.50, not 12.5 — and the band as Predicate.describe writes it.",
-    "reason": "load rule 'load:too-low' FAILED: throughput 12.50/s breached < 50 /s"
-   }
-  },
-  {
-   "name": "a FAILed load rule's band is quoted as Java writes it, never in the reader's locale",
-   "kpi": {
-    "id": "cpu-far-load",
-    "component": "c",
-    "query": "cpu",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 96
-    },
-    "requiresLoad": "load:far"
-   },
-   "expect": {
-    "status": "NOT_JUDGED",
-    "notJudged": "LOAD_NOT_ACHIEVED",
-    "reason": "load rule 'load:far' FAILED: throughput 12.50/s breached < 100000 /s"
-   }
-  },
-  {
-   "name": "requiresLoad on a load rule that decided nothing",
-   "kpi": {
-    "id": "cpu-load-unjudged",
-    "component": "c",
-    "query": "cpu",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 96
-    },
-    "requiresLoad": "load:unmatched"
-   },
-   "expect": {
-    "status": "NOT_JUDGED",
-    "notJudged": "LOAD_NOT_ACHIEVED",
-    "reason": "load rule 'load:unmatched' was not judged - it matched nothing in this run"
-   }
-  },
-  {
-   "name": "requiresLoad naming no rule",
-   "kpi": {
-    "id": "cpu-load-typo",
-    "component": "c",
-    "query": "cpu",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 96
-    },
-    "requiresLoad": "load:thruput"
-   },
-   "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "not a declared client rule"
+    "detail": "requiresLoad now states the load itself: {\"target\": {…}, \"metric\": \"throughput\", \"gte\": …}; it no longer names a client rule",
+    "pointsJudged": null
    }
   },
   {
-   "name": "requiresLoad naming a rule that is not about throughput",
+   "name": "requiresLoad on a metric other than throughput is refused",
    "kpi": {
     "id": "cpu-load-p95",
     "component": "c",
@@ -2847,18 +2643,31 @@
     "fail": {
      "gt": 96
     },
-    "requiresLoad": "not-a-load-rule"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "p95",
+     "gte": 1
+    }
    },
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "must name a throughput rule"
+    "detail": "requiresLoad.metric is 'p95' - a load condition is about throughput, the load the run reached",
+    "pointsJudged": null
    }
   },
   {
    "name": "the run-level requiresLoad default applies",
    "config": {
-    "requiresLoad": "load:too-low"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gte": 50
+    }
    },
    "kpi": {
     "id": "cpu-default-load",
@@ -2873,13 +2682,21 @@
    },
    "expect": {
     "status": "NOT_JUDGED",
-    "notJudged": "LOAD_NOT_ACHIEVED"
+    "notJudged": "LOAD_NOT_ACHIEVED",
+    "detail": "serverMetrics.requiresLoad not met: throughput 12.50/s on GET /api/products, where it asks for ≥ 50 /s",
+    "pointsJudged": null
    }
   },
   {
-   "name": "a KPI's own requiresLoad overrides the default",
+   "name": "an assert's own requiresLoad overrides the default",
    "config": {
-    "requiresLoad": "load:too-low"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gte": 50
+    }
    },
    "kpi": {
     "id": "cpu-own-load",
@@ -2891,109 +2708,143 @@
     "fail": {
      "gt": 96
     },
-    "requiresLoad": "load:throughput"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gte": 10
+    }
    },
    "expect": {
     "status": "PASS",
-    "actual": 95
+    "actual": 95,
+    "pointsJudged": 37
    }
   },
   {
-   "name": "divideBy divides by the load rule's measured value",
+   "name": "the retired key \"divideBy\" is refused in its own words",
    "kpi": {
     "id": "lag-per-rps",
     "component": "c",
-    "query": "lag",
+    "query": "cpu",
     "reduce": {
      "kind": "max"
     },
     "fail": {
-     "gt": 60
+     "gt": 96
     },
     "divideBy": "load:throughput"
    },
    "expect": {
-    "status": "PASS",
-    "actual": 56
-   }
-  },
-  {
-   "name": "divideBy by a FAILed load rule still has a number",
-   "kpi": {
-    "id": "lag-per-low-rps",
-    "component": "c",
-    "query": "lag",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 60
-    },
-    "divideBy": "load:too-low"
-   },
-   "expect": {
-    "status": "PASS",
-    "actual": 56
-   }
-  },
-  {
-   "name": "divideBy by a rule that decided nothing",
-   "kpi": {
-    "id": "lag-per-nothing",
-    "component": "c",
-    "query": "lag",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 60
-    },
-    "divideBy": "load:unmatched"
-   },
-   "expect": {
     "status": "NOT_JUDGED",
-    "notJudged": "LOAD_NOT_ACHIEVED",
-    "reason": "load:unmatched"
+    "notJudged": "INVALID_RULE",
+    "detail": "\"divideBy\" is not a key of a server assert: divide inside the query (PromQL /), as Prometheus and Grafana do.",
+    "pointsJudged": null
    }
   },
   {
-   "name": "divideBy naming no rule",
+   "name": "requiresLoad asking for less load is refused",
    "kpi": {
-    "id": "lag-per-typo",
+    "id": "cpu-load-less",
     "component": "c",
-    "query": "lag",
+    "query": "cpu",
     "reduce": {
      "kind": "max"
     },
     "fail": {
-     "gt": 60
+     "gt": 96
     },
-    "divideBy": "nope"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "lt": 10
+    }
    },
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "divideBy names 'nope'"
+    "detail": "requiresLoad.lt is not a load condition - write gte or gt: the assert is judged while the target ran at that rate or more",
+    "pointsJudged": null
    }
   },
   {
-   "name": "divideBy a measured zero",
+   "name": "requiresLoad with no band is refused",
    "kpi": {
-    "id": "lag-per-zero",
+    "id": "cpu-load-no-band",
     "component": "c",
-    "query": "lag",
+    "query": "cpu",
     "reduce": {
      "kind": "max"
     },
     "fail": {
-     "gt": 60
+     "gt": 96
     },
-    "divideBy": "load:zero"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput"
+    }
    },
    "expect": {
     "status": "NOT_JUDGED",
-    "notJudged": "NO_VALUE",
-    "reason": "measured 0"
+    "notJudged": "INVALID_RULE",
+    "detail": "requiresLoad has no gte or gt - write the load the assert needs, as in \"gte\": 0.8",
+    "pointsJudged": null
+   }
+  },
+  {
+   "name": "requiresLoad with a band that is not a positive number is refused",
+   "kpi": {
+    "id": "cpu-load-zero",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gte": 0
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "INVALID_RULE",
+    "detail": "requiresLoad.gte must be a positive number, not 0",
+    "pointsJudged": null
+   }
+  },
+  {
+   "name": "requiresLoad with no target is refused in the client rule mapper's words",
+   "kpi": {
+    "id": "cpu-load-no-target",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 96
+    },
+    "requiresLoad": {
+     "metric": "throughput",
+     "gte": 1
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "INVALID_RULE",
+    "detail": "requiresLoad cannot be judged: no target — add one of \"sampler\", \"samplers\", \"match\" or {\"scope\": \"overall\"}",
+    "pointsJudged": null
    }
   },
   {
@@ -3014,7 +2865,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 10
+    "actual": 10,
+    "pointsJudged": 37
    }
   },
   {
@@ -3037,7 +2889,8 @@
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
     "reason": "whole number",
-    "detail": "reduce.over sustainedFor 20s is not a whole number of the collection's 15s steps, so no window can ever span it - use a multiple of 15s, or collect with a finer wir-collect --step"
+    "detail": "reduce.over sustainedFor 20s is not a whole number of the collection's 15s steps, so no window can ever span it - use a multiple of 15s, or collect with a finer wir-collect --step",
+    "pointsJudged": null
    }
   },
   {
@@ -3060,7 +2913,8 @@
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
     "reason": "measured 4s spacing",
-    "detail": "reduce.over sustainedFor 30s is not a whole number of the data's measured 4s spacing (collected at --step 15s), so no window can ever span it - use a multiple of 4s, or export the data at the --step it is collected with"
+    "detail": "reduce.over sustainedFor 30s is not a whole number of the data's measured 4s spacing (collected at --step 15s), so no window can ever span it - use a multiple of 4s, or export the data at the --step it is collected with",
+    "pointsJudged": 37
    }
   },
   {
@@ -3081,7 +2935,8 @@
    },
    "expect": {
     "status": "FAIL",
-    "actual": 200
+    "actual": 200,
+    "pointsJudged": 37
    }
   },
   {
@@ -3102,7 +2957,8 @@
    },
    "expect": {
     "status": "NOT_JUDGED",
-    "notJudged": "NO_VALUE"
+    "notJudged": "NO_VALUE",
+    "pointsJudged": 37
    }
   },
   {
@@ -3121,7 +2977,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 30
+    "actual": 30,
+    "pointsJudged": 37
    }
   },
   {
@@ -3140,7 +2997,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 40
+    "actual": 40,
+    "pointsJudged": 37
    }
   },
   {
@@ -3162,7 +3020,8 @@
     "actual": 40,
     "breached": {
      "gte": 40
-    }
+    },
+    "pointsJudged": 37
    }
   },
   {
@@ -3184,72 +3043,120 @@
     "actual": 40,
     "breached": {
      "lte": 40
-    }
-   }
-  },
-  {
-   "name": "divideBy naming no client rule is a file defect whatever the run carried",
-   "kpi": {
-    "id": "div-typo",
-    "component": "c",
-    "query": "ramp-only",
-    "reduce": {
-     "kind": "max"
     },
-    "divideBy": "load:thruput",
-    "fail": {
-     "gt": 1
-    }
-   },
-   "expect": {
-    "status": "NOT_JUDGED",
-    "notJudged": "INVALID_RULE",
-    "reason": "not a declared client rule"
+    "pointsJudged": 37
    }
   },
   {
-   "name": "divideBy naming a rule that matched many samplers is refused, not silently one of them",
+   "name": "requiresLoad with both gte and gt is refused",
    "kpi": {
-    "id": "div-many",
+    "id": "cpu-load-two-bands",
     "component": "c",
     "query": "cpu",
     "reduce": {
      "kind": "max"
     },
-    "divideBy": "load:everything",
     "fail": {
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gte": 1,
      "gt": 1
     }
    },
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "matched 2 samplers"
+    "detail": "requiresLoad has both gte and gt - write one",
+    "pointsJudged": null
    }
   },
   {
-   "name": "on a k6 run the same refusal says requests, k6's word for samplers",
+   "name": "requiresLoad on the whole run, its metric left out, judges",
+   "kpi": {
+    "id": "cpu-load-overall",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "scope": "overall"
+     },
+     "gte": 1
+    }
+   },
+   "expect": {
+    "status": "PASS",
+    "actual": 95,
+    "pointsJudged": 37
+   }
+  },
+  {
+   "name": "requiresLoad on the whole run not met is quoted on the whole run, never on its label",
+   "kpi": {
+    "id": "cpu-load-overall-missed",
+    "component": "c",
+    "query": "cpu",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "scope": "overall"
+     },
+     "metric": "throughput",
+     "gte": 100000
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "LOAD_NOT_ACHIEVED",
+    "reason": "/s on the whole run, where it asks for ≥ 100000 /s",
+    "pointsJudged": null
+   }
+  },
+  {
+   "name": "on a k6 run requiresLoad is judged as on a JMeter run",
    "tool": "k6",
    "kpi": {
-    "id": "div-many-k6",
+    "id": "cpu-no-load-k6",
     "component": "c",
     "query": "cpu",
     "reduce": {
      "kind": "max"
     },
-    "divideBy": "load:everything",
     "fail": {
-     "gt": 1
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gte": 50
     }
    },
    "expect": {
     "status": "NOT_JUDGED",
-    "notJudged": "INVALID_RULE",
-    "detail": "divideBy names 'load:everything', which matched 2 requests - a ratio needs one measured load, so name a rule with a single target (\"scope\": \"overall\", or one request)"
+    "notJudged": "LOAD_NOT_ACHIEVED",
+    "detail": "requiresLoad not met: throughput 12.50/s on GET /api/products, where it asks for ≥ 50 /s",
+    "pointsJudged": null
    }
   },
   {
-   "name": "requiresLoad naming a rule whose metric text does not parse is LOAD_NOT_ACHIEVED, not INVALID_RULE",
+   "name": "requiresLoad on a metric whose text does not parse is refused like any metric but throughput",
    "kpi": {
     "id": "needs-unparseable-load",
     "component": "c",
@@ -3257,15 +3164,22 @@
     "reduce": {
      "kind": "max"
     },
-    "requiresLoad": "load:unparseable",
     "fail": {
-     "gt": 1
+     "gt": 96
+    },
+    "requiresLoad": {
+     "target": {
+      "scope": "overall"
+     },
+     "metric": "thruughput",
+     "gte": 1
     }
    },
    "expect": {
     "status": "NOT_JUDGED",
-    "notJudged": "LOAD_NOT_ACHIEVED",
-    "reason": "load rule 'load:unparseable'"
+    "notJudged": "INVALID_RULE",
+    "detail": "requiresLoad.metric is 'thruughput' - a load condition is about throughput, the load the run reached",
+    "pointsJudged": null
    }
   },
   {
@@ -3288,7 +3202,8 @@
     "status": "NOT_JUDGED",
     "notJudged": "LOW_COVERAGE",
     "reason": "coverage 40% of the collected window was below the floor in force when this series was collected",
-    "detail": "coverage 40% of the collected window was below the floor in force when this series was collected; the file now asks for 1% - re-run wir-collect to judge it against the current floor; no point between 1970-01-01T00:01:15Z and 1970-01-01T00:10:00Z (525 s)"
+    "detail": "coverage 40% of the collected window was below the floor in force when this series was collected; the file now asks for 1% - re-run wir-collect to judge it against the current floor; no point between 1970-01-01T00:01:15Z and 1970-01-01T00:10:00Z (525 s)",
+    "pointsJudged": null
    }
   },
   {
@@ -3307,7 +3222,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "LOW_COVERAGE",
-    "detail": "coverage 85% of the collected window is below the floor 90%"
+    "detail": "coverage 85% of the collected window is below the floor 90%",
+    "pointsJudged": null
    }
   },
   {
@@ -3326,7 +3242,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "LOW_COVERAGE",
-    "detail": "coverage 80% of the collected window is below the floor 90%; no point between 1970-01-01T00:00:00Z and 1970-01-01T00:02:00Z (120 s)"
+    "detail": "coverage 80% of the collected window is below the floor 90%; no point between 1970-01-01T00:00:00Z and 1970-01-01T00:02:00Z (120 s)",
+    "pointsJudged": null
    }
   },
   {
@@ -3349,13 +3266,14 @@
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
     "reason": "is not a whole number of the collection's 15s steps",
-    "instances": 0
+    "instances": 0,
+    "pointsJudged": null
    }
   },
   {
-   "name": "requiresLoad on a DISABLED load rule says it was not judged, never that a target was missed",
+   "name": "requiresLoad that is not an object is refused",
    "kpi": {
-    "id": "cpu-load-parked",
+    "id": "cpu-load-number",
     "component": "c",
     "query": "cpu",
     "reduce": {
@@ -3364,12 +3282,13 @@
     "fail": {
      "gt": 96
     },
-    "requiresLoad": "load:parked"
+    "requiresLoad": 5
    },
    "expect": {
     "status": "NOT_JUDGED",
-    "notJudged": "LOAD_NOT_ACHIEVED",
-    "reason": "load rule 'load:parked' was not judged - it was parked with enabled: false - so the load this server assert depends on was never measured"
+    "notJudged": "INVALID_RULE",
+    "detail": "requiresLoad must be an object: {\"target\": {…}, \"metric\": \"throughput\", \"gte\": …}",
+    "pointsJudged": null
    }
   },
   {
@@ -3393,7 +3312,8 @@
     "actual": 500,
     "breached": {
      "gt": 100
-    }
+    },
+    "pointsJudged": 5
    }
   },
   {
@@ -3418,7 +3338,8 @@
     "instances": 2,
     "breached": {
      "gt": 250
-    }
+    },
+    "pointsJudged": 25
    }
   },
   {
@@ -3445,7 +3366,8 @@
     "actual": 240,
     "breached": {
      "gt": 150
-    }
+    },
+    "pointsJudged": 25
    }
   },
   {
@@ -3467,7 +3389,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 150
+    "actual": 150,
+    "pointsJudged": 25
    }
   },
   {
@@ -3491,7 +3414,8 @@
     "actual": 500,
     "breached": {
      "gt": 100
-    }
+    },
+    "pointsJudged": 5
    }
   },
   {
@@ -3510,7 +3434,8 @@
    },
    "expect": {
     "status": "NOT_JUDGED",
-    "notJudged": "DISABLED"
+    "notJudged": "DISABLED",
+    "pointsJudged": null
    }
   },
   {
@@ -3529,7 +3454,8 @@
    },
    "expect": {
     "status": "NOT_JUDGED",
-    "notJudged": "DISABLED"
+    "notJudged": "DISABLED",
+    "pointsJudged": null
    }
   },
   {
@@ -3550,7 +3476,8 @@
     "status": "PASS",
     "actual": 95,
     "instances": 1,
-    "coverage": 1
+    "coverage": 1,
+    "pointsJudged": 37
    }
   },
   {
@@ -3571,7 +3498,8 @@
     "status": "PASS",
     "actual": 95,
     "instances": 1,
-    "coverage": 1
+    "coverage": 1,
+    "pointsJudged": 37
    }
   },
   {
@@ -3595,7 +3523,8 @@
     "actual": 99,
     "breached": {
      "gt": 96
-    }
+    },
+    "pointsJudged": 41
    }
   },
   {
@@ -3619,7 +3548,8 @@
     "actual": 99,
     "breached": {
      "gt": 96
-    }
+    },
+    "pointsJudged": 41
    }
   },
   {
@@ -3637,7 +3567,8 @@
    "expect": {
     "id": "c-cpu",
     "status": "PASS",
-    "actual": 95
+    "actual": 95,
+    "pointsJudged": 37
    }
   },
   {
@@ -3656,7 +3587,8 @@
    "expect": {
     "id": "c-lag",
     "status": "PASS",
-    "actual": 700
+    "actual": 700,
+    "pointsJudged": 37
    }
   },
   {
@@ -3675,7 +3607,8 @@
    "expect": {
     "id": "padded-id",
     "status": "PASS",
-    "actual": 95
+    "actual": 95,
+    "pointsJudged": 37
    }
   },
   {
@@ -3694,49 +3627,12 @@
     "id": "c-max-kafka-consumergroup-lag-group-order",
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "re-run wir-collect"
+    "reason": "re-run wir-collect",
+    "pointsJudged": null
    }
   },
   {
-   "name": "requiresLoad names the id Java derives for an id-less overall rule",
-   "kpi": {
-    "id": "cpu-derived-load",
-    "component": "c",
-    "query": "cpu",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 96
-    },
-    "requiresLoad": "run-throughput"
-   },
-   "expect": {
-    "status": "PASS",
-    "actual": 95
-   }
-  },
-  {
-   "name": "requiresLoad names the id Java derives for a rule written with \"id\": null",
-   "kpi": {
-    "id": "cpu-null-id-load",
-    "component": "c",
-    "query": "cpu",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 96
-    },
-    "requiresLoad": "get-api-products-throughput"
-   },
-   "expect": {
-    "status": "PASS",
-    "actual": 95
-   }
-  },
-  {
-   "name": "requiresLoad on a rule whose metric is written \"Throughput\"",
+   "name": "requiresLoad with its metric written \"Throughput\" is a throughput condition",
    "kpi": {
     "id": "cpu-cased-load",
     "component": "c",
@@ -3747,15 +3643,22 @@
     "fail": {
      "gt": 96
     },
-    "requiresLoad": "load:cased"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "Throughput",
+     "gte": 10
+    }
    },
    "expect": {
     "status": "PASS",
-    "actual": 95
+    "actual": 95,
+    "pointsJudged": 37
    }
   },
   {
-   "name": "a load rule at the edge FAILS on 12.496 req/s, which round2 would have passed",
+   "name": "requiresLoad at the edge is not met on 12.496 req/s, which round2 would have met",
    "kpi": {
     "id": "cpu-edge-load",
     "component": "c",
@@ -3766,17 +3669,23 @@
     "fail": {
      "gt": 96
     },
-    "requiresLoad": "load:edge"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /edge"
+     },
+     "metric": "throughput",
+     "gte": 12.5
+    }
    },
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "LOAD_NOT_ACHIEVED",
-    "reason": "load rule 'load:edge' FAILED"
+    "reason": "requiresLoad not met",
+    "pointsJudged": null
    }
   },
   {
-   "_comment": "Q19 (item 3): the sentence quotes a client actual beside the band it breached, so it writes it as the CI/CD JSON and JUnit do - two decimals unless they put it on or across a band the load rule declares, then the digits that keep it on its side, and never zero (Digits.beside). String.format(\"%.2f\") quoted this 12.496 as 12.50, on the very band it had FAILed, and the case above checks only the start of the sentence.",
-   "name": "a FAILed load rule's measurement is quoted beside its band, never on it: 12.496/s under < 12.5 /s",
+   "name": "requiresLoad's measurement is quoted beside its number, never on it: 12.496/s under ≥ 12.5 /s",
    "kpi": {
     "id": "cpu-edge-quoted",
     "component": "c",
@@ -3787,38 +3696,23 @@
     "fail": {
      "gt": 96
     },
-    "requiresLoad": "load:edge"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /edge"
+     },
+     "metric": "throughput",
+     "gte": 12.5
+    }
    },
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "LOAD_NOT_ACHIEVED",
-    "detail": "load rule 'load:edge' FAILED: throughput 12.496/s breached < 12.5 /s"
+    "detail": "requiresLoad not met: throughput 12.496/s on GET /edge, where it asks for ≥ 12.5 /s",
+    "pointsJudged": null
    }
   },
   {
-   "_comment": "Q19 and Q1 (item 3): every band the load rule declares counts, warn and fail, as for the CI/CD JSON's and JUnit's client actual. load:edge-warned FAILs lt 13 at 12.496, beside warn lt 12.5: the fail band alone would quote 12.50, on the warn band.",
-   "name": "a FAILed load rule's measurement is quoted off its warn band too: 12.496/s beside warn < 12.5, breached < 13 /s",
-   "kpi": {
-    "id": "cpu-edge-warned",
-    "component": "c",
-    "query": "cpu",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 96
-    },
-    "requiresLoad": "load:edge-warned"
-   },
-   "expect": {
-    "status": "NOT_JUDGED",
-    "notJudged": "LOAD_NOT_ACHIEVED",
-    "detail": "load rule 'load:edge-warned' FAILED: throughput 12.496/s breached < 13 /s"
-   }
-  },
-  {
-   "_comment": "L13: the sentence quotes the load rule's worst judged match, the one definition the JUnit message and the CI/CD JSON's attainment read - the furthest past the band among its FAILs. It quoted the first FAIL, GET /api/products' 12.50.",
-   "name": "a FAILed load rule with two FAILs quotes the worst of them, not the first: 0/s",
+   "name": "requiresLoad over two samplers quotes the furthest from it, not the first: 0/s",
    "kpi": {
     "id": "cpu-two-fail",
     "component": "c",
@@ -3829,34 +3723,22 @@
     "fail": {
      "gt": 96
     },
-    "requiresLoad": "load:two-fail"
+    "requiresLoad": {
+     "target": {
+      "samplers": [
+       "GET /api/products",
+       "GET /idle"
+      ]
+     },
+     "metric": "throughput",
+     "gte": 100000
+    }
    },
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "LOAD_NOT_ACHIEVED",
-    "detail": "load rule 'load:two-fail' FAILED: throughput 0/s breached < 100000 /s"
-   }
-  },
-  {
-   "name": "a ratio divides by the full-precision throughput",
-   "kpi": {
-    "id": "lag-per-edge",
-    "component": "c",
-    "query": "lag",
-    "reduce": {
-     "kind": "max"
-    },
-    "fail": {
-     "gt": 56.01
-    },
-    "divideBy": "load:edge-measure"
-   },
-   "expect": {
-    "status": "FAIL",
-    "actual": 56.01792573623559,
-    "breached": {
-     "gt": 56.01
-    }
+    "detail": "requiresLoad not met: throughput 0/s on GET /idle, where it asks for ≥ 100000 /s",
+    "pointsJudged": null
    }
   },
   {
@@ -3876,7 +3758,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "\"sustainedFor\" is not read at the top level of a server assert, so the assert is refused: it belongs under reduce.over"
+    "reason": "\"sustainedFor\" is not read at the top level of a server assert, so the assert is refused: it belongs under reduce.over",
+    "pointsJudged": null
    }
   },
   {
@@ -3896,7 +3779,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "\"warnAt\" is not a key of a server assert"
+    "reason": "\"warnAt\" is not a key of a server assert",
+    "pointsJudged": null
    }
   },
   {
@@ -3916,7 +3800,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "\"scope\" is not a key of a server assert"
+    "reason": "\"scope\" is not a key of a server assert",
+    "pointsJudged": null
    }
   },
   {
@@ -3936,7 +3821,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 95
+    "actual": 95,
+    "pointsJudged": 37
    }
   },
   {
@@ -3955,7 +3841,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 95
+    "actual": 95,
+    "pointsJudged": 37
    }
   },
   {
@@ -3975,7 +3862,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "reduce.over must be an object with sustainedFor or breachBudget, not the text \"30s\""
+    "reason": "reduce.over must be an object with sustainedFor or breachBudget, not the text \"30s\"",
+    "pointsJudged": null
    }
   },
   {
@@ -3995,7 +3883,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "reduce.over must be an object with sustainedFor or breachBudget, not a list"
+    "reason": "reduce.over must be an object with sustainedFor or breachBudget, not a list",
+    "pointsJudged": null
    }
   },
   {
@@ -4017,7 +3906,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "reduce.over has neither sustainedFor nor breachBudget (found: window)"
+    "reason": "reduce.over has neither sustainedFor nor breachBudget (found: window)",
+    "pointsJudged": null
    }
   },
   {
@@ -4040,7 +3930,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "reduce.over declares both sustainedFor and breachBudget"
+    "reason": "reduce.over declares both sustainedFor and breachBudget",
+    "pointsJudged": null
    }
   },
   {
@@ -4062,7 +3953,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "reduce.over sustainedFor must be a duration such as \"30s\", \"2m\", \"500ms\" or \"1h\", not null"
+    "reason": "reduce.over sustainedFor must be a duration such as \"30s\", \"2m\", \"500ms\" or \"1h\", not null",
+    "pointsJudged": null
    }
   },
   {
@@ -4084,7 +3976,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "not the text \"30S\""
+    "reason": "not the text \"30S\"",
+    "pointsJudged": null
    }
   },
   {
@@ -4106,7 +3999,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "not the number 30"
+    "reason": "not the number 30",
+    "pointsJudged": null
    }
   },
   {
@@ -4127,7 +4021,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 95
+    "actual": 95,
+    "pointsJudged": 37
    }
   },
   {
@@ -4148,7 +4043,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 95
+    "actual": 95,
+    "pointsJudged": 37
    }
   },
   {
@@ -4170,7 +4066,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "breachBudget must be a fraction 0..1 of the window, not the text \"\""
+    "reason": "breachBudget must be a fraction 0..1 of the window, not the text \"\"",
+    "pointsJudged": null
    }
   },
   {
@@ -4192,7 +4089,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "not the number 1.5"
+    "reason": "not the number 1.5",
+    "pointsJudged": null
    }
   },
   {
@@ -4211,7 +4109,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 95
+    "actual": 95,
+    "pointsJudged": 37
    }
   },
   {
@@ -4230,7 +4129,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "fail gt must be a number, not the text \"50ms\""
+    "reason": "fail gt must be a number, not the text \"50ms\"",
+    "pointsJudged": null
    }
   },
   {
@@ -4248,7 +4148,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 95
+    "actual": 95,
+    "pointsJudged": 37
    }
   },
   {
@@ -4266,7 +4167,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 95
+    "actual": 95,
+    "pointsJudged": 37
    }
   },
   {
@@ -4285,7 +4187,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "fail gt must be a number, not null"
+    "reason": "fail gt must be a number, not null",
+    "pointsJudged": null
    }
   },
   {
@@ -4303,7 +4206,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 95
+    "actual": 95,
+    "pointsJudged": 37
    }
   },
   {
@@ -4323,7 +4227,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "fail has 2 operators (gt, lt) — exactly one is allowed"
+    "reason": "fail has 2 operators (gt, lt) — exactly one is allowed",
+    "pointsJudged": null
    }
   },
   {
@@ -4342,7 +4247,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "fail operator 'outside' is not one of gt, gte, lt, lte. A corridor is two bands"
+    "reason": "fail operator 'outside' is not one of gt, gte, lt, lte. A corridor is two bands",
+    "pointsJudged": null
    }
   },
   {
@@ -4360,7 +4266,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 95
+    "actual": 95,
+    "pointsJudged": 37
    }
   },
   {
@@ -4379,7 +4286,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "names no component (declared: c, db)"
+    "reason": "names no component (declared: c, db)",
+    "pointsJudged": null
    }
   },
   {
@@ -4397,7 +4305,8 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 95
+    "actual": 95,
+    "pointsJudged": 37
    }
   },
   {
@@ -4417,7 +4326,8 @@
    "expect": {
     "status": "PASS",
     "actual": 400,
-    "instances": 2
+    "instances": 2,
+    "pointsJudged": 37
    }
   },
   {
@@ -4436,7 +4346,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "reduce.kind '95' is not a reducer"
+    "reason": "reduce.kind '95' is not a reducer",
+    "pointsJudged": null
    }
   },
   {
@@ -4461,7 +4372,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "reduce.kind '2' is not a reducer — valid here: max, min, avg, last, slope, pN (e.g. p95)"
+    "detail": "reduce.kind '2' is not a reducer — valid here: max, min, avg, last, slope, pN (e.g. p95)",
+    "pointsJudged": null
    }
   },
   {
@@ -4480,7 +4392,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "reduce.kind '1.0E-7' is not a reducer — valid here: max, min, avg, last, slope, pN (e.g. p95)"
+    "detail": "reduce.kind '1.0E-7' is not a reducer — valid here: max, min, avg, last, slope, pN (e.g. p95)",
+    "pointsJudged": null
    }
   },
   {
@@ -4499,7 +4412,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "reduce.kind '1.23456785E7' is not a reducer — valid here: max, min, avg, last, slope, pN (e.g. p95)"
+    "detail": "reduce.kind '1.23456785E7' is not a reducer — valid here: max, min, avg, last, slope, pN (e.g. p95)",
+    "pointsJudged": null
    }
   },
   {
@@ -4518,7 +4432,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "reduce.kind must be the name of a reducer, not a list — valid here: max, min, avg, last, slope, pN (e.g. p95)"
+    "detail": "reduce.kind must be the name of a reducer, not a list — valid here: max, min, avg, last, slope, pN (e.g. p95)",
+    "pointsJudged": null
    }
   },
   {
@@ -4537,7 +4452,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "reduce.kind must be the name of a reducer, not an object — valid here: max, min, avg, last, slope, pN (e.g. p95)"
+    "detail": "reduce.kind must be the name of a reducer, not an object — valid here: max, min, avg, last, slope, pN (e.g. p95)",
+    "pointsJudged": null
    }
   },
   {
@@ -4556,7 +4472,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "reduce.kind must be the name of a reducer, not a boolean — valid here: max, min, avg, last, slope, pN (e.g. p95)"
+    "detail": "reduce.kind must be the name of a reducer, not a boolean — valid here: max, min, avg, last, slope, pN (e.g. p95)",
+    "pointsJudged": null
    }
   },
   {
@@ -4576,7 +4493,8 @@
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
     "detail": "component '2' is not declared under serverMetrics.components (declared: c, db)",
-    "reason": "component '2' is not declared under serverMetrics.components (declared: c, db)"
+    "reason": "component '2' is not declared under serverMetrics.components (declared: c, db)",
+    "pointsJudged": null
    }
   },
   {
@@ -4596,7 +4514,8 @@
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
     "detail": "component '1.0E-7' is not declared under serverMetrics.components (declared: c, db)",
-    "reason": "component '1.0E-7' is not declared under serverMetrics.components (declared: c, db)"
+    "reason": "component '1.0E-7' is not declared under serverMetrics.components (declared: c, db)",
+    "pointsJudged": null
    }
   },
   {
@@ -4618,7 +4537,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "reduce.over breachBudget must be a fraction 0..1 of the window, not the number -4.9E-324 — 2% is written 0.02"
+    "detail": "reduce.over breachBudget must be a fraction 0..1 of the window, not the number -4.9E-324 — 2% is written 0.02",
+    "pointsJudged": null
    }
   },
   {
@@ -4637,7 +4557,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "no series was collected for this server assert - re-run wir-collect"
+    "reason": "no series was collected for this server assert - re-run wir-collect",
+    "pointsJudged": null
    }
   },
   {
@@ -4656,7 +4577,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "SOURCE_FAILED",
-    "reason": "series status 'BOGUS' this version does not know"
+    "reason": "series status 'BOGUS' this version does not know",
+    "pointsJudged": null
    }
   },
   {
@@ -4678,7 +4600,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "LOW_COVERAGE",
-    "reason": "coverage 40% of the collected window is below the floor 90%; no point between 1970-01-01T00:01:15Z and 1970-01-01T00:10:00Z (525 s)"
+    "reason": "coverage 40% of the collected window is below the floor 90%; no point between 1970-01-01T00:01:15Z and 1970-01-01T00:10:00Z (525 s)",
+    "pointsJudged": null
    }
   },
   {
@@ -4700,7 +4623,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "LOW_COVERAGE",
-    "reason": "the file now asks for 30%"
+    "reason": "the file now asks for 30%",
+    "pointsJudged": null
    }
   },
   {
@@ -4734,7 +4658,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "reduce.over breachBudget must be a fraction 0..1 of the window, not the number -1.0E-7 — 2% is written 0.02"
+    "detail": "reduce.over breachBudget must be a fraction 0..1 of the window, not the number -1.0E-7 — 2% is written 0.02",
+    "pointsJudged": null
    }
   },
   {
@@ -4756,7 +4681,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "reduce.over breachBudget must be a fraction 0..1 of the window, not the number 1.23456785E7 — 2% is written 0.02"
+    "detail": "reduce.over breachBudget must be a fraction 0..1 of the window, not the number 1.23456785E7 — 2% is written 0.02",
+    "pointsJudged": null
    }
   },
   {
@@ -4778,7 +4704,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "reduce.over breachBudget must be a fraction 0..1 of the window, not the number 2 — 2% is written 0.02"
+    "detail": "reduce.over breachBudget must be a fraction 0..1 of the window, not the number 2 — 2% is written 0.02",
+    "pointsJudged": null
    }
   },
   {
@@ -4800,7 +4727,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "reduce.over breachBudget must be a fraction 0..1 of the window, not the number 1.0E15 — 2% is written 0.02"
+    "detail": "reduce.over breachBudget must be a fraction 0..1 of the window, not the number 1.0E15 — 2% is written 0.02",
+    "pointsJudged": null
    }
   },
   {
@@ -4824,7 +4752,8 @@
     "actual": 700,
     "warnings": [
      "warn < -0.0005 can only fire on a negative value. If this metric is never negative the band never fires and the server assert reports PASS on every run; a band is written in the unit the values are judged in"
-    ]
+    ],
+    "pointsJudged": 37
    }
   },
   {
@@ -4849,7 +4778,8 @@
     "actual": 700,
     "warnings": [
      "warn can never fire: fail > 10000000 msgs is tested first and already covers warn > 12345678.5 msgs. Swapped values?"
-    ]
+    ],
+    "pointsJudged": 37
    }
   },
   {
@@ -4873,7 +4803,8 @@
     "actual": 700,
     "warnings": [
      "warn can never fire: fail > 1000000000000000000000 is tested first and already covers warn > 10000000000000000000000. Swapped values?"
-    ]
+    ],
+    "pointsJudged": 37
    }
   },
   {
@@ -4897,7 +4828,8 @@
     "actual": 700,
     "warnings": [
      "warn can never fire: fail > 10000000000000000000000 is tested first and already covers warn > 100000000000000000000000. Swapped values?"
-    ]
+    ],
+    "pointsJudged": 37
    }
   },
   {
@@ -4921,7 +4853,8 @@
     "actual": 700,
     "warnings": [
      "warn < 0 can only fire on a negative value. If this metric is never negative the band never fires and the server assert reports PASS on every run; a band is written in the unit the values are judged in"
-    ]
+    ],
+    "pointsJudged": 37
    }
   },
   {
@@ -4943,11 +4876,12 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "reduce.over (sustained for 30s) is only defined on max and min, not on p5.0E-4 - there is no level for it to hold"
+    "detail": "reduce.over (sustained for 30s) is only defined on max and min, not on p5.0E-4 - there is no level for it to hold",
+    "pointsJudged": null
    }
   },
   {
-   "name": "a FAILed load rule's band from 1e7 is quoted in plain digits",
+   "name": "requiresLoad's number from 1e7 is quoted in plain digits",
    "kpi": {
     "id": "num-load-huge",
     "component": "c",
@@ -4958,16 +4892,23 @@
     "fail": {
      "gt": 96
     },
-    "requiresLoad": "load:huge"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /api/products"
+     },
+     "metric": "throughput",
+     "gte": 12345678.5
+    }
    },
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "LOAD_NOT_ACHIEVED",
-    "detail": "load rule 'load:huge' FAILED: throughput 12.50/s breached < 12345678.5 /s"
+    "detail": "requiresLoad not met: throughput 12.50/s on GET /api/products, where it asks for ≥ 12345678.5 /s",
+    "pointsJudged": null
    }
   },
   {
-   "name": "a FAILed load rule's band below 1e-3 is quoted in plain digits",
+   "name": "requiresLoad's number below 1e-3 is quoted in plain digits",
    "kpi": {
     "id": "num-load-tiny",
     "component": "c",
@@ -4978,12 +4919,19 @@
     "fail": {
      "gt": 96
     },
-    "requiresLoad": "load:tiny"
+    "requiresLoad": {
+     "target": {
+      "sampler": "GET /idle"
+     },
+     "metric": "throughput",
+     "gte": 0.0005
+    }
    },
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "LOAD_NOT_ACHIEVED",
-    "detail": "load rule 'load:tiny' FAILED: throughput 0/s breached < 0.0005 /s"
+    "detail": "requiresLoad not met: throughput 0/s on GET /idle, where it asks for ≥ 0.0005 /s",
+    "pointsJudged": null
    }
   },
   {
@@ -5002,7 +4950,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "names no \"query\" — every server assert on a custom component writes its own"
+    "detail": "names no \"query\" — every server assert on a custom component writes its own",
+    "pointsJudged": null
    }
   },
   {
@@ -5021,7 +4970,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "names no \"query\" — every server assert on a custom component writes its own"
+    "detail": "names no \"query\" — every server assert on a custom component writes its own",
+    "pointsJudged": null
    }
   },
   {
@@ -5037,7 +4987,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "no warn or fail band — the server assert can never decide anything"
+    "detail": "no warn or fail band — the server assert can never decide anything",
+    "pointsJudged": null
    }
   },
   {
@@ -5056,7 +5007,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "fail operator 'gtt' is not one of gt, gte, lt, lte — so this server assert declares a limit it cannot apply, and would report PASS without ever testing fail"
+    "detail": "fail operator 'gtt' is not one of gt, gte, lt, lte — so this server assert declares a limit it cannot apply, and would report PASS without ever testing fail",
+    "pointsJudged": null
    }
   },
   {
@@ -5075,7 +5027,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "fail operator 'outside' is not one of gt, gte, lt, lte. A corridor is two bands in opposite directions, or two server asserts — so this server assert declares a limit it cannot apply, and would report PASS without ever testing fail"
+    "detail": "fail operator 'outside' is not one of gt, gte, lt, lte. A corridor is two bands in opposite directions, or two server asserts — so this server assert declares a limit it cannot apply, and would report PASS without ever testing fail",
+    "pointsJudged": null
    }
   },
   {
@@ -5094,7 +5047,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "no series was collected for query nobody-asked - the payload was collected against a file that did not declare this server assert; re-run wir-collect"
+    "detail": "no series was collected for query nobody-asked - the payload was collected against a file that did not declare this server assert; re-run wir-collect",
+    "pointsJudged": null
    }
   },
   {
@@ -5114,7 +5068,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "\"assert\" is not a key of a server assert. A server assert is a reducer and a band: write \"reduce\": {\"kind\": \"max\"} (or min, avg, last, slope, pN; with an optional \"over\": {\"sustainedFor\": \"30s\"} or {\"breachBudget\": 0.02}) and \"warn\"/\"fail\" bands with gt, gte, lt or lte, exactly like a client rule."
+    "detail": "\"assert\" is not a key of a server assert. A server assert is a reducer and a band: write \"reduce\": {\"kind\": \"max\"} (or min, avg, last, slope, pN; with an optional \"over\": {\"sustainedFor\": \"30s\"} or {\"breachBudget\": 0.02}) and \"warn\"/\"fail\" bands with gt, gte, lt or lte, exactly like a client rule.",
+    "pointsJudged": null
    }
   },
   {
@@ -5134,7 +5089,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "\"range\" is not a key of a server assert. A corridor is two bands in opposite directions (\"fail\": {\"gt\": 800} on one assert, \"fail\": {\"lt\": 0} on another), each saying which end was missed."
+    "detail": "\"range\" is not a key of a server assert. A corridor is two bands in opposite directions (\"fail\": {\"gt\": 800} on one assert, \"fail\": {\"lt\": 0} on another), each saying which end was missed.",
+    "pointsJudged": null
    }
   },
   {
@@ -5154,7 +5110,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "\"onMissing\" is not a key of a server assert. A series that is missing is NOT_JUDGED with a reason — SOURCE_FAILED, NO_MATCH or LOW_COVERAGE — and the reason, not a policy, decides what happens: a collection failure is a config error under failonerror, and a query matching nothing is counted and never fatal on its own."
+    "detail": "\"onMissing\" is not a key of a server assert. A series that is missing is NOT_JUDGED with a reason — SOURCE_FAILED, NO_MATCH or LOW_COVERAGE — and the reason, not a policy, decides what happens: a collection failure is a config error under failonerror, and a query matching nothing is counted and never fatal on its own.",
+    "pointsJudged": null
    }
   },
   {
@@ -5174,7 +5131,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "\"onLoadShortfall\" is not a key of a server assert. Name the client load rule instead — \"requiresLoad\": \"load:throughput\" — and a run that missed its load leaves this server assert NOT_JUDGED / LOAD_NOT_ACHIEVED. A band is never rescaled."
+    "detail": "\"onLoadShortfall\" is not a key of a server assert. State the load the assert needs instead — \"requiresLoad\": {\"target\": {\"scope\": \"overall\"}, \"metric\": \"throughput\", \"gte\": 10} — and a run that missed it leaves this server assert NOT_JUDGED / LOAD_NOT_ACHIEVED. A band is never rescaled.",
+    "pointsJudged": null
    }
   },
   {
@@ -5194,7 +5152,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "\"loadValidity\" is not a key of a server assert. Load is declared once, as the client rule the file already carries; reference it with \"requiresLoad\": \"<rule id>\"."
+    "detail": "\"loadValidity\" is not a key of a server assert. State the load the assert needs with \"requiresLoad\": {\"target\": {…}, \"metric\": \"throughput\", \"gte\": …}.",
+    "pointsJudged": null
    }
   },
   {
@@ -5214,7 +5173,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "\"required\" is not a key of a server assert. Every server assert can fail the build; one that should only be watched gets a warn band and no fail band."
+    "detail": "\"required\" is not a key of a server assert. Every server assert can fail the build; one that should only be watched gets a warn band and no fail band.",
+    "pointsJudged": null
    }
   },
   {
@@ -5234,7 +5194,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "\"overlayOn\" is not a key of a server assert; which client chart a series overlays is chosen in the report, not declared in the file."
+    "detail": "\"overlayOn\" is not a key of a server assert; which client chart a series overlays is chosen in the report, not declared in the file.",
+    "pointsJudged": null
    }
   },
   {
@@ -5254,7 +5215,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "\"breachBudget\" is not read at the top level of a server assert, so the assert is refused: it belongs under reduce.over: \"reduce\": {\"kind\": \"max\", \"over\": {\"sustainedFor\": \"30s\"}} (or {\"breachBudget\": 0.02})."
+    "detail": "\"breachBudget\" is not read at the top level of a server assert, so the assert is refused: it belongs under reduce.over: \"reduce\": {\"kind\": \"max\", \"over\": {\"sustainedFor\": \"30s\"}} (or {\"breachBudget\": 0.02}).",
+    "pointsJudged": null
    }
   },
   {
@@ -5276,7 +5238,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "\"over\" is not read at the top level of a server assert, so the assert is refused: it belongs under reduce.over: \"reduce\": {\"kind\": \"max\", \"over\": {\"sustainedFor\": \"30s\"}} (or {\"breachBudget\": 0.02})."
+    "detail": "\"over\" is not read at the top level of a server assert, so the assert is refused: it belongs under reduce.over: \"reduce\": {\"kind\": \"max\", \"over\": {\"sustainedFor\": \"30s\"}} (or {\"breachBudget\": 0.02}).",
+    "pointsJudged": null
    }
   },
   {
@@ -5293,7 +5256,8 @@
     "status": "FAIL",
     "actual": 0,
     "instances": 1,
-    "coverage": 1
+    "coverage": 1,
+    "pointsJudged": 37
    }
   },
   {
@@ -5313,7 +5277,8 @@
     "status": "PASS",
     "actual": 1,
     "instances": 1,
-    "coverage": 1
+    "coverage": 1,
+    "pointsJudged": 37
    }
   },
   {
@@ -5333,7 +5298,8 @@
     "status": "FAIL",
     "actual": 88,
     "instances": 1,
-    "coverage": 1
+    "coverage": 1,
+    "pointsJudged": 37
    }
   },
   {
@@ -5358,7 +5324,8 @@
     },
     "warnings": [
      "fail > 150 % can only fire above the ceiling of 100 % the catalogue declares for connections.used.pct. If it never reads above its ceiling the band never fires and the server assert reports PASS on every run"
-    ]
+    ],
+    "pointsJudged": 37
    }
   },
   {
@@ -5381,7 +5348,8 @@
     "warnings": [
      "fail > 100 % can only fire above the ceiling of 100 % the catalogue declares for connections.used.pct. If it never reads above its ceiling the band never fires and the server assert reports PASS on every run",
      "warn can never fire: fail > 100 % is tested first and already covers warn ≥ 100 %. Swapped values?"
-    ]
+    ],
+    "pointsJudged": 37
    }
   },
   {
@@ -5407,7 +5375,8 @@
     "warnings": [
      "warn ≥ 101 % can only fire above the ceiling of 100 % the catalogue declares for connections.used.pct. If it never reads above its ceiling the band never fires and the server assert reports PASS on every run",
      "warn can never fire: fail > 85 % is tested first and already covers warn ≥ 101 %. Swapped values?"
-    ]
+    ],
+    "pointsJudged": 37
    }
   },
   {
@@ -5426,7 +5395,8 @@
     "actual": 0,
     "warnings": [
      "fail > 1 can only fire above the ceiling of 1 the catalogue declares for up. If it never reads above its ceiling the band never fires and the server assert reports PASS on every run"
-    ]
+    ],
+    "pointsJudged": 37
    }
   },
   {
@@ -5445,24 +5415,8 @@
    },
    "expect": {
     "status": "PASS",
-    "warnings": []
-   }
-  },
-  {
-   "_comment": "F2b: a divideBy ratio is per unit of the load rule, not in the metric's unit, so no ceiling bounds it either.",
-   "name": "F2b: a ratio over a metric with a ceiling is exempt",
-   "kpi": {
-    "id": "db-conn-per-rps",
-    "component": "db",
-    "metric": "connections.used.pct",
-    "fail": {
-     "gt": 150
-    },
-    "divideBy": "load:throughput"
-   },
-   "expect": {
-    "status": "PASS",
-    "warnings": []
+    "warnings": [],
+    "pointsJudged": 37
    }
   },
   {
@@ -5482,7 +5436,8 @@
    },
    "expect": {
     "status": "PASS",
-    "warnings": []
+    "warnings": [],
+    "pointsJudged": 37
    }
   },
   {
@@ -5498,7 +5453,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "metric 'nope' is not in postgres@1 — it offers: up, connections.used.pct"
+    "reason": "metric 'nope' is not in postgres@1 — it offers: up, connections.used.pct",
+    "pointsJudged": null
    }
   },
   {
@@ -5515,7 +5471,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "declares both \"metric\" and \"query\""
+    "reason": "declares both \"metric\" and \"query\"",
+    "pointsJudged": null
    }
   },
   {
@@ -5533,7 +5490,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "names neither a \"metric\" from postgres@1 nor a \"query\""
+    "reason": "names neither a \"metric\" from postgres@1 nor a \"query\"",
+    "pointsJudged": null
    }
   },
   {
@@ -5552,7 +5510,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "component 'c' is custom, which has no catalogue"
+    "reason": "component 'c' is custom, which has no catalogue",
+    "pointsJudged": null
    }
   },
   {
@@ -5570,7 +5529,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "every server assert on a custom component writes its own"
+    "reason": "every server assert on a custom component writes its own",
+    "pointsJudged": null
    }
   },
   {
@@ -5594,7 +5554,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "component 'ora' has type 'nosuchdb', which is not one of postgres, kafka, redis, host-linux, aws-ec2, oracle, influxdb2, influxdb3, jvm, http-service, kubernetes-pod, mysql, custom"
+    "detail": "component 'ora' has type 'nosuchdb', which is not one of postgres, kafka, redis, host-linux, aws-ec2, oracle, influxdb2, influxdb3, jvm, http-service, kubernetes-pod, mysql, custom",
+    "pointsJudged": null
    }
   },
   {
@@ -5614,7 +5575,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "\"source\" is not a key of a server assert"
+    "reason": "\"source\" is not a key of a server assert",
+    "pointsJudged": null
    }
   },
   {
@@ -5634,7 +5596,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "reason": "\"gate\" is not a key of a server assert"
+    "reason": "\"gate\" is not a key of a server assert",
+    "pointsJudged": null
    }
   },
   {
@@ -5655,7 +5618,8 @@
     "actual": 95,
     "instances": 1,
     "coverage": 1,
-    "warnings": []
+    "warnings": [],
+    "pointsJudged": 37
    }
   },
   {
@@ -5676,7 +5640,8 @@
     "actual": 95,
     "instances": 1,
     "coverage": 1,
-    "warnings": []
+    "warnings": [],
+    "pointsJudged": 37
    }
   },
   {
@@ -5698,7 +5663,8 @@
     "detail": "no series was collected for query \u00a0cpu - the payload was collected against a file that did not declare this server assert; re-run wir-collect",
     "warnings": [
      "the query has an invisible character at its start (U+00A0) that is not trimmed like a plain space, so no series will match it — delete it"
-    ]
+    ],
+    "pointsJudged": null
    }
   },
   {
@@ -5720,7 +5686,8 @@
     "detail": "no series was collected for query cpu\u200b - the payload was collected against a file that did not declare this server assert; re-run wir-collect",
     "warnings": [
      "the query has an invisible character at its end (U+200B) that is not trimmed like a plain space, so no series will match it — delete it"
-    ]
+    ],
+    "pointsJudged": null
    }
   },
   {
@@ -5739,7 +5706,8 @@
     "detail": "no warn or fail band — the server assert can never decide anything",
     "warnings": [
      "the query has an invisible character at its start (U+00A0) that is not trimmed like a plain space, so no series will match it — delete it"
-    ]
+    ],
+    "pointsJudged": null
    }
   },
   {
@@ -5762,7 +5730,8 @@
     "detail": "no series was collected for query cpu\u2060 - the payload was collected against a file that did not declare this server assert; re-run wir-collect",
     "warnings": [
      "the query has an invisible character at its end (U+2060) that is not trimmed like a plain space, so no series will match it — delete it"
-    ]
+    ],
+    "pointsJudged": null
    }
   },
   {
@@ -5785,7 +5754,8 @@
     "detail": "no series was collected for query \u00adcpu\u200f - the payload was collected against a file that did not declare this server assert; re-run wir-collect",
     "warnings": [
      "the query has an invisible character at its start (U+00AD) and at its end (U+200F) that is not trimmed like a plain space, so no series will match it — delete it"
-    ]
+    ],
+    "pointsJudged": null
    }
   },
   {
@@ -5808,7 +5778,8 @@
     "detail": "no series was collected for query \u0085cpu - the payload was collected against a file that did not declare this server assert; re-run wir-collect",
     "warnings": [
      "the query has an invisible character at its start (U+0085) that is not trimmed like a plain space, so no series will match it — delete it"
-    ]
+    ],
+    "pointsJudged": null
    }
   },
   {
@@ -5831,7 +5802,8 @@
     "detail": "no series was collected for query cpu\u180e - the payload was collected against a file that did not declare this server assert; re-run wir-collect",
     "warnings": [
      "the query has an invisible character at its end (U+180E) that is not trimmed like a plain space, so no series will match it — delete it"
-    ]
+    ],
+    "pointsJudged": null
    }
   },
   {
@@ -5854,7 +5826,8 @@
     "detail": "no series was collected for query cpu\udb40\udc20 - the payload was collected against a file that did not declare this server assert; re-run wir-collect",
     "warnings": [
      "the query has an invisible character at its end (U+E0020) that is not trimmed like a plain space, so no series will match it — delete it"
-    ]
+    ],
+    "pointsJudged": null
    }
   },
   {
@@ -5880,7 +5853,8 @@
      "lt": 1
     },
     "instances": 2,
-    "coverage": 1
+    "coverage": 1,
+    "pointsJudged": 37
    }
   },
   {
@@ -5906,7 +5880,8 @@
      "lt": 90
     },
     "instances": 2,
-    "coverage": 1
+    "coverage": 1,
+    "pointsJudged": 37
    }
   },
   {
@@ -5930,7 +5905,8 @@
     "status": "PASS",
     "actual": 1,
     "instances": 2,
-    "coverage": 1
+    "coverage": 1,
+    "pointsJudged": 37
    }
   },
   {
@@ -5950,7 +5926,8 @@
    "expect": {
     "status": "PASS",
     "actual": 100,
-    "instances": 2
+    "instances": 2,
+    "pointsJudged": 37
    }
   },
   {
@@ -5970,7 +5947,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "across 'worst' is not one of max, min, avg"
+    "detail": "across 'worst' is not one of max, min, avg",
+    "pointsJudged": null
    }
   },
   {
@@ -5992,7 +5970,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "reduce.over sustainedFor \"0s\" holds a level for no time at all, which is the reducer without a tolerance — remove reduce.over, or give sustainedFor a duration of at least 1ms"
+    "detail": "reduce.over sustainedFor \"0s\" holds a level for no time at all, which is the reducer without a tolerance — remove reduce.over, or give sustainedFor a duration of at least 1ms",
+    "pointsJudged": null
    }
   },
   {
@@ -6015,7 +5994,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "reduce.over sustainedFor \"0.0004s\" holds a level for no time at all, which is the reducer without a tolerance — remove reduce.over, or give sustainedFor a duration of at least 1ms"
+    "detail": "reduce.over sustainedFor \"0.0004s\" holds a level for no time at all, which is the reducer without a tolerance — remove reduce.over, or give sustainedFor a duration of at least 1ms",
+    "pointsJudged": null
    }
   },
   {
@@ -6037,7 +6017,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "reduce.over sustainedFor must be a duration such as \"30s\", \"2m\", \"500ms\" or \"1h\", not the text \"30 s\""
+    "detail": "reduce.over sustainedFor must be a duration such as \"30s\", \"2m\", \"500ms\" or \"1h\", not the text \"30 s\"",
+    "pointsJudged": null
    }
   },
   {
@@ -6060,7 +6041,8 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "reduce.over sustainedFor must be a duration such as \"30s\", \"2m\", \"500ms\" or \"1h\", not the text \"\""
+    "detail": "reduce.over sustainedFor must be a duration such as \"30s\", \"2m\", \"500ms\" or \"1h\", not the text \"\"",
+    "pointsJudged": null
    }
   },
   {
@@ -6080,7 +6062,8 @@
     "status": "NOT_JUDGED",
     "notJudged": "SOURCE_FAILED",
     "detail": "the payload marks it FAILED and records no reason",
-    "instances": 0
+    "instances": 0,
+    "pointsJudged": null
    }
   },
   {
@@ -6096,7 +6079,230 @@
     "id": "nosuch-connections-used-pct",
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "component 'nosuch' is not declared under serverMetrics.components (declared: c, db)"
+    "detail": "component 'nosuch' is not declared under serverMetrics.components (declared: c, db)",
+    "pointsJudged": null
+   }
+  },
+  {
+   "name": "C7: a minimum above the points judged - NOT_JUDGED / TOO_FEW_POINTS, naming both numbers",
+   "minimumPoints": 11,
+   "kpi": {
+    "id": "heap-few",
+    "component": "c",
+    "query": "heap",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1000000
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "TOO_FEW_POINTS",
+    "detail": "10 points; webinsight.report.server.minimumpoints asks for 11",
+    "coverage": 1,
+    "instances": 1,
+    "pointsJudged": 10
+   }
+  },
+  {
+   "name": "C7: a minimum equal to the points judged is met - the assert is judged",
+   "minimumPoints": 10,
+   "kpi": {
+    "id": "heap-enough",
+    "component": "c",
+    "query": "heap",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1000000
+    }
+   },
+   "expect": {
+    "status": "PASS",
+    "coverage": 1,
+    "instances": 1,
+    "pointsJudged": 10
+   }
+  },
+  {
+   "name": "C7: no minimum - an assert is judged on whatever points it has, one included",
+   "kpi": {
+    "id": "single-max",
+    "component": "c",
+    "query": "single",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1000000
+    }
+   },
+   "expect": {
+    "status": "PASS",
+    "instances": 1,
+    "pointsJudged": 1
+   }
+  },
+  {
+   "name": "C7: one point is \"1 point\"",
+   "minimumPoints": 2,
+   "kpi": {
+    "id": "single-few",
+    "component": "c",
+    "query": "single",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1000000
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "TOO_FEW_POINTS",
+    "detail": "1 point; webinsight.report.server.minimumpoints asks for 2",
+    "instances": 1,
+    "pointsJudged": 1
+   }
+  },
+  {
+   "name": "C7: points are step slots over every instance - two instances in one slot count once",
+   "minimumPoints": 26,
+   "kpi": {
+    "id": "wavy-few",
+    "component": "c",
+    "query": "wavy",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1000000
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "TOO_FEW_POINTS",
+    "detail": "25 points; webinsight.report.server.minimumpoints asks for 26",
+    "coverage": 1,
+    "instances": 2,
+    "pointsJudged": 25
+   }
+  },
+  {
+   "name": "C7: 4 s data at a 15 s step counts one point per step slot, not one per row",
+   "minimumPoints": 38,
+   "kpi": {
+    "id": "spaced-few",
+    "component": "c",
+    "query": "spaced-4s",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1000000
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "TOO_FEW_POINTS",
+    "detail": "37 points; webinsight.report.server.minimumpoints asks for 38",
+    "coverage": 1,
+    "instances": 1,
+    "pointsJudged": 37
+   }
+  },
+  {
+   "name": "C7: the ramp-up the run excludes is not counted - no point left is 0 points, under any minimum",
+   "minimumPoints": 1,
+   "kpi": {
+    "id": "ramp-only-few",
+    "component": "c",
+    "query": "ramp-only",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1000000
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "TOO_FEW_POINTS",
+    "detail": "0 points; webinsight.report.server.minimumpoints asks for 1",
+    "instances": 1,
+    "pointsJudged": 0
+   }
+  },
+  {
+   "name": "C7: with the ramp-up kept, its points count",
+   "minimumPoints": 1,
+   "config": {
+    "excludeRampUp": false
+   },
+   "kpi": {
+    "id": "ramp-only-kept-minimum",
+    "component": "c",
+    "query": "ramp-only",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1000000
+    }
+   },
+   "expect": {
+    "status": "PASS",
+    "instances": 1,
+    "pointsJudged": 4
+   }
+  },
+  {
+   "name": "C7: a minimum does not reach an assert decided before its points - LOW_COVERAGE stays, and nothing is counted",
+   "minimumPoints": 100,
+   "kpi": {
+    "id": "sparse-min",
+    "component": "c",
+    "query": "sparse",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 1
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "LOW_COVERAGE",
+    "coverage": 0.4,
+    "instances": 1,
+    "pointsJudged": null
+   }
+  },
+  {
+   "name": "C7: a sustainedFor no step can span is the file's defect, refused before the points are counted",
+   "minimumPoints": 100,
+   "kpi": {
+    "id": "sust-20-min",
+    "component": "c",
+    "query": "sustained",
+    "reduce": {
+     "kind": "max",
+     "over": {
+      "sustainedFor": "20s"
+     }
+    },
+    "fail": {
+     "gt": 1
+    }
+   },
+   "expect": {
+    "status": "NOT_JUDGED",
+    "notJudged": "INVALID_RULE",
+    "reason": "is not a whole number of the collection",
+    "pointsJudged": null
    }
   }
  ],
@@ -6130,7 +6336,8 @@
      "invalidRule": 1,
      "sourceFailed": 1,
      "lowCoverage": 1,
-     "loadNotAchieved": 1
+     "loadNotAchieved": 1,
+     "tooFewPoints": 0
     },
     "configErrors": 3
    }
@@ -6156,7 +6363,8 @@
      "invalidRule": 0,
      "sourceFailed": 1,
      "lowCoverage": 0,
-     "loadNotAchieved": 0
+     "loadNotAchieved": 0,
+     "tooFewPoints": 0
     },
     "configErrors": 1
    }
@@ -6183,7 +6391,8 @@
      "invalidRule": 0,
      "sourceFailed": 0,
      "lowCoverage": 0,
-     "loadNotAchieved": 0
+     "loadNotAchieved": 0,
+     "tooFewPoints": 0
     },
     "configErrors": 0
    }

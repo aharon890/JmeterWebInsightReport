@@ -6,11 +6,15 @@
     "recording that is unreadable on purpose (rec/75a288c0d6898c5f.json, the query `up`): one",
     "collection has one backend, so there is no second, dead source to fail any more.",
     "",
-    "Beside the two load rules, four client rules sit near their bands (N3): a mean whose display",
+    "Beside the two client load rules, four client rules sit near their bands (N3): a mean whose display",
     "rounding would put it on or across the band it is judged against (three within a hundredth,",
     "the whole-run mean 0.09 under gt 235, which whole ms puts on it), so",
     "client-numbers.spec.ts can hold every Asserts-tab surface to the digits rule and the Budget bar",
     "to the verdict. They name no server assert, so the payload, runId and collectionId do not move.",
+    "",
+    "No server assert names a client rule (spec 006): needs-load and cpu-load-met state the load they",
+    "require themselves (requiresLoad: the whole run's throughput, gte 100000 and gte 0.001). cpu-load-met",
+    "takes db's mean cpu, so its actual carries more decimals than the JSON's four (server-parity.spec.ts).",
     "",
     "Read with test-plans/server-metrics/README.md. Its recordings live in rec/ and its collected",
     "payload is server-metrics.json beside this file."
@@ -18,7 +22,7 @@
   "assertions": [
     {
       "id": "load:throughput",
-      "description": "the load the run achieved — PASSes on plain.jtl, so its dependants judge",
+      "description": "the load the run achieved — PASSes on plain.jtl",
       "target": {
         "scope": "overall"
       },
@@ -29,7 +33,7 @@
     },
     {
       "id": "load:unreachable",
-      "description": "a load target this run misses, so its dependants are LOAD_NOT_ACHIEVED",
+      "description": "a load target this run misses — a client FAIL; server asserts state their own load",
       "target": {
         "scope": "overall"
       },
@@ -164,16 +168,22 @@
         }
       },
       {
-        "id": "cpu-per-rps",
-        "description": "divideBy the load rule's measured throughput",
+        "id": "cpu-load-met",
+        "description": "judged: the run reached the load it requires (requiresLoad met)",
         "component": "db",
         "query": "cpu",
         "unit": "%",
         "reduce": {
-          "kind": "max"
+          "kind": "avg"
         },
         "across": "avg",
-        "divideBy": "load:throughput",
+        "requiresLoad": {
+          "target": {
+            "scope": "overall"
+          },
+          "metric": "throughput",
+          "gte": 0.001
+        },
         "fail": {
           "gt": 10000
         }
@@ -194,7 +204,7 @@
       },
       {
         "id": "needs-load",
-        "description": "NOT_JUDGED / LOAD_NOT_ACHIEVED — the load rule it names FAILED",
+        "description": "NOT_JUDGED / LOAD_NOT_ACHIEVED — the run did not reach the load it requires",
         "component": "kafka",
         "query": "cpu",
         "unit": "%",
@@ -202,7 +212,13 @@
           "kind": "max"
         },
         "across": "max",
-        "requiresLoad": "load:unreachable",
+        "requiresLoad": {
+          "target": {
+            "scope": "overall"
+          },
+          "metric": "throughput",
+          "gte": 100000
+        },
         "fail": {
           "gt": 1
         }

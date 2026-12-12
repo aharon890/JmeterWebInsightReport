@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Configuration & Runtime Scenario Tests (C01-C46)
+#  Configuration & Runtime Scenario Tests (C01-C47)
 #  Defaults, paths, JUnit XML, Apdex, ramp-up, timestamp filenames, output logging
 #
 #  C01-C16 are the original configuration cases. C17-C31 cover output paths: every
@@ -11,7 +11,7 @@
 #
 #  --stages C01-C23: run only the stages numbered in that range (C17b is 17). The
 #  stages write their own folders, so two ranges can run at once: run-release.sh
-#  runs C01-C23 beside C24-C46, halving the longest runner it has. Keep C01-C11 in
+#  runs C01-C23 beside C24-C47, halving the longest runner it has. Keep C01-C11 in
 #  one range: C02-C04 and C11 read C01's report, C06 reads C05's.
 # =============================================================================
 set -uo pipefail
@@ -1737,15 +1737,17 @@ if stage_on C38; then
 #
 #      Every other tier compares the two evaluators on a file neither of them wrote. This feeds a
 #      file the PAGE wrote back through Java, so what a Save adds or loses -- a band rounded on a
-#      drag, a field the editor fills, a KPI parked or added, a client rule retuned under a server
-#      assert that requires it -- reaches the judge that gates the build.
+#      drag, a field the editor fills, a KPI parked or added, the load a server assert requires
+#      (requiresLoad, its own since spec 006: a client rule retuned beside it moves nothing) --
+#      reaches the judge that gates the build.
 #
 #        1. E26's inputs, -g -o, exactly as run-all-tests.sh builds E26: the page under test.
 #        2. save-from-page.js loads the shipped report.js over that page's own chartData (both
 #           authoring modules and the document lifecycle, as initCharts runs them) and writes three
 #           documents with the verdicts shown beside each: an untouched page's Download, one after
-#           a scripted session -- a client drag, a server drag whose rounding crosses the measured
-#           value, an editor retune, a park and an add, each through the handler the UI calls --
+#           a scripted session -- a client drag, a server assert's requiresLoad lowered in the
+#           editor, a server drag whose rounding crosses the measured value, an editor retune, a
+#           park and an add, each through the handler the UI calls --
 #           and one where Generate from sources seeded an assert on a freed series.
 #        3. Each document, -g -o over the same JTL and the same committed payload.
 #        4. Every server assert (status, reason, sentence, actual, coverage, instances, band), every
@@ -1830,7 +1832,7 @@ fi
 
 if [[ -z "$C38_NOTES" ]]; then
     record C38 "A saved document gates the next run as the page showed" PASS \
-        "an untouched Download, a five-edit session, a Generate-from-sources seed and an untouched Download of G3's input (six refused rules and a PASS control) each re-judged by jmeter -g to the page's verdicts, field by field"
+        "an untouched Download, a six-edit session, a Generate-from-sources seed and an untouched Download of G3's input (six refused rules and a PASS control) each re-judged by jmeter -g to the page's verdicts, field by field"
 else
     record C38 "A saved document gates the next run as the page showed" FAIL "$C38_NOTES"
 fi
@@ -2331,9 +2333,13 @@ if stage_on C45; then
 #      `jmeter -n` whose listener names both in its fields, through ${__P()}, must declare the server asserts (the
 #      interim report reads NOT_COLLECTED) and print a NEXT line whose rebuild names webinsight.report.serverasserts.
 #      Then `jmeter -g` with -Jwebinsight.report.serverasserts and the CSV written for that run's window must judge
-#      every component. Last, the whole example as the annotations file beside server.json declares server asserts
-#      twice: nothing is judged on the server side, the run says so naming both files, and the exit code stays 0
-#      (server.failonerror is off by default).
+#      every component. Last, the whole example as the annotations file beside server.json, its own serverMetrics
+#      block left in: the server file wins (A29, 2026-12-09; spec 005 had refused both), so every component is
+#      judged from server.json, a warning names the block that was not read, and the exit code stays 0. And the
+#      server file stands alone (spec 006): given with no
+#      annotations file, two of its asserts stating the load they need (requiresLoad, the whole run's throughput),
+#      the one the run reached is judged and the one it missed is NOT_JUDGED / LOAD_NOT_ACHIEVED, naming the
+#      throughput measured - no client rule involved.
 # -----------------------------------------------------------------------------
 echo "[C45] the server asserts file on a live run and on jmeter -g..."
 C45_DIR="$RESULTS/C45"
@@ -2405,7 +2411,7 @@ else
             echo "[C45] $C45_JUDGED"
             [[ "$C45_JUDGED" == ok* ]] \
                 || C45_NOTES="$(append_note "$C45_NOTES" "jmeter -g did not judge every component from the server asserts file: $C45_JUDGED")"
-            run_jmeter -g "$C45_DIR/results.jtl" -o "$C45_DIR/twice" \
+            WIR_RUNTIME_LOG="$C45_DIR/twice-runtime.log" run_jmeter -g "$C45_DIR/results.jtl" -o "$C45_DIR/twice" \
                 -Jwebinsight.report.filename=C45-report.html \
                 -Jwebinsight.report.title="$C45_TITLE" \
                 -Jwebinsight.report.annotations="$C45_EXAMPLE" \
@@ -2414,14 +2420,72 @@ else
                 -Jwebinsight.report.servermetrics.step=5s \
                 > "$C45_DIR/twice.log" 2>&1
             C45_RC=$?
-            [[ $C45_RC -eq 0 ]] || C45_NOTES="$(append_note "$C45_NOTES" "two files declaring server asserts exited $C45_RC (server.failonerror is off)")"
-            grep -a -q "SERVER NOT JUDGED" "$C45_DIR/twice.log" \
-                || C45_NOTES="$(append_note "$C45_NOTES" "two files declaring server asserts did not print SERVER NOT JUDGED")"
-            grep -a -q "two files declare server asserts" "$C45_DIR/twice/C45-report.json" \
-                || C45_NOTES="$(append_note "$C45_NOTES" "two files declaring server asserts: the JSON does not say so")"
+            # A29 (2026-12-09): the server file wins. The annotations file's own block is not read, a warning names it,
+            # and every component is judged from the server file (spec 005 had refused both).
+            [[ $C45_RC -eq 0 ]] || C45_NOTES="$(append_note "$C45_NOTES" "a server block left in the annotations file: jmeter -g exited $C45_RC")"
+            if grep -a -q "SERVER NOT JUDGED" "$C45_DIR/twice.log"; then
+                C45_NOTES="$(append_note "$C45_NOTES" "a server block left in the annotations file: SERVER NOT JUDGED, the server file did not win")"
+            fi
+            grep -a -q "has a serverMetrics block, and the server asserts file" "$C45_DIR/twice-runtime.log" \
+                || C45_NOTES="$(append_note "$C45_NOTES" "a server block left in the annotations file: no warning names it in jmeter.log")"
+            C45_TWICE=$(node -e "
+                const j = require(process.argv[1]);
+                const c = j.serverComponents || [];
+                const bad = c.filter(x => !['PASS', 'WARN', 'FAIL'].includes(x.status)).map(x => x.id + '=' + x.status);
+                console.log(c.length && !bad.length ? 'ok ' + c.map(x => x.id + '=' + x.status).join(' ') : 'no ' + bad.join(' '));" \
+                "$(c45_path "$C45_DIR/twice/C45-report.json")" 2>&1)
+            echo "[C45] a server block left in the annotations file: $C45_TWICE"
+            [[ "$C45_TWICE" == ok* ]] \
+                || C45_NOTES="$(append_note "$C45_NOTES" "a server block left in the annotations file: not every component judged from the server file: $C45_TWICE")"
+            # Spec 006: the server file alone, its load conditions its own.
+            if ! node -e "
+                const fs = require('fs'); const [src, out] = process.argv.slice(1);
+                const doc = JSON.parse(fs.readFileSync(src, 'utf8'));
+                const asserts = doc.serverMetrics.asserts;
+                asserts[0].requiresLoad = { target: { scope: 'overall' }, metric: 'throughput', gte: 0.001 };
+                asserts[1].requiresLoad = { target: { scope: 'overall' }, metric: 'throughput', gte: 100000 };
+                fs.writeFileSync(out, JSON.stringify(doc, null, 2));
+                console.log(asserts[0].id + ' ' + asserts[1].id);" \
+                    "$(c45_path "$C45_DIR/server.json")" "$(c45_path "$C45_DIR/server-load.json")" \
+                    > "$C45_DIR/load-ids.txt" 2> "$C45_DIR/load-split.log"; then
+                C45_NOTES="$(append_note "$C45_NOTES" "could not write the server file with load conditions - see $C45_DIR/load-split.log")"
+            else
+                run_jmeter -g "$C45_DIR/results.jtl" -o "$C45_DIR/alone" \
+                    -Jwebinsight.report.filename=C45-report.html \
+                    -Jwebinsight.report.title="$C45_TITLE" \
+                    -Jwebinsight.report.serverasserts="$C45_DIR/server-load.json" \
+                    -Jwebinsight.report.servermetrics="$C45_DIR/server.csv" \
+                    -Jwebinsight.report.servermetrics.step=5s \
+                    > "$C45_DIR/alone.log" 2>&1
+                C45_RC=$?
+                [[ $C45_RC -eq 0 ]] || C45_NOTES="$(append_note "$C45_NOTES" "the server file alone exited $C45_RC")"
+                C45_LOAD=$(node -e "
+                    const fs = require('fs');
+                    const ids = fs.readFileSync(process.argv[2], 'utf8').trim().split(' ');
+                    const met = ids[0], missed = ids[1];
+                    const j = JSON.parse(fs.readFileSync(process.argv[1], 'utf8'));
+                    const a = j.serverAsserts || [];
+                    const reached = a.find((x) => x.id === met), short = a.find((x) => x.id === missed);
+                    const problems = [];
+                    if (!reached || ['PASS', 'WARN', 'FAIL'].indexOf(reached.status) < 0)
+                        problems.push(met + ' was not judged: ' + JSON.stringify(reached && [reached.status, reached.reason]));
+                    if (!short || short.notJudged !== 'LOAD_NOT_ACHIEVED')
+                        problems.push(missed + ' is not LOAD_NOT_ACHIEVED: ' + JSON.stringify(short && [short.status, short.notJudged]));
+                    else if (short.reason.indexOf('requiresLoad not met: throughput ') !== 0
+                            || short.reason.indexOf('/s on the whole run, where it asks for \u2265 100000 /s') < 0)
+                        problems.push(missed + ' gives no measured load: ' + short.reason);
+                    if (short && !(short.requiresLoad && short.requiresLoad.gte === 100000))
+                        problems.push('the JSON does not carry requiresLoad as written: ' + JSON.stringify(short.requiresLoad));
+                    console.log(problems.length ? 'no ' + problems.join('; ')
+                        : 'ok ' + met + '=' + reached.status + ' ' + missed + '=LOAD_NOT_ACHIEVED');" \
+                    "$(c45_path "$C45_DIR/alone/C45-report.json")" "$(c45_path "$C45_DIR/load-ids.txt")" 2>&1)
+                echo "[C45] alone: $C45_LOAD"
+                [[ "$C45_LOAD" == ok* ]] \
+                    || C45_NOTES="$(append_note "$C45_NOTES" "the server file alone did not judge its load conditions: $C45_LOAD")"
+            fi
         fi
     fi
-    for C45_LOG in interim.log judged.log twice.log; do
+    for C45_LOG in interim.log judged.log twice.log alone.log; do
         if [[ -f "$C45_DIR/$C45_LOG" ]] && log_has_stacktrace "$C45_DIR/$C45_LOG"; then
             C45_NOTES="$(append_note "$C45_NOTES" "stack trace in $C45_LOG")"
         fi
@@ -2429,7 +2493,7 @@ else
 fi
 if [[ -z "$C45_NOTES" ]]; then
     record C45 "Server asserts file" PASS \
-        "listener field and -J property read the server asserts file; -g judged every component; two files refused"
+        "listener field and -J property read the server asserts file; -g judged every component; an old server block in the annotations file not read; alone, its load conditions judged"
 else
     record C45 "Server asserts file" FAIL "$C45_NOTES"
 fi
@@ -2440,7 +2504,7 @@ if stage_on C46; then
 # C46: each tab saves its own file (spec 005, 1b), round trip. E26's annotations split in two by
 #      split-annotations.js -- client.json without serverMetrics, server.json with a _comment of its own and the
 #      block -- and built with -Jwebinsight.report.annotations and -Jwebinsight.report.serverasserts. C38's script
-#      then saves that page's three cases (an untouched Download, the five-edit session, a Generate seed), each as
+#      then saves that page's three cases (an untouched Download, the six-edit session, a Generate seed), each as
 #      the two files the two Downloads write: report-annotations.json, which must hold no serverMetrics, and
 #      server-asserts.json, which must hold the server file's own _comment and the block and nothing of the
 #      client's. Each pair, -g -o again as two files, must judge as the page showed, field by field (C38's
@@ -2501,8 +2565,6 @@ else
             c46_json="$C46_DIR/$c46_case/web-insight-report.json"
             if ! file_exists "$c46_json"; then
                 C46_NOTES="$(append_note "$C46_NOTES" "$c46_case: jmeter -g wrote no CI/CD JSON - see $C46_DIR/$c46_case.log")"
-            elif grep -a -q "two files declare server asserts" "$c46_json"; then
-                C46_NOTES="$(append_note "$C46_NOTES" "$c46_case: the saved pair was refused as two files declaring server asserts")"
             elif ! node "$C46_SCRIPT" compare "$c46_saved/page-verdicts.json" "$c46_json" \
                     > "$C46_DIR/$c46_case-compare.log" 2>&1; then
                 C46_NOTES="$(append_note "$C46_NOTES" "$c46_case: $(grep -c '^  ' "$C46_DIR/$c46_case-compare.log") field(s) differ, first: $(grep -m1 '^  ' "$C46_DIR/$c46_case-compare.log" | sed 's/^ *//') - see $C46_DIR/$c46_case-compare.log")"
@@ -2518,9 +2580,140 @@ else
 fi
 if [[ -z "$C46_NOTES" ]]; then
     record C46 "Each tab saves its own file" PASS \
-        "a two-file page's untouched Download, five-edit session and Generate seed, each saved as report-annotations.json (no serverMetrics) and server-asserts.json (its own _comment and the block), re-judged by jmeter -g as two files to the page's verdicts, field by field"
+        "a two-file page's untouched Download, six-edit session and Generate seed, each saved as report-annotations.json (no serverMetrics) and server-asserts.json (its own _comment and the block), re-judged by jmeter -g as two files to the page's verdicts, field by field"
 else
     record C46 "Each tab saves its own file" FAIL "$C46_NOTES"
+fi
+fi
+
+if stage_on C47; then
+# -----------------------------------------------------------------------------
+# C47: print-asserts (spec 006, iteration 3): a runner's asserts as JSON on stdout, for perf hub. From the
+#      standalone bundle with no JMETER_HOME and no jmeter on PATH, over the goldens' G14 pair
+#      (gate-server.client.json and gate-server.server.json): exit 0, stdout one JSON document and nothing else
+#      (UTF-8, LF, the criteria's dot intact), producer.version the pom's, every entry's id and criteria the
+#      golden's (expected/G14.json), and no org.apache.jmeter class loaded (-Xlog:class+load, which writes to a
+#      file so stdout stays the JSON). Since iteration 14 (D1) the answer is format 2.0: each input a client part
+#      and a server part that share nothing. A server file that cannot be read is exit 0 with the server part's
+#      problem, the client part clean and printed; no input is exit 1 with nothing on stdout; --help exits 0 (perf
+#      hub's probe). Last, the JAR in JMeter's lib/ext, whose lib/ brings log4j: stdout must still be the JSON alone.
+# -----------------------------------------------------------------------------
+echo "[C47] print-asserts: the asserts as JSON, with no JMeter..."
+C47_DIR="$RESULTS/C47"
+rm -rf "$C47_DIR"
+mkdir -p "$C47_DIR"
+C47_NOTES=""
+C47_ZIP="$(ls "$PROJECT_DIR"/jmeter-web-insight-report/target/jmeter-web-insight-report-*-standalone.zip 2>/dev/null | head -1)"
+C47_JAVA="$(command -v java)"
+C47_GOLDENS="$TEST_PLANS/goldens"
+c47_print() {   # <name> <jar> <args...>: stdout to <name>.json, stderr to <name>.err, exit code to <name>.exit
+    local name="$1" jar="$2"
+    shift 2
+    (
+        cd "$C47_DIR" || exit 1
+        env -u JMETER_HOME PATH="/usr/bin:/bin" "$C47_JAVA" -Xlog:class+load=info:file="$name.classes" \
+            -jar "$jar" print-asserts "$@" > "$name.json" 2> "$name.err"
+        echo "$?" > "$name.exit"
+    )
+}
+if ! command -v node >/dev/null 2>&1; then
+    C47_NOTES="node is not on PATH -- the JSON is read with node"
+elif [[ -z "$C47_ZIP" ]]; then
+    C47_NOTES="no standalone bundle in jmeter-web-insight-report/target - build with mvn package"
+elif [[ -z "$C47_JAVA" ]]; then
+    C47_NOTES="no java on PATH"
+else
+    unzip -q -o "$C47_ZIP" -d "$C47_DIR/bundle"
+    C47_JAR="$(ls "$C47_DIR"/bundle/jmeter-web-insight-report-*.jar | head -1)"
+    printf '{ "serverMetrics": ' > "$C47_DIR/broken-server.json"
+    c47_print pair "$C47_JAR" --annotations "$C47_GOLDENS/gate-server.client.json" \
+        --serverasserts "$C47_GOLDENS/gate-server.server.json"
+    c47_print broken "$C47_JAR" --annotations "$C47_GOLDENS/gate-server.client.json" \
+        --serverasserts "$C47_DIR/broken-server.json"
+    c47_print none "$C47_JAR"
+    c47_print help "$C47_JAR" --help
+    if [[ "$(cat "$C47_DIR/pair.exit")" != "0" ]]; then
+        C47_NOTES="print-asserts exited $(cat "$C47_DIR/pair.exit") - see $C47_DIR/pair.err"
+    elif grep -q 'org\.apache\.jmeter' "$C47_DIR/pair.classes"; then
+        C47_NOTES="a JMeter class was loaded: $(grep -m1 'org\.apache\.jmeter' "$C47_DIR/pair.classes")"
+    elif ! node -e '
+        const fs = require("fs");
+        const [printedFile, expectedFile, version] = process.argv.slice(1);
+        const raw = fs.readFileSync(printedFile);
+        const text = raw.toString("utf8");
+        const problems = [];
+        let doc;
+        try { doc = JSON.parse(text); } catch (e) { console.log("stdout is not one JSON document: " + e.message); process.exit(1); }
+        if (text.indexOf("\r") >= 0) problems.push("stdout has a CR");
+        if (!text.endsWith("}\n")) problems.push("stdout does not end with the document and one LF");
+        if (doc.type !== "asserts" || doc.formatVersion !== "2.0") problems.push("type/formatVersion are " + doc.type + "/" + doc.formatVersion);
+        if (!doc.producer || doc.producer.name !== "jmeter-web-insight-report" || doc.producer.version !== version)
+            problems.push("producer is " + JSON.stringify(doc.producer) + ", not version " + version);
+        const input = (doc.inputs || [])[0] || {};
+        if (Object.keys(input).join(",") !== "client,server") problems.push("the pair answers in " + JSON.stringify(Object.keys(input)) + ", not client and server");
+        const parts = { assertions: input.client || {}, serverAsserts: input.server || {} };
+        for (const part of [parts.assertions, parts.serverAsserts]) {
+            if (part.problem !== null) problems.push("a part of the pair has a problem: " + part.problem);
+        }
+        const expected = JSON.parse(fs.readFileSync(expectedFile, "utf8"));
+        for (const side of ["assertions", "serverAsserts"]) {
+            const got = parts[side][side] || [], want = expected[side] || [];
+            if (got.length !== want.length) { problems.push(side + ": " + got.length + " printed, " + want.length + " in the golden"); continue; }
+            want.forEach((w, i) => {
+                if (got[i].id !== w.id) problems.push(side + "[" + i + "].id " + got[i].id + " is " + w.id + " in the golden");
+                if (got[i].criteria !== w.criteria) problems.push(side + "[" + i + "].criteria " + JSON.stringify(got[i].criteria) + " is " + JSON.stringify(w.criteria) + " in the golden");
+            });
+        }
+        if (!/ · /.test(text)) problems.push("no criteria with its dot - written in another encoding?");
+        if (problems.length) { console.log(problems.join("; ")); process.exit(1); }' \
+            "$C47_DIR/pair.json" "$C47_GOLDENS/expected/G14.json" "$PLUGIN_VERSION" > "$C47_DIR/pair-check.log" 2>&1; then
+        C47_NOTES="$(head -1 "$C47_DIR/pair-check.log")"
+    fi
+    if [[ "$(cat "$C47_DIR/broken.exit")" != "0" ]]; then
+        C47_NOTES="$(append_note "$C47_NOTES" "a broken server file exited $(cat "$C47_DIR/broken.exit"), not 0")"
+    elif ! node -e '
+        const input = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).inputs[0];
+        const client = input.client || {}, server = input.server || {};
+        if (!/^the server asserts file could not be read/.test(server.problem || "")) { console.log("the server part'"'"'s problem is " + JSON.stringify(server.problem)); process.exit(1); }
+        if (client.problem !== null) { console.log("the client part has a problem: " + JSON.stringify(client.problem)); process.exit(1); }
+        if (!(client.assertions || []).length) { console.log("the client file of the pair did not print"); process.exit(1); }' \
+            "$C47_DIR/broken.json" > "$C47_DIR/broken-check.log" 2>&1; then
+        C47_NOTES="$(append_note "$C47_NOTES" "a broken server file: $(head -1 "$C47_DIR/broken-check.log")")"
+    fi
+    if [[ "$(cat "$C47_DIR/none.exit")" != "1" ]]; then
+        C47_NOTES="$(append_note "$C47_NOTES" "no input exited $(cat "$C47_DIR/none.exit"), not 1")"
+    elif [[ -s "$C47_DIR/none.json" ]]; then
+        C47_NOTES="$(append_note "$C47_NOTES" "no input wrote to stdout: $(head -c 80 "$C47_DIR/none.json")")"
+    elif ! grep -q '^print-asserts: ' "$C47_DIR/none.err"; then
+        C47_NOTES="$(append_note "$C47_NOTES" "no input did not say print-asserts: on stderr")"
+    fi
+    if [[ "$(cat "$C47_DIR/help.exit")" != "0" ]] || ! grep -q '^Exit codes: ' "$C47_DIR/help.json"; then
+        C47_NOTES="$(append_note "$C47_NOTES" "--help exited $(cat "$C47_DIR/help.exit") or named no exit codes")"
+    fi
+    # The JAR in a JMeter: its lib/ brings log4j, whose default configuration writes to System.out.
+    C47_EXT_JAR="$(ls "$JMETER_EXT"/jmeter-web-insight-report-*.jar 2>/dev/null | head -1)"
+    if [[ -z "$C47_EXT_JAR" ]]; then
+        C47_NOTES="$(append_note "$C47_NOTES" "no plugin JAR in $JMETER_EXT")"
+    else
+        (
+            cd "$C47_DIR" || exit 1
+            "$C47_JAVA" -jar "$C47_EXT_JAR" print-asserts --annotations "$C47_GOLDENS/gate-broken.json" \
+                --serverasserts "$C47_DIR/broken-server.json" > jmeter.json 2> jmeter.err
+            echo "$?" > jmeter.exit
+        )
+        if [[ "$(cat "$C47_DIR/jmeter.exit")" != "0" ]]; then
+            C47_NOTES="$(append_note "$C47_NOTES" "from lib/ext it exited $(cat "$C47_DIR/jmeter.exit") - see $C47_DIR/jmeter.err")"
+        elif ! node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$C47_DIR/jmeter.json" \
+                > "$C47_DIR/jmeter-check.log" 2>&1; then
+            C47_NOTES="$(append_note "$C47_NOTES" "from lib/ext, stdout is not the JSON alone - $(head -c 120 "$C47_DIR/jmeter.json")")"
+        fi
+    fi
+fi
+if [[ -z "$C47_NOTES" ]]; then
+    record C47 "print-asserts with no JMeter" PASS \
+        "standalone bundle, JMETER_HOME unset: G14's pair printed as one JSON document on stdout, format 2.0 in a client and a server part (ids and criteria the golden's, version $PLUGIN_VERSION), no org.apache.jmeter class loaded; a broken server file exit 0 with the server part's problem and the client part clean, no input exit 1, --help exit 0; from lib/ext beside log4j stdout is still the JSON alone"
+else
+    record C47 "print-asserts with no JMeter" FAIL "$C47_NOTES"
 fi
 fi
 

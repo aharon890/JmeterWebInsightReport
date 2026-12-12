@@ -106,7 +106,8 @@
         "invalidRule": 0,
         "sourceFailed": 0,
         "lowCoverage": 1,
-        "loadNotAchieved": 0
+        "loadNotAchieved": 0,
+        "tooFewPoints": 0
       }
     }
   ],
@@ -124,10 +125,12 @@
       "status": "PASS",
       "actual": 49.0,
       "coverage": 1.0,
+      "pointsJudged": 48,
       "instances": 1,
       "fail": {
         "gt": 1000.0
-      }
+      },
+      "criteria": "fail > 1000"
     },
     {
       "id": "sparse-low-coverage",
@@ -144,10 +147,12 @@
       "reason": "coverage 6% of the collected window is below the floor 90%; no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)",
       "actual": null,
       "coverage": 0.0612,
+      "pointsJudged": null,
       "instances": 1,
       "fail": {
         "gt": 1.0
-      }
+      },
+      "criteria": "fail > 1"
     }
   ],
   "artifacts": {

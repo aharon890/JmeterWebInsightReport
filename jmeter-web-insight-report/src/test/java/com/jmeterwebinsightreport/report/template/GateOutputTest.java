@@ -147,6 +147,105 @@ class GateOutputTest {
                 "a ratio this small is still not zero: " + budget);
     }
 
+    /**
+     * Spec 006, iteration 2 (A1): every rule carries the bands it declared and their criteria text,
+     * whatever it decided. Before, a warn band was in the JSON only on a run that warned, and a fail
+     * band only as {@code attainment.failThreshold}, without its operator and absent on a warn-only
+     * rule, a rule that matched nothing and every rule not judged - so a reader comparing two runs'
+     * criteria could not (perf hub's "fail 600 ms" workaround).
+     */
+    @Test
+    void everyRuleCarriesItsBandsAndCriteriaWhateverItDecided() throws Exception {
+        GateEvaluation e = evaluation();
+        JsonNode assertions = json.readTree(new CiCdJsonSerializer(json)
+                .serialize(run(), e.verdicts(), e.overallStatus(), null, e.gate()))
+                .get("assertions");
+
+        JsonNode failOnly = entry(assertions, "fast-ok");
+        assertFalse(failOnly.has("warn"), "no warn band was declared: " + failOnly);
+        assertTrue(failOnly.get("fail").get("gt").isDouble(), "a band is a double, as serverAsserts writes it");
+        assertEquals(500.0, failOnly.get("fail").get("gt").asDouble(), 0.0);
+        assertEquals("fail > 500 ms", failOnly.get("criteria").asText());
+
+        JsonNode both = entry(assertions, "slow-breach");
+        assertEquals(500.0, both.get("warn").get("gt").asDouble(), 0.0);
+        assertEquals(1000.0, both.get("fail").get("gt").asDouble(), 0.0);
+        assertEquals("warn > 500 ms · fail > 1000 ms", both.get("criteria").asText(), "ONE space each side");
+
+        // A warn-only rule has no attainment, and its band is in the JSON all the same.
+        JsonNode warnOnly = entry(assertions, "watch");
+        assertFalse(warnOnly.has("attainment"));
+        assertEquals(2000.0, warnOnly.get("warn").get("gt").asDouble(), 0.0);
+        assertFalse(warnOnly.has("fail"));
+        assertEquals("warn > 2000 ms", warnOnly.get("criteria").asText());
+
+        // Not judged: what it would have been judged against is still the file's.
+        assertEquals("NO_MATCH", entry(assertions, "ghost").get("notJudged").asText());
+        assertEquals("fail > 1 ms", entry(assertions, "ghost").get("criteria").asText());
+        assertEquals("DISABLED", entry(assertions, "parked").get("notJudged").asText());
+        assertEquals(1.0, entry(assertions, "parked").get("fail").get("gt").asDouble(), 0.0);
+        assertEquals("fail > 1 ms", entry(assertions, "parked").get("criteria").asText());
+        // An unknown metric has no unit, and the band is written without one.
+        JsonNode broken = entry(assertions, "broken");
+        assertEquals("INVALID_RULE", broken.get("notJudged").asText());
+        assertEquals("fail > 1", broken.get("criteria").asText());
+
+        // Appended, after every key a pipeline reads today: key order is the contract.
+        java.util.List<String> keys = new ArrayList<>();
+        both.fieldNames().forEachRemaining(keys::add);
+        assertEquals(Arrays.asList("results", "warn", "fail", "criteria"),
+                keys.subList(keys.size() - 4, keys.size()), "the new keys come last: " + keys);
+    }
+
+    /**
+     * The shapes the first test has no rule for: a band the file wrote and the run could not read is
+     * absent, and so is criteria when no band is readable (the reason says what is wrong); opposite
+     * directions; an overall errorRate band at 0, which never gets an attainment; a migrated
+     * loadValidity, whose computed bands keep every digit.
+     */
+    @Test
+    void anUnreadableBandIsAbsentAndEveryOtherShapeCarriesItsOwn() throws Exception {
+        ReportAnnotations a = json.readValue("{\"loadValidity\":{\"target\":1000,\"warn\":{\"tolerance\":0.07},\"fail\":{\"tolerance\":0.1}},"
+                + "\"assertions\":["
+                + "{\"id\":\"half\",\"target\":{\"sampler\":\"GET /fast\"},\"metric\":\"p95\","
+                + "  \"warn\":{\"gt\":100},\"fail\":{\"gt\":100,\"lt\":50}},"
+                + "{\"id\":\"none\",\"target\":{\"sampler\":\"GET /fast\"},\"metric\":\"p95\","
+                + "  \"fail\":{\"gt\":\"fast\"}},"
+                + "{\"id\":\"corridor\",\"target\":{\"sampler\":\"GET /fast\"},\"metric\":\"throughput\","
+                + "  \"warn\":{\"lt\":10},\"fail\":{\"gt\":50}},"
+                + "{\"id\":\"no-errors\",\"target\":{\"scope\":\"overall\"},\"metric\":\"errorRate\","
+                + "  \"fail\":{\"gt\":0}}"
+                + "]}", ReportAnnotations.class);
+        GateEvaluation e = GateEvaluation.of(run(), a);
+        JsonNode assertions = json.readTree(new CiCdJsonSerializer(json)
+                .serialize(run(), e.verdicts(), e.overallStatus(), null, e.gate()))
+                .get("assertions");
+
+        JsonNode half = entry(assertions, "half");
+        assertEquals("INVALID_RULE", half.get("notJudged").asText());
+        assertEquals(100.0, half.get("warn").get("gt").asDouble(), 0.0);
+        assertFalse(half.has("fail"), "the unreadable fail band is absent, never guessed: " + half);
+        assertEquals("warn > 100 ms", half.get("criteria").asText());
+
+        JsonNode none = entry(assertions, "none");
+        assertEquals("INVALID_RULE", none.get("notJudged").asText());
+        assertFalse(none.has("warn") || none.has("fail") || none.has("criteria"),
+                "no readable band, no criteria: " + none);
+
+        assertEquals("warn < 10 /s · fail > 50 /s", entry(assertions, "corridor").get("criteria").asText());
+
+        JsonNode noErrors = entry(assertions, "no-errors");
+        assertFalse(noErrors.has("attainment"), "a fail band at 0 divides by 0: " + noErrors);
+        assertEquals(0.0, noErrors.get("fail").get("gt").asDouble(), 0.0);
+        assertEquals("fail > 0 %", noErrors.get("criteria").asText());
+
+        JsonNode load = entry(assertions, "load:throughput");
+        assertEquals(929.9999999999999, load.get("warn").get("lt").asDouble(), 0.0);
+        assertEquals(900.0, load.get("fail").get("lt").asDouble(), 0.0);
+        assertEquals("warn < 929.9999999999999 /s · fail < 900 /s", load.get("criteria").asText(),
+                "the computed band's float noise is written, as JUnit writes it");
+    }
+
     private static JsonNode entry(JsonNode assertions, String id) {
         for (JsonNode n : assertions) {
             if (id.equals(n.get("id").asText())) {

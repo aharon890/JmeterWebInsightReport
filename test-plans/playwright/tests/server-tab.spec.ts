@@ -445,27 +445,35 @@ test.describe('Server tab — the board', () => {
     expect(cells[5]).toBe('—');   // Instances
   });
 
-  test('[R] F5: a divideBy ratio is written in the unit its chart names, not as a bare %',
+  test('[R] F5: an assert whose load condition held is written in its own unit, as its chart names it',
     async ({ page }) => {
       await loadClean(page, 'E26');
       await switchTab(page, 'server');
-      // Orchestrator call, 2026-10-02. cpu-per-rps is max cpu ÷ the throughput load:throughput
-      // measured. "2.24 %" read as "CPU was 2.24 %", beside cpu-headroom's 65 %, while its chart
-      // named the axis "% ÷ load:throughput". The CI/CD JSON keeps "unit": "%" — a contract.
+      // Orchestrator call, 2026-10-02: the divideBy ratio cpu-per-rps read "2.24 % ÷ load:throughput".
+      // Spec 006 retired divideBy: cpu-load-met states the load it needs (requiresLoad, throughput
+      // gte 0.001 on the whole run), the run reached it, and the verdict is in the metric's own unit.
       const cells = await page.evaluate(() => {
         const row = Array.from(document.querySelectorAll('#serverKpiTable tbody tr.wir-kpi-row'))
-          .find((r) => r.querySelector('.wir-kpi-name')!.textContent!.trim() === 'cpu-per-rps')!;
-        return Array.from(row.children).map((td) => td.textContent!.trim());
+          .find((r) => r.querySelector('.wir-kpi-name')!.textContent!.trim() === 'cpu-load-met')!;
+        // A cell's own text, without the Actual cell's "on N points" line (spec 006, C7).
+        return Array.from(row.children).map((td) => {
+          const own = td.cloneNode(true) as HTMLElement;
+          own.querySelectorAll('.wir-kpi-points').forEach((p) => p.remove());
+          return own.textContent!.trim();
+        });
       });
-      expect(cells[2]).toBe('2.24 % ÷ load:throughput');           // Actual
-      expect(cells[3]).toBe('fail > 10000 % ÷ load:throughput');  // Criteria
-      await openChart(page, 'cpu-per-rps');
-      expect((await chartOf(page, 'cpu-per-rps'))!.yName).toBe('% ÷ load:throughput');
+      expect(cells[0]).toMatch(/PASS$/);
+      expect(cells[2]).toBe('52.97 %');           // Actual: db's mean cpu over the judged window, 52.9688
+      expect(cells[3]).toBe('fail > 10000 %');    // Criteria
+      await openChart(page, 'cpu-load-met');
+      expect((await chartOf(page, 'cpu-load-met'))!.yName).toBe('%');
       // A plain assert is unchanged: its declared unit, once.
       const headroom = await page.evaluate(() => {
         const row = Array.from(document.querySelectorAll('#serverKpiTable tbody tr.wir-kpi-row'))
           .find((r) => r.querySelector('.wir-kpi-name')!.textContent!.trim() === 'cpu-headroom')!;
-        return row.children[2].textContent!.trim();
+        const own = row.children[2].cloneNode(true) as HTMLElement;
+        own.querySelectorAll('.wir-kpi-points').forEach((p) => p.remove());
+        return own.textContent!.trim();
       });
       expect(headroom).toBe('65 %');
     });
@@ -1057,7 +1065,7 @@ test.describe('Server tab — charts that agree with the board (M7c E)', () => {
       // wrong row and the other stayed empty.
       const keys = await page.evaluate(() => {
         const W = (window as any).WIR.serverKpis;
-        ['lag-spike', 'lag-p50-warns', 'lag-sustained', 'cpu-headroom', 'cpu-per-rps', 'needs-load',
+        ['lag-spike', 'lag-p50-warns', 'lag-sustained', 'cpu-headroom', 'cpu-load-met', 'needs-load',
           'parked', 'typo-reducer'].forEach((id) => W.remove(W._keyOf(id)));
         W.generate();
         return (W._board() as any[]).filter((r) => /^n/.test(r.key)).map((r) => r.key);
@@ -1293,10 +1301,10 @@ test.describe('Server tab — charts that agree with the board (M7c E)', () => {
     await loadClean(page, 'E26');
     await switchTab(page, 'server');
     await openChart(page, 'cpu-headroom');
-    await openChart(page, 'cpu-per-rps');
+    await openChart(page, 'cpu-load-met');
     const keys = await page.evaluate(() => {
       const W = (window as any).WIR.serverKpis;
-      return [W._keyOf('cpu-headroom'), W._keyOf('cpu-per-rps')];
+      return [W._keyOf('cpu-headroom'), W._keyOf('cpu-load-met')];
     });
     const entry = (key: string, i: number) => page.locator('#serverLegend-' + key + ' .wir-legend-name').nth(i);
     const hiddenOn = (key: string) => page.evaluate((k) => {
@@ -1312,7 +1320,7 @@ test.describe('Server tab — charts that agree with the board (M7c E)', () => {
 
     await page.locator('#serverLegend-' + keys[1] + ' .sampler-color-dot').nth(1).click();
     await page.locator('#serverLegend-' + keys[1] + ' .color-picker-popup.open .color-swatch[data-color="#8800CC"]').click();
-    await expect.poll(async () => (await chartOf(page, 'cpu-per-rps'))!.series[1].color).toBe('#8800CC');
+    await expect.poll(async () => (await chartOf(page, 'cpu-load-met'))!.series[1].color).toBe('#8800CC');
     for (const key of keys) {
       await expect(entry(key, 0), 'still hidden after the pick').toHaveAttribute('aria-pressed', 'false');
       expect(await hiddenOn(key)).toBe(true);
@@ -1328,7 +1336,7 @@ test.describe('Server tab — charts that agree with the board (M7c E)', () => {
     await openChart(page, 'cpu-headroom');
     const keys = await page.evaluate(() => {
       const W = (window as any).WIR.serverKpis;
-      return [W._keyOf('cpu-headroom'), W._keyOf('cpu-per-rps')];
+      return [W._keyOf('cpu-headroom'), W._keyOf('cpu-load-met')];
     });
     const entry = (key: string) => page.locator('#serverLegend-' + key + ' .wir-legend-name').nth(0);
     const drawn = (key: string) => page.evaluate((k) => {
@@ -1337,7 +1345,7 @@ test.describe('Server tab — charts that agree with the board (M7c E)', () => {
     }, key);
 
     await entry(keys[0]).click();
-    await openChart(page, 'cpu-per-rps');
+    await openChart(page, 'cpu-load-met');
     for (const key of keys) {
       await expect(entry(key), 'hidden on the chart opened after the hide too').toHaveAttribute('aria-pressed', 'false');
       expect(await drawn(key)).toBe(false);
@@ -1470,37 +1478,6 @@ test.describe('Server tab — charts that agree with the board (M7c E)', () => {
       expect(await lineOpacities('lag-spike')).toEqual([1, 1]);
     });
 
-  test('[U] a divideBy chart is drawn in the units its verdict uses (C-7)', async ({ page }) => {
-    await loadClean(page, 'E26');
-    await switchTab(page, 'server');
-    // cpu-per-rps judges max cpu DIVIDED by what load:throughput measured. The raw line under a
-    // band in ratio units put the fail line where it meant nothing, shaded a PASS as a breach,
-    // and a drag to the plotted level wrote a ratio threshold the size of the raw value.
-    await openChart(page, 'cpu-per-rps');
-    const c = (await chartOf(page, 'cpu-per-rps'))!;
-    const probe = await page.evaluate(() => {
-      const W = (window as any).WIR;
-      const rule = W.asserts.evaluate(W.asserts.currentRules(), (window as any).chartData).rules
-        .find((r: any) => r.id === 'load:throughput');
-      const by = rule.results.reduce((m: any, r: any) => (m && m.actual >= r.actual ? m : r), null).actual;
-      const raw = W.serverKpis._state.metrics.series.find((s: any) => s.query === 'cpu').instances[0].points;
-      return { by, raw };
-    });
-    expect(c.yName).toContain('÷ load:throughput');
-    // Bucketed on the judged window's origin, so the drawn timestamps are not the raw ones; a
-    // max-reduced line keeps its extremes, and those are what the ratio must reproduce.
-    const drawn = (c.series[0].data as any[]).filter((p) => p[1] !== null).map((p) => p[1]);
-    const raw = (probe.raw as any[]).map((p) => p[1]);
-    expect(probe.by).toBeGreaterThan(0);
-    expect(Math.max(...drawn) * probe.by).toBeCloseTo(Math.max(...raw), 6);
-    // ...and the drawn line is not the raw one (by is not 1 on this run).
-    expect(Math.max(...drawn)).not.toBeCloseTo(Math.max(...raw), 3);
-    // The band is drawn on that axis, and reachable.
-    expect(c.series[0].lines).toEqual([10000]);
-    expect(c.yExtent[1]).toBeGreaterThanOrEqual(10000);
-    await expect(page.locator('.wir-chart-row .wir-chart-note')).toContainText('drawn divided by');
-  });
-
   test('[U] a slope chart draws no band, wash or handle on the raw axis (C-7)', async ({ page }) => {
     await loadClean(page, 'E26');
     await switchTab(page, 'server');
@@ -1519,82 +1496,6 @@ test.describe('Server tab — charts that agree with the board (M7c E)', () => {
     expect(c.handles).toHaveLength(0);
     await expect(page.locator('.wir-chart-row .wir-chart-note')).toContainText('per minute');
   });
-
-  test('[U] a divideBy band sits above the divided line, washes nothing on a PASS, and a drag writes a ratio (C-7)',
-    async ({ page }) => {
-      // The shape the finding named (lag-per-rps: raw ~700, ratio 56, fail gt 60), on E26's own
-      // numbers: lag peaks at 900 msgs, load:throughput measured ~24.8/s, so the ratio peaks near
-      // 36 — and a fail band of 40 sits between the two. cpu-per-rps cannot show a wrong-units
-      // chart: its band (10000) is above both the raw and the divided line. Here, on the raw axis,
-      // the band sat under the whole line — a red wash over a PASS — and a handle dragged to the
-      // plotted peak wrote ~950 into a ratio threshold, a check that could never fire again.
-      await loadClean(page, 'E26');
-      await page.evaluate(() => {
-        const W = (window as any).WIR;
-        W.asserts.openDocument();
-        const doc = JSON.parse(W.document.text());
-        doc.serverMetrics.asserts.push({
-          id: 'lag-per-rps', component: 'db', query: 'lag', unit: 'msgs',
-          reduce: { kind: 'max' }, across: 'max', divideBy: 'load:throughput',
-          fail: { gt: 40 },
-        });
-        W.asserts.setDocumentText(JSON.stringify(doc, null, 2));
-        W.asserts.applyDocument();
-      });
-      await switchTab(page, 'server');
-      const chip = page.locator('#serverKpiTable tbody tr.wir-kpi-row')
-        .filter({ has: page.locator('.wir-kpi-name:text-is("lag-per-rps")') }).locator('.wir-chip');
-      await expect(chip).toHaveText('PASS');
-
-      await openChart(page, 'lag-per-rps');
-      const c = (await chartOf(page, 'lag-per-rps'))!;
-      const probe = await page.evaluate(() => {
-        const W = (window as any).WIR;
-        const rule = W.asserts.evaluate(W.asserts.currentRules(), (window as any).chartData).rules
-          .find((r: any) => r.id === 'load:throughput');
-        const by = rule.results.reduce((m: any, r: any) => (m && m.actual >= r.actual ? m : r), null).actual;
-        const raw = W.serverKpis._state.metrics.series.find((s: any) => s.query === 'lag').instances[0].points;
-        return { by, rawMax: Math.max(...raw.map((p: any) => p[1])) };
-      });
-      const peak = Math.max(...(c.series[0].data as any[]).filter((p) => p[1] !== null).map((p) => p[1]));
-      expect(peak).toBeCloseTo(probe.rawMax / probe.by, 6);
-      // The fail line is ABOVE the divided line, on an axis in ratio units, and a PASS is not washed.
-      expect(c.series[0].lines).toEqual([40]);
-      expect(peak).toBeLessThan(40);
-      expect(c.yExtent[1]).toBeGreaterThanOrEqual(40);
-      expect(c.yExtent[1]).toBeLessThan(probe.rawMax);
-      expect(c.series.every((s) => s.areas.length === 0)).toBe(true);
-
-      // Drag the fail handle, with the mouse, to just above the plotted peak. What lands in the
-      // file is the value under the pointer on THIS axis — a ratio — never the raw level there.
-      const want = peak * 1.05;
-      const key = c.key;
-      const chart = page.locator('#serverChart-' + key);
-      await chart.scrollIntoViewIfNeeded();
-      const box = (await chart.boundingBox())!;
-      const fail = c.handles.find((h) => /-fail$/.test(h.id))!;
-      expect(fail).toBeTruthy();
-      const targetY = await page.evaluate(([k, v]) => {
-        const inst = (window as any).echarts.getInstanceByDom(document.getElementById('serverChart-' + k));
-        return inst.convertToPixel({ gridIndex: 0 }, [0, v])[1];
-      }, [key, want] as [string, number]);
-      const x = box.x + fail.x + 37;
-      await page.mouse.move(x, box.y + fail.y);
-      await page.mouse.down();
-      await page.mouse.move(x, box.y + targetY, { steps: 8 });
-      await page.mouse.up();
-
-      await expect.poll(() => page.evaluate(() => {
-        const W = (window as any).WIR.serverKpis;
-        const k = W._state.declaredKpis.find((d: any) => d.id === 'lag-per-rps');
-        return k && k.fail ? k.fail.value : null;
-      })).not.toBe(40);
-      const written = await page.evaluate(() => (window as any).WIR.serverKpis._state.declaredKpis
-        .find((d: any) => d.id === 'lag-per-rps').fail.value);
-      expect(Math.abs(written - want), `wrote ${written}, wanted about ${want}`).toBeLessThan(2);
-      await expect(chip).toHaveText('PASS');
-      expect((await chartOf(page, 'lag-per-rps'))!.series[0].lines).toEqual([written]);
-    });
 
   test('[U] one lone scrape in a dense series is drawn as a point, and only it is (R3-11)',
     async ({ page }) => {
@@ -1670,7 +1571,8 @@ test.describe('Server tab — charts that agree with the board (M7c E)', () => {
     // null (reading 'getComponent')" from inside ECharts: ondragend commits, the commit re-renders
     // the board and disposes the chart, and zrender then dispatches the same mouseup into the
     // disposed instance. 4 of 4 drags in one session. The commit landed, so nothing on screen said
-    // so — and the one existing mouse-drag spec (the divideBy one above) never listened for it.
+    // so — and the one mouse-drag spec there was (a divideBy ratio, retired in spec 006) never
+    // listened for it.
     // Client-chart drags on E25 throw nothing.
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -1707,8 +1609,8 @@ test.describe('Server tab — charts that agree with the board (M7c E)', () => {
   test('[R] F6: a server chart tooltip shows the value as the board does — rounded, with its unit',
     async ({ page }) => {
       // Exploratory, 2026-10-02. The server charts set `tooltip: {trigger: 'axis'}` and nothing
-      // else, so hovering cpu-per-rps read "pod=a 1.7770133333333331 / pod=b 2.503973333333333"
-      // beside a board that formats the same assert as 2.24 — and lag-spike's tooltip said "900"
+      // else, so hovering cpu-per-rps (a divideBy ratio, since retired) read
+      // "pod=a 1.7770133333333331 / pod=b 2.503973333333333" beside a board that formats the same assert as 2.24 — and lag-spike's tooltip said "900"
       // with no "msgs", cpu-headroom's "44" with no "%". Every client chart formats its tooltip.
       await loadClean(page, 'E26');
       await switchTab(page, 'server');
@@ -1751,10 +1653,17 @@ test.describe('Server tab — charts that agree with the board (M7c E)', () => {
         return { raw: raw as number, text };
       };
 
-      await openChart(page, 'cpu-per-rps');
-      const ratio = await tipAt('cpu-per-rps', 'noisy');
-      expect(ratio.text, 'the tooltip printed the raw float').not.toContain(String(ratio.raw));
-      expect(ratio.text, 'float noise in the tooltip').not.toMatch(/\d\.\d{5,}/);
+      // E26's CSV holds whole numbers, and the ratio that gave this test its float noise is retired
+      // (spec 006), so db's cpu points are divided by 3 in the page before the chart is drawn.
+      await page.evaluate(() => {
+        const series = (window as any).WIR.serverKpis._state.metrics.series
+          .find((s: any) => s.component === 'db' && s.query === 'cpu');
+        series.instances.forEach((inst: any) => inst.points.forEach((p: any) => { p[1] = p[1] / 3; }));
+      });
+      await openChart(page, 'cpu-load-met');
+      const noisy = await tipAt('cpu-load-met', 'noisy');
+      expect(noisy.text, 'the tooltip printed the raw float').not.toContain(String(noisy.raw));
+      expect(noisy.text, 'float noise in the tooltip').not.toMatch(/\d\.\d{5,}/);
 
       await openChart(page, 'lag-spike');
       const lag = await tipAt('lag-spike', 'max');
@@ -1862,7 +1771,7 @@ test.describe('Server tab — the honest empty states', () => {
 
       const chip = (id: string) => page.locator('#serverKpiTable tbody tr.wir-kpi-row')
         .filter({ has: page.locator(`.wir-kpi-name:text-is("${id}")`) }).locator('.wir-chip');
-      // What needs no series is exact without one — a file defect, a parked assert, a load rule.
+      // What needs no series is exact without one — a file defect, a parked assert, a load condition.
       await expect(chip('typo-reducer')).toHaveText('INVALID');
       await expect(chip('parked')).toHaveText('DISABLED');
       await expect(chip('needs-load')).toHaveText('LOAD NOT ACHIEVED');

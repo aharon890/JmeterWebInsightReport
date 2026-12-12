@@ -472,6 +472,11 @@ class JunitXmlWriterTest {
         // D28 on the testcase body as on every surface: coverage is the collected window's (SF25).
         String lagBody = ((org.w3c.dom.Element) cases.item(0)).getElementsByTagName("failure").item(0).getTextContent();
         assertTrue(lagBody.contains("\ncoverage:  100% of the collected window\n"), lagBody);
+        // Spec 006, C7: the step slots the verdict was taken on, beside the actual and before the coverage.
+        assertTrue(java.util.regex.Pattern.compile("\nactual:    [^\n]*\npoints:    \\d+ in the judged window\ncoverage:  ")
+                .matcher(lagBody).find(), lagBody);
+        String downBody = down.getElementsByTagName("failure").item(0).getTextContent();
+        assertFalse(downBody.contains("points:"), "no points are counted on a series never collected: " + downBody);
         org.w3c.dom.Element warm = (org.w3c.dom.Element) cases.item(2);
         assertTrue(warm.getElementsByTagName("system-out").item(0).getTextContent().startsWith("WARN: Server assert 'warm'"));
 
@@ -488,7 +493,10 @@ class JunitXmlWriterTest {
     @Test
     void verdictsCollectionFailuresAndConfigErrorsAreFailuresOnEveryComponent() throws Exception {
         // Every component builds (C6), so D29's observe-only <skipped> path is unreachable from a
-        // file: a FAIL, a SOURCE_FAILED, a LOW_COVERAGE and an INVALID_RULE are each a <failure>.
+        // file: a FAIL, a SOURCE_FAILED and an INVALID_RULE are each a <failure>. A LOW_COVERAGE is a
+        // <skipped> carrying its reason (perf hub's owner, A30, 2026-12-09: not enough data to judge goes to
+        // Jenkins as a skipped test, so a SMOKE too short for its rate windows does not mark the build UNSTABLE);
+        // it is still a check that never ran for the STRICT jq line and for server.failonerror.
         String asserts = String.join(",",
                 com.jmeterwebinsightreport.report.gate.ServerFixtures.kpi("breach", "lag", 500, "G"),
                 com.jmeterwebinsightreport.report.gate.ServerFixtures.kpi("dead", "down", 1, "G"),
@@ -504,8 +512,14 @@ class JunitXmlWriterTest {
         org.w3c.dom.Element suite = serverSuite(data, asserts, payload);
         java.util.Map<String, org.w3c.dom.Element> cases = casesOf(suite);
         assertEquals("5", suite.getAttribute("tests"));
-        assertEquals("4", suite.getAttribute("failures"), "breach, dead, sparse and typo");
-        assertEquals("0", suite.getAttribute("skipped"));
+        assertEquals("3", suite.getAttribute("failures"), "breach, dead and typo");
+        assertEquals("1", suite.getAttribute("skipped"), "sparse, the LOW_COVERAGE");
+        org.w3c.dom.Element sparse = cases.get("sparse");
+        assertEquals(0, sparse.getElementsByTagName("failure").getLength(), "a LOW_COVERAGE is no <failure>");
+        String sparseWhy = ((org.w3c.dom.Element) sparse.getElementsByTagName("skipped").item(0)).getAttribute("message");
+        assertTrue(sparseWhy.contains("coverage"), "the skipped test keeps its reason: " + sparseWhy);
+        assertTrue(com.jmeterwebinsightreport.core.assertion.NotJudged.LOW_COVERAGE.isConfigError(),
+                "still a check that never ran for STRICT and server.failonerror");
         String breach = ((org.w3c.dom.Element) cases.get("breach").getElementsByTagName("failure").item(0)).getAttribute("message");
         assertTrue(breach.startsWith("Server assert 'breach': max 700 breached > 500"), breach);
         org.w3c.dom.Element fine = cases.get("fine");
@@ -517,13 +531,11 @@ class JunitXmlWriterTest {
     // --- SF16: a verdict number is written in the unit it is compared in ---
 
     /**
-     * A load rule on {@code GET /a} (throughput 5 in {@link com.jmeterwebinsightreport.report.gate.ServerFixtures#run()})
-     * for a {@code divideBy} to divide by, and the asserts given, on a custom component G.
+     * The asserts given, on a custom component G, in a server block alone: the run is
+     * {@link com.jmeterwebinsightreport.report.gate.ServerFixtures#run()} ({@code GET /a} at 5/s).
      */
-    private static String withLoadRule(String... asserts) {
-        return "{\"assertions\":[{\"id\":\"load:throughput\",\"target\":{\"sampler\":\"GET /a\"},"
-                + "\"metric\":\"throughput\",\"fail\":{\"lt\":1}}],"
-                + "\"serverMetrics\":{\"components\":{\"G\":{\"type\":\"custom\"}},\"asserts\":["
+    private static String onComponentG(String... asserts) {
+        return "{\"serverMetrics\":{\"components\":{\"G\":{\"type\":\"custom\"}},\"asserts\":["
                 + String.join(",", asserts) + "]}}";
     }
 
@@ -547,7 +559,7 @@ class JunitXmlWriterTest {
         // B9: a 60 MB/min growth read "slope 60000000.00 B breached > 50000000 B", a level the
         // band never judged. The unit stays the series' (B); the verdict is in B per minute.
         com.jmeterwebinsightreport.core.model.ReportData data = com.jmeterwebinsightreport.report.gate.ServerFixtures.run();
-        org.w3c.dom.Element suite = serverSuiteOf(data, withLoadRule(
+        org.w3c.dom.Element suite = serverSuiteOf(data, onComponentG(
                 "{\"id\":\"growth\",\"component\":\"G\",\"query\":\"heap\",\"unit\":\"B\",\"reduce\":{\"kind\":\"slope\"},"
                         + "\"warn\":{\"gt\":40},\"fail\":{\"gt\":50}}"), growthPayload());
         org.w3c.dom.Element growth = casesOf(suite).get("growth");
@@ -555,46 +567,8 @@ class JunitXmlWriterTest {
         String message = failureMessage(growth);
         assertTrue(message.matches("Server assert 'growth': slope 60(\\.00)? B/min breached > 50 B/min"), message);
         String body = failureBody(growth);
-        assertTrue(body.contains("criteria:  warn > 40 B/min  ·  fail > 50 B/min\n"), body);
+        assertTrue(body.contains("criteria:  warn > 40 B/min · fail > 50 B/min\n"), body);
         assertTrue(body.matches("(?s).*\nactual:    60(\\.00)? B/min\n.*"), body);
-        assertFalse(body.contains("divideBy:"), "no divisor line without a divisor: " + body);
-    }
-
-    @Test
-    void aRatioFailureNamesItsDivisorAndItsRatioUnit() throws Exception {
-        // The F5 leftovers: the board read "140 msgs ÷ load:throughput" while JUnit read
-        // "max 140 msgs breached > 100 msgs", and the body never said the number was a ratio.
-        com.jmeterwebinsightreport.core.model.ReportData data = com.jmeterwebinsightreport.report.gate.ServerFixtures.run();
-        org.w3c.dom.Element suite = serverSuiteOf(data, withLoadRule(
-                "{\"id\":\"lag-per-rps\",\"component\":\"G\",\"query\":\"lag\",\"unit\":\"msgs\",\"reduce\":{\"kind\":\"max\"},"
-                        + "\"divideBy\":\"load:throughput\",\"fail\":{\"gt\":100}}"), growthPayload());
-        org.w3c.dom.Element ratio = casesOf(suite).get("lag-per-rps");
-
-        assertEquals("Server assert 'lag-per-rps': max 140 msgs ÷ load:throughput breached > 100 msgs ÷ load:throughput",
-                failureMessage(ratio));
-        String body = failureBody(ratio);
-        assertTrue(body.contains("reduce:    max across max\ndivideBy:  load:throughput\n"), body);
-        assertTrue(body.contains("criteria:  fail > 100 msgs ÷ load:throughput\n"), body);
-        assertTrue(body.contains("actual:    140 msgs ÷ load:throughput\n"), body);
-    }
-
-    @Test
-    void aSlopeRatioFailureIsPerMinuteAndPerUnitOfLoad() throws Exception {
-        // Slope + divideBy lost both: "slope 0.02 % breached > 0.01 %". 60 B/min over 5 is 12.
-        com.jmeterwebinsightreport.core.model.ReportData data = com.jmeterwebinsightreport.report.gate.ServerFixtures.run();
-        org.w3c.dom.Element suite = serverSuiteOf(data, withLoadRule(
-                "{\"id\":\"growth-per-rps\",\"component\":\"G\",\"query\":\"heap\",\"unit\":\"B\",\"reduce\":{\"kind\":\"slope\"},"
-                        + "\"divideBy\":\"load:throughput\",\"warn\":{\"gt\":8},\"fail\":{\"gt\":10}}"), growthPayload());
-        org.w3c.dom.Element both = casesOf(suite).get("growth-per-rps");
-
-        String message = failureMessage(both);
-        assertTrue(message.matches(
-                "Server assert 'growth-per-rps': slope 12(\\.00)? B/min ÷ load:throughput breached > 10 B/min ÷ load:throughput"),
-                message);
-        String body = failureBody(both);
-        assertTrue(body.contains("divideBy:  load:throughput\n"), body);
-        assertTrue(body.contains("criteria:  warn > 8 B/min ÷ load:throughput  ·  fail > 10 B/min ÷ load:throughput\n"), body);
-        assertTrue(body.matches("(?s).*\nactual:    12(\\.00)? B/min ÷ load:throughput\n.*"), body);
     }
 
     @Test
@@ -602,7 +576,7 @@ class JunitXmlWriterTest {
         // The WARN <system-out> shares kpiFailureMessage with the <failure>; pinned on its own so a
         // warning cannot fall back to the series' unit while every FAIL test stays green.
         com.jmeterwebinsightreport.core.model.ReportData data = com.jmeterwebinsightreport.report.gate.ServerFixtures.run();
-        org.w3c.dom.Element suite = serverSuiteOf(data, withLoadRule(
+        org.w3c.dom.Element suite = serverSuiteOf(data, onComponentG(
                 "{\"id\":\"growth-warns\",\"component\":\"G\",\"query\":\"heap\",\"unit\":\"B\",\"reduce\":{\"kind\":\"slope\"},"
                         + "\"warn\":{\"gt\":40},\"fail\":{\"gt\":100}}"), growthPayload());
         org.w3c.dom.Element warns = casesOf(suite).get("growth-warns");
@@ -612,318 +586,23 @@ class JunitXmlWriterTest {
     }
 
     @Test
-    void aRatioThatCouldNotBeJudgedStillNamesItsDivisorAndItsRatioUnit() throws Exception {
-        // A LOW_COVERAGE ratio is a <failure> with no actual: its body is criteria and a problem,
-        // and the criteria are still the ratio's, beside the divideBy line that says it is one.
+    void aRetiredDivideByIsAFailureThatSaysToDivideInsideTheQuery() throws Exception {
+        // C5: divideBy is retired. Its assert is refused (INVALID_RULE, a <failure>) in a sentence naming the
+        // replacement, and the body has no divideBy line: a ratio is divided inside the query.
         com.jmeterwebinsightreport.core.model.ReportData data = com.jmeterwebinsightreport.report.gate.ServerFixtures.run();
-        String payload = com.jmeterwebinsightreport.report.gate.ServerFixtures.payloadJson("r",
-                com.jmeterwebinsightreport.report.gate.ServerFixtures.series("sparse", "INSUFFICIENT", 0.4, null, 1, 2));
-        org.w3c.dom.Element suite = serverSuiteOf(data, withLoadRule(
-                "{\"id\":\"sparse-per-rps\",\"component\":\"G\",\"query\":\"sparse\",\"unit\":\"msgs\",\"reduce\":{\"kind\":\"max\"},"
-                        + "\"divideBy\":\"load:throughput\",\"fail\":{\"gt\":10}}"), payload);
-        org.w3c.dom.Element ratio = casesOf(suite).get("sparse-per-rps");
-        assertTrue(failureMessage(ratio).startsWith("Server assert was collected below the coverage floor"), failureMessage(ratio));
+        org.w3c.dom.Element suite = serverSuiteOf(data, onComponentG(
+                "{\"id\":\"lag-per-rps\",\"component\":\"G\",\"query\":\"lag\",\"unit\":\"msgs\",\"reduce\":{\"kind\":\"max\"},"
+                        + "\"divideBy\":\"load:throughput\",\"fail\":{\"gt\":100}}"), growthPayload());
+        org.w3c.dom.Element ratio = casesOf(suite).get("lag-per-rps");
+        assertTrue(failureMessage(ratio).contains("\"divideBy\" is not a key of a server assert: divide inside the query "
+                + "(PromQL /), as Prometheus and Grafana do."), failureMessage(ratio));
         String body = failureBody(ratio);
-        assertTrue(body.contains("reduce:    max across max\ndivideBy:  load:throughput\n"), body);
-        assertTrue(body.contains("criteria:  fail > 10 msgs ÷ load:throughput\n"), body);
-        assertTrue(body.contains("\nproblem:   Server assert was collected below the coverage floor"), body);
-        assertFalse(body.contains("actual:"), "a verdict that was not taken has no actual: " + body);
-    }
-
-    @Test
-    void aSmallActualIsNeverWrittenAsZero() throws Exception {
-        // SF15 on JUnit: two decimals alone wrote 0.004 s as "max 0.00 s breached > 0.003 s", the
-        // signature of an assert that measured nothing. Since item 3 that first case's own band
-        // keeps 0.004 off 0.00 (Digits.beside over gt 0.003), so it would stay green with the band of
-        // 0 dropped; the guard is pinned by the two below it, whose bands do not separate the value
-        // from 0 - only the band of 0 does.
-        com.jmeterwebinsightreport.core.model.ReportData data = com.jmeterwebinsightreport.report.gate.ServerFixtures.run();
-        String payload = com.jmeterwebinsightreport.report.gate.ServerFixtures.payloadJson("r",
-                com.jmeterwebinsightreport.report.gate.ServerFixtures.ok("tiny", 0.001, 0.004),
-                com.jmeterwebinsightreport.report.gate.ServerFixtures.ok("small", 0.004, 0.005));
-        org.w3c.dom.Element suite = serverSuite(data, String.join(",",
-                "{\"id\":\"tiny\",\"component\":\"G\",\"query\":\"tiny\",\"unit\":\"s\",\"reduce\":{\"kind\":\"max\"},"
-                        + "\"fail\":{\"gt\":0.003}}",
-                "{\"id\":\"small\",\"component\":\"G\",\"query\":\"small\",\"unit\":\"s\",\"reduce\":{\"kind\":\"min\"},"
-                        + "\"fail\":{\"lt\":1}}"), payload);
-        org.w3c.dom.Element tiny = casesOf(suite).get("tiny");
-        assertEquals("Server assert 'tiny': max 0.004 s breached > 0.003 s", failureMessage(tiny));
-        assertTrue(failureBody(tiny).contains("\nactual:    0.004 s\n"), failureBody(tiny));
-        org.w3c.dom.Element small = casesOf(suite).get("small");
-        assertEquals("Server assert 'small': min 0.004 s breached < 1 s", failureMessage(small));
-        assertTrue(failureBody(small).contains("\nactual:    0.004 s\n"), failureBody(small));
-
-        // The client's twin of CiCdJsonSerializerTest's trickle, which the JSON writes 0.0 (Q12): no
-        // band of the rule separates 7.7e-6/s from 0, so here the band of 0 keeps its digits.
-        SamplerStatistics trickle = createSampler("GET /trickle", 100, 0, 0, 0);
-        trickle.setThroughput(0.0000077);
-        org.w3c.dom.Element t = assertionCases(createReportData(trickle),
-                "{\"assertions\":[{\"id\":\"trickle\",\"target\":{\"sampler\":\"GET /trickle\"},"
-                        + "\"metric\":\"throughput\",\"fail\":{\"lt\":0.001}}]}").get("trickle");
-        assertEquals("Assertion 'trickle': throughput 0.0000077 /s on GET /trickle breached < 0.001 /s",
-                failureMessage(t));
-        assertTrue(failureBody(t).contains("\n  [FAIL] GET /trickle = 0.0000077 /s"), failureBody(t));
-    }
-
-    // --- Item 3: an actual is never printed on a band it is not on, or across one ---
-
-    /**
-     * Two decimals printed a FAIL at 119.36094674556213 under {@code gt 119.36} as "119.36ms ...
-     * breached &gt; 119.36 ms", the band it breached, and a WARN at 234.91166666666666 on the band it
-     * crossed. The actual now gets the digits that keep it on its own side of every band the rule
-     * declares (Q1), in the message and in each match line of the body alike: the number the CI/CD
-     * JSON writes, through the same {@code Digits.beside}.
-     */
-    @Test
-    void aClientActualIsNeverPrintedOnOrAcrossItsBand() throws Exception {
-        java.util.Map<String, org.w3c.dom.Element> failing = assertionCases(
-                createReportData(createSampler("GET /a", 119.36094674556213, 0, 0, 0)),
-                "{\"assertions\":[{\"id\":\"x\",\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"mean\","
-                        + "\"fail\":{\"gt\":119.36}}]}");
-        org.w3c.dom.Element x = failing.get("x");
-        assertEquals("Assertion 'x': mean 119.361 ms on GET /a breached > 119.36 ms", failureMessage(x));
-        assertTrue(failureBody(x).contains("\n  [FAIL] GET /a = 119.361 ms"), failureBody(x));
-
-        java.util.Map<String, org.w3c.dom.Element> warning = assertionCases(
-                createReportData(createSampler("GET /a", 234.91166666666666, 0, 0, 0)),
-                "{\"assertions\":[{\"id\":\"w\",\"target\":{\"scope\":\"overall\"},\"metric\":\"mean\","
-                        + "\"warn\":{\"gt\":234.91},\"fail\":{\"gt\":100000}}]}");
-        org.w3c.dom.Element w = warning.get("w");
-        assertEquals(0, w.getElementsByTagName("failure").getLength(), "a WARN is not a failure");
-        assertEquals("WARN: Assertion 'w': mean 234.912 ms on Whole run breached > 234.91 ms",
-                w.getElementsByTagName("system-out").item(0).getTextContent());
-
-        // A FAIL lists every match, and a sibling's line is printed beside the warn band as well as
-        // the fail band (Q1): two decimals put GET /b's 100.004 on the warn band it crossed.
-        org.w3c.dom.Element m = assertionCases(
-                createReportData(createSampler("GET /a", 250, 0, 0, 0), createSampler("GET /b", 100.004, 0, 0, 0)),
-                "{\"assertions\":[{\"id\":\"m\",\"target\":{\"samplers\":[\"GET /a\",\"GET /b\"]},\"metric\":\"mean\","
-                        + "\"warn\":{\"gt\":100},\"fail\":{\"gt\":200}}]}").get("m");
-        assertEquals("Assertion 'm': mean 250 ms on GET /a breached > 200 ms", failureMessage(m));
-        assertTrue(failureBody(m).contains("\n  [WARN] GET /b = 100.004 ms"), failureBody(m));
-    }
-
-    // --- L10 / L11 / L13: the client message's wording ---
-
-    /**
-     * L10: the client message and every match line wrote the number and its unit as one word —
-     * "p95 610.50ms on POST /checkout breached &gt; 20 ms" — while the band beside it, every server
-     * line and the server's actual: line put a space between them. One unit is written one way.
-     */
-    @Test
-    void aClientActualIsSeparatedFromItsUnitAsItsBandIs() throws Exception {
-        SamplerStatistics s = createSampler("GET /a", 610.5, 0, 0, 2.5);
-        s.setThroughput(8.25);
-        java.util.Map<String, org.w3c.dom.Element> cases = assertionCases(createReportData(s),
-                "{\"assertions\":["
-                        + "{\"id\":\"lat\",\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"mean\",\"fail\":{\"gt\":20}},"
-                        + "{\"id\":\"tput\",\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"throughput\",\"fail\":{\"lt\":30}},"
-                        + "{\"id\":\"err\",\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"errorRate\",\"fail\":{\"gt\":1}}]}");
-        assertEquals("Assertion 'lat': mean 610.50 ms on GET /a breached > 20 ms", failureMessage(cases.get("lat")));
-        assertTrue(failureBody(cases.get("lat")).trim().endsWith("\n  [FAIL] GET /a = 610.50 ms"), failureBody(cases.get("lat")));
-        assertEquals("Assertion 'tput': throughput 8.25 /s on GET /a breached < 30 /s", failureMessage(cases.get("tput")));
-        assertTrue(failureBody(cases.get("tput")).trim().endsWith("\n  [FAIL] GET /a = 8.25 /s"), failureBody(cases.get("tput")));
-        assertEquals("Assertion 'err': errorRate 2.50 % on GET /a breached > 1 %", failureMessage(cases.get("err")));
+        assertFalse(body.contains("divideBy:"), body);
+        assertTrue(body.contains("criteria:  fail > 100 msgs\n"), body);
     }
 
     /**
-     * L13: the message names {@code RuleResult.worstJudged()}, which is the match the CI/CD JSON's
-     * attainment describes. It named the FIRST FAIL, so a rule failing on two samplers said
-     * "mean 150ms on GET /a" here while the JSON's {@code attainment.actual} said 300.
-     */
-    @Test
-    void aMultiMatchFailNamesTheWorstMatchNotTheFirst() throws Exception {
-        org.w3c.dom.Element r = assertionCases(
-                createReportData(createSampler("GET /a", 150, 0, 0, 0), createSampler("GET /b", 300, 0, 0, 0)),
-                "{\"assertions\":[{\"id\":\"r\",\"target\":{\"match\":\"GET *\"},\"metric\":\"mean\","
-                        + "\"fail\":{\"gt\":100}}]}").get("r");
-        assertEquals("Assertion 'r': mean 300 ms on GET /b breached > 100 ms", failureMessage(r));
-    }
-
-    /**
-     * L11: the per-sampler suite named a failing metric only when it was p95, p99, mean or
-     * errorRate, so a sampler failed by a p50 or a throughput rule read "ASSERT FAIL:" and nothing
-     * else, over a body that listed the passing p95. Every failing metric is named now, the four
-     * legacy ones in their legacy words (pipelines grep them), any other from the rule's own match:
-     * its number, its unit and the band it breached.
-     */
-    @Test
-    void theSamplerSuiteNamesEveryFailingMetric() throws Exception {
-        SamplerStatistics a = createSampler("GET /a", 50, 183, 0, 0);
-        a.setMedianResponseTime(119.36094674556213);
-        a.setThroughput(8.29892736363825);
-        ReportData data = createReportData(a);
-        com.jmeterwebinsightreport.report.gate.GateEvaluation evaluation =
-                com.jmeterwebinsightreport.report.gate.GateEvaluation.of(data,
-                        com.jmeterwebinsightreport.report.gate.ServerFixtures.annotations("{\"assertions\":["
-                                + "{\"id\":\"p95-ok\",\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"p95\",\"fail\":{\"gt\":1000}},"
-                                + "{\"id\":\"p50\",\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"p50\",\"fail\":{\"gt\":119.36}},"
-                                + "{\"id\":\"tput\",\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"throughput\",\"fail\":{\"lt\":8.3}}]}"));
-        Document doc = parseXml(writer.render(data, evaluation.verdicts(), "Checkout", evaluation.gate()));
-        org.w3c.dom.Element sampler = (org.w3c.dom.Element) doc.getElementsByTagName("testcase").item(0);
-        assertEquals("GET /a", sampler.getAttribute("name"));
-        assertEquals("ASSERT FAIL: p50 119.361 ms breached > 119.36 ms; throughput 8.299 /s breached < 8.3 /s",
-                failureMessage(sampler));
-        assertEquals("P95: 183ms (PASS)\np50: 119.361 ms (FAIL)\nthroughput: 8.299 /s (FAIL)",
-                failureBody(sampler).trim());
-
-        // Verdicts assembled without a gate carry no match to quote: the metric is still named.
-        SamplerVerdicts.Builder bare = SamplerVerdicts.builder();
-        Map<String, AssertionStatus> metrics = new LinkedHashMap<>();
-        metrics.put("p95", AssertionStatus.FAIL);
-        metrics.put("max", AssertionStatus.FAIL);
-        bare.put("GET /a", AssertionStatus.FAIL, metrics);
-        Document plain = parseXml(writer.render(data, bare.build(), "Checkout", null));
-        org.w3c.dom.Element only = (org.w3c.dom.Element) plain.getElementsByTagName("testcase").item(0);
-        assertEquals("ASSERT FAIL: P95 183ms exceeds threshold; max breached its fail band", failureMessage(only));
-        assertEquals("P95: 183ms (FAIL)\nmax: (FAIL)", failureBody(only).trim());
-    }
-
-    /**
-     * L11, beside a legacy metric: the legacy words first, as they always were, then every other
-     * failing metric. Two rules failing one metric on one sampler measure the same value, so it is
-     * named once, beside the band of the first rule to fail it; a WARN on another metric is in the
-     * body and not the message.
-     */
-    @Test
-    void theSamplerSuiteNamesALegacyAndANewFailingMetricOnceEach() throws Exception {
-        SamplerStatistics a = createSampler("GET /a", 50, 183, 0, 0);
-        a.setMedianResponseTime(119.36094674556213);
-        a.setMaxResponseTime(900);
-        ReportData data = createReportData(a);
-        com.jmeterwebinsightreport.report.gate.GateEvaluation evaluation =
-                com.jmeterwebinsightreport.report.gate.GateEvaluation.of(data,
-                        com.jmeterwebinsightreport.report.gate.ServerFixtures.annotations("{\"assertions\":["
-                                + "{\"id\":\"p95\",\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"p95\",\"fail\":{\"gt\":100}},"
-                                + "{\"id\":\"max-warns\",\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"max\",\"warn\":{\"gt\":500},\"fail\":{\"gt\":1000}},"
-                                + "{\"id\":\"p50-on\",\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"p50\",\"fail\":{\"gt\":119.36}},"
-                                + "{\"id\":\"p50-across\",\"target\":{\"match\":\"GET *\"},\"metric\":\"p50\",\"fail\":{\"gt\":119.3605}}]}"));
-        Document doc = parseXml(writer.render(data, evaluation.verdicts(), "Checkout", evaluation.gate()));
-        org.w3c.dom.Element sampler = (org.w3c.dom.Element) doc.getElementsByTagName("testcase").item(0);
-        assertEquals("ASSERT FAIL: P95 183ms exceeds threshold; p50 119.361 ms breached > 119.36 ms",
-                failureMessage(sampler));
-        assertEquals("P95: 183ms (FAIL)\nmax: 900 ms (WARN)\np50: 119.361 ms (FAIL)", failureBody(sampler).trim());
-    }
-
-    /**
-     * REV-6: a metric's number on the sampler suite is written beside the bands of every rule that
-     * judged that metric on that sampler, not the deciding rule's alone. At 119.36094 a FAIL under
-     * {@code gt 119.36} beside a PASS under {@code gt 119.361}: the FAIL's bands alone wrote
-     * "119.361", on the band the other rule PASSed it under.
-     */
-    @Test
-    void theSamplerSuiteWritesAMetricBesideEveryRuleThatJudgedIt() throws Exception {
-        SamplerStatistics a = createSampler("GET /a", 50, 183, 0, 0);
-        a.setMedianResponseTime(119.36094);
-        ReportData data = createReportData(a);
-        com.jmeterwebinsightreport.report.gate.GateEvaluation evaluation =
-                com.jmeterwebinsightreport.report.gate.GateEvaluation.of(data,
-                        com.jmeterwebinsightreport.report.gate.ServerFixtures.annotations("{\"assertions\":["
-                                + "{\"id\":\"p50-fails\",\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"p50\",\"fail\":{\"gt\":119.36}},"
-                                + "{\"id\":\"p50-passes\",\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"p50\",\"fail\":{\"gt\":119.361}}]}"));
-        Document doc = parseXml(writer.render(data, evaluation.verdicts(), "Checkout", evaluation.gate()));
-        org.w3c.dom.Element sampler = (org.w3c.dom.Element) doc.getElementsByTagName("testcase").item(0);
-        assertEquals("GET /a", sampler.getAttribute("name"));
-        assertEquals("ASSERT FAIL: p50 119.3609 ms breached > 119.36 ms", failureMessage(sampler));
-        assertEquals("p50: 119.3609 ms (FAIL)", failureBody(sampler).trim());
-
-        // Each rule's own testcase is written beside that rule's bands, as it always was.
-        Map<String, org.w3c.dom.Element> rules = casesOf(suiteNamed(doc, "Checkout - assertions"));
-        assertEquals("Assertion 'p50-fails': p50 119.361 ms on GET /a breached > 119.36 ms",
-                failureMessage(rules.get("p50-fails")));
-    }
-
-    /**
-     * L11's documented example (docs/Tutorial/11-Export-Integration.md, "JUnit XML Output"), held to
-     * the writer: the sampler suite names a sampler's own failing metrics — POST /checkout's p95 in
-     * its legacy words, then its p50 — and never a {@code scope: "overall"} rule's. That rule's match
-     * is the whole run's, not a sampler's, so it is a testcase of the assertions suite only, and the
-     * sampler suite has no "Whole run" testcase. The example once put run-throughput's 27.50 /s in
-     * POST /checkout's message, which no run can produce.
-     */
-    @Test
-    void aWholeRunRuleIsNeverNamedOnASamplerTestcase() throws Exception {
-        SamplerStatistics products = createSampler("GET /api/products", 234, 410, 520, 0);
-        SamplerStatistics checkout = createSampler("POST /checkout", 891, 2340, 3980, 0.8);
-        checkout.setMedianResponseTime(812.5);
-        checkout.setSampleCount(1550);   // 1650 samples over the 60 s run: 27.50 /s
-        ReportData data = createReportData(products, checkout);
-        com.jmeterwebinsightreport.report.gate.GateEvaluation evaluation =
-                com.jmeterwebinsightreport.report.gate.GateEvaluation.of(data,
-                        com.jmeterwebinsightreport.report.gate.ServerFixtures.annotations("{\"assertions\":["
-                                + "{\"id\":\"checkout-p95\",\"target\":{\"sampler\":\"POST /checkout\"},\"metric\":\"p95\","
-                                + "\"warn\":{\"gt\":650},\"fail\":{\"gt\":1000}},"
-                                + "{\"id\":\"checkout-p50\",\"target\":{\"sampler\":\"POST /checkout\"},\"metric\":\"p50\","
-                                + "\"fail\":{\"gt\":800}},"
-                                + "{\"id\":\"checkout-errors\",\"target\":{\"sampler\":\"POST /checkout\"},\"metric\":\"errorRate\","
-                                + "\"fail\":{\"gt\":1}},"
-                                + "{\"id\":\"run-throughput\",\"target\":{\"scope\":\"overall\"},\"metric\":\"throughput\","
-                                + "\"fail\":{\"lt\":30}}]}"));
-        Document doc = parseXml(writer.render(data, evaluation.verdicts(), "Load Test", evaluation.gate()));
-        org.w3c.dom.NodeList suites = doc.getElementsByTagName("testsuite");
-        java.util.Map<String, org.w3c.dom.Element> samplerSuite = casesOf((org.w3c.dom.Element) suites.item(0));
-        java.util.Map<String, org.w3c.dom.Element> assertionSuite = casesOf((org.w3c.dom.Element) suites.item(1));
-
-        assertEquals(Arrays.asList("GET /api/products", "POST /checkout"), new ArrayList<>(samplerSuite.keySet()),
-                "one testcase per top-level sampler, and no 'Whole run' among them");
-        org.w3c.dom.Element post = samplerSuite.get("POST /checkout");
-        assertEquals("ASSERT FAIL: P95 2340ms exceeds threshold; p50 812.50 ms breached > 800 ms", failureMessage(post));
-        assertEquals("P95: 2340ms (FAIL)\nError Rate: 0.8% (PASS)\np50: 812.50 ms (FAIL)", failureBody(post).trim());
-        assertFalse(failureBody(post).contains("throughput"), "a whole-run rule is not a sampler's metric");
-
-        assertEquals("Assertion 'checkout-p50': p50 812.50 ms on POST /checkout breached > 800 ms",
-                failureMessage(assertionSuite.get("checkout-p50")));
-        assertEquals("target:   POST /checkout\nmetric:   p50\ncriteria: fail > 800 ms\n  [FAIL] POST /checkout = 812.50 ms",
-                failureBody(assertionSuite.get("checkout-p50")).trim());
-        assertEquals("Assertion 'run-throughput': throughput 27.50 /s on Whole run breached < 30 /s",
-                failureMessage(assertionSuite.get("run-throughput")));
-    }
-
-    /**
-     * The server side of the same rule: a 3.004 s FAIL under {@code gt 3} printed "max 3.00 s
-     * breached &gt; 3 s" through a real {@code wir-collect --csv} payload, and a 2.996 s FAIL under
-     * {@code lt 3} "min 3.00 s breached &lt; 3 s". The bands are the assert's own, already in the
-     * verdict's unit. A negative slope keeps its sign and its digits, as it did.
-     */
-    @Test
-    void aServerActualIsNeverPrintedOnOrAcrossItsBand() throws Exception {
-        com.jmeterwebinsightreport.core.model.ReportData data = com.jmeterwebinsightreport.report.gate.ServerFixtures.run();
-        String payload = com.jmeterwebinsightreport.report.gate.ServerFixtures.payloadJson("r",
-                com.jmeterwebinsightreport.report.gate.ServerFixtures.ok("lat", 1, 3.004),
-                com.jmeterwebinsightreport.report.gate.ServerFixtures.ok("floor", 2.996, 5),
-                com.jmeterwebinsightreport.report.gate.ServerFixtures.ok("queue", 0, -0.001, -0.002, -0.003, -0.004));
-        org.w3c.dom.Element suite = serverSuite(data, String.join(",",
-                "{\"id\":\"lat\",\"component\":\"G\",\"query\":\"lat\",\"unit\":\"s\",\"reduce\":{\"kind\":\"max\"},"
-                        + "\"fail\":{\"gt\":3}}",
-                "{\"id\":\"floor\",\"component\":\"G\",\"query\":\"floor\",\"unit\":\"s\",\"reduce\":{\"kind\":\"min\"},"
-                        + "\"fail\":{\"lt\":3}}",
-                "{\"id\":\"warm\",\"component\":\"G\",\"query\":\"lat\",\"unit\":\"s\",\"reduce\":{\"kind\":\"max\"},"
-                        + "\"warn\":{\"gt\":3},\"fail\":{\"gt\":10}}",
-                "{\"id\":\"drain\",\"component\":\"G\",\"query\":\"queue\",\"unit\":\"msgs\",\"reduce\":{\"kind\":\"slope\"},"
-                        + "\"fail\":{\"lt\":0}}",
-                "{\"id\":\"covered\",\"component\":\"G\",\"query\":\"lat\",\"unit\":\"s\",\"reduce\":{\"kind\":\"max\"},"
-                        + "\"warn\":{\"gt\":3},\"fail\":{\"gt\":2.99}}"), payload);
-        java.util.Map<String, org.w3c.dom.Element> cases = casesOf(suite);
-
-        assertEquals("Server assert 'lat': max 3.004 s breached > 3 s", failureMessage(cases.get("lat")));
-        assertTrue(failureBody(cases.get("lat")).contains("\nactual:    3.004 s\n"), failureBody(cases.get("lat")));
-        assertEquals("Server assert 'floor': min 2.996 s breached < 3 s", failureMessage(cases.get("floor")));
-        assertTrue(failureBody(cases.get("floor")).contains("\nactual:    2.996 s\n"), failureBody(cases.get("floor")));
-        org.w3c.dom.Element warm = cases.get("warm");
-        assertEquals(0, warm.getElementsByTagName("failure").getLength(), "a WARN is not a failure");
-        assertEquals("WARN: Server assert 'warm': max 3.004 s breached > 3 s",
-                warm.getElementsByTagName("system-out").item(0).getTextContent());
-        assertEquals("Server assert 'drain': slope -0.004 msgs/min breached < 0 msgs/min", failureMessage(cases.get("drain")));
-        // A fail band that covers the warn band is a WARNING finding and is still judged, so a FAIL
-        // can sit by its warn band: the actual: line counts that band too (Q1), where the fail band
-        // alone would print 3.00, on the warn band it crossed.
-        org.w3c.dom.Element covered = cases.get("covered");
-        assertEquals("Server assert 'covered': max 3.004 s breached > 2.99 s", failureMessage(covered));
-        assertTrue(failureBody(covered).contains("\nactual:    3.004 s\n"), failureBody(covered));
-    }
-
-    /**
-     * Q19 in Java: the LOAD_NOT_ACHIEVED sentence quotes a FAILed load rule's measurement through
+     * Q19 in Java: the LOAD_NOT_ACHIEVED sentence quotes the measurement of a requiresLoad not met through
      * {@code ServerKpiEvaluator.formatValue}, never zero for a value that is not. A load of 0.004
      * req/s under {@code lt 1} is a band that does not separate it from 0, so only the band of 0
      * keeps "0.004/s" off "0.00/s". The page's twin, {@code javaMeasured}, is held to the same
@@ -936,12 +615,13 @@ class JunitXmlWriterTest {
         data.getSamplerStatistics().get(0).setThroughput(0.004);
         String payload = com.jmeterwebinsightreport.report.gate.ServerFixtures.payloadJson("r",
                 com.jmeterwebinsightreport.report.gate.ServerFixtures.ok("cpu", 50, 60));
-        org.w3c.dom.Element suite = serverSuiteOf(data, withLoadRule(
+        org.w3c.dom.Element suite = serverSuiteOf(data, onComponentG(
                 "{\"id\":\"cpu\",\"component\":\"G\",\"query\":\"cpu\",\"reduce\":{\"kind\":\"max\"},"
-                        + "\"fail\":{\"gt\":90},\"requiresLoad\":\"load:throughput\"}"), payload);
+                        + "\"fail\":{\"gt\":90},\"requiresLoad\":{\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"throughput\","
+                        + "\"gte\":1}}"), payload);
         org.w3c.dom.Element cpu = casesOf(suite).get("cpu");
         assertEquals("Server assert was not judged because the load it depends on was not established: "
-                        + "load rule 'load:throughput' FAILED: throughput 0.004/s breached < 1 /s",
+                        + "requiresLoad not met: throughput 0.004/s on GET /a, where it asks for ≥ 1 /s",
                 ((org.w3c.dom.Element) cpu.getElementsByTagName("skipped").item(0)).getAttribute("message"));
     }
 

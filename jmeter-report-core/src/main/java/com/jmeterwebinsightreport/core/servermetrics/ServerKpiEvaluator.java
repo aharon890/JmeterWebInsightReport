@@ -1,13 +1,14 @@
 package com.jmeterwebinsightreport.core.servermetrics;
 
-import com.jmeterwebinsightreport.core.assertion.AssertionRule;
+import com.jmeterwebinsightreport.core.assertion.AssertionEvaluator;
 import com.jmeterwebinsightreport.core.assertion.AssertionStatus;
+import com.jmeterwebinsightreport.core.assertion.AssertionTarget;
 import com.jmeterwebinsightreport.core.assertion.Digits;
-import com.jmeterwebinsightreport.core.assertion.GateSummary;
 import com.jmeterwebinsightreport.core.assertion.NotJudged;
 import com.jmeterwebinsightreport.core.assertion.Predicate;
 import com.jmeterwebinsightreport.core.assertion.RuleResult;
 import com.jmeterwebinsightreport.core.assertion.SamplerWords;
+import com.jmeterwebinsightreport.core.model.ReportData;
 import com.jmeterwebinsightreport.core.servermetrics.collect.Coverage;
 import com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload;
 
@@ -29,22 +30,21 @@ import java.util.Map;
  *   <li>{@code enabled: false} → NOT_JUDGED / DISABLED.</li>
  *   <li>{@link KpiUsability#refusal} → NOT_JUDGED / INVALID_RULE (unknown source, unknown
  *       reducer, no bands, a tolerance on a reducer that has no level to hold, …).</li>
- *   <li>{@code requiresLoad} (the KPI's, else the run-level default): names no client rule, or
- *       a rule that is not about throughput → INVALID_RULE; that rule FAILED → NOT_JUDGED /
- *       LOAD_NOT_ACHIEVED; that rule decided nothing → the same reason, naming the rule and
- *       its own reason, and saying it was not judged rather than that a target was missed;
- *       PASS or WARN → carry on. The first two arms need no payload, and
- *       {@link #referenceRefusals} asks them on the interim report too.</li>
+ *   <li>{@code requiresLoad} (the KPI's, else the block's default; C5): the condition judged by the
+ *       client judge over the run's samplers. Not met → NOT_JUDGED / LOAD_NOT_ACHIEVED, quoting the
+ *       number measured; decided nothing (its target matched no sampler) → the same reason, saying it
+ *       was not judged rather than that a load was missed. A condition that cannot be read was refused
+ *       by the mapper, as INVALID_RULE in the step above.</li>
  *   <li>The series by {@code (source, query as written)}: none collected → INVALID_RULE ("the
  *       payload was collected against an older file — re-collect"); a
  *       {@link CollectionStatus} with a reason → that reason (SOURCE_FAILED, NO_MATCH,
  *       LOW_COVERAGE), with the error or the coverage figure as detail.</li>
+ *   <li>The points (spec 006, C7): the step slots of the judged window that carry a point of any instance,
+ *       {@link KpiResult#pointsJudged()}. Fewer than the run's {@code webinsight.report.server.minimumpoints}
+ *       → NOT_JUDGED / TOO_FEW_POINTS, naming both numbers. No minimum, no check.</li>
  *   <li>The number: per instance, the points inside the judged window reduced as the KPI says;
  *       then {@link Across} the instances. No point in the window, or a reducer with nothing to
  *       say → NOT_JUDGED / NO_VALUE.</li>
- *   <li>{@code divideBy}: the number over the named load rule's measured value. Missing or not
- *       a throughput rule → INVALID_RULE; that rule decided nothing → LOAD_NOT_ACHIEVED; a
- *       measured zero → NO_VALUE (nothing is a ratio over zero).</li>
  *   <li>{@code fail} before {@code warn}, on the number, through {@link Predicate#breaches} —
  *       exactly as the client. {@link #judge} is the only producer of PASS, WARN or FAIL.</li>
  * </ol>
@@ -80,11 +80,11 @@ import java.util.Map;
  */
 public final class ServerKpiEvaluator {
 
-    /** The metric a {@code requiresLoad} / {@code divideBy} rule must be about. */
-    static final String LOAD_METRIC = "throughput";
-
-    /** The run's word for a sampler, in the one refusal here that names one (contracts/page-words.md). */
+    /** The run's word for a sampler, handed to the client judge a {@code requiresLoad} condition is judged by. */
     private final SamplerWords words;
+
+    /** The run's {@code webinsight.report.server.minimumpoints}, or null for none (spec 006, C7). */
+    private final Integer minimumPoints;
 
     /** An evaluator whose sentences say "sampler", as a JMeter run's do. */
     public ServerKpiEvaluator() {
@@ -93,57 +93,39 @@ public final class ServerKpiEvaluator {
 
     /** An evaluator whose sentences name a sampler in the run's own word: "request" on a k6 run. */
     public ServerKpiEvaluator(SamplerWords words) {
-        this.words = words == null ? SamplerWords.JMETER : words;
+        this(words, null);
     }
 
-    /** Evaluate every KPI against the payload. An absent payload judges nothing and returns an empty list. */
-    public List<KpiResult> evaluate(ServerMetricsConfig config, ServerMetricsPayload payload,
-                                    GateSummary clientGate) {
+    /**
+     * As above, under the run's {@code webinsight.report.server.minimumpoints} (spec 006, C7): an assert whose
+     * judged window holds fewer step slots with a point is NOT_JUDGED / TOO_FEW_POINTS. Null for no minimum.
+     */
+    public ServerKpiEvaluator(SamplerWords words, Integer minimumPoints) {
+        this.words = words == null ? SamplerWords.JMETER : words;
+        this.minimumPoints = minimumPoints;
+    }
+
+    /**
+     * Evaluate every KPI against the payload. An absent payload judges nothing and returns an empty list.
+     *
+     * @param run the run a {@code requiresLoad} condition is judged over, or null for none (the condition then
+     *            matches nothing, and the KPIs that need one are LOAD_NOT_ACHIEVED)
+     */
+    public List<KpiResult> evaluate(ServerMetricsConfig config, ServerMetricsPayload payload, ReportData run) {
         List<KpiResult> results = new ArrayList<>();
         if (config == null || payload == null) {
             return results;
         }
-        Map<String, RuleResult> clientRules = indexClientRules(clientGate);
+        ReportData judgedOver = run != null ? run : new ReportData();
         long[] window = judgedWindow(config, payload.getWindow());
         for (ServerKpi kpi : config.kpis()) {
-            results.add(evaluateOne(kpi, config, payload, clientRules, window));
+            results.add(evaluateOne(kpi, config, payload, judgedOver, window));
         }
         return results;
     }
 
-    /**
-     * The {@code INVALID_RULE} every enabled, otherwise usable KPI earns from its
-     * {@code requiresLoad} or {@code divideBy} against the client gate — decided with no payload
-     * at all, for the interim report.
-     *
-     * <p>A {@code requiresLoad: "load:nope"} names no client rule whether or not anything was
-     * collected, and the client gate exists at step 1 of the choreography exactly as it does at
-     * step 3. Asked only inside {@link #evaluate}, which needs a payload, the same broken file
-     * exited 0 from {@code -n -t} and 1 from {@code -g -o}: a defect whose reporting depended on
-     * the weather. This runs the very same arms {@link #evaluate} runs, in the same order — a KPI
-     * whose load rule FAILED stops there in both, so a typo'd {@code divideBy} behind it is
-     * reported by neither step rather than by one of them.
-     */
-    public List<KpiResult> referenceRefusals(ServerMetricsConfig config, GateSummary clientGate) {
-        List<KpiResult> refusals = new ArrayList<>();
-        if (config == null) {
-            return refusals;
-        }
-        Map<String, RuleResult> clientRules = indexClientRules(clientGate);
-        for (ServerKpi kpi : config.kpis()) {
-            if (!kpi.enabled() || KpiUsability.refusal(kpi) != null) {
-                continue;   // parked, or already refused by the loader and counted from there
-            }
-            KpiResult blocked = loadReferences(kpi, config, clientRules);
-            if (blocked != null && blocked.notJudged() == NotJudged.INVALID_RULE) {
-                refusals.add(blocked);
-            }
-        }
-        return refusals;
-    }
-
     private KpiResult evaluateOne(ServerKpi kpi, ServerMetricsConfig config, ServerMetricsPayload payload,
-                                  Map<String, RuleResult> clientRules, long[] window) {
+                                  ReportData run, long[] window) {
         if (!kpi.enabled()) {
             return KpiResult.notJudged(kpi, NotJudged.DISABLED);
         }
@@ -152,7 +134,7 @@ public final class ServerKpiEvaluator {
             return KpiResult.notJudged(kpi, NotJudged.INVALID_RULE, refusal.reasonText());
         }
 
-        KpiResult blocked = loadReferences(kpi, config, clientRules);
+        KpiResult blocked = loadBlocks(kpi, run);
         if (blocked != null) {
             return blocked;
         }
@@ -185,128 +167,91 @@ public final class ServerKpiEvaluator {
         if (unanswerable != null) {
             return unanswerable;
         }
+        int points = pointsJudged(series, window, step);
+        if (minimumPoints != null && points < minimumPoints) {
+            return KpiResult.notJudged(kpi, NotJudged.TOO_FEW_POINTS, points + (points == 1 ? " point" : " points")
+                    + "; " + MINIMUM_POINTS_PROPERTY + " asks for " + minimumPoints, coverage, instances, points);
+        }
         Double reduced = reduce(kpi, series, window, step);
         if (reduced == null) {
-            KpiResult spacing = sustainedNeedsWholeSpacing(kpi, series, window, step, coverage, instances);
+            KpiResult spacing = sustainedNeedsWholeSpacing(kpi, series, window, step, coverage, instances, points);
             if (spacing != null) {
                 return spacing;
             }
             return KpiResult.notJudged(kpi, NotJudged.NO_VALUE, "no value: " + kpi.reducer().describe()
                     + " over " + describeWindow(window) + " has nothing to reduce - the series carries no "
-                    + "complete window there", coverage, instances);
+                    + "complete window there", coverage, instances, points);
         }
-        double actual = reduced;
+        return judge(kpi, reduced, coverage, instances, points);
+    }
 
-        if (kpi.divideBy() != null) {
-            RuleResult.Match divisor = clientRules.get(kpi.divideBy()).worstJudged();
-            double by = divisor == null ? Double.NaN : divisor.actual();
-            if (Double.isNaN(by) || by == 0) {
-                return KpiResult.notJudged(kpi, NotJudged.NO_VALUE, "divideBy names '" + kpi.divideBy()
-                        + "', which measured " + (Double.isNaN(by) ? "nothing" : "0")
-                        + " - a ratio over that cannot be judged", coverage, instances);
+    /** The run property a minimum comes from, as the TOO_FEW_POINTS sentence names it (spec 006, C7). */
+    public static final String MINIMUM_POINTS_PROPERTY = "webinsight.report.server.minimumpoints";
+
+    /**
+     * The step slots of the judged window that carry a point of any instance (spec 006, C7): a point belongs
+     * to the slot whose start it is nearest, counted from the judged window's start, so two instances in one
+     * slot count once and data finer than the step counts one per slot - {@code Coverage}'s rule, over the
+     * judged window rather than the collected one. With no step, each distinct time is a slot. Mirrored by
+     * report.js's function of the same name.
+     */
+    static int pointsJudged(ServerMetricsPayload.SeriesRecord series, long[] window, long step) {
+        long origin = window[0] == Long.MIN_VALUE ? 0 : window[0];
+        java.util.Set<Long> slots = new java.util.HashSet<>();
+        for (ServerMetricsPayload.InstanceRecord inst : series.getInstances()) {
+            for (ServerMetricsPayload.Point p : inWindow(inst.getPoints(), window)) {
+                slots.add(step > 0 ? Math.round((p.getTs() - origin) / (double) step) : p.getTs());
             }
-            actual = actual / by;
         }
-
-        return judge(kpi, actual, coverage, instances);
+        return slots.size();
     }
 
     /**
      * The only producer of PASS, WARN or FAIL: {@code fail} first, then {@code warn}, on a
      * number the payload actually carried.
      */
-    private static KpiResult judge(ServerKpi kpi, double actual, double coverage, int instances) {
+    private static KpiResult judge(ServerKpi kpi, double actual, double coverage, int instances, int points) {
         if (kpi.fail() != null && kpi.fail().breaches(actual)) {
-            return KpiResult.of(kpi, AssertionStatus.FAIL, actual, kpi.fail(), coverage, instances);
+            return KpiResult.of(kpi, AssertionStatus.FAIL, actual, kpi.fail(), coverage, instances, points);
         }
         if (kpi.warn() != null && kpi.warn().breaches(actual)) {
-            return KpiResult.of(kpi, AssertionStatus.WARN, actual, kpi.warn(), coverage, instances);
+            return KpiResult.of(kpi, AssertionStatus.WARN, actual, kpi.warn(), coverage, instances, points);
         }
-        return KpiResult.of(kpi, AssertionStatus.PASS, actual, null, coverage, instances);
+        return KpiResult.of(kpi, AssertionStatus.PASS, actual, null, coverage, instances, points);
     }
 
-    // ---- the load rule --------------------------------------------------------------
+    // ---- the load condition ---------------------------------------------------------
 
     /**
-     * {@code requiresLoad} (the KPI's, else the run-level default), then {@code divideBy}: the
-     * first reason either stops this KPI, or {@code null}. One method for {@link #evaluate} and
-     * {@link #referenceRefusals}, so step 1 and step 3 cannot ask the question differently.
+     * Why the KPI's {@code requiresLoad} stops it, or {@code null} when it has none or it was met. The condition
+     * is the client rule {@link LoadCondition#rule()}, judged here by the client judge over the run, so a target
+     * and a band mean one thing on both sides.
      */
-    private KpiResult loadReferences(ServerKpi kpi, ServerMetricsConfig config,
-                                     Map<String, RuleResult> clientRules) {
-        String loadRef = kpi.requiresLoad() != null ? kpi.requiresLoad() : config.requiresLoad();
-        if (loadRef != null) {
-            KpiResult blocked = loadRuleBlocks(kpi, "requiresLoad", loadRef, clientRules, true);
-            if (blocked != null) {
-                return blocked;
-            }
-        }
-        // divideBy is resolved HERE, beside requiresLoad, and not beside the division it feeds:
-        // a typo'd rule id is a defect in the file, and a defect in the file must be reported
-        // whether or not this run happened to carry a number to divide.
-        if (kpi.divideBy() != null) {
-            return loadRuleBlocks(kpi, "divideBy", kpi.divideBy(), clientRules, false);
-        }
-        return null;
-    }
-
-    /**
-     * Why the named client rule stops this KPI, or {@code null} when it does not.
-     *
-     * @param failBlocks true for {@code requiresLoad} (a FAIL on the load rule withholds the
-     *                   verdict), false for {@code divideBy} (a FAIL still measured something to
-     *                   divide by; only a rule that decided nothing has no number)
-     */
-    private KpiResult loadRuleBlocks(ServerKpi kpi, String field, String ref,
-                                     Map<String, RuleResult> clientRules, boolean failBlocks) {
-        RuleResult load = clientRules.get(ref);
+    private KpiResult loadBlocks(ServerKpi kpi, ReportData run) {
+        LoadCondition load = kpi.load();
         if (load == null) {
-            return KpiResult.notJudged(kpi, NotJudged.INVALID_RULE, field + " names '" + ref
-                    + "', which is not a declared client rule"
-                    + (clientRules.isEmpty() ? " (the file declares none)"
-                    : " (declared: " + String.join(", ", clientRules.keySet()) + ")"));
+            return null;
         }
-        AssertionRule rule = load.rule();
-        String metric = rule.metric() != null ? rule.metric().canonicalName() : rule.metricName();
-        if (rule.metric() != null && !LOAD_METRIC.equals(metric)) {
-            return KpiResult.notJudged(kpi, NotJudged.INVALID_RULE, field + " names '" + ref + "', a "
-                    + metric + " rule - it must name a throughput rule, the load the run was meant to "
-                    + "achieve (load:throughput)");
-        }
-        if (!failBlocks && load.matches().size() > 1) {
-            // D9 defines the divisor as the rule's measured value over its own target. A rule that
-            // matched many samplers has many of those, and worstJudged() would silently pick one -
-            // the load furthest past its band, which is not "the run's load" either. Refuse rather
-            // than choose.
-            return KpiResult.notJudged(kpi, NotJudged.INVALID_RULE, field + " names '" + ref
-                    + "', which matched " + load.matches().size() + " " + words.many() + " - a ratio needs one "
-                    + "measured load, so name a rule with a single target (\"scope\": \"overall\", "
-                    + "or one " + words.one() + ")");
-        }
-        if (load.status() == AssertionStatus.NOT_JUDGED) {
-            // The load rule decided nothing, so nothing was missed: say it was not judged and why,
-            // in the load rule's own reason, and never that a target was missed. This used to read
-            // "load rule 'x' matched nothing", which behind LOAD_NOT_ACHIEVED's old phrase became
-            // "the run missed its load target: load rule 'x' matched nothing" in the JUnit message
-            // - a sentence that contradicts itself. Not fatal here: the load rule's own reason is
-            // the config error where there is one (INVALID_RULE, on the client) and nothing is
-            // fatal where there is none (NO_MATCH, DISABLED).
-            String why = load.notJudged() == null ? "decided nothing" : load.notJudged().phrase();
-            return KpiResult.notJudged(kpi, NotJudged.LOAD_NOT_ACHIEVED, "load rule '" + ref
-                    + "' was not judged - it " + why
-                    + (load.notJudgedDetail() != null ? ": " + load.notJudgedDetail() : "")
+        List<RuleResult> judged = new AssertionEvaluator(words).evaluate(
+                Collections.singletonList(load.rule()), run).ruleResults();
+        RuleResult result = judged.isEmpty() ? null : judged.get(0);
+        if (result == null || result.status() == AssertionStatus.NOT_JUDGED) {
+            // The condition decided nothing, so nothing was missed: say it was not judged and why, and never
+            // that a load was missed. Not fatal: a renamed load sampler stands the assert down.
+            String why = result == null || result.notJudged() == null ? "decided nothing" : result.notJudged().phrase();
+            return KpiResult.notJudged(kpi, NotJudged.LOAD_NOT_ACHIEVED, load.field() + " was not judged - it "
+                    + why + (result != null && result.notJudgedDetail() != null ? ": " + result.notJudgedDetail() : "")
                     + " - so the load this server assert depends on was never measured");
         }
-        if (failBlocks && load.status() == AssertionStatus.FAIL) {
-            RuleResult.Match worst = load.worstJudged();
-            String unit = rule.metric() != null ? rule.metric().unit().suffix() : "";
-            // The load rule's own bands, warn and fail: the client actual is quoted beside them, so
-            // it is written as the CI/CD JSON and JUnit write that same actual (Q19).
-            String measured = worst == null ? "" : ": " + metric + " "
-                    + formatValue(worst.actual(), Digits.bands(rule.warn(), rule.fail())) + unit
-                    + (worst.breachedBand() != null ? " breached " + worst.breachedBand().describe(unit) : "");
-            return KpiResult.notJudged(kpi, NotJudged.LOAD_NOT_ACHIEVED, "load rule '" + ref + "' FAILED"
-                    + measured);
+        if (result.status() == AssertionStatus.FAIL) {
+            RuleResult.Match worst = result.worstJudged();
+            String unit = load.rule().metric().unit().suffix();
+            // The number beside the condition's own band, so it is never written on it: 12.496/s under gte 12.5.
+            return KpiResult.notJudged(kpi, NotJudged.LOAD_NOT_ACHIEVED, load.field() + " not met: "
+                    + load.rule().metric().canonicalName() + " "
+                    + formatValue(worst.actual(), Digits.bands(null, load.band())) + unit
+                    + " on " + (AssertionTarget.OVERALL_KEY.equals(worst.samplerName()) ? "the whole run" : worst.samplerName())
+                    + ", where it asks for " + load.band().describe(unit));
         }
         return null;
     }
@@ -347,7 +292,8 @@ public final class ServerKpiEvaluator {
      * points could reach is moved; mirrored by report.js's function of the same name.
      */
     private static KpiResult sustainedNeedsWholeSpacing(ServerKpi kpi, ServerMetricsPayload.SeriesRecord series,
-                                                        long[] window, long step, double coverage, int instances) {
+                                                        long[] window, long step, double coverage, int instances,
+                                                        int points) {
         Reducer reducer = kpi.reducer();
         if (reducer == null || reducer.over() == null || !reducer.over().isSustainedFor()) {
             return null;
@@ -361,7 +307,7 @@ public final class ServerKpiEvaluator {
                 + " is not a whole number of the data's measured " + Durations.format(spacing) + " spacing (collected at --step "
                 + Durations.format(step) + "), so no window can ever span it - use a multiple of "
                 + Durations.format(spacing) + ", or export the data at the --step it is collected with",
-                coverage, instances);
+                coverage, instances, points);
     }
 
     /**
@@ -401,16 +347,6 @@ public final class ServerKpiEvaluator {
         }
         long d = reducer.over().sustainedForMillis();
         return d <= step || d % step == 0;
-    }
-
-    private static Map<String, RuleResult> indexClientRules(GateSummary clientGate) {
-        Map<String, RuleResult> byId = new LinkedHashMap<>();
-        if (clientGate != null) {
-            for (RuleResult r : clientGate.ruleResults()) {
-                byId.put(r.rule().id(), r);
-            }
-        }
-        return byId;
     }
 
     // ---- the window -------------------------------------------------------------------

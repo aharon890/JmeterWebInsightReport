@@ -336,39 +336,28 @@ test('C-7: a slope assert draws no bands — they are per minute, and the line i
         reduce: { kind: 'slope' }, fail: { gt: 5 } }] })[0];
     const frame = plain(SK._chartFrame(kpi));
     assert.strictEqual(frame.bands, false);
-    assert.strictEqual(frame.by, 1);
+    assert.strictEqual(frame.by, undefined, 'C5: nothing is divided any more, so a frame has no divisor');
     assert.ok(/per minute/.test(frame.note), frame.note);
     assert.strictEqual(frame.name, 'MB', 'the axis keeps the series\' unit');
 });
 
-test('SF16: a slope note names the verdict\'s unit, a ratio\'s divisor included', () => {
-    // It said "in % per minute" beside a board reading "%/min ÷ load:throughput".
-    const [ratio, bare] = SK.kpisFromDocument({ components: COMP, asserts: [
-        { id: 'cpu-slope-per-rps', component: 'c', query: 'cpu', unit: '%', reduce: { kind: 'slope' },
-            divideBy: 'load:throughput', fail: { gt: 5 } },
+test('SF16: a slope note names the verdict\'s unit', () => {
+    // It said "in % per minute" beside a board reading "%/min". C5: no divisor is named any more; a
+    // ratio is divided inside the query, and divideBy is refused as a retired key.
+    const [cpu, bare] = SK.kpisFromDocument({ components: COMP, asserts: [
+        { id: 'cpu-slope', component: 'c', query: 'cpu', unit: '%', reduce: { kind: 'slope' }, fail: { gt: 5 } },
         { id: 'dl-slope', component: 'c', query: 'dl', reduce: { kind: 'slope' }, fail: { gt: 5 } }] });
-    const r = plain(SK._chartFrame(ratio));
+    const r = plain(SK._chartFrame(cpu));
     assert.strictEqual(r.note, 'the bands judge the slope of a least-squares fit per minute, in '
-        + '%/min ÷ load:throughput, so they are not drawn against the series itself');
+        + '%/min, so they are not drawn against the series itself');
     assert.strictEqual(r.name, '%');
     assert.ok(/ in units\/min, /.test(plain(SK._chartFrame(bare)).note), plain(SK._chartFrame(bare)).note);
-});
-
-test('C-7: a divideBy assert with no divisor on the page draws no bands on the raw axis', () => {
-    // No client rule by that name here (node has no Asserts tab state), so the mirror would not
-    // divide either — and a band in ratio units over a raw line is the wrong-units chart.
-    const kpi = SK.kpisFromDocument({ components: COMP, asserts: [{
-        id: 'lag-per-rps', component: 'c', query: 'lag', reduce: { kind: 'max' },
-        divideBy: 'load:throughput', fail: { gt: 60 } }] })[0];
-    const frame = plain(SK._chartFrame(kpi));
-    assert.strictEqual(frame.bands, false);
-    assert.ok(/per unit of the load/.test(frame.note), frame.note);
 });
 
 test('C-7: any other assert draws its bands on the series it judges, unscaled', () => {
     const kpi = SK.kpisFromDocument({ components: COMP, asserts: [{
         id: 'cpu', component: 'c', query: 'cpu', reduce: { kind: 'p95' }, fail: { gt: 90 } }] })[0];
-    assert.deepStrictEqual(plain(SK._chartFrame(kpi)), { by: 1, bands: true, name: '', note: null });
+    assert.deepStrictEqual(plain(SK._chartFrame(kpi)), { bands: true, name: '', note: null });
 });
 
 /* ---- the drag handles follow the legend ------------------------------------------------------ */

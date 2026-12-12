@@ -81,7 +81,8 @@ class ServerMetricsMapperTest {
     void aWellFormedCustomAssertMapsOntoItsComponentAndTheCollectionSource() throws Exception {
         // A tolerance rides on max (or min): on a percentile there is no level for it to hold.
         ServerMetricsMapper.Result r = map("{" + COMP + ",\"asserts\":[" + kpi("\"warn\":{\"gt\":640},"
-                + "\"across\":\"avg\",\"requiresLoad\":\"load:throughput\",\"reduce\":{\"kind\":\"max\","
+                + "\"across\":\"avg\",\"requiresLoad\":{\"target\":{\"sampler\":\"POST message\"},\"metric\":\"throughput\","
+                + "\"gte\":0.8},\"reduce\":{\"kind\":\"max\","
                 + "\"over\":{\"sustainedFor\":\"30s\"}},\"pack\":\"kafka@1\"") + "]}");
 
         assertTrue(r.findings().isEmpty(), r.findings().toString());
@@ -98,7 +99,13 @@ class ServerMetricsMapperTest {
         assertEquals(Reducer.Kind.MAX, k.reducer().kind());
         assertEquals(30_000L, k.reducer().over().sustainedForMillis());
         assertEquals(Across.AVG, k.across());
-        assertEquals("load:throughput", k.requiresLoad());
+        // C5: the load condition as written, and the client rule it is judged as - gte 0.8 is fail lt 0.8.
+        assertEquals("{target={sampler=POST message}, metric=throughput, gte=0.8}", String.valueOf(k.requiresLoad()));
+        assertEquals("requiresLoad", k.load().field());
+        assertEquals("POST message", k.load().rule().target().describe());
+        assertEquals("throughput", k.load().rule().metric().canonicalName());
+        assertEquals("< 0.8", k.load().rule().fail().describe(""));
+        assertEquals("≥ 0.8 /s", k.load().band().describe("/s"));
         assertEquals("kafka@1", k.pack());
         assertEquals(640.0, k.warn().value());
         assertEquals(800.0, k.fail().value());
@@ -551,12 +558,15 @@ class ServerMetricsMapperTest {
     @Test
     void environmentsCollectionAndRunLevelDefaultsAreCarried() throws Exception {
         ServerMetricsConfig c = map("{\"environments\":{\"DEV\":{\"vars\":{\"ns\":\"dev\"}},\"TEST\":{}},"
-                + "\"defaultEnv\":\"TEST\",\"requiresLoad\":\"load:throughput\","
-                + "\"collection\":{\"coverageFloor\":0.8,\"excludeRampUp\":false}}").config();
+                + "\"defaultEnv\":\"TEST\",\"requiresLoad\":{\"target\":{\"scope\":\"overall\"},\"gte\":5},"
+                + "\"collection\":{\"coverageFloor\":0.8,\"excludeRampUp\":false}," + COMP + ",\"asserts\":["
+                + kpi("") + "]}").config();
         assertEquals("dev", c.environments().get("DEV").get("ns"));
         assertTrue(c.environments().get("TEST").isEmpty());
         assertEquals("TEST", c.defaultEnv());
-        assertEquals("load:throughput", c.requiresLoad());
+        // The block's load condition is every assert's that writes none of its own (C5), named as the block's.
+        assertEquals("serverMetrics.requiresLoad", c.kpis().get(0).load().field());
+        assertNull(c.kpis().get(0).requiresLoad(), "the assert wrote none of its own");
         assertEquals(0.8, c.coverageFloor());
         assertFalse(c.excludeRampUp());
 

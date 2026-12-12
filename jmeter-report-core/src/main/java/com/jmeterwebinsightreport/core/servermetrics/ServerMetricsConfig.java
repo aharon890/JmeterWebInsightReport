@@ -35,7 +35,6 @@ public final class ServerMetricsConfig {
     private final List<ServerKpi> kpis;
     private final Map<String, Map<String, String>> environments;
     private final String defaultEnv;
-    private final String requiresLoad;
     private final double coverageFloor;
     private final boolean excludeRampUp;
     private final List<AssertionValidator.Finding> problems;
@@ -55,7 +54,6 @@ public final class ServerMetricsConfig {
         }
         this.environments = Collections.unmodifiableMap(envs);
         this.defaultEnv = b.defaultEnv;
-        this.requiresLoad = b.requiresLoad;
         this.coverageFloor = b.coverageFloor;
         this.excludeRampUp = b.excludeRampUp;
         this.problems = Collections.unmodifiableList(new ArrayList<>(b.problems));
@@ -100,9 +98,6 @@ public final class ServerMetricsConfig {
     /** Every KPI in file order, the broken ones included — each is counted. */
     public List<ServerKpi> kpis() { return kpis; }
 
-    /** The run-level {@code requiresLoad} default, or {@code null}. */
-    public String requiresLoad() { return requiresLoad; }
-
     /** Fraction of the window that must carry data before a KPI is judged. */
     public double coverageFloor() { return coverageFloor; }
 
@@ -144,7 +139,6 @@ public final class ServerMetricsConfig {
         b.kpis.addAll(kpis);
         b.environments.putAll(environments);
         b.defaultEnv = defaultEnv;
-        b.requiresLoad = requiresLoad;
         b.coverageFloor = coverageFloor;
         b.excludeRampUp = excludeRampUp;
         b.problems.addAll(problems);
@@ -158,7 +152,6 @@ public final class ServerMetricsConfig {
         private final List<ServerKpi> kpis = new ArrayList<>();
         private final Map<String, Map<String, String>> environments = new LinkedHashMap<>();
         private String defaultEnv;
-        private String requiresLoad;
         private double coverageFloor = DEFAULT_COVERAGE_FLOOR;
         private boolean excludeRampUp = true;
         private final List<AssertionValidator.Finding> problems = new ArrayList<>();
@@ -182,7 +175,6 @@ public final class ServerMetricsConfig {
             return this;
         }
         public Builder defaultEnv(String v) { this.defaultEnv = v; return this; }
-        public Builder requiresLoad(String v) { this.requiresLoad = v; return this; }
         public Builder coverageFloor(double v) { this.coverageFloor = v; return this; }
         public Builder excludeRampUp(boolean v) { this.excludeRampUp = v; return this; }
         public Builder problem(AssertionValidator.Finding f) { problems.add(f); return this; }

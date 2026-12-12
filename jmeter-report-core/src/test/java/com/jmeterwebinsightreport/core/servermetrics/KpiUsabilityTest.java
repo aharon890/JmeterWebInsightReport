@@ -59,8 +59,7 @@ class KpiUsabilityTest {
             ServerKpi.builder("prom", NBSP + "lag").id("nbsp-no-bands").reducer(Reducer.parse("max"))
                     .gate("server").build(),                                             // 18: ...beside a refusal
             pct().fail(Predicate.of(Predicate.Op.GT, 150)).build(),                      // 19: past the ceiling
-            pct().reducer(Reducer.parse("slope")).fail(Predicate.of(Predicate.Op.GT, 150)).build(), // 20: slope
-            pct().divideBy("load:rps").fail(Predicate.of(Predicate.Op.GT, 150)).build()  // 21: ratio
+            pct().reducer(Reducer.parse("slope")).fail(Predicate.of(Predicate.Op.GT, 150)).build() // 20: slope
     );
 
     /** A catalogue assert on a metric whose declared ceiling is 100 (F2b), as the mapper builds one. */
@@ -175,7 +174,6 @@ class KpiUsabilityTest {
                 KpiUsability.check(pct().fail(Predicate.of(Predicate.Op.GT, 100)).build()).get(0).reason(),
                 "gt at the ceiling fires only above it");
         assertTrue(KpiUsability.check(SHAPES.get(20)).isEmpty(), "a slope is per minute, not bounded by it");
-        assertTrue(KpiUsability.check(SHAPES.get(21)).isEmpty(), "a ratio is per unit of the load");
         assertTrue(KpiUsability.check(pct().ceiling(null).fail(Predicate.of(Predicate.Op.GT, 150)).build()).isEmpty(),
                 "no ceiling, no claim");
     }
@@ -384,50 +382,37 @@ class KpiUsabilityTest {
         assertEquals("checkout-app-payment-queue-depth", custom.id());
     }
 
-    /** {@link #good()} with the unit, reducer and divisor given. */
-    private static ServerKpi shaped(String unit, String reduce, String divideBy) {
-        return good().unit(unit).reducer(reduce == null ? null : Reducer.parse(reduce)).divideBy(divideBy).build();
+    /** {@link #good()} with the unit and reducer given. */
+    private static ServerKpi shaped(String unit, String reduce) {
+        return good().unit(unit).reducer(reduce == null ? null : Reducer.parse(reduce)).build();
     }
 
     @Test
-    void theVerdictUnitIsTheSeriesUnitPerMinuteOnASlopeAndPerUnitOfLoadOnARatio() {
+    void theVerdictUnitIsTheSeriesUnitPerMinuteOnASlope() {
         // SF16 (B9 + the F5 leftovers). unit() is the series' unit and stays so - it is the CI/CD
-        // JSON's `unit`; verdictUnit() is what a verdict number is in, and the page mirrors it.
-        assertEquals("msgs", shaped("msgs", "max", null).verdictUnit());
-        assertEquals("B/min", shaped("B", "slope", null).verdictUnit());
-        assertEquals("B", shaped("B", "slope", null).unit(), "the declared unit is untouched");
-        assertEquals("/min", shaped("", "slope", null).verdictUnit(), "the catalogue's spelling of a bare count per minute");
-        assertEquals("% ÷ load:throughput", shaped("%", "max", "load:throughput").verdictUnit());
-        assertEquals("÷ load:throughput", shaped("", "max", "load:throughput").verdictUnit());
-        assertEquals("B/min ÷ load:throughput", shaped("B", "slope", "load:throughput").verdictUnit());
-        assertEquals("/min ÷ load:throughput", shaped("", "slope", "load:throughput").verdictUnit());
-        assertEquals("msgs", shaped("msgs", null, null).verdictUnit(), "an unreadable reducer says nothing about a rate");
+        // JSON's `unit`; verdictUnit() is what a verdict number is in, and the page mirrors it. A ratio's
+        // " ÷ <rule>" went with divideBy (C5): a ratio is divided inside the query, in the series' own unit.
+        assertEquals("msgs", shaped("msgs", "max").verdictUnit());
+        assertEquals("B/min", shaped("B", "slope").verdictUnit());
+        assertEquals("B", shaped("B", "slope").unit(), "the declared unit is untouched");
+        assertEquals("/min", shaped("", "slope").verdictUnit(), "the catalogue's spelling of a bare count per minute");
+        assertEquals("msgs", shaped("msgs", null).verdictUnit(), "an unreadable reducer says nothing about a rate");
 
         // The criteria JUnit prints are in it too.
         ServerKpi slope = good().unit("B").reducer(Reducer.parse("slope"))
                 .warn(Predicate.of(Predicate.Op.GT, 40)).fail(Predicate.of(Predicate.Op.GT, 50)).build();
-        assertEquals("warn > 40 B/min  ·  fail > 50 B/min", slope.describeCriteria());
+        assertEquals("warn > 40 B/min · fail > 50 B/min", slope.describeCriteria());
     }
 
     @Test
     void aWarningQuotesItsBandsInTheUnitTheyAreComparedIn() {
-        // The sentence a reader acts on named "fail > 200 B" on a slope whose band is B per minute,
-        // and a ratio's band with no divisor at all. The vectors pin the same sentences for the
-        // mirror (server-parity-vectors.json, "SF16: ...").
+        // The sentence a reader acts on named "fail > 200 B" on a slope whose band is B per minute.
         ServerKpi slope = good().unit("B").reducer(Reducer.parse("slope"))
                 .warn(Predicate.of(Predicate.Op.GT, 500)).fail(Predicate.of(Predicate.Op.GT, 200)).build();
         List<KpiUsability> found = KpiUsability.check(slope);
         assertEquals(1, found.size(), found.toString());
         assertEquals("warn can never fire: fail > 200 B/min is tested first and already covers warn > 500 B/min. "
                 + "Swapped values?", found.get(0).reasonText());
-
-        ServerKpi ratio = good().unit("msgs").divideBy("load:throughput")
-                .warn(Predicate.of(Predicate.Op.LT, 0)).build();
-        found = KpiUsability.check(ratio);
-        assertEquals(1, found.size(), found.toString());
-        assertEquals(KpiUsability.Reason.BAND_NEGATIVE_ONLY, found.get(0).reason());
-        assertTrue(found.get(0).reasonText().startsWith("warn < 0 msgs ÷ load:throughput can only fire on a negative value."),
-                found.get(0).reasonText());
     }
 
     @Test

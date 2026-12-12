@@ -1,0 +1,102 @@
+{
+  "_comment": [
+    "G16 (A29, 2026-12-09): gate-server.client.json with an old serverMetrics block left in, G5's",
+    "(gate-server-fail.json, where kafka FAILs), given beside gate-server.server.json as",
+    "webinsight.report.serverasserts. The server file wins: this block is not read, a warning names",
+    "it, and the run judges as G14 does. run-goldens.sh holds G16 to G14 but for that one warning."
+  ],
+  "assertions": [
+    {
+      "id": "load:throughput",
+      "description": "the load the run was meant to achieve — PASSes on plain.jtl",
+      "target": {
+        "scope": "overall"
+      },
+      "metric": "throughput",
+      "fail": {
+        "lt": 0.001
+      }
+    },
+    {
+      "id": "load:unreachable",
+      "description": "a load target this run misses — FAILs, so its dependents are LOAD_NOT_ACHIEVED",
+      "target": {
+        "scope": "overall"
+      },
+      "metric": "throughput",
+      "fail": {
+        "lt": 100000
+      }
+    },
+    {
+      "id": "checkout-p95-fails",
+      "description": "a real breach, measured",
+      "target": {
+        "sampler": "POST /api/checkout"
+      },
+      "metric": "p95",
+      "warn": {
+        "gt": 10
+      },
+      "fail": {
+        "gt": 20
+      }
+    }
+  ],
+  "serverMetrics": {
+    "components": {
+      "kafka": {
+        "type": "custom",
+        "description": "Kafka"
+      },
+      "db": {
+        "type": "custom",
+        "description": "DB"
+      }
+    },
+    "asserts": [
+      {
+        "id": "up-passes",
+        "description": "max 50, comfortably inside",
+        "component": "kafka",
+        "query": "up",
+        "reduce": {
+          "kind": "max"
+        },
+        "fail": {
+          "gt": 1000
+        }
+      },
+      {
+        "id": "up-fails",
+        "description": "a real breach",
+        "component": "kafka",
+        "query": "up",
+        "reduce": {
+          "kind": "max"
+        },
+        "warn": {
+          "gt": 10
+        },
+        "fail": {
+          "gt": 20
+        }
+      },
+      {
+        "id": "up-p50-warns",
+        "description": "over warn, under fail",
+        "component": "db",
+        "query": "up",
+        "reduce": {
+          "kind": "p50"
+        },
+        "warn": {
+          "gt": 10
+        },
+        "fail": {
+          "gt": 1000
+        }
+      }
+    ]
+  }
+}

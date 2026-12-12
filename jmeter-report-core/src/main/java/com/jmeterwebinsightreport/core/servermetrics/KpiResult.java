@@ -30,9 +30,11 @@ public final class KpiResult implements JudgedResult {
     private final String notJudgedDetail;
     private final double coverage;
     private final int instances;
+    private final Integer pointsJudged;
 
     private KpiResult(ServerKpi kpi, AssertionStatus status, double actual, Predicate breached,
-                      NotJudged notJudged, String notJudgedDetail, double coverage, int instances) {
+                      NotJudged notJudged, String notJudgedDetail, double coverage, int instances,
+                      Integer pointsJudged) {
         this.kpi = kpi;
         this.status = status;
         this.actual = actual;
@@ -41,15 +43,22 @@ public final class KpiResult implements JudgedResult {
         this.notJudgedDetail = notJudgedDetail;
         this.coverage = coverage;
         this.instances = instances;
+        this.pointsJudged = pointsJudged;
     }
 
     /** A KPI that decided something: PASS, WARN or FAIL on {@code actual}. */
     public static KpiResult of(ServerKpi kpi, AssertionStatus status, double actual,
                                Predicate breached, double coverage, int instances) {
+        return of(kpi, status, actual, breached, coverage, instances, null);
+    }
+
+    /** As above, judged on {@code pointsJudged} step slots of the judged window (spec 006, C7). */
+    public static KpiResult of(ServerKpi kpi, AssertionStatus status, double actual,
+                               Predicate breached, double coverage, int instances, Integer pointsJudged) {
         if (status == null || !status.gates()) {
             throw new IllegalArgumentException("a judged result needs a gating status, not " + status);
         }
-        return new KpiResult(kpi, status, actual, breached, null, null, coverage, instances);
+        return new KpiResult(kpi, status, actual, breached, null, null, coverage, instances, pointsJudged);
     }
 
     /** A KPI that decided nothing, and why. {@code detail} may be null where the phrase suffices. */
@@ -58,7 +67,7 @@ public final class KpiResult implements JudgedResult {
             throw new IllegalArgumentException("a not-judged result needs its reason");
         }
         return new KpiResult(kpi, AssertionStatus.NOT_JUDGED, Double.NaN, null, reason, detail,
-                Double.NaN, 0);
+                Double.NaN, 0, null);
     }
 
     public static KpiResult notJudged(ServerKpi kpi, NotJudged reason) {
@@ -68,11 +77,20 @@ public final class KpiResult implements JudgedResult {
     /** A not-judged result that still knows how much data arrived — LOW_COVERAGE carries its figure. */
     public static KpiResult notJudged(ServerKpi kpi, NotJudged reason, String detail, double coverage,
                                       int instances) {
+        return notJudged(kpi, reason, detail, coverage, instances, null);
+    }
+
+    /**
+     * As above, once the series reached its points: NO_VALUE, a spacing no window can span, and
+     * TOO_FEW_POINTS know how many step slots the judged window held (spec 006, C7).
+     */
+    public static KpiResult notJudged(ServerKpi kpi, NotJudged reason, String detail, double coverage,
+                                      int instances, Integer pointsJudged) {
         if (reason == null) {
             throw new IllegalArgumentException("a not-judged result needs its reason");
         }
         return new KpiResult(kpi, AssertionStatus.NOT_JUDGED, Double.NaN, null, reason, detail,
-                coverage, instances);
+                coverage, instances, pointsJudged);
     }
 
     public ServerKpi kpi() { return kpi; }
@@ -93,6 +111,14 @@ public final class KpiResult implements JudgedResult {
 
     /** How many instances the series had before {@link Across} folded them. */
     public int instances() { return instances; }
+
+    /**
+     * The step slots of the judged window that carry a point of any instance (spec 006, C7): what the
+     * reducer saw, counted as {@code Coverage} counts slots, over the judged window rather than the
+     * collected one. {@code null} when the assert was decided before its points (DISABLED, a refusal,
+     * its load, the series' collection status).
+     */
+    public Integer pointsJudged() { return pointsJudged; }
 
     @Override
     public String toString() {

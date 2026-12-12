@@ -937,13 +937,13 @@ test.describe('SF5: the catalogue reaches every report', () => {
     await expect(page.locator('#serverBoard')).not.toContainText('no collected payload was given');
   });
 
-  test('[U] a client-only edit projects once a server assert is declared: the load rule an assert requires', async ({ page }) => {
-    // gateStrip's second clause. A server edit is not the only one a Save carries: a client rule an
-    // assert's requiresLoad names re-decides that assert, so once the document declares a server
-    // assert, ANY edit can move a component. E26's own kafka already FAILs on lag-spike, so it is
-    // cut to the shape where the load rule alone decides it — needs-load (requiresLoad
-    // load:unreachable, which this run misses) and parked — with the word Java gives that file
-    // for kafka, NOT_EVALUATED.
+  test('[U] the load an assert requires projects when its condition is edited, and a client-only edit projects nothing', async ({ page }) => {
+    // gateStrip's second clause. Until spec 006 a client rule an assert's requiresLoad named
+    // re-decided that assert, so ANY edit could move a component. Now the condition is the assert's
+    // own (C5), so a client-only edit moves no component, and an edit of the condition does. E26's
+    // own kafka already FAILs on lag-spike, so it is cut to the shape where the load alone decides
+    // it — needs-load (requiresLoad 100000/s on the whole run, which this run misses) and parked —
+    // with the word Java gives that file for kafka, NOT_EVALUATED.
     await loadClean(page, 'E26');
     await switchTab(page, 'server');
     await page.evaluate(() => {
@@ -964,10 +964,23 @@ test.describe('SF5: the catalogue reaches every report', () => {
       .toHaveText('LOAD NOT ACHIEVED');
     await expect(page.locator('.wir-would-be')).toHaveCount(0);
 
-    // Only the client rule moves: load:unreachable lowered below what the run achieved.
+    // Only a client rule moves: load:unreachable lowered below what the run achieved. No server
+    // assert reads it, so nothing on the Server tab moves.
     await page.evaluate(() => (window as any).WIR.asserts._retune('load:unreachable', 10, 'fail'));
     expect(await page.evaluate(() => (window as any).WIR.document.countOf('server'))).toBe(0);
     expect(await page.evaluate(() => (window as any).WIR.document.count())).toBe(1);
+    await expect(kafka.locator('tr.wir-kpi-row', { hasText: 'needs-load' }).locator('.wir-chip'))
+      .toHaveText('LOAD NOT ACHIEVED');
+    await expect(page.locator('.wir-would-be')).toHaveCount(0);
+
+    // needs-load's own condition lowered to 10/s, which the run reached.
+    await page.evaluate(() => {
+      const W = (window as any).WIR.serverKpis;
+      W.edit(W._keyOf('needs-load'));
+      W.set('loadValue', '10');
+      W.applyEditor();
+    });
+    expect(await page.evaluate(() => (window as any).WIR.document.countOf('server'))).toBe(1);
     // needs-load is judged now, on cpu's maximum far over its limit of 1: a Save FAILs kafka.
     await expect(kafka.locator('tr.wir-kpi-row', { hasText: 'needs-load' }).locator('.wir-chip')).toHaveText('FAIL');
     await expect(kafka.locator('.wir-would-be')).toHaveText('→ FAIL if saved');

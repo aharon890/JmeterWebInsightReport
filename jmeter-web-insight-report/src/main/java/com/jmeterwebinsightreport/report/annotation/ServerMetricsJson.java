@@ -539,7 +539,8 @@ public class ServerMetricsJson {
     private Map<String, SourceJson> sources;
     private Map<String, EnvironmentJson> environments;
     private String defaultEnv;
-    private String requiresLoad;
+    /** The block's default load condition (C5): an object as written, or the retired string, which the mapper refuses. */
+    private Object requiresLoad;
     private CollectionJson collection;
     /**
      * {@code serverMetrics.asserts} — the key D25 gave the list. The class and accessor names
@@ -582,8 +583,8 @@ public class ServerMetricsJson {
     public void setEnvironments(Map<String, EnvironmentJson> environments) { this.environments = environments; }
     public String getDefaultEnv() { return defaultEnv; }
     public void setDefaultEnv(String defaultEnv) { this.defaultEnv = defaultEnv; }
-    public String getRequiresLoad() { return requiresLoad; }
-    public void setRequiresLoad(String requiresLoad) { this.requiresLoad = requiresLoad; }
+    public Object getRequiresLoad() { return requiresLoad; }
+    public void setRequiresLoad(Object requiresLoad) { this.requiresLoad = requiresLoad; }
     public CollectionJson getCollection() { return collection; }
     public void setCollection(CollectionJson collection) { this.collection = collection; }
     public List<KpiJson> getAsserts() { return asserts; }
@@ -707,8 +708,8 @@ public class ServerMetricsJson {
         private String unit;
         private Map<String, Object> reduce;
         private String across;
-        private String requiresLoad;
-        private String divideBy;
+        /** The load this assert needs (C5): an object as written, or the retired string, which the mapper refuses. */
+        private Object requiresLoad;
         private Map<String, Object> warn;
         private Map<String, Object> fail;
         private String pack;
@@ -740,10 +741,8 @@ public class ServerMetricsJson {
         public void setReduce(Map<String, Object> reduce) { this.reduce = reduce; }
         public String getAcross() { return across; }
         public void setAcross(String across) { this.across = across; }
-        public String getRequiresLoad() { return requiresLoad; }
-        public void setRequiresLoad(String requiresLoad) { this.requiresLoad = requiresLoad; }
-        public String getDivideBy() { return divideBy; }
-        public void setDivideBy(String divideBy) { this.divideBy = divideBy; }
+        public Object getRequiresLoad() { return requiresLoad; }
+        public void setRequiresLoad(Object requiresLoad) { this.requiresLoad = requiresLoad; }
         public Map<String, Object> getWarn() { return warn; }
         public void setWarn(Map<String, Object> warn) { this.warn = warn; }
         public Map<String, Object> getFail() { return fail; }

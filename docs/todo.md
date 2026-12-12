@@ -194,7 +194,8 @@ Low:
     - D3: `wir-collect --record DIR`, writing recordings
     - D4: a `# wir match <component> <match>` comment in a long CSV, checked at collect time
       (a WARNING only)
-    - E3/N7: a WARNING finding for an empty `requiresLoad` or `divideBy` (documented in 4.1.8)
+    - E3/N7: a WARNING finding for an empty `requiresLoad` or `divideBy` (documented in 4.1.8). Moot since
+      spec 006: a string `requiresLoad` is refused, and `divideBy` is retired
     - B3: "N missing slots lie before the ramp-up end" in a LOW_COVERAGE detail; D28 kept
     - F1/F3: doc starting points for pg_stat_statements (DB time/s, statements/s) and Hikari
       pending, once each query is checked on petstore

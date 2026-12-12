@@ -89,18 +89,18 @@ class NotJudgedTest {
         // The line is drawn at whose fault it is. INVALID_RULE is the file; SOURCE_FAILED and
         // LOW_COVERAGE are a declared collection that did not happen. NO_MATCH is legitimate on
         // a subset plan or environment (plans/asserts-config-errors-fail.md §1, reaffirmed for
-        // the server side); NO_VALUE is the run's data; LOAD_NOT_ACHIEVED is already a FAIL on
-        // the load rule it depends on and must not exit 1 a second time under a different flag.
+        // the server side); NO_VALUE is the run's data; LOAD_NOT_ACHIEVED is the run missing the load the
+        // assert states (C5), and TOO_FEW_POINTS the run too short for the minimum it was given (C7).
         assertEquals(EnumSet.of(NotJudged.INVALID_RULE, NotJudged.SOURCE_FAILED, NotJudged.LOW_COVERAGE),
                 filter(NotJudged::isConfigError));
     }
 
     @Test
-    void serverOnlyReasonsAreExactlyTheThreeAddedForServerMetrics() {
+    void serverOnlyReasonsAreExactlyTheFourOnlyAServerAssertCanProduce() {
         // The client parity vectors are refused if they claim one of these, and demanded to
         // cover everything else. Moving a reason across this line moves a test obligation.
-        assertEquals(EnumSet.of(NotJudged.SOURCE_FAILED, NotJudged.LOW_COVERAGE, NotJudged.LOAD_NOT_ACHIEVED),
-                filter(NotJudged::serverOnly));
+        assertEquals(EnumSet.of(NotJudged.SOURCE_FAILED, NotJudged.LOW_COVERAGE, NotJudged.LOAD_NOT_ACHIEVED,
+                        NotJudged.TOO_FEW_POINTS), filter(NotJudged::serverOnly));
     }
 
     @Test

@@ -462,13 +462,14 @@ Full reference with the meaning and the fix for each:
   one function testing a declared band against a measured number. Everything else — a parked
   rule, a target that matched nothing, a metric this run cannot produce, a rule the file got
   wrong — is `NOT_JUDGED` with a `reason`: `DISABLED`, `NO_MATCH`, `NO_VALUE`, `INVALID_RULE`.
-  Three more reasons belong to server asserts only and never appear on a client rule:
+  Four more reasons belong to server asserts only and never appear on a client rule:
   `SOURCE_FAILED` (the series could not be collected: the source refused or never answered it, a
   placeholder could not be resolved, a catalogue metric has no Prometheus query, or a CSV row of it
   could not be read; the reason says which), `LOW_COVERAGE` (data arrived below the coverage
-  floor, measured over the collected window), `LOAD_NOT_ACHIEVED` (the load it depends on was not
-  established: the client load rule it names in `requiresLoad` FAILED or was not judged at all, or
-  the one it names in `divideBy` was not judged; a `divideBy` rule that FAILED still divides). One vocabulary
+  floor, measured over the collected window), `LOAD_NOT_ACHIEVED` (the run did not reach the load its
+  `requiresLoad` asks for, or the condition's target matched no sampler; the reason names the
+  throughput measured), `TOO_FEW_POINTS` (the judged window held fewer points than the run's
+  `webinsight.report.server.minimumpoints` asks for; the reason names both). One vocabulary
   for both kinds of gate, so a server assert and a client rule that matched nothing say the same
   word.
 - **`NOT_JUDGED` never moves the verdict in either direction.** It cannot fail a run and cannot
@@ -482,7 +483,7 @@ Full reference with the meaning and the fix for each:
   was; both lines there read it as `(.gate.failed // 0)`.)
 - **Two arithmetics, both closed.** `passed + warned + failed + notJudged.total == declared`,
   and `disabled + noMatch + noValue + invalidRule + sourceFailed + lowCoverage + loadNotAchieved
-  == notJudged.total`, so a pipeline can check the sums itself. The three
+  + tooFewPoints == notJudged.total`, so a pipeline can check the sums itself. The four
   server-only keys are always present — zero on a run with no server metrics — because a key
   that appears only when non-zero is a key a sum check cannot rely on.
 - **Every declared rule is counted**, including one whose target is missing, empty, written in
@@ -579,7 +580,8 @@ tab, its *Download to apply*, *Copy file* and the Notes tab's *Save Annotations*
 `server-asserts.json`, the server file's own keys and the block. Each tab's unsaved pill counts its
 own file, **Open file…** takes an opened file's client part only, and the message after a save names
 the file the run read. A Download is off, with the reason, where the run could not read the server
-file or both files declared the block. A run given one file saves one file, as below.
+file (the Server tab's), or where the annotations file still holds a `serverMetrics` block the run did
+not read because a server asserts file was given (the Asserts tab's: saving would drop that block). A run given one file saves one file, as below.
 
 **One file, two slices.** Client rules and server asserts live in the same annotations file, and
 every way of saving it — the Asserts tab's save menu, the Notes tab's *Save Annotations* — writes
@@ -721,9 +723,11 @@ when the two disagree.
   and `defaultEnv` the one used when `wir-collect` is given no `--env`. `collection.coverageFloor`
   (default `0.9`) is the share of the collected window a series must cover, below which its assert
   is `LOW_COVERAGE`; `collection.excludeRampUp` (default `true`) leaves the ramp-up out of the
-  judged window. `requiresLoad` (on the block, as a default, or on an assert) names a client
-  throughput rule that must PASS or WARN for the assert to be judged, and `divideBy` names one whose
-  measured value the assert's number is divided by, per unit of load. Both are optional.
+  judged window. `requiresLoad` (on the block, as a default, or on an assert) states the load the
+  assert is judged under, `{"target": {…}, "metric": "throughput", "gte": 0.8}` (or `gt`): a target
+  of this run and the throughput it must reach there. Not reached, the assert is `LOAD_NOT_ACHIEVED`.
+  It is optional and names no client rule (spec 006); `divideBy` is retired, refused with a sentence
+  saying to divide inside the query.
 - **The catalogue's types.** `postgres` (postgres_exporter), `kafka` (kafka_exporter and the JMX
   exporter with Strimzi's rules; its request latencies, request-handler idle and lag in seconds have
   no Prometheus query under those, so they are collected from a `--csv` export), `redis` (redis_exporter), `host-linux` (node_exporter: CPU busy
@@ -757,9 +761,14 @@ when the two disagree.
   `sustainedFor`, `breachBudget` or `over` written at its top level instead of under
   `reduce.over`), and `failsBuild` on a component are each refused with a sentence naming what to
   write instead, so a file carrying one cannot quietly judge less than it says.
-- **Statuses.** The same four as the client side, and the same reasons, plus three that belong to
-  server asserts only: `SOURCE_FAILED`, `LOW_COVERAGE` and `LOAD_NOT_ACHIEVED`. Coverage is
+- **Statuses.** The same four as the client side, and the same reasons, plus four that belong to
+  server asserts only: `SOURCE_FAILED`, `LOW_COVERAGE`, `LOAD_NOT_ACHIEVED` and `TOO_FEW_POINTS`. Coverage is
   measured over the **collected window**.
+- **Every verdict says how many points it was taken on** (spec 006): the steps of the judged window
+  holding a value from any instance, written under the board's Actual (`on 48 points`), as the CI/CD
+  JSON's `serverAsserts[].pointsJudged` and as the JUnit body's `points:` line. The run's
+  `webinsight.report.server.minimumpoints` sets the fewest an assert is judged on; under it the assert is
+  `TOO_FEW_POINTS`, which never fails a build. Absent, there is no minimum.
 - **Separate from the client verdict, everywhere.** The Server tab, the header chip, the Summary
   tab's server card and `serverStatus` in the CI/CD JSON. The client badge never moves for a
   server assert.
@@ -769,8 +778,11 @@ when the two disagree.
   an estimate on a capped series), a *Validate query* status line under the query field (an exact
   lookup against what was collected, never an estimate), *Generate from this run*, drag-to-retune on the
   charts, and a component's description and match edited, or the component deleted with its
-  asserts, from its card's **⋯** — all drafts with an Undo where they remove something, saved with
-  the client rules in the one file.
+  asserts, from its card's **⋯** — all drafts with an Undo where they remove something. On a run
+  with one annotations file they are saved with the client rules in that file; on a run given a
+  server asserts file (`webinsight.report.serverasserts`) the Server tab's **Download** saves them
+  to `server-asserts.json`, the server file's own keys and the `serverMetrics` block, apart from the
+  client file.
 
 Full walkthrough: [Server tab](Tutorial/13-Server-Tab.md).
 
@@ -891,6 +903,12 @@ The same report, numbers, asserts and Server tab for a run of any load tool, bui
 - **`build-report`**: `java -jar jmeter-web-insight-report-<version>.jar build-report` builds the report from run data
   (`--run-data`) or from k6's own files (`--from k6 --k6-results ... --k6-summary ...`). It runs from the standalone
   bundle on a machine with no JMeter.
+- **`print-asserts`**: `java -jar jmeter-web-insight-report-<version>.jar print-asserts --annotations FILE
+  [--serverasserts FILE] ...` prints the asserts a test's files declare as JSON (`type: asserts`, format 2.0: each
+  input a `client` part and a `server` part that share nothing, each with its own file, problem, list and findings),
+  each entry in the report JSON's own keys and numbers, with `idDerived`, `enabled`, the bands and `criteria`; an assert the file alone
+  makes unjudgeable says why. Exit 0 when printed, 1 when nothing could be. perf hub keeps it as a test's current
+  asserts ([Printing the asserts a test declares](Tutorial/12-Asserts-Tab.md#printing-the-asserts-a-test-declares)).
 - **Run data**: the common format, JSON Lines, version 1.0, with a published JSON Schema
   (`schema/run-data.schema.json`). A JMeter run writes it with `-Jwebinsight.report.rundata=true`; a report rebuilt
   from it equals the original.
@@ -951,18 +969,19 @@ Every report generation produces a `web-insight-report.json` alongside the web r
     "status": "FAIL", "declared": 13, "evaluated": 12,
     "passed": 8, "warned": 1, "failed": 1,
     "notJudged": { "total": 3, "disabled": 1, "noMatch": 1, "noValue": 0, "invalidRule": 1,
-                   "sourceFailed": 0, "lowCoverage": 0, "loadNotAchieved": 0 }
+                   "sourceFailed": 0, "lowCoverage": 0, "loadNotAchieved": 0, "tooFewPoints": 0 }
   },
   "assertions": [
     { "id": "checkout-p95", "target": "POST /checkout", "targetKind": "sampler",
       "metric": "p95", "unit": "ms", "status": "FAIL", "matched": 1,
       "attainment": { "actual": 2340, "failThreshold": 800, "consumed": 2.925, "breached": true },
       "results": [ { "sampler": "POST /checkout", "actual": 2340, "status": "FAIL",
-                     "predicate": "gt", "threshold": 800 } ] },
+                     "predicate": "gt", "threshold": 800 } ],
+      "warn": { "gt": 600.0 }, "fail": { "gt": 800.0 }, "criteria": "warn > 600 ms · fail > 800 ms" },
     { "id": "search-tail", "target": "GET /search*", "targetKind": "match",
       "metric": "p99.99.9", "unit": "", "status": "NOT_JUDGED",
       "notJudged": "INVALID_RULE", "reason": "unknown metric 'p99.99.9'", "matched": 0,
-      "results": [] }
+      "results": [], "fail": { "gt": 3000.0 }, "criteria": "fail > 3000" }
   ],
   "findings": [
     { "severity": "error", "ruleId": "search-tail",
@@ -987,6 +1006,13 @@ whole Aggregate Report table.
 block, which is the case that most needs it. The keys above are real and in the order written; the
 two arrays are abridged here.
 
+Each `assertions[]` entry ends with what the rule is judged against, whatever it decided: `warn`
+and `fail` in the server asserts' `{"gt": 800.0}` form, and `criteria`, the text of the Asserts
+tab's Criteria column and of JUnit's `criteria:` line (`warn > 600 ms · fail > 800 ms`, one space each
+side of the dot). A band the run could not read is absent, and so is `criteria` when no band is
+readable; the entry's `reason` then says why. Compare bands as numbers: the file writes `800`, the
+JSON `800.0`.
+
 **On a run with server asserts**, three more keys, written only once the server asserts were
 evaluated (so not on the interim report, and not when the payload was refused):
 
@@ -998,13 +1024,13 @@ evaluated (so not on the interim report, and not when the payload was refused):
     { "id": "kafka", "label": "Kafka", "type": "custom", "collectionId": "df8778b7fa474d95",
       "status": "FAIL", "declared": 4, "evaluated": 3, "passed": 1, "warned": 0, "failed": 1,
       "notJudged": { "total": 2, "disabled": 1, "noMatch": 0, "noValue": 0, "invalidRule": 0,
-                     "sourceFailed": 0, "lowCoverage": 0, "loadNotAchieved": 1 } }
+                     "sourceFailed": 0, "lowCoverage": 0, "loadNotAchieved": 1, "tooFewPoints": 0 } }
   ],
   "serverAsserts": [
     { "id": "up-fails", "component": "kafka", "query": "up", "unit": "msgs",
       "reduce": { "kind": "max" }, "across": "max", "status": "FAIL", "actual": 49.0,
-      "coverage": 1.0, "instances": 1, "warn": { "gt": 10.0 }, "fail": { "gt": 20.0 },
-      "breached": { "gt": 20.0 } }
+      "coverage": 1.0, "pointsJudged": 48, "instances": 1, "warn": { "gt": 10.0 }, "fail": { "gt": 20.0 },
+      "breached": { "gt": 20.0 }, "criteria": "warn > 10 msgs · fail > 20 msgs" }
   ]
 }
 ```
@@ -1020,7 +1046,8 @@ evaluated (so not on the interim report, and not when the payload was refused):
 - **`serverAsserts[]`** — one entry per server assert: what it asked (`component`, `metric` when
   it names a catalogue metric, `query`, `reduce`, `across`, bands), what was measured
   (`actual`, `coverage` of the collected window, `instances`) and its status, with `notJudged` and
-  a `reason` when it decided nothing.
+  a `reason` when it decided nothing; last, `criteria`, the Server tab's Criteria text in the
+  verdict's unit (`B/min` for a slope).
 
 The example above is abridged.
 
@@ -1035,8 +1062,9 @@ is not refused here. When it judged nothing because a check could not run — `I
 `SOURCE_FAILED`, `LOW_COVERAGE`, or a refused payload an enabled server assert needed — the run
 exits 1 through `failonerror`: pair this line with `failonerror` (the default), or use STRICT. A
 query that matched nothing (`NO_MATCH`), a parked assert (`DISABLED`), a value that could not be
-measured (`NO_VALUE`), a load that was not established (`LOAD_NOT_ACHIEVED`) and a component with
-no asserts exit 0, and neither line refuses them. The four not-judged reasons are counted in
+measured (`NO_VALUE`), a load that was not established (`LOAD_NOT_ACHIEVED`), a window with fewer
+points than the run's minimum (`TOO_FEW_POINTS`) and a component with
+no asserts exit 0, and neither line refuses them. The five not-judged reasons are counted in
 `serverComponents[].notJudged`; a component with no asserts is counted in none of them — it reads
 `NOT_EVALUATED` with `declared` 0.
 
@@ -1108,7 +1136,7 @@ asked" and "the plugin checked, and here is the answer".
 | What happened | Exit, by default | The flag that changes it |
 |---|---|---|
 | Client gate FAIL, or FAIL on any server component | 0 | `failonassert=true` → 1 |
-| WARN, or `NOT_JUDGED` as `DISABLED`, `NO_MATCH`, `NO_VALUE` or `LOAD_NOT_ACHIEVED` | 0 | none |
+| WARN, or `NOT_JUDGED` as `DISABLED`, `NO_MATCH`, `NO_VALUE`, `LOAD_NOT_ACHIEVED` or `TOO_FEW_POINTS` | 0 | none |
 | `INVALID_RULE` on a client rule, or an annotations file that is not JSON | 1 | `failonerror=false` → 0 |
 | `INVALID_RULE` on a server assert, `SOURCE_FAILED` / `LOW_COVERAGE`, a `serverMetrics` block that does not read, or a missing or refused payload while a server assert is declared | 0, said as `SERVER NOT JUDGED` | `webinsight.report.server.failonerror=true` → 1 |
 | An unquoted `-Jwebinsight.report.x=y` split by PowerShell into a property named `webinsight` | 1 | `failonerror=false` → 0 |
@@ -1171,11 +1199,12 @@ by its measurement and the band it breached (`p50 119.361 ms breached > 119.36 m
 
 The root `<testsuites>` `tests`/`failures` counts are the **sampler suite's only**; each other
 suite carries its own counts. In a server suite a FAIL, and a check that could not
-run — `SOURCE_FAILED`, `LOW_COVERAGE`, `INVALID_RULE` — is a `<failure>`; the other `NOT_JUDGED`
-reasons are `<skipped>`, and a WARN is a `<system-out>`. Each testcase body names the assert's
-`component:`, its `metric:` when it names a catalogue metric, then `query:`, `reduce:` (when the reducer could be read), `divideBy:`
-when it is a ratio, and `criteria:`. Numbers are in the unit the verdict compares: `B/min` for a
-`slope`, `msgs ÷ load:throughput` for a `divideBy`.
+run — `SOURCE_FAILED`, `INVALID_RULE` — is a `<failure>`; a `LOW_COVERAGE`, not enough data to judge,
+is a `<skipped>` naming the reason (since 2026-12-09, so a short run lists no failed test in Jenkins,
+and a `junit` step does not mark the build UNSTABLE over it; STRICT and `server.failonerror` still count it), and so are the other `NOT_JUDGED`
+reasons, and a WARN is a `<system-out>`. Each testcase body names the assert's
+`component:`, its `metric:` when it names a catalogue metric, then `query:`, `reduce:` (when the reducer could be read)
+and `criteria:`. Numbers are in the unit the verdict compares: `B/min` for a `slope`.
 
 Every testsuite opens with the run identity:
 
@@ -1439,11 +1468,12 @@ All settings can be overridden via JMeter `-J` properties. CLI properties take p
 | `webinsight.report.title` | `JMeter Web Insight Report` |
 | `webinsight.report.baseline` | Auto-detect `baseline.jtl` |
 | `webinsight.report.annotations` | Auto-detect `report-annotations.json` (at WARN — someone else's rules in a shared directory would otherwise decide your gate verdict silently) |
-| `webinsight.report.serverasserts` | none, never auto-detected — a file holding the `serverMetrics` block, read beside the annotations file as if it were in it (the listener's **Server Asserts File** field, `build-report --serverasserts`). A `serverMetrics` block in both files is refused: nothing is judged on the server side |
+| `webinsight.report.serverasserts` | none, never auto-detected — a file holding the `serverMetrics` block, judged as if it were in the annotations file but read on its own, so a file that cannot be read costs only its own side; a `serverMetrics` block left in the annotations file is then not read (the listener's **Server Asserts File** field, `build-report --serverasserts`). A `serverMetrics` block in both files is refused: nothing is judged on the server side |
 | `webinsight.report.rampup` | `0` (ms, overlay on charts) |
 | `webinsight.report.junit` | `false` |
 | `webinsight.report.failonerror` | `true` — an incomplete artifact set, or a gate that could not be built from the file, exits non-zero |
 | `webinsight.report.failonassert` | `false` — `true` exits non-zero on a client FAIL or a FAIL on any server component |
+| `webinsight.report.server.minimumpoints` | none — the fewest points (steps of the judged window holding a value) a server assert is judged on; under it the assert is `TOO_FEW_POINTS`, never a failure. Not a whole number of 1 or more: warned about and ignored |
 | `webinsight.report.servermetrics.*` | none — for a CSV given to `-g` or to the listener's Rebuild button: `step`, `clockoffset`, `timezone`, `from`, `layout`, `columns`, `csvcolumns`, `component`, `env`, each the collector's flag of the same name |
 | `webinsight.report.servermetrics` | none, never auto-detected — a CSV exported from a monitoring tool, which `jmeter -g` collects in-process, or the `server-metrics.json` payload `wir-collect` wrote for this run. Read by the `-g -o` step and by the listener's **Rebuild report with server data** button, where it wins over the **Server data (CSV)** field. At the end of a run the listener writes its report before the server data exists and ignores the property, so one `run.properties` serves both commands |
 | `webinsight.report.externaldata` | `false` — `true` always writes the chart data to a sibling `-data.js` (see [External Data Mode](#external-data-mode)) |

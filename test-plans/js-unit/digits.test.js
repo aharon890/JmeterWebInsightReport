@@ -67,6 +67,27 @@ test('the vectors file carries the band write cases', () => {
     });
 });
 
+/* Spec 006, iteration 2: an assert's criteria text, against WIR.javaText.criteria, which both tabs'
+   Criteria columns write — DigitsTest runs the same cases against Predicate.describeCriteria, which
+   JUnit and the CI/CD JSON write. The vectors hold a band in the file's form, {"gt": 300}; the page
+   holds it as {op, value}. */
+test('the vectors file carries the criteria cases', () => {
+    assert.ok((VECTORS.criteriaCases || []).length >= 14,
+        'digits-vectors.json carries ' + (VECTORS.criteriaCases || []).length + ' criteria cases');
+});
+
+function pageBand(band) {
+    if (!band) return null;
+    const op = Object.keys(band)[0];
+    return { op: op, value: band[op] };
+}
+
+(VECTORS.criteriaCases || []).forEach((c) => {
+    test('criteria written: ' + c.name, () => {
+        assert.strictEqual(WIR.javaText.criteria(pageBand(c.warn), pageBand(c.fail), c.unit), c.expect);
+    });
+});
+
 test('a band that is not a finite number is its own word, as Double.toString writes it', () => {
     assert.strictEqual(WIR.javaText.trim(NaN), 'NaN');
     assert.strictEqual(WIR.javaText.trim(Infinity), 'Infinity');

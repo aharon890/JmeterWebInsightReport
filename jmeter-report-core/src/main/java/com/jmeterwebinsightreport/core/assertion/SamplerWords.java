@@ -6,10 +6,9 @@ import java.util.Map;
  * The run's word for a sampler, in the few sentences the judge writes (spec 001, contracts/page-words.md).
  *
  * <p>The page's words are one table, the report module's {@code templates/page-words.json}, with a column per tool:
- * "sampler" on a JMeter run, "request" on a k6 run. Four sentences the judge writes into the CI/CD JSON and JUnit
- * name a sampler: a metric that is not available per sampler ({@link Usability}), a {@code divideBy} rule that
- * matched several ({@code ServerKpiEvaluator}), the retired {@code onMissing} key ({@code AssertionRuleMapper}) and
- * a run that contained none ({@link AssertionValidator}). Each reads the run's column's {@code sampler} and
+ * "sampler" on a JMeter run, "request" on a k6 run. Three sentences the judge writes into the CI/CD JSON and JUnit
+ * name a sampler: a metric that is not available per sampler ({@link Usability}), the retired {@code onMissing} key
+ * ({@code AssertionRuleMapper}) and a run that contained none ({@link AssertionValidator}). Each reads the run's column's {@code sampler} and
  * {@code samplers} through this, handed in by whoever knows the run's tool ({@code PageWords.samplerWords}), and
  * report.js's mirror reads the same two keys through {@code W(key)}, so the page and the run say one sentence.
  *

@@ -702,7 +702,7 @@ collects with whichever plugin JAR that one holds.
   "components":   { "<id>": { "type": "postgres", "description": "…", "match": "…" } },
   "environments": { "<NAME>": { "vars": { "<key>": "<value>" } } },
   "defaultEnv":   "<NAME>",
-  "requiresLoad": "<client rule id>",
+  "requiresLoad": { "target": { "scope": "overall" }, "metric": "throughput", "gte": 0.8 },
   "collection":   { "coverageFloor": 0.9, "excludeRampUp": true },
   "asserts":      [ { … } ]
 }
@@ -728,9 +728,13 @@ keeps the client asserts, markers and notes:
 | The listener | its **Server Asserts File** field (the property wins over it) |
 | `build-report` | `--serverasserts server-asserts.json` |
 | `wir-collect` | `--annotations server-asserts.json` (it reads only the `serverMetrics` block) |
+| `print-asserts` | `--serverasserts server-asserts.json`, after the `--annotations` it joins ([Printing the asserts a test declares](12-Asserts-Tab.md#printing-the-asserts-a-test-declares)) |
 
-The run reads the two files as one: everything on this page applies unchanged, and `requiresLoad`
-and `divideBy` name client rules in the annotations file. It is never auto-detected. What can go
+The report reads both files, each for its own side and never merged: the client asserts, markers
+and notes from the annotations file, the server asserts from the server file, and everything on
+this page applies to the server file unchanged. The server file names
+nothing in the annotations file (a `requiresLoad` states its own load), so it can also be given
+alone, with no annotations file. It is never auto-detected. What can go
 wrong costs the server side only, as an unreadable block does:
 
 | The server asserts file | What the run does |
@@ -738,7 +742,7 @@ wrong costs the server side only, as an unreadable block does:
 | does not exist, is not JSON, or is not one object | `SERVER NOT JUDGED`, naming the file |
 | has no `serverMetrics` block | `SERVER NOT JUDGED`: it declares nothing |
 | holds a block of the wrong shape | as an unreadable block above |
-| and the annotations file both declare a `serverMetrics` block | `SERVER NOT JUDGED`, naming both files: move the block into one |
+| is given while the annotations file also holds a `serverMetrics` block | the server file wins: the annotations file's block is not read, and a warning in `jmeter.log` names it. The server side is judged from the server asserts file only (since 2026-12-09; before, neither was judged) |
 | holds other keys (`assertions`, `testNotes`, …) | a warning naming them; they are not read. `$schema`, `version` and `_comment` are allowed |
 
 An empty `"serverMetrics": {}` in the annotations file declares nothing, so it is not a conflict.
@@ -755,7 +759,8 @@ names the file this run read, to save it over. Each tab's unsaved pill counts it
 changes. **Open file…** on the Asserts tab takes the opened file's client part only: a
 `serverMetrics` block in it is left out, and the message says so. A Download is off, with the
 reason, where saving would replace a file with something the page never held: the server one when
-the server file could not be read or is not one object, and both when both files declared the block.
+the server file could not be read or is not one object, and the annotations one when the annotations
+file still holds a `serverMetrics` block the run did not read (saving it would drop that block: remove it by hand).
 
 ### Components
 
@@ -818,13 +823,12 @@ no declared environment is a configuration error.
 | `component` | A declared component id | required |
 | `metric` | A catalogue metric of the component's type. Supplies the query, `unit`, `reduce` and `across` | one of `metric` or `query` |
 | `query` | PromQL (or a CSV `metric` text), with `${env.*}` / `${run.*}`. Required on a `custom` component. Read trimmed of surrounding spaces, tabs and newlines, as every other text field is; an invisible character at either end (a no-break or zero-width space, a bidi or tag character, a C1 control) is not trimmed and raises a warning, because nothing will match it. One that an `${env.*}` value brings is invisible to the file's checks, so `wir-collect` prints the warning for the query it resolved | one of `metric` or `query` |
-| `unit` | The series' unit: what the collected values are in, written beside the numbers. Converts nothing. A verdict's number is written in it with `/min` added for a `slope` (`B/min`, or `/min` with no unit) and ` ÷ <rule>` for a `divideBy` (`% ÷ load:throughput`), wherever a verdict's number is written: the board, the Summary card, the Per instance panel, the picker, Set thresholds, the Generate review, the editor and JUnit; the CI/CD JSON keeps it as declared. So a slope's `unit` is `B`, never `B/min`, which would read `B/min/min` | the catalogue's, for a `metric` |
+| `unit` | The series' unit: what the collected values are in, written beside the numbers. Converts nothing. A verdict's number is written in it with `/min` added for a `slope` (`B/min`, or `/min` with no unit), wherever a verdict's number is written: the board, the Summary card, the Per instance panel, the picker, Set thresholds, the Generate review, the editor and JUnit; the CI/CD JSON keeps it as declared. So a slope's `unit` is `B`, never `B/min`, which would read `B/min/min` | the catalogue's, for a `metric` |
 | `reduce.kind` | `max`, `min`, `avg`, `last`, `pN` (0 < N < 100, e.g. `p95`, `p99.9`, nearest-rank), `slope` (least squares, **per minute**) | the catalogue's for a `metric`; otherwise required |
 | `reduce.over` | `max` and `min` only, one of: `{"sustainedFor": "30s"}`, the highest (lowest) level held for at least that long; `{"breachBudget": 0.02}`, the level exceeded at most that fraction of the time | — |
 | `across` | How instances fold into one number: `max` (the worst instance when higher is worse), `min` (the worst when lower is worse) or `avg` | the catalogue's for a `metric` (`min` on most metrics where lower is worse, such as `up` or a hit ratio, else `max`); otherwise `max` |
 | `warn`, `fail` | One operator each, `gt`, `gte`, `lt` or `lte`, and a literal number. `fail` is tested first | at least one |
-| `requiresLoad` | A client throughput rule id ([Advanced](13-Server-Tab.md#advanced)). An empty string reads as no key, so it takes the block's | the block's `requiresLoad` |
-| `divideBy` | A client load rule id ([Advanced](13-Server-Tab.md#advanced)). An empty string reads as no key: the number is judged undivided | — |
+| `requiresLoad` | The load the assert is judged under: `{"target": {…}, "metric": "throughput", "gte": …}` (or `"gt"`), a target as a client rule writes it and a positive number of requests a second; `metric` may be left out. Not reached: `LOAD_NOT_ACHIEVED` ([Advanced](13-Server-Tab.md#requiresload-judge-only-under-the-load-you-asked-for)) | the block's `requiresLoad` |
 
 `metric` and `query` together, or neither, is `INVALID_RULE`.
 
@@ -839,7 +843,7 @@ One no longer than a step is the plain reducer.
 These shapes are **warnings, not refusals**, because the verdicts are still correct: a warn band the
 fail band already covers; a downward band at or below zero on a reducer other than `slope` (a gauge
 can be negative, so the report does not guess); an upward band at or past a catalogue metric's
-[ceiling](13-Server-Tab.md#setting-thresholds), unless the assert is a `slope` or a `divideBy` ratio; and a `query` or
+[ceiling](13-Server-Tab.md#setting-thresholds), unless the assert is a `slope`; and a `query` or
 a component's `match` with an invisible character at either end. Two server asserts under one id is
 a warning too.
 
@@ -849,6 +853,12 @@ a warning too.
 |---|---|---|
 | `collection.coverageFloor` | Fraction 0..1. Below it a series is `INSUFFICIENT` → `LOW_COVERAGE`. Applied by `wir-collect`. A bad value warns and keeps the default | `0.9` |
 | `collection.excludeRampUp` | Cut `[start, start + --rampup]` from the judged window | `true` |
+
+The fewest points a server assert is judged on is the run's, not the file's: the JMeter property
+`webinsight.report.server.minimumpoints` (a whole number of 1 or more; absent, no minimum; a bad value warns
+and is ignored). A point is one step of the judged window holding a value from any instance. An assert
+judged on fewer is `NOT_JUDGED / TOO_FEW_POINTS` (`3 points; webinsight.report.server.minimumpoints asks for
+10`), which never fails a build. See [Judge only on enough points](13-Server-Tab.md#judge-only-on-enough-points-minimumpoints).
 
 ### Retired and refused keys
 
@@ -881,8 +891,9 @@ is judged. Each is refused with a sentence naming what to write instead.
 | `range` | Two bands in opposite directions, on two server asserts |
 | `warnAt` | The warn band you mean, `"warn": {"gt": 640}`. There is no implicit 80% |
 | `onMissing` | Nothing: a missing series is NOT_JUDGED with its reason, and the reason decides |
-| `onLoadShortfall` | `"requiresLoad": "<load rule id>"` |
-| `loadValidity` | Declare load once, as a client rule, and reference it with `requiresLoad` |
+| `onLoadShortfall` | `"requiresLoad": {"target": {"scope": "overall"}, "metric": "throughput", "gte": 10}`: a run that missed it leaves the assert `LOAD_NOT_ACHIEVED`, and a band is never rescaled |
+| `loadValidity` | `requiresLoad`, the load stated on the assert or the block |
+| `divideBy` | Nothing: divide inside the query (PromQL `/`), as Prometheus and Grafana do |
 | `required` | Nothing: every server assert can fail the build; one to watch gets a warn band and no fail band |
 | `scope` | Nothing: one window, the run's, minus the ramp-up with `collection.excludeRampUp` |
 | `overlayOn` | Nothing: which chart a series overlays is chosen in the report |

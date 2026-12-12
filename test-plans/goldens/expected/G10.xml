@@ -32,7 +32,7 @@ criteria: fail &lt; 100000 /s
       <failure message="Assertion &apos;checkout-p95-fails&apos;: p95 608 ms on POST /api/checkout breached &gt; 20 ms - a real breach, measured">
 target:   POST /api/checkout
 metric:   p95
-criteria: warn &gt; 10 ms  ·  fail &gt; 20 ms
+criteria: warn &gt; 10 ms · fail &gt; 20 ms
   [FAIL] POST /api/checkout = 608 ms
       </failure>
     </testcase>
@@ -48,20 +48,21 @@ criteria: warn &gt; 10 ms  ·  fail &gt; 20 ms
 component: kafka
 query:     up
 reduce:    max across max
-criteria:  warn &gt; 10 msgs  ·  fail &gt; 20 msgs
+criteria:  warn &gt; 10 msgs · fail &gt; 20 msgs
 actual:    49 msgs
+points:    48 in the judged window
 coverage:  100% of the collected window
 instances: 1
       </failure>
     </testcase>
     <testcase name="up-needs-load" classname="server-metrics">
-      <skipped message="Server assert was not judged because the load it depends on was not established: load rule &apos;load:unreachable&apos; FAILED: throughput 24.76/s breached &lt; 100000 /s"/>
+      <skipped message="Server assert was not judged because the load it depends on was not established: requiresLoad not met: throughput 24.76/s on the whole run, where it asks for ≥ 100000 /s"/>
     </testcase>
     <testcase name="parked" classname="server-metrics">
       <skipped message="Server assert was parked with enabled: false"/>
     </testcase>
   </testsuite>
-  <testsuite name="JMeter Web Insight Report - db" tests="6" failures="2" skipped="1">
+  <testsuite name="JMeter Web Insight Report - db" tests="6" failures="1" skipped="2">
     <properties>
       <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
     </properties>
@@ -70,18 +71,10 @@ instances: 1
     </testcase>
     <testcase name="up-sustained" classname="server-metrics">
     </testcase>
-    <testcase name="up-per-rps" classname="server-metrics">
+    <testcase name="up-load-met" classname="server-metrics">
     </testcase>
     <testcase name="sparse-low-coverage" classname="server-metrics">
-      <failure message="Server assert was collected below the coverage floor: coverage 6% of the collected window is below the floor 90%; no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)">
-component: db
-query:     sparse
-reduce:    max across max
-criteria:  fail &gt; 1
-problem:   Server assert was collected below the coverage floor: coverage 6% of the collected window is below the floor 90%; no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)
-coverage:  6% of the collected window
-instances: 1
-      </failure>
+      <skipped message="Server assert was collected below the coverage floor: coverage 6% of the collected window is below the floor 90%; no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)"/>
     </testcase>
     <testcase name="nothing-recorded" classname="server-metrics">
       <skipped message="Server assert matched nothing in this run: no row of the CSV names component db, metric nothing"/>

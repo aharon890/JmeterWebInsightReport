@@ -253,8 +253,8 @@ one shared resolver, so the number in a verdict is the number in the header tile
 **There are four, and no more.** Every rule ends in exactly one of them, and the counts in the
 `gate` block add up to the number declared — `passed + warned + failed + notJudged.total ==
 declared`, and `disabled + noMatch + noValue + invalidRule + sourceFailed + lowCoverage +
-loadNotAchieved == notJudged.total` — so a pipeline can check its own arithmetic instead of
-trusting that nothing fell between the buckets. The last three reasons belong to server
+loadNotAchieved + tooFewPoints == notJudged.total` — so a pipeline can check its own arithmetic instead of
+trusting that nothing fell between the buckets. The last four reasons belong to server
 asserts and are always zero on a client rule; they are in the block so it has one shape.
 
 | Status | Gates? | What it means | Typical fix |
@@ -276,21 +276,21 @@ report's tables, chips and filters show for it.
 |---|---|---|---|
 | `DISABLED` | `DISABLED` | `enabled: false`. | Nothing; it was parked on purpose. |
 | `NO_MATCH` | `UNMATCHED` | The target selected nothing — no sampler matched, or every match recorded no samples. | Usually the target: check it against the sampler names the run produced. The report offers a did-you-mean. |
-| `NO_VALUE` | `NO VALUE` | The metric is real but this run cannot produce it — an off-grid percentile with no retained distribution, a JTL column the test did not write. On a server assert: no point fell inside the judged window, or a `divideBy` divisor measured zero. | **The run**, not the file. The rule would work against a run carrying the data. |
-| `INVALID_RULE` | `INVALID` | The file is wrong: unknown metric, a metric that does not exist in the rule's scope, an unparseable pattern, no bands, an unreadable target. A server assert has causes of its own (an unknown component, a `requiresLoad` naming no throughput rule, a `sustainedFor` the collection's step cannot hold, …), listed on the [Server tab](13-Server-Tab.md#why-a-server-assert-was-not-judged). | The rule. The message names what is wrong and suggests the nearest valid name. |
+| `NO_VALUE` | `NO VALUE` | The metric is real but this run cannot produce it — an off-grid percentile with no retained distribution, a JTL column the test did not write. On a server assert: no point fell inside the judged window. | **The run**, not the file. The rule would work against a run carrying the data. |
+| `INVALID_RULE` | `INVALID` | The file is wrong: unknown metric, a metric that does not exist in the rule's scope, an unparseable pattern, no bands, an unreadable target. A server assert has causes of its own (an unknown component, a `requiresLoad` that cannot be read, a `sustainedFor` the collection's step cannot hold, …), listed on the [Server tab](13-Server-Tab.md#why-a-server-assert-was-not-judged). | The rule. The message names what is wrong and suggests the nearest valid name. |
 | `SOURCE_FAILED` | `SOURCE FAILED` | *Server asserts only.* The series could not be collected — the metric source refused it or never answered (authentication, timeout, DNS, a 5xx), a placeholder the collector could not resolve, a catalogue metric with no Prometheus query asked of Prometheus or a recording, or a row of a `--csv` export that could not be read. The reason quotes the collector's error, and the rest of the source may still have answered (`PARTIAL`). | What the reason names: credentials or the endpoint, usually DevOps, not the test author; or, for a CSV row, the file that was exported. |
 | `LOW_COVERAGE` | `LOW COVERAGE` | *Server asserts only.* Data arrived, but below the coverage floor — coverage measured over the collected window. | The collector's wait, the source's step, or the floor. |
-| `LOAD_NOT_ACHIEVED` | `LOAD NOT ACHIEVED` | *Server asserts only.* The load it depends on was not established: the client load rule it names (`requiresLoad`) FAILED, or was not judged at all, or the rule it divides by (`divideBy`) was not judged — so a band written for the target load says nothing about this run. A `divideBy` rule that FAILED still divides. | A FAIL: re-run the test; the load rule already carries the FAIL. Not judged: that rule's own reason — a renamed load sampler stands the server asserts down without failing the build. |
+| `TOO_FEW_POINTS` | `TOO FEW POINTS` | *Server asserts only.* The judged window held fewer points than the run's `webinsight.report.server.minimumpoints` asks for. The reason names both: `3 points; webinsight.report.server.minimumpoints asks for 10`. | The run: a longer run, a finer `--step`, or a lower minimum. |
+| `LOAD_NOT_ACHIEVED` | `LOAD NOT ACHIEVED` | *Server asserts only.* The run did not reach the load the assert's `requiresLoad` asks for (a target of this run and the throughput it must reach there), or that target matched no sampler, so the load was never measured — so a band written for the target load says nothing about this run. The reason names the throughput measured. | The run: re-run the test at the load the assert was written for, or lower the `requiresLoad` the assert states. |
 
-The three server-only reasons are counted on every gate and are always zero on a client rule; they
+The four server-only reasons are counted on every gate and are always zero on a client rule; they
 are in the vocabulary so a server assert and a client rule that matched nothing say the same word.
 `SOURCE_FAILED` and `LOW_COVERAGE` are configuration errors like `INVALID_RULE` — checks the file
-asked for that never ran. On the server side none of the three changes the exit code by default
+asked for that never ran. On the server side none of them changes the exit code by default
 (the server tab is a bonus on the client report); `webinsight.report.server.failonerror=true` makes
-them fatal, on every server component. `LOAD_NOT_ACHIEVED` is neither: what went wrong is the load rule's to report. Its FAIL is
-the client verdict; an `INVALID_RULE` load rule is a configuration error of its own; a disabled,
-unmatched or unmeasurable one reports nothing, and the server asserts that depend on it stand down
-without failing the build. Server asserts have their own tab and are grouped by component:
+them fatal, on every server component. `LOAD_NOT_ACHIEVED` and `TOO_FEW_POINTS` are neither: the server
+assert stands down without failing the build, and a `requiresLoad` that cannot be read is `INVALID_RULE`, refused when the
+file is read. Server asserts have their own tab and are grouped by component:
 see [Server tab](13-Server-Tab.md).
 
 **`INVALID_RULE` is not a verdict, and it still fails the run.** Those are two different
@@ -425,8 +425,10 @@ any whole-run metric works. The bands are the policy, and you choose it:
 - Declare **both** and you get the policy people usually want — warn when slightly short, fail
   when badly short.
 
-A server assert can name this rule with `requiresLoad`, so that a server band written for the
-target load stands down on a run that never reached it — see `LOAD_NOT_ACHIEVED` above.
+A server assert states its own load with `requiresLoad` (`{"target": {"scope": "overall"}, "metric":
+"throughput", "gte": 40}`), so that a server band written for the target load stands down on a run that
+never reached it — see `LOAD_NOT_ACHIEVED` above. It names no client rule: this rule is the client's
+verdict on the load, and the server assert's condition is its own.
 
 A file that carries a `loadValidity` block (`metric`, `target`, and `warn` / `fail` each with a
 `tolerance` fraction) is still read: at load it becomes exactly this rule, with the id

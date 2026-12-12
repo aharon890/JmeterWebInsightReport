@@ -335,14 +335,16 @@ disagree:
   "serverAsserts": [
     { "id": "up-fails", "component": "kafka", "query": "up", "unit": "msgs",
       "reduce": { "kind": "max" }, "across": "max", "status": "FAIL", "actual": 49.0,
-      "coverage": 1.0, "instances": 1, "warn": { "gt": 10.0 }, "fail": { "gt": 20.0 },
+      "coverage": 1.0, "pointsJudged": 48, "instances": 1, "warn": { "gt": 10.0 }, "fail": { "gt": 20.0 },
       "breached": { "gt": 20.0 } }
   ]
 }
 ```
 
 `serverStatus` is present exactly when `serverComponents` is. A server assert that names a catalogue
-metric also carries `"metric"` in `serverAsserts[]`. The full shape, and the JUnit suites, are in
+metric also carries `"metric"` in `serverAsserts[]`. `pointsJudged` is the number of
+[points the verdict was taken on](#judge-only-on-enough-points-minimumpoints), `null` when the assert was decided
+before its points were counted. The full shape, and the JUnit suites, are in
 [Export & CI/CD](11-Export-Integration.md).
 
 ### PASS can sit beside a problem, and the exit code reports it
@@ -355,10 +357,13 @@ whose data came in under the floor (`LOW COVERAGE`). The component reads **PASS*
 
 The status is the verdict on what was measured. The check that never ran is reported beside it: the
 `SERVER NOT JUDGED` console line, the "not judged" box at the top of the Server tab, the Summary
-card's "Needs looking at", the JUnit `<failure>` and the STRICT jq line below. It does not change the
+card's "Needs looking at", the JUnit `<failure>` (for `LOW COVERAGE` a `<skipped>` naming the reason, so a run
+too short for its rate windows lists no failed test in Jenkins) and the STRICT jq line below. It does not change the
 exit code unless `webinsight.report.server.failonerror=true` is set, in which case the run exits 1
 and the console line reads `CONFIG ERROR`. The DEFAULT line reads that run as a pass; use STRICT to
-refuse it from the JSON.
+refuse it from the JSON. The "not judged" box does not count an assert with too few points
+([`minimumpoints`](#judge-only-on-enough-points-minimumpoints)): its row in the table reads
+`TOO FEW POINTS`, not judged, and the box leaves it out.
 
 ### The header and filters
 
@@ -387,8 +392,8 @@ Then the actions:
 | **Edit document…** | The whole file as JSON, the same editor as the Asserts tab's, opened over this tab. The way to every `serverMetrics` key no form here edits: `environments`, the run-level `requiresLoad`, a component's id or type. **Apply as draft** makes it the page's document; Escape closes it |
 | `N unsaved changes` | The unsaved pill, the same count the Asserts tab shows, a note typed on the Notes tab included. On a run that read a server asserts file it counts that file's changes only. Absent on a page nobody has edited |
 
-When every seed would be stood down by a run-level `requiresLoad` that did not hold, Generate is
-replaced by a sentence saying so. Under the actions, a line can say what happened to a draft when
+When every seed would be stood down by a run-level `requiresLoad` the run did not reach, Generate
+is replaced by a sentence saying so, with the throughput measured. Under the actions, a line can say what happened to a draft when
 the page was loaded (see [Drafts and saving](#drafts-and-saving)).
 
 Then one filter row, the toolbar every table of the report has (spec 002):
@@ -457,8 +462,8 @@ The card's header reads, left to right:
   component**, say) keeps its card for its badge, the verdict this run was gated on, and the card
   says the document no longer declares it.
 
-Once you edit server asserts on the page (or a client rule one of them names in `requiresLoad` or
-`divideBy`), a badge whose rows now fold to something else also shows `→ PASS if saved` (or
+Once you edit server asserts on the page, a badge whose rows now fold to something else also shows
+`→ PASS if saved` (or
 whatever the rows now add up to), and a note in the header explains the arrow. It reads
 `→ ? if saved` when an assert on the component has no verdict on the page (it needs re-collection,
 or its series reached the page capped), so the fold cannot be known, and `→ not declared if saved`
@@ -483,9 +488,9 @@ Each card holds a table, with the same columns on every card so they line up:
 | Column | What it tells you |
 |---|---|
 | **Status** | PASS, WARN or FAIL when the server assert judged something, otherwise why not (below). Marked `edited` (changed on the page), `live` (judged again in the page because the assert, a client rule it names, or its component or the block around it was edited; an untouched row's verdict is the build's, and carries no marker) or `from the build` (a capped series, see [Limits](#limits)). The ▸ beside it opens the row |
-| **Server assert** | A catalogue assert by its metric's label (`Connections used (%)`), with its id under it, dim: the id names the JUnit testcase and is what a CI log is searched for. A custom assert by its id, with its description under it. An assert written without an id gets one derived from its component and its metric or query, marked `derived id`. `÷ load:throughput` and `needs load:throughput` mark the [advanced keys](#advanced) |
-| **Actual** | The one number the bands were compared with |
-| **Criteria** | The bands, `warn > 300 msgs · fail > 500 msgs`, plus the band that was breached |
+| **Server assert** | A catalogue assert by its metric's label (`Connections used (%)`), with its id under it, dim: the id names the JUnit testcase and is what a CI log is searched for. A custom assert by its id, with its description under it. An assert written without an id gets one derived from its component and its metric or query, marked `derived id`. `needs throughput ≥ 5 /s on POST /api/checkout` marks an assert that [requires a load](#requiresload-judge-only-under-the-load-you-asked-for) |
+| **Actual** | The one number the bands were compared with, and under it, dim, the [points](#judge-only-on-enough-points-minimumpoints) it was taken on: `on 48 points`. No points line when the assert was decided before its series was read (disabled, invalid, a load not reached, nothing collected) |
+| **Criteria** | The bands, `warn > 300 msgs · fail > 500 msgs`, plus the band that was breached. The bands' text is the JUnit `criteria:` line's and the CI/CD JSON's `serverAsserts[].criteria` |
 | **Coverage** | How much of the **collected window** has data (below) |
 | **Instances** | How many series the query returned, all judged. `21 (20 drawn)` when the chart draws fewer than were judged. A dash exactly when Coverage shows a dash too: nothing was measured. A series that was measured and decided nothing, such as `LOW COVERAGE`, still shows its instances, the count the CI/CD JSON and JUnit give |
 | *(actions)* | **Edit**, **Duplicate**, **Disable** / **Enable**, and **Delete**, which offers an **Undo** |
@@ -502,10 +507,8 @@ Rows are **worst first** within each card. A server assert that decided nothing 
 line under it with the sentence that explains why.
 
 Actual and Criteria are written in the unit the verdict compares in. For a `slope` that is per
-minute, `B/min` (`/min` alone when the assert has no unit). For a `divideBy` ratio it is per unit
-of the load, the way the chart axis writes it: `% ÷ load:throughput`. A slope ratio is both,
-`B/min ÷ load:throughput`. The Summary card, the Per instance panel, Set thresholds, the Generate
-review, the editor's band boxes and JUnit write the same unit. The CI/CD JSON's `unit` stays the
+minute, `B/min` (`/min` alone when the assert has no unit). The Summary card, the Per instance
+panel, Set thresholds, the Generate review, the editor's band boxes and JUnit write the same unit. The CI/CD JSON's `unit` stays the
 declared unit.
 
 A band is written with every digit the file gives it, never rounded: `warn > 0.4 s · fail > 2.955 s`.
@@ -520,9 +523,9 @@ write them, and as on the Asserts tab. The Asserts tab writes by this same rule,
 through the same code: bands as declared, and an Actual on its own side of every band the rule
 declares, from its own base of whole `ms` and `s` and two decimals otherwise. The JUnit XML writes
 the same digits: `max 3.004 s breached > 3 s` in the failure message and `actual:    3.004 s` in
-its body, where two decimals would write `3.00 s`. So does the reason a server assert carries when its
-load rule FAILED, which quotes the client's measured load beside the load rule's band:
-`load rule 'load:throughput' FAILED: throughput 12.496/s breached < 12.5 /s`, not `12.50/s`.
+its body, where two decimals would write `3.00 s`. So does the reason a server assert carries when the
+run did not reach its `requiresLoad`, which quotes the measured throughput beside the load it asks for:
+`requiresLoad not met: throughput 12.496/s on GET /edge, where it asks for ≥ 12.5 /s`, not `12.50/s`.
 
 ### Why a server assert was not judged
 
@@ -533,25 +536,26 @@ reason, and the board shows the reason with the sentence that explains it undern
 |---|---|---|---|
 | `DISABLED` | `DISABLED` | `"enabled": false`. A custom `query` is not collected either; a catalogue metric still is, as every metric of the component is, for the picker | No |
 | `UNMATCHED` | `NO_MATCH` | The source answered and the query matched no series (for a CSV: no row of the file names this component and metric — a file whose rows for it are all outside the run, or named with another case, is `SOURCE FAILED` instead, with the reason) | No, it is counted and reported |
-| `NO VALUE` | `NO_VALUE` | No point fell inside the judged window, the reducer had nothing to say, or a `divideBy` divisor measured zero | No |
-| `INVALID` | `INVALID_RULE` | The file is wrong, or the payload was collected for another version of it. In the file: an unknown component, component type or catalogue metric; `metric` and `query` both or neither; a `custom` component with no `query`; no band at all, or an unreadable one; an unknown reducer, or a tolerance it cannot take; a [refused key](16-Server-Reference.md#retired-and-refused-keys). Against the run: a `requiresLoad` or `divideBy` that names no client rule, or a rule that is not a throughput rule; a `divideBy` rule that matched more than one sampler; a `sustainedFor` longer than one step that is not a whole number of the collection's steps. Against the payload: no series was collected for this assert's query (the file changed after `wir-collect` ran). The sentence names which | No by default; **yes** under `webinsight.report.server.failonerror` |
+| `NO VALUE` | `NO_VALUE` | No point fell inside the judged window, or the reducer had nothing to say | No |
+| `INVALID` | `INVALID_RULE` | The file is wrong, or the payload was collected for another version of it. In the file: an unknown component, component type or catalogue metric; `metric` and `query` both or neither; a `custom` component with no `query`; no band at all, or an unreadable one; an unknown reducer, or a tolerance it cannot take; a [refused key](16-Server-Reference.md#retired-and-refused-keys). A `requiresLoad` that cannot be read (a client rule's id, which it named before spec 006; an `lt`; no `gte` or `gt`, or both; a number that is not positive), and a retired `divideBy`. Against the run: a `sustainedFor` longer than one step that is not a whole number of the collection's steps. Against the payload: no series was collected for this assert's query (the file changed after `wir-collect` ran). The sentence names which | No by default; **yes** under `webinsight.report.server.failonerror` |
 | `SOURCE FAILED` | `SOURCE_FAILED` | The series could not be fetched: authentication, DNS, timeout, a 5xx, a placeholder the collector could not resolve, a catalogue metric with no Prometheus query asked of Prometheus or a recording, or a CSV row of this series that could not be read | No by default; **yes** under `webinsight.report.server.failonerror` |
 | `LOW COVERAGE` | `LOW_COVERAGE` | Data came back, but below the coverage floor. The reason names the longest stretch with no point from any instance, when two or more steps in a row are empty: `no point between 2026-10-25T17:03:09Z and 2026-10-25T17:04:24Z (75 s)`, which is how a target that went away with its exporter shows (it writes no 0) | No by default; **yes** under `webinsight.report.server.failonerror` |
-| `LOAD NOT ACHIEVED` | `LOAD_NOT_ACHIEVED` | The client load rule it `requiresLoad` FAILED or was not judged, or the rule it `divideBy` was not judged. A `divideBy` rule that FAILED still divides | Not by itself. A load rule that FAILED: that FAIL is the client verdict, and exits 1 only under `failonassert`. A load rule that was not judged: that rule's own reason decides, so an `INVALID` client rule exits 1 under `failonerror`, and a disabled, unmatched or unmeasurable one fails nothing |
+| `TOO FEW POINTS` | `TOO_FEW_POINTS` | The judged window held fewer [points](#judge-only-on-enough-points-minimumpoints) than `webinsight.report.server.minimumpoints` asks for. The reason names both: `3 points; webinsight.report.server.minimumpoints asks for 10` | No. Like `NO VALUE` it is about the run, not the file: a JUnit `<skipped>`, and STRICT does not refuse it |
+| `LOAD NOT ACHIEVED` | `LOAD_NOT_ACHIEVED` | The run did not reach the load its [`requiresLoad`](#requiresload-judge-only-under-the-load-you-asked-for) asks for, or the condition's target matched no sampler, so the load was never measured. The reason names the throughput measured and where | No. It is neither a verdict nor a configuration error: the assert is counted and reported |
 
 On a report with no collected metrics (step 1's report, or one whose payload was refused), a server
 assert has no verdict to show:
 
 | Board reads | Means |
 |---|---|
-| `NOT EVALUATED` | The report has no collected metrics to judge the assert against. On step 1's report the line under the row reads *Not collected yet — run wir-collect with this file against this run's results, then regenerate the report to judge this server assert.* Over a refused payload it reads *Not judged — the server-metrics payload given to this report was refused, so nothing collected answers for this server assert.*, and the tab's notice says why it was refused. What needs no metrics is still decided on such a report: a disabled assert reads `DISABLED`, a refused one `INVALID`, one stood down by its load rule `LOAD NOT ACHIEVED`. A `NOT EVALUATED` row sorts last in its card, and its chip is drawn in the same neutral style as `DISABLED` |
+| `NOT EVALUATED` | The report has no collected metrics to judge the assert against. On step 1's report the line under the row reads *Not collected yet — run wir-collect with this file against this run's results, then regenerate the report to judge this server assert.* Over a refused payload it reads *Not judged — the server-metrics payload given to this report was refused, so nothing collected answers for this server assert.*, and the tab's notice says why it was refused. What needs no metrics is still decided on such a report: a disabled assert reads `DISABLED`, a refused one `INVALID`, one whose `requiresLoad` the run did not reach `LOAD NOT ACHIEVED`. A `NOT EVALUATED` row sorts last in its card, and its chip is drawn in the same neutral style as `DISABLED` |
 
 Two more states exist only on the page, while you edit:
 
 | Board reads | Means |
 |---|---|
 | `NEEDS RE-COLLECTION` | Nothing collected answers for the assert: you changed what it fetches (its component, metric or query, or its component's `match`), or it is new on this page and this collection holds nothing for it. For a catalogue metric that means the collector asked for it and got no data, which usually means the exporter does not publish it. The verdict is withheld, and the reason row says which case it is. Save and re-run `wir-collect` |
-| `NOT RE-JUDGED` | The series reached the page capped, and the build's verdict no longer answers for the assert: the assert is new or edited, a client rule it names in `requiresLoad` or `divideBy` was edited, or the block around it changed what it is judged under (the run-level `requiresLoad`, say). The page will not estimate from the thinned points. What needs no points is still decided live: a disabled or refused assert, its load rule, the series' collection status, a `sustainedFor` the step cannot hold. Save and run `jmeter -g` with the same payload |
+| `NOT RE-JUDGED` | The series reached the page capped, and the build's verdict no longer answers for the assert: the assert is new or edited, or the block around it changed what it is judged under (the run-level `requiresLoad` it inherits, say). A client rule edited beside it changes nothing. The page will not estimate from the thinned points. What needs no points is still decided live: a disabled or refused assert, its load condition, the series' collection status, a `sustainedFor` the step cannot hold. Save and run `jmeter -g` with the same payload |
 
 The report's own reasons and words are shared with the client side. See
 [Why a rule was not judged](10-Asserts-Apdex.md#why-a-rule-was-not-judged).
@@ -624,7 +628,7 @@ first, the lowest under `across: min`), as a top list does, so the bar the verdi
 Each bar is drawn in its instance's line colour. Each instance is named, there and in the Value over time legend, by the labels that tell it apart
 from the others (`pod=catalog-a`): a label every instance shares is left out, as Grafana's legend
 does; with one instance every label is written. Its axis is in the unit the verdict
-compares in, so a slope's bars are per minute and a `divideBy` ratio's are divided by the load. The
+compares in, so a slope's bars are per minute. The
 unit is written under the axis. Each line is labelled `warn` or `fail` at its top, the lower band's
 label to the left of its line and the higher one's to the right, so two close bands stay readable.
 On a row that was not judged the lines are muted and the labels are not. It shows which instance
@@ -637,10 +641,9 @@ From 1240px down the four row actions take two lines and the **Server assert** c
 room (about 326px at 1180, 202px at 1024), so a name stays on one or two lines. Below about 1024px
 the column stays about 200px wide and the board scrolls sideways inside its card.
 
-For a `slope` assert, or a `divideBy` one whose divisor the page cannot name, Value over time draws
-no bands against the series, because the verdict is not taken on that axis. The note under the
-panels says why. Per instance still draws a slope's bands, because its bars are the slopes
-themselves. A `divideBy` assert with no divisor draws no bands there either.
+For a `slope` assert Value over time draws no bands against the series, because the verdict is not
+taken on that axis. The note under the panels says why. Per instance still draws a slope's bands,
+because its bars are the slopes themselves.
 
 Axis ticks from a million up are written with their SI prefix (`6G`, `1.5M`), so they fit beside
 the plot. Every number the board and the tooltips state is written in full.
@@ -682,9 +685,7 @@ now, not only the one the report was generated with:
 - A line under the heading says which document it is. On a page nobody has edited it reads
   *In the file this report was generated with.* After a server edit it reads
   *In this draft, as the next run will read it*, followed by how many problems the generated file
-  had. A client-only edit does not change it, unless it changes the list itself: a client rule that
-  a server assert names in `requiresLoad` or `divideBy` can make that assert refused, or no longer
-  refused.
+  had. A client-only edit does not change it: no server assert names a client rule.
 - A problem you fix on the page leaves the list, and one you introduce joins it: a duplicate of a
   refused assert, a warn band the fail band covers, an imported band with a typo in its operator, a
   `defaultEnv` that names no declared environment, or a `coverageFloor` that is not a fraction.
@@ -696,7 +697,7 @@ now, not only the one the report was generated with:
   checked again after that. The report holds a credential in a var masked, so only the build saw
   the value it refused.
 - A row with no verdict on the page still says what no collection can change. A `NEEDS RE-COLLECTION`
-  row adds a refusal re-collecting will not answer, such as a `requiresLoad` naming no client rule
+  row adds a refusal re-collecting will not answer, such as a `requiresLoad` that cannot be read
   or a `sustainedFor` that no window of the collection's step can span. A capped row is judged on
   everything that does not need its points, so the same refusals appear there too. A
   `NOT RE-JUDGED` row has passed all of them, and adds nothing.
@@ -827,8 +828,8 @@ drag and among the run's findings, which never blocks anything:
 > connections.used.pct. If it never reads above its ceiling the band never fires and the server
 > assert reports PASS on every run
 
-It is worded *if* because a ceiling can be nominal. A `slope` and a `divideBy` ratio are not in the
-metric's unit, so no ceiling bounds them and they get no such warning.
+It is worded *if* because a ceiling can be nominal. A `slope` is not in the metric's unit, so no
+ceiling bounds it and it gets no such warning.
 
 An empty row reads `needs a band`, and **Add N server asserts** is disabled until every row has one.
 **Back** returns to the picker with your picks intact.
@@ -878,13 +879,13 @@ make, then how the series is reduced, and the details last.
 | **Component** | A declared component, shown with its type: `orders-db (Postgres)`, `kafka (custom)`. A component of unknown type reads `(cannot be used)`; one the document no longer declares is marked as such |
 | **Metric** | The component's catalogue metrics by label, grouped by category as the picker groups them, then **Custom query…** last for an assert's own `query`. The line under it names the metric id the file will carry (`metric: connections.used.pct`). Picking a metric sets **Reduce** and **Across instances** to the catalogue's. Moving through the list with the arrow keys or by typing does not, until you leave the select on a different metric, so a reducer you chose survives looking. A component with no catalogue (`custom`) has no choice to make, so there is no select: the field says it takes a custom query |
 | **Query** | Shown for Custom query… only: the PromQL (or, for a CSV, the text in its `metric` column), with `${env.*}` and `${run.*}` placeholders if you need them. A long query wraps. Enter adds no line break, because a query is its exact text and the payload is searched for it. A catalogue metric's query is the catalogue's, so the field is hidden |
-| **Warn**, **Fail** | An operator and a number each, with the unit the band is compared in beside it: the unit, `/min` added for a `slope`, ` ÷ <rule>` for a **Divide by**. Leave one empty for no band, unless the file declared a band there that the run [could not read](#a-band-the-run-could-not-read): then the empty box keeps it, and the row has a **×** |
+| **Warn**, **Fail** | An operator and a number each, with the unit the band is compared in beside it: the unit, `/min` added for a `slope`. Leave one empty for no band, unless the file declared a band there that the run [could not read](#a-band-the-run-could-not-read): then the empty box keeps it, and the row has a **×** |
 | **If saved** | The verdict the board would show for this assert if you saved it now, as you type: the chip, the actual against the band it breached, and `judged live` when the page recomputed a verdict (`live` on one that decided nothing, such as `DISABLED`). It is the board's own answer, so it never estimates. On a series the page holds capped it keeps the build's verdict while the assert is as the run judged it (`the build’s verdict — this series is capped here`) and reads `NOT RE-JUDGED` once you change it; a query this run did not collect reads `NEEDS RE-COLLECTION`. While Save is refused there is no verdict, only a pointer to the reason under the form |
 | **Reduce** | `max`, `min`, `avg`, `last`, `slope`, `p50`, `p90`, `p95` or `p99`. Another percentile the file carries is offered too, marked `(from the file)` |
 | **Tolerance** | Offered on `max` and `min`, and on any assert that already carries one, so a tolerance the run refuses on another reducer can be removed: *sustained for* a duration, or a *breach budget* fraction. A tolerance you choose needs a value: left empty, Save is refused with the run's own sentence. To remove one, set Tolerance to *none*. Erasing its value does not remove it |
 | **Across instances** | `max` (the worst instance when higher is worse), `min` (the worst when lower is worse) or `avg`. A custom query starts at `max`; a catalogue metric starts at the catalogue's — `min` on most metrics where lower is worse, such as `up`, a hit ratio or free memory — and only a different choice is written |
 | **Unit** | A label shown beside every number. It converts nothing. For a catalogue metric, empty means the catalogue's. For a custom query, empty means no unit, and Save writes no `unit` key unless the file already had one |
-| **Requires load**, **Divide by** | See [Advanced](#advanced) |
+| **Requires load on**, **Throughput at least (/s)** | The load this assert is judged under: **none**, **the whole run** or one sampler, and the throughput it must reach there, written as `requiresLoad` (see [Advanced](#requiresload-judge-only-under-the-load-you-asked-for)). With **none** it inherits the run-level `requiresLoad` when the file has one. A condition these two fields cannot show (a `match`, `gt`) is listed **as written** and saved untouched |
 | **Description**, **Id** | Leave the id empty and the assert gets the id the run derives from the component and the metric or query, as one added with **+ metric** or Generate does. The field shows that id as its placeholder, and it is not written into the file. One another assert already has is refused |
 
 The [Validate query](#validate-query) line sits under Metric (or Query). Enabling and disabling is
@@ -898,8 +899,8 @@ the assert can be saved without it.
 and `jmeter -g` share one set of refusals. An id another server assert already has is refused
 (`Another server assert already has that id.`). Warnings that do not refuse, such as a warn band
 the fail band already covers, are listed above the button. A warning about a run-level key the form
-has no field for, such as `serverMetrics.requiresLoad`, says to fix it with **Edit document…** in this
-tab's toolbar.
+has no field for, such as a `serverMetrics.requiresLoad` the assert inherits that cannot be read, says
+to fix it with **Edit document…** in this tab's toolbar.
 
 #### A band the run could not read
 
@@ -991,16 +992,14 @@ Each seed is checked before it is offered:
 
 So **every seed passes the run it came from, by construction**. Review each one: it is a starting
 point, not a judgement about what the system should do. If every candidate would be stood down by a
-run-level `requiresLoad` that did not hold, the button is replaced by a sentence saying so.
+run-level `requiresLoad` the run did not reach, the button is replaced by a sentence saying so.
 
 ### Drag to retune
 
 Open a server assert's row and drag a warn or fail line in **Value over time**. Releasing it
 commits a draft, the verdict recomputes in the page, and the row is marked `edited` and `live`.
-The handle moves the number the verdict is compared with, in the verdict's units: a `divideBy`
-assert is drawn divided by its load, so its handle is per unit of load too. A `slope` assert, and a
-`divideBy` one whose divisor the page cannot name, have no handles, because their bands are not
-drawn against the series. Retune those in the editor.
+The handle moves the number the verdict is compared with, in the verdict's units. A `slope` assert
+has no handles, because its bands are not drawn against the series. Retune it in the editor.
 
 The handles follow the chart's legend, as the Asserts tab's do. A legend click that rescales the axis
 puts each handle back on its line. The lines are drawn with the first instance, so while the legend
@@ -1078,39 +1077,70 @@ These keys are optional and inert when unused. The flow above needs none of them
 
 ### `requiresLoad`: judge only under the load you asked for
 
-A heap limit written for 200 requests a second says nothing about a run that reached 40. Name the
-client rule that declares the load, and the server assert is judged only when that rule held:
+A heap limit written for 200 requests a second says nothing about a run that reached 40. State the
+load the assert needs, and it is judged only when the run reached it:
 
 ```json
 "serverMetrics": {
-  "requiresLoad": "load:throughput",
-  "asserts": [ { "id": "heap", "requiresLoad": "load:throughput", "…": "…" } ]
+  "requiresLoad": { "target": { "scope": "overall" }, "metric": "throughput", "gte": 0.8 },
+  "asserts": [
+    { "id": "heap", "requiresLoad": { "target": { "sampler": "POST /api/checkout" }, "gte": 5 }, "…": "…" }
+  ]
 }
 ```
 
+- `target` is written as a client rule's: `{"sampler": …}`, `{"samplers": […]}`, `{"match": …}` or
+  `{"scope": "overall"}`, the whole run. `metric` is `throughput`, the load the run reached, in
+  requests a second; it may be left out. Write one of `gte` (at least) or `gt` (above), a positive
+  number.
 - The block-level key is the default for every server assert. A per-assert key overrides it.
-- It names a client rule **by id**, and the rule's metric must be `throughput`. A `loadValidity`
-  block becomes the rule `load:throughput` (see
-  [Load validity](10-Asserts-Apdex.md#load-validity-was-the-run-even-valid)).
-- Load rule PASS or WARN: the server assert is judged. Load rule FAIL: it is
-  `LOAD_NOT_ACHIEVED`, naming the actual and the limit. Load rule not judged (a renamed sampler, say):
-  `LOAD_NOT_ACHIEVED`, worded "was not judged" and never "missed".
-- Naming no rule, or a rule that is not about throughput, is `INVALID_RULE`. That is checked with
-  or without a payload, so a typo shows up on step 1's report and not only at step 3.
-- An empty `"requiresLoad": ""` reads as no key at all, not as a rule named nothing: the assert
-  takes the block's `requiresLoad` when the block sets one, and is judged without one when it does
-  not. So an empty string cannot opt one assert out of the block's default.
+- Reached: the server assert is judged. Not reached: it is `LOAD_NOT_ACHIEVED`, and the reason names
+  the throughput measured, where, and what was asked:
+  `requiresLoad not met: throughput 12.50/s on GET /api/products, where it asks for ≥ 50 /s`. Over
+  several samplers every one must reach it, and the reason names the one furthest short. A target that
+  matched no sampler (a renamed sampler, say) leaves it `LOAD_NOT_ACHIEVED` too, worded "was not
+  judged" and never "missed".
+- A condition that cannot be read is `INVALID_RULE`, in a sentence naming what to write: a string (the
+  client rule id `requiresLoad` named before spec 006), an `lt` or `lte`, both `gte` and `gt` or
+  neither, a number that is not positive, another metric. That is checked with or without a payload,
+  so a typo shows up on step 1's report and not only at step 3. A run-level condition that cannot be
+  read refuses every assert that inherits it.
+- It names no client rule, so a [server asserts file](16-Server-Reference.md#the-server-asserts-file)
+  stands alone, and retuning a client rule never moves a server verdict.
+- The editor writes it: **Requires load on** (none, the whole run or one sampler) and **Throughput at
+  least (/s)**.
 
-### `divideBy`: per unit of load
+### Judge only on enough points: `minimumpoints`
 
-`"divideBy": "load:throughput"` divides the reduced number by that rule's **measured** value. CPU
-cores per request/s and heap bytes per request/s become comparable between runs at different
-loads. The rule must be a throughput rule that matches exactly one target, because a rule over many
-samplers has many measured values and none of them is *the* divisor. Anything else is
-`INVALID_RULE`. A load rule that decided nothing leaves the server assert `LOAD_NOT_ACHIEVED`, and a
-measured zero leaves it `NO_VALUE`. An empty `"divideBy": ""` reads as no key at all: the reduced
-number is judged undivided, against a band written for a ratio. The board, the Summary card and JUnit write the unit as
-`cores ÷ load:throughput`, and JUnit's testcase body names the rule on a `divideBy:` line.
+A verdict taken on three points says little. The property `webinsight.report.server.minimumpoints` sets the
+fewest points a server assert may be judged on:
+
+```bash
+jmeter -g results.jtl -o report -Jwebinsight.report.annotations=report-annotations.json \
+       -Jwebinsight.report.servermetrics=server-metrics.json -Jwebinsight.report.server.minimumpoints=10
+```
+
+- A point is one step of the judged window that holds a value from any instance. Two instances at the same
+  step count once, and data finer than the step counts once per step. At `--step 15s`, a 10-minute run
+  judged without its ramp-up has about 40.
+- An assert judged on fewer reads `TOO FEW POINTS`, with the reason
+  `3 points; webinsight.report.server.minimumpoints asks for 10`. It never fails the build, and the STRICT
+  jq line does not refuse it.
+- Without the property there is no minimum: an assert is judged on the points it has. A value that is not
+  a whole number of 1 or more is ignored, with a `WARNING` on the console.
+- It is a property of the run, not a key of the file: the listener, `jmeter -g`, the panel's **Rebuild
+  report with server data** button and `build-report --property` all read it, and the Server tab judges an
+  edit under the minimum the report was built with.
+- Every surface says how many points each verdict was taken on: the board's `on 48 points`, the CI/CD
+  JSON's `serverAsserts[].pointsJudged` and the JUnit body's `points:` line.
+
+### `divideBy` is retired
+
+A ratio is divided where Prometheus and Grafana divide it: in the query
+(`rate(process_cpu_seconds_total[1m]) / rate(http_requests_total[1m])`), or for a CSV, in the tool that
+writes it. An assert that still carries `divideBy` is `INVALID_RULE`:
+`"divideBy" is not a key of a server assert: divide inside the query (PromQL /), as Prometheus and Grafana do.`
+The editor shows the sentence and offers to remove the key.
 
 ---
 
@@ -1124,7 +1154,7 @@ The exit code is the first gate, and it needs nothing extra:
 | A server assert the file got wrong | 0, said as `SERVER NOT JUDGED`; 1 with `webinsight.report.server.failonerror=true` |
 | A source failed or coverage fell short | 0, said as `SERVER NOT JUDGED`; 1 with `webinsight.report.server.failonerror=true` |
 | A query matched nothing (`NO_MATCH`) | 0, counted and reported |
-| A server assert parked with `enabled: false` (`DISABLED`), one with no point in the judged window (`NO_VALUE`), or one whose load rule FAILED or was not judged (`LOAD_NOT_ACHIEVED`) | 0, counted and reported |
+| A server assert parked with `enabled: false` (`DISABLED`), one with no point in the judged window (`NO_VALUE`), or one whose `requiresLoad` the run did not reach (`LOAD_NOT_ACHIEVED`) | 0, counted and reported |
 | A component with no server asserts yet | 0 |
 | No payload given (step 1) | 0. The server asserts are not evaluated and `serverComponents` is omitted. JUnit's `serverMetrics` suite says so with a `<skipped>` |
 | A payload given and refused (missing, another run's, unreadable) while an enabled server assert is declared | 0, said as `SERVER NOT JUDGED`; 1 with `webinsight.report.server.failonerror=true`. Either way the ERROR finding `serverMetrics.payload`, and the same sentence as a JUnit `<failure>` |

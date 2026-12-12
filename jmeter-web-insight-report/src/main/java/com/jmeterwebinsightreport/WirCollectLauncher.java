@@ -30,13 +30,15 @@ public final class WirCollectLauncher {
     /** The first argument that starts the JMeter-free report command instead of the collector (spec 001). */
     static final String BUILD_REPORT = "build-report";
 
+    /** The first argument that prints the asserts a runner's files declare, as JSON (spec 006, iteration 3). */
+    static final String PRINT_ASSERTS = "print-asserts";
+
     public static void main(String[] args) {
         int code;
         try {
             code = run(args);
         } catch (Refusal r) {
-            System.err.println((args.length > 0 && BUILD_REPORT.equals(args[0]) ? BUILD_REPORT : "wir-collect") + ": "
-                    + r.getMessage());
+            System.err.println(refusalPrefix(args) + ": " + r.getMessage());
             code = 1;
         }
         if (code != 0) {
@@ -44,12 +46,37 @@ public final class WirCollectLauncher {
         }
     }
 
-    /** The launch; returns only on a refusal - WirCollect.main exits the JVM itself. */
+    /** The command the first argument names ({@link #BUILD_REPORT}, {@link #PRINT_ASSERTS}), or null for the collector. */
+    static String command(String[] args) {
+        if (args.length > 0 && (BUILD_REPORT.equals(args[0]) || PRINT_ASSERTS.equals(args[0]))) {
+            return args[0];
+        }
+        return null;
+    }
+
+    /** The class whose {@code main} a command runs: the collector's when the first argument names none. */
+    static String mainClassOf(String command) {
+        if (BUILD_REPORT.equals(command)) {
+            return "com.jmeterwebinsightreport.BuildReport";
+        }
+        if (PRINT_ASSERTS.equals(command)) {
+            return "com.jmeterwebinsightreport.PrintAsserts";
+        }
+        return "com.jmeterwebinsightreport.WirCollect";
+    }
+
+    /** The word a refusal starts with: the command's own, as each command's sentences start. */
+    static String refusalPrefix(String[] args) {
+        String command = command(args);
+        return command != null ? command : "wir-collect";
+    }
+
+    /** The launch; returns only on a refusal - every command's main exits the JVM itself. */
     static int run(String[] args) throws Refusal {
         File jar = ownJar();
-        boolean buildReport = args.length > 0 && BUILD_REPORT.equals(args[0]);
-        String mainClass = buildReport ? "com.jmeterwebinsightreport.BuildReport" : "com.jmeterwebinsightreport.WirCollect";
-        String[] rest = buildReport ? java.util.Arrays.copyOfRange(args, 1, args.length) : args;
+        String command = command(args);
+        String mainClass = mainClassOf(command);
+        String[] rest = command != null ? java.util.Arrays.copyOfRange(args, 1, args.length) : args;
         List<URL> urls = new ArrayList<>();
         try {
             File bundle = inLibExt(jar) ? null : bundleLib(jar);

@@ -584,8 +584,8 @@ test('NIT-2: within one status, the worst is the furthest past the band that sta
     // A corridor, warn lt 10 beside fail gt 100: WARNs at 8 and 2 beside a PASS at 50. A WARN was
     // decided against the warn band, so the 2 is the worst. Both copies took the fail band's
     // direction for every status and named the 8, the WARN nearest to passing. The parity vectors'
-    // corridor-worst-warn holds the page's copy to Java's; the server mirror's, which requiresLoad
-    // and divideBy read a client load rule through, is held here.
+    // corridor-worst-warn holds the page's copy to Java's; the server mirror's, which a requiresLoad
+    // condition reads the load it measured through, is held here.
     const corridor = {
         id: 'nit2-corridor', metric: 'p95', unit: 'ms', status: 'WARN', matched: 3,
         warn: { op: 'lt', value: 10 }, fail: { op: 'gt', value: 100 },

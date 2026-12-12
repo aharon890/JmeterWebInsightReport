@@ -37,7 +37,9 @@ class PropertyCheckTest {
     @Test
     void everyNameThePluginReadsIsKnownAndSaysNothing() {
         for (String name : PropertyCheck.KNOWN) {
-            assertTrue(check(name, "x").isEmpty(), name);
+            // A name whose value is checked too is given a good one; every other value is read as text.
+            String value = MINIMUM_POINTS.equals(name) ? "10" : "x";
+            assertTrue(check(name, value).isEmpty(), name);
         }
         assertTrue(check("webinsight.report.servermetrics.timezone", "UTC").isEmpty(), "a reader option");
         assertTrue(check("jmeter.save.saveservice.output_format", "csv").isEmpty(), "not ours");
@@ -157,6 +159,28 @@ class PropertyCheckTest {
         List<PropertyCheck.Problem> p = check("webinsight.report.serverasserts", "C:\tests\run\u0007.json");
         assertEquals(1, p.size(), p.toString());
         assertTrue(p.get(0).message().contains("forward slashes"), p.get(0).message());
+    }
+
+    private static final String MINIMUM_POINTS = "webinsight.report.server.minimumpoints";
+
+    @Test
+    void theMinimumPointsPropertyIsKnownAndAValueThatIsNotAWholeNumberOfOneOrMoreIsAWarning() {
+        // Spec 006, C7: absent is no minimum; a bad value is said, and ignored - never a config error.
+        assertTrue(PropertyCheck.KNOWN.contains(MINIMUM_POINTS));
+        for (String good : new String[] {"1", "10", " 12 "}) {
+            assertTrue(check(MINIMUM_POINTS, good).isEmpty(), good);
+        }
+        for (String bad : new String[] {"0", "-3", "ten", "2.5", "99999999999"}) {
+            List<PropertyCheck.Problem> p = check(MINIMUM_POINTS, bad);
+            assertEquals(1, p.size(), bad + ": " + p);
+            assertEquals(PropertyCheck.Severity.WARNING, p.get(0).severity());
+            assertEquals(MINIMUM_POINTS + " = \"" + bad + "\" is not a whole number of 1 or more, so it is ignored: "
+                    + "every server assert is judged on the points it has", p.get(0).message());
+        }
+        assertTrue(check(MINIMUM_POINTS, "").isEmpty(), "an empty value is no minimum, as an absent one is");
+        assertEquals(Integer.valueOf(12), MinimumPoints.parse(" 12 "));
+        assertNull(MinimumPoints.parse("0"));
+        assertNull(MinimumPoints.parse(null));
     }
 
     @Test

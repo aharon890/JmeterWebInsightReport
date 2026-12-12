@@ -115,7 +115,7 @@ described in their own section.
     "passed": 1, "warned": 1, "failed": 2,
     "notJudged": {
       "total": 2, "disabled": 1, "noMatch": 0, "noValue": 0, "invalidRule": 1,
-      "sourceFailed": 0, "lowCoverage": 0, "loadNotAchieved": 0
+      "sourceFailed": 0, "lowCoverage": 0, "loadNotAchieved": 0, "tooFewPoints": 0
     }
   },
   "assertions": [
@@ -129,7 +129,9 @@ described in their own section.
       "results": [
         { "sampler": "POST /checkout", "actual": 2340.0,
           "status": "FAIL", "predicate": "gt", "threshold": 1000.0 }
-      ]
+      ],
+      "warn": { "gt": 800.0 }, "fail": { "gt": 1000.0 },
+      "criteria": "warn > 800 ms · fail > 1000 ms"
     },
     {
       "id": "run-throughput",
@@ -140,7 +142,9 @@ described in their own section.
       "results": [
         { "sampler": "Whole run", "actual": 1164.85,
           "status": "WARN", "predicate": "lt", "threshold": 1200.0 }
-      ]
+      ],
+      "warn": { "lt": 1200.0 }, "fail": { "lt": 1000.0 },
+      "criteria": "warn < 1200 /s · fail < 1000 /s"
     }
   ],
   "serverComponents": [ "… one entry per server component, see below" ],
@@ -206,16 +210,17 @@ nothing and why:
 | `DISABLED` | `enabled: false` | nobody's — it was parked |
 | `NO_MATCH` | the target selected nothing | the **file**, usually a renamed sampler |
 | `NO_VALUE` | the run cannot produce this metric | the **run**, not the file |
-| `INVALID_RULE` | unknown metric, unreadable target, no bands; for a server assert also an unknown component, a `requiresLoad`/`divideBy` naming no throughput rule, a `sustainedFor` the collection's step cannot hold, or a query the payload never collected ([Tutorial 13](13-Server-Tab.md#why-a-server-assert-was-not-judged) lists them all) | the **file** |
+| `INVALID_RULE` | unknown metric, unreadable target, no bands; for a server assert also an unknown component, a `requiresLoad` that cannot be read, a retired `divideBy`, a `sustainedFor` the collection's step cannot hold, or a query the payload never collected ([Tutorial 13](13-Server-Tab.md#why-a-server-assert-was-not-judged) lists them all) | the **file** |
 | `SOURCE_FAILED` | *server asserts only* — the series could not be collected: the metric source refused it or never answered (auth, timeout, DNS, 5xx), a placeholder could not be resolved, a catalogue metric has no Prometheus query, or a `--csv` row of it could not be read; the `reason` says which | **DevOps** — credentials or the endpoint; for a CSV row, whoever exported the file |
 | `LOW_COVERAGE` | *server asserts only* — data covered less of the collected window than the coverage floor | whoever owns the collector's wait, step or floor |
-| `LOAD_NOT_ACHIEVED` | *server asserts only* — the load rule it names in `requiresLoad` FAILED or was not judged, or the rule it names in `divideBy` was not judged: the load it depends on was not established | a FAILED load rule: the **test** — re-run it. A load rule that was not judged: whatever that rule's own reason says (a renamed sampler, a parked rule, a broken file) |
+| `TOO_FEW_POINTS` | *server asserts only* — the judged window held fewer points than the run's `webinsight.report.server.minimumpoints` asks for (`3 points; webinsight.report.server.minimumpoints asks for 10`) | the **run** — a longer run, a finer `--step`, or a lower minimum |
+| `LOAD_NOT_ACHIEVED` | *server asserts only* — the run did not reach the load the assert's `requiresLoad` asks for, or its target matched no sampler: the load it depends on was not established | the **test** — re-run it at the load the assert was written for. A target that matched no sampler: the **file** (a renamed sampler) |
 
 Coverage is measured by `wir-collect` over the window it **collected**, and is not recomputed when
 the report judges. With a long ramp-up excluded from the judged window, the figure can therefore
 read higher than the coverage of the part that was judged.
 
-The three server-only reasons are counted on every gate, as zero on a run with no server
+The four server-only reasons are counted on every gate, as zero on a run with no server
 metrics, so `gate.notJudged` has one shape whether or not the run collected anything.
 
 
@@ -246,8 +251,9 @@ needed — it is a server data problem, not a verdict. It is said on the console
 and does not change the exit code unless `webinsight.report.server.failonerror=true` is set. Pair
 DEFAULT with that flag, or use STRICT. A query that matched nothing
 (`NO_MATCH`), a parked assert (`DISABLED`), a value that could not be measured (`NO_VALUE`), a load
-that was not established (`LOAD_NOT_ACHIEVED`) and a component with no asserts are not configuration
-errors: they exit 0 and neither line refuses them. The four not-judged reasons are counted in
+that was not established (`LOAD_NOT_ACHIEVED`), a window with fewer points than the run's minimum
+(`TOO_FEW_POINTS`) and a component with no asserts are not configuration
+errors: they exit 0 and neither line refuses them. The five not-judged reasons are counted in
 `serverComponents[].notJudged`. A component with no asserts is counted in none of them: it reads
 `NOT_EVALUATED` with `declared` 0.
 
@@ -299,8 +305,8 @@ side counts with the same block:
 
 ```
 passed + warned + failed + notJudged.total       == declared
-disabled + noMatch + noValue + invalidRule
-  + sourceFailed + lowCoverage + loadNotAchieved == notJudged.total
+disabled + noMatch + noValue + invalidRule + sourceFailed
+  + lowCoverage + loadNotAchieved + tooFewPoints == notJudged.total
 ```
 
 `assertions[]` is emitted in declaration order, so two runs' gates diff line by line. Every match
@@ -308,6 +314,20 @@ is carried, passing ones included — a verdict alone does not say which of eigh
 breached or how close the others were. Each match carries `sampler`, `actual` and `status`;
 `predicate` and `threshold` appear only on a WARN or FAIL match, and name the band it crossed.
 `actual` is `null` for a match this run could not measure.
+
+**What a rule is judged against.** Each entry ends with the rule's own bands and their text, whatever
+it decided — a PASS, a rule that matched nothing, a parked or a broken one alike — so two runs'
+criteria can be compared without reading the annotations file:
+
+- `warn` and `fail` are the declared bands in the server asserts' form, `{"gt": 800.0}`: one
+  operator (`gt`, `gte`, `lt`, `lte`) to one threshold, always a double, never rounded. Compare
+  them as numbers: the file says `800`, this says `800.0`.
+- `criteria` is the text the report's Criteria column and the JUnit `criteria:` line write:
+  `warn > 800 ms · fail > 1000 ms`, the report's symbols (`>` `≥` `<` `≤`), the band in plain
+  digits and the metric's unit, one space each side of the dot.
+- A band the file wrote and the run could not read is **absent**, never guessed, and `criteria` is
+  absent when no band is readable. Such a rule is `NOT_JUDGED` / `INVALID_RULE`, and its `reason`
+  says what is wrong: `criteria` alone can read like a valid warn-only rule.
 
 **How an `actual` is written.** `results[].actual`, and `attainment.actual` where a rule carries
 one, have two decimals plus whatever digits keep the number on its own side of every band the rule
@@ -485,11 +505,11 @@ fatal only under `webinsight.report.server.failonerror=true`, so it must be coun
   { "id": "kafka", "label": "Kafka", "type": "custom", "collectionId": "df8778b7fa474d95",
     "status": "FAIL", "declared": 4, "evaluated": 3, "passed": 1, "warned": 0, "failed": 1,
     "notJudged": { "total": 2, "disabled": 1, "noMatch": 0, "noValue": 0, "invalidRule": 0,
-                   "sourceFailed": 0, "lowCoverage": 0, "loadNotAchieved": 1 } },
+                   "sourceFailed": 0, "lowCoverage": 0, "loadNotAchieved": 1, "tooFewPoints": 0 } },
   { "id": "db", "label": "DB", "type": "custom", "collectionId": "df8778b7fa474d95",
     "status": "WARN", "declared": 6, "evaluated": 6, "passed": 2, "warned": 1, "failed": 0,
     "notJudged": { "total": 3, "disabled": 0, "noMatch": 1, "noValue": 0, "invalidRule": 1,
-                   "sourceFailed": 0, "lowCoverage": 1, "loadNotAchieved": 0 } }
+                   "sourceFailed": 0, "lowCoverage": 1, "loadNotAchieved": 0, "tooFewPoints": 0 } }
 ]
 ```
 
@@ -503,17 +523,19 @@ component's `match` expanded.
   { "id": "up-fails", "description": "a real breach",
     "component": "kafka", "query": "up", "unit": "msgs",
     "reduce": { "kind": "max" }, "across": "max",
-    "status": "FAIL", "actual": 49.0, "coverage": 1.0, "instances": 1,
-    "warn": { "gt": 10.0 }, "fail": { "gt": 20.0 }, "breached": { "gt": 20.0 } },
+    "status": "FAIL", "actual": 49.0, "coverage": 1.0, "pointsJudged": 48, "instances": 1,
+    "warn": { "gt": 10.0 }, "fail": { "gt": 20.0 }, "breached": { "gt": 20.0 },
+    "criteria": "warn > 10 msgs · fail > 20 msgs" },
   { "id": "up-sustained", "component": "db", "query": "up", "unit": "",
     "reduce": { "kind": "max", "over": { "sustainedFor": "10s" } }, "across": "max",
-    "status": "PASS", "actual": 39.0, "coverage": 1.0, "instances": 1,
-    "fail": { "gt": 1000.0 } },
+    "status": "PASS", "actual": 39.0, "coverage": 1.0, "pointsJudged": 48, "instances": 1,
+    "fail": { "gt": 1000.0 }, "criteria": "fail > 1000" },
   { "id": "sparse-low-coverage", "component": "db", "query": "sparse", "unit": "",
     "reduce": { "kind": "max" }, "across": "max",
     "status": "NOT_JUDGED", "notJudged": "LOW_COVERAGE",
     "reason": "coverage 6% of the collected window is below the floor 90%",
-    "actual": null, "coverage": 0.0612, "instances": 1, "fail": { "gt": 1.0 } }
+    "actual": null, "coverage": 0.0612, "pointsJudged": null, "instances": 1, "fail": { "gt": 1.0 },
+    "criteria": "fail > 1" }
 ]
 ```
 
@@ -522,11 +544,11 @@ component's `match` expanded.
   0.02}}` — never the display sentence ("max sustained for 10s") the JUnit XML and the console
   show. A consumer does not parse English, and the object round-trips into a file unchanged. It is
   `null` when the file's reducer could not be read (that assert is `INVALID_RULE`).
-- `requiresLoad` and `divideBy` appear only when the assert declares them. `unit` is always the
-  declared unit, the series' own. For a `divideBy` assert `actual` and the bands are per unit of
-  the load rule's measured value, and for a `slope` they are per minute; the page and the JUnit XML
-  write that unit as `% ÷ load:throughput`, `B/min` or `B/min ÷ load:throughput`. `reduce.kind`
-  and `divideBy` say the same to a machine, so there is no second unit field.
+- `requiresLoad` appears only when the assert declares one, or inherits the block's, and is written
+  as the file wrote it: `{"target": {"scope": "overall"}, "metric": "throughput", "gte": 0.8}`.
+  `unit` is always the declared unit, the series' own. For a `slope` `actual` and the bands are per
+  minute; the page and the JUnit XML write that unit as `B/min`. `reduce.kind` says the same to a
+  machine, so there is no second unit field.
 - `actual` is the reduced number, folded across instances by `across`, to 4 places, plus whatever
   digits keep it on its own side of every band the assert declares, warn and fail alike — the
   client `actual`'s rule at four places instead of two. A FAIL at 3.00004 over `fail > 3` is
@@ -537,12 +559,21 @@ component's `match` expanded.
   across its band only by float noise's margin. `null` when the
   assert judged nothing. `coverage` is a fraction of the **collected** window, 0 to 1, and `null`
   when nothing was collected for the assert (it was parked, could not run, or the load it depends
-  on was not established). `instances`
+  on was not established). `pointsJudged` is how many points the verdict was taken on: the steps of the
+  judged window that hold a value from any instance, two instances at one step counted once. It is `null`
+  when the assert was decided before its points were counted (parked, refused, a load not established,
+  a series not collected or below the coverage floor). Under the run's
+  `webinsight.report.server.minimumpoints` the assert is `TOO_FEW_POINTS` and still says how many it had.
+  `instances`
   is how many instances `across` folded (0 when nothing was read). Per-instance series are chart
   data in the HTML, not here.
 - `warn` and `fail` echo the declared bands, thresholds always as doubles (`20` reads `20.0`);
   `breached` is the band that was crossed. A not-judged assert carries `notJudged` and its `reason`,
   as a client rule does.
+- `criteria` comes last: the bands as the Server tab's Criteria column and the JUnit `criteria:`
+  line write them, **in the verdict's unit** (`fail > 50000000 B/min` for a slope), one space each
+  side of the dot; absent when no band is readable. It is the one place the verdict unit is written
+  out, so a consumer showing the criteria shows this text rather than building one from `unit`.
 
 ## Which run produced this file
 
@@ -583,7 +614,7 @@ The plugin exits non-zero when **it could not do what it was told**. These count
 | | Example |
 |---|---|
 | it could not produce a complete artifact set | the report itself, or its `.json` or `.xml` sibling, could not be written |
-| it could not build the gate your file declared | a rule naming an unknown metric; an annotations file that would not load at all; a server assert that cannot run (`INVALID_RULE`) or that names no declared component (unless it is parked); a component with an unknown `type`; a key `serverMetrics` does not take, refused with a sentence naming its replacement (`sources`, `gates`, `packs`, `kpis`, `failsBuild` on a component); a `requiresLoad` or `divideBy` naming no client rule, or one that is not about throughput |
+| it could not build the gate your file declared | a rule naming an unknown metric; an annotations file that would not load at all; a server assert that cannot run (`INVALID_RULE`) or that names no declared component (unless it is parked); a component with an unknown `type`; a key `serverMetrics` does not take, refused with a sentence naming its replacement (`sources`, `gates`, `packs`, `kpis`, `failsBuild` on a component, `divideBy` on an assert); a `requiresLoad` that cannot be read |
 | a check a server component depended on never ran | a series that could not be collected (`SOURCE_FAILED`) or data below the coverage floor (`LOW_COVERAGE`); a payload named by `-Jwebinsight.report.servermetrics` that is missing, unreadable, another schema's or another run's, when an enabled server assert is declared |
 
 **This is on by default**; `-Jwebinsight.report.failonerror=false` exits 0 instead, and buys back
@@ -722,7 +753,7 @@ p50: 812.50 ms (FAIL)
       <failure message="Assertion &apos;checkout-p95&apos;: p95 2340 ms on POST /checkout breached &gt; 1000 ms - Payment gateway budget, contract §4.2">
 target:   POST /checkout
 metric:   p95
-criteria: warn &gt; 650 ms  ·  fail &gt; 1000 ms
+criteria: warn &gt; 650 ms · fail &gt; 1000 ms
   [FAIL] POST /checkout = 2340 ms
       </failure>
     </testcase>
@@ -770,8 +801,8 @@ tie, prints `1.00`, not `1.01`.
 
 A number and its unit are separated by a space, as the band beside them is: `610.50 ms`,
 `8.25 /s`, `2.50 %`. A unitless metric (apdex) has none. One sentence is a stated exception: the
-`LOAD_NOT_ACHIEVED` reason quotes the load rule's measurement with its unit attached and only the
-band spaced, `load rule 'load:throughput' FAILED: throughput 24.76/s breached < 100000 /s`, in the
+`LOAD_NOT_ACHIEVED` reason quotes the measured throughput with its unit attached and only the band
+spaced, `requiresLoad not met: throughput 24.76/s on the whole run, where it asks for ≥ 100000 /s`, in the
 `<skipped>` message here and in the JSON's `reason` alike. A pipeline matching that sentence should
 expect `24.76/s`. A rule that judged several samplers is
 reported by its **worst judged match** — the match the JSON's `attainment` describes (see above) —
@@ -846,8 +877,9 @@ fail the build, so none is exempt.
 
 Each testcase body names the assert's `component:`, its `metric:` when it names a catalogue metric,
 then the `query:` that was run, `reduce:` (left out when the reducer could not be read — the
-`problem:` line says why), `divideBy:` when it is a ratio, and `criteria:`, and what was measured. The failure message, `criteria:` and `actual:` are in the unit the verdict compares:
-`B/min` for a `slope`, `msgs ÷ load:throughput` for a `divideBy`.
+`problem:` line says why) and `criteria:`, and what was measured: `actual:`, then `points:`, the JSON's
+`pointsJudged` (left out where that is `null`). The failure message, `criteria:` and `actual:` are in the unit the verdict compares:
+`B/min` for a `slope`.
 
 ```xml
   <testsuite name="Checkout Load Test - kafka" tests="4" failures="1" skipped="2" time="0.0">
@@ -859,8 +891,9 @@ then the `query:` that was run, `reduce:` (left out when the reducer could not b
 component: kafka
 query:     up
 reduce:    max across max
-criteria:  warn &gt; 10 msgs  ·  fail &gt; 20 msgs
+criteria:  warn &gt; 10 msgs · fail &gt; 20 msgs
 actual:    49 msgs
+points:    48 in the judged window
 coverage:  100% of the collected window
 instances: 1
       </failure>
@@ -887,7 +920,7 @@ They get one suite instead, `<testName> - serverMetrics`, that says why:
   not an error, and a `<failure>` there would mark every step-1 build unstable. A refused payload
   nothing depended on (every assert disabled) is `<skipped>` with its WARNING.
 - **One `<failure>` per server assert the file makes unrunnable whatever is collected** (an
-  unreadable reducer, a `requiresLoad` naming no client rule, a component of unknown type): the
+  unreadable reducer, a `requiresLoad` that cannot be read, a component of unknown type): the
   testcase step 3 writes for it, message and body alike. A component of unknown type counts once in
   the console's `SERVER NOT JUDGED` line, but each assert on it gets its own `<failure>`, as at step 3.
 

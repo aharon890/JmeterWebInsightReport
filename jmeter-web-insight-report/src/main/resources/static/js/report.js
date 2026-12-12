@@ -7911,7 +7911,7 @@ WIR.status = (function () {
         DISABLED: 'DISABLED', NO_MATCH: 'UNMATCHED',
         NO_VALUE: 'NO VALUE', INVALID_RULE: 'INVALID',
         SOURCE_FAILED: 'SOURCE FAILED', LOW_COVERAGE: 'LOW COVERAGE',
-        LOAD_NOT_ACHIEVED: 'LOAD NOT ACHIEVED'
+        LOAD_NOT_ACHIEVED: 'LOAD NOT ACHIEVED', TOO_FEW_POINTS: 'TOO FEW POINTS'
     };
 
     /* Worst first, then id — a table you read top-down and stop when it stops being
@@ -7921,13 +7921,13 @@ WIR.status = (function () {
        one that passed; the rest sit below it. */
     var SORT_RANK = {
         FAIL: 0, WARN: 1, INVALID: 2, 'SOURCE FAILED': 3, 'LOW COVERAGE': 4, PASS: 5,
-        'NO VALUE': 6, 'LOAD NOT ACHIEVED': 7, UNMATCHED: 8, DISABLED: 9
+        'NO VALUE': 6, 'TOO FEW POINTS': 7, 'LOAD NOT ACHIEVED': 8, UNMATCHED: 9, DISABLED: 10
     };
 
     /* Fixed chip order, worst first, over the DISPLAY vocabulary. Independent of SORT_RANK,
        which orders rows — these two happen to agree today and need not. */
     var STATUS_ORDER = ['FAIL', 'WARN', 'INVALID', 'SOURCE FAILED', 'LOW COVERAGE', 'PASS',
-        'NO VALUE', 'LOAD NOT ACHIEVED', 'UNMATCHED', 'DISABLED'];
+        'NO VALUE', 'TOO FEW POINTS', 'LOAD NOT ACHIEVED', 'UNMATCHED', 'DISABLED'];
 
     var CHIP_LABEL = { NOT_EVALUATED: 'NOT EVALUATED' };
 
@@ -7938,7 +7938,7 @@ WIR.status = (function () {
         DISABLED: 'disabled', NO_MATCH: 'noMatch',
         NO_VALUE: 'noValue', INVALID_RULE: 'invalidRule',
         SOURCE_FAILED: 'sourceFailed', LOW_COVERAGE: 'lowCoverage',
-        LOAD_NOT_ACHIEVED: 'loadNotAchieved'
+        LOAD_NOT_ACHIEVED: 'loadNotAchieved', TOO_FEW_POINTS: 'tooFewPoints'
     };
 
     /* The sentence fragment each reason reads as, mirroring NotJudged.phrase() word for word —
@@ -7954,7 +7954,8 @@ WIR.status = (function () {
            read beside a PARTIAL source that answered every other series. The detail says why. */
         SOURCE_FAILED: 'could not be collected',
         LOW_COVERAGE: 'was collected below the coverage floor',
-        LOAD_NOT_ACHIEVED: 'was not judged because the load it depends on was not established'
+        LOAD_NOT_ACHIEVED: 'was not judged because the load it depends on was not established',
+        TOO_FEW_POINTS: 'had too few points to be judged'
     };
 
     /* Mirrors NotJudged.isConfigError(): the reasons that mean a check the file asked for
@@ -7973,8 +7974,8 @@ WIR.status = (function () {
     /**
      * How one judged thing reads on screen: its status, or the REASON when it decided nothing.
      *
-     * The single point where the four-value status vocabulary becomes the display one (ten
-     * values: three verdicts and seven reasons). Everything a reader sorts, filters or counts
+     * The single point where the four-value status vocabulary becomes the display one (eleven
+     * values: three verdicts and eight reasons). Everything a reader sorts, filters or counts
      * by goes through here; nothing that decides a verdict does. Takes anything carrying
      * {status, notJudged} — an AssertionRule result or a KpiResult, which is the whole reason
      * the Judged/JudgedResult seam exists on the Java side.
@@ -9770,9 +9771,31 @@ WIR.javaText = (function () {
         return (negative && /[1-9]/.test(text) ? '-' : '') + text;
     }
 
+    /** Predicate.Op.symbol(): how an operator is written for a reader. */
+    var OP_SYMBOL = { gt: '>', gte: '≥', lt: '<', lte: '≤' };
+
+    /** Predicate.describe: "> 800 ms", the band in trim's plain digits, the unit after one space. */
+    function describeBand(band, unit) {
+        return (OP_SYMBOL[band.op] || band.op) + ' ' + trim(band.value) + (unit ? ' ' + unit : '');
+    }
+
+    /**
+     * Predicate.describeCriteria (spec 006, A1): an assert's criteria, the one text both tabs' Criteria
+     * columns, JUnit's criteria: line and the CI/CD JSON's criteria write — "warn > 300 ms · fail > 600 ms",
+     * one space each side of the dot. `warn` and `fail` are the page's {op, value} bands, or null; `unit`
+     * is the verdict's (a server assert's verdictUnit). The empty text when neither band is there: a
+     * Criteria cell then shows an em dash. digits-vectors.json's criteriaCases hold this to Java's.
+     */
+    function criteria(warn, fail, unit) {
+        var parts = [];
+        if (warn) parts.push('warn ' + describeBand(warn, unit));
+        if (fail) parts.push('fail ' + describeBand(fail, unit));
+        return parts.join(' · ');
+    }
+
     return { double: javaDouble, long: javaLong, trim: trim, durationsTrim: durationsTrim,
         numberText: numberText, text: text, describe: describe, jacksonCopy: jacksonCopy,
-        stringTrim: stringTrim, parseDouble: parseDouble, decimalFormat: decimalFormat };
+        stringTrim: stringTrim, parseDouble: parseDouble, decimalFormat: decimalFormat, criteria: criteria };
 }());
 
 /* ============================================================
@@ -10730,8 +10753,8 @@ WIR.document = (function () {
 
     /**
      * The file a Download from `which` tab writes. One-file run: the whole document, as text() is.
-     * The client file: the document without serverMetrics — a block there makes the next run refuse
-     * the server side ("two files declare server asserts"). The server file: $schema first, the
+     * The client file: the document without serverMetrics — the next run would not read a block there
+     * beside a server asserts file (A29, 2026-12-09), only warn about it. The server file: $schema first, the
      * file's own keys as it had them, then serverMetrics; nothing of the client's.
      */
     function fileDocument(which) {
@@ -10782,7 +10805,7 @@ WIR.document = (function () {
     /**
      * Why a Download from `which` tab is off, or null: the page never received its payload (SF3),
      * or Java said this file must not be saved from here (a server file the run could not read,
-     * or two files declaring server asserts).
+     * or an annotations file still holding a serverMetrics block the run did not read).
      */
     function fileRefusal(which) {
         var name = fileName(which);
@@ -11805,11 +11828,10 @@ WIR.asserts = (function () {
         return (OP_SYMBOL[band.op] || band.op) + ' ' + bandText(band.value, unit);
     }
 
+    /* The Criteria column, its CSV text and its search: WIR.javaText.criteria, the text JUnit's
+       criteria: line and the CI/CD JSON's assertions[].criteria write (spec 006, A1). */
     function describeCriteria(rule) {
-        var parts = [];
-        if (rule.warn) parts.push('warn ' + describeBand(rule.warn, rule.unit));
-        if (rule.fail) parts.push('fail ' + describeBand(rule.fail, rule.unit));
-        return parts.join('  ' + MIDDOT + '  ') || EM_DASH;
+        return WIR.javaText.criteria(rule.warn, rule.fail, rule.unit) || EM_DASH;
     }
 
     /* The worst JUDGED match — the one the rule's status came from, and the number the
@@ -11970,6 +11992,7 @@ WIR.asserts = (function () {
             { n: nj.lowCoverage, label: 'low coverage', cls: 'invalid' },
             { n: nj.noMatch, label: 'unmatched', cls: 'unmatched' },
             { n: nj.noValue, label: 'not measurable', cls: 'no-value' },
+            { n: nj.tooFewPoints, label: 'too few points', cls: 'no-value' },
             { n: nj.loadNotAchieved, label: 'load not achieved', cls: 'no-value' },
             { n: nj.disabled, label: 'disabled', cls: 'disabled' }
         ].filter(function (c) { return c.n > 0; });
@@ -12557,7 +12580,7 @@ WIR.asserts = (function () {
      *
      * Only the config-error reasons (NotJudged.isConfigError(): INVALID_RULE, and for server
      * KPIs SOURCE_FAILED and LOW_COVERAGE). The other not-judged reasons are either deliberate
-     * (DISABLED), about the run rather than the file (NO_VALUE, LOAD_NOT_ACHIEVED), or already
+     * (DISABLED), about the run rather than the file (NO_VALUE, TOO_FEW_POINTS, LOAD_NOT_ACHIEVED), or already
      * shown as a follow-up row under the rule itself (NO_MATCH). Banner-ing every reason would
      * make it wallpaper.
      */
@@ -13950,8 +13973,8 @@ WIR.asserts = (function () {
            one, trimmed; for a rule with no id, `slug(target)-metric` — 'run-throughput' — and the
            positional 'assertions[i]' only when the target could not be read. This used to be
            'assertions[i]' for every id-less rule, and "null" for `"id": null` (how the page's own
-           annotationsDocument writes one), so a server KPI with requiresLoad: 'run-throughput' —
-           judged in CI — was INVALID_RULE on the board, and the editor offered a blank option. */
+           annotationsDocument writes one), so a server KPI that named 'run-throughput' as its load
+           rule — judged in CI — was INVALID_RULE on the board, and the editor offered a blank option. */
         var written = writtenRuleId(entry);
         var id = written !== '' ? written
             : target.kind === 'invalid' ? 'assertions[' + index + ']'
@@ -14266,8 +14289,8 @@ WIR.asserts = (function () {
      * This used to take the first form it recognised: `{samplers: []}` became a samplers target
      * named 'group-...', `{scope: 'overall', sampler: 'x'}` a whole-run rule, `{sampler: ''}` a
      * sampler called '', and `{scope: 'Overall'}` was unreadable. An id-less rule is named after
-     * its target, and a server assert finds its load rule by that name — so the page and the run
-     * disagreed about which rule a requiresLoad named. The parity vectors' targetCases pin both.
+     * its target, and a server assert used to find its load rule by that name — so the page and the
+     * run disagreed about which rule it named. The parity vectors' targetCases pin both.
      */
     var TARGET_FORMS = '"sampler", "samplers", "match" or {"scope": "overall"}';
 
@@ -17946,25 +17969,6 @@ WIR.asserts = (function () {
            are drawn from the rules the table above is showing. */
         refreshRuleLines();
         restorePageFocus(document.getElementById('tab-asserts'), focus);
-        notifyClientRuleChange();
-    }
-
-    /* What the server KPIs last saw of the client rules. A server KPI's requiresLoad and
-       divideBy name a client rule, so retuning that rule re-decides the KPI — but only if the
-       Server tab hears about it, and nothing told it: it judged the LOADED rules and never
-       re-rendered on a rule edit. Keyed on the rules as a file would write them, so a render
-       that changed no rule (a filter, a note, the server tab's own commit) re-renders nothing. */
-    var clientRulesSeen = null;
-
-    function clientRulesSignature() {
-        return JSON.stringify(state.rules.map(ruleToJson));
-    }
-
-    function notifyClientRuleChange() {
-        var now = clientRulesSignature();
-        if (now === clientRulesSeen) return;
-        clientRulesSeen = now;
-        if (WIR.serverKpis && WIR.serverKpis.clientRulesChanged) WIR.serverKpis.clientRulesChanged();
     }
 
     /* The tab, the Summary strip and the Notes tab's Save while the payload is unavailable. */
@@ -18048,7 +18052,6 @@ WIR.asserts = (function () {
                restored here: the record holds every slice, and the server slice has not read
                its payload yet. WIR.document.start() restores them once both have, at the end
                of initCharts. */
-            clientRulesSeen = clientRulesSignature();
             decorateSamplerTable();
             decorateErrorTable();
             watchNotes();
@@ -18469,26 +18472,8 @@ WIR.asserts = (function () {
         gateOf: gateOf,
 
         /* The client rules as this tab currently has them, drafts included — what the next
-           Download writes, and therefore what the server mirror must judge requiresLoad and
-           divideBy against. They carry Java's ids for every rule the file loaded with. */
+           Download writes. The browser tests and js-unit read a rule's parsed fields through it. */
         currentRules: function () { return state.rules; },
-
-        /* Whether the rule judged under `id` now reads differently from the one this report was
-           generated with — edited, added, renamed away or deleted — as a file would write it.
-           The server mirror asks it about the load rule a capped assert names (requiresLoad,
-           divideBy): Java baked that verdict against the OLD rule, and a capped series cannot be
-           re-judged here, so the verdict is withheld rather than shown under the new one. The last
-           rule carrying the id answers, as it does where the mirror resolves the reference. */
-        ruleEdited: function (id) {
-            var lastWith = function (list) {
-                var found = null;
-                (list || []).forEach(function (r, i, all) {
-                    if (r.id === id) found = JSON.stringify(ruleToJson(r, i, all));
-                });
-                return found;
-            };
-            return lastWith(state.rules) !== lastWith(state.loadedRules);
-        },
 
         /* Exposed for the browser tests. A rounding rule is a pure function over a number
            and a unit, and the interesting cases are the extremes of the scale — driving it
@@ -18524,29 +18509,11 @@ WIR.asserts = (function () {
            document changes, which is what asserts-write-back.test.js pins (not a timing). */
         _loadedEntriesById: function () { return loadedEntriesById(); },
 
-        /* Does this metric name parse at all — the question AssertionEvaluator asks as
-           `rule.metric() != null`, and the one thing the server mirror needs about a client
-           rule that the payload does not carry.
-           It matters for one narrow case with a wrong answer either way: a requiresLoad naming
-           a rule whose metric TEXT is unparseable. Java refuses only a rule whose metric parsed
-           and is not throughput, so an unparseable one falls through to the status arms and
-           lands on LOAD_NOT_ACHIEVED; a mirror testing `metric !== 'throughput'` says
-           INVALID_RULE — a different reason, a different countKey, a different configErrors.
-           Exported rather than added to the wire: the parser is already the definition, it
-           costs no payload bytes, and node and the browser then get the identical answer. */
-        _metricKnown: function (name) {
-            /* parseMetric is MetricRef.parse's question now: it read only the SHAPE, and said yes
-               to 'thruughput', so this folded in the two field maps itself; parseMetric checks
-               them (RB14). Scope-independent on purpose — Java's parse is, and the scope test is a
-               separate refusal. */
-            return parseMetric(name) !== null;
-        },
-
         /* MetricRef.canonicalName — the name Java judges a rule's metric under, whatever its
-           casing in the file: "Throughput" is throughput, "median" is p50. The server mirror
-           asks whether a requiresLoad/divideBy rule IS a throughput rule, and compared the raw
-           text, so a rule Java accepted was refused as "a Throughput rule". Null when the text
-           does not parse. metricRef's name where the vocabulary has one, and parseMetric's
+           casing in the file: "Throughput" is throughput, "median" is p50. The server mirror asks
+           it whether a requiresLoad condition is about throughput (readLoad), as Java asks
+           MetricRef, and compared the raw text once, so a rule Java accepted was refused as "a
+           Throughput rule". Null when the text does not parse. metricRef's name where the vocabulary has one, and parseMetric's
            lower-cased name where it has none: a vector runner carries no vocabulary. */
         _canonicalMetric: function (name) {
             var ref = metricRef(name);
@@ -18665,6 +18632,9 @@ WIR.serverKpis = (function () {
         state.metrics = (data && data.serverMetrics) || null;
         runCache = Object.create(null);
         state.excludeRampUp = readExcludeRampUp(data);
+        /* webinsight.report.server.minimumpoints, as the build read it (spec 006, C7): a property of the
+           run, so an edit on this page is judged under the same minimum the next jmeter -g applies. */
+        runMinimumPoints = data && typeof data.serverMinimumPoints === 'number' ? data.serverMinimumPoints : null;
         state.open = {};
         state.granularity = 0;
         readDeclared(data);
@@ -19049,25 +19019,7 @@ WIR.serverKpis = (function () {
                 !== judgedFrameOf(WIR.document.asLoaded().serverMetrics, was)) {
             return null;
         }
-        if (namedClientRuleEdited(kpi)) return null;
         return state.kpis[i];
-    }
-
-    /**
-     * True when a client rule this KPI's verdict was taken against has changed since the build
-     * (review:C): the load rule it requires — its own requiresLoad, else the block's — and the
-     * one it divides by. Those rules are part of the definition Java judged: a LOAD_NOT_ACHIEVED
-     * baked against a load rule retuned since to PASS fell back to the build's verdict, labelled
-     * "from the build", and a ratio divided by a divisor whose target has moved since was shown as
-     * if it were current. Only the baked fallback asks this — a live row re-reads the rules anyway.
-     */
-    function namedClientRuleEdited(kpi) {
-        if (!WIR.asserts || !WIR.asserts.ruleEdited) return false;
-        var config = state.config || configFromJson(state.block);
-        var load = kpi.requiresLoad !== null && kpi.requiresLoad !== undefined
-            ? kpi.requiresLoad : config.requiresLoad;
-        return (load !== null && load !== undefined && WIR.asserts.ruleEdited(load))
-            || (kpi.divideBy !== null && kpi.divideBy !== undefined && WIR.asserts.ruleEdited(kpi.divideBy));
     }
 
     /* The baked entries are the shipped file's KPIs one for one, or none of them can be trusted
@@ -19121,7 +19073,7 @@ WIR.serverKpis = (function () {
      * block around it changed. There is no honest verdict here: Java's was taken against
      * another definition, and recomputing from thinned points is the estimate D22 forbids. The
      * row says so and says what to do. What does NOT need the points is still decided live —
-     * parked, refused, stood down by its load rule, collected with a status that is not judged, or
+     * parked, refused, stood down by its load condition, collected with a status that is not judged, or
      * a sustainedFor no window of the collection's step can span (verdictBeforePoints) — because
      * those answers are exact.
      *
@@ -19139,31 +19091,29 @@ WIR.serverKpis = (function () {
             else seriesless.push(k);
         });
         var config = null;
-        var clientResults = null;
+        /* The run a load condition is judged over: this page's, the run the build judged. */
+        var run = globalChartData;
         if (judgeable.length || seriesless.length) {
             config = state.config || configFromJson(state.block);
-            clientResults = clientRuleResults();
-            evaluateKpis(judgeable, config, state.metrics, clientResults).forEach(function (r, i) {
+            evaluateKpis(judgeable, config, state.metrics, run).forEach(function (r, i) {
                 live[judgeable[i].key] = r;
             });
             /* A capped series is asked every arm before its points — its record and its step are
                exact — and a report with nothing collected only the arms before any series. */
             (state.metrics
-                ? judgeBeforePoints(seriesless, config, state.metrics, clientResults)
-                : judgeBeforeSeries(seriesless, config, clientResults)).forEach(function (r, i) {
+                ? judgeBeforePoints(seriesless, config, state.metrics, run)
+                : judgeBeforeSeries(seriesless, config, run)).forEach(function (r, i) {
                 if (r) live[seriesless[i].key] = r;
             });
         }
         var capped = state.metrics ? seriesless : [];
-        var client = null;
         /* What decides a NEEDS RE-COLLECTION row whatever the next collection holds: the arms before
            any series, then a sustainedFor no window of the step the next run is expected to collect
            at can span — saveRefusal's question, asked of a draft that reached the page through Edit
            document… or Open file… The row shows no verdict (D22), and the findings pane still says
            this one, because collecting again does not answer it (SF18 review). */
         var seriesFree = function (k) {
-            if (!client) client = clientIndex(clientResults);
-            return verdictBeforeSeries(k, config, client.byId, client.order, client.metricKnown)
+            return verdictBeforeSeries(k, config || state.config || configFromJson(state.block), run)
                 || sustainedNeedsWholeSteps(k, declaredStepOf(state.metrics));
         };
 
@@ -19199,13 +19149,12 @@ WIR.serverKpis = (function () {
                 live: !stale && !!live[k.key],
                 /* What the board SAYS: "live" only where a verdict judged here can differ from the
                    one the build was gated on (LIVE-MARKER) — the assert was edited, or what it is
-                   judged under moved: a client rule it names (requiresLoad, divideBy) or the block
-                   around it (judgedFrameOf, which holds the run-level requiresLoad). Every
+                   judged under moved: the block around it (judgedFrameOf, which holds the run-level
+                   requiresLoad). Every
                    uncapped row said it, edited or not, on a page nobody had touched; the mirror
                    answers to the parity vectors, so an untouched row's verdict IS the build's.
                    `live` keeps its meaning — judged here — for whatever reads where it came from. */
-                markedLive: !stale && !!live[k.key]
-                    && (edited || frameMoved(k) || namedClientRuleEdited(k)),
+                markedLive: !stale && !!live[k.key] && (edited || frameMoved(k)),
                 capped: cappedRow,
                 /* Only for a stale row, and read only by the findings pane (currentFindings). */
                 seriesFree: stale ? seriesFree(k) : null
@@ -19238,6 +19187,7 @@ WIR.serverKpis = (function () {
             actual: baked.actual === null || baked.actual === undefined ? NaN : baked.actual,
             coverage: baked.coverage === null || baked.coverage === undefined ? NaN : baked.coverage,
             instances: baked.instances || 0,
+            pointsJudged: typeof baked.pointsJudged === 'number' ? baked.pointsJudged : null,
             breached: baked.breached ? {
                 op: Object.keys(baked.breached)[0],
                 value: baked.breached[Object.keys(baked.breached)[0]]
@@ -19247,38 +19197,6 @@ WIR.serverKpis = (function () {
 
     function seriesForDeclared(kpi) {
         return findSeries(state.metrics, kpi.source, kpi.query, kpi.gate);
-    }
-
-    /**
-     * The client rules, re-judged live, so a retuned load rule re-decides its dependants.
-     *
-     * <p>The Asserts tab's CURRENT rules, drafts included — not the loaded document's. Those
-     * changed only on an import, so retuning a load rule on the Asserts tab left every KPI
-     * that requires it on the old verdict while the Download carried the new rule: the file
-     * would gate the next run differently from what this tab showed.
-     */
-    function clientRuleResults() {
-        try {
-            if (!WIR.asserts || !WIR.asserts.evaluate || !WIR.asserts.currentRules) return [];
-            return WIR.asserts.evaluate(WIR.asserts.currentRules(), globalChartData).rules;
-        } catch (e) {
-            return [];
-        }
-    }
-
-    /** The ids a requiresLoad or divideBy can name — the same live set the mirror judges. */
-    function clientRuleIds() {
-        var rules = (WIR.asserts && WIR.asserts.currentRules && WIR.asserts.currentRules()) || [];
-        return rules.map(function (r) { return r.id; });
-    }
-
-    /* Whether this tab shows anything a client rule decides: a KPI that requires load or
-       divides by a rule, a block-level requiresLoad, or the open editor, whose two lists ARE
-       the client rules. When nothing does, a client edit has nothing here to re-render. */
-    function dependsOnClientRules() {
-        if (editor) return true;
-        if (state.config && state.config.requiresLoad) return true;
-        return state.declaredKpis.some(function (k) { return !!(k.requiresLoad || k.divideBy); });
     }
 
     /* Filtered and sorted BEFORE any row is built. The board re-renders on every filter click,
@@ -19669,9 +19587,8 @@ WIR.serverKpis = (function () {
             html += '<div class="wir-gate-breaches"><div class="wir-gate-label">Needs looking at</div>'
                 + worstRows.map(function (k) {
                     var d = S.displayStatus(k);
-                    /* The unit the verdict is in, from the baked entry's own reduce and divideBy
-                       (SF16): a ratio read "36.35 msgs vs > 30 msgs" here beside a board row
-                       reading "36.35 msgs ÷ load:unreachable", and a slope never said /min. */
+                    /* The unit the verdict is in, from the baked entry's own reduce (SF16): a
+                       slope never said /min here. */
                     var unit = verdictUnit(k);
                     var limit = k.breached ? Object.keys(k.breached)[0] : null;
                     var text = k.notJudged
@@ -19998,12 +19915,12 @@ WIR.serverKpis = (function () {
             + '<span class="wir-pill-slot" id="serverUnsavedSlot">' + unsavedPillHtml(unsaved) + '</span>'
             /* ...and when the series are there but every seed would be stood down by the
                run-level requiresLoad, the header says so. The button used to vanish with no
-               reason given, on exactly the run where a reader most wants to know (review:D). */
+               reason given, on exactly the run where a reader most wants to know (review:D). The
+               reason is the evaluator's sentence, which names serverMetrics.requiresLoad. */
             + (!seeds.length && plan.loadBlocked
                 ? '<p class="wir-dim wir-seed-blocked">' + esc(GENERATE_LABEL + ' is '
-                    + 'unavailable: serverMetrics.requiresLoad did not hold — '
-                    + plan.loadBlocked + ' — so every seeded server assert would read LOAD NOT '
-                    + 'ACHIEVED and decide nothing.') + '</p>'
+                    + 'unavailable: ' + plan.loadBlocked + ' — so every seeded server assert would '
+                    + 'read LOAD NOT ACHIEVED and decide nothing.') + '</p>'
                 : '')
             + '</div>';
         html += restoredDraftHtml() + droppedDraftHtml();
@@ -20200,11 +20117,9 @@ WIR.serverKpis = (function () {
            every card of a page nobody had touched: a component the build never judged has no
            baked entry, and that alone counted as a change. A projection Java never makes either —
            a file with no server assert is judged on nothing and reports no component.
-           The server slice's own edits, and any edit at all once the document declares a server
-           assert: a client rule that an assert's requiresLoad or divideBy names re-decides that
-           assert (notifyClientRuleChange), and the projection is then exactly what a Save does. */
-        var projecting = WIR.document.countOf('server') > 0
-            || (state.declaredKpis.length > 0 && WIR.document.count() > 0);
+           The server slice's own edits only: no client rule decides a server assert (C5, a
+           requiresLoad states its own load), so a client edit changes nothing a Save would. */
+        var projecting = WIR.document.countOf('server') > 0;
         if (!projecting) out.forEach(function (entry) { entry.changed = false; });
         return out;
     }
@@ -20332,7 +20247,7 @@ WIR.serverKpis = (function () {
      * that is the build's verdict, or one of the arms that read no point (verdictBeforePoints),
      * which are exact there too. A NOT RE-JUDGED row has passed all of those, so it adds nothing; a
      * NEEDS RE-COLLECTION row adds what no collection can change (rowsFor's seriesFree: a
-     * requiresLoad naming no client rule, a sustainedFor the step cannot hold), never "no series
+     * requiresLoad the mapper refuses, a sustainedFor the step cannot hold), never "no series
      * was collected", which the re-collection the row asks for answers.
      */
     function currentFindings() {
@@ -20590,10 +20505,9 @@ WIR.serverKpis = (function () {
      * text.
      *
      * <p>"In this draft" is keyed on the SERVER slice's own edits — countOf('server'), never
-     * count(), or a client-only edit relabelled an unchanged list — and on the list itself: a
-     * client rule an assert's requiresLoad or divideBy names re-decides that assert, so the
-     * draft's list can differ from the build's with no server edit at all. A draft that fixed
-     * every finding the build had says so rather than going quiet.
+     * count(), or a client-only edit relabelled an unchanged list — and on the list itself, which
+     * can differ from the build's with no server edit at all (a run-level change through Edit
+     * document…). A draft that fixed every finding the build had says so rather than going quiet.
      */
     function findingsHtml() {
         var findings = currentFindings();
@@ -20938,12 +20852,10 @@ WIR.serverKpis = (function () {
         var series = seriesForDeclared(k);
         var open = state.open[row.key] === true;
         /* The unit the verdict is in, written as the chart's axis writes it (M5 exploratory F5):
-           a divideBy ratio read "2.24 %" here — CPU of 2.24 % — beside a chart saying
-           "% ÷ load:throughput". The CI/CD JSON keeps the declared unit; it is a contract. */
+           a slope's per minute. The CI/CD JSON keeps the declared unit; it is a contract. */
         var unit = verdictUnit(k);
-        var criteria = [];
-        if (k.warn) criteria.push('warn ' + describeBand(bandToJson(k.warn), unit));
-        if (k.fail) criteria.push('fail ' + describeBand(bandToJson(k.fail), unit));
+        /* The text the CI/CD JSON's serverAsserts[].criteria and JUnit's criteria: line write (spec 006). */
+        var criteria = WIR.javaText.criteria(k.warn, k.fail, unit);
         var instances = instancesText(v, series);
 
         var naming = assertNaming(k.gate, k.metric, k.id);
@@ -20993,16 +20905,21 @@ WIR.serverKpis = (function () {
                 ? '<div class="wir-dim wir-kpi-reduce">' + esc(describeReducer(k))
                     + ' across ' + esc(k.across || 'max') + '</div>'
                 : '')
-            + (k.divideBy ? '<div class="wir-dim">÷ ' + esc(k.divideBy) + '</div>' : '')
-            + (k.requiresLoad ? '<div class="wir-dim">needs ' + esc(k.requiresLoad) + '</div>' : '')
+            /* The load it is judged under, its own or the block's (C5). */
+            + (k.load ? '<div class="wir-dim wir-kpi-load">needs ' + esc(loadText(k.load)) + '</div>' : '')
             + '</td>'
             /* Never written onto a band it is not on: 3.004 read "3" beside "breached > 3". */
             + '<td class="num"' + WIR.table.cellAttrs(BOARD, 'actual') + '>' + esc(v ? formatActual(v.actual, unit,
                     [k.warn && k.warn.value, k.fail && k.fail.value]) : EM_DASH)
             + (v && !isNaN(v.actual) && unit
                 ? ' <span class="wir-dim">' + esc(unit) + '</span>' : '')
+            /* The step slots the verdict was taken on (spec 006, C7): KpiResult.pointsJudged, the JSON's
+               pointsJudged and JUnit's points: line. */
+            + (v && typeof v.pointsJudged === 'number'
+                ? '<div class="wir-dim wir-kpi-points">on ' + v.pointsJudged
+                    + (v.pointsJudged === 1 ? ' point' : ' points') + '</div>' : '')
             + '</td>'
-            + '<td' + WIR.table.cellAttrs(BOARD, 'criteria') + '>' + esc(criteria.join(' · ') || EM_DASH)
+            + '<td' + WIR.table.cellAttrs(BOARD, 'criteria') + '>' + esc(criteria || EM_DASH)
             + (v && v.breached
                 ? '<div class="wir-breached">breached ' + esc(describeBand(bandToJson(v.breached), unit))
                     + '</div>' : '')
@@ -21111,8 +21028,6 @@ WIR.serverKpis = (function () {
      *       "B/min", and no unit is "/min" alone, the catalogue's own spelling of a bare count per
      *       minute (postgres deadlocks). It read "60000000 B" beside "Database size growth
      *       (bytes/min)".</li>
-     *   <li>Then, for a divideBy ratio, " ÷ <rule id>": "% ÷ load:throughput", as the chart's
-     *       axis names it (M5 exploratory F5), or "÷ load:throughput" alone with no unit.</li>
      * </ul>
      *
      * <p>Reads a declared assert (its parsed `reducer`) and a baked entry from
@@ -21124,8 +21039,7 @@ WIR.serverKpis = (function () {
         var unit = k.unit || '';
         var reducer = k.reducer !== undefined ? k.reducer : k.reduce;
         if (reducer && reducer.kind === 'slope') unit += '/min';
-        if (k.divideBy === null || k.divideBy === undefined || k.divideBy === '') return unit;
-        return (unit ? unit + ' ' : '') + '÷ ' + k.divideBy;
+        return unit;
     }
 
     /** The verdict unit of a catalogue metric as an assert naming it would read (Set thresholds,
@@ -21187,53 +21101,27 @@ WIR.serverKpis = (function () {
      * What the chart can honestly draw the bands against (C-7).
      *
      * <p>The line is the collected series; the verdict is not always taken on that axis. A
-     * `slope` assert compares its band to a least-squares slope in units PER MINUTE, and a
-     * `divideBy` assert to the reduction divided by the load a client rule measured. Bands,
-     * shading and drag handles drawn on the raw axis for those put the fail line below a passing
+     * `slope` assert compares its band to a least-squares slope in units PER MINUTE. Bands,
+     * shading and drag handles drawn on the raw axis for it put the fail line below a passing
      * series, shaded a PASS as a breach, and turned a drag to the plotted level into a threshold
-     * that disabled the check (lag-per-rps: series near 700, ratio 56, fail gt 60).
+     * that disabled the check. So a slope draws the raw series alone, no bands, no wash, no
+     * handles — and a sentence saying why, rather than lines that mean something else.
      *
-     * <ul>
-     *   <li>divideBy, with a divisor this page can name: the series is drawn DIVIDED by it, so the
-     *       line, the bands, the wash and a dragged value are all in the units the verdict uses.
-     *       The divisor is the mirror's own (loadRuleBlocks, then the worst judged match).</li>
-     *   <li>divideBy without one, and slope: the raw series alone, no bands, no wash, no handles
-     *       — and a sentence saying why, rather than lines that mean something else.</li>
-     * </ul>
-     *
-     * {by: the divisor (1 for none), bands: whether bands belong on this axis, name: y-axis
-     * name, note: the sentence, or null}
+     * {bands: whether bands belong on this axis, name: y-axis name, note: the sentence, or null}
      */
     function chartFrame(k) {
         var unit = k.unit || '';
         if (k.reducer && k.reducer.kind === 'slope') {
-            /* The axis keeps the series' unit; the note names the verdict's, divisor and all: a
-               slope ratio's said "in % per minute" beside a board reading "%/min ÷ load:throughput"
-               (SF16). No unit is "units/min", the verdict unit's "/min" given a noun. */
+            /* The axis keeps the series' unit; the note names the verdict's (SF16). No unit is
+               "units/min", the verdict unit's "/min" given a noun. */
             return {
-                by: 1, bands: false, name: unit,
+                bands: false, name: unit,
                 note: 'the bands judge the slope of a least-squares fit per minute, in '
                     + (unit ? '' : 'units') + verdictUnit(k)
                     + ', so they are not drawn against the series itself'
             };
         }
-        if (k.divideBy !== null && k.divideBy !== undefined) {
-            var by = divisorFor(k);
-            if (by === null) {
-                return {
-                    by: 1, bands: false, name: unit,
-                    note: 'the bands are per unit of the load ' + k.divideBy + ' measured, and it '
-                        + 'gave no number to divide by here, so they are not drawn against the raw series'
-                };
-            }
-            return {
-                by: by, bands: true, name: verdictUnit(k),
-                note: 'drawn divided by ' + formatValue(by) + ' — the load ' + k.divideBy
-                    + ' measured — so the line, the bands and the handles are in the units the '
-                    + 'verdict compares'
-            };
-        }
-        return { by: 1, bands: true, name: unit, note: null };
+        return { bands: true, name: unit, note: null };
     }
 
     /**
@@ -21242,37 +21130,10 @@ WIR.serverKpis = (function () {
      * <p>Its bars are the assert's own reducer over each instance — a slope's already in units
      * per minute — so unlike Value over time (chartFrame) a slope has an axis its bands belong on.
      * chartFrame's slope arm returned first: the bars, in B/min, sat on an axis named "B" with no
-     * band, and a slope ratio's bars were never divided — 24.76x outside the verdict's space.
-     *
-     * <ul>
-     *   <li>divideBy with a divisor: the bars divided by it, the bands drawn, the axis the verdict
-     *       unit ("%/min ÷ load:throughput").</li>
-     *   <li>divideBy without one: undivided — never by null — and no bands, on the undivided
-     *       verdict unit ("%/min" on a slope).</li>
-     *   <li>Otherwise: the verdict unit and the bands, a slope included.</li>
-     * </ul>
+     * band. The verdict unit and the bands, a slope included.
      */
     function instanceFrame(k) {
-        if (k.divideBy !== null && k.divideBy !== undefined) {
-            var by = divisorFor(k);
-            if (by === null) {
-                return { by: 1, bands: false, name: verdictUnit({ unit: k.unit, reducer: k.reducer }) };
-            }
-            return { by: by, bands: true, name: verdictUnit(k) };
-        }
-        return { by: 1, bands: true, name: verdictUnit(k) };
-    }
-
-    /* The divisor the mirror would divide this KPI's reduction by, or null where it would not
-       divide at all: the same refusals, in the same order (evaluateOne). */
-    function divisorFor(k) {
-        var client = clientIndex(clientRuleResults());
-        if (loadRuleBlocks(k, 'divideBy', k.divideBy, client.byId, client.order, client.metricKnown)) {
-            return null;
-        }
-        var divisor = worstJudged(client.byId[k.divideBy]);
-        var by = divisor === null || divisor.actual === null ? NaN : divisor.actual;
-        return isNaN(by) || by === 0 ? null : by;
+        return { bands: true, name: verdictUnit(k) };
     }
 
     /**
@@ -21851,8 +21712,7 @@ WIR.serverKpis = (function () {
         var granularity = granularityFor(step);
         var mode = modeForKpi(k);
         var origin = w ? w.start : null;
-        /* The units the verdict is taken in (C-7): a divideBy line is drawn divided, and a
-           slope assert's bands are not drawn at all. */
+        /* The units the verdict is taken in (C-7): a slope assert's bands are not drawn at all. */
         var frame = chartFrame(k);
         chart.__wirFrame = frame;
         /* A row that decided nothing (DISABLED, LOAD NOT ACHIEVED, INVALID…) draws no breach wash
@@ -21870,9 +21730,6 @@ WIR.serverKpis = (function () {
                the bare step. */
             var pts = aggregateServerPoints(inst.points || [], granularity, mode, origin, step,
                 inst.pointsCapped ? inst.pointCount : null);
-            if (frame.by !== 1) {
-                pts = pts.map(function (p) { return [p[0], p[1] === null ? null : p[1] / frame.by]; });
-            }
             /* The reader's palette and line weight, as every other chart takes them (R3-12): a
                colour-blind-safe palette chosen in the header is a promise about EVERY chart. In
                its dark variant on a dark chart (SF37). The first instance takes the tab's line
@@ -22363,7 +22220,7 @@ WIR.serverKpis = (function () {
             var points = inWindow(inst.points || [], window);
             var value = points.length ? reduceOne(k.reducer, points, step) : NaN;
             names.push(instanceLabels[i]);
-            values.push(isNaN(value) ? null : value / frame.by);
+            values.push(isNaN(value) ? null : value);
             colorOf[instanceLabels[i]] = serverInstanceColor(component, instanceLabels[i], i);
         });
         var ordered = orderBars(names, values, k.across);
@@ -22574,7 +22431,7 @@ WIR.serverKpis = (function () {
        1e-7 is the source '1.0E-7' in Java, and was '1e-7' here. */
     var jsonText = WIR.javaText.text;
 
-    /** blankToNull, with Java's trim: what the mapper does to source, gate, requiresLoad and divideBy. */
+    /** blankToNull, with Java's trim: what the mapper does to a component's text fields. */
     function blankToNull(v) {
         if (v === undefined || v === null) return null;
         var s = javaTrim(String(jsonText(v)));
@@ -22796,14 +22653,16 @@ WIR.serverKpis = (function () {
             + 'with a reason — SOURCE_FAILED, NO_MATCH or LOW_COVERAGE — and the reason, not a '
             + 'policy, decides what happens: a collection failure is a config error under '
             + 'failonerror, and a query matching nothing is counted and never fatal on its own.',
-        onLoadShortfall: '"onLoadShortfall" is not a key of a server assert. Name the '
-            + 'client load rule '
-            + 'instead — "requiresLoad": "load:throughput" — and a run that missed its load '
-            + 'leaves this server assert NOT_JUDGED / LOAD_NOT_ACHIEVED. A band is never rescaled.',
-        loadValidity: '"loadValidity" is not a key of a server assert. Load is declared '
-            + 'once, as the '
-            + 'client rule the file already carries; reference it with "requiresLoad": '
-            + '"<rule id>".',
+        onLoadShortfall: '"onLoadShortfall" is not a key of a server assert. State the load '
+            + 'the assert needs instead — "requiresLoad": {"target": {"scope": "overall"}, '
+            + '"metric": "throughput", "gte": 10} — and a run that missed it leaves this server '
+            + 'assert NOT_JUDGED / LOAD_NOT_ACHIEVED. A band is never rescaled.',
+        loadValidity: '"loadValidity" is not a key of a server assert. State the load the '
+            + 'assert needs with "requiresLoad": {"target": {…}, "metric": "throughput", '
+            + '"gte": …}.',
+        /* C5: a ratio is divided where Prometheus and Grafana divide it, in the query. */
+        divideBy: '"divideBy" is not a key of a server assert: divide inside the query '
+            + '(PromQL /), as Prometheus and Grafana do.',
         required: '"required" is not a key of a server assert. Every server assert can '
             + 'fail the build; one that should only be watched gets a warn band and no fail band.',
         source: '"source" is not a key of a server assert — where the metrics come from is '
@@ -23154,8 +23013,11 @@ WIR.serverKpis = (function () {
      *
      * `components` is the block's `components` as written (or a table readComponents already made
      * of it). The catalogue is the module's (setCatalogue), as the mapper's is Catalogue.builtIn().
+     *
+     * `blockLoad` is the block's own requiresLoad as readLoad read it (blockLoadOf), the condition an
+     * assert that writes none inherits; left out, the block this page holds (declaredBlockLoad).
      */
-    function kpiFromJson(json, components) {
+    function kpiFromJson(json, components, blockLoad) {
         var problems = [];
         /* The KpiUsability.Reason of each problem, index for index (SF18). KpiUsability.check asks
            which reasons the mapper already recorded before it adds its own — no "no query" beside
@@ -23214,8 +23076,13 @@ WIR.serverKpis = (function () {
             /* Jackson's coercion, not JavaScript's: 0 and "false" park the KPI in Java. */
             enabled: flagValue(json.enabled) !== false,
             gate: componentId,
-            requiresLoad: blankToNull(json.requiresLoad),
-            divideBy: blankToNull(json.divideBy),
+            /* What the file wrote, an object or not, for kpiToJson to write back: a Save never repairs a
+               condition Java refuses. `load` is what it was read as (readLoad), its own or the block's. */
+            requiresLoad: json.requiresLoad === undefined ? null : json.requiresLoad,
+            load: null,
+            /* The block's refusal when this assert inherits one: a problem of the assert, as Java
+               records it, and one no field of the server editor can fix (editorWarnings). */
+            inheritedLoadRefusal: null,
             reducer: null,
             across: 'max',
             warn: null,
@@ -23320,6 +23187,17 @@ WIR.serverKpis = (function () {
             kpi.unreadable.fail = json.fail;
         }
 
+        /* Its own load condition, else the block's (C5), after the bands as the mapper reads it. */
+        var ownLoad = json.requiresLoad !== undefined && json.requiresLoad !== null;
+        var load = ownLoad ? readLoad(json.requiresLoad, 'requiresLoad')
+            : (blockLoad === undefined ? declaredBlockLoad() : blockLoad) || NO_LOAD;
+        if (load.refusal !== null) {
+            problem('UNREADABLE_FIELD', load.refusal);
+            if (!ownLoad) kpi.inheritedLoadRefusal = load.refusal;
+        } else {
+            kpi.load = load.condition;
+        }
+
         /* Last, as the mapper records them. The key stays in `extra`, so a Save keeps it and the
            KPI stays refused until the author removes it — which the editor offers to do. */
         retiredKeysOf(json).forEach(function (key) { problem('RETIRED_KEY', RETIRED_KPI_KEYS[key]); });
@@ -23330,8 +23208,99 @@ WIR.serverKpis = (function () {
     /** The keys this build writes. Anything else the file had rides through untouched. */
     var KPI_KEYS = {
         id: 1, description: 1, component: 1, metric: 1, query: 1, unit: 1, reduce: 1, across: 1,
-        warn: 1, fail: 1, enabled: 1, requiresLoad: 1, divideBy: 1
+        warn: 1, fail: 1, enabled: 1, requiresLoad: 1
     };
+
+    /* ---- requiresLoad: the load an assert needs (C5) ------------------------- */
+
+    var NO_LOAD = { condition: null, refusal: null };
+    var LOAD_SHAPE = '{"target": {…}, "metric": "throughput", "gte": …}';
+
+    /**
+     * ServerMetricsMapper.readLoad, check for check and in its words: {"target": {…}, "metric":
+     * "throughput", "gte": 0.8} — the client target grammar, throughput (the default and the only
+     * metric), one positive gte or gt. It becomes the client rule it is judged as, through the Asserts
+     * tab's own parser (ruleFromJson) and refusal (whyUnusable), so no second target or band grammar
+     * exists: gte 0.8 is the rule's fail band lt 0.8. {condition: {field, rule, band}, refusal}, both
+     * null when nothing was written. The server parity vectors pin every sentence.
+     *
+     * @param field 'requiresLoad', or 'serverMetrics.requiresLoad' for the block's default
+     */
+    function readLoad(written, field) {
+        if (written === undefined || written === null) return NO_LOAD;
+        var refused = function (sentence) { return { condition: null, refusal: sentence }; };
+        if (typeof written === 'string') {
+            return refused(field + ' now states the load itself: ' + LOAD_SHAPE + '; it no longer names a client rule');
+        }
+        if (!isPlainObject(written)) return refused(field + ' must be an object: ' + LOAD_SHAPE);
+        var metric = hasOwn(written, 'metric') ? written.metric : LOAD_METRIC;
+        var canonical = typeof metric === 'string' ? WIR.asserts._canonicalMetric(metric) : null;
+        if (canonical !== LOAD_METRIC) {
+            return refused(field + '.metric is ' + (typeof metric === 'string' ? "'" + metric + "'" : describeValue(metric))
+                + ' - a load condition is about throughput, the load the run reached');
+        }
+        var keys = Object.keys(written);
+        for (var i = 0; i < keys.length; i++) {
+            if (keys[i] === 'lt' || keys[i] === 'lte') {
+                return refused(field + '.' + keys[i] + ' is not a load condition - write gte or gt: the assert '
+                    + 'is judged while the target ran at that rate or more');
+            }
+        }
+        var gte = hasOwn(written, 'gte');
+        var gt = hasOwn(written, 'gt');
+        if (gte && gt) return refused(field + ' has both gte and gt - write one');
+        if (!gte && !gt) {
+            return refused(field + ' has no gte or gt - write the load the assert needs, as in "gte": 0.8');
+        }
+        var op = gte ? 'gte' : 'gt';
+        var value = written[op];
+        var number = javaNumber(value);
+        if (number === null || number <= 0) {
+            return refused(field + '.' + op + ' must be a positive number, not '
+                + (typeof value === 'number' ? jsonNumberText(value) : describeValue(value)));
+        }
+        var target = written.target;
+        if (target !== undefined && target !== null && !isPlainObject(target)) {
+            return refused(field + '.target must be an object: {"sampler": …}, {"samplers": […]}, '
+                + '{"match": …} or {"scope": "overall"}');
+        }
+        var fail = {};
+        fail[gte ? 'lt' : 'lte'] = number;
+        var rule = WIR.asserts._ruleFromJson({ id: field, target: target === undefined ? null : target,
+            metric: metric, fail: fail }, 0);
+        var why = WIR.asserts._whyUnusable(rule);
+        if (why) return refused(field + ' cannot be judged: ' + why);
+        return { condition: { field: field, rule: rule, band: { op: op, value: number } }, refusal: null };
+    }
+
+    /** The block's own requiresLoad, read for the asserts that write none. */
+    function blockLoadOf(block) {
+        return readLoad(isPlainObject(block) ? block.requiresLoad : null, 'serverMetrics.requiresLoad');
+    }
+
+    /* The block's load as this page holds it, read once per text of it: the editor parses its assert
+       on every keystroke. */
+    var blockLoadCache = { text: null, read: NO_LOAD };
+
+    function declaredBlockLoad() {
+        var written = state.block ? state.block.requiresLoad : undefined;
+        var text = JSON.stringify(written === undefined ? null : written);
+        if (blockLoadCache.text !== text) blockLoadCache = { text: text, read: blockLoadOf(state.block) };
+        return blockLoadCache.read;
+    }
+
+    /**
+     * "throughput ≥ 0.8 /s on POST message": the condition as the board's row and the editor say it,
+     * or '' for none. The target in the run's words: the whole run, one sampler, a list, a pattern.
+     */
+    function loadText(load) {
+        if (!load) return '';
+        var t = load.rule.target || {};
+        var on = t.kind === 'overall' ? 'the whole run'
+            : t.kind === 'match' ? W('samplers') + ' matching ' + t.match
+            : t.text || '';
+        return LOAD_METRIC + ' ' + describeClientBand(load.band, LOAD_UNIT) + (on ? ' on ' + on : '');
+    }
 
     /**
      * One KPI in the file's shape, in this build's own key order: everything the MODEL says.
@@ -23393,8 +23362,8 @@ WIR.serverKpis = (function () {
         } else if (kpi.enabled === false || wrote('enabled')) {
             out.enabled = kpi.enabled !== false;
         }
-        if (kpi.requiresLoad) out.requiresLoad = kpi.requiresLoad;
-        if (kpi.divideBy) out.divideBy = kpi.divideBy;
+        /* As the file wrote it, refused or not: the next run reads the same text. */
+        if (kpi.requiresLoad !== null && kpi.requiresLoad !== undefined) out.requiresLoad = kpi.requiresLoad;
 
         var extra = kpi.extra || {};
         Object.keys(extra).forEach(function (k) { putOwn(out, k, extra[k]); });
@@ -23491,7 +23460,10 @@ WIR.serverKpis = (function () {
 
     var DEFAULT_COVERAGE_FLOOR = 0.9;
 
-    /** The run-level settings the evaluator reads, from the declared block. */
+    /** The run's webinsight.report.server.minimumpoints (chartData.serverMinimumPoints), or null for none. */
+    var runMinimumPoints = null;
+
+    /** The run-level settings the evaluator reads, from the declared block, and the run's minimum points. */
     function configFromJson(block) {
         var b = block || {};
         /* ServerMetricsMapper.readCollection: a number Java reads (numeric text included), in
@@ -23501,8 +23473,8 @@ WIR.serverKpis = (function () {
         return {
             coverageFloor: floor !== null && floor >= 0 && floor <= 1 ? floor : DEFAULT_COVERAGE_FLOOR,
             excludeRampUp: !(b.collection && flagValue(b.collection.excludeRampUp) === false),
-            requiresLoad: blankToNull(b.requiresLoad),
-            components: b.components || null
+            components: b.components || null,
+            minimumPoints: runMinimumPoints
         };
     }
 
@@ -23528,12 +23500,14 @@ WIR.serverKpis = (function () {
     function kpisFromDocument(block) {
         var b = block || {};
         var components = readComponents(b.components);
+        /* Read once, for every assert that inherits it, as the mapper reads it. */
+        var blockLoad = blockLoadOf(b);
         /* `asserts`, the file's key since D25. A leftover `kpis` is never read as the list — the
            mapper refuses it at block level (blockProblems), and reading it here would judge on the
            page what the next run refuses to judge at all. */
         return (b.asserts || []).map(function (written) {
             var k = WIR.javaText.jacksonCopy(written);
-            var kpi = kpiFromJson(k, components);
+            var kpi = kpiFromJson(k, components, blockLoad);
             kpi.declared = k;
             kpi.base = JSON.stringify(canonicalJson(kpi));
             return kpi;
@@ -23760,12 +23734,11 @@ WIR.serverKpis = (function () {
 
     /* KpiUsability.addIfAboveCeiling (F2b), in its words: an upward band that can only fire above
        the ceiling the catalogue declares for the metric — gt at or past it, gte past it. A
-       WARNING, conditional because some ceilings are nominal; a slope (per minute) and a divideBy
-       ratio (per unit of the load) are not bounded by it. */
+       WARNING, conditional because some ceilings are nominal; a slope (per minute) is not bounded
+       by it. */
     function aboveCeilingWarning(out, kpi, band, which) {
         var ceiling = typeof kpi.ceiling === 'number' && isFinite(kpi.ceiling) ? kpi.ceiling : null;
-        if (!band || ceiling === null || (kpi.divideBy !== null && kpi.divideBy !== undefined)
-                || kpi.reducer.kind === 'slope') return;
+        if (!band || ceiling === null || kpi.reducer.kind === 'slope') return;
         var aboveOnly = band.op === 'gt' ? band.value >= ceiling : band.op === 'gte' && band.value > ceiling;
         if (!aboveOnly) return;
         var unit = verdictUnit(kpi);
@@ -23972,23 +23945,23 @@ WIR.serverKpis = (function () {
         return worst;
     }
 
-    /* ---- the client load rule ------------------------------------------------ */
+    /* ---- the load condition, judged ------------------------------------------ */
 
     var LOAD_METRIC = 'throughput';
-    /* MetricRef's Unit.PER_SECOND.suffix() — the unit Java quotes a load rule's measurement in. */
+    /* MetricRef's Unit.PER_SECOND.suffix() — the unit Java quotes a load condition's measurement in. */
     var LOAD_UNIT = '/s';
 
     /**
-     * ServerKpiEvaluator.formatValue, word for word: a client load rule's measured value as the
-     * LOAD_NOT_ACHIEVED sentence quotes it beside the band it breached. For the one sentence that
+     * ServerKpiEvaluator.formatValue, word for word: the load a condition measured as the
+     * LOAD_NOT_ACHIEVED sentence quotes it beside the band it asks for. For the one sentence that
      * quotes a client measurement back — formatValue above is the BOARD's, and it writes in the
      * reader's locale (100,000 here, 100.000 in Germany) and to its own precision, where the CI/CD
      * JSON says 100000 and 12.50.
      *
      * An integral value as itself. Anything else is WIR.digits.beside at two decimals over `bands`,
-     * the load rule's own, and a band of 0 — Digits.beside, Java's twin, over the same bands — so
-     * a FAIL at 12.496 req/s under `lt 12.5` is "12.496/s", where String.format("%.2f") quoted it
-     * on the band it had FAILed as "12.50/s" (Q19). That number is round2's at a decimal tie
+     * the condition's own, and a band of 0 — Digits.beside, Java's twin, over the same bands — so
+     * 12.496 req/s under `gte 12.5` is "12.496/s", where String.format("%.2f") quoted it on the
+     * band it had missed as "12.50/s" (Q19). That number is round2's at a decimal tie
      * (1.005 is "1.00") and never 0 for a value that is not. It is spelled as Java spells it:
      * two decimals when it has at most two (12.50), else every digit it has, never in E notation —
      * BigDecimal.valueOf(n).stripTrailingZeros().toPlainString(), from Double.toString's digits,
@@ -24017,10 +23990,9 @@ WIR.serverKpis = (function () {
     /* The worst JUDGED match of a client rule result: RuleResult.worstJudged(), the one definition
        (L13) — the highest severity, then the furthest past the band that status was decided
        against (a WARN's warn band, else the fail band, else the warn band), the earliest on an
-       exact tie. It took the first of the highest severity, so a load rule FAILing on two samplers
-       was quoted at the first of them; and then the fail band's direction for every status (NIT-2).
-       Neither caller can see that last one today — requiresLoad quotes a FAIL, and divideBy refuses
-       a rule with more than one match — but there is one definition, not two. */
+       exact tie. It took the first of the highest severity, so a load missed on two samplers was
+       quoted at the first of them; and then the fail band's direction for every status (NIT-2).
+       requiresLoad quotes a FAIL, so it cannot see that last one, but there is one definition. */
     function worstJudged(result) {
         var rank = { FAIL: 3, WARN: 2, PASS: 1 };
         var bandFor = function (status) {
@@ -24042,62 +24014,32 @@ WIR.serverKpis = (function () {
     }
 
     /**
-     * Why the named client rule stops this KPI, or null.
-     *
-     * failBlocks is true for requiresLoad (a FAIL withholds the verdict) and false for
-     * divideBy (a FAIL still measured something to divide by; only a rule that decided
-     * nothing has no number).
+     * ServerKpiEvaluator.loadBlocks: why the load this KPI needs stops it, or null. The condition is
+     * judged as the client rule it was read as, over the run (the Asserts tab's own evaluator,
+     * uncapped and at full precision), whatever client rules the report carries.
      */
-    function loadRuleBlocks(kpi, field, ref, clientById, order, metricKnown) {
-        var load = clientById[ref];
-        var failBlocks = field === 'requiresLoad';
-        if (!load) {
-            return notJudged(kpi, 'INVALID_RULE', field + " names '" + ref
-                + "', which is not a declared client rule"
-                + (order.length === 0 ? ' (the file declares none)'
-                    : ' (declared: ' + order.join(', ') + ')'));
-        }
-        /* The guard is `the metric PARSED and is not throughput`. A rule whose metric text does
-           not parse at all falls through to the status arms below — it is always NOT_JUDGED, so
-           it lands on LOAD_NOT_ACHIEVED, not INVALID_RULE. Different reason, different count.
-           The name is the CANONICAL one, as Java's rule.metric().canonicalName(): a rule written
-           "Throughput" is a throughput rule there, and was refused as "a Throughput rule" here. */
-        var known = metricKnown(load.metric);
-        var metric = known ? canonicalMetric(load.metric) : load.metric;
-        if (known && metric !== LOAD_METRIC) {
-            return notJudged(kpi, 'INVALID_RULE', field + " names '" + ref + "', a " + metric
-                + ' rule - it must name a throughput rule, the load the run was meant to '
-                + 'achieve (load:throughput)');
-        }
-        if (!failBlocks && load.matched > 1) {
-            /* In the run's word for a sampler, as ServerKpiEvaluator writes it: "requests" on a k6 run. */
-            return notJudged(kpi, 'INVALID_RULE', field + " names '" + ref + "', which matched "
-                + load.matched + ' ' + W('samplers') + ' - a ratio needs one measured load, so name a rule '
-                + 'with a single target ("scope": "overall", or one ' + W('sampler') + ')');
-        }
-        if (load.status === 'NOT_JUDGED') {
-            /* Nothing was missed, so the sentence must not say a target was: it says the load
-               rule was not judged, in that rule's own reason. ServerKpiEvaluator, word for word. */
-            var why = load.notJudged ? S.REASON_PHRASE[load.notJudged] || 'decided nothing' : 'decided nothing';
-            return notJudged(kpi, 'LOAD_NOT_ACHIEVED', "load rule '" + ref + "' was not judged - it "
-                + why + (load.notJudgedDetail ? ': ' + load.notJudgedDetail : '')
+    function loadBlocks(kpi, run) {
+        var load = kpi.load;
+        if (!load) return null;
+        var result = WIR.asserts.evaluate([load.rule], run).rules[0] || null;
+        if (!result || result.status === 'NOT_JUDGED') {
+            /* Nothing was missed, so the sentence must not say a load was: it says the condition was
+               not judged, and why. Not fatal: a renamed load sampler stands the assert down. */
+            var why = result && result.notJudged ? S.REASON_PHRASE[result.notJudged] || 'decided nothing' : 'decided nothing';
+            return notJudged(kpi, 'LOAD_NOT_ACHIEVED', load.field + ' was not judged - it ' + why
+                + (result && result.notJudgedDetail ? ': ' + result.notJudgedDetail : '')
                 + ' - so the load this server assert depends on was never measured');
         }
-        if (failBlocks && load.status === 'FAIL') {
-            /* ServerKpiEvaluator, word for word — this sentence is the CI/CD JSON's `reason`, and
-               the board shows it beside the verdict a Save is about to make. It quoted the
-               measurement and the band through the board's formatValue: "< 100,000 /s" on the
-               page where the build wrote "< 100000 /s", and 12.5 where it wrote 12.50 (C38). The
-               unit is the metric's, as Java's is: only a throughput rule gets this far, and the
-               vocabulary load.unit comes from is the page's, which a vector runner never carries. */
-            var worst = worstJudged(load);
-            var unit = metric === LOAD_METRIC ? LOAD_UNIT : (load.unit || '');
-            var band = load.status === 'FAIL' ? load.fail : null;
-            /* Beside the load rule's own bands, warn and fail, as Java quotes it (Q19). */
-            var bands = [load.warn ? load.warn.value : null, load.fail ? load.fail.value : null];
-            var measured = !worst ? '' : ': ' + metric + ' ' + javaMeasured(worst.actual, bands) + unit
-                + (band ? ' breached ' + describeClientBand(band, unit) : '');
-            return notJudged(kpi, 'LOAD_NOT_ACHIEVED', "load rule '" + ref + "' FAILED" + measured);
+        if (result.status === 'FAIL') {
+            /* ServerKpiEvaluator, word for word — this sentence is the CI/CD JSON's `reason`. The number
+               beside the condition's own band, so it is never written on it: 12.496/s under gte 12.5.
+               The whole run is said so: a sampler can be called "Whole run" (CORE-1), and only a
+               {"scope": "overall"} target judges the run itself. */
+            var worst = worstJudged(result);
+            var on = load.rule.target && load.rule.target.kind === 'overall' ? 'the whole run' : worst.sampler;
+            return notJudged(kpi, 'LOAD_NOT_ACHIEVED', load.field + ' not met: ' + LOAD_METRIC + ' '
+                + javaMeasured(worst.actual, [null, load.band.value]) + LOAD_UNIT + ' on ' + on
+                + ', where it asks for ' + describeClientBand(load.band, LOAD_UNIT));
         }
         return null;
     }
@@ -24113,13 +24055,15 @@ WIR.serverKpis = (function () {
 
     /* ---- judging ------------------------------------------------------------ */
 
-    function notJudged(kpi, reason, detail, coverage, instances) {
+    function notJudged(kpi, reason, detail, coverage, instances, points) {
         return {
             kpi: kpi, id: kpi.id, status: 'NOT_JUDGED', notJudged: reason,
             notJudgedDetail: detail === undefined ? null : detail,
             actual: NaN,
             coverage: coverage === undefined ? NaN : coverage,
             instances: instances === undefined ? 0 : instances,
+            /* KpiResult.pointsJudged: null where the series never reached its points (spec 006, C7). */
+            pointsJudged: points === undefined ? null : points,
             breached: null
         };
     }
@@ -24134,14 +24078,14 @@ WIR.serverKpis = (function () {
     }
 
     /** fail first, then warn — a value past both bands is a failure, not a warning. */
-    function judge(kpi, actual, coverage, instances) {
+    function judge(kpi, actual, coverage, instances, points) {
         var status = 'PASS';
         var band = null;
         if (breaches(kpi.fail, actual)) { status = 'FAIL'; band = kpi.fail; }
         else if (breaches(kpi.warn, actual)) { status = 'WARN'; band = kpi.warn; }
         return {
             kpi: kpi, id: kpi.id, status: status, notJudged: null, notJudgedDetail: null,
-            actual: actual, coverage: coverage, instances: instances, breached: band
+            actual: actual, coverage: coverage, instances: instances, pointsJudged: points, breached: band
         };
     }
 
@@ -24335,7 +24279,7 @@ WIR.serverKpis = (function () {
         return best;
     }
 
-    function sustainedNeedsWholeSpacing(kpi, series, window, step, coverage, instances) {
+    function sustainedNeedsWholeSpacing(kpi, series, window, step, coverage, instances, points) {
         var reducer = kpi.reducer;
         if (!reducer || !reducer.over || !(reducer.over.sustainedForMillis > 0)) return null;
         var spacing = measuredSpacing(series, window);
@@ -24345,36 +24289,46 @@ WIR.serverKpis = (function () {
             + " is not a whole number of the data's measured " + formatDuration(spacing)
             + ' spacing (collected at --step ' + formatDuration(step) + '), so no window can ever span it'
             + ' - use a multiple of ' + formatDuration(spacing)
-            + ', or export the data at the --step it is collected with', coverage, instances);
+            + ', or export the data at the --step it is collected with', coverage, instances, points);
+    }
+
+    /* ServerKpiEvaluator.MINIMUM_POINTS_PROPERTY, as the TOO_FEW_POINTS sentence names it. */
+    var MINIMUM_POINTS_PROPERTY = 'webinsight.report.server.minimumpoints';
+
+    /**
+     * ServerKpiEvaluator.pointsJudged (spec 006, C7): the step slots of the judged window that carry a point
+     * of any instance, a point belonging to the slot whose start it is nearest from the judged window's start
+     * (Math.round, which rounds a half up as Java's does), so two instances in one slot count once and data
+     * finer than the step counts one per slot. With no step, each distinct time is a slot.
+     */
+    function pointsJudged(series, window, step) {
+        var origin = window[0] === -Infinity ? 0 : window[0];
+        var slots = Object.create(null);
+        var n = 0;
+        (series.instances || []).forEach(function (inst) {
+            inWindow(inst.points, window).forEach(function (p) {
+                var slot = step > 0 ? Math.round((p[0] - origin) / step) : p[0];
+                if (!slots[slot]) { slots[slot] = true; n++; }
+            });
+        });
+        return n;
     }
 
     /**
      * Judge one KPI. The order is the Java evaluator's, and every early return is a reason.
      */
     /**
-     * The arms that need no series: parked, refused, stood down by a load rule. Java runs them
-     * first, in this order, and each answer is exact whatever the payload holds — which is why a
-     * capped series still gets them live (rowsFor) while its reduction does not.
+     * The arms that need no series: parked, refused, stood down by its load condition. Java runs
+     * them first, in this order, and each answer is exact whatever the payload holds — which is why
+     * a capped series still gets them live (rowsFor) while its reduction does not.
      */
-    function verdictBeforeSeries(kpi, config, clientById, clientOrder, metricKnown) {
+    function verdictBeforeSeries(kpi, config, run) {
         if (kpi.enabled === false) return notJudged(kpi, 'DISABLED', 'was parked with enabled: false');
 
         var refusal = refusalFor(kpi);
         if (refusal) return notJudged(kpi, 'INVALID_RULE', refusal);
 
-        var loadRef = kpi.requiresLoad !== null ? kpi.requiresLoad : config.requiresLoad;
-        if (loadRef !== null && loadRef !== undefined) {
-            var blocked = loadRuleBlocks(kpi, 'requiresLoad', loadRef, clientById, clientOrder, metricKnown);
-            if (blocked) return blocked;
-        }
-        /* divideBy is resolved HERE, beside requiresLoad, and not beside the division it feeds:
-           a typo'd rule id is a defect in the file, and a defect in the file must be reported
-           whether or not this run happened to carry a number to divide. */
-        if (kpi.divideBy !== null && kpi.divideBy !== undefined) {
-            var blockedBy = loadRuleBlocks(kpi, 'divideBy', kpi.divideBy, clientById, clientOrder, metricKnown);
-            if (blockedBy) return blockedBy;
-        }
-        return null;
+        return loadBlocks(kpi, run);
     }
 
     /**
@@ -24388,8 +24342,8 @@ WIR.serverKpis = (function () {
      * the next run refuses it and the editor's own footer said so). Null when only the points can
      * decide.
      */
-    function verdictBeforePoints(kpi, config, payload, clientById, clientOrder, metricKnown) {
-        var early = verdictBeforeSeries(kpi, config, clientById, clientOrder, metricKnown);
+    function verdictBeforePoints(kpi, config, payload, run) {
+        var early = verdictBeforeSeries(kpi, config, run);
         if (early) return early;
 
         var series = findSeries(payload, kpi.source, kpi.query, kpi.gate);
@@ -24420,8 +24374,8 @@ WIR.serverKpis = (function () {
         return sustainedNeedsWholeSteps(kpi, stepOf(payload, kpi.source));
     }
 
-    function evaluateOne(kpi, config, payload, clientById, clientOrder, metricKnown, window) {
-        var early = verdictBeforePoints(kpi, config, payload, clientById, clientOrder, metricKnown);
+    function evaluateOne(kpi, config, payload, run, window) {
+        var early = verdictBeforePoints(kpi, config, payload, run);
         if (early) return early;
 
         var series = findSeries(payload, kpi.source, kpi.query, kpi.gate);
@@ -24429,28 +24383,20 @@ WIR.serverKpis = (function () {
         var instances = (series.instances || []).length;
         var step = stepOf(payload, kpi.source);
 
+        var points = pointsJudged(series, window, step);
+        if (typeof config.minimumPoints === 'number' && points < config.minimumPoints) {
+            return notJudged(kpi, 'TOO_FEW_POINTS', points + (points === 1 ? ' point' : ' points') + '; '
+                + MINIMUM_POINTS_PROPERTY + ' asks for ' + config.minimumPoints, coverage, instances, points);
+        }
         var reduced = reduceAcross(kpi, series, window, step);
         if (reduced === null) {
-            var spacing = sustainedNeedsWholeSpacing(kpi, series, window, step, coverage, instances);
+            var spacing = sustainedNeedsWholeSpacing(kpi, series, window, step, coverage, instances, points);
             if (spacing) return spacing;
             return notJudged(kpi, 'NO_VALUE', 'no value: ' + describeReducer(kpi)
                 + ' over the judged window [' + window[0] + ', ' + window[1] + '] has nothing to '
-                + 'reduce - the series carries no complete window there', coverage, instances);
+                + 'reduce - the series carries no complete window there', coverage, instances, points);
         }
-        var actual = reduced;
-
-        if (kpi.divideBy !== null && kpi.divideBy !== undefined) {
-            var divisor = worstJudged(clientById[kpi.divideBy]);
-            var by = divisor === null || divisor.actual === null ? NaN : divisor.actual;
-            if (isNaN(by) || by === 0) {
-                return notJudged(kpi, 'NO_VALUE', "divideBy names '" + kpi.divideBy
-                    + "', which measured " + (isNaN(by) ? 'nothing' : '0')
-                    + ' - a ratio over that cannot be judged', coverage, instances);
-            }
-            actual = actual / by;
-        }
-
-        return judge(kpi, actual, coverage, instances);
+        return judge(kpi, reduced, coverage, instances, points);
     }
 
     function describeReducer(kpi) {
@@ -24460,59 +24406,30 @@ WIR.serverKpis = (function () {
     }
 
     /**
-     * Judge every KPI. Pure: no DOM, no globals, no rendering.
+     * Judge every KPI. Pure: no DOM, no rendering.
      *
-     * clientResults is what WIR.asserts.evaluate(rules, data).rules returns — uncapped,
-     * full-precision, and live under the Asserts tab's own edits. Reading the BAKED
-     * chartData.assertions instead would take a divisor rounded to 2dp out of a list capped at
-     * 200 matches, and a server KPI would not re-decide when its client load rule was retuned,
-     * which is the whole point of a mirror.
+     * `run` is the client run the load conditions are judged over — the chartData shape the Asserts
+     * tab's evaluator reads (its samplers, uncapped and at full precision); null is this page's.
      */
-    function evaluateKpis(kpis, config, payload, clientResults) {
-        var client = clientIndex(clientResults);
+    function evaluateKpis(kpis, config, payload, run) {
         var window = windowFor(config, payload);
         return kpis.map(function (k) {
-            return evaluateOne(k, config, payload, client.byId, client.order, client.metricKnown, window);
+            return evaluateOne(k, config, payload, run, window);
         });
     }
 
     /** verdictBeforeSeries for each KPI: a result, or null where only the series can decide. */
-    function judgeBeforeSeries(kpis, config, clientResults) {
-        var client = clientIndex(clientResults);
+    function judgeBeforeSeries(kpis, config, run) {
         return kpis.map(function (k) {
-            return verdictBeforeSeries(k, config, client.byId, client.order, client.metricKnown);
+            return verdictBeforeSeries(k, config, run);
         });
     }
 
     /** verdictBeforePoints for each KPI: a result, or null where only the points can decide. */
-    function judgeBeforePoints(kpis, config, payload, clientResults) {
-        var client = clientIndex(clientResults);
+    function judgeBeforePoints(kpis, config, payload, run) {
         return kpis.map(function (k) {
-            return verdictBeforePoints(k, config, payload, client.byId, client.order, client.metricKnown);
+            return verdictBeforePoints(k, config, payload, run);
         });
-    }
-
-    function clientIndex(clientResults) {
-        /* Object.create(null): a rule id is file text, and `{}['constructor']` is a function, so
-           a requiresLoad naming "constructor" was resolved to a rule that does not exist. */
-        var byId = Object.create(null);
-        var order = [];
-        (clientResults || []).forEach(function (r) {
-            byId[r.id] = r;
-            order.push(r.id);
-        });
-        return {
-            byId: byId,
-            order: order,
-            metricKnown: (WIR.asserts && WIR.asserts._metricKnown) || function () { return true; }
-        };
-    }
-
-    /** MetricRef.canonicalName, from the client module's parser: "Throughput" is "throughput". */
-    function canonicalMetric(name) {
-        var canonical = WIR.asserts && WIR.asserts._canonicalMetric
-            ? WIR.asserts._canonicalMetric(name) : null;
-        return canonical === null || canonical === undefined ? name : canonical;
     }
 
     /**
@@ -24631,37 +24548,29 @@ WIR.serverKpis = (function () {
     }
 
     /**
-     * A requiresLoad or divideBy this KPI names that the evaluator would refuse: no such client
-     * rule, a rule that is not a throughput rule, or a divisor over several samplers. Each is an
-     * INVALID_RULE at the next run — a config error, fatal in every gate — decided from the rule
-     * set alone, so it can be refused before a Save rather than discovered in CI. A load rule
-     * that merely FAILED is not a defect in the file and is not refused.
-     */
-    function referenceRefusal(kpi, clientResults) {
-        var client = clientIndex(clientResults);
-        var fields = ['requiresLoad', 'divideBy'];
-        for (var i = 0; i < fields.length; i++) {
-            var ref = kpi[fields[i]];
-            if (ref === null || ref === undefined) continue;
-            var blocked = loadRuleBlocks(kpi, fields[i], ref, client.byId, client.order, client.metricKnown);
-            if (blocked && blocked.notJudged === 'INVALID_RULE') return blocked.notJudgedDetail;
-        }
-        return null;
-    }
-
-    /**
      * What stops a KPI being written — the editor's Save and every seed Generate makes, asked the
-     * same way (R1-5, R1-9): the KPI's own refusal (KpiUsability), then the two refusals the
-     * evaluator makes at run time from the rest of the file — a sustainedFor no window of the
-     * source's step can span, and a client-rule reference that cannot be used.
+     * same way (R1-5, R1-9): the KPI's own refusal (KpiUsability), then the refusal the evaluator
+     * makes at run time from the rest of the file, a sustainedFor no window of the source's step
+     * can span. A block requiresLoad the assert inherits and Java refuses is not the assert's to
+     * fix, so it does not stop the Save: editorWarnings says it, and where to fix it.
      */
-    function saveRefusal(kpi, block, clientResults, payload) {
-        var refusal = refusalFor(kpi);
+    function saveRefusal(kpi, payload) {
+        var refusal = refusalFor(withoutInheritedLoad(kpi));
         if (refusal) return refusal;
         var steps = sustainedNeedsWholeSteps(kpi,
             declaredStepOf(payload === undefined ? state.metrics : payload));
-        if (steps) return steps.notJudgedDetail;
-        return referenceRefusal(kpi, clientResults);
+        return steps ? steps.notJudgedDetail : null;
+    }
+
+    /* The KPI with the block's load refusal taken out of its problems, for saveRefusal alone. */
+    function withoutInheritedLoad(kpi) {
+        if (!kpi.inheritedLoadRefusal) return kpi;
+        var at = kpi.problems.indexOf(kpi.inheritedLoadRefusal);
+        if (at < 0) return kpi;
+        var copy = Object.assign({}, kpi);
+        copy.problems = kpi.problems.slice(0, at).concat(kpi.problems.slice(at + 1));
+        copy.problemReasons = (kpi.problemReasons || []).slice(0, at).concat((kpi.problemReasons || []).slice(at + 1));
+        return copy;
     }
 
     /**
@@ -24777,8 +24686,15 @@ WIR.serverKpis = (function () {
         else if (unread.warn !== undefined) json.warn = unread.warn;
         if (failBox && !failBox.empty) json.fail = failBox.json;
         else if (unread.fail !== undefined) json.fail = unread.fail;
-        if (e.requiresLoad) json.requiresLoad = e.requiresLoad;
-        if (e.divideBy) json.divideBy = e.divideBy;
+        /* The condition as the file wrote it until a load field is touched — a Save never repairs a
+           condition Java refuses, nor adds a key nobody typed — then the one the fields say. */
+        if (!e.loadTouched) {
+            if (e.requiresLoad !== null && e.requiresLoad !== undefined) json.requiresLoad = e.requiresLoad;
+        } else if (e.loadTarget !== '' && e.loadTarget !== LOAD_AS_WRITTEN) {
+            var condition = { target: JSON.parse(e.loadTarget), metric: LOAD_METRIC };
+            condition[e.loadOp] = numberOrText(javaTrim(e.loadValue));
+            json.requiresLoad = condition;
+        }
         return kpiFromJson(json, declaredComponents());
     }
 
@@ -24825,8 +24741,8 @@ WIR.serverKpis = (function () {
      * <p>The same refusals the evaluator applies, asked of the form rather than of the file, so
      * the editor cannot write a KPI the next run would refuse — an id another assert already
      * has, a band that cannot be read, a reducer that is not one, a tolerance on a reducer
-     * that has no level to hold, a sustainedFor the source's step cannot span, a load rule that
-     * cannot be used (saveRefusal). Refusing here is the whole point: the alternative is a
+     * that has no level to hold, a sustainedFor the source's step cannot span, a load condition
+     * that cannot be read (saveRefusal). Refusing here is the whole point: the alternative is a
      * download that exits 1. This used to stop at refusalFor, and the two run-time refusals were
      * saved straight past (R1-5).
      */
@@ -24845,40 +24761,79 @@ WIR.serverKpis = (function () {
                 : "Another server assert is already called '" + kpi.id + "', the id this one would be given — "
                     + 'give it an id.';
         }
-        return saveRefusal(kpi, state.block, editorClientResults());
-    }
-
-    /* The client rules re-judged once per opening: a requiresLoad or divideBy is checked against
-       them on every keystroke, and they cannot change while the panel is open — except through
-       clientRulesChanged, which drops the cache. */
-    function editorClientResults() {
-        if (!editor.clientResults) editor.clientResults = clientRuleResults();
-        return editor.clientResults;
+        return saveRefusal(kpi);
     }
 
     /**
      * What the form says about a KPI it will still save (C-11): KpiUsability's WARNINGs, a
      * tolerance longer than this run's window, and a run-level requiresLoad the KPI inherits and
-     * the evaluator refuses — which this form has no field to fix.
+     * the mapper refuses — which this form has no field to fix.
      */
     function editorWarnings(kpi) {
         var out = kpiWarnings(kpi);
         var config = state.config || configFromJson(state.block);
         var tooLong = windowWarning(kpi, config, state.metrics);
         if (tooLong) out.push(tooLong);
-        if ((kpi.requiresLoad === null || kpi.requiresLoad === undefined) && config.requiresLoad) {
-            var client = clientIndex(editorClientResults());
-            var blocked = loadRuleBlocks(kpi, 'requiresLoad', config.requiresLoad, client.byId,
-                client.order, client.metricKnown);
-            if (blocked && blocked.notJudged === 'INVALID_RULE') {
-                /* Where the control is (U8i): "fix it with Edit document…" once sent the reader
-                   looking for a button only the Asserts tab drew, so Batch 4 pointed there. The
-                   Server toolbar has its own now (SF44), so the sentence points at it. */
-                out.push('serverMetrics.requiresLoad applies to this server assert and cannot be used: '
-                    + blocked.notJudgedDetail + ' — fix it with Edit document… in this tab’s toolbar');
-            }
+        if (kpi.inheritedLoadRefusal) {
+            /* Where the control is (U8i): "fix it with Edit document…" once sent the reader
+               looking for a button only the Asserts tab drew, so Batch 4 pointed there. The
+               Server toolbar has its own now (SF44), so the sentence points at it. */
+            out.push('serverMetrics.requiresLoad applies to this server assert and cannot be used: '
+                + kpi.inheritedLoadRefusal + ' — fix it with Edit document… in this tab’s toolbar');
         }
         return out;
+    }
+
+    /* The load target select's value for a condition the form cannot show in its two fields: it is
+       carried as written, and choosing it again after a change puts it back. Never a target's JSON,
+       which always opens with "{". */
+    var LOAD_AS_WRITTEN = 'as written';
+
+    /**
+     * The editor's load fields for what the file wrote: {target: '' or the target's JSON, value,
+     * op}. A condition the two fields cannot say — not an object, other keys, a target that is not
+     * an object, a metric written as anything but "throughput", both or neither band — is
+     * LOAD_AS_WRITTEN, and a Save writes it back untouched (editorKpi).
+     */
+    function loadFields(written) {
+        if (written === null || written === undefined) return { target: '', value: '', op: 'gte' };
+        var keys = isPlainObject(written) ? Object.keys(written) : null;
+        var shown = keys !== null && isPlainObject(written.target)
+            && keys.every(function (k) { return k === 'target' || k === 'metric' || k === 'gte' || k === 'gt'; })
+            && (!hasOwn(written, 'metric') || written.metric === LOAD_METRIC)
+            && hasOwn(written, 'gte') !== hasOwn(written, 'gt');
+        if (!shown) return { target: LOAD_AS_WRITTEN, value: '', op: 'gte' };
+        var op = hasOwn(written, 'gte') ? 'gte' : 'gt';
+        var value = written[op];
+        return { target: JSON.stringify(written.target), op: op,
+            value: typeof value === 'number' ? jsonNumberText(value) : String(jsonText(value)) };
+    }
+
+    /**
+     * The load target select: none, the whole run, every sampler of this run, and what the file
+     * wrote when it is none of those (a list, a pattern, a sampler this run does not have, or a
+     * condition carried as written). Values are a target's JSON, the file's own shape.
+     */
+    function loadTargetOptions() {
+        var options = ['', JSON.stringify({ scope: 'overall' })];
+        var labels = Object.create(null);
+        labels[''] = 'none';
+        labels[options[1]] = 'the whole run';
+        ((globalChartData && globalChartData.samplers) || []).forEach(function (sm) {
+            var value = JSON.stringify({ sampler: sm.name });
+            if (options.indexOf(value) >= 0) return;
+            options.push(value);
+            labels[value] = sm.name;
+        });
+        var current = editor.loadTarget;
+        if (current === LOAD_AS_WRITTEN) {
+            options.push(current);
+            labels[current] = 'as written: ' + JSON.stringify(editor.requiresLoad);
+        } else if (current !== '' && options.indexOf(current) < 0) {
+            options.push(current);
+            labels[current] = current + ' (from the file)';
+        }
+        return { options: options, labels: labels };
     }
 
     function openEditor(kpi, presetComponent) {
@@ -24932,12 +24887,16 @@ WIR.serverKpis = (function () {
                 : { op: 'gt', value: '' },
             fail: kpi && kpi.fail ? { op: kpi.fail.op, value: String(kpi.fail.value) }
                 : { op: 'gt', value: '' },
-            requiresLoad: kpi ? (kpi.requiresLoad || '') : '',
-            divideBy: kpi ? (kpi.divideBy || '') : '',
+            /* The load condition as the file wrote it, carried until a load field is touched, and
+               the two fields it shows in (loadFields). */
+            requiresLoad: kpi ? kpi.requiresLoad : null,
+            loadTarget: loadFields(kpi ? kpi.requiresLoad : null).target,
+            loadValue: loadFields(kpi ? kpi.requiresLoad : null).value,
+            loadOp: loadFields(kpi ? kpi.requiresLoad : null).op,
+            loadTouched: false,
             enabled: !kpi || kpi.enabled !== false,
             /* Which opening this is: the slide-over is built once per opening, and only then. */
             openSeq: ++openSeq,
-            clientResults: null,
             /* A value the file wrote and the parser could not read has no form to show it in.
                An empty band field means "no band" on Save, and the reduce and across selects
                defaulted to 'max' — so a Save of an unrelated field quietly REPAIRED a KPI Java
@@ -24985,7 +24944,7 @@ WIR.serverKpis = (function () {
     /* Which form changes alter the form's SHAPE. Everything else is a value, and a value only
        changes what the form SAYS — the validate line, the footer, the id placeholder — so the
        field being typed into is never replaced under the caret (R1-1, R3-1). */
-    var STRUCTURAL_FIELDS = { kind: true, over: true, across: true, component: true, metric: true };
+    var STRUCTURAL_FIELDS = { kind: true, over: true, across: true, component: true, metric: true, loadTarget: true };
 
     /**
      * A select carrying a value that is not among its options shows that value, marked, as its
@@ -25205,20 +25164,8 @@ WIR.serverKpis = (function () {
 
     /** Everything inside the panel's body. Rebuilt only when the form's shape changes. */
     function editorBodyHtml(kpi) {
-        var loadRules = clientRuleIds();
-        /* A reference to a rule that is not declared is still the KPI's value, and Save writes
-           it: the select must SHOW it, rather than "—" over a hidden typo. */
-        var loadLabels = Object.create(null);
-        var loadOptions = function (current) {
-            var options = [''].concat(loadRules);
-            if (current && options.indexOf(current) < 0) {
-                options.push(current);
-                loadLabels[current] = current + ' (not a declared rule)';
-            }
-            return options;
-        };
-        var requiresOptions = loadOptions(editor.requiresLoad);
-        var divideOptions = loadOptions(editor.divideBy);
+        var loadTargets = loadTargetOptions();
+        var loadShown = editor.loadTarget !== '' && editor.loadTarget !== LOAD_AS_WRITTEN;
         var levelPicking = editor.kind === 'max' || editor.kind === 'min';
 
         /* The order a server assert is read in (SF43, Q6): what it judges — the component and its
@@ -25273,10 +25220,15 @@ WIR.serverKpis = (function () {
                 editor.metric ? ((catalogueDefaults(editor.component, editor.metric) || {}).unit || '')
                     + ' (the catalogue\'s)' : 'ms') + '</label>' +
 
-            '<label class="wir-field"><span>Requires load</span>' +
-            selectHtml('requiresLoad', requiresOptions, editor.requiresLoad, loadLabels) + '</label>' +
-            '<label class="wir-field"><span>Divide by</span>' +
-            selectHtml('divideBy', divideOptions, editor.divideBy, loadLabels) + '</label>' +
+            /* The load this assert is judged under (C5): a target of this run and the throughput it
+               must reach there. None, and it inherits serverMetrics.requiresLoad when the file has one. */
+            '<label class="wir-field"><span>Requires load on</span>' +
+            selectHtml('loadTarget', loadTargets.options, editor.loadTarget, loadTargets.labels) + '</label>' +
+            (loadShown
+                ? '<label class="wir-field"><span>' + (editor.loadOp === 'gt' ? 'Throughput above (/s)'
+                    : 'Throughput at least (/s)') + '</span>' + inputHtml('loadValue', editor.loadValue, 'e.g. 0.8')
+                    + '</label>'
+                : '') +
 
             '<label class="wir-field"><span>Description</span>' +
             inputHtml('description', editor.description, 'what this server assert is for') + '</label>' +
@@ -25652,6 +25604,11 @@ WIR.serverKpis = (function () {
         }
         /* "5s" is not a budget, and 0.02 is not a duration. */
         if (field === 'over') editor.overValue = '';
+        /* A load field touched replaces the condition the file wrote; choosing "as written" again
+           puts it back. */
+        if (field === 'loadTarget' || field === 'loadValue') {
+            editor.loadTouched = !(field === 'loadTarget' && value === LOAD_AS_WRITTEN);
+        }
         /* A metric this component's type does not offer is dropped with the component; a metric
            picked starts from what the catalogue says about it, which a Save then leaves unwritten. */
         if (field === 'component' && editor.metric && metricsOfComponent(value).indexOf(editor.metric) < 0) {
@@ -25704,7 +25661,7 @@ WIR.serverKpis = (function () {
     function drawDragHandles(chart, kpi) {
         if (!chart || chart.isDisposed()) return;
         var bands = [];
-        /* No handle where no band is drawn (C-7): on a slope assert, or a divideBy one with no
+        /* No handle where no band is drawn (C-7): on a slope assert, or one with no
            divisor, the axis is not the verdict's, and a handle on it would write a threshold in
            the wrong units. */
         var frame = chart.__wirFrame;
@@ -25837,7 +25794,7 @@ WIR.serverKpis = (function () {
     }
 
     /**
-     * The seeds, and — when every candidate was stood down by the load rule a seed inherits
+     * The seeds, and — when every candidate was stood down by the load condition a seed inherits
      * (serverMetrics.requiresLoad, which a seed never overrides) — why, in the evaluator's own
      * sentence, so the toolbar can say it rather than hide the button. A seed is not refused for
      * failing to judge on a load-failed run because it would be WRONG; it is left out because it
@@ -25857,7 +25814,6 @@ WIR.serverKpis = (function () {
             claimed[k.source + '\u0000' + k.query] = true;
             claimed[k.source + '\u0000' + k.gate + '\u0000' + k.query] = true;
         });
-        var clientResults = null;
         var batch = out.seeds;
         (state.metrics.series || []).forEach(function (s) {
             if (claimed[s.component ? s.source + '\u0000' + s.component + '\u0000' + s.query
@@ -25873,15 +25829,14 @@ WIR.serverKpis = (function () {
                     : buildNumber(s.judgedMax, window);
             if (observed === null || !isFinite(observed)) return;
             var kpi = metric ? seedCatalogueKpi(s, metric, run) : seedKpi(s, observed, batch);
-            if (clientResults === null) clientResults = clientRuleResults();
-            if (saveRefusal(kpi, state.block, clientResults)) return;
+            if (saveRefusal(kpi)) return;
             /* The load arm needs no series, so a capped candidate is asked it too. */
-            var early = judgeBeforeSeries([kpi], config, clientResults)[0];
+            var early = judgeBeforeSeries([kpi], config, globalChartData)[0];
             if (early && early.notJudged === 'LOAD_NOT_ACHIEVED') {
                 if (out.loadBlocked === null) out.loadBlocked = early.notJudgedDetail;
                 return;
             }
-            if (exact && evaluateKpis([kpi], config, state.metrics, clientResults)[0].status !== 'PASS') {
+            if (exact && evaluateKpis([kpi], config, state.metrics, globalChartData)[0].status !== 'PASS') {
                 return;
             }
             if (!exact && (breaches(kpi.fail, observed) || breaches(kpi.warn, observed))) return;
@@ -26073,7 +26028,8 @@ WIR.serverKpis = (function () {
      *       whether its gate is declared (ServerMetricsMapper), and nothing about any label;</li>
      *   <li>its OWN source as declared: the series was collected under that definition;</li>
      *   <li>the run-level settings the evaluator reads — the coverage floor and excludeRampUp
-     *       (collection), the run's requiresLoad — and the environments its query resolves in.</li>
+     *       (collection), the run's requiresLoad when it writes none of its own — and the environments
+     *       its query resolves in.</li>
      * </ul>
      *
      * A component's description decides how the COMPONENT reads, never this assert's status, and
@@ -26082,7 +26038,7 @@ WIR.serverKpis = (function () {
     function judgedFrameOf(block, kpi) {
         var b = isPlainObject(block) ? block : {};
         var components = isPlainObject(b.components) ? b.components : null;
-        var parsed = kpiFromJson(kpiToJson(kpi), b.components);
+        var parsed = kpiFromJson(kpiToJson(kpi), b.components, blockLoadOf(b));
         var meaning = WIR.document.meaning;
         /* Its OWN component as declared — the type and match decided which query was collected —
            never its description, which decides how the component reads, not this assert. */
@@ -26093,7 +26049,9 @@ WIR.serverKpis = (function () {
             JSON.stringify(parsed.problems),
             own ? meaning(own, 'serverMetrics.components.*') : '(undeclared)',
             meaning(b.collection, 'serverMetrics.collection'),
-            meaning(b.requiresLoad, 'serverMetrics.requiresLoad'),
+            /* The block's load only for an assert that inherits it: one stating its own never reads it. */
+            kpi.requiresLoad === null || kpi.requiresLoad === undefined
+                ? meaning(b.requiresLoad, 'serverMetrics.requiresLoad') : '(its own)',
             meaning(b.environments, 'serverMetrics.environments'),
             meaning(b.defaultEnv, 'serverMetrics.defaultEnv')
         ].join('\n');
@@ -26186,7 +26144,6 @@ WIR.serverKpis = (function () {
             }
             return null;
         }) || textProblem(block.defaultEnv, 'serverMetrics.defaultEnv')
-            || textProblem(block.requiresLoad, 'serverMetrics.requiresLoad')
             || objectProblem(block.collection, 'serverMetrics.collection')
             || (isPlainObject(block.collection)
                 ? flagProblem(block.collection.excludeRampUp, 'serverMetrics.collection.excludeRampUp')
@@ -26203,8 +26160,7 @@ WIR.serverKpis = (function () {
             /* null too: Java's mapper has no answer for a null entry, and kpiFromJson throws. */
             if (!isPlainObject(block.asserts[i])) return '"' + at + '" must be an object — one server assert.';
             p = fieldsProblem(block.asserts[i], at,
-                ['id', 'description', 'component', 'metric', 'query', 'unit', 'across', 'requiresLoad',
-                    'divideBy', 'pack'],
+                ['id', 'description', 'component', 'metric', 'query', 'unit', 'across', 'pack'],
                 ['enabled'],
                 [['reduce', '{"kind": "max"}'], ['warn', '{"gt": 80}'], ['fail', '{"gt": 95}']]);
             if (p) return p;
@@ -28132,17 +28088,6 @@ WIR.serverKpis = (function () {
         rerender: rerender,
 
         /**
-         * A client rule changed on the Asserts tab. A KPI that requires load or divides by a
-         * rule is re-decided by it, so the board re-renders — but only when something here
-         * reads a client rule, because a re-render rebuilds every open chart.
-         */
-        clientRulesChanged: function () {
-            /* The open editor checked its load references against the rules as they were. */
-            if (editor) editor.clientResults = null;
-            if (dependsOnClientRules()) rerender();
-        },
-
-        /**
          * The mirror, exposed so the vector file can drive it — the same file ServerParityTest
          * drives the Java evaluator with. server-parity.test.js (node) and
          * server-parity.spec.ts (browser) both come in here.
@@ -28150,10 +28095,11 @@ WIR.serverKpis = (function () {
          * @param kpis          parsed by kpisFromDocument, from annotationsDocument.serverMetrics
          * @param config        parsed by configFromDocument
          * @param payload       chartData.serverMetrics — the collected series
-         * @param clientResults WIR.asserts.evaluate(rules, data).rules
+         * @param run           the client run a requiresLoad condition is judged over, in chartData's
+         *                      shape (its samplers); null is this page's
          */
-        evaluate: function (kpis, config, payload, clientResults) {
-            return evaluateKpis(kpis, config, payload, clientResults);
+        evaluate: function (kpis, config, payload, run) {
+            return evaluateKpis(kpis, config, payload, run);
         },
 
         /** Parse the declared block — never chartData.serverKpis[], whose reduce is a sentence. */
@@ -28232,6 +28178,10 @@ WIR.serverKpis = (function () {
         _javaMeasured: javaMeasured,
         _declaredStepOf: declaredStepOf,
         _saveRefusal: saveRefusal,
+        _editorWarnings: editorWarnings,
+        _blockLoadOf: blockLoadOf,
+        _loadFields: loadFields,
+        _loadText: loadText,
         _windowWarning: windowWarning,
         _kpiToJson: kpiToJson,
         _kpiFromJson: kpiFromJson,
@@ -28277,7 +28227,7 @@ WIR.serverKpis = (function () {
         _formatValue: formatValue,
         _formatActual: formatActual,
         _formatBand: formatBand,
-        /* RuleResult.worstJudged() over a client rule result, as requiresLoad and divideBy read it. */
+        /* RuleResult.worstJudged() over a client rule result, as a requiresLoad condition reads it. */
         _worstJudged: worstJudged,
         _axisTick: axisTick,
         _axisTicker: axisTicker,

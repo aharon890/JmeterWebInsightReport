@@ -153,6 +153,11 @@ final class GatePayloadBuilder {
             // forPage: Java's actual, not the JSON's four places of it (F7).
             chartData.put("serverKpis", CiCdJsonSerializer.serverKpiEntries(server, true));
             chartData.put("serverVerdict", verdictOf(server));
+            // webinsight.report.server.minimumpoints as the build read it (spec 006, C7), so the page judges an
+            // edit under the minimum the next run applies. Absent: no minimum.
+            if (server.minimumPoints() != null) {
+                chartData.put("serverMinimumPoints", server.minimumPoints());
+            }
         }
     }
 
