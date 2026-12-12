@@ -95,6 +95,23 @@ public class ReportAnnotations {
         return migratedRuleId;
     }
 
+    /** See {@link #assertsFiles()}. */
+    private AssertsFiles assertsFiles;
+
+    /**
+     * The two files this document was read from, when the run named a server asserts file (spec 005, 1b), or null for
+     * a one-file run. Set by {@code AnnotationLoader.read(File, File)} and shipped to the page, so each tab saves its own
+     * file. Not part of the file: no bean accessor, so Jackson never reads or writes it.
+     */
+    public AssertsFiles assertsFiles() {
+        return assertsFiles;
+    }
+
+    /** Recorded by {@code AnnotationLoader.read(File, File)}. */
+    public void recordAssertsFiles(AssertsFiles files) {
+        this.assertsFiles = files;
+    }
+
     public List<AssertionConfig> getAssertions() { return assertions; }
     public void setAssertions(List<AssertionConfig> assertions) {
         this.assertions = assertions == null ? new ArrayList<AssertionConfig>() : assertions;

@@ -8,6 +8,10 @@
 plan (`tmp/project-convention/plan.md` in the jPlugins workbook, decisions C2, C3 and C9). The setting's name,
 `serverasserts`, is the owner's choice of the same day.
 
+Iteration 1b (User Story 3, FR-007 to FR-012), approved by the owner on 2026-12-08 ("Go: build 1b"): each tab saves its
+own file, under fixed names ("Fixed names": `report-annotations.json` and `server-asserts.json`; the message after a
+save names the run's own file to replace). Not in 1b: "Open file..." on the Server tab.
+
 **Input**: the owner's decisions of 2026-12-08: client and server metrics stay separate, "each gets their own flow and
 development cycle and should not affect one another" (C2); each runner names its client asserts file and its server
 asserts file (C3); the work goes in small iterations, tested and shown before the next one (C9).
@@ -51,6 +55,28 @@ chart data.
 4. **Given** the client file cannot be read, **Then** the server asserts file is still read and judged (C2).
 5. The server asserts file is never auto-detected.
 
+## User Story 3 - Each tab saves its own file (Priority: P1, iteration 1b)
+
+**Acceptance Scenarios**:
+
+1. **Given** a report of a run that read a server asserts file, **When** the Asserts tab's Download (or *Download to
+   apply*, *Copy file*, the Notes tab's *Save Annotations*) is used, **Then** it writes `report-annotations.json`: every
+   key of the document but `serverMetrics`.
+2. **Given** the same report, **When** the Server tab's Download is used, **Then** its button reads "Download
+   server-asserts.json" and it writes `server-asserts.json`: `$schema` first, the server file's own keys in its order,
+   then the `serverMetrics` block, drafts included.
+3. **Given** either save, **Then** the message after it names the file to replace by its bare name (the file this run
+   read) and the property that reads it.
+4. **Given** an edit, **Then** it counts on its own tab's unsaved pill only, and the Asserts tab's draft banner says a
+   server edit is saved from the Server tab.
+5. **Given** Open file... on the Asserts tab, **Then** the opened file replaces the client part only: its `serverMetrics`
+   block, if any, is left out and the message says so; the server asserts stay what the page holds.
+6. **Given** the server file could not be read or is not one object, **Then** the Server tab's Download is off and
+   says why; **given** both files declared server asserts, **Then** both Downloads are off.
+7. **Given** a report of a run that read one file, **Then** every save writes the one combined file, as before.
+8. **Given** the two files saved from the page, **When** the next run reads them, **Then** it judges as the page showed
+   (C46).
+
 ## Requirements
 
 - **FR-001**: One reading point: `AnnotationLoader.read(annotations, serverAsserts)`, used by the generator. The
@@ -63,9 +89,20 @@ chart data.
   annotations file, as today.
 - **FR-004**: `PropertyCheck` knows `webinsight.report.serverasserts` (and checks it as a path) and the resolved
   name; the NEXT line names the property when it is set.
-- **FR-005**: The page is unchanged: it edits and downloads one combined document (iteration 1b gives each file its
-  own download).
+- **FR-005**: (1a) The page is unchanged: it edits and downloads one combined document. Superseded for two-file runs
+  by FR-007 to FR-012.
 - **FR-006**: No published local path: a server-file problem names the path as it was given.
+- **FR-007**: Java tells the page a run read two files, `chartData.assertsFiles`: both files' bare names, the server
+  file's own top-level keys verbatim, and a refusal per file. A one-file run gets no key. The page takes the mode from
+  that key only.
+- **FR-008**: The page keeps one document (`WIR.document.text()` is the whole); each Download cuts its own file from
+  it. The client file never holds `serverMetrics`; the server file holds only its own keys and `serverMetrics`.
+- **FR-009**: Each tab's unsaved pill, the draft banner and the Open file conflict count their own file's changes.
+- **FR-010**: Open file... on a two-file page takes the opened file's client part, and checks only that part.
+- **FR-011**: The Server tab's Download is refused where the server file was unreadable or not an object, and both
+  where both files declared server asserts. A missing server file, or one with no block, can be saved.
+- **FR-012**: The Edit document... title names both files; the interim page's route to a report with server data names
+  `webinsight.report.serverasserts` (or `--serverasserts`).
 
 ## Success Criteria
 
@@ -74,3 +111,5 @@ chart data.
   with the property on the listener path and on `-g`.
 - **SC-003**: `mvn test`, sanity and the full regression green.
 - **SC-004**: The docs name the property where `webinsight.report.annotations` is documented.
+- **SC-005** (1b): Java unit tests for `assertsFiles`; js-unit for the two file texts, counts, refusals and route; a
+  browser spec over E26's two-file page; C46, the round trip; the existing save specs green on one-file pages.

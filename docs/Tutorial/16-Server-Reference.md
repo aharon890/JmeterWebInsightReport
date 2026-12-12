@@ -742,7 +742,20 @@ wrong costs the server side only, as an unreadable block does:
 | holds other keys (`assertions`, `testNotes`, …) | a warning naming them; they are not read. `$schema`, `version` and `_comment` are allowed |
 
 An empty `"serverMetrics": {}` in the annotations file declares nothing, so it is not a conflict.
-The report's **Download** still writes the two as one file.
+
+The report of such a run saves the two files apart, each from its own tab:
+
+| Saved from | Writes | Holds |
+|---|---|---|
+| The Asserts tab's **Download**, *Copy file*, *Download to apply*; the Notes tab's *Save Annotations* | `report-annotations.json` | every key of the annotations file but `serverMetrics` |
+| The Server tab's **Download** | `server-asserts.json` | the server file's own keys (`$schema`, `_comment`, …), then `serverMetrics` |
+
+The names are fixed, so the two never collide in your downloads folder; the message after each
+names the file this run read, to save it over. Each tab's unsaved pill counts its own file's
+changes. **Open file…** on the Asserts tab takes the opened file's client part only: a
+`serverMetrics` block in it is left out, and the message says so. A Download is off, with the
+reason, where saving would replace a file with something the page never held: the server one when
+the server file could not be read or is not one object, and both when both files declared the block.
 
 ### Components
 

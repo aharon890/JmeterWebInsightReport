@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Configuration & Runtime Scenario Tests (C01-C45)
+#  Configuration & Runtime Scenario Tests (C01-C46)
 #  Defaults, paths, JUnit XML, Apdex, ramp-up, timestamp filenames, output logging
 #
 #  C01-C16 are the original configuration cases. C17-C31 cover output paths: every
@@ -11,7 +11,7 @@
 #
 #  --stages C01-C23: run only the stages numbered in that range (C17b is 17). The
 #  stages write their own folders, so two ranges can run at once: run-release.sh
-#  runs C01-C23 beside C24-C45, halving the longest runner it has. Keep C01-C11 in
+#  runs C01-C23 beside C24-C46, halving the longest runner it has. Keep C01-C11 in
 #  one range: C02-C04 and C11 read C01's report, C06 reads C05's.
 # =============================================================================
 set -uo pipefail
@@ -2432,6 +2432,95 @@ if [[ -z "$C45_NOTES" ]]; then
         "listener field and -J property read the server asserts file; -g judged every component; two files refused"
 else
     record C45 "Server asserts file" FAIL "$C45_NOTES"
+fi
+fi
+
+if stage_on C46; then
+# -----------------------------------------------------------------------------
+# C46: each tab saves its own file (spec 005, 1b), round trip. E26's annotations split in two by
+#      split-annotations.js -- client.json without serverMetrics, server.json with a _comment of its own and the
+#      block -- and built with -Jwebinsight.report.annotations and -Jwebinsight.report.serverasserts. C38's script
+#      then saves that page's three cases (an untouched Download, the five-edit session, a Generate seed), each as
+#      the two files the two Downloads write: report-annotations.json, which must hold no serverMetrics, and
+#      server-asserts.json, which must hold the server file's own _comment and the block and nothing of the
+#      client's. Each pair, -g -o again as two files, must judge as the page showed, field by field (C38's
+#      compare), and must not be refused as two files declaring server asserts. The control is C38's: the
+#      untouched page's verdicts against the edited run must disagree.
+# -----------------------------------------------------------------------------
+echo "[C46] each tab saves its own file, and the two files gate the next run as the page showed..."
+C46_DIR="$RESULTS/C46"
+C46_INPUTS="$TEST_PLANS/server-metrics"
+C46_SCRIPT="$TEST_PLANS/scripts/save-from-page.js"
+rm -rf "$C46_DIR"; mkdir -p "$C46_DIR/input"
+C46_NOTES=""
+c46_generate() {   # <subdir> <client file> <server asserts file>
+    WIR_RUNTIME_LOG="$C46_DIR/$1-runtime.log" \
+    run_jmeter -g "$TEST_PLANS/goldens/plain.jtl" -o "$C46_DIR/$1" \
+        -Jwebinsight.report.annotations="$2" \
+        -Jwebinsight.report.serverasserts="$3" \
+        -Jwebinsight.report.servermetrics="$C46_INPUTS/server-metrics.json" \
+        -Jwebinsight.report.failonerror=false > "$C46_DIR/$1.log" 2>&1
+}
+if ! command -v node >/dev/null 2>&1; then
+    C46_NOTES="node is not on PATH -- the page's half of this stage runs report.js in node"
+elif ! node "$TEST_PLANS/scripts/split-annotations.js" "$C46_INPUTS/e26-server.json" \
+        "$C46_DIR/input/client.json" "$C46_DIR/input/server.json" > "$C46_DIR/split.log" 2>&1; then
+    C46_NOTES="could not split E26's annotations - see $C46_DIR/split.log"
+else
+    c46_generate page "$C46_DIR/input/client.json" "$C46_DIR/input/server.json"
+    if ! file_exists "$C46_DIR/page/web-insight-report.html"; then
+        C46_NOTES="no page was generated from the two files - see $C46_DIR/page.log"
+    elif ! grep -a -q 'assertsFiles' "$C46_DIR/page/web-insight-report.html"; then
+        C46_NOTES="the page was not told it read two files: each Download would write the one combined file"
+    elif ! node "$C46_SCRIPT" save "$C46_DIR/page/web-insight-report.html" "$C46_DIR/saved" \
+            > "$C46_DIR/save.log" 2>&1; then
+        C46_NOTES="the page could not make its edits or save - $(grep -m1 '\[C38\]' "$C46_DIR/save.log")"
+    else
+        for c46_case in noop edited seeded; do
+            c46_saved="$C46_DIR/saved/$c46_case"
+            if [[ ! -f "$c46_saved/report-annotations.json" || ! -f "$c46_saved/server-asserts.json" ]]; then
+                C46_NOTES="$(append_note "$C46_NOTES" "$c46_case: the page did not write both files")"
+                continue
+            fi
+            if ! node -e '
+                const fs = require("fs"); const dir = process.argv[1];
+                const client = JSON.parse(fs.readFileSync(dir + "/report-annotations.json", "utf8"));
+                const server = JSON.parse(fs.readFileSync(dir + "/server-asserts.json", "utf8"));
+                const problems = [];
+                if ("serverMetrics" in client) problems.push("report-annotations.json holds serverMetrics");
+                if (!Array.isArray(client.assertions)) problems.push("report-annotations.json lost its assertions");
+                if (!server.serverMetrics) problems.push("server-asserts.json holds no serverMetrics");
+                if (typeof server._comment !== "string") problems.push("server-asserts.json lost its own _comment");
+                const extra = Object.keys(server).filter((k) => ["$schema", "_comment", "serverMetrics"].indexOf(k) < 0);
+                if (extra.length) problems.push("server-asserts.json holds " + extra.join(", "));
+                if (problems.length) { console.log(problems.join("; ")); process.exit(1); }' \
+                    "$c46_saved" > "$C46_DIR/$c46_case-files.log" 2>&1; then
+                C46_NOTES="$(append_note "$C46_NOTES" "$c46_case: $(head -1 "$C46_DIR/$c46_case-files.log")")"
+            fi
+            c46_generate "$c46_case" "$c46_saved/report-annotations.json" "$c46_saved/server-asserts.json"
+            c46_json="$C46_DIR/$c46_case/web-insight-report.json"
+            if ! file_exists "$c46_json"; then
+                C46_NOTES="$(append_note "$C46_NOTES" "$c46_case: jmeter -g wrote no CI/CD JSON - see $C46_DIR/$c46_case.log")"
+            elif grep -a -q "two files declare server asserts" "$c46_json"; then
+                C46_NOTES="$(append_note "$C46_NOTES" "$c46_case: the saved pair was refused as two files declaring server asserts")"
+            elif ! node "$C46_SCRIPT" compare "$c46_saved/page-verdicts.json" "$c46_json" \
+                    > "$C46_DIR/$c46_case-compare.log" 2>&1; then
+                C46_NOTES="$(append_note "$C46_NOTES" "$c46_case: $(grep -c '^  ' "$C46_DIR/$c46_case-compare.log") field(s) differ, first: $(grep -m1 '^  ' "$C46_DIR/$c46_case-compare.log" | sed 's/^ *//') - see $C46_DIR/$c46_case-compare.log")"
+            fi
+        done
+        # The control: an untouched page's verdicts cannot match the edited run's.
+        if file_exists "$C46_DIR/edited/web-insight-report.json" \
+                && node "$C46_SCRIPT" compare "$C46_DIR/saved/noop/page-verdicts.json" \
+                    "$C46_DIR/edited/web-insight-report.json" > "$C46_DIR/control-compare.log" 2>&1; then
+            C46_NOTES="$(append_note "$C46_NOTES" "the untouched page matched the edited run - the comparison compares nothing")"
+        fi
+    fi
+fi
+if [[ -z "$C46_NOTES" ]]; then
+    record C46 "Each tab saves its own file" PASS \
+        "a two-file page's untouched Download, five-edit session and Generate seed, each saved as report-annotations.json (no serverMetrics) and server-asserts.json (its own _comment and the block), re-judged by jmeter -g as two files to the page's verdicts, field by field"
+else
+    record C46 "Each tab saves its own file" FAIL "$C46_NOTES"
 fi
 fi
 

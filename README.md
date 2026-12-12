@@ -412,8 +412,11 @@ The block can also be a file of its own, `{"serverMetrics": {…}}`, named with
 `jmeter -g` is collected for the server file's asserts. Give the same file to `wir-collect --annotations`.
 Only one of the two may declare server asserts: with a `serverMetrics` block in both, nothing is
 judged on the server side and the run names both files. A server file that is missing or does not
-read costs the server side only (`SERVER NOT JUDGED`); the client asserts are judged as usual. The
-report's **Download** still writes the two as one file.
+read costs the server side only (`SERVER NOT JUDGED`); the client asserts are judged as usual. On
+such a run's report each tab saves its own file: the Asserts tab's **Download** (and the Notes tab's
+*Save Annotations*) writes `report-annotations.json` without the `serverMetrics` block, and the Server
+tab's **Download** writes `server-asserts.json`, the server file's own keys and the block. The
+message after each names the file this run read, to save it over.
 
 A **component** is what is measured: a built-in catalogue type — `postgres`, `kafka`, `redis`,
 `host-linux` (a Linux machine through node_exporter), `aws-ec2` (CloudWatch's view of an EC2

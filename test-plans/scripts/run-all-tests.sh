@@ -485,6 +485,20 @@ if should_run E26; then
             -Jwebinsight.report.servermetrics="$E26_INPUTS/server-metrics.json" \
             -Jwebinsight.report.failonerror=false \
             > "$RESULTS_DIR/E26-jmeter.log" 2>&1
+        # Spec 005 (1b): the same inputs as two files, the client file and the server asserts file —
+        # the page a run that read webinsight.report.serverasserts renders, where each tab saves its own.
+        mkdir -p "$E26_DIR/two-files-input"
+        if node "$TEST_PLANS/scripts/split-annotations.js" "$E26_INPUTS/e26-server.json" \
+                "$E26_DIR/two-files-input/e26-client.json" "$E26_DIR/two-files-input/e26-server-asserts.json" \
+                >> "$RESULTS_DIR/E26-jmeter.log" 2>&1; then
+            run_jmeter -g "$TEST_PLANS/goldens/plain.jtl" -o "$E26_DIR/two-files" \
+                -Jwebinsight.report.filename=E26-two-files.html \
+                -Jwebinsight.report.annotations="$E26_DIR/two-files-input/e26-client.json" \
+                -Jwebinsight.report.serverasserts="$E26_DIR/two-files-input/e26-server-asserts.json" \
+                -Jwebinsight.report.servermetrics="$E26_INPUTS/server-metrics.json" \
+                -Jwebinsight.report.failonerror=false \
+                >> "$RESULTS_DIR/E26-jmeter.log" 2>&1
+        fi
     fi
 
     if ! file_exists "$e26_report"; then
@@ -500,6 +514,13 @@ if should_run E26; then
     fi
     if ! file_exists "$E26_DIR/E26-report.json"; then
         e26_status="FAIL"; e26_note="$(append_note "$e26_note" "JSON not generated")"
+    fi
+    if ! file_exists "$E26_DIR/two-files/E26-two-files.html"; then
+        e26_status="FAIL"; e26_note="$(append_note "$e26_note" "the two-file page not generated")"
+    else
+        # Java told the page it read two files: without it each tab would save the one combined file.
+        assert_contains "$E26_DIR/two-files/E26-two-files.html" 'assertsFiles' \
+            || { e26_status="FAIL"; e26_note="$(append_note "$e26_note" "the two-file page was not told it read two files")"; }
     fi
     if log_has_stacktrace "$RESULTS_DIR/E26-jmeter.log"; then
         e26_status="FAIL"; e26_note="$(append_note "$e26_note" "Stack trace in log")"

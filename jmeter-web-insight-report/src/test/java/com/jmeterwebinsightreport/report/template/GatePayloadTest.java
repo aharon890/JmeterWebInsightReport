@@ -351,6 +351,33 @@ class GatePayloadTest {
     }
 
     @Test
+    void aRunThatReadTwoAssertsFilesTellsThePageTheirBareNames(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws Exception {
+        // Spec 005, 1b: the page saves each file on its own only when Java says the run read two.
+        java.io.File client = dir.resolve("checkout.json").toFile();
+        java.io.File server = dir.resolve("checkout-server.json").toFile();
+        java.nio.file.Files.write(client.toPath(), "{\"testNotes\":\"n\"}".getBytes("UTF-8"));
+        java.nio.file.Files.write(server.toPath(), "{\"_comment\":\"c\",\"serverMetrics\":{}}".getBytes("UTF-8"));
+        com.jmeterwebinsightreport.report.annotation.AnnotationLoader loader =
+                new com.jmeterwebinsightreport.report.annotation.AnnotationLoader();
+
+        ReportAnnotations two = loader.read(client.getAbsoluteFile(), server.getAbsoluteFile()).annotations();
+        JsonNode out = json.readTree(serializer.serializeChartData(run(1), two, null,
+                GateEvaluation.of(run(1), two), null, null));
+        JsonNode files = out.get("assertsFiles");
+        assertNotNull(files, "a two-file run's page is told so");
+        assertEquals("checkout.json", files.get("annotationsFile").asText());
+        assertEquals("checkout-server.json", files.get("serverAssertsFile").asText());
+        assertEquals("c", files.get("serverFileKeys").get("_comment").asText());
+        assertFalse(files.toString().contains(dir.getFileName().toString()), "no local folder: " + files);
+
+        ReportAnnotations one = loader.read(client).annotations();
+        JsonNode oneOut = json.readTree(serializer.serializeChartData(run(1), one, null,
+                GateEvaluation.of(run(1), one), null, null));
+        assertTrue(oneOut.path("assertsFiles").isMissingNode(), "a one-file run's page is exactly as before");
+    }
+
+    @Test
     void aRunWithNoGateStillCarriesTheMetricVocabulary() throws Exception {
         // The vocabulary describes what the engine CAN judge, not what this run declared, so it
         // belongs above the no-gate early return rather than below it. Withholding it said "there

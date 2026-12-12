@@ -402,6 +402,15 @@ key this version of the plugin does not recognise, carried through verbatim, per
 included. A save that dropped what it did not understand is how an editor teaches people not to
 trust it. The Notes tab's *Save Annotations* writes the same document.
 
+**A run that read two files.** When the run was given a server asserts file
+(`webinsight.report.serverasserts`, [Tutorial 16](16-Server-Reference.md#the-server-asserts-file)),
+this tab saves the client file only: the same download without the `serverMetrics` block, which the
+Server tab saves as `server-asserts.json`. *Copy file*, *Download to apply* and *Save Annotations* do
+the same. The unsaved pill counts this file's changes only, and the draft banner says the server
+edits are saved from the Server tab. **Open file…** takes the opened file's client part: a
+`serverMetrics` block in it is left out, and the message says so. The message after a Download names
+the annotations file the run read, to save it over.
+
 So is a band the run **could not read**. A rule shown INVALID because its fail band has two
 operators is written back with that band exactly as the file had it, so a file downloaded with no
 edits refuses the rule on the next run just as this one did, rather than judging it on its warn

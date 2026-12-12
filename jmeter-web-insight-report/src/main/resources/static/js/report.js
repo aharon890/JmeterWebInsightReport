@@ -10698,6 +10698,121 @@ WIR.document = (function () {
         return null;
     }
 
+    /* ---- two files (spec 005, iteration 1b) ------------------------------------------------------
+       A run may read its server asserts from a file of their own (webinsight.report.serverasserts).
+       Java then says so in chartData.assertsFiles, with the two files' bare names, the server file's
+       own top-level keys and why a file must not be saved from here; a one-file run has no such key,
+       and every answer below is then today's, byte for byte. The mode is never guessed: a guess
+       would strip a one-file user's serverMetrics block from the only file that holds it.
+
+       The document stays ONE document here — text(), replace(), the drafts and every component
+       write keep working on it whole. The two files are cut from it only when one is saved. */
+
+    /** The client file's name on a Download, the combined file's on a one-file run (owner, 2026-12-08). */
+    var CLIENT_FILE = 'report-annotations.json';
+    /** The server file's name on a two-file run's Download: fixed, so the two never collide in Downloads. */
+    var SERVER_FILE = 'server-asserts.json';
+
+    /** What Java said about a run that read two files, or null for a one-file run. */
+    function files() {
+        var f = typeof globalChartData !== 'undefined' && globalChartData && globalChartData.assertsFiles;
+        return f && typeof f === 'object' && !Array.isArray(f) ? f : null;
+    }
+
+    function isServerFile(which) {
+        return which === 'server' && files() !== null;
+    }
+
+    /** The name a Download from `which` tab ('client' or 'server') writes. */
+    function fileName(which) {
+        return isServerFile(which) ? SERVER_FILE : CLIENT_FILE;
+    }
+
+    /**
+     * The file a Download from `which` tab writes. One-file run: the whole document, as text() is.
+     * The client file: the document without serverMetrics — a block there makes the next run refuse
+     * the server side ("two files declare server asserts"). The server file: $schema first, the
+     * file's own keys as it had them, then serverMetrics; nothing of the client's.
+     */
+    function fileDocument(which) {
+        var whole = assemble(false);
+        var f = files();
+        if (!f) return whole;
+        if (which !== 'server') {
+            delete whole.serverMetrics;
+            return whole;
+        }
+        var own = f.serverFileKeys && typeof f.serverFileKeys === 'object' ? f.serverFileKeys : {};
+        var doc = {};
+        doc.$schema = hasOwnKey(own, '$schema') ? own.$schema : SCHEMA_URL;
+        Object.keys(own).forEach(function (k) {
+            if (k !== '$schema' && k !== 'serverMetrics') putOwn(doc, k, own[k]);
+        });
+        if (whole.serverMetrics !== undefined) doc.serverMetrics = whole.serverMetrics;
+        return doc;
+    }
+
+    function fileText(which) {
+        return JSON.stringify(fileDocument(which), null, 2) + '\n';
+    }
+
+    /**
+     * The unsaved changes a Download from `which` tab saves: count() on a one-file run. On a
+     * two-file run the server slice's share is the server file's and everything else the client
+     * file's — the blocks no slice owns, notes and markers included, live in the client file. Never
+     * 0 on both while hasDrafts() is true, as count() is never 0 then.
+     */
+    function fileCount(which) {
+        if (!files()) return count();
+        if (!hasDrafts()) return 0;
+        var base = loaded();
+        var was = asLoaded();
+        var server = 0;
+        var client = 0;
+        slices.forEach(function (s) {
+            var n = sliceCount(s, base, was);
+            if ((s.keys || []).indexOf('serverMetrics') >= 0) server += n;
+            else client += n;
+        });
+        client += unownedChanges();
+        if (server + client === 0) client = 1;
+        return which === 'server' ? server : client;
+    }
+
+    /**
+     * Why a Download from `which` tab is off, or null: the page never received its payload (SF3),
+     * or Java said this file must not be saved from here (a server file the run could not read,
+     * or two files declaring server asserts).
+     */
+    function fileRefusal(which) {
+        var name = fileName(which);
+        var why = unavailable();
+        if (why) {
+            return 'Download is off on this page. ' + why + ' A ' + name + ' saved from here would hold '
+                + 'none of them and replace yours.';
+        }
+        var f = files();
+        var refused = f ? (isServerFile(which) ? f.serverSaveRefusal : f.annotationsSaveRefusal) : null;
+        return refused ? 'Download of ' + name + ' is off on this page. ' + refused : null;
+    }
+
+    /** What the toast after a Download says: where the file goes, and the property that reads it. */
+    function savedToast(which) {
+        var f = files();
+        if (!f) {
+            return 'Downloaded ' + CLIENT_FILE + ' — put it in the report’s output directory, '
+                + 'or pass -Jwebinsight.report.annotations=<path>';
+        }
+        if (isServerFile(which)) {
+            return 'Downloaded ' + SERVER_FILE + ', the server asserts — save it over ' + f.serverAssertsFile
+                + ', the server asserts file this run read, or pass -Jwebinsight.report.serverasserts=<path>';
+        }
+        return 'Downloaded ' + CLIENT_FILE + ', the client asserts — save it over '
+            + (f.annotationsFile ? f.annotationsFile + ', the annotations file this run read'
+                : 'the annotations file') + ', or pass -Jwebinsight.report.annotations=<path>. '
+            + 'The server asserts are saved from the Server tab.';
+    }
+
     return {
         register: register,
         text: text,
@@ -10736,6 +10851,13 @@ WIR.document = (function () {
         draftKey: draftKey,
         unavailable: unavailable,
         downloadRefusal: downloadRefusal,
+        /* The two files of a run that read its server asserts from a file of their own (1b). */
+        files: files,
+        fileName: fileName,
+        fileText: fileText,
+        fileCount: fileCount,
+        fileRefusal: fileRefusal,
+        savedToast: savedToast,
         /* One answer to "is this the same thing", for every slice: the server slice decides
            an edited row on it too, so a row and the pill cannot disagree about a spelling. */
         meaning: meaningText,
@@ -12736,7 +12858,9 @@ WIR.asserts = (function () {
            actually gated on, because changing them because someone typed in a form
            would make the report lie about what happened. */
         var g = state.draftGate || state.gate || EMPTY_GATE;
-        var unsaved = WIR.document.count();
+        /* What this tab's Download saves: the whole document, or on a two-file run the client file's
+           share (spec 005, 1b) — the server file's is the Server tab's pill. */
+        var unsaved = WIR.document.fileCount('client');
 
         host.innerHTML = '' +
             '<div class="wir-toolbar">' +
@@ -12844,17 +12968,22 @@ WIR.asserts = (function () {
         /* The document's count, as the pill beside it shows — this module's own count left a
            server-only edit reading "0 unsaved changes" under a pill reading 1. The verdict is
            named for what it is: the CLIENT gate, which a server edit cannot move. */
-        var n = WIR.document.count();
+        /* On a two-file run (spec 005, 1b) the count is the client file's, which is what "Download to
+           apply" writes; the server file is saved from the Server tab, and the banner says so. */
+        var twoFiles = !!WIR.document.files();
+        var n = WIR.document.fileCount('client');
         /* The server slice's share is named, and pointed at the tab that judges it (M5
            exploratory F13, orchestrator call 2026-10-02): the banner counted server edits and
            then named only the client verdict, as if that verdict covered them. D24 keeps the two
            statuses apart, so no server verdict is folded into this sentence either. */
         var server = WIR.document.countOf('server');
+        var serverOnly = twoFiles && n === 0;
         return '<div class="wir-draft-banner" id="assertsDraftBanner">' +
-            '<span>' + n + ' unsaved change' + (n === 1 ? '' : 's') +
+            '<span>' + (serverOnly ? '' : n + ' unsaved change' + (n === 1 ? '' : 's')) +
             (server > 0
-                ? ' ' + MIDDOT + ' <span id="assertsServerDrafts">server asserts: ' + server +
-                    ' changed ' + EM_DASH + ' see the Server tab</span>'
+                ? (serverOnly ? '' : ' ' + MIDDOT + ' ') + '<span id="assertsServerDrafts">server asserts: ' + server +
+                    ' changed ' + EM_DASH + (twoFiles ? ' saved from the Server tab, in '
+                        + WIR.document.fileName('server') : ' see the Server tab') + '</span>'
                 : '') +
             ' ' + MIDDOT + ' Client verdict if saved and re-run: ' +
             '<span class="' + chipClass(would.status) + '" id="assertsWouldBe">' +
@@ -12862,8 +12991,10 @@ WIR.asserts = (function () {
             ' ' + MIDDOT + ' The header badge stays on the verdict this run was actually ' +
             'gated on.</span>' +
             '<span class="wir-draft-actions">' +
+            /* Not when the client file has nothing to save: it would write the file as it was. */
+            (serverOnly ? '' :
             '<button type="button" class="wir-btn wir-btn-primary" id="applyDraftsBtn" ' +
-            'onclick="WIR.asserts.download()">Download to apply</button>' +
+            'onclick="WIR.asserts.download()">Download to apply</button>') +
             '<button type="button" class="wir-btn" id="discardDraftsBtn" ' +
             'onclick="WIR.asserts.discardDrafts()">Discard drafts</button>' +
             '</span></div>';
@@ -14535,24 +14666,30 @@ WIR.asserts = (function () {
         return null;
     }
 
-    function downloadDocument() {
+    /**
+     * @param which 'server' from the Server tab; anything else (this tab, the draft banner, the Notes
+     *              tab) is the client file. On a one-file run both write the one combined file, as
+     *              they always did; on a two-file run each writes its own (spec 005, 1b).
+     */
+    function downloadDocument(which) {
         /* Every Download and Save reaches the file through here — this tab's, the Server tab's,
            the Notes tab's — so this is the one place a page without its payload refuses (SF3). */
-        var refusal = WIR.document.downloadRefusal();
+        var tab = which === 'server' ? 'server' : 'client';
+        var refusal = WIR.document.fileRefusal(tab);
         if (refusal) {
             showToast(refusal);
             return;
         }
-        var blob = new Blob([documentText()], { type: 'application/json' });
+        var blob = new Blob([WIR.document.fileText(tab)], { type: 'application/json' });
         var a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = 'report-annotations.json';
+        a.download = WIR.document.fileName(tab);
         a.click();
         URL.revokeObjectURL(a.href);
         /* Nothing reads a file beside the JTL: auto-detection looks in the report's output
-           directory only, and -g -o needs the property (its output directory must be empty). */
-        showToast('Downloaded report-annotations.json — put it in the report’s output directory, '
-            + 'or pass -Jwebinsight.report.annotations=<path>');
+           directory only, and -g -o needs the property (its output directory must be empty).
+           The server asserts file is never auto-detected at all. */
+        showToast(WIR.document.savedToast(tab));
     }
 
     /* The download is the DOCUMENT's, not this tab's: there is exactly one file, exactly one
@@ -15056,7 +15193,8 @@ WIR.asserts = (function () {
     }
 
     /** null when the text is a usable document, else one sentence naming what is wrong. */
-    function validateDocument(text) {
+    /** @param clientPart true for an opened file on a two-file run: only its client part is taken (1b). */
+    function validateDocument(text, clientPart) {
         var parsed;
         try {
             parsed = JSON.parse(text);
@@ -15067,8 +15205,9 @@ WIR.asserts = (function () {
             return 'The document must be a JSON object.';
         }
         /* Every author's own refusal, from the same parse an Apply would run — so Apply is
-           never offered for a document one of them would then fail to read. */
-        return WIR.document.check(parsed);
+           never offered for a document one of them would then fail to read. Of an opened file on a
+           two-file run, what would be taken: a serverMetrics block left out cannot refuse it. */
+        return WIR.document.check(clientPart ? clientHalfOf(parsed).doc : parsed);
     }
 
     /**
@@ -15130,7 +15269,10 @@ WIR.asserts = (function () {
         host.innerHTML =
             '<div class="wir-scrim" onclick="WIR.asserts.closeDocument()"></div>' +
             '<div class="wir-slideover" role="dialog" aria-label="Edit annotations document">' +
-            '<div class="wir-slideover-head"><strong>Edit document — report-annotations.json</strong>' +
+            /* One editor over both files on a two-file run (1b): each tab's Download writes its own. */
+            '<div class="wir-slideover-head"><strong>Edit document — ' + esc(WIR.document.files()
+                ? WIR.document.fileName('client') + ' + ' + WIR.document.fileName('server')
+                : WIR.document.fileName('client')) + '</strong>' +
             '<button type="button" class="wir-link" onclick="WIR.asserts.closeDocument()" ' +
             'aria-label="Close">×</button></div>' +
             '<div class="wir-slideover-body">' +
@@ -15190,19 +15332,43 @@ WIR.asserts = (function () {
      * the destructive option explicitly.
      */
     function acceptFile(name, text) {
-        var problem = validateDocument(text);
+        var problem = validateDocument(text, !!WIR.document.files());
         if (problem) {
             state.pendingFile = null;
             showToast(name + ' is not a usable annotations file — ' + problem);
             render();
             return;
         }
-        if (hasDrafts()) {
+        /* On a two-file run the file replaces the client file's part only (1b), so only the client
+           file's unsaved changes are at stake. */
+        if (WIR.document.files() ? WIR.document.fileCount('client') > 0 : hasDrafts()) {
             state.pendingFile = { name: name, text: text };
             render();
             return;
         }
         loadDocumentText(name, text);
+    }
+
+    /**
+     * On a run that read two files (spec 005, 1b), an opened file stands for the client file: its
+     * serverMetrics block, if any, is not taken, and the server asserts stay what this page holds —
+     * the server file's, edits included. Opening a client file used to empty the server asserts.
+     *
+     * @return {doc, leftOut} — the document to adopt, and whether a non-empty block was left out
+     */
+    function clientHalfOf(parsed) {
+        var current = JSON.parse(WIR.document.text());
+        var doc = {};
+        var leftOut = false;
+        Object.keys(parsed).forEach(function (k) {
+            if (k === 'serverMetrics') {
+                leftOut = parsed[k] !== null && typeof parsed[k] === 'object' && Object.keys(parsed[k]).length > 0;
+                return;
+            }
+            WIR.document.putOwn(doc, k, parsed[k]);
+        });
+        if (Object.prototype.hasOwnProperty.call(current, 'serverMetrics')) doc.serverMetrics = current.serverMetrics;
+        return { doc: doc, leftOut: leftOut };
     }
 
     /** Take the held-back file, losing the drafts, because that is what was asked for. */
@@ -15221,6 +15387,12 @@ WIR.asserts = (function () {
     /** The one place a document from outside this run becomes the candidate. */
     function loadDocumentText(name, text) {
         var parsed = JSON.parse(text);
+        var leftOut = false;
+        if (WIR.document.files()) {
+            var half = clientHalfOf(parsed);
+            parsed = half.doc;
+            leftOut = half.leftOut;
+        }
         /* All or nothing — see WIR.document.replace. acceptFile validated this text already,
            so a refusal here is a second line of defence, and it still says so out loud: this
            runs inside FileReader.onload, where a throw reached no one. */
@@ -15237,7 +15409,9 @@ WIR.asserts = (function () {
         state.docEditor = null;
         persistDrafts();
         render();
-        showToast('Loaded ' + name + ' — previewing it against this run. Download to keep it.');
+        showToast('Loaded ' + name + ' — previewing it against this run. Download to keep it.'
+            + (leftOut ? ' Its serverMetrics block was not taken: on this run the server asserts come from '
+                + WIR.document.files().serverAssertsFile + ', edited and saved on the Server tab.' : ''));
     }
 
     /**
@@ -15249,8 +15423,9 @@ WIR.asserts = (function () {
     function pendingFileBanner() {
         if (!state.pendingFile) return '';
         /* The document's count, every slice: confirming discards the server edits too, and a
-           strip that said "0 unsaved changes" beside them invited exactly that. */
-        var n = WIR.document.count();
+           strip that said "0 unsaved changes" beside them invited exactly that. On a two-file run
+           the file replaces the client file's part only, and keeps the server edits (1b). */
+        var n = WIR.document.fileCount('client');
         return '<div class="wir-draft-banner wir-draft-conflict" id="assertsFileConflict">' +
             '<span>Opening <strong>' + esc(state.pendingFile.name) + '</strong> would replace ' +
             n + ' unsaved change' + (n === 1 ? '' : 's') + ' you have not downloaded.</span>' +
@@ -18146,12 +18321,16 @@ WIR.asserts = (function () {
         toggleEnabled: toggleEnabled,
         discardDrafts: discardDrafts,
         dismissDropped: dismissDropped,
-        download: downloadDocument,
-        /* Both copies refuse where the Download does: the clipboard is the same file by hand. */
+        /* This tab's Download and "Download to apply": the client file (no argument reaches here from
+           an inline handler, and none may be added to it). */
+        download: function () { downloadDocument('client'); },
+        /* Both copies refuse where the Download does: the clipboard is the same file by hand. On a
+           two-file run that file is the client file, as this tab's Download writes it (1b). */
         copyDocument: function () {
-            var refusal = WIR.document.downloadRefusal();
+            var refusal = WIR.document.fileRefusal('client');
             if (refusal) { showToast(refusal); return; }
-            copyText(documentText(), 'Whole file copied to the clipboard');
+            copyText(WIR.document.fileText('client'), WIR.document.files()
+                ? 'Client file copied to the clipboard' : 'Whole file copied to the clipboard');
         },
         /* The Download's own `assertions` block, read back out of the text it writes, so the
            two cannot disagree — drafts included. It called buildDocument(), which fe13431 removed
@@ -19626,6 +19805,21 @@ WIR.serverKpis = (function () {
     /* The interim report's "how to finish" panel (P2): the window to export, the names the file
        must use, a CSV template, and how to add it. The two things an operator otherwise has to
        work out — the exact window and the exact names — the report already knows. */
+    /* The words table's route to a report with server data. On a run that read two files (spec 005,
+       1b) the rebuild must name the server asserts file too, or the report it builds judges no
+       server assert: the one name is added to the sentence, for each tool's route. */
+    var ROUTE_ANNOTATIONS_PROPERTY = '<code>webinsight.report.annotations</code> and';
+    var ROUTE_ANNOTATIONS_OPTION = '--annotations &lt;annotations.json&gt;';
+
+    function finishRoute(route) {
+        if (!WIR.document.files()) return route;
+        return route
+            .replace(ROUTE_ANNOTATIONS_PROPERTY,
+                '<code>webinsight.report.annotations</code>, <code>webinsight.report.serverasserts</code> and')
+            .replace(ROUTE_ANNOTATIONS_OPTION,
+                ROUTE_ANNOTATIONS_OPTION + ' --serverasserts &lt;server-asserts.json&gt;');
+    }
+
     function finishHtml() {
         var w = state.runWindow;
         var series = requiredSeries();
@@ -19662,7 +19856,7 @@ WIR.serverKpis = (function () {
            no local path (report_local_path), so the listener's field is named, never its value. */
         /* The run's own tool decides the route (spec 001): the JMeter GUI and jmeter -g on a JMeter run,
            build-report on any other tool's. A trusted sentence of the words table, never data. */
-        html += W('serverFinishRoute') + '</ol></div>';
+        html += finishRoute(W('serverFinishRoute')) + '</ol></div>';
         return html;
     }
 
@@ -19766,7 +19960,8 @@ WIR.serverKpis = (function () {
            judged board, not a payload (R1-6, R3-7). */
         var plan = boardSeeds();
         var seeds = plan.seeds;
-        var unsaved = WIR.document.count();
+        /* What this tab's Download saves: the whole document, or the server file's share (1b). */
+        var unsaved = WIR.document.fileCount('server');
         var anyRow = state.declaredKpis.length > 0;
         var allOpen = anyRow && state.declaredKpis.every(function (k) { return state.open[k.key] === true; });
         html += '<div class="wir-server-actions">'
@@ -19792,7 +19987,8 @@ WIR.serverKpis = (function () {
                     + (allOpen ? 'Collapse all rows' : 'Expand all rows') + '</button>'
                 : '')
             + '<button type="button" class="wir-btn" id="serverSaveBtn"'
-            + '\n                onclick="WIR.serverKpis.download()">Download report-annotations.json</button>'
+            + '\n                onclick="WIR.serverKpis.download()">Download '
+            + esc(WIR.document.fileName('server')) + '</button>'
             /* The whole file, from this tab (SF44): the way to every serverMetrics key no form here
                edits — environments, the run-level requiresLoad, a component's type — and what the
                editor's own warnings tell the reader to use. The Asserts tab's editor, one handler:
@@ -19848,7 +20044,7 @@ WIR.serverKpis = (function () {
        else on this tab (SF45): a note. The board is not redrawn for a keystroke on another tab. */
     function refreshPill() {
         var slot = document.getElementById('serverUnsavedSlot');
-        if (slot) slot.innerHTML = unsavedPillHtml(WIR.document.count());
+        if (slot) slot.innerHTML = unsavedPillHtml(WIR.document.fileCount('server'));
     }
 
     /**
@@ -27771,10 +27967,13 @@ WIR.serverKpis = (function () {
             rerender(true);
         },
 
-        /* The document's Download, from this tab (U1): one file, one builder, a button on each tab. */
+        /* The document's Download, from this tab (U1): one builder, a button on each tab. On a two-file
+           run this tab's is the server file (spec 005, 1b); on a one-file run, the one combined file. */
         download: function () {
-            if (WIR.document.download) WIR.document.download();
+            if (WIR.document.download) WIR.document.download('server');
         },
+        /* For the js-unit tier: the finish route a two-file run's interim page prints (1b). */
+        _finishRoute: finishRoute,
 
         /* "+ metric" on a component's card: the catalogue picker, or the editor for a custom one. */
         addTo: function (component) {

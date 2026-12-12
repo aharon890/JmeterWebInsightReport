@@ -37,6 +37,9 @@
  * before anything is written: an edit that silently did nothing would leave two documents that
  * agree with Java for the uninteresting reason that nobody changed anything.
  *
+ * On a page that read its server asserts from a file of their own (spec 005, 1b) each case holds the two files the
+ * two Downloads write, report-annotations.json and server-asserts.json; C46 runs `save` over such a page.
+ *
  * `compare` diffs one verdicts file against the CI/CD JSON of the `jmeter -g` run over its
  * document, field by field, and exits 1 naming every difference. The page and the file are matched
  * by POSITION — serverAsserts[i] is the verdict on the document's i-th assert, which is how the board
@@ -85,8 +88,13 @@ function verdictsOf(WIR) {
 
 function writeCase(dir, WIR, edits) {
     fs.mkdirSync(dir, { recursive: true });
-    /* Exactly the text the Download button writes (downloadDocument → documentText). */
-    fs.writeFileSync(path.join(dir, 'report-annotations.json'), WIR.asserts._documentText());
+    /* Exactly the text each Download button writes (downloadDocument → WIR.document.fileText). A one-file page's
+       is the one combined file, the document's own text; a page that read two files (spec 005, 1b) writes the
+       client file from the Asserts tab and the server asserts file from the Server tab — both are written. */
+    fs.writeFileSync(path.join(dir, WIR.document.fileName('client')), WIR.document.fileText('client'));
+    if (WIR.document.files()) {
+        fs.writeFileSync(path.join(dir, WIR.document.fileName('server')), WIR.document.fileText('server'));
+    }
     const verdicts = verdictsOf(WIR);
     verdicts.edits = edits;
     fs.writeFileSync(path.join(dir, 'page-verdicts.json'), JSON.stringify(verdicts, null, 2) + '\n');
