@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Configuration & Runtime Scenario Tests (C01-C47)
+#  Configuration & Runtime Scenario Tests (C01-C48)
 #  Defaults, paths, JUnit XML, Apdex, ramp-up, timestamp filenames, output logging
 #
 #  C01-C16 are the original configuration cases. C17-C31 cover output paths: every
@@ -11,7 +11,7 @@
 #
 #  --stages C01-C23: run only the stages numbered in that range (C17b is 17). The
 #  stages write their own folders, so two ranges can run at once: run-release.sh
-#  runs C01-C23 beside C24-C47, halving the longest runner it has. Keep C01-C11 in
+#  runs C01-C23 beside C24-C48, halving the longest runner it has. Keep C01-C11 in
 #  one range: C02-C04 and C11 read C01's report, C06 reads C05's.
 # =============================================================================
 set -uo pipefail
@@ -2714,6 +2714,48 @@ if [[ -z "$C47_NOTES" ]]; then
         "standalone bundle, JMETER_HOME unset: G14's pair printed as one JSON document on stdout, format 2.0 in a client and a server part (ids and criteria the golden's, version $PLUGIN_VERSION), no org.apache.jmeter class loaded; a broken server file exit 0 with the server part's problem and the client part clean, no input exit 1, --help exit 0; from lib/ext beside log4j stdout is still the JSON alone"
 else
     record C47 "print-asserts with no JMeter" FAIL "$C47_NOTES"
+fi
+fi
+
+if stage_on C48; then
+# -----------------------------------------------------------------------------
+# C48: spec 007's scenario 01 end to end (T014, SC-003): WIR judges whatever server data it is given. A one-hour
+#      run and three server points 20 minutes apart, with no setting, through build-report with the JAR in
+#      JMeter's lib/ext: the four server asserts read PASS, PASS, WARN and FAIL, each on 3 points, one point every
+#      20 min, coverage 100% (3 of 3), and the CI/CD JSON, the JUnit file and the page's chartData.serverKpis say
+#      the same (c48-scenario-01.js writes the inputs and holds the three to one another). Before spec 007 all four
+#      were LOW_COVERAGE "coverage 1% of the collected window is below the floor 90%", with no number.
+# -----------------------------------------------------------------------------
+echo "[C48] scenario 01: three points 20 minutes apart are judged..."
+C48_DIR="$RESULTS/C48"
+rm -rf "$C48_DIR"
+mkdir -p "$C48_DIR"
+C48_NOTES=""
+C48_SCRIPT="$TEST_PLANS/scripts/c48-scenario-01.js"
+C48_JAR="$(ls "$JMETER_EXT"/jmeter-web-insight-report-*.jar 2>/dev/null | head -1)"
+if ! command -v node >/dev/null 2>&1; then
+    C48_NOTES="node is not on PATH -- the scenario is written and read with node"
+elif [[ -z "$C48_JAR" ]]; then
+    C48_NOTES="no plugin JAR in $JMETER_EXT"
+elif ! node "$C48_SCRIPT" write "$C48_DIR" > "$C48_DIR/write.log" 2>&1; then
+    C48_NOTES="the inputs were not written: $(head -1 "$C48_DIR/write.log")"
+else
+    java -jar "$C48_JAR" build-report --run-data "$C48_DIR/run.jsonl" \
+        --annotations "$C48_DIR/report-annotations.json" --serverasserts "$C48_DIR/server-asserts.json" \
+        --servermetrics "$C48_DIR/server-data.csv" --out "$C48_DIR/out" \
+        --property webinsight.report.junit=true > "$C48_DIR/build-report.log" 2>&1
+    C48_EXIT=$?
+    if [[ "$C48_EXIT" != "0" ]]; then
+        C48_NOTES="build-report exited $C48_EXIT - see $C48_DIR/build-report.log"
+    elif ! node "$C48_SCRIPT" check "$C48_DIR" > "$C48_DIR/check.log" 2>&1; then
+        C48_NOTES="$(head -3 "$C48_DIR/check.log" | tr '\n' ';')"
+    fi
+fi
+if [[ -z "$C48_NOTES" ]]; then
+    record C48 "Scenario 01: thin server data is judged" PASS \
+        "a one-hour run, three server points 20 minutes apart, no setting: PASS, PASS, WARN, FAIL, each on 3 points, one point every 20 min, coverage 100% (3 of 3), in the CI/CD JSON, the JUnit file and the page's chart data alike"
+else
+    record C48 "Scenario 01: thin server data is judged" FAIL "$C48_NOTES"
 fi
 fi
 

@@ -65,7 +65,10 @@ CASES=(
     "G14|gate-server.client.json|-|server-metrics.json||-|gate-server.server.json"
     "G15|gate-server-fail.json|-|server-metrics.json|-Jwebinsight.report.server.minimumpoints=49"
     "G16|gate-server.old-block.json|-|server-metrics.json||-|gate-server.server.json"
+    "G17|gate-server-coverage-no-floor.json|-|server-metrics.json"
 )
+# G17 is spec 007: G7's file with no coverage floor, which no longer has a default. The same data is judged on the
+# points it has - sparse-low-coverage FAILs at 3, on 2 points - with the longest hole named, and no configuration error.
 # G16 is A29 (perf hub's owner, 2026-12-09): G14's pair with an old serverMetrics block left in the annotations file,
 # G5's, where kafka FAILs. The server file wins, so the block is not read (a warning in jmeter.log names it; C45 reads
 # it there): below the loop G16 is held to G14 in all three artifacts. Were the old block read, kafka would FAIL.
@@ -124,7 +127,7 @@ CASES=(
 # a deleted clause or an inverted failsBuild test all passed verify_jq_idioms (review of
 # 961f11b). Each is a shape a server-only pipeline meets, and each is where one clause decides:
 #   G5  a building gate FAILs                      serverStatus FAIL, no gate block
-#   G7  a building gate PASSes with LOW_COVERAGE    a config error under a PASS word
+#   G7  a building gate PASSes with LOW_COVERAGE    a config error under a PASS word (its file sets the floor 0.9)
 #   G8  G5's file, payload absent                   refused where a gate builds: one ERROR finding
 # G8's payload path does not exist ON PURPOSE: a missing file is the refusal with the least
 # machinery, and its published sentence names only the file, so the baseline is a constant.

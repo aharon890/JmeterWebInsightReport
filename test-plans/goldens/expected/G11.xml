@@ -33,8 +33,7 @@ query:     max by (consumergroup, topic) (kafka_consumergroup_lag)
 reduce:    max across max
 criteria:  warn &gt; 300 msgs · fail &gt; 600 msgs
 actual:    676 msgs
-points:    48 in the judged window
-coverage:  100% of the collected window
+points:    on 48 points · one point every 1 s · coverage 100% (48 of 48)
 instances: 1
       </failure>
     </testcase>

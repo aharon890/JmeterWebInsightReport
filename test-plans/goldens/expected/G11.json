@@ -155,7 +155,11 @@
       "fail": {
         "gt": 85.0
       },
-      "criteria": "fail > 85 %"
+      "criteria": "fail > 85 %",
+      "firstPointTime": "2023-11-14T22:13:21Z",
+      "lastPointTime": "2023-11-14T22:14:08Z",
+      "pointSpacingSeconds": 1.0,
+      "dataGap": null
     },
     {
       "id": "orders-db-connections-p95",
@@ -181,7 +185,11 @@
       "breached": {
         "gt": 60.0
       },
-      "criteria": "warn > 60 % · fail > 85 %"
+      "criteria": "warn > 60 % · fail > 85 %",
+      "firstPointTime": "2023-11-14T22:13:21Z",
+      "lastPointTime": "2023-11-14T22:14:08Z",
+      "pointSpacingSeconds": 1.0,
+      "dataGap": null
     },
     {
       "id": "events-consumer-lag-max",
@@ -207,7 +215,11 @@
       "breached": {
         "gt": 600.0
       },
-      "criteria": "warn > 300 msgs · fail > 600 msgs"
+      "criteria": "warn > 300 msgs · fail > 600 msgs",
+      "firstPointTime": "2023-11-14T22:13:21Z",
+      "lastPointTime": "2023-11-14T22:14:08Z",
+      "pointSpacingSeconds": 1.0,
+      "dataGap": null
     }
   ],
   "artifacts": {

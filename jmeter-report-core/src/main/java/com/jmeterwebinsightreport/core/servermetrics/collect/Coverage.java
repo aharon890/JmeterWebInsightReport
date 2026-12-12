@@ -28,74 +28,240 @@ public final class Coverage {
     private Coverage() {
     }
 
-    /** Fraction 0..1, or NaN when the window cannot hold a single step. */
-    public static double of(List<ServerMetricsPayload.InstanceRecord> instances,
-                            ServerMetricsPayload.Window window, long stepMillis) {
-        if (stepMillis <= 0 || window == null || window.durationMillis() < 0) {
-            return Double.NaN;
-        }
-        long expected = window.durationMillis() / stepMillis + 1;
-        Set<Long> slots = new HashSet<>();
-        for (ServerMetricsPayload.InstanceRecord inst : instances) {
-            for (ServerMetricsPayload.Point p : inst.getPoints()) {
-                long slot = Math.round((p.getTs() - window.getStart()) / (double) stepMillis);
-                if (slot < 0 || slot >= expected) {
-                    continue;
-                }
-                slots.add(slot);
-            }
-        }
-        double covered = Math.min(slots.size(), expected);
-        return covered / expected;
+    /**
+     * A series' own spacing, in milliseconds, or 0 when it cannot be read (spec 007, FR-003): the most common gap
+     * between each instance's consecutive times ({@link #pooledSpacingCounts}), taken when it occurs at least twice
+     * and is at least half of all gaps. Three points at one spacing are enough, as a Grafana panel shows three points
+     * as a line; two say nothing, and a millisecond-jittered export, where no gap repeats, reads as not known rather
+     * than as a spacing of 15001 ms. The one rule for the collector ({@code CsvSource.intervalOfAll}) and the judge
+     * ({@code ServerKpiEvaluator}); the page's {@code readableSpacing} mirrors it.
+     */
+    public static long readableSpacingMillis(Iterable<? extends Iterable<Long>> instancesAscending) {
+        long[] counts = pooledSpacingCounts(instancesAscending);
+        return counts[1] >= 2 && counts[1] * 2 >= counts[2] ? counts[0] : 0;
     }
 
     /**
-     * The longest stretch of the window in which no instance has a point, by {@link #of}'s slots:
-     * from the last covered slot before it (or the window's start) to the first covered slot after
-     * it (or the window's end), as two epoch-millisecond times; null when no two slots in a row are
-     * empty. Two, as Grafana's alerting waits two evaluation intervals before it calls a series
-     * NoData: one missed scrape is noise. What a LOW_COVERAGE reason names (B1, "name the gap"): a
-     * target that went away with its exporter writes no 0, only a hole, and Grafana's state history
-     * and Alertmanager give such a stretch as its start and end.
+     * The spacing a series is counted on (spec 007, FR-003): a given step - or a payload that does not say where its
+     * step came from, written before it could - is the tester's, and wins; otherwise the series' own
+     * {@link #readableSpacingMillis}; else, for a step asked of Prometheus or a recording, that step; else 0, not
+     * known. {@code times} is each instance's times, ascending. The judge and the collector both ask it; the page's
+     * {@code rowSpacing} mirrors it.
      */
-    public static long[] longestGap(List<ServerMetricsPayload.InstanceRecord> instances,
-                                    ServerMetricsPayload.Window window, long stepMillis) {
-        if (stepMillis <= 0 || window == null || window.durationMillis() < 0) {
-            return null;
+    public static long spacingFor(String stepFrom, long stepMillis, List<List<Long>> times) {
+        if (stepFrom == null || "given".equals(stepFrom)) {
+            return Math.max(0, stepMillis);
         }
-        long expected = window.durationMillis() / stepMillis + 1;
-        // The covered slots, sorted: memory by points, never by window/step (a month at 1 ms is 2.6e9
-        // slots - the Stage 5 review).
-        java.util.TreeSet<Long> covered = new java.util.TreeSet<>();
+        long own = readableSpacingMillis(times);
+        if (own > 0) {
+            return own;
+        }
+        return "asked".equals(stepFrom) ? Math.max(0, stepMillis) : 0;
+    }
+
+    /** Each instance's times inside {@code [from, to]}, ascending: what {@link #spacingFor} reads. */
+    public static List<List<Long>> timesInside(List<ServerMetricsPayload.InstanceRecord> instances, long from,
+                                               long to) {
+        List<List<Long>> all = new ArrayList<>();
+        for (ServerMetricsPayload.InstanceRecord inst : instances) {
+            List<Long> times = new ArrayList<>();
+            for (ServerMetricsPayload.Point p : inst.getPoints()) {
+                if (p.getTs() >= from && p.getTs() <= to) {
+                    times.add(p.getTs());
+                }
+            }
+            java.util.Collections.sort(times);
+            all.add(times);
+        }
+        return all;
+    }
+
+    /**
+     * What a series' points in {@code [from, to]} stand on (spec 007, FR-004), counted on the data's own grid: it
+     * starts at the first point inside and repeats every {@code spacing} both ways; a point belongs to the nearest
+     * grid time (the last one inside when the nearest is past {@code to}); the expected points are the grid times
+     * inside {@code [from, to]}, and the covered ones those holding a point of any instance, so two instances at one
+     * grid time count once. A hole is two or more uncovered grid times in a row, as Grafana's alerting waits two
+     * intervals before it calls a series NoData; the longest is named from the last point before it to the first
+     * point after it, or from/to the edge, the earliest on a tie. With {@code spacing} 0 the points are distinct
+     * times and nothing else is claimed. Memory follows the points, never {@code (to - from) / spacing}. The page's
+     * {@code dataFigures} mirrors it, held by the server parity vectors.
+     */
+    public static Figures over(List<ServerMetricsPayload.InstanceRecord> instances, long from, long to,
+                               long spacing) {
+        java.util.TreeSet<Long> times = new java.util.TreeSet<>();
         for (ServerMetricsPayload.InstanceRecord inst : instances) {
             for (ServerMetricsPayload.Point p : inst.getPoints()) {
-                long slot = Math.round((p.getTs() - window.getStart()) / (double) stepMillis);
-                if (slot >= 0 && slot < expected) {
-                    covered.add(slot);
+                if (p.getTs() >= from && p.getTs() <= to) {
+                    times.add(p.getTs());
                 }
             }
         }
-        long bestStart = -1;
-        long bestLength = 0;
-        long previous = -1;   // a covered slot before the window, so a gap at its start counts from slot 0
-        for (long slot : covered) {
-            if (slot - previous - 1 > bestLength) {
-                bestLength = slot - previous - 1;
-                bestStart = previous + 1;
+        long step = Math.max(0, spacing);
+        if (times.isEmpty()) {
+            return new Figures(0, -1, step, null, null, null, null);
+        }
+        long first = times.first();
+        long last = times.last();
+        if (step == 0) {
+            return new Figures(times.size(), -1, 0, first, last, null, null);
+        }
+        // An unbounded judged time (no window) ends at the data's own first and last point.
+        long start = from == Long.MIN_VALUE ? first : from;
+        long end = to == Long.MAX_VALUE ? last : to;
+        long before = (first - start) / step;
+        long after = (end - first) / step;
+        // Covered grid times, counted from the first point, each with its earliest and latest point.
+        TreeMap<Long, long[]> covered = new TreeMap<>();
+        for (long t : times) {
+            long k = Math.min(after, Math.round((t - first) / (double) step));
+            long[] seen = covered.get(k);
+            if (seen == null) {
+                covered.put(k, new long[] {t, t});
+            } else {
+                seen[1] = t;
             }
-            previous = slot;
         }
-        if (expected - previous - 1 > bestLength) {
-            bestLength = expected - previous - 1;
-            bestStart = previous + 1;
+        long longest = 1;
+        Long gapFrom = null;
+        Long gapTo = null;
+        if (before > longest) {
+            longest = before;
+            gapFrom = start;
+            gapTo = first;
         }
-        if (bestLength < 2) {
-            return null;
+        long previous = 0;
+        long previousLast = covered.get(0L)[1];
+        for (Map.Entry<Long, long[]> e : covered.tailMap(0L, false).entrySet()) {
+            long empty = e.getKey() - previous - 1;
+            if (empty > longest) {
+                longest = empty;
+                gapFrom = previousLast;
+                gapTo = e.getValue()[0];
+            }
+            previous = e.getKey();
+            previousLast = e.getValue()[1];
         }
-        long from = bestStart == 0 ? window.getStart() : window.getStart() + (bestStart - 1) * stepMillis;
-        long to = bestStart + bestLength >= expected ? window.getEnd()
-                : window.getStart() + (bestStart + bestLength) * stepMillis;
-        return new long[] {from, to};
+        if (after - previous > longest) {
+            gapFrom = previousLast;
+            gapTo = end;
+        }
+        return new Figures(covered.size(), before + after + 1, step, first, last, gapFrom, gapTo);
+    }
+
+    /**
+     * {@link #over}'s answer: the points a verdict stands on, the grid times expected, the spacing they were counted
+     * on, the first and last point and the longest hole. Times are epoch milliseconds; {@code null} where not known.
+     */
+    public static final class Figures {
+        private final int points;
+        private final long expected;
+        private final long spacingMillis;
+        private final Long firstPoint;
+        private final Long lastPoint;
+        private final Long gapFrom;
+        private final Long gapTo;
+
+        public Figures(int points, long expected, long spacingMillis, Long firstPoint, Long lastPoint,
+                       Long gapFrom, Long gapTo) {
+            this.points = points;
+            this.expected = expected;
+            this.spacingMillis = spacingMillis;
+            this.firstPoint = firstPoint;
+            this.lastPoint = lastPoint;
+            this.gapFrom = gapFrom;
+            this.gapTo = gapTo;
+        }
+
+        /** The grid times holding a point; with no spacing, the distinct times. */
+        public int points() { return points; }
+
+        /** The grid times inside the judged time, or -1 when no grid could be laid (no point, or no spacing). */
+        public long expected() { return expected; }
+
+        /** The spacing the points were counted on, or 0 when not known. */
+        public long spacingMillis() { return spacingMillis; }
+
+        public Long firstPoint() { return firstPoint; }
+
+        public Long lastPoint() { return lastPoint; }
+
+        public Long gapFrom() { return gapFrom; }
+
+        public Long gapTo() { return gapTo; }
+
+        /** {@code points / expected}; 0 with no point at all; NaN when the spacing is not known. */
+        public double coverage() {
+            if (points == 0) {
+                return 0.0;
+            }
+            return expected > 0 ? (double) points / expected : Double.NaN;
+        }
+
+        /** True when a grid was laid, so coverage and holes mean something. */
+        public boolean counted() {
+            return expected > 0;
+        }
+
+        /**
+         * What a verdict stands on, in the owner's words (spec 007, 2026-12-10): {@code on 9 points · one point every
+         * 5 min · coverage 75% (9 of 12)}. JUnit's {@code points:} line writes it; the page's row detail mirrors it.
+         */
+        public String pointsText() {
+            if (points == 0) {
+                return "no point in the judged time";
+            }
+            StringBuilder s = new StringBuilder("on ").append(points).append(points == 1 ? " point" : " points");
+            if (spacingMillis > 0) {
+                s.append(" · one point every ").append(durationText(spacingMillis));
+            }
+            if (counted()) {
+                s.append(" · coverage ").append(coverageText(points, expected));
+            } else {
+                s.append(" · spacing not known, so coverage is not counted");
+            }
+            return s.toString();
+        }
+
+        /**
+         * The longest hole, {@code no point between 2026-12-09T08:20:10Z and 2026-12-09T08:40:10Z (1200 s)}, its
+         * times in UTC to the second as the JSON writes a time; {@code null} when there is none.
+         */
+        public String gapText() {
+            if (gapFrom == null || gapTo == null) {
+                return null;
+            }
+            return "no point between " + secondsUtc(gapFrom) + " and " + secondsUtc(gapTo)
+                    + " (" + Math.round((gapTo - gapFrom) / 1000.0) + " s)";
+        }
+
+        private static String secondsUtc(long epochMillis) {
+            return java.time.Instant.ofEpochMilli(epochMillis).truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
+                    .toString();
+        }
+
+        /**
+         * {@code 75% (9 of 12)}: the share written down to a whole percent, so 249 of 250 never reads 100%, and an
+         * 89.5% coverage never reads as reaching a minimum of 90%. The page's {@code coverageText} mirrors it.
+         */
+        public static String coverageText(long covered, long expected) {
+            long percent = covered >= expected ? 100 : (long) Math.floor(100.0 * covered / expected);
+            return percent + "% (" + covered + " of " + expected + ")";
+        }
+
+        /** A spacing in the words a tester reads: {@code 250 ms}, {@code 15 s}, {@code 5 min}, {@code 2 h}. */
+        public static String durationText(long millis) {
+            if (millis % 3_600_000 == 0) {
+                return (millis / 3_600_000) + " h";
+            }
+            if (millis % 60_000 == 0) {
+                return (millis / 60_000) + " min";
+            }
+            if (millis % 1_000 == 0) {
+                return (millis / 1_000) + " s";
+            }
+            return millis + " ms";
+        }
     }
 
     /**

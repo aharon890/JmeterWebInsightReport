@@ -50,13 +50,21 @@ query:     up
 reduce:    max across max
 criteria:  warn &gt; 10 msgs · fail &gt; 20 msgs
 actual:    49 msgs
-points:    48 in the judged window
-coverage:  100% of the collected window
+points:    on 48 points · one point every 1 s · coverage 100% (48 of 48)
 instances: 1
       </failure>
     </testcase>
     <testcase name="up-needs-load" classname="server-metrics">
-      <skipped message="Server assert was not judged because the load it depends on was not established: requiresLoad not met: throughput 24.76/s on the whole run, where it asks for ≥ 100000 /s"/>
+      <skipped message="Server assert was not judged because the load it depends on was not established: requiresLoad not met: throughput 24.76/s on the whole run, where it asks for ≥ 100000 /s">
+component: kafka
+query:     up
+reduce:    max across max
+criteria:  fail &gt; 1
+problem:   Server assert was not judged because the load it depends on was not established: requiresLoad not met: throughput 24.76/s on the whole run, where it asks for ≥ 100000 /s
+actual:    49
+points:    on 48 points · one point every 1 s · coverage 100% (48 of 48)
+instances: 1
+      </skipped>
     </testcase>
     <testcase name="parked" classname="server-metrics">
       <skipped message="Server assert was parked with enabled: false"/>
@@ -74,7 +82,17 @@ instances: 1
     <testcase name="up-load-met" classname="server-metrics">
     </testcase>
     <testcase name="sparse-low-coverage" classname="server-metrics">
-      <skipped message="Server assert was collected below the coverage floor: coverage 6% of the collected window is below the floor 90%; no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)"/>
+      <skipped message="Server assert was below the coverage floor: coverage 4% (2 of 48) of the judged time, one point every 1 s, is below the floor 90% (collection.coverageFloor); no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)">
+component: db
+query:     sparse
+reduce:    max across max
+criteria:  fail &gt; 1
+problem:   Server assert was below the coverage floor: coverage 4% (2 of 48) of the judged time, one point every 1 s, is below the floor 90% (collection.coverageFloor); no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)
+actual:    3
+points:    on 2 points · one point every 1 s · coverage 4% (2 of 48)
+gap:       no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)
+instances: 1
+      </skipped>
     </testcase>
     <testcase name="nothing-recorded" classname="server-metrics">
       <skipped message="Server assert matched nothing in this run: no row of the CSV names component db, metric nothing"/>

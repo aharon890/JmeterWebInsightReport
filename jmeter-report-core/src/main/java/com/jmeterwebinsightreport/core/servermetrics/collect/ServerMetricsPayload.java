@@ -193,6 +193,7 @@ public class ServerMetricsPayload {
         private String component;
         private String status;
         private long stepMillis;
+        private String stepFrom;
         private long clockOffsetMs;
         private String resolvedUrl;
         private String error;
@@ -246,6 +247,24 @@ public class ServerMetricsPayload {
         public void setStatus(String status) { this.status = status; }
         public long getStepMillis() { return stepMillis; }
         public void setStepMillis(long stepMillis) { this.stepMillis = stepMillis; }
+        /**
+         * Where {@code stepMillis} came from (spec 007): {@code given} (the tester's --step, or
+         * webinsight.report.servermetrics.step), {@code asked} (the step Prometheus or --recording was asked at),
+         * {@code measured} (read from a CSV's rows) or {@code assumed} (the default, nothing read). Absent in a
+         * payload written before it, which is read as {@code given}. Never in the collectionId.
+         */
+        public String getStepFrom() { return stepFrom; }
+        public void setStepFrom(String stepFrom) { this.stepFrom = stepFrom; }
+
+        /**
+         * The spacing a series of this source is counted on (spec 007, FR-003): a given step (or a payload that does
+         * not say) is the tester's, and wins; otherwise the series' own spacing ({@link Coverage#readableSpacingMillis}),
+         * else, for a step asked of Prometheus or a recording, that step; else 0, not known. The judge and the
+         * collector both ask it; the page's {@code rowSpacing} mirrors it.
+         */
+        public long spacingFor(List<List<Long>> seriesTimes) {
+            return Coverage.spacingFor(stepFrom, stepMillis, seriesTimes);
+        }
         /** Applied on read and always shown — a 30 s skew misattributes every spike in silence. */
         public long getClockOffsetMs() { return clockOffsetMs; }
         public void setClockOffsetMs(long clockOffsetMs) { this.clockOffsetMs = clockOffsetMs; }

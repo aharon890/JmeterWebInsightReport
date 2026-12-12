@@ -1,0 +1,43 @@
+{
+  "_comment": [
+    "G17: G7's file with no coverage floor (spec 007, FR-001: there is no default). The same data is judged:",
+    "sparse-low-coverage is decided on its 3 points (max 3 > 1, FAIL), its JUnit body and JSON entry name the",
+    "longest hole, and nothing is a configuration error. G7 is the same data under \"coverageFloor\": 0.9.",
+    "",
+    "Over the committed server-metrics.csv and the committed server-metrics.json, as G4 and G7."
+  ],
+  "serverMetrics": {
+    "components": {
+      "db": {
+        "type": "custom",
+        "description": "DB"
+      }
+    },
+    "asserts": [
+      {
+        "id": "up-passes",
+        "description": "max 50, comfortably inside",
+        "component": "db",
+        "query": "up",
+        "reduce": {
+          "kind": "max"
+        },
+        "fail": {
+          "gt": 1000
+        }
+      },
+      {
+        "id": "sparse-low-coverage",
+        "description": "judged on the points it has: this file sets no coverage floor",
+        "component": "db",
+        "query": "sparse",
+        "reduce": {
+          "kind": "max"
+        },
+        "fail": {
+          "gt": 1
+        }
+      }
+    ]
+  }
+}

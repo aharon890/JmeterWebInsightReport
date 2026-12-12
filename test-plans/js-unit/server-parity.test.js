@@ -111,12 +111,9 @@ function configFor(c, sk) {
 }
 
 function blockConfigFor(c, sk) {
-    const block = {
-        collection: {
-            coverageFloor: VECTORS.block.coverageFloor,
-            excludeRampUp: VECTORS.block.excludeRampUp
-        }
-    };
+    /* No floor unless the block or the case sets one (spec 007, FR-001: there is no default). */
+    const block = { collection: { excludeRampUp: VECTORS.block.excludeRampUp } };
+    if (VECTORS.block.coverageFloor !== undefined) block.collection.coverageFloor = VECTORS.block.coverageFloor;
     if (c && c.config) {
         if (c.config.excludeRampUp !== undefined) block.collection.excludeRampUp = c.config.excludeRampUp;
         if (c.config.coverageFloor !== undefined) block.collection.coverageFloor = c.config.coverageFloor;
@@ -137,6 +134,15 @@ function blockFor(c, asserts) {
 function componentsFor(c) {
     return Object.assign(JSON.parse(JSON.stringify(VECTORS.components)),
         c && c.components ? JSON.parse(JSON.stringify(c.components)) : {});
+}
+
+/** The payload a case is judged over: the vectors' own, with the case's `source` keys written over its one source
+    (spec 007: stepFrom and stepMillis decide the spacing a series is counted on), as ServerParityTest.payloadFor. */
+function payloadFor(c) {
+    if (!c || !c.source) return VECTORS.payload;
+    const copy = JSON.parse(JSON.stringify(VECTORS.payload));
+    Object.assign(copy.sources[0], JSON.parse(JSON.stringify(c.source)));
+    return copy;
 }
 
 /** One KPI, through the production parser — never a hand-written shape. */
@@ -162,7 +168,7 @@ for (const c of VECTORS.cases) {
         const m = c.tool ? mirrorFor(c.tool) : { SK: SK };
         if (c.tool) toolCases++;
         const kpi = m.SK.kpisFromDocument(blockFor(c, [c.kpi]))[0];
-        const result = m.SK.evaluate([kpi], configFor(c, m.SK), VECTORS.payload, run)[0];
+        const result = m.SK.evaluate([kpi], configFor(c, m.SK), payloadFor(c), run)[0];
         checkResult(result, c.expect);
         console.log('  ok   ' + label);
     } catch (e) {
@@ -279,7 +285,7 @@ function checkResult(result, expect) {
     if (expect.actual !== undefined) {
         near(result.actual, expect.actual, 1e-6, 'actual');
     } else if (expect.notJudged !== undefined) {
-        assert.ok(isNaN(result.actual), 'a not-judged KPI has no number');
+        assert.ok(isNaN(result.actual), 'a not-judged KPI with no expected number measured ' + result.actual);
     }
 
     if (expect.reason !== undefined) {
@@ -304,7 +310,10 @@ function checkResult(result, expect) {
     if (expect.instances !== undefined) {
         assert.strictEqual(result.instances, expect.instances, 'instances');
     }
-    if (expect.coverage !== undefined) {
+    if (expect.coverage === null) {
+        /* Spec 007: null is "not counted" - the spacing could not be read - never 0. */
+        assert.ok(isNaN(result.coverage), 'coverage is not counted, but was ' + result.coverage);
+    } else if (expect.coverage !== undefined) {
         near(result.coverage, expect.coverage, 1e-9, 'coverage');
     }
     /* The step slots the verdict was taken on (spec 006, C7), null where the series never reached its points. */
@@ -333,15 +342,16 @@ for (const g of (VECTORS.gateCases || [])) {
         // empty list and a test that passes while asserting nothing.
         const kpis = g.kpiIds.map((id) => {
             assert.ok(caseById[id], `gate case names an unknown KPI id: ${id}`);
-            assert.ok(!caseById[id].config,
-                `a gate case cannot combine cases with their own config: ${id}`);
+            /* A gate is one block, so one config: a case may carry its own only when it is the gate's (spec 007). */
+            assert.ok(!caseById[id].config || JSON.stringify(caseById[id].config) === JSON.stringify(g.config),
+                `a gate case cannot combine cases with another config: ${id}`);
             assert.ok(!caseById[id].components,
                 `a gate case cannot combine cases with their own components: ${id}`);
             assert.ok(caseById[id].minimumPoints === undefined,
                 `a gate case cannot combine cases with their own minimum: ${id}`);
             return parseKpi(caseById[id].kpi, null);
         });
-        const results = SK.evaluate(kpis, configFor(null), VECTORS.payload, run);
+        const results = SK.evaluate(kpis, configFor(g.config ? { config: g.config } : null), VECTORS.payload, run);
 
         // Folded by the PRODUCTION fold — WIR.asserts.gateOf, which the Server tab's gate strip
         // folds its live rows through for the would-be verdict (R3-5) — not by one written here.

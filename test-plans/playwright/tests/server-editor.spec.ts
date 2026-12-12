@@ -781,7 +781,6 @@ test.describe('The KPI editor', () => {
       for (const [id, status, reads] of [
         ['source-never-answered', 'FAILED', 'SOURCE FAILED'],
         ['nothing-recorded', 'EMPTY', 'UNMATCHED'],
-        ['sparse-coverage', 'INSUFFICIENT', 'LOW COVERAGE'],
       ]) {
         await editKpi(page, id);
         const line = page.locator('#serverEditor .wir-validate');
@@ -792,6 +791,14 @@ test.describe('The KPI editor', () => {
         await expect(line).toHaveClass(/wir-validate-warn/);
         await page.evaluate(() => (window as any).WIR.serverKpis.closeEditor());
       }
+      // Spec 007 (FR-002): a series missing points collected, and is judged on its numbers; the floor is the
+      // file's, compared when the report judges. sparse-coverage's series is PARTIAL now, never INSUFFICIENT.
+      await editKpi(page, 'sparse-coverage');
+      const sparse = page.locator('#serverEditor .wir-validate');
+      await expect(sparse).toContainText('Collected: 1 instance');
+      await expect(sparse).toContainText('status PARTIAL');
+      await expect(sparse).toHaveClass(/wir-validate-ok/);
+      await page.evaluate(() => (window as any).WIR.serverKpis.closeEditor());
       await editKpi(page, 'lag-spike');
       await expect(page.locator('#serverEditor .wir-validate')).toHaveClass(/wir-validate-ok/);
     });

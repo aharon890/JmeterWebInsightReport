@@ -89,12 +89,13 @@ public enum NotJudged {
     SOURCE_FAILED("could not be collected"),
 
     /**
-     * Server only. Data arrived, but below the coverage floor (default 90% of the window).
+     * Server only. Data arrived, but its coverage of the judged time is below the floor the file sets
+     * ({@code collection.coverageFloor}; there is no default since spec 007), compared when the report judges.
      *
-     * <p>Judging a window that is mostly holes would report a verdict about the part that
-     * happened to be scraped. The fix is the collector's wait, the source's step, or the floor.
+     * <p>A file that asks for a minimum gets no verdict on a window that is mostly holes; the result still
+     * carries the measured number. The fix is the data's step, the collection, or the floor.
      */
-    LOW_COVERAGE("was collected below the coverage floor"),
+    LOW_COVERAGE("was below the coverage floor"),
 
     /**
      * Server only. The data is fine; the load is not established. The KPI states the load it needs

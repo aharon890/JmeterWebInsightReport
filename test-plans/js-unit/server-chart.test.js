@@ -547,20 +547,87 @@ test('5.3: Per instance bars go worst first, as a Datadog top list or a sorted G
         { names: ['e', 'a', 'd', 'c', 'b'], values: [5, 10, 10, 30, null] });
 });
 
-test('5.6: the longest gap is two or more empty steps in a row, as Java names it (Coverage.longestGap)', () => {
-    assert.strictEqual(typeof SK._longestGap, 'function', 'report.js exposes no _longestGap seam');
-    const w = { start: 0, end: 120000 };
-    const inst = (...ts) => ({ points: ts.map((t) => [t, 1]) });
-    const gap = (instances, win, step) => { const g = SK._longestGap(instances, win, step); return g ? Array.from(g) : g; };
-    assert.strictEqual(gap([inst(0, 15000, 45000, 60000, 75000, 90000, 105000, 120000)], w, 15000), null, 'one missed step is noise');
-    assert.deepStrictEqual(gap([inst(0, 15000, 75000, 90000, 105000, 120000)], w, 15000), [15000, 75000]);
-    assert.deepStrictEqual(gap([inst(45000, 60000, 75000, 90000, 105000, 120000)], w, 15000), [0, 45000], 'at the start');
-    assert.deepStrictEqual(gap([inst(0, 15000, 30000, 45000, 60000, 75000)], w, 15000), [75000, 120000], 'at the end');
-    assert.deepStrictEqual(gap([], w, 15000), [0, 120000], 'no point at all');
-    assert.strictEqual(gap([inst(0, 30000, 60000, 90000, 120000), inst(15000, 45000, 75000, 105000)], w, 15000), null,
-        'the union of instances');
-    const month = { start: 0, end: 30 * 24 * 3600 * 1000 };
-    assert.deepStrictEqual(gap([inst(0, 1)], month, 1), [1, month.end], 'memory by points, not by window/step');
+/* Spec 007's one count (FR-003, FR-004): CoverageTest's cases, one for one, so the page's readableSpacing and
+   dataFigures cannot drift from Coverage.readableSpacingMillis and Coverage.over. The parity vectors hold the same rules
+   through the judge; these hold the edges a vector would be long to write. */
+const MIN = 60000;
+const one = (...ts) => [{ points: ts.map((t) => [t, 1]) }];
+const figures = (instances, from, to, spacing) => JSON.parse(JSON.stringify(SK._dataFigures(instances, from, to, spacing)));
+const holed = () => {
+    const ts = [];
+    for (let t = 10000; t < 60 * MIN; t += 5 * MIN) {
+        if (t !== 10000 + 25 * MIN && t !== 10000 + 30 * MIN && t !== 10000 + 35 * MIN) ts.push(t);
+    }
+    return ts;
+};
+
+test('spec 007: three points at one gap give their spacing, two say nothing (CoverageTest)', () => {
+    assert.strictEqual(SK._readableSpacing([[0, 20 * MIN, 40 * MIN]]), 20 * MIN);
+    assert.strictEqual(SK._readableSpacing([[0, 20 * MIN]]), 0);
+    assert.strictEqual(SK._readableSpacing([[0]]), 0);
+    assert.strictEqual(SK._readableSpacing([]), 0);
+    assert.strictEqual(SK._readableSpacing([[0, 15001, 30003, 45002, 60005, 75004]]), 0, 'a jittered export');
+    assert.strictEqual(SK._readableSpacing([[0, 60000, 120000, 130000, 145000, 172000]]), 0, 'two of five gaps');
+    assert.strictEqual(SK._readableSpacing([[0, 60000, 120000, 180000, 190000, 215000]]), 60000, 'three of five');
+    assert.strictEqual(SK._readableSpacing([[0, 60000], [5000, 65000]]), 60000, 'pooled, never joined');
+});
+
+test('spec 007: the figures are counted on the data\'s own grid (CoverageTest)', () => {
+    let f = figures(one(10 * MIN, 30 * MIN, 50 * MIN), 0, 60 * MIN, 20 * MIN);
+    assert.deepStrictEqual([f.points, f.expected, f.firstPoint, f.lastPoint, f.spacingMillis, f.gapFrom],
+        [3, 3, 10 * MIN, 50 * MIN, 20 * MIN, null], 'scenario 01');
+    const every = []; for (let t = 5000; t < 10 * MIN; t += MIN) every.push(t);
+    f = figures(one(...every), 0, 10 * MIN + 300, MIN);
+    assert.deepStrictEqual([f.points, f.expected], [10, 10], 'scenario 07');
+    f = figures(one(...holed()), 0, 60 * MIN, 5 * MIN);
+    assert.deepStrictEqual([f.points, f.expected, f.gapFrom, f.gapTo], [9, 12, 10000 + 20 * MIN, 10000 + 40 * MIN],
+        'scenario 12: a hole from the last point before it to the first after it');
+    f = figures(one(3 * MIN, 4 * MIN, 5 * MIN, 6 * MIN, 7 * MIN, 8 * MIN, 9 * MIN, 10 * MIN), 0, 10 * MIN, MIN);
+    assert.deepStrictEqual([f.points, f.expected, f.gapFrom, f.gapTo], [8, 11, 0, 3 * MIN], 'a hole at the start');
+    f = figures(one(0, MIN, 2 * MIN, 3 * MIN, 4 * MIN, 5 * MIN, 6 * MIN, 7 * MIN), 0, 10 * MIN, MIN);
+    assert.deepStrictEqual([f.gapFrom, f.gapTo], [7 * MIN, 10 * MIN], 'a hole at the end');
+    assert.strictEqual(figures(one(0, MIN, 3 * MIN, 4 * MIN), 0, 4 * MIN, MIN).gapFrom, null, 'one miss is no hole');
+    const month = 30 * 24 * 3600 * 1000;
+    f = figures(one(0, 1), 0, month, 1);
+    assert.deepStrictEqual([f.points, f.expected, f.gapFrom, f.gapTo], [2, month + 1, 1, month], 'memory by points');
+    f = figures(one(0, 3 * MIN, 6 * MIN, 7 * MIN), 0, 7 * MIN, MIN);
+    assert.deepStrictEqual([f.gapFrom, f.gapTo], [0, 3 * MIN], 'the longest, the earliest on a tie');
+    const ramp = []; for (let t = 90000; t <= 10 * MIN; t += 15000) ramp.push(t);
+    f = figures(one(...ramp), 2 * MIN, 10 * MIN, 15000);
+    assert.deepStrictEqual([f.points, f.expected], [33, 33], 'scenario 14: only the judged time');
+    f = figures(one(0, MIN, 2 * MIN + 1), 0, 2 * MIN, MIN);
+    assert.deepStrictEqual([f.points, f.expected], [2, 3], 'a point just after the end');
+    f = figures(one(-1, MIN - 1, 2 * MIN - 1), 0, 2 * MIN, MIN);
+    assert.deepStrictEqual([f.points, f.expected], [2, 2], 'a point just before the start');
+    f = figures([{ points: [[0, 1], [2 * MIN, 1], [4 * MIN, 1]] }, { points: [[MIN, 1], [3 * MIN, 1], [4 * MIN, 1]] }],
+        0, 4 * MIN, MIN);
+    assert.deepStrictEqual([f.points, f.expected], [5, 5], 'instances fill each other, one grid time counts once');
+    f = figures(one(7000, 22000, 37000, 52000), 0, 60000, 15000);
+    assert.deepStrictEqual([f.points, f.expected], [4, 4], 'the grid is the data\'s own');
+    f = figures(one(20 * MIN), 0, 60 * MIN, 0);
+    assert.deepStrictEqual([f.points, f.expected, f.spacingMillis, f.gapFrom, f.firstPoint], [1, -1, 0, null, 20 * MIN],
+        'no spacing: the points, nothing else');
+    assert.strictEqual(figures(one(10 * MIN, 50 * MIN), 0, 60 * MIN, 0).points, 2);
+    f = figures(one(61 * MIN), 0, 60 * MIN, MIN);
+    assert.deepStrictEqual([f.points, f.firstPoint, f.gapFrom], [0, null, null], 'no point in the judged time');
+});
+
+test('spec 007: the figures are written in the owner\'s words, as JUnit writes them (CoverageTest)', () => {
+    const f = SK._dataFigures(one(...holed()), 0, 60 * MIN, 5 * MIN);
+    assert.strictEqual(SK._pointsText(f), 'on 9 points · one point every 5 min · coverage 75% (9 of 12)');
+    assert.strictEqual(SK._figureGapText(f), 'no point between 1970-01-01T00:20:10Z and 1970-01-01T00:40:10Z (1200 s)');
+    assert.strictEqual(SK._pointsText(SK._dataFigures(one(0), 0, 10 * MIN, MIN)),
+        'on 1 point · one point every 1 min · coverage 9% (1 of 11)');
+    assert.strictEqual(SK._pointsText(SK._dataFigures(one(0, MIN), 0, 10 * MIN, 0)),
+        'on 2 points · spacing not known, so coverage is not counted');
+    assert.strictEqual(SK._pointsText(SK._dataFigures(one(20 * MIN), 0, 10 * MIN, MIN)), 'no point in the judged time');
+    assert.strictEqual(SK._figureGapText(SK._dataFigures(one(0, MIN, 2 * MIN), 0, 2 * MIN, MIN)), null);
+    assert.strictEqual(SK._coverageText(9, 12), '75% (9 of 12)');
+    assert.strictEqual(SK._coverageText(249, 250), '99% (249 of 250)');
+    assert.strictEqual(SK._coverageText(2, 3), '66% (2 of 3)');
+    assert.strictEqual(SK._coverageText(3, 3), '100% (3 of 3)');
+    assert.deepStrictEqual([MIN, 5 * MIN, 15000, 90000, 120 * MIN, 250].map(SK._durationText),
+        ['1 min', '5 min', '15 s', '90 s', '2 h', '250 ms']);
 });
 
 test('R3-13: the one-pass sustainedFor agrees with the rescan on random irregular series', () => {

@@ -586,13 +586,15 @@ class ServerGateEvaluationTest {
 
     @Test
     void collectionFailuresAndInvalidRulesAreFatalOnEveryComponent() throws Exception {
+        // Spec 007: LOW_COVERAGE is the file's floor, compared when the report judges - 2 of 5 points is 40%.
         String doc = block(THREE,
                 kpi("k-failed", "down", 1, "kafka"),
                 kpi("k-sparse", "sparse", 1, "kafka"),
-                raw("d-broken", "db", "\"reduce\":{\"kind\":\"nope\"},\"fail\":{\"gt\":1}"));
+                raw("d-broken", "db", "\"reduce\":{\"kind\":\"nope\"},\"fail\":{\"gt\":1}"))
+                .replace("{\"serverMetrics\":{", "{\"serverMetrics\":{\"collection\":{\"coverageFloor\":0.9},");
         String payload = payloadJson("r",
                 series("down", "FAILED", null, "HTTP 503 from https://prom.corp", new double[0]),
-                series("sparse", "INSUFFICIENT", 0.4, null, 1, 2),
+                series("sparse", "PARTIAL", 0.4, null, 1, 2),
                 ok("lag", 1));
         ServerGateEvaluation e = evaluate(doc, payload, run());
 

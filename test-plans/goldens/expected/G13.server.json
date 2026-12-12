@@ -68,8 +68,8 @@
       "component": "db",
       "query": "sparse",
       "resolvedQuery": "sparse",
-      "status": "INSUFFICIENT",
-      "coverage": 0.0612,
+      "status": "PARTIAL",
+      "coverage": 0.0417,
       "instanceCount": 1,
       "instances": [
         {

@@ -15,13 +15,16 @@ import com.jmeterwebinsightreport.core.assertion.NotJudged;
  */
 public enum CollectionStatus {
 
-    /** Every point in the window arrived. */
+    /** Every point in the window arrived, or the data's spacing could not be read to say otherwise. */
     OK,
 
-    /** Some gaps, but coverage is at or above the floor. Judged, with the coverage shown. */
+    /** Some points of the data's own grid are missing (spec 007). Judged, with the coverage shown. */
     PARTIAL,
 
-    /** Data arrived, but coverage is below the floor. Not judged. */
+    /**
+     * Written by collectors before spec 007, which compared coverage with a floor at collect time. Read, never
+     * written, and judged as PARTIAL is: a floor is compared when the report judges (FR-002).
+     */
     INSUFFICIENT,
 
     /** The query ran and matched no series. */
@@ -51,9 +54,8 @@ public enum CollectionStatus {
         switch (this) {
             case OK:
             case PARTIAL:
-                return null;
             case INSUFFICIENT:
-                return NotJudged.LOW_COVERAGE;
+                return null;
             case EMPTY:
                 return NotJudged.NO_MATCH;
             case FAILED:

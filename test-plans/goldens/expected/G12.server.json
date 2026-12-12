@@ -167,6 +167,15 @@
       "instanceCount": 21,
       "instancesCapped": true,
       "judgedMax": 32.0,
+      "judgedFigures": {
+        "points": 48,
+        "expected": 48,
+        "spacingMillis": 1000,
+        "firstPoint": 1700000001000,
+        "lastPoint": 1700000048000,
+        "gapFrom": null,
+        "gapTo": null
+      },
       "instances": [
         {
           "labels": {
@@ -535,8 +544,8 @@
       "component": "db",
       "query": "sparse",
       "resolvedQuery": "sparse",
-      "status": "INSUFFICIENT",
-      "coverage": 0.0612,
+      "status": "PARTIAL",
+      "coverage": 0.0417,
       "instanceCount": 1,
       "instances": [
         {

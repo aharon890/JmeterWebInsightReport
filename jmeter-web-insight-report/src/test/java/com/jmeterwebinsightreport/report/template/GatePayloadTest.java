@@ -549,7 +549,9 @@ class GatePayloadTest {
         assertEquals(100.123456, page.get(3).get("actual").asDouble(), 0.0,
                 "the page gets the number Java judged, not the JSON's four places of it");
 
-        // One builder: every other key the same, in the same order.
+        // One builder: every other key the same, in the same order. The page adds one, last: `figures`, the
+        // figures the JSON writes as ISO text and seconds, in epoch milliseconds with the grid's size (spec 007),
+        // so a baked row can write "coverage 75% (9 of 12)" as JUnit does; held here to the JSON's keys.
         for (int i = 0; i < page.size(); i++) {
             com.fasterxml.jackson.databind.node.ObjectNode p = ((com.fasterxml.jackson.databind.node.ObjectNode) page.get(i)).deepCopy();
             com.fasterxml.jackson.databind.node.ObjectNode w = ((com.fasterxml.jackson.databind.node.ObjectNode) wire.get(i)).deepCopy();
@@ -557,7 +559,19 @@ class GatePayloadTest {
             p.fieldNames().forEachRemaining(pageKeys::add);
             java.util.List<String> wireKeys = new ArrayList<>();
             w.fieldNames().forEachRemaining(wireKeys::add);
-            assertEquals(wireKeys, pageKeys, "the same keys in the same order");
+            wireKeys.add("figures");
+            assertEquals(wireKeys, pageKeys, "the same keys in the same order, then the page's figures");
+            JsonNode f = p.remove("figures");
+            if (w.get("firstPointTime").isNull()) {
+                assertTrue(f.isNull() || f.get("firstPoint").isNull(), "no first point on either side: " + p);
+            } else {
+                assertEquals(w.get("firstPointTime").asText(), java.time.Instant.ofEpochMilli(f.get("firstPoint").asLong()).toString());
+                assertEquals(w.get("lastPointTime").asText(), java.time.Instant.ofEpochMilli(f.get("lastPoint").asLong()).toString());
+                assertEquals(w.get("pointsJudged").asInt(), f.get("points").asInt(), p.toString());
+                assertEquals(w.get("pointSpacingSeconds").asDouble() * 1000, f.get("spacingMillis").asDouble(), 0.0);
+                assertEquals(w.get("coverage").asDouble(), (double) f.get("points").asInt() / f.get("expected").asLong(),
+                        0.00005, "coverage is points of expected: " + p);
+            }
             p.remove("actual");
             w.remove("actual");
             assertEquals(w, p, "every key but actual is the JSON's");

@@ -16,10 +16,28 @@
       <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
     </properties>
     <testcase name="up-passes" classname="server-metrics">
-      <skipped message="Server assert had too few points to be judged: 48 points; webinsight.report.server.minimumpoints asks for 49"/>
+      <skipped message="Server assert had too few points to be judged: 48 points; webinsight.report.server.minimumpoints asks for 49">
+component: kafka
+query:     up
+reduce:    max across max
+criteria:  fail &gt; 1000
+problem:   Server assert had too few points to be judged: 48 points; webinsight.report.server.minimumpoints asks for 49
+actual:    49
+points:    on 48 points · one point every 1 s · coverage 100% (48 of 48)
+instances: 1
+      </skipped>
     </testcase>
     <testcase name="up-fails" classname="server-metrics">
-      <skipped message="Server assert had too few points to be judged: 48 points; webinsight.report.server.minimumpoints asks for 49"/>
+      <skipped message="Server assert had too few points to be judged: 48 points; webinsight.report.server.minimumpoints asks for 49">
+component: kafka
+query:     up
+reduce:    max across max
+criteria:  warn &gt; 10 · fail &gt; 20
+problem:   Server assert had too few points to be judged: 48 points; webinsight.report.server.minimumpoints asks for 49
+actual:    49
+points:    on 48 points · one point every 1 s · coverage 100% (48 of 48)
+instances: 1
+      </skipped>
     </testcase>
   </testsuite>
   <testsuite name="JMeter Web Insight Report - db" tests="1" failures="0" skipped="1">
@@ -27,7 +45,16 @@
       <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
     </properties>
     <testcase name="up-p50-warns" classname="server-metrics">
-      <skipped message="Server assert had too few points to be judged: 48 points; webinsight.report.server.minimumpoints asks for 49"/>
+      <skipped message="Server assert had too few points to be judged: 48 points; webinsight.report.server.minimumpoints asks for 49">
+component: db
+query:     up
+reduce:    p50 across max
+criteria:  warn &gt; 10 · fail &gt; 1000
+problem:   Server assert had too few points to be judged: 48 points; webinsight.report.server.minimumpoints asks for 49
+actual:    25
+points:    on 48 points · one point every 1 s · coverage 100% (48 of 48)
+instances: 1
+      </skipped>
     </testcase>
   </testsuite>
 </testsuites>

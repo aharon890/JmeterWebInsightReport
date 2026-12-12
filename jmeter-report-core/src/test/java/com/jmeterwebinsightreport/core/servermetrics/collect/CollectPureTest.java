@@ -85,52 +85,7 @@ class CollectPureTest {
         return i;
     }
 
-    @Test
-    void coverageCountsDistinctStepSlotsInsideTheWindowAcrossInstances() {
-        ServerMetricsPayload.Window w = new ServerMetricsPayload.Window(0, 60_000, null);
-        // 5 expected slots at 15 s: 0, 15, 30, 45, 60.
-        assertEquals(1.0, Coverage.of(Collections.singletonList(instance(0, 1, 15_000, 1, 30_000, 1, 45_000, 1, 60_000, 1)), w, 15_000));
-        assertEquals(0.6, Coverage.of(Collections.singletonList(instance(0, 1, 15_000, 1, 30_000, 1)), w, 15_000));
-        // Two instances covering different halves add up; the same slot twice counts once.
-        assertEquals(1.0, Coverage.of(Arrays.asList(instance(0, 1, 15_000, 1, 30_000, 1), instance(30_000, 1, 45_000, 1, 60_000, 1)), w, 15_000));
-        // Finer than declared cannot exceed 100%; points outside the window are ignored.
-        assertEquals(1.0, Coverage.of(Collections.singletonList(instance(0, 1, 5_000, 1, 15_000, 1, 30_000, 1, 45_000, 1, 60_000, 1, 90_000, 1)), w, 15_000));
-        assertEquals(0.0, Coverage.of(Collections.singletonList(instance(90_000, 1)), w, 15_000));
-        assertTrue(Double.isNaN(Coverage.of(Collections.singletonList(instance(0, 1)), w, 0)));
-        // Nearest slot, not floor: a grid that is a few hundred ms off the window's edges still
-        // covers the edge slots — the JTL's edges are milliseconds, a scrape grid is seconds.
-        ServerMetricsPayload.Window offGrid = new ServerMetricsPayload.Window(123, 60_456, null);
-        assertEquals(1.0, Coverage.of(Collections.singletonList(instance(0, 1, 15_000, 1, 30_000, 1, 45_000, 1, 60_000, 1)), offGrid, 15_000));
-        // But a full step away is not the edge slot: beyond the window, or a gap.
-        assertEquals(0.8, Coverage.of(Collections.singletonList(instance(0, 1, 15_000, 1, 30_000, 1, 45_000, 1, 75_000, 1)), offGrid, 15_000));
-    }
-
-    @Test
-    void theLongestGapIsTwoOrMoreEmptyStepsInARowNamedFromTheCoveredSlotBeforeToTheOneAfter() {
-        // B1 (5.6): what a LOW_COVERAGE reason names. Window 0..120 s at 15 s: nine slots.
-        ServerMetricsPayload.Window w = new ServerMetricsPayload.Window(0, 120_000, null);
-        // One missed step is noise, as Grafana waits two evaluation intervals before NoData.
-        assertNull(Coverage.longestGap(Collections.singletonList(
-                instance(0, 1, 15_000, 1, 45_000, 1, 60_000, 1, 75_000, 1, 90_000, 1, 105_000, 1, 120_000, 1)), w, 15_000));
-        // Slots 2..4 empty: from slot 1 (15 s) to slot 5 (75 s).
-        assertArrayEquals(new long[] {15_000, 75_000}, Coverage.longestGap(Collections.singletonList(
-                instance(0, 1, 15_000, 1, 75_000, 1, 90_000, 1, 105_000, 1, 120_000, 1)), w, 15_000));
-        // At the start: from the window's start; at the end: to the window's end.
-        assertArrayEquals(new long[] {0, 45_000}, Coverage.longestGap(Collections.singletonList(
-                instance(45_000, 1, 60_000, 1, 75_000, 1, 90_000, 1, 105_000, 1, 120_000, 1)), w, 15_000));
-        assertArrayEquals(new long[] {75_000, 120_000}, Coverage.longestGap(Collections.singletonList(
-                instance(0, 1, 15_000, 1, 30_000, 1, 45_000, 1, 60_000, 1, 75_000, 1)), w, 15_000));
-        // No point at all: the whole window.
-        assertArrayEquals(new long[] {0, 120_000}, Coverage.longestGap(
-                Collections.<ServerMetricsPayload.InstanceRecord>emptyList(), w, 15_000));
-        // The union of instances: b fills what a leaves.
-        assertNull(Coverage.longestGap(Arrays.asList(instance(0, 1, 30_000, 1, 60_000, 1, 90_000, 1, 120_000, 1),
-                instance(15_000, 1, 45_000, 1, 75_000, 1, 105_000, 1)), w, 15_000));
-        // Memory by points, not by window/step: 30 days at 1 ms is 2.6e9 slots, past an int (the review).
-        ServerMetricsPayload.Window month = new ServerMetricsPayload.Window(0, 30L * 24 * 3600 * 1000, null);
-        assertArrayEquals(new long[] {1, month.getEnd()}, Coverage.longestGap(
-                Collections.singletonList(instance(0, 1, 1, 1)), month, 1));
-    }
+    // Coverage.of and Coverage.longestGap are gone (spec 007): CoverageTest holds Coverage.over, the one count.
 
     @Test
     void aSeriesSpacingIsTheMostCommonGapOverAllItsInstancesPoints() {
@@ -147,14 +102,6 @@ class CollectPureTest {
         // No two points, no spacing.
         assertEquals(0, Coverage.spacingMillis(Collections.singletonList(instance(0, 1))));
         assertEquals(0, Coverage.spacingMillis(Collections.<ServerMetricsPayload.InstanceRecord>emptyList()));
-    }
-
-    @Test
-    void theCollectorsStatusFollowsTheFloor() {
-        assertEquals(com.jmeterwebinsightreport.core.servermetrics.CollectionStatus.OK, Collector.statusFor(1.0, 0.9));
-        assertEquals(com.jmeterwebinsightreport.core.servermetrics.CollectionStatus.PARTIAL, Collector.statusFor(0.95, 0.9));
-        assertEquals(com.jmeterwebinsightreport.core.servermetrics.CollectionStatus.INSUFFICIENT, Collector.statusFor(0.62, 0.9));
-        assertEquals(com.jmeterwebinsightreport.core.servermetrics.CollectionStatus.EMPTY, Collector.statusFor(Double.NaN, 0.9));
     }
 
     @Test

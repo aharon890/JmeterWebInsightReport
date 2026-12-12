@@ -10,6 +10,7 @@ import com.jmeterwebinsightreport.core.assertion.GateSummary;
 import com.jmeterwebinsightreport.core.assertion.RuleResult;
 import com.jmeterwebinsightreport.core.assertion.SamplerVerdicts;
 import com.jmeterwebinsightreport.core.servermetrics.KpiResult;
+import com.jmeterwebinsightreport.core.servermetrics.collect.Coverage;
 import com.jmeterwebinsightreport.core.servermetrics.ServerKpi;
 import com.jmeterwebinsightreport.report.gate.ServerGateEvaluation;
 import org.slf4j.Logger;
@@ -347,7 +348,16 @@ public class JunitXmlWriter {
                     sb.append("\n      </failure>\n");
                     break;
                 case SKIPPED:
-                    sb.append("      <skipped message=\"").append(escapeXml(kpiSkipMessage(result))).append("\"/>\n");
+                    // A skipped assert whose series was found says what it measured and what that stands on, beside
+                    // its reason (spec 007, FR-006): TOO_FEW_POINTS, LOW_COVERAGE, LOAD_NOT_ACHIEVED. One decided
+                    // before any point - disabled, no series - stays a bare reason, as it was.
+                    if (result.figures() != null) {
+                        sb.append("      <skipped message=\"").append(escapeXml(kpiSkipMessage(result))).append("\">\n");
+                        sb.append(escapeXml(kpiDetails(result)));
+                        sb.append("\n      </skipped>\n");
+                    } else {
+                        sb.append("      <skipped message=\"").append(escapeXml(kpiSkipMessage(result))).append("\"/>\n");
+                    }
                     break;
                 case WARNING:
                     sb.append(String.format("      <system-out>%s</system-out>%n",
@@ -414,23 +424,24 @@ public class JunitXmlWriter {
         details.append("criteria:  ").append(kpi.describeCriteria()).append('\n');
         if (result.notJudged() != null) {
             details.append("problem:   ").append(kpiSkipMessage(result)).append('\n');
-        } else {
+        }
+        // The number, judged or not (spec 007, FR-006): a row refused for too few points, a coverage below the floor
+        // or a load not reached still says what its series measured, beside the problem that kept it from a verdict.
+        if (!Double.isNaN(result.actual())) {
             String unit = kpi.verdictUnit();
             details.append("actual:    ")
                     .append(formatValue(result.actual(), Digits.bands(kpi.warn(), kpi.fail())))
                     .append(unit.isEmpty() ? "" : " " + unit).append('\n');
         }
-        // The step slots of the judged window the verdict was taken on, or the minimum turned it down on (spec 006,
-        // C7): absent where the series never reached its points, as the JSON's pointsJudged is null there.
-        if (result.pointsJudged() != null) {
-            details.append("points:    ").append(result.pointsJudged()).append(" in the judged window\n");
-        }
-        // "of the collected window" (D28): coverage is measured at collect time over the window
-        // the collector fetched, while the verdict is taken over the judged one, and with a
-        // ramp-up excluded the two differ. Every surface that shows coverage says which (SF25).
-        if (!Double.isNaN(result.coverage())) {
-            details.append("coverage:  ").append(Math.round(result.coverage() * 100))
-                    .append("% of the collected window\n");
+        // What the number stands on (spec 007, FR-008), in the owner's words: the points of the judged time, their
+        // spacing and the coverage, then the longest hole. Absent where the series never reached its points, as the
+        // JSON's pointsJudged is null there.
+        Coverage.Figures figures = result.figures();
+        if (figures != null) {
+            details.append("points:    ").append(figures.pointsText()).append('\n');
+            if (figures.gapText() != null) {
+                details.append("gap:       ").append(figures.gapText()).append('\n');
+            }
         }
         details.append("instances: ").append(result.instances()).append('\n');
         return details.toString().trim();

@@ -232,11 +232,12 @@ class CiCdJsonSerializerTest {
         assertEquals("slope", growth.path("reduce").path("kind").asText());
         assertEquals(60, growth.path("actual").asDouble(), 1e-6, "the actual is per minute all the same");
         // Spec 006, iteration 2: the criteria text is in the verdict's unit, as JUnit's criteria: line
-        // and the Server tab write it, and comes last.
+        // and the Server tab write it, and comes after every key before it; spec 007's figures follow it.
         assertEquals("fail > 50 B/min", growth.path("criteria").asText(), growth.toString());
         List<String> keys = new ArrayList<>();
         growth.fieldNames().forEachRemaining(keys::add);
-        assertEquals("criteria", keys.get(keys.size() - 1), "appended after every existing key: " + keys);
+        assertEquals(java.util.Arrays.asList("criteria", "firstPointTime", "lastPointTime", "pointSpacingSeconds", "dataGap"),
+                keys.subList(keys.size() - 5, keys.size()), "appended after every existing key: " + keys);
         JsonNode underLoad = json.path("serverAsserts").get(1);
         assertEquals("B", underLoad.path("unit").asText(), "no '/min': " + underLoad);
         assertEquals("{\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"throughput\",\"gte\":1}",

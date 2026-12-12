@@ -203,7 +203,7 @@ The run's window is from its earliest sample's start to its latest sample's end.
 | The CSV | What the report says | Fix |
 |---|---|---|
 | covers the run | judged | — |
-| starts or ends inside the run | `LOW COVERAGE` (coverage under the floor) | export the whole window |
+| starts or ends inside the run | judged on the points it has, the hole named beside the verdict; `LOW COVERAGE` only under a `collection.coverageFloor` the file sets | export the whole window |
 | is entirely outside the run, by a whole number of hours | `SOURCE FAILED`: "…none inside the run … They start 3h late, which is usually a time zone" | write the zone (`Z` for UTC, or `+03:00`), or set `webinsight.report.servermetrics.timezone`, or move it with `.clockoffset` |
 | is entirely outside the run, by seconds | `SOURCE FAILED`, naming the shift as clock skew | `webinsight.report.servermetrics.clockoffset=-30s` |
 | is from another day | `SOURCE FAILED`: "The file covers another period" | export the run's window |

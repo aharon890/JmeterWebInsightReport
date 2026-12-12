@@ -30,7 +30,9 @@ class CollectionStatusTest {
     void theMappingIsTheOneTheDesignWroteDown() {
         assertNull(CollectionStatus.OK.toReason());
         assertNull(CollectionStatus.PARTIAL.toReason(), "above the floor is judged, with the figure shown");
-        assertEquals(NotJudged.LOW_COVERAGE, CollectionStatus.INSUFFICIENT.toReason());
+        // Spec 007 (FR-002): the collector writes no INSUFFICIENT; an older payload's is read and judged by the floor
+        // at judging, so it is no reason of its own.
+        assertNull(CollectionStatus.INSUFFICIENT.toReason(), "an older payload's series is judged by the new rule");
         assertEquals(NotJudged.NO_MATCH, CollectionStatus.EMPTY.toReason());
         assertEquals(NotJudged.SOURCE_FAILED, CollectionStatus.FAILED.toReason());
         assertEquals(NotJudged.INVALID_RULE, CollectionStatus.NOT_REQUESTED.toReason(),
@@ -38,14 +40,14 @@ class CollectionStatusTest {
     }
 
     @Test
-    void onlyOkAndPartialAreJudgeable() {
+    void okPartialAndAnOlderPayloadsInsufficientAreJudgeable() {
         EnumSet<CollectionStatus> judgeable = EnumSet.noneOf(CollectionStatus.class);
         for (CollectionStatus s : CollectionStatus.values()) {
             if (s.judgeable()) {
                 judgeable.add(s);
             }
         }
-        assertEquals(EnumSet.of(CollectionStatus.OK, CollectionStatus.PARTIAL), judgeable);
+        assertEquals(EnumSet.of(CollectionStatus.OK, CollectionStatus.PARTIAL, CollectionStatus.INSUFFICIENT), judgeable);
     }
 
     @Test

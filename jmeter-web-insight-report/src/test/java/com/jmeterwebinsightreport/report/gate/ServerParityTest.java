@@ -171,12 +171,11 @@ class ServerParityTest {
 
         JsonNode file = root.get("block");
         ObjectNode collection = block.putObject("collection");
-        collection.set("coverageFloor", file.get("coverageFloor"));
+        // No floor unless the block or the case sets one (spec 007, FR-001: there is no default). It is compared when
+        // the report judges, over the judged time, so a case's floor is all it takes to reach LOW_COVERAGE.
+        if (file.hasNonNull("coverageFloor")) collection.set("coverageFloor", file.get("coverageFloor"));
         collection.set("excludeRampUp", file.get("excludeRampUp"));
         if (caseConfig != null) {
-            // The coverage floor is a COLLECT-time decision, so a case cannot change what the
-            // payload says a series' status is - only what the file asks for NOW. That gap is the
-            // second form of the INSUFFICIENT sentence, which has no other way to be reached.
             if (caseConfig.hasNonNull("coverageFloor")) collection.set("coverageFloor", caseConfig.get("coverageFloor"));
             if (caseConfig.hasNonNull("excludeRampUp")) collection.set("excludeRampUp", caseConfig.get("excludeRampUp"));
             if (caseConfig.hasNonNull("requiresLoad")) block.set("requiresLoad", caseConfig.get("requiresLoad"));
@@ -190,6 +189,25 @@ class ServerParityTest {
 
     static ServerMetricsPayload payload(JsonNode root) throws IOException {
         return MAPPER.treeToValue(root.get("payload"), ServerMetricsPayload.class);
+    }
+
+    /**
+     * The payload a case is judged over: the vectors' own, with the case's {@code source} keys written over its one
+     * source (spec 007: {@code stepFrom} and {@code stepMillis} decide the spacing a series is counted on). The node
+     * and browser runners merge it the same way.
+     */
+    static ServerMetricsPayload payloadFor(JsonNode root, JsonNode testCase) throws IOException {
+        if (testCase == null || !testCase.hasNonNull("source")) {
+            return payload(root);
+        }
+        ObjectNode copy = root.get("payload").deepCopy();
+        ObjectNode source = (ObjectNode) copy.get("sources").get(0);
+        Iterator<Map.Entry<String, JsonNode>> keys = testCase.get("source").fields();
+        while (keys.hasNext()) {
+            Map.Entry<String, JsonNode> k = keys.next();
+            source.set(k.getKey(), k.getValue().deepCopy());
+        }
+        return MAPPER.treeToValue(copy, ServerMetricsPayload.class);
     }
 
     /** The server evaluation the generator builds, over a document carrying the KPIs given. */
@@ -242,10 +260,11 @@ class ServerParityTest {
             tests.add(DynamicTest.dynamicTest(testCase.get("name").asText(), () -> {
                 List<JsonNode> one = new ArrayList<>();
                 one.add(testCase.get("kpi"));
+                ServerMetricsPayload judgedOver = testCase.hasNonNull("source") ? payloadFor(root, testCase) : payload;
                 ServerGateEvaluation evaluation = testCase.hasNonNull("tool")
                         ? evaluateOnRunOf(testCase.get("tool").asText(), root, testCase.get("config"),
-                                testCase.get("components"), one, payload)
-                        : evaluate(root, testCase.get("config"), testCase.get("components"), one, data, payload,
+                                testCase.get("components"), one, judgedOver)
+                        : evaluate(root, testCase.get("config"), testCase.get("components"), one, data, judgedOver,
                                 minimumPoints(testCase));
                 assertEquals(1, evaluation.results().size(), "the mapper dropped the KPI: " + evaluation.findings());
                 checkResult(evaluation.results().get(0), testCase.get("expect"), evaluation);
@@ -276,7 +295,8 @@ class ServerParityTest {
         if (expect.hasNonNull("actual")) {
             assertEquals(expect.get("actual").asDouble(), result.actual(), 1e-6, "actual for " + id);
         } else if (expect.hasNonNull("notJudged")) {
-            assertTrue(Double.isNaN(result.actual()), "a not-judged KPI has no number: " + id);
+            assertTrue(Double.isNaN(result.actual()), "a not-judged KPI with no expected number measured "
+                    + result.actual() + ": " + id);
         }
         if (expect.hasNonNull("reason")) {
             assertNotNull(result.notJudgedDetail(), "no detail given for " + id);
@@ -300,6 +320,9 @@ class ServerParityTest {
         }
         if (expect.hasNonNull("coverage")) {
             assertEquals(expect.get("coverage").asDouble(), result.coverage(), 1e-9, "coverage for " + id);
+        } else if (expect.has("coverage")) {
+            // Spec 007: null is "not counted" - the spacing could not be read - never 0.
+            assertTrue(Double.isNaN(result.coverage()), "coverage for " + id + " is not counted, but was " + result.coverage());
         }
         // The step slots the verdict was taken on (spec 006, C7), null where the series never reached its
         // points. Every case states it, so a count that moves on either side is a failing case.
@@ -498,12 +521,15 @@ class ServerParityTest {
                 for (JsonNode id : gateCase.get("kpiIds")) {
                     JsonNode c = byId.get(id.asText());
                     assertNotNull(c, "gate case names an unknown KPI id: " + id.asText());
-                    assertNull(c.get("config"), "a gate case cannot combine cases with their own config: " + id.asText());
+                    // A gate is one block, so one config: a case may carry its own only when it is the gate's (spec 007:
+                    // a floor is the block's collection.coverageFloor, and a gate that counts LOW_COVERAGE needs one).
+                    assertTrue(c.get("config") == null || c.get("config").equals(gateCase.get("config")),
+                            "a gate case cannot combine cases with another config: " + id.asText());
                     assertNull(c.get("components"), "a gate case cannot combine cases with their own components: " + id.asText());
                     assertNull(c.get("minimumPoints"), "a gate case cannot combine cases with their own minimum: " + id.asText());
                     kpis.add(c.get("kpi"));
                 }
-                ServerGateEvaluation evaluation = evaluate(root, null, null, kpis, data, payload);
+                ServerGateEvaluation evaluation = evaluate(root, gateCase.get("config"), null, kpis, data, payload);
                 assertEquals(kpis.size(), evaluation.results().size(), "the mapper dropped a KPI");
                 GateSummary gate = GateSummary.of(evaluation.results());
                 JsonNode expect = gateCase.get("expect");

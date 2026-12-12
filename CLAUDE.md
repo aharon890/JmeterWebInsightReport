@@ -173,7 +173,7 @@ Run them before a release:
 
 ```bash
 ./test-plans/scripts/run-all-tests.sh      # E01-E13, E15, E19, E20, E22, E24-E29, E31
-./test-plans/scripts/run-config-tests.sh   # C01-C47 plus C17b, C19 records once
+./test-plans/scripts/run-config-tests.sh   # C01-C48 plus C17b, C19 records once
 ./test-plans/scripts/run-error-tests.sh    # N01-N09
 ./test-plans/scripts/run-docker-tests.sh   # E16, E17
 ```
@@ -186,7 +186,7 @@ PC's 24 threads on their own, and beside the lanes 5 to 25 of 1222 timed out in 
 (2026-11-25), where a lower priority for the other lanes made no difference. `test-plans/scripts/`
 ships **16** `run-*.sh`: the release runner, sanity, the regression's R06 and R08 (goldens,
 run-data), and the **12** in its lanes — the regression (`--no-browser-tests`, then `--browser-tests-only`), the four above (`run-config-tests.sh` as two halves, `--stages C01-C23`
-and `--stages C24-C47`; `run-all-tests.sh --suite release`: the scenarios the regression does not
+and `--stages C24-C48`; `run-all-tests.sh --suite release`: the scenarios the regression does not
 produce, with its own CSV and markers), the six `run-family-*` scripts and
 `run-title-junit-tests.sh`, which carry their own A/B, C/D, E, F/H, G, I/J and T ranges.
 `verify_release_tier` (S03/R03) fails when a runner is in no lane, or when the lanes leave out the
@@ -800,7 +800,9 @@ reducer, `events` FAILing so the JUnit body's `metric:` line is written); and G1
 inputs (every Server-tab state, and the capped 21-instance `many` series); G15, G5 under
 `-Jwebinsight.report.server.minimumpoints=49`, one above its 48 points, so every assert is TOO_FEW_POINTS, kafka's
 FAIL decides nothing and both jq lines pass it (spec 006, C7); G16, G14's pair with an old `serverMetrics` block (G5's)
-left in the annotations file, held to G14 in all three artifacts: the server file wins (A29, 2026-12-09). G6, the observe-only
+left in the annotations file, held to G14 in all three artifacts: the server file wins (A29, 2026-12-09); G17, G7's file with no
+`coverageFloor` (spec 007): the same data judged on its points, `sparse-low-coverage` FAILs at 3 on 2 points with its hole
+in `dataGap`. G6, the observe-only
 gate, was retired with `failsBuild` (C6) and its id is not reused — and diffs the canonicalised
 `.json` and `.xml` against `test-plans/goldens/expected/`, plus, for every case whose page carries
 server series, `<id>.server.json`: the page's server chart data, summarised from the HTML's
@@ -1081,7 +1083,7 @@ milliseconds — a time with no zone is refused, never guessed. `metric` is a ca
 or a custom assert's `query` text. `instance` is optional (empty is one instance; a value becomes
 the chart label `instance=<value>`, or the value alone when it already reads `k=…`, C1). `value` uses `.` as the decimal point and no thousands
 separator; empty, `NaN` and `+Inf`/`-Inf`/`Infinity` are a gap, not zero, as the live path drops a non-finite
-sample, and an instance whose every row in the run is a gap is kept with no point (LOW_COVERAGE, 5.8); without `--from` it is the metric's value in the
+sample, and an instance whose every row in the run is a gap is kept with no point (NO_VALUE, or LOW_COVERAGE under a floor; 5.8, spec 007); without `--from` it is the metric's value in the
 catalogue's unit, with no counter conversion. Rows more than one step outside the run window are
 dropped. A bad row fails **only the series it belongs to**, naming the line
 (`e26-metrics.csv line 1328: time "2023-11-14 22:13:20" has no time zone - ...`), so the source
@@ -1133,16 +1135,18 @@ the header alone (`collect/CsvShape.looksWide`: Grafana's `Time,component/metric
 `--csv-columns` or `--component`), because the layout is part of what the file reads as. The step is
 measured from the reader's own index, under every flag given (`CsvSource.measuredStepMillis`) — no second
 CSV grammar: each instance's `CsvSource.intervalOf` over its rows with a value inside the run window (plus
-one step) — the most common gap, taken when it repeats at least 3 times and is at least half the gaps
-(on repeats alone a millisecond-jittered hour adopted a 15001ms step, and every `sustainedFor 30s` was
-INVALID_RULE; a jittered export now measures nothing and keeps 15 s) — within a series the finest of its
+one step) — the most common gap, taken when at least two gaps are equal and it is at least half the gaps (spec 007,
+FR-003: one function, `Coverage.readableSpacingMillis`, for the collector and the judge; on repeats alone a
+millisecond-jittered hour adopted a 15001ms step, and every `sustainedFor 30s` was INVALID_RULE; a jittered export
+measures nothing and keeps 15 s) — within a series the finest of its
 instances, as `Coverage.spacingMillis` takes it (5.9: the dense ones fill the slots a sparse one leaves, so one
 every-other-minute instance no longer coarsens the collection), then the widest over the series the asserts read — asked as the collection asks
 (`Collector.assertRequests`: the same names, `--from` tool names and resolved queries), so a coarse series
 no assert reads sets nothing; a file with no assert yet is measured over its components' catalogue metrics
 (`Collector.catalogueRequests`). Blank-row and row-spacing lines count the same rows. The index is keyed without the step, so `WirCollect.measureCsv` hands
-the collection the reader that measured, and the file is read once. A measured step coarser than 15 s that
-leaves fewer than 10 points in the run is not adopted, and said (F5). `measureCsv` puts either into the
+the collection the reader that measured, and the file is read once. The 10-points rule (F5) is gone (spec 007): a spacing
+read from three points up is used. The payload says where the step came from, `sources[].stepFrom` (`given`,
+`asked`, `measured`, `assumed`); the judge counts a series on a given step, and on its own spacing otherwise. `measureCsv` puts either into the
 options only when the flag was absent and prints `step 5s, measured from the file's rows` / `layout wide,
 read from the header`, naming the override; nothing measured says nothing. Both paths (`wir-collect`,
 `jmeter -g`) get it. Prometheus and `--recording` keep 15 s. E28 sets 15 s explicitly to keep its H11 case.
@@ -1165,7 +1169,7 @@ both spans and the shift (`outsideWindow`: a whole number of quarter hours withi
 time zone with `--time-zone`/`--clock-offset`, seconds as clock skew, anything larger as another
 period) — it used to be EMPTY → NO_MATCH "the query matched no series" and pass every gate; a name
 that differs only by case or `.`/`_`/`-` is FAILED naming both spellings (`nearMiss`); rows inside the
-run with no value are an instance with no point, LOW_COVERAGE as on the live path (5.8; they were FAILED as such); a row with more cells than the header (an unquoted `90,9`), one
+run with no value are an instance with no point, NO_VALUE as on the live path (LOW_COVERAGE under a floor; 5.8, spec 007; they were FAILED as such); a row with more cells than the header (an unquoted `90,9`), one
 that stops before the value, an unclosed quote, a 15+-digit epoch (µs/ns), a `;`/tab delimiter and a
 UTF-16 long file are refused by line or by name; a repeated time with another value is a console
 WARNING (`duplicateNotes`). `wir-collect` prints the run window, the long file's unasked series
@@ -1173,7 +1177,9 @@ WARNING (`duplicateNotes`). `wir-collect` prints the run window, the long file's
 `--csv` with exit 1, and turns an OutOfMemoryError into a sentence. A CSV source's `resolvedUrl` is its
 file name only, and its NO_MATCH reason reads "no row of the CSV names component X, metric Y" on both
 sides (`ServerKpiEvaluator.collectionDetail`, report.js `collectionDetail`). The Collection panel opens
-on any EMPTY/INSUFFICIENT/FAILED series an enabled assert reads and lists them; an unusable catalogue extra
+on any series that left an enabled assert not judged (EMPTY, FAILED, no point in the judged time, under the file's
+floor, under the run's minimum points) and lists them, and lists a series judged over a hole without opening (spec
+007, FR-010); an unusable catalogue extra
 no assert reads (D1) is listed after them, marked "(no assert reads it)", and opens nothing (C6). The tests that used to pin the silence
 (`CsvSourceTest` out-of-window, the DST case) now pin the sentence.
 
@@ -1195,7 +1201,7 @@ Excel), a `;` delimiter and a formatted cell are refused by name. `--time-zone` 
 time in either layout (without it the refusal now names the flag; a time the zone's daylight-saving
 change repeats or skips is refused), an all-digit time below 1e11 is refused as epoch seconds, and
 the collector prints a line for every CSV series whose points are more than 1.5 steps apart, or
-more than one when that left it INSUFFICIENT. `sources[].layout` (`wide` only) and `timeZone` enter
+more than one when that left it PARTIAL, and only when the step was given (spec 007). `sources[].layout` (`wide` only) and `timeZone` enter
 the payload and the `collectionId` only when given, so a long collection keeps its id.
 
 A long file another tool wrote is read with `--csv-columns SPEC` (`collect/CsvColumns`: `key=column`
@@ -1250,9 +1256,14 @@ between them rather than following the series, whatever the reducer. At a coarse
 stretch's pair, never the collected mean. The verdict is the build's either way. The page's gap
 markers measure a thinned instance against that shape (`gapUnit`: two kept
 points of a series that missed nothing can be the first of one bucket and the last of the next), and
-`server-chart.test.js` mirrors `thin` to hold them together. Coverage is a collect-time property **of the collected
-window**, never recomputed at judge time (D28), which is why every surface says so and why a long
-ramp-up makes it optimistic.
+`server-chart.test.js` mirrors `thin` to hold them together. Coverage is the judged time's, counted when the report
+judges, on the data's own grid (spec 007, FR-004: it retired D28, coverage as a collect-time property of the collected
+window, which a long ramp-up made optimistic). The grid starts at the series' first point in the judged time and
+repeats every spacing both ways; `Coverage.over` gives the points, expected points, first and last point, spacing and
+longest hole, and the page's `dataFigures` mirrors it. `collection.coverageFloor` has no default (G1): with none set,
+nothing is LOW_COVERAGE and no point at all is NO_VALUE. The collector writes no INSUFFICIENT; an older payload's is
+judged as PARTIAL. Its console `coverage=` and the editor's Validate line are the collector's figure, of the collected
+window, and say so.
 
 **`serverStatus`, and the one fold the chip reads.** The CI/CD JSON's top-level `serverStatus`
 (D24) sits beside the client `status` and is never folded into it; it is present exactly when
@@ -1300,8 +1311,8 @@ unknown `webinsight.*` name and on a path a properties file mangled, and on a
 key of the file. `WebInsightReportGenerator` reads it through `configuration.getProperties()`, as the comparison
 thresholds are read, so the listener, `-g`, Rebuild and `build-report --property` all apply it
 (`report/generator/MinimumPoints` parses it; absent, empty or bad is no minimum), and hands it to
-`ServerGateEvaluation.of(…, minimumPoints)`. `ServerKpiEvaluator` counts the judged window's step slots holding a
-point of any instance (`pointsJudged`, `Math.round` from the window's start, so finer data counts once per slot)
+`ServerGateEvaluation.of(…, minimumPoints)`. `ServerKpiEvaluator` counts the times of the data's own grid in the
+judged window holding a point of any instance (`pointsJudged`, spec 007; on a given step finer data counts once per slot)
 after the sustainedFor whole-steps check and before the reduction; under the minimum the assert is
 `NOT_JUDGED / TOO_FEW_POINTS` (`3 points; webinsight.report.server.minimumpoints asks for 10`): server-only, no
 config error, a JUnit `<skipped>`, not in STRICT. The page gets it as `chartData.serverMinimumPoints` and the
@@ -1485,12 +1496,15 @@ When server asserts were evaluated, the `.json` also carries `serverStatus`, `se
 `evaluated`, `passed`, `warned`, `failed` and `notJudged{...}` — the same block of counts as
 `gate`; the reserved `(no gate)` entry has no `type`, and its `label` is `(no component)`) and
 `serverAsserts[]` (one per assert, with its `component`, its `metric` when it names one, `query`,
-`reduce`, `actual`, `coverage`, `pointsJudged` (spec 006, C7: the step slots of the judged window that hold a
-point of any instance, `null` where the assert was decided before its points were counted),
-`instances`, the bands and, last, `criteria` in the verdict unit — in the page's copy too, one builder); the `.xml` carries one `<testsuite name="<testName> - <componentId>">` per
+`reduce`, `actual` (spec 007: a not-judged assert whose series had points keeps its measured number), `coverage`,
+`pointsJudged` (spec 006, C7: the grid times of the judged window that hold a point of any instance, `null` where the
+assert was decided before its points were counted), `instances`, the bands, `criteria` in the verdict unit and, last,
+`firstPointTime`, `lastPointTime`, `pointSpacingSeconds` and `dataGap` {from, to} — in the page's copy too, one
+builder; the page's chartData adds a page-only `figures` map in epoch ms); the `.xml` carries one `<testsuite name="<testName> - <componentId>">` per
 component, whose testcase body lists `component:`, `metric:` (when named), `query:`, `reduce:`
-(when the reducer parsed) and `criteria:`, then what was measured (`actual:` or `problem:`, `points:` when
-`pointsJudged` is set, `coverage:`, `instances:`), and the root counts stay the
+(when the reducer parsed) and `criteria:`, then what was measured (`actual:` beside `problem:` when there is a
+number, `points:` when `pointsJudged` is set — `on 48 points · one point every 1 s · coverage 100% (48 of 48)` —,
+`gap:` when there is a hole, `instances:`), and the root counts stay the
 sampler suite's. When
 server asserts were declared and nothing was judged (interim, or a refused payload), the `.json`
 carries none of that and the `.xml` carries one `<testName> - serverMetrics` suite instead (above). A verdict
@@ -1666,7 +1680,7 @@ docs/FEATURES.md             Feature reference, by area (not numbered; E-ids nam
 docs/TEST-COVERAGE-GAPS.md   Coverage tracker
 test-plans/*.jmx             Scenario test plans
 test-plans/annotations/      Assert/annotation fixtures used by E10-E13
-test-plans/goldens/          R06: plain.jtl, the G1-G16 annotation cases (no G6; G10 = G4 through the in-process CSV route; G11 catalogue; G12 E26's inputs; G15 G5 under a minimum points; G16 G14 with an old block in the client file), server-metrics.csv, expected/, jq-gate.txt
+test-plans/goldens/          R06: plain.jtl, the G1-G17 annotation cases (no G6; G10 = G4 through the in-process CSV route; G11 catalogue; G12 E26's inputs; G15 G5 under a minimum points; G16 G14 with an old block in the client file; G17 G7 with no floor), server-metrics.csv, expected/, jq-gate.txt
 test-plans/server-metrics/   E26's committed annotations, CSV server data and payload
 test-plans/server-catalogue/ E27's: two catalogue components (postgres, kafka) with D1 data, the picker's fixture
 test-plans/server-fixtures/  E28 (a CSV that does not line up, plus real interim and refused pages) and E29 (a generated 4 h soak)

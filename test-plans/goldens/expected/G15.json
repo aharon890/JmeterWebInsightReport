@@ -148,14 +148,18 @@
       "status": "NOT_JUDGED",
       "notJudged": "TOO_FEW_POINTS",
       "reason": "48 points; webinsight.report.server.minimumpoints asks for 49",
-      "actual": null,
+      "actual": 49.0,
       "coverage": 1.0,
       "pointsJudged": 48,
       "instances": 1,
       "fail": {
         "gt": 1000.0
       },
-      "criteria": "fail > 1000"
+      "criteria": "fail > 1000",
+      "firstPointTime": "2023-11-14T22:13:21Z",
+      "lastPointTime": "2023-11-14T22:14:08Z",
+      "pointSpacingSeconds": 1.0,
+      "dataGap": null
     },
     {
       "id": "up-fails",
@@ -170,7 +174,7 @@
       "status": "NOT_JUDGED",
       "notJudged": "TOO_FEW_POINTS",
       "reason": "48 points; webinsight.report.server.minimumpoints asks for 49",
-      "actual": null,
+      "actual": 49.0,
       "coverage": 1.0,
       "pointsJudged": 48,
       "instances": 1,
@@ -180,7 +184,11 @@
       "fail": {
         "gt": 20.0
       },
-      "criteria": "warn > 10 · fail > 20"
+      "criteria": "warn > 10 · fail > 20",
+      "firstPointTime": "2023-11-14T22:13:21Z",
+      "lastPointTime": "2023-11-14T22:14:08Z",
+      "pointSpacingSeconds": 1.0,
+      "dataGap": null
     },
     {
       "id": "up-p50-warns",
@@ -195,7 +203,7 @@
       "status": "NOT_JUDGED",
       "notJudged": "TOO_FEW_POINTS",
       "reason": "48 points; webinsight.report.server.minimumpoints asks for 49",
-      "actual": null,
+      "actual": 25.0,
       "coverage": 1.0,
       "pointsJudged": 48,
       "instances": 1,
@@ -205,7 +213,11 @@
       "fail": {
         "gt": 1000.0
       },
-      "criteria": "warn > 10 · fail > 1000"
+      "criteria": "warn > 10 · fail > 1000",
+      "firstPointTime": "2023-11-14T22:13:21Z",
+      "lastPointTime": "2023-11-14T22:14:08Z",
+      "pointSpacingSeconds": 1.0,
+      "dataGap": null
     }
   ],
   "artifacts": {

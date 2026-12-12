@@ -115,7 +115,7 @@ time out. It prints one line per runner with its count and time:
 |---|---|
 | 1, lane 1 | `run-regression.sh --no-browser-tests`: the mandatory pre-push gate without R05 — unit tests, static checks, fixtures, goldens, both referees |
 | 1, lane 2 | `run-config-tests.sh --stages C01-C23` (C14 waits a minute on purpose) |
-| 1, lane 3 | `run-config-tests.sh --stages C24-C47` |
+| 1, lane 3 | `run-config-tests.sh --stages C24-C48` |
 | 1, lane 4 | `run-family-g-tests.sh` (Docker), the longest runner in phase 1 |
 | 1, lane 5 | `run-family-ab-tests.sh` |
 | 1, lane 6 | `run-family-e-tests.sh` (concurrency, iterations 4 at a time), `run-error-tests.sh` |
@@ -205,8 +205,16 @@ gh release create vX.Y.Z <shaded-jar> \
 
 Match the existing shape: `v1.1.0` is titled `v1.1.0 — audit bugfix release` with
 `jmeter-web-insight-report-1.1.0.jar` attached; a release now carries step 6's six assets beside
-the JAR. Published, not draft, not prerelease
+the JAR. Published, not draft, and not prerelease unless it is a release candidate
 (v1.0.0 is flagged prerelease; later ones are not).
+
+**A release candidate** (`X.Y.Z-rc.N`; the owner's decision M1, 2026-12-10: iterations 1 to 15 ship as
+`5.0.0-rc.1` before 5.0.0) takes the same steps with three differences. The branch, `<revision>` and tag carry
+the whole text (`chore/release-5.0.0-rc.1`, `5.0.0-rc.1`, `v5.0.0-rc.1`; `common.sh` accepts the suffix).
+`gh release create` gets `--prerelease`, so GitHub does not offer it as the latest release and users of the
+last release see no change. Its notes open by saying it is a candidate. The final `X.Y.Z` after it takes its
+range and notes from the last release that was not a candidate
+(`git describe --tags --abbrev=0 --exclude '*-rc.*'`), so they list everything since then.
 
 Compose the notes from `git log --oneline --merges <last-tag>..main` — group them into
 what changed for a user (features, fixes, internals) rather than pasting the raw list —

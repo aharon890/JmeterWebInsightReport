@@ -288,7 +288,8 @@ class ServerMetricsGenerationTest {
     void theMinimumPointsPropertyStandsDownAnAssertJudgedOnFewerPointsOnEveryOutput() throws Exception {
         // Spec 006, C7. The property is the run's, read through the configuration's properties - what every
         // path hands the generator (JMeter's on the listener, -g and Rebuild; the command line's on build-report).
-        // The payload helper's 10 points, one a second at a 1 s step over a 60 s window: up-max is judged on 10.
+        // The payload helper's 10 points, one a second at a 1 s step over a 60 s window: up-max is judged on 10, and
+        // (spec 007) its coverage is the judged time's: 10 of the 61 one-second grid times, 0.1639.
         ReportData data = run();
         String doc = "{\"serverMetrics\":{\"components\":" + GATES + ",\"asserts\":[{\"id\":\"up-max\",\"component\":\"kafka\","
                 + "\"query\":\"up\",\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":5}}]}}";
@@ -298,9 +299,15 @@ class ServerMetricsGenerationTest {
         judged.setOutputDirectory(dir.resolve("minimum-absent").toFile());
         ReportArtifacts plain = new WebInsightReportGenerator(judged).generateReport(data);
         String json = read(plain.file(ReportArtifacts.Kind.JSON));
-        assertTrue(java.util.regex.Pattern.compile("\"coverage\" : 1\\.0,\\s+\"pointsJudged\" : 10,").matcher(json).find(),
+        assertTrue(java.util.regex.Pattern.compile("\"coverage\" : 0\\.1639,\\s+\"pointsJudged\" : 10,").matcher(json).find(),
                 "pointsJudged right after coverage: " + json);
-        assertTrue(read(plain.file(ReportArtifacts.Kind.XML)).contains("points:    10 in the judged window"));
+        assertTrue(read(plain.file(ReportArtifacts.Kind.XML)).contains(
+                "points:    on 10 points · one point every 1 s · coverage 16% (10 of 61)"));
+        // Spec 007: after criteria, where the points start and end, their spacing and the longest hole, in UTC.
+        assertTrue(java.util.regex.Pattern.compile("\"criteria\" : \"fail > 5\",\\s+"
+                + "\"firstPointTime\" : \"2023-11-14T22:13:20Z\",\\s+\"lastPointTime\" : \"2023-11-14T22:13:29Z\",\\s+"
+                + "\"pointSpacingSeconds\" : 1\\.0,\\s+\"dataGap\" : \\{\\s+\"from\" : \"2023-11-14T22:13:29Z\",\\s+"
+                + "\"to\" : \"2023-11-14T22:14:20Z\"\\s+\\}").matcher(json).find(), json);
         assertTrue(read(plain.html()).contains(inHtml("\"pointsJudged\":10")), "the page gets the count");
 
         ReportConfiguration strict = config(payload(RunIdentity.of(data), 10), annotations);
@@ -314,6 +321,9 @@ class ServerMetricsGenerationTest {
         assertTrue(cicd.contains("\"notJudged\" : \"TOO_FEW_POINTS\""), cicd);
         assertTrue(cicd.contains("10 points; webinsight.report.server.minimumpoints asks for 11"), cicd);
         assertTrue(cicd.contains("\"tooFewPoints\" : 1"), cicd);
+        // Spec 007 (FR-006): the number it would have been judged on, with the status still saying it was not.
+        assertTrue(java.util.regex.Pattern.compile("\"status\" : \"NOT_JUDGED\",[^}]*\"actual\" : 9\\.0,").matcher(cicd).find(),
+                cicd);
         String xml = read(a.file(ReportArtifacts.Kind.XML));
         assertTrue(xml.contains("<skipped message="), "TOO_FEW_POINTS is skipped, like NO_VALUE: " + xml);
         assertFalse(xml.contains("<failure"), xml);

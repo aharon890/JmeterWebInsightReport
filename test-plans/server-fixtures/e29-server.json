@@ -1,6 +1,7 @@
 {
-  "_comment": "E29: a generated four-hour soak (gen-soak.js), 24 instances at 1 s - the page's instance and point caps, thinning, an hours-long axis and a sidecar payload, and a capped series with a half-hour outage (db-up, LOW_COVERAGE naming the gap).",
+  "_comment": "E29: a generated four-hour soak (gen-soak.js), 24 instances at 1 s - the page's instance and point caps, thinning, an hours-long axis and a sidecar payload, and a capped series with a half-hour outage (db-up, LOW_COVERAGE naming the gap). Spec 007: coverage is judged against the file's own floor, so this file sets 90%; without it db-up is judged on the points it has.",
   "serverMetrics": {
+    "collection": {"coverageFloor": 0.9},
     "components": {
       "fleet": {"type": "custom", "description": "Fleet"}
     },

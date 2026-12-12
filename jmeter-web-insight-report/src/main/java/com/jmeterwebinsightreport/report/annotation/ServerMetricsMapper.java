@@ -371,12 +371,10 @@ public final class ServerMetricsMapper {
         if (c.getCoverageFloor() != null) {
             Double floor = asNumber(c.getCoverageFloor());
             if (floor == null || floor < 0 || floor > 1) {
-                // Warn and keep the default, as ComparisonThresholdResolver does for a bad
-                // threshold: a malformed knob must not silently switch coverage checking off.
+                // Spec 007 (FR-001): there is no default to fall back on, so a bad value sets no minimum, and says so.
                 findings.add(AssertionValidator.finding(AssertionValidator.Severity.WARNING,
                         BLOCK_ID + ".collection", "coverageFloor must be a fraction 0..1, not "
-                                + describe(c.getCoverageFloor()) + " — using the default "
-                                + ServerMetricsConfig.DEFAULT_COVERAGE_FLOOR));
+                                + describe(c.getCoverageFloor()) + " — no minimum coverage is set"));
             } else {
                 config.coverageFloor(floor);
             }

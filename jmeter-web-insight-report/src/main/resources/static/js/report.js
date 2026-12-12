@@ -7953,7 +7953,7 @@ WIR.status = (function () {
         /* What happened to the SERIES, and no cause (SF23): "because the source never answered"
            read beside a PARTIAL source that answered every other series. The detail says why. */
         SOURCE_FAILED: 'could not be collected',
-        LOW_COVERAGE: 'was collected below the coverage floor',
+        LOW_COVERAGE: 'was below the coverage floor',
         LOAD_NOT_ACHIEVED: 'was not judged because the load it depends on was not established',
         TOO_FEW_POINTS: 'had too few points to be judged'
     };
@@ -18993,6 +18993,39 @@ WIR.serverKpis = (function () {
         return Math.round(fraction * 100) + '%';
     }
 
+    /** The Coverage cell: "75% (9 of 12)" where the verdict stands on a counted grid (spec 007), else the share. */
+    function coverageCellText(v) {
+        if (!v) return EM_DASH;
+        var f = v.figures;
+        return f && f.expected > 0 ? coverageText(f.points, f.expected) : formatPercent(v.coverage);
+    }
+
+    /**
+     * The Coverage cell's markup: the share, and its count on a dim line of its own that never breaks, as the Actual
+     * cell writes "on 9 points" under its number. In the board's 90px column "100% (240 of 240)" broke inside the
+     * parentheses. Its text is still coverageCellText's, "75% (9 of 12)".
+     */
+    function coverageCellHtml(v) {
+        var text = coverageCellText(v);
+        var at = text.indexOf(' (');
+        return at < 0 ? esc(text)
+            : esc(text.slice(0, at)) + ' <div class="wir-dim wir-cov-count">' + esc(text.slice(at + 1)) + '</div>';
+    }
+
+    /**
+     * What a verdict stands on, in the owner's words (2026-12-10) - JUnit's points: line, then its longest hole on
+     * the report's clock: "on 9 points · one point every 5 min · coverage 75% (9 of 12) · no point between 10:20:00
+     * and 10:40:00". Null with no figures. Plain text: the caller escapes.
+     */
+    function figuresLine(f) {
+        if (!f) return null;
+        var line = pointsText(f);
+        if (f.gapFrom !== null && f.gapFrom !== undefined && f.gapTo !== null && f.gapTo !== undefined) {
+            line += ' · no point between ' + formatTime(new Date(f.gapFrom)) + ' and ' + formatTime(new Date(f.gapTo));
+        }
+        return line;
+    }
+
     /* ---- the model the board renders ---------------------------------------- */
 
     /* ---- the row model: a declared KPI, and what it decided ------------------ */
@@ -19100,8 +19133,11 @@ WIR.serverKpis = (function () {
             });
             /* A capped series is asked every arm before its points — its record and its step are
                exact — and a report with nothing collected only the arms before any series. */
+            /* A capped series' figures are Java's (judgedFigures), over the window the build judged: the shipped
+               file's excludeRampUp, so an edit that moves it leaves the floor and the minimum to the next run. */
             (state.metrics
-                ? judgeBeforePoints(seriesless, config, state.metrics, run)
+                ? judgeBeforePoints(seriesless, config, state.metrics, run,
+                    windowFor({ excludeRampUp: state.excludeRampUp }, state.metrics))
                 : judgeBeforeSeries(seriesless, config, run)).forEach(function (r, i) {
                 if (r) live[seriesless[i].key] = r;
             });
@@ -19188,6 +19224,8 @@ WIR.serverKpis = (function () {
             coverage: baked.coverage === null || baked.coverage === undefined ? NaN : baked.coverage,
             instances: baked.instances || 0,
             pointsJudged: typeof baked.pointsJudged === 'number' ? baked.pointsJudged : null,
+            /* What the build's verdict stands on (spec 007): chartData's exact copy of the JSON's figure keys. */
+            figures: baked.figures || null,
             breached: baked.breached ? {
                 op: Object.keys(baked.breached)[0],
                 value: baked.breached[Object.keys(baked.breached)[0]]
@@ -19436,7 +19474,7 @@ WIR.serverKpis = (function () {
         };
         /* D28 says it in every place coverage is shown; a header has no room, so its title */
         return cell('status') + cell('name') + cell('actual', 'num') + cell('criteria')
-            + cell('coverage', 'num', 'Coverage of the collected window') + cell('instances', 'num');
+            + cell('coverage', 'num', 'Coverage of the judged time, on the data\'s own spacing') + cell('instances', 'num');
     }
 
     var BOARD_COLGROUP = '<colgroup><col class="wir-col-status"><col><col class="wir-col-actual">'
@@ -20383,11 +20421,10 @@ WIR.serverKpis = (function () {
         var collection = isPlainObject(b.collection) ? b.collection : null;
         if (collection && collection.coverageFloor !== undefined && collection.coverageFloor !== null) {
             var floor = javaNumber(collection.coverageFloor);
-            /* Warned and the default kept, as configFromJson keeps it. */
+            /* Warned, and no minimum set, as configFromJson sets none (spec 007, FR-001: there is no default). */
             if (floor === null || floor < 0 || floor > 1) {
                 add('warning', 'serverMetrics.collection', 'coverageFloor must be a fraction 0..1, not '
-                    + describeValue(collection.coverageFloor) + ' — using the default '
-                    + jsonNumberText(DEFAULT_COVERAGE_FLOOR));
+                    + describeValue(collection.coverageFloor) + ' — no minimum coverage is set');
             }
         }
         return out;
@@ -20924,11 +20961,11 @@ WIR.serverKpis = (function () {
                 ? '<div class="wir-breached">breached ' + esc(describeBand(bandToJson(v.breached), unit))
                     + '</div>' : '')
             + '</td>'
-            /* "collected" and not just a number: coverage is measured over the payload's whole
-               window while the verdict above was taken over the judged one, so the two can
-               legitimately disagree. Labelling it stops the row implying they cannot. */
-            + '<td class="num"' + WIR.table.cellAttrs(BOARD, 'coverage') + ' title="Coverage of the collected window">'
-            + esc(v ? formatPercent(v.coverage) : EM_DASH) + '</td>'
+            /* The verdict's coverage (spec 007): the judged time's grid times holding a point, on the data's own
+               spacing - "75% (9 of 12)", JUnit's points: line's words - and the share alone where no grid was laid. */
+            + '<td class="num"' + WIR.table.cellAttrs(BOARD, 'coverage')
+            + ' title="Coverage of the judged time, on the data\'s own spacing">'
+            + coverageCellHtml(v) + '</td>'
             + '<td class="num"' + WIR.table.cellAttrs(BOARD, 'instances')
             + (instances.title ? ' title="' + esc(instances.title) + '"' : '')
             + '>' + esc(instances.text) + '</td>'
@@ -21080,6 +21117,8 @@ WIR.serverKpis = (function () {
         } else {
             notes.push('judged: ' + esc(describeReducer(k)) + ' across ' + esc(k.across || 'max'));
         }
+        var standsOn = figuresLine(v && v.figures);
+        if (standsOn) notes.push('<span class="wir-figures">' + esc(standsOn) + '</span>');
         var frame = chartFrame(k);
         if (frame.note) notes.push(esc(frame.note));
         return '<p class="wir-dim wir-chart-note">' + notes.join(' · ') + '</p>';
@@ -21241,26 +21280,25 @@ WIR.serverKpis = (function () {
        is the collector's business, and both stay in server-metrics.json. They are the Source
        cell's tooltip, for whoever has to find the file. What a reader needs to judge the series
        stays: the status and its error, the step, and the clock offset he asked to see here. */
+    /** Reasons a series' own data gives an assert for deciding nothing: these open the Collection panel. */
+    var DATA_REASONS = { NO_MATCH: true, SOURCE_FAILED: true, LOW_COVERAGE: true, TOO_FEW_POINTS: true };
+
+    /* The data left this verdict not judged: a reason above, or NO VALUE over no point at all (E28's blank rows) -
+       never a NO VALUE whose points were there and its sustainedFor found no window in them. */
+    function leftNotJudgedByData(v) {
+        return !!v && v.status === 'NOT_JUDGED' && (DATA_REASONS[v.notJudged] === true
+            || (v.notJudged === 'NO_VALUE' && !!v.figures && v.figures.points === 0));
+    }
+
     /**
-     * What came back for an unusable series, in Grafana's words (5.7): "No data" for an empty answer,
-     * "N of M steps have a point (P%)" below the coverage floor (the percentage alone from 10,000 steps) - the steps Coverage counts over the
-     * collected window - and the status otherwise (FAILED, whose error follows).
+     * What came back for a listed series, in Grafana's words (5.7): "No data" for an empty answer, the status for a
+     * FAILED one (its error follows), and otherwise what the verdict reading it stands on (spec 007): its points,
+     * spacing, coverage of the judged time and its longest hole, as the row's detail writes them.
      */
-    function seriesStateText(s) {
+    function seriesStateText(s, v) {
         if (s.status === 'EMPTY') return 'No data';
-        if (s.status === 'INSUFFICIENT' && s.coverage != null && !isNaN(s.coverage)) {
-            var w = state.metrics && state.metrics.window;
-            var step = stepOf(state.metrics, s.source);
-            /* Coverage reaches the page rounded to four places (Collector.round4), so the count it gives
-               back is exact only below 10,000 steps; past that, the percentage alone (the Stage 5 review). */
-            var expected = w && step > 0 ? Math.floor((w.end - w.start) / step) + 1 : 0;
-            if (expected > 0 && expected < 10000) {
-                return Math.round(s.coverage * expected) + ' of ' + expected + ' steps have a point ('
-                    + percent(s.coverage) + ')';
-            }
-            return 'coverage ' + percent(s.coverage);
-        }
-        return s.status;
+        if (s.status === 'FAILED') return s.status;
+        return figuresLine(v && v.figures) || s.status;
     }
 
     function collectionHtml() {
@@ -21274,23 +21312,41 @@ WIR.serverKpis = (function () {
            F2 an INSUFFICIENT heap.live.growth nobody asserted opened the panel on every load (C6). */
         var read = [];
         var readers = [];   /* the ids of the enabled asserts reading read[i] */
+        var unjudged = [];  /* read[i]'s verdict that its data left not judged (spec 007), if any */
+        var holed = [];     /* else read[i]'s verdict that stands over a hole, if any */
+        var verdicts = Object.create(null);
+        boardRows().forEach(function (row) { verdicts[row.key] = row.verdict; });
         state.declaredKpis.forEach(function (k) {
             if (k.enabled === false) return;
             var s = seriesForDeclared(k);
             if (!s) return;
             var at = read.indexOf(s);
             if (at < 0) {
-                read.push(s);
+                at = read.push(s) - 1;
                 readers.push([k.id]);
             } else if (readers[at].indexOf(k.id) < 0) {
                 readers[at].push(k.id);
             }
+            var v = verdicts[k.key];
+            if (leftNotJudgedByData(v)) {
+                if (!unjudged[at]) unjudged[at] = v;
+            } else if (v && v.figures && v.figures.gapFrom !== null && v.figures.gapFrom !== undefined) {
+                if (!holed[at]) holed[at] = v;
+            }
         });
-        var unusable = ((state.metrics && state.metrics.series) || []).filter(function (s) {
-            return s.status === 'EMPTY' || s.status === 'INSUFFICIENT' || s.status === 'FAILED';
+        /* Spec 007: the panel opens by itself on a series that left an enabled assert not judged - no data, a
+           failure, no point in the judged time, coverage under the file's floor, fewer points than the run's
+           minimum - and lists, without
+           opening, a series an assert was judged on over a hole. An older payload's INSUFFICIENT series is judged
+           now, as an OK one is. */
+        var asserted = read.filter(function (s, i) {
+            return s.status === 'EMPTY' || s.status === 'FAILED' || !!unjudged[i];
         });
-        var asserted = unusable.filter(function (s) { return read.indexOf(s) >= 0; });
-        var extras = unusable.filter(function (s) { return read.indexOf(s) < 0; });
+        var holes = read.filter(function (s, i) { return asserted.indexOf(s) < 0 && !!holed[i]; });
+        var extras = ((state.metrics && state.metrics.series) || []).filter(function (s) {
+            return (s.status === 'EMPTY' || s.status === 'FAILED') && read.indexOf(s) < 0;
+        });
+        var listed = asserted.concat(holes, extras);
         var failing = asserted.length > 0 || sources.some(function (s) { return s.status !== 'OK'; });
         var summary = sources.map(function (s) {
             return s.id + ' ' + s.status;
@@ -21336,19 +21392,19 @@ WIR.serverKpis = (function () {
             }
         });
         html += '</tbody></table></div>';
-        if (unusable.length) {
+        if (listed.length) {
             /* The ones an assert reads first: they are why the panel is open. Each in Grafana's words
                (5.7): "No data" for an empty answer, what came back against what was asked (its query
                inspector's rows returned), and the assert that reads it, as Grafana pins a notice to
                the panel that used the query. A custom series by that assert's id, never its PromQL:
                petstore F5 listed a three-line query nobody could match to a row. */
-            html += '<ul class="wir-unusable-series">' + asserted.concat(extras).map(function (s) {
+            html += '<ul class="wir-unusable-series">' + listed.map(function (s) {
                 var at = read.indexOf(s);
                 var ids = at >= 0 ? readers[at] : [];
                 var own = s.metric != null ? s.metric : ids.length ? ids[0] : s.resolvedQuery;
                 var others = ids.filter(function (id) { return id !== own; });
                 return '<li><strong>' + esc((s.component ? s.component + '/' : '') + own) + '</strong> '
-                    + esc(seriesStateText(s))
+                    + esc(seriesStateText(s, at >= 0 ? unjudged[at] || holed[at] : null))
                     + (s.error ? ' ' + EM_DASH + ' ' + esc(s.error) : '')
                     + (at < 0 ? ' <span class="wir-dim">(no assert reads it)</span>'
                         : others.length ? ' · read by ' + esc(others.join(', ')) : '') + '</li>';
@@ -23458,8 +23514,6 @@ WIR.serverKpis = (function () {
         return undefined;
     }
 
-    var DEFAULT_COVERAGE_FLOOR = 0.9;
-
     /** The run's webinsight.report.server.minimumpoints (chartData.serverMinimumPoints), or null for none. */
     var runMinimumPoints = null;
 
@@ -23467,11 +23521,12 @@ WIR.serverKpis = (function () {
     function configFromJson(block) {
         var b = block || {};
         /* ServerMetricsMapper.readCollection: a number Java reads (numeric text included), in
-           0..1 — anything else is a WARNING there and the default here. A floor of 2 used to be
-           taken as given, and a sentence quoted "the floor 200%". */
+           0..1 — anything else is a WARNING there and no minimum here, as there (spec 007, FR-001: no
+           default; null and 0 judge every series that has a point). A floor of 2 used to be taken as
+           given, and a sentence quoted "the floor 200%". */
         var floor = isPlainObject(b.collection) ? javaNumber(b.collection.coverageFloor) : null;
         return {
-            coverageFloor: floor !== null && floor >= 0 && floor <= 1 ? floor : DEFAULT_COVERAGE_FLOOR,
+            coverageFloor: floor !== null && floor >= 0 && floor <= 1 ? floor : null,
             excludeRampUp: !(b.collection && flagValue(b.collection.excludeRampUp) === false),
             components: b.components || null,
             minimumPoints: runMinimumPoints
@@ -24064,7 +24119,9 @@ WIR.serverKpis = (function () {
             instances: instances === undefined ? 0 : instances,
             /* KpiResult.pointsJudged: null where the series never reached its points (spec 006, C7). */
             pointsJudged: points === undefined ? null : points,
-            breached: null
+            breached: null,
+            /* KpiResult.figures: what the verdict stands on (spec 007, FR-004), null before its points. */
+            figures: null
         };
     }
 
@@ -24085,13 +24142,22 @@ WIR.serverKpis = (function () {
         else if (breaches(kpi.warn, actual)) { status = 'WARN'; band = kpi.warn; }
         return {
             kpi: kpi, id: kpi.id, status: status, notJudged: null, notJudgedDetail: null,
-            actual: actual, coverage: coverage, instances: instances, pointsJudged: points, breached: band
+            actual: actual, coverage: coverage, instances: instances, pointsJudged: points, breached: band,
+            figures: null
         };
     }
 
+    /** KpiResult.withFigures: the result standing on `figures`, its points and coverage theirs (spec 007). */
+    function withFigures(result, figures) {
+        if (!figures) return result;
+        result.figures = figures;
+        result.coverage = figureCoverage(figures);
+        result.pointsJudged = figures.points;
+        return result;
+    }
+
     var STATUS_REASON = {
-        FAILED: 'SOURCE_FAILED', EMPTY: 'NO_MATCH',
-        INSUFFICIENT: 'LOW_COVERAGE', NOT_REQUESTED: 'INVALID_RULE'
+        FAILED: 'SOURCE_FAILED', EMPTY: 'NO_MATCH', NOT_REQUESTED: 'INVALID_RULE'
     };
 
     /** CollectionStatus, every constant — the wire names CollectionStatus.valueOf accepts. */
@@ -24099,48 +24165,200 @@ WIR.serverKpis = (function () {
         OK: true, PARTIAL: true, INSUFFICIENT: true, EMPTY: true, FAILED: true, NOT_REQUESTED: true
     };
 
+    /* ---- what a verdict stands on (spec 007) -------------------------------- */
+
     /**
-     * Coverage.longestGap, mirrored (B1, "name the gap"): the longest stretch of the collected window
-     * with no point from any instance, by Coverage's slots - from the last covered slot before it (or
-     * the window's start) to the first covered slot after it (or the window's end) - or null when no
-     * two slots in a row are empty. Pure.
+     * Coverage.pooledSpacingCounts: [the most common gap between each instance's consecutive times, how many gaps
+     * were that, how many gaps there were] - the smaller on a tie, 0 when there is no gap. Each list ascends.
      */
-    function longestGap(instances, window, step) {
-        if (!(step > 0) || !window || window.end - window.start < 0) return null;
-        var expected = Math.floor((window.end - window.start) / step) + 1;
-        /* The covered slots, sorted: memory by points, never by window/step, as Java's. */
-        var seen = Object.create(null);
-        var covered = [];
-        (instances || []).forEach(function (inst) {
-            (inst.points || []).forEach(function (p) {
-                var slot = Math.round((p[0] - window.start) / step);
-                if (slot >= 0 && slot < expected && !seen[slot]) { seen[slot] = true; covered.push(slot); }
-            });
+    function pooledSpacingCounts(timesPerInstance) {
+        var counts = Object.create(null);
+        var gaps = 0;
+        timesPerInstance.forEach(function (times) {
+            for (var i = 1; i < times.length; i++) {
+                if (times[i] > times[i - 1]) {
+                    var gap = times[i] - times[i - 1];
+                    counts[gap] = (counts[gap] || 0) + 1;
+                    gaps++;
+                }
+            }
         });
-        covered.sort(function (a, b) { return a - b; });
-        var bestStart = -1, bestLength = 0, previous = -1;
-        covered.forEach(function (slot) {
-            if (slot - previous - 1 > bestLength) { bestLength = slot - previous - 1; bestStart = previous + 1; }
-            previous = slot;
+        var common = 0, most = 0;
+        Object.keys(counts).map(Number).sort(function (a, b) { return a - b; }).forEach(function (gap) {
+            if (counts[gap] > most) { most = counts[gap]; common = gap; }
         });
-        if (expected - previous - 1 > bestLength) { bestLength = expected - previous - 1; bestStart = previous + 1; }
-        if (bestLength < 2) return null;
-        var from = bestStart === 0 ? window.start : window.start + (bestStart - 1) * step;
-        var to = bestStart + bestLength >= expected ? window.end : window.start + (bestStart + bestLength) * step;
-        return [from, to];
+        return [common, most, gaps];
     }
 
-    /** ServerKpiEvaluator.gapText's words: "; no point between <from> and <to> (<n> s)", or "". */
-    function gapText(series, payload) {
-        /* A capped series' copy is twenty instances and thinned points: the gap it shows need not be the
-           run's, so Java's, over the full series, travels with it (judgedGap; the Stage 5 review). */
-        var capped = series.instancesCapped || (series.instances || []).some(function (i) { return i.pointsCapped; });
-        var gap = capped ? (series.judgedGap || null)
-            : longestGap(series.instances, payload && payload.window, stepOf(payload, series.source));
-        if (!gap) return '';
+    /**
+     * Coverage.readableSpacingMillis: a series' own spacing, or 0 when it cannot be read - the most common gap,
+     * taken when it occurs at least twice and is at least half of all gaps (spec 007, FR-003).
+     */
+    function readableSpacing(timesPerInstance) {
+        var c = pooledSpacingCounts(timesPerInstance);
+        return c[1] >= 2 && c[1] * 2 >= c[2] ? c[0] : 0;
+    }
+
+    /**
+     * Coverage.spacingFor, the row's spacing: a given step - or a payload that does not say where its step came
+     * from - wins; else the series' own; else a step asked of Prometheus or a recording; else 0, not known.
+     */
+    function rowSpacing(stepFrom, stepMillis, timesPerInstance) {
+        var step = Math.max(0, stepMillis || 0);
+        if (stepFrom === null || stepFrom === undefined || stepFrom === 'given') return step;
+        var own = readableSpacing(timesPerInstance);
+        if (own > 0) return own;
+        return stepFrom === 'asked' ? step : 0;
+    }
+
+    /** Coverage.timesInside: each instance's times inside [from, to], ascending. */
+    function timesInside(instances, from, to) {
+        return (instances || []).map(function (inst) {
+            return (inst.points || []).filter(function (p) { return p[0] >= from && p[0] <= to; })
+                .map(function (p) { return p[0]; }).sort(function (a, b) { return a - b; });
+        });
+    }
+
+    function figuresOf(points, expected, spacing, first, last, gapFrom, gapTo) {
+        return { points: points, expected: expected, spacingMillis: spacing, firstPoint: first, lastPoint: last,
+            gapFrom: gapFrom, gapTo: gapTo };
+    }
+
+    /**
+     * Coverage.over, mirrored (spec 007, FR-004): the grid starts at the first point inside [from, to] and repeats
+     * every `spacing` both ways; a point belongs to the nearest grid time (the last one inside when the nearest is
+     * past `to`); the expected points are the grid times inside, the covered ones those holding a point of any
+     * instance. A hole is two or more uncovered grid times in a row, the longest named from the last point before it
+     * to the first after it (or the edge), the earliest on a tie. With no spacing the points are distinct times.
+     */
+    function dataFigures(instances, from, to, spacing) {
+        var seen = Object.create(null);
+        var times = [];
+        (instances || []).forEach(function (inst) {
+            (inst.points || []).forEach(function (p) {
+                if (p[0] >= from && p[0] <= to && !seen[p[0]]) { seen[p[0]] = true; times.push(p[0]); }
+            });
+        });
+        times.sort(function (a, b) { return a - b; });
+        var step = Math.max(0, spacing || 0);
+        if (!times.length) return figuresOf(0, -1, step, null, null, null, null);
+        var first = times[0];
+        var last = times[times.length - 1];
+        if (step === 0) return figuresOf(times.length, -1, 0, first, last, null, null);
+        /* An unbounded judged time (no window) ends at the data's own first and last point. */
+        var start = from === -Infinity ? first : from;
+        var end = to === Infinity ? last : to;
+        var before = Math.floor((first - start) / step);
+        var after = Math.floor((end - first) / step);
+        var covered = Object.create(null);
+        var keys = [];
+        times.forEach(function (t) {
+            var k = Math.min(after, Math.round((t - first) / step));
+            if (!covered[k]) { covered[k] = [t, t]; keys.push(k); } else { covered[k][1] = t; }
+        });
+        keys.sort(function (a, b) { return a - b; });
+        var longest = 1, gapFrom = null, gapTo = null;
+        if (before > longest) { longest = before; gapFrom = start; gapTo = first; }
+        var previous = 0;
+        var previousLast = covered[0][1];
+        keys.forEach(function (k) {
+            if (k === 0) return;
+            var empty = k - previous - 1;
+            if (empty > longest) { longest = empty; gapFrom = previousLast; gapTo = covered[k][0]; }
+            previous = k;
+            previousLast = covered[k][1];
+        });
+        if (after - previous > longest) { gapFrom = previousLast; gapTo = end; }
+        return figuresOf(keys.length, before + after + 1, step, first, last, gapFrom, gapTo);
+    }
+
+    /** Figures.coverage: points / expected; 0 with no point; NaN when the spacing is not known. */
+    function figureCoverage(f) {
+        if (f.points === 0) return 0;
+        return f.expected > 0 ? f.points / f.expected : NaN;
+    }
+
+    /** Figures.coverageText: "75% (9 of 12)", written down to a whole percent so 249 of 250 never reads 100%. */
+    function coverageText(covered, expected) {
+        var percent = covered >= expected ? 100 : Math.floor(100 * covered / expected);
+        return percent + '% (' + covered + ' of ' + expected + ')';
+    }
+
+    /** Figures.durationText: a spacing in the words a tester reads, 250 ms, 15 s, 5 min, 2 h. */
+    function durationText(ms) {
+        if (ms % 3600000 === 0) return (ms / 3600000) + ' h';
+        if (ms % 60000 === 0) return (ms / 60000) + ' min';
+        if (ms % 1000 === 0) return (ms / 1000) + ' s';
+        return ms + ' ms';
+    }
+
+    /** Figures.pointsText, JUnit's points: line - "on 9 points · one point every 5 min · coverage 75% (9 of 12)". */
+    function pointsText(f) {
+        if (f.points === 0) return 'no point in the judged time';
+        var s = 'on ' + f.points + (f.points === 1 ? ' point' : ' points');
+        if (f.spacingMillis > 0) s += ' · one point every ' + durationText(f.spacingMillis);
+        s += f.expected > 0 ? ' · coverage ' + coverageText(f.points, f.expected)
+            : ' · spacing not known, so coverage is not counted';
+        return s;
+    }
+
+    /** Figures.gapText, JUnit's gap: line, its times in UTC to the second; null when there is no hole. */
+    function figureGapText(f) {
+        if (!f || f.gapFrom === null || f.gapFrom === undefined || f.gapTo === null || f.gapTo === undefined) return null;
         var utc = function (ms) { return new Date(Math.floor(ms / 1000) * 1000).toISOString().replace(/\.000Z$/, 'Z'); };
-        return '; no point between ' + utc(gap[0]) + ' and ' + utc(gap[1])
-            + ' (' + Math.round((gap[1] - gap[0]) / 1000) + ' s)';
+        return 'no point between ' + utc(f.gapFrom) + ' and ' + utc(f.gapTo)
+            + ' (' + Math.round((f.gapTo - f.gapFrom) / 1000) + ' s)';
+    }
+
+    /** ServerKpiEvaluator.floorText: a floor as a percent, to two decimals where it has them - 90%, 75.5%. */
+    function floorText(floor) {
+        var percent = Math.round(floor * 10000) / 100;
+        return String(percent) + '%';
+    }
+
+    /**
+     * ServerKpiEvaluator.belowTheFloor (spec 007, FR-005): why `f` falls short of the file's
+     * collection.coverageFloor, or null when there is no floor or it is reached. Three sentences, Java's words.
+     */
+    function belowTheFloor(floor, f) {
+        if (floor === null || floor === undefined || !(floor > 0)) return null;
+        var minimum = 'the floor ' + floorText(floor) + ' (collection.coverageFloor)';
+        if (f.points === 0) return 'no point in the judged time: coverage 0% is below ' + minimum;
+        if (!(f.expected > 0)) {
+            return 'the spacing of the ' + f.points + (f.points === 1 ? ' point' : ' points')
+                + ' in the judged time could not be read, so coverage cannot be counted against ' + minimum
+                + ' - give the data\'s step with wir-collect --step (webinsight.report.servermetrics.step on'
+                + ' jmeter -g)';
+        }
+        if (figureCoverage(f) >= floor) return null;
+        var gap = figureGapText(f);
+        return 'coverage ' + coverageText(f.points, f.expected) + ' of the judged time, one point every '
+            + durationText(f.spacingMillis) + ', is below ' + minimum + (gap ? '; ' + gap : '');
+    }
+
+    /**
+     * ServerKpiEvaluator.figuresOf: what a series' points in the judged window stand on, on the row's spacing. A
+     * capped series' copy is thinned and short of instances, so it carries Java's figures over the full series
+     * (judgedFigures, ServerMetricsPayloadWriter), which answer only for the window the build judged: `builtWindow`,
+     * when the caller knows it (rowsFor); null where neither answers.
+     */
+    function seriesFigures(series, payload, window, builtWindow) {
+        if (!recomputable(series)) {
+            var jf = series.judgedFigures;
+            return jf && builtWindow && builtWindow[0] === window[0] && builtWindow[1] === window[1]
+                ? figuresOf(jf.points, jf.expected, jf.spacingMillis, jf.firstPoint, jf.lastPoint,
+                    jf.gapFrom, jf.gapTo)
+                : null;
+        }
+        return pageFigures(series, payload, window);
+    }
+
+    /** The figures of the copy this page holds, counted on the row's spacing: the series' own when it is whole. */
+    function pageFigures(series, payload, window) {
+        var source = sourceById(payload, series.source);
+        var times = timesInside(series.instances, window[0], window[1]);
+        var spacing = source ? rowSpacing(source.stepFrom, source.stepMillis, times) : rowSpacing(null, 0, times);
+        return dataFigures(series.instances, window[0], window[1], spacing);
     }
 
     function collectionDetail(status, series, config, payload) {
@@ -24160,22 +24378,6 @@ WIR.serverKpis = (function () {
                     + (series.metric != null ? series.metric : series.resolvedQuery);
             }
             return 'the query matched no series';
-        }
-        if (status === 'INSUFFICIENT') {
-            var got = series.coverage;
-            /* The floor was applied at COLLECT time. This file may declare a different one now,
-               and "coverage 40% is below the floor 30%" is arithmetic that cannot be true.
-               "of the collected window" because D28 says it wherever coverage is shown: the
-               verdicts are taken over the judged window, and the two can disagree. */
-            var gap = gapText(series, payload);
-            if (got !== null && got !== undefined && !isNaN(got) && got >= config.coverageFloor) {
-                return 'coverage ' + percent(got) + ' of the collected window was below the floor '
-                    + 'in force when this series was collected; the file now asks for '
-                    + percent(config.coverageFloor)
-                    + ' - re-run wir-collect to judge it against the current floor' + gap;
-            }
-            return 'coverage ' + percent(got) + ' of the collected window is below the floor '
-                + percent(config.coverageFloor) + gap;
         }
         if (status === 'NOT_REQUESTED') return 'no series was collected for this server assert - re-run wir-collect';
         return null;
@@ -24295,23 +24497,31 @@ WIR.serverKpis = (function () {
     /* ServerKpiEvaluator.MINIMUM_POINTS_PROPERTY, as the TOO_FEW_POINTS sentence names it. */
     var MINIMUM_POINTS_PROPERTY = 'webinsight.report.server.minimumpoints';
 
+    /** ServerKpiEvaluator.spansWholeSteps: no sustainedFor, or one a whole number of steps (or within one). */
+    function spansWholeSteps(reducer, step) {
+        if (!reducer || !reducer.over || !(reducer.over.sustainedForMillis > 0) || !(step > 0)) return true;
+        var d = reducer.over.sustainedForMillis;
+        return d <= step || d % step === 0;
+    }
+
     /**
-     * ServerKpiEvaluator.pointsJudged (spec 006, C7): the step slots of the judged window that carry a point
-     * of any instance, a point belonging to the slot whose start it is nearest from the judged window's start
-     * (Math.round, which rounds a half up as Java's does), so two instances in one slot count once and data
-     * finer than the step counts one per slot. With no step, each distinct time is a slot.
+     * ServerKpiEvaluator.measured (spec 007, FR-006): a not-judged result with the number its series measured over
+     * the judged window - the reduction a verdict would take, never a second one - when the window holds a point and
+     * the reducer has a level. It decides nothing: the status, the reason and the band stay. Only a series this page
+     * can recompute: a capped one's thinned copy would measure another number than the build's.
      */
-    function pointsJudged(series, window, step) {
-        var origin = window[0] === -Infinity ? 0 : window[0];
-        var slots = Object.create(null);
-        var n = 0;
-        (series.instances || []).forEach(function (inst) {
-            inWindow(inst.points, window).forEach(function (p) {
-                var slot = step > 0 ? Math.round((p[0] - origin) / step) : p[0];
-                if (!slots[slot]) { slots[slot] = true; n++; }
-            });
-        });
-        return n;
+    function measured(result, kpi, series, window, step) {
+        if (!result.pointsJudged || !kpi.reducer || !recomputable(series)
+                || !(!kpi.reducer.over || kpi.reducer.kind === 'max' || kpi.reducer.kind === 'min')
+                || !spansWholeSteps(kpi.reducer, step)) {
+            return result;
+        }
+        var number = reduceAcross(kpi, series, window, step);
+        if (number !== null && !isNaN(number)) {
+            result.actual = number;
+            result.breached = null;
+        }
+        return result;
     }
 
     /**
@@ -24323,30 +24533,46 @@ WIR.serverKpis = (function () {
      * a capped series still gets them live (rowsFor) while its reduction does not.
      */
     function verdictBeforeSeries(kpi, config, run) {
+        return verdictBeforeLoad(kpi) || loadBlocks(kpi, run);
+    }
+
+    /** Parked or refused: decided from the assert alone, before its load and its series. */
+    function verdictBeforeLoad(kpi) {
         if (kpi.enabled === false) return notJudged(kpi, 'DISABLED', 'was parked with enabled: false');
 
         var refusal = refusalFor(kpi);
         if (refusal) return notJudged(kpi, 'INVALID_RULE', refusal);
-
-        return loadBlocks(kpi, run);
+        return null;
     }
 
     /**
-     * Every arm the evaluator runs before it reduces a point: verdictBeforeSeries, then the series
-     * — not collected, collected with a status that is not judged, or a sustainedFor no window of
-     * the collection's step can span. Each reads the series' RECORD (its status, its error, the
-     * collector's coverage and instance count) and the source's step, never a point, so each is as
-     * exact on a capped series as on any other — which is why rowsFor asks it of a capped row,
+     * Every arm the evaluator runs before it reduces a point: verdictBeforeSeries (the load said with the
+     * number the series measured beside it, spec 007), then the series — not collected, collected with a
+     * status that is not judged, coverage under the file's floor, a sustainedFor no window of the
+     * collection's step can span, fewer points than the run's minimum. The floor and the minimum read
+     * the figures — on a capped series Java's (judgedFigures), over the window the build judged
+     * (`builtWindow`) — and the rest the series' RECORD (its status, its error, the collector's coverage
+     * and instance count) and the source's step, never a point, so each is as exact on a capped series
+     * as on any other — which is why rowsFor asks it of a capped row,
      * where the reduction cannot be honestly re-run (SF18 review: an edited capped assert whose
      * new sustainedFor no window can span read NOT RE-JUDGED and left the findings pane, while
      * the next run refuses it and the editor's own footer said so). Null when only the points can
      * decide.
      */
-    function verdictBeforePoints(kpi, config, payload, run) {
-        var early = verdictBeforeSeries(kpi, config, run);
+    function verdictBeforePoints(kpi, config, payload, run, builtWindow) {
+        var early = verdictBeforeLoad(kpi);
         if (early) return early;
 
+        var window = windowFor(config, payload);
         var series = findSeries(payload, kpi.source, kpi.query, kpi.gate);
+        var blocked = loadBlocks(kpi, run);
+        if (blocked) {
+            /* The load decides first; what the series measured is said beside it (ServerKpiEvaluator.standing). */
+            if (!series || !returnedPoints(series.status) || !hasOwn(COLLECTION_STATUSES, series.status)) return blocked;
+            blocked.instances = instanceTally(series).total;
+            return measured(withFigures(blocked, seriesFigures(series, payload, window, builtWindow)), kpi, series,
+                window, stepOf(payload, series.source));
+        }
         if (!series) {
             return notJudged(kpi, 'INVALID_RULE', 'no series was collected for query '
                 + kpi.query + ' - the payload was collected against a file that did not declare '
@@ -24371,7 +24597,26 @@ WIR.serverKpis = (function () {
             return notJudged(kpi, reason, collectionDetail(status, series, config, payload),
                 coverage, instances);
         }
-        return sustainedNeedsWholeSteps(kpi, stepOf(payload, kpi.source));
+
+        /* The figures the floor and the minimum read: the points' own on a series this page can recompute, Java's
+           (judgedFigures) on a capped one while the window is the build's, and none otherwise - those two arms are
+           then the build's to answer. */
+        var step = stepOf(payload, kpi.source);
+        var figures = seriesFigures(series, payload, window, builtWindow);
+        var low = figures ? belowTheFloor(config.coverageFloor, figures) : null;
+        if (low) {
+            return measured(withFigures(notJudged(kpi, 'LOW_COVERAGE', low, NaN, instances), figures), kpi, series,
+                window, step);
+        }
+        var unanswerable = sustainedNeedsWholeSteps(kpi, step);
+        if (unanswerable) return withFigures(unanswerable, figures);
+        if (figures && typeof config.minimumPoints === 'number' && figures.points < config.minimumPoints) {
+            var points = figures.points;
+            return measured(withFigures(notJudged(kpi, 'TOO_FEW_POINTS', points + (points === 1 ? ' point' : ' points')
+                + '; ' + MINIMUM_POINTS_PROPERTY + ' asks for ' + config.minimumPoints, NaN, instances), figures),
+                kpi, series, window, step);
+        }
+        return null;
     }
 
     function evaluateOne(kpi, config, payload, run, window) {
@@ -24379,24 +24624,23 @@ WIR.serverKpis = (function () {
         if (early) return early;
 
         var series = findSeries(payload, kpi.source, kpi.query, kpi.gate);
-        var coverage = series.coverage === null || series.coverage === undefined ? NaN : series.coverage;
         var instances = (series.instances || []).length;
         var step = stepOf(payload, kpi.source);
+        /* A capped series reaches here only through evaluate(), never the board, which keeps the build's verdict
+           (bakedOf, rowsFor): the page's thinned copy is counted then, an estimate no surface shows as the verdict -
+           server-parity.spec.ts leaves it out for that reason. */
+        var figures = seriesFigures(series, payload, window) || pageFigures(series, payload, window);
+        var points = figures.points;
 
-        var points = pointsJudged(series, window, step);
-        if (typeof config.minimumPoints === 'number' && points < config.minimumPoints) {
-            return notJudged(kpi, 'TOO_FEW_POINTS', points + (points === 1 ? ' point' : ' points') + '; '
-                + MINIMUM_POINTS_PROPERTY + ' asks for ' + config.minimumPoints, coverage, instances, points);
-        }
         var reduced = reduceAcross(kpi, series, window, step);
         if (reduced === null) {
-            var spacing = sustainedNeedsWholeSpacing(kpi, series, window, step, coverage, instances, points);
-            if (spacing) return spacing;
-            return notJudged(kpi, 'NO_VALUE', 'no value: ' + describeReducer(kpi)
+            var spacing = sustainedNeedsWholeSpacing(kpi, series, window, step, NaN, instances, points);
+            if (spacing) return withFigures(spacing, figures);
+            return withFigures(notJudged(kpi, 'NO_VALUE', 'no value: ' + describeReducer(kpi)
                 + ' over the judged window [' + window[0] + ', ' + window[1] + '] has nothing to '
-                + 'reduce - the series carries no complete window there', coverage, instances, points);
+                + 'reduce - the series carries no complete window there', NaN, instances, points), figures);
         }
-        return judge(kpi, reduced, coverage, instances, points);
+        return withFigures(judge(kpi, reduced, NaN, instances, points), figures);
     }
 
     function describeReducer(kpi) {
@@ -24426,9 +24670,9 @@ WIR.serverKpis = (function () {
     }
 
     /** verdictBeforePoints for each KPI: a result, or null where only the points can decide. */
-    function judgeBeforePoints(kpis, config, payload, run) {
+    function judgeBeforePoints(kpis, config, payload, run, builtWindow) {
         return kpis.map(function (k) {
-            return verdictBeforePoints(k, config, payload, run);
+            return verdictBeforePoints(k, config, payload, run, builtWindow);
         });
     }
 
@@ -24500,12 +24744,12 @@ WIR.serverKpis = (function () {
                 text: 'Not collected. Download the file and re-run wir-collect to fetch it.'
             };
         }
-        /* A series the collector holds is not a series that collected. FAILED, EMPTY and
-           INSUFFICIENT each read "Collected" in the pass colour, beside a row the run will report
-           as SOURCE FAILED, UNMATCHED or LOW COVERAGE (R1-10). Only OK and PARTIAL are judged on
-           their numbers; for anything else the line says what this assert will read, and why, in
-           the evaluator's own words. */
-        if (status !== 'OK' && status !== 'PARTIAL') {
+        /* A series the collector holds is not a series that collected. FAILED and EMPTY each read
+           "Collected" in the pass colour, beside a row the run will report as SOURCE FAILED or
+           UNMATCHED (R1-10). OK and PARTIAL are judged on their numbers, and so is an older payload's
+           INSUFFICIENT (spec 007: the floor is the file's, applied when judging); for anything else the
+           line says what this assert will read, and why, in the evaluator's own words. */
+        if (status !== 'OK' && status !== 'PARTIAL' && status !== 'INSUFFICIENT') {
             var known = hasOwn(COLLECTION_STATUSES, status);
             var reason = known ? STATUS_REASON[status] : 'SOURCE_FAILED';
             var why = known
@@ -28204,7 +28448,13 @@ WIR.serverKpis = (function () {
         _bandAxisBounds: bandAxisBounds,
         _serverTimeAxis: serverTimeAxis,
         _orderBars: orderBars,
-        _longestGap: longestGap,
+        /* Spec 007's one count, held to CoverageTest's cases by server-chart.test.js. */
+        _readableSpacing: readableSpacing,
+        _dataFigures: dataFigures,
+        _pointsText: pointsText,
+        _figureGapText: figureGapText,
+        _coverageText: coverageText,
+        _durationText: durationText,
         _chartFrame: chartFrame,
         /* How many times the board has run the mirror — once per render that can move a
            verdict, never for a chart toggle or a filter (R3-13). */

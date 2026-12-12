@@ -12,6 +12,7 @@
     "type" : "csv",
     "status" : "OK",
     "stepMillis" : 1000,
+    "stepFrom" : "given",
     "clockOffsetMs" : 0,
     "resolvedUrl" : "e27-metrics.csv"
   } ],

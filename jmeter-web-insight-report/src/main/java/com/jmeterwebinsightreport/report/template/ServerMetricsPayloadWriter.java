@@ -236,15 +236,11 @@ final class ServerMetricsPayloadWriter {
                 if (!actuals.isEmpty()) {
                     m.put("judgedActuals", actuals);
                 }
-                // The longest stretch with no point, as a LOW_COVERAGE reason names it (5.6), over the
-                // full series: the page's copy of twenty instances can show a gap the run does not
-                // have (the Stage 5 review). The page's gapText reads this on a capped series.
-                ServerMetricsPayload.SourceRecord src = payload.source(s.getSource());
-                long[] gap = Coverage.longestGap(s.getInstances(), payload.getWindow(),
-                        src == null ? 0 : src.getStepMillis());
-                if (gap != null) {
-                    m.put("judgedGap", java.util.Arrays.asList(gap[0], gap[1]));
-                }
+                // What the asserts on it stand on (spec 007, FR-008), over the full series and the judged window:
+                // the points, the grid times expected, the spacing, the first and last point and the longest hole,
+                // as the evaluator counts them. The page's copy of twenty thinned instances cannot count them (it
+                // showed a hole the run did not have, the Stage 5 review), so on a capped series it reads these.
+                m.put("judgedFigures", figuresOf(ServerKpiEvaluator.judgedFigures(config, payload, s)));
             }
             series.add(m);
         }
@@ -257,6 +253,19 @@ final class ServerMetricsPayloadWriter {
                             + "{} point(s) beyond {} per instance are not drawn; the counts travel with the data",
                     instancesDropped, MAX_INSTANCES_PER_SERIES, pointsDropped, MAX_POINTS_PER_INSTANCE);
         }
+    }
+
+    /** {@link Coverage.Figures} as the page reads them: epoch milliseconds, {@code null} where not known. */
+    static Map<String, Object> figuresOf(Coverage.Figures f) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("points", f.points());
+        out.put("expected", f.expected());
+        out.put("spacingMillis", f.spacingMillis());
+        out.put("firstPoint", f.firstPoint());
+        out.put("lastPoint", f.lastPoint());
+        out.put("gapFrom", f.gapFrom());
+        out.put("gapTo", f.gapTo());
+        return out;
     }
 
     /**

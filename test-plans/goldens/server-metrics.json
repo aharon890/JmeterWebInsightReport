@@ -12,6 +12,7 @@
     "type" : "csv",
     "status" : "OK",
     "stepMillis" : 1000,
+    "stepFrom" : "given",
     "clockOffsetMs" : 0,
     "resolvedUrl" : "server-metrics.csv"
   } ],
@@ -46,8 +47,8 @@
     "component" : "db",
     "query" : "sparse",
     "resolvedQuery" : "sparse",
-    "status" : "INSUFFICIENT",
-    "coverage" : 0.0612,
+    "status" : "PARTIAL",
+    "coverage" : 0.0417,
     "instances" : [ {
       "labels" : {
         "instance" : "a"

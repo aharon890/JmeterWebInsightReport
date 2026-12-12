@@ -971,8 +971,25 @@ class WirCollectTest {
         com.fasterxml.jackson.databind.JsonNode got = new com.fasterxml.jackson.databind.ObjectMapper().readTree(measured.toFile());
         com.fasterxml.jackson.databind.JsonNode committed = new com.fasterxml.jackson.databind.ObjectMapper()
                 .readTree(new File("../test-plans/goldens/server-metrics.json"));
-        assertEquals(committed.get("series"), got.get("series"));
+        // The same points as the committed --step 1s collection. Its counts differ only where a given step and a
+        // measured one may (spec 007): the sparse series has two points inside the run, which give no spacing of
+        // their own, so a measured collection claims no coverage for it, where --step 1s counts 2 of 48.
+        assertEquals(committed.get("series").size(), got.get("series").size());
+        for (int i = 0; i < got.get("series").size(); i++) {
+            com.fasterxml.jackson.databind.JsonNode a = committed.get("series").get(i);
+            com.fasterxml.jackson.databind.JsonNode b = got.get("series").get(i);
+            assertEquals(a.get("instances"), b.get("instances"), a.get("query").asText());
+            if ("sparse".equals(a.get("query").asText())) {
+                assertEquals("OK", b.get("status").asText());
+                assertNull(b.get("coverage"), "two points say nothing of a spacing: " + b);
+            } else {
+                assertEquals(a.get("coverage"), b.get("coverage"), a.get("query").asText());
+                assertEquals(a.get("status"), b.get("status"), a.get("query").asText());
+            }
+        }
         assertEquals(1000, got.get("sources").get(0).get("stepMillis").asLong());
+        // Spec 007: the payload says where its step came from, so the report counts each series on it.
+        assertEquals("measured", got.get("sources").get(0).get("stepFrom").asText());
 
         // An explicit --step wins, and nothing is said.
         Streams given = new Streams();
@@ -981,6 +998,8 @@ class WirCollectTest {
                 "--step", "15s", "--out", dir.resolve("given.json").toString(), "--no-wait"},
                 given.outStream(), given.errStream(), Collections.<String, String>emptyMap()), given.out() + given.err());
         assertFalse(given.out().contains("measured from the file"), given.out());
+        assertEquals("given", new com.fasterxml.jackson.databind.ObjectMapper().readTree(dir.resolve("given.json").toFile())
+                .get("sources").get(0).get("stepFrom").asText());
 
         // A Grafana wide download, no --layout: read as wide, and said.
         Path wide = dir.resolve("wide.csv");
@@ -1114,14 +1133,14 @@ class WirCollectTest {
         assertEquals("orders-db/up points are 7.5s apart but --step is 1s - coverage counts 1s slots; pass --step 7.5s",
                 WirCollect.spacingWarning("orders-db/up", every.apply(7_500), 1_000));
 
-        // Above the step and within 1.5 x it, said when it left the series short of the coverage
-        // floor: 20 s rows, a common panel interval, in 15 s slots cover three slots in four - 75%,
-        // INSUFFICIENT under the default 0.9, for a reason no other line gives.
-        assertNull(WirCollect.spacingWarning("orders-db/up", every.apply(20_000), 15_000), "the floor was met");
-        s.setStatus("INSUFFICIENT");
+        // Above the step and within 1.5 x it, said when it cost the series coverage: 20 s rows, a common
+        // panel interval, in 15 s slots cover three slots in four - 75%, PARTIAL (spec 007: the collector
+        // writes no INSUFFICIENT; a series it found short is PARTIAL), for a reason no other line gives.
+        assertNull(WirCollect.spacingWarning("orders-db/up", every.apply(20_000), 15_000), "nothing was missed");
+        s.setStatus("PARTIAL");
         assertEquals("orders-db/up points are 20s apart but --step is 15s - coverage counts 15s slots; pass --step 20s",
                 WirCollect.spacingWarning("orders-db/up", every.apply(20_000), 15_000));
-        // ...and never at or under the step: short of the floor there is missing data, not a coarse export.
+        // ...and never at or under the step: short there is missing data, not a coarse export.
         assertNull(WirCollect.spacingWarning("orders-db/up", every.apply(15_000), 15_000));
         assertNull(WirCollect.spacingWarning("orders-db/up", every.apply(1_000), 15_000));
         s.setInstances(Collections.<ServerMetricsPayload.InstanceRecord>emptyList());
@@ -1158,12 +1177,12 @@ class WirCollectTest {
         // No warning: nothing, blank rows or not.
         assertTrue(WirCollect.spacingLines("orders-db/up", s, 3, 60_000, 60_000).isEmpty());
 
-        // 20 s rows, one blank, in 15 s slots: within 1.5 x, but they left the series INSUFFICIENT, so
+        // 20 s rows, one blank, in 15 s slots: within 1.5 x, but they left the series PARTIAL, so
         // they are a coarser interval - said, and the blank is not called "not a coarser interval".
         ServerMetricsPayload.SeriesRecord twenty = new ServerMetricsPayload.SeriesRecord();
         twenty.setComponent("orders-db");
         twenty.setMetric("up");
-        twenty.setStatus("INSUFFICIENT");
+        twenty.setStatus("PARTIAL");
         ServerMetricsPayload.InstanceRecord at20 = new ServerMetricsPayload.InstanceRecord();
         List<ServerMetricsPayload.Point> pts20 = new java.util.ArrayList<>();
         for (int i = 0; i < 9; i++) {
@@ -1179,11 +1198,11 @@ class WirCollectTest {
                 WirCollect.spacingLines("orders-db/up", twenty, 1, 20_000, 15_000));
 
         // A raw 15 s export jittered by a few ms reads 15002ms apart: the step itself. An outage left it
-        // INSUFFICIENT, which is missing data - no "pass --step 15.002s", and its blanks are gaps.
+        // PARTIAL, which is missing data - no "pass --step 15.002s", and its blanks are gaps.
         ServerMetricsPayload.SeriesRecord jittered = new ServerMetricsPayload.SeriesRecord();
         jittered.setComponent("orders-db");
         jittered.setMetric("up");
-        jittered.setStatus("INSUFFICIENT");
+        jittered.setStatus("PARTIAL");
         ServerMetricsPayload.InstanceRecord atJitter = new ServerMetricsPayload.InstanceRecord();
         List<ServerMetricsPayload.Point> ptsJitter = new java.util.ArrayList<>();
         for (int i = 0; i < 9; i++) {
@@ -1206,20 +1225,20 @@ class WirCollectTest {
     }
 
     @Test
-    void aMeasuredStepThatLeavesFewerThanTenPointsInTheRunIsNotTakenAndThatIsSaid() throws Exception {
-        // F5. A 10-minute rollup over a 35-minute run: four slots, and four points would judge the run.
+    void aMeasuredStepIsTakenHoweverFewPointsItLeavesInTheRun() throws Exception {
+        // Spec 007 (FR-003): the 10-points rule (F5) is gone. A 10-minute rollup over a 35-minute run is taken, and
+        // the report judges its four points and says on how many.
         StringBuilder rows = new StringBuilder("time,component,metric,value\n");
         for (int i = 0; i < 6; i++) {
             rows.append(1_700_000_000_000L + i * 600_000L).append(",app,cpu,1\n");
         }
         Map<String, String> opts = csvOpts("rollup.csv", rows.toString());
         ServerMetricsPayload.Window run = new ServerMetricsPayload.Window(1_700_000_000_000L, 1_700_002_100_000L, null);
-        assertEquals(Collections.singletonList("step 10m measured from the file's rows is too coarse for this 35m run"
-                + " (fewer than 10 points) - collecting at 15s; pass --step to collect at another"),
+        assertEquals(Collections.singletonList("step 10m, measured from the file's rows - pass --step to collect at another"),
                 WirCollect.measureCsv(opts, new com.jmeterwebinsightreport.core.servermetrics.collect.CsvSource(), run,
                         null));
-        assertFalse(opts.containsKey("step"));
-        // The same rows over a 100-minute run leave eleven points: taken.
+        assertEquals("10m", opts.get("step"));
+        // The same rows over a 100-minute run: taken as well.
         Map<String, String> longer = csvOpts("rollup.csv", rows.toString());
         assertEquals(Collections.singletonList("step 10m, measured from the file's rows - pass --step to collect at another"),
                 WirCollect.measureCsv(longer, new com.jmeterwebinsightreport.core.servermetrics.collect.CsvSource(),

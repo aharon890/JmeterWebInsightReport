@@ -24,8 +24,7 @@ query:     up
 reduce:    max across max
 criteria:  warn &gt; 10 · fail &gt; 20
 actual:    49
-points:    48 in the judged window
-coverage:  100% of the collected window
+points:    on 48 points · one point every 1 s · coverage 100% (48 of 48)
 instances: 1
       </failure>
     </testcase>

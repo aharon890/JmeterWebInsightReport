@@ -212,7 +212,7 @@ nothing and why:
 | `NO_VALUE` | the run cannot produce this metric | the **run**, not the file |
 | `INVALID_RULE` | unknown metric, unreadable target, no bands; for a server assert also an unknown component, a `requiresLoad` that cannot be read, a retired `divideBy`, a `sustainedFor` the collection's step cannot hold, or a query the payload never collected ([Tutorial 13](13-Server-Tab.md#why-a-server-assert-was-not-judged) lists them all) | the **file** |
 | `SOURCE_FAILED` | *server asserts only* — the series could not be collected: the metric source refused it or never answered (auth, timeout, DNS, 5xx), a placeholder could not be resolved, a catalogue metric has no Prometheus query, or a `--csv` row of it could not be read; the `reason` says which | **DevOps** — credentials or the endpoint; for a CSV row, whoever exported the file |
-| `LOW_COVERAGE` | *server asserts only* — data covered less of the collected window than the coverage floor | whoever owns the collector's wait, step or floor |
+| `LOW_COVERAGE` | *server asserts only* — data covered less of the judged time than the `collection.coverageFloor` the file sets (with no floor set it never occurs) | whoever owns the collector's wait, the data's spacing or the floor |
 | `TOO_FEW_POINTS` | *server asserts only* — the judged window held fewer points than the run's `webinsight.report.server.minimumpoints` asks for (`3 points; webinsight.report.server.minimumpoints asks for 10`) | the **run** — a longer run, a finer `--step`, or a lower minimum |
 | `LOAD_NOT_ACHIEVED` | *server asserts only* — the run did not reach the load the assert's `requiresLoad` asks for, or its target matched no sampler: the load it depends on was not established | the **test** — re-run it at the load the assert was written for. A target that matched no sampler: the **file** (a renamed sampler) |
 
@@ -533,9 +533,11 @@ component's `match` expanded.
   { "id": "sparse-low-coverage", "component": "db", "query": "sparse", "unit": "",
     "reduce": { "kind": "max" }, "across": "max",
     "status": "NOT_JUDGED", "notJudged": "LOW_COVERAGE",
-    "reason": "coverage 6% of the collected window is below the floor 90%",
-    "actual": null, "coverage": 0.0612, "pointsJudged": null, "instances": 1, "fail": { "gt": 1.0 },
-    "criteria": "fail > 1" }
+    "reason": "coverage 4% (2 of 48) of the judged time, one point every 1 s, is below the floor 90% (collection.coverageFloor); no point between 2023-11-14T22:13:22Z and 2023-11-14T22:14:08Z (46 s)",
+    "actual": 3.0, "coverage": 0.0417, "pointsJudged": 2, "instances": 1, "fail": { "gt": 1.0 },
+    "criteria": "fail > 1",
+    "firstPointTime": "2023-11-14T22:13:21Z", "lastPointTime": "2023-11-14T22:13:22Z", "pointSpacingSeconds": 1,
+    "dataGap": { "from": "2023-11-14T22:13:22Z", "to": "2023-11-14T22:14:08.490Z" } }
 ]
 ```
 
@@ -556,13 +558,15 @@ component's `match` expanded.
   `2.99996`. As for a client `actual` there is no never-zero guard: a value that no band separates
   from zero is written `0.0`. The client's cap holds here too, twelve significant digits, which
   four places already are from ten million up: there the number is the four-place one, on or
-  across its band only by float noise's margin. `null` when the
-  assert judged nothing. `coverage` is a fraction of the **collected** window, 0 to 1, and `null`
-  when nothing was collected for the assert (it was parked, could not run, or the load it depends
-  on was not established). `pointsJudged` is how many points the verdict was taken on: the steps of the
-  judged window that hold a value from any instance, two instances at one step counted once. It is `null`
-  when the assert was decided before its points were counted (parked, refused, a load not established,
-  a series not collected or below the coverage floor). Under the run's
+  across its band only by float noise's margin. `null` when nothing
+  was measured. A not-judged assert whose series had points in the judged time keeps its measured number
+  (`TOO_FEW_POINTS`, `LOW_COVERAGE`, `LOAD_NOT_ACHIEVED`; spec 007), so read `actual` with `status`. `coverage` is the
+  share of the **judged time** the series covers, 0 to 1, counted on the data's own spacing: the grid starts at the
+  series' first point in the judged time and repeats every spacing, so complete data is `1.0`. It is `0` when no point
+  fell in the judged time and `null` when nothing was read for the assert (it was parked, could not run, or its
+  series was not collected). `pointsJudged` is how many points the verdict was taken on: the times of that grid that
+  hold a value from any instance, two instances at one time counted once. It is `null` when the assert was decided
+  before its points were counted (parked, refused, a series not collected). Under the run's
   `webinsight.report.server.minimumpoints` the assert is `TOO_FEW_POINTS` and still says how many it had.
   `instances`
   is how many instances `across` folded (0 when nothing was read). Per-instance series are chart
@@ -570,10 +574,14 @@ component's `match` expanded.
 - `warn` and `fail` echo the declared bands, thresholds always as doubles (`20` reads `20.0`);
   `breached` is the band that was crossed. A not-judged assert carries `notJudged` and its `reason`,
   as a client rule does.
-- `criteria` comes last: the bands as the Server tab's Criteria column and the JUnit `criteria:`
+- `criteria` comes after the bands: the bands as the Server tab's Criteria column and the JUnit `criteria:`
   line write them, **in the verdict's unit** (`fail > 50000000 B/min` for a slope), one space each
   side of the dot; absent when no band is readable. It is the one place the verdict unit is written
   out, so a consumer showing the criteria shows this text rather than building one from `unit`.
+- Last, what the verdict stands on (spec 007): `firstPointTime` and `lastPointTime`, the first and last point in the
+  judged time (ISO, UTC, as `window.start`); `pointSpacingSeconds`, the spacing the points were counted on; and
+  `dataGap` `{from, to}`, the longest stretch of two or more grid times with no point, from the last point before it to
+  the first after it or the judged time's edge (`null` when there is none). Each is `null` where nothing was measured.
 
 ## Which run produced this file
 
@@ -893,8 +901,7 @@ query:     up
 reduce:    max across max
 criteria:  warn &gt; 10 msgs · fail &gt; 20 msgs
 actual:    49 msgs
-points:    48 in the judged window
-coverage:  100% of the collected window
+points:    on 48 points · one point every 1 s · coverage 100% (48 of 48)
 instances: 1
       </failure>
     </testcase>

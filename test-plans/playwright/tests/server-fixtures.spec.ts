@@ -43,8 +43,9 @@ test.describe('E28 — server data that does not line up with the run', () => {
       aligned: 'PASS',
       shifted: 'NOT_JUDGED/SOURCE_FAILED',
       heap: 'NOT_JUDGED/SOURCE_FAILED',
-      // 5.8: every value empty or NaN is data with no value, as live: LOW_COVERAGE, not a failed source.
-      blank: 'NOT_JUDGED/LOW_COVERAGE',
+      // 5.8: every value empty or NaN is data with no value, as live, not a failed source. Spec 007: with no
+      // floor in the file it is judged, and no point in the judged time has nothing to reduce - NO VALUE.
+      blank: 'NOT_JUDGED/NO_VALUE',
       spaced: 'NOT_JUDGED/INVALID_RULE',
       split: 'NOT_JUDGED/SOURCE_FAILED',
     });
@@ -55,7 +56,9 @@ test.describe('E28 — server data that does not line up with the run', () => {
     await expect(panel).toContainText('They start 3h late, which is usually a time zone');
     await expect(panel).toContainText('move the rows with --clock-offset -3h');
     await expect(panel).toContainText('50 rows name app/heap_used - component and metric must be written exactly');
-    await expect(panel).toContainText('app/blank 0 of 4 steps have a point (0%)');
+    // Spec 007: what the verdict stands on, in JUnit's words - opened, because the data left it not judged.
+    await expect(panel).toContainText('app/blank no point in the judged time');
+    await expect(panel).toHaveAttribute('open', '');
     await expect(panel).toContainText('e28-metrics.csv line 235: has 6 cells where the header has 5');
   });
 
@@ -66,8 +69,12 @@ test.describe('E28 — server data that does not line up with the run', () => {
   });
 
   test('[R] the not-judged asserts are counted, and said not to fail the build', async ({ page }) => {
+    // The box counts collection and configuration problems and UNMATCHED: shifted, heap, split and spaced.
+    // Spec 007 (FR-005): the blank values, no point in the judged time and no floor set, are NO VALUE, which it
+    // never counted - as it counts no DISABLED or LOAD NOT ACHIEVED row. They were LOW COVERAGE under the old
+    // default floor.
     await expect(page.locator('#serverBoard')).toContainText(
-      '5 server asserts were not judged — each row below says why. Server data problems do not fail the build');
+      '4 server asserts were not judged — each row below says why. Server data problems do not fail the build');
   });
 });
 
@@ -136,8 +143,9 @@ test.describe('E29 — a four-hour soak at the page caps', () => {
   });
 
   // db-up: db-1's exporter went with its target for half an hour (petstore F5's shape), 12,601 points
-  // thinned to 4000. The writer puts judgedGap on a capped series, and nothing but an injected one
-  // reached a page before (the Stage 6 audit), so a rename on the Java side left that spec green.
+  // thinned to 4000, under the file's floor of 90% (spec 007). The writer puts judgedFigures on a capped
+  // series, and nothing but an injected one reached a page before (the Stage 6 audit), so a rename on the
+  // Java side left that spec green.
   const OUTAGE = 'no point between 2027-01-15T09:59:59Z and 2027-01-15T10:30:00Z (1801 s)';
 
   test('[R] a capped series with an outage names the gap Java found, as the CI/CD JSON does', async ({ page }) => {
@@ -152,7 +160,8 @@ test.describe('E29 — a four-hour soak at the page caps', () => {
     const series = await page.evaluate(() => (window as any).chartData.serverMetrics.series
       .find((s: any) => s.query === 'up'));
     expect(series.instances[0].pointsCapped).toBe(true);
-    expect(series.judgedGap).toEqual([1800007199000, 1800009000000]);
+    expect([series.judgedFigures.gapFrom, series.judgedFigures.gapTo]).toEqual([1800007199000, 1800009000000]);
+    expect(series.judgedGap).toBeUndefined();
   });
 
   // The page breaks a line where a point is missing, measured against the shape thin() keeps (gapUnit).
