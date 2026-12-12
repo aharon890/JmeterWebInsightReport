@@ -699,8 +699,9 @@ when the two disagree.
   interval its targets report; else `15s`; a Grafana `Time,component/metric,…` header is likewise read as wide
   without `--layout`), and
   `--clock-offset` shifts every timestamp for servers whose clocks are known to be off. Every catalogue rate reads
-  `[${rateWindow}]`, four scrape intervals (Grafana's `$__rate_interval`): `[1m]` at 15 s, `[4m]` at 1 m, read from
-  Prometheus's targets or given by `--scrape-interval` or `--rate-window`, and filled the same way in an assert's own
+  `[${rateWindow}]`, four scrape intervals or one step and one scrape when that is wider (Grafana's `$__rate_interval`):
+  `[1m]` at 15 s, `[4m]` at 1 m, at the interval most of Prometheus's targets report or as given by
+  `--scrape-interval` or `--rate-window`, and filled the same way in an assert's own
   query; the payload records it as `rateWindow` when it is not `1m`, and the report and the page fill from it. `--env NAME`
   picks the `serverMetrics.environments` entry `${env.*}` placeholders are resolved from (default:
   the file's `defaultEnv`), `--max-wait` sets how long a source may take to settle (default `10m`),

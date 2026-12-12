@@ -327,44 +327,67 @@ public final class WirCollect {
         }
         ServerSource source = collectionSource(opts);
         // The scrape interval (spec 010): given, else read from a live Prometheus's active targets when the window or
-        // the step still needs it, else 15 s. It is a live Prometheus's default step, and four of it the rate window.
+        // the step still needs it, else 15 s. It is a live Prometheus's default step, unless the run is longer than
+        // 11,000 of it; the rate window is Grafana's $__rate_interval over it and the step (code review 2026-12-12).
         // --recording and --csv ask nothing: a recording is replayed under the window it was recorded at, and a CSV
         // names its rows by metric.
         boolean prometheus = source.type() == ServerSource.Type.PROMETHEUS;
+        boolean rangeQueries = prometheus || source.type() == ServerSource.Type.FILE;
         long scrapeMillis = RateWindow.DEFAULT_SCRAPE_INTERVAL_MILLIS;
         String scrapeSaid = null;
+        ScrapeIntervals read = null;
         if (scrapeGiven != null) {
             scrapeMillis = scrapeGiven;
             scrapeSaid = "scrape interval " + RateWindow.format(scrapeMillis) + ", given - ";
         } else if (prometheus && (windowGiven == null || !stepGiven)) {
             Map<ServerSource.Type, SeriesSource> asker = new EnumMap<>(ServerSource.Type.class);
             asker.put(ServerSource.Type.PROMETHEUS, PrometheusSource.live(environment, PrometheusSource.Settle.none()));
-            ScrapeIntervals read = new Collector(asker, environment).scrapeIntervals(config, opts.get("env"), run, source);
+            read = new Collector(asker, environment).scrapeIntervals(config, opts.get("env"), run, source);
             if (read.known()) {
-                scrapeMillis = read.largestMillis();
+                scrapeMillis = read.mostCommonMillis();
                 scrapeSaid = "scrape interval " + RateWindow.format(scrapeMillis) + (read.disagree()
-                        ? ", the largest Prometheus reports (" + read.targets() + " targets: "
-                                + durationList(read.distinctMillis()) + ") - "
+                        ? ", the most common of " + read.targets() + " targets (" + countedList(read)
+                                + (read.tied() ? "; a tie goes to the slower" : "") + ") - "
                         : ", read from Prometheus (" + read.targets() + (read.targets() == 1 ? " target) - " : " targets) - "));
             } else {
                 scrapeSaid = "scrape interval not read from Prometheus (" + read.problem() + ") - keeping "
                         + RateWindow.format(scrapeMillis) + ": ";
             }
         }
-        RateWindow resolved = windowGiven != null ? windowGiven : RateWindow.forScrapeInterval(scrapeMillis);
+        // A live Prometheus's step, when none is given: the scrape interval, or the smallest whole-second step it
+        // answers the run at when the run is longer than 11,000 scrape intervals (it used to fail every series).
+        String stepWhy = "";
+        if (prometheus && !stepGiven) {
+            long span = window.getEnd() - window.getStart();
+            long step = scrapeMillis;
+            if (PrometheusSource.stepsOver(span, step) > PrometheusSource.MAX_STEPS_PER_QUERY) {
+                step = Math.max(step, PrometheusSource.smallestStepFor(span));
+                stepWhy = " (at " + Durations.format(scrapeMillis) + " the run is " + PrometheusSource.stepsOver(span, scrapeMillis)
+                        + " steps, and Prometheus answers at most " + PrometheusSource.MAX_STEPS_PER_QUERY + ")";
+            }
+            if (step != ServerSource.DEFAULT_STEP_MILLIS) {
+                opts.put("step", Durations.format(step));
+                source = collectionSource(opts);
+            }
+        }
+        RateWindow resolved = windowGiven != null ? windowGiven
+                : rangeQueries ? RateWindow.forScrapeAndStep(scrapeMillis, source.stepMillis())
+                : RateWindow.forScrapeInterval(scrapeMillis);
         if (!resolved.equals(rateWindow)) {
             // Read from Prometheus: the block again, under it. Its findings were printed above and do not depend on it.
             rateWindow = resolved;
             config = new ServerMetricsMapper().map(loaded.annotations().getServerMetrics(), rateWindow).config();
         }
-        if (prometheus && !stepGiven && scrapeMillis != ServerSource.DEFAULT_STEP_MILLIS) {
-            opts.put("step", Durations.format(scrapeMillis));
-            source = collectionSource(opts);
-        }
         if (scrapeSaid != null || windowGiven != null) {
             println(out, "wir-collect: " + (scrapeSaid == null ? "" : scrapeSaid) + "rate window [" + rateWindow.text() + "]"
                     + (windowGiven != null ? " (given)" : "")
-                    + (prometheus ? ", step " + Durations.format(source.stepMillis()) + (stepGiven ? " (given)" : "") : ""));
+                    + (prometheus ? ", step " + Durations.format(source.stepMillis()) + (stepGiven ? " (given)" : stepWhy) : ""));
+        }
+        if (read != null && read.known()) {
+            String slower = slowerTargetsWarning(read, scrapeMillis, rateWindow);
+            if (slower != null) {
+                println(out, "wir-collect: WARNING " + slower);
+            }
         }
         source = source.withStepFrom(stepGiven ? ServerSource.STEP_GIVEN
                 : source.type() != ServerSource.Type.CSV ? ServerSource.STEP_ASKED
@@ -771,14 +794,16 @@ public final class WirCollect {
                 + "                        (+03:00). Without it such a time is refused, never guessed\n"
                 + "  --step DURATION       the resolution asked for and the coverage grid (default: with --csv,\n"
                 + "                        the interval measured from the file's rows, printed; with\n"
-                + "                        --prometheus-url, its scrape interval; else 15s)\n"
+                + "                        --prometheus-url, its scrape interval, coarser only when the run is\n"
+                + "                        over 11000 of them; else 15s)\n"
                 + "  --scrape-interval DURATION\n"
                 + "                        how often Prometheus scrapes the servers (default: read from\n"
-                + "                        Prometheus's active targets, the largest when they differ, printed;\n"
-                + "                        else 15s). The rate window is four of it: 1m at 15s, 4m at 1m\n"
+                + "                        Prometheus's active targets, the most common when they differ,\n"
+                + "                        printed; else 15s). The rate window is four of it: 1m at 15s, 4m at 1m\n"
                 + "  --rate-window DURATION\n"
                 + "                        the range every catalogue rate query reads, and ${rateWindow} in an\n"
-                + "                        assert's own query (default: four scrape intervals). A Prometheus\n"
+                + "                        assert's own query (default: four scrape intervals, or one step and\n"
+                + "                        one scrape interval when that is wider). A Prometheus\n"
                 + "                        duration such as 1m, 90s or 2m30s. Matters for --prometheus-url and\n"
                 + "                        --recording (replayed under the window it was recorded at); a\n"
                 + "                        --csv names its rows by metric, whatever the window\n"
@@ -1034,12 +1059,37 @@ public final class WirCollect {
     }
 
     /** Durations in Prometheus's spelling, comma-separated: the scrape intervals targets disagree on. */
-    static String durationList(List<Long> millis) {
+    /** Each interval the targets reported, smallest first, with how many reported it: {@code 15s x3, 5m x1}. */
+    static String countedList(ScrapeIntervals read) {
         List<String> out = new ArrayList<>();
-        for (Long m : millis) {
-            out.add(RateWindow.format(m));
+        for (Long m : read.distinctMillis()) {
+            out.add(RateWindow.format(m) + " x" + read.countOf(m));
         }
         return String.join(", ", out);
+    }
+
+    /**
+     * The targets the window spans fewer than four scrapes of, all slower than the interval taken, or null when there
+     * are none: a rate over them can read one point or none, so an assert on them should be collected at their interval.
+     */
+    static String slowerTargetsWarning(ScrapeIntervals read, long scrapeMillis, RateWindow window) {
+        List<String> intervals = new ArrayList<>();
+        int targets = 0;
+        long slowest = 0;
+        for (Long m : read.slowerThan(scrapeMillis)) {
+            if (window.millis() < RateWindow.SCRAPES * m) {
+                intervals.add(RateWindow.format(m));
+                targets += read.countOf(m);
+                slowest = m;
+            }
+        }
+        if (targets == 0) {
+            return null;
+        }
+        return targets + (targets == 1 ? " target scrapes every " : " targets scrape every ") + String.join(" or ", intervals)
+                + ", slower than " + RateWindow.format(scrapeMillis) + " - a rate over [" + window.text() + "] spans fewer than four"
+                + (targets == 1 ? " of its" : " of their") + " scrapes; give --scrape-interval " + RateWindow.format(slowest)
+                + " if an assert reads " + (targets == 1 ? "it" : "them");
     }
 
     /** The collection's one source, from the flags parseArgs has already checked. */

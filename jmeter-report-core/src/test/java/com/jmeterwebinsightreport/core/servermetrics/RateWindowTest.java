@@ -36,6 +36,23 @@ class RateWindowTest {
         assertFalse(RateWindow.forScrapeInterval(60_000).isDefault());
     }
 
+    /** Code review 2026-12-12 (1.2): Grafana's whole $__rate_interval, max(4 x scrape, step + scrape). */
+    @Test
+    void aStepCoarserThanThreeScrapesWidensTheWindowToOneStepAndOneScrape() {
+        assertEquals(RateWindow.DEFAULT, RateWindow.forScrapeAndStep(15_000, 15_000));
+        assertEquals("1m", RateWindow.forScrapeAndStep(15_000, 45_000).text(), "45 s + 15 s is the 4 x 15 s window");
+        assertEquals("75s", RateWindow.forScrapeAndStep(15_000, 60_000).text());
+        assertEquals("315s", RateWindow.forScrapeAndStep(15_000, 300_000).text());
+        assertEquals("16s", RateWindow.forScrapeAndStep(4_000, 5_000).text());
+        assertEquals("4m", RateWindow.forScrapeAndStep(60_000, 60_000).text());
+    }
+
+    @Test
+    void theStepRuleRefusesWhatTheScrapeRuleRefuses() {
+        assertThrows(IllegalArgumentException.class, () -> RateWindow.forScrapeAndStep(0, 15_000));
+        assertThrows(IllegalArgumentException.class, () -> RateWindow.forScrapeAndStep(15_000, 0));
+    }
+
     @Test
     void aWindowIsWrittenInTheLargestWholeUnit() {
         assertEquals("1m", RateWindow.format(60_000));

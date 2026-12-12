@@ -992,8 +992,10 @@ jmeter -g results.jtl -o report -Jwebinsight.report.annotations=report-annotatio
 
 Step 2 takes exactly one of `--prometheus-url URL [--prometheus-token-env NAME]`, `--recording DIR`
 or `--csv FILE`, plus `--step` (default `15s`) and `--clock-offset` (a signed duration added to every
-timestamp, for servers whose clocks are known to be off). Every catalogue rate reads `[${rateWindow}]`, four scrape intervals
-(spec 010, `RateWindow`): `wir-collect` reads the interval from Prometheus's `/api/v1/targets` (also its default `--step`)
+timestamp, for servers whose clocks are known to be off). Every catalogue rate reads `[${rateWindow}]`, four scrape intervals,
+or one step and one scrape when that is wider (spec 010, `RateWindow.forScrapeAndStep`, Grafana's whole `$__rate_interval`):
+`wir-collect` reads the interval most of Prometheus's `/api/v1/targets` report, a tie to the slower and the slower ones named
+(also its default `--step`, coarser only to fit 11,000 steps: `PrometheusSource.smallestStepFor`)
 or takes `--scrape-interval`/`--rate-window`, and the payload's `rateWindow`, written only when it is not `1m`, is what the
 mapper and the page fill the same slot with, in a catalogue query and in an assert's own query alike. Where the metrics come from is **never** in the
 file (C8): the annotations file says *what* is expected of *which component*, the collector's

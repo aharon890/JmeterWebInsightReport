@@ -32,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The file source, the Prometheus source's settle loop over a fake HTTP, and the collector. */
@@ -359,21 +360,41 @@ class SourcesAndCollectorTest {
         ScrapeIntervals one = askRealServer(200, targets("1m", "1m"), secrets, bearer, seen);
 
         assertTrue(one.known(), one.problem());
-        assertEquals(60_000L, one.largestMillis());
+        assertEquals(60_000L, one.mostCommonMillis());
         assertEquals(2, one.targets());
         assertFalse(one.disagree());
         assertEquals(Collections.singletonList("state=active | Bearer t0k3n"), seen);
     }
 
     @Test
-    void targetsThatDisagreeAreAllReportedAndTheLargestIsTheScrapeInterval() throws Exception {
+    void targetsThatDisagreeAreAllReportedAndATieGoesToTheSlowest() throws Exception {
         ScrapeIntervals mixed = askRealServer(200, targets("15s", "1m", "30s", "1m30s", null),
                 Collections.<String, String>emptyMap(), Collections.<String, String>emptyMap(), new ArrayList<String>());
         assertTrue(mixed.known(), mixed.problem());
-        assertEquals(90_000L, mixed.largestMillis());
+        assertEquals(90_000L, mixed.mostCommonMillis(), "four reported once each: the slowest");
+        assertTrue(mixed.tied());
         assertEquals(java.util.Arrays.asList(15_000L, 30_000L, 60_000L, 90_000L), mixed.distinctMillis());
         assertEquals(4, mixed.targets(), "a target that reports no interval is not counted");
         assertTrue(mixed.disagree());
+    }
+
+    /** Code review 2026-12-12 (1.3): one slow target no longer sets the interval for every query. */
+    @Test
+    void theMostCommonIntervalIsTheScrapeIntervalATieGoesToTheSlowerAndTheSlowerOnesAreCounted() throws Exception {
+        ScrapeIntervals mostly = askRealServer(200, targets("15s", "15s", "15s", "5m", null),
+                Collections.<String, String>emptyMap(), Collections.<String, String>emptyMap(), new ArrayList<String>());
+        assertEquals(15_000L, mostly.mostCommonMillis());
+        assertEquals(3, mostly.countOf(15_000L));
+        assertEquals(1, mostly.countOf(300_000L));
+        assertEquals(0, mostly.countOf(60_000L));
+        assertEquals(Collections.singletonList(300_000L), mostly.slowerThan(15_000L));
+        assertEquals(Collections.<Long>emptyList(), mostly.slowerThan(300_000L));
+
+        ScrapeIntervals tie = ScrapeIntervals.of(java.util.Arrays.asList(60_000L, 15_000L));
+        assertEquals(60_000L, tie.mostCommonMillis(), "a tie goes to the slower: four of it still spans two of its scrapes");
+        assertTrue(tie.tied());
+        assertFalse(mostly.tied());
+        assertThrows(IllegalStateException.class, () -> ScrapeIntervals.unknown("x").mostCommonMillis());
     }
 
     @Test
@@ -450,7 +471,7 @@ class SourcesAndCollectorTest {
         readers.put(ServerSource.Type.PROMETHEUS, new PrometheusSource(ok, new FakeTiming(WINDOW.getEnd()),
                 secrets, PrometheusSource.Settle.none()));
         assertEquals(30_000L, new Collector(readers, secrets).scrapeIntervals(config, null,
-                new Collector.Run("abcdef0123456789", "Checkout", WINDOW), config.source("prom")).largestMillis());
+                new Collector.Run("abcdef0123456789", "Checkout", WINDOW), config.source("prom")).mostCommonMillis());
     }
 
     /**

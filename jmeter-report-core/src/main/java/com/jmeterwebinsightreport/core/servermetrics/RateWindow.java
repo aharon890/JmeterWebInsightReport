@@ -8,9 +8,11 @@ import java.util.regex.Pattern;
  * {@code ${rateWindow}} placeholder is filled with, beside {@code ${match}} and {@code ${andMatch}}.
  *
  * <p>A rate needs two scrapes inside its window, so the window follows the scrape interval: four of
- * them, Grafana's {@code $__rate_interval} rule. At the default 15 s that is {@code 1m}, the window every
- * catalogue query was written with before the placeholder, so a collection at the default resolves every
- * query to the text it always had. It is written as a Prometheus duration in the largest whole unit
+ * them, and on a range query whose step is coarser than three scrapes, one step and one scrape, so no stretch
+ * of the run falls between two points' windows. That is Grafana's whole {@code $__rate_interval} rule,
+ * max(4 x scrape, step + scrape) (code review 2026-12-12: spec 010 took only its first half). At the default
+ * 15 s that is {@code 1m}, the window every catalogue query was written with before the placeholder, so a
+ * collection at the default resolves every query to the text it always had. It is written as a Prometheus duration in the largest whole unit
  * ({@code 1m}, {@code 40s}, {@code 90s}, {@code 4h}): {@link Durations#format}'s {@code 1.5m} is not one.
  *
  * <p>A window read from a payload keeps the text it was written with, so the mapper and the page, which
@@ -50,6 +52,19 @@ public final class RateWindow {
             throw new IllegalArgumentException("a scrape interval must be positive: " + scrapeIntervalMillis);
         }
         return of(SCRAPES * scrapeIntervalMillis);
+    }
+
+    /**
+     * Grafana's {@code $__rate_interval} for a range query at {@code stepMillis}: four scrape intervals, or one step
+     * and one scrape interval when that is wider, so every stretch of the run is inside some point's window.
+     */
+    public static RateWindow forScrapeAndStep(long scrapeIntervalMillis, long stepMillis) {
+        if (stepMillis <= 0) {
+            throw new IllegalArgumentException("a step must be positive: " + stepMillis);
+        }
+        RateWindow fourScrapes = forScrapeInterval(scrapeIntervalMillis);
+        long stepAndScrape = stepMillis + scrapeIntervalMillis;
+        return stepAndScrape > fourScrapes.millis ? of(stepAndScrape) : fourScrapes;
     }
 
     /** A window given in milliseconds, written in the largest whole unit. */

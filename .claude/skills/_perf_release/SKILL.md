@@ -10,6 +10,7 @@ description: Cut a release — bump the version, run every release tier, merge t
 /_perf_release patch    force   1.2.0 -> 1.2.1
 /_perf_release minor    force   1.2.0 -> 1.3.0
 /_perf_release major    force   1.2.0 -> 2.0.0
+/_perf_release 5.0.0-rc.1        a release candidate, published as a pre-release (step 7)
 ```
 
 **There is no patch default.** Bare `/_perf_release` reads the history and decides —

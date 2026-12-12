@@ -1778,14 +1778,71 @@ class WirCollectTest {
         }
     }
 
+    /** Code review 2026-12-12 (1.3): the most common interval, not one slow unrelated target's. */
     @Test
-    void targetsThatDisagreeAreNamedAndTheLargestIsTaken() throws Exception {
-        try (FakePrometheus prometheus = new FakePrometheus(200, targets("15s", "1m", "1m"))) {
-            Streams s = collectFrom(prometheus, dir.resolve("mixed.json").toFile());
-            assertTrue(s.out().contains("wir-collect: scrape interval 1m, the largest Prometheus reports"
-                    + " (3 targets: 15s, 1m) - rate window [4m], step 1m"), s.out());
+    void targetsThatDisagreeTakeTheMostCommonIntervalAndNameTheSlowerOnes() throws Exception {
+        try (FakePrometheus prometheus = new FakePrometheus(200, targets("15s", "15s", "15s", "5m"))) {
+            Streams s = collectFrom(prometheus, dir.resolve("mostly.json").toFile());
+            assertTrue(s.out().contains("wir-collect: scrape interval 15s, the most common of 4 targets (15s x3, 5m x1)"
+                    + " - rate window [1m], step 15s"), s.out());
+            assertTrue(s.out().contains("wir-collect: WARNING 1 target scrapes every 5m, slower than 15s - a rate over [1m]"
+                    + " spans fewer than four of its scrapes; give --scrape-interval 5m if an assert reads it"), s.out());
+            everyRateQueryReads(prometheus, "1m");
+            assertEquals(Collections.singleton("15s"), new java.util.HashSet<>(prometheus.steps));
+        }
+        try (FakePrometheus prometheus = new FakePrometheus(200, targets("15s", "1m"))) {
+            Streams s = collectFrom(prometheus, dir.resolve("tie.json").toFile());
+            assertTrue(s.out().contains("wir-collect: scrape interval 1m, the most common of 2 targets (15s x1, 1m x1;"
+                    + " a tie goes to the slower) - rate window [4m], step 1m"), s.out());
+            assertFalse(s.out().contains("WARNING"), "no target is slower than the interval taken: " + s.out());
             everyRateQueryReads(prometheus, "4m");
         }
+    }
+
+    /** Code review 2026-12-12 (1.2): a coarse step widens the window to one step and one scrape, as Grafana's does. */
+    @Test
+    void aStepCoarserThanThreeScrapesWidensTheRateWindowToOneStepAndOneScrape() throws Exception {
+        File out = dir.resolve("coarse.json").toFile();
+        try (FakePrometheus prometheus = new FakePrometheus(200, targets("15s"))) {
+            Streams s = collectFrom(prometheus, out, "--step", "5m");
+            assertTrue(s.out().contains("wir-collect: scrape interval 15s, read from Prometheus (1 target) - rate window"
+                    + " [315s], step 5m (given)"), s.out());
+            everyRateQueryReads(prometheus, "315s");
+        }
+        assertEquals("315s", new ObjectMapper().readTree(out).get("rateWindow").asText());
+    }
+
+    /**
+     * Code review 2026-12-12 (1.1): with no --step, a run longer than 11,000 scrape intervals is asked at the smallest
+     * whole-second step Prometheus answers, and the console says why. Before, every series of such a run FAILED.
+     */
+    @Test
+    void aRunLongerThanElevenThousandScrapeIntervalsIsAskedAtTheSmallestStepThatFits() throws Exception {
+        Path jtl = dir.resolve("thirteen-hours.jtl");
+        String header = "timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,"
+                + "bytes,sentBytes,grpThreads,allThreads,URL,Latency,IdleTime,Connect\n";
+        long start = 1_700_000_000_000L;
+        Files.write(jtl, (header + start + ",100,GET /a,200,OK,T 1-1,text,true,,800,220,1,1,null,90,0,2\n"
+                + (start + 13 * 3_600_000L) + ",100,GET /a,200,OK,T 1-1,text,true,,800,220,1,1,null,90,0,2\n")
+                .getBytes(StandardCharsets.UTF_8));
+        Path annotations = dir.resolve("one-query.json");
+        Files.write(annotations, ("{\"serverMetrics\":{\"components\":{\"web\":{\"type\":\"custom\"}},\"asserts\":["
+                + "{\"id\":\"reqs\",\"component\":\"web\",\"query\":\"" + OWN_WINDOWED_QUERY + "\","
+                + "\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":1000000}}]}}").getBytes(StandardCharsets.UTF_8));
+        File out = dir.resolve("long.json").toFile();
+        try (FakePrometheus prometheus = new FakePrometheus(200, targets("4s"))) {
+            Streams s = new Streams();
+            assertEquals(0, WirCollect.run(new String[]{"--jtl", jtl.toString(), "--annotations", annotations.toString(),
+                    "--out", out.getPath(), "--prometheus-url", prometheus.url(), "--no-wait"},
+                    s.outStream(), s.errStream(), Collections.<String, String>emptyMap()), s.out() + s.err());
+            assertTrue(s.out().contains("wir-collect: scrape interval 4s, read from Prometheus (1 target) - rate window"
+                    + " [16s], step 5s (at 4s the run is 11700 steps, and Prometheus answers at most 11000)"), s.out());
+            assertEquals(Collections.singleton("5s"), new java.util.HashSet<>(prometheus.steps));
+        }
+        JsonNode payload = new ObjectMapper().readTree(out);
+        assertEquals(5_000L, payload.get("sources").get(0).get("stepMillis").asLong());
+        assertEquals("16s", payload.get("rateWindow").asText());
+        assertEquals("OK", payload.get("sources").get(0).get("status").asText(), payload.toString());
     }
 
     @Test
