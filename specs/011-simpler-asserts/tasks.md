@@ -13,9 +13,9 @@
   Verdict, the sentences, CSS; green.
 - [x] T008 Browser specs and `save-from-page.js` moved to the new words; the blind ones retargeted to the reason.
 - [x] T009 Documents, both schema copies, CLAUDE.md, `docs/todo.md` (items 89 and 102), `TEST-COVERAGE-GAPS.md`.
-- [ ] T010 Version 5.1.0, build and deploy, `mvn test`, js-unit, the full regression, `check-deploy-freshness.sh`,
+- [x] T010 Version 5.1.0, build and deploy, `mvn test`, js-unit, the full regression, `check-deploy-freshness.sh`,
   `refresh-report-example.sh`, the docs screenshots.
-- [ ] T011 The owner's before and after screenshots (Light theme); push and the pull request. Nothing merges without
+- [x] T011 The owner's before and after screenshots (Light theme); push and the pull request. Nothing merges without
   the owner.
 
 <!-- made with love for performance testing -->
