@@ -45,7 +45,7 @@ import java.util.Set;
  * choreography (D11): the interim {@code -n -t} report, before any collector has run. The
  * server gates are simply <em>not evaluated</em>: no results, no gate summaries, nothing in the
  * CI/CD JSON, one log line saying what to do next. Making it SOURCE_FAILED would exit 1 on every
- * interim report by default. What it does say (SF47): the header chip reads NOT COLLECTED, and
+ * interim report by default. What it does say (SF47): the header chip reads NOT JUDGED (state NOT_COLLECTED), and
  * JUnit carries one {@code serverMetrics} suite whose payload testcase is {@code <skipped>} — so
  * a pipeline's {@code junit} step shows that the server half has not run yet, without marking the
  * build unstable over a step the choreography expects.
@@ -304,8 +304,8 @@ public final class ServerGateEvaluation {
             if (config.declaresAnything()) {
                 // Step 1 of the choreography, or a refused payload: nothing is judged. A requiresLoad that
                 // cannot be read is the mapper's refusal (C5), so step 1 and step 3 already agree about it.
-                // "Server: REFUSED" or "Server: NOT COLLECTED" — the header chip's word for the
-                // state (SF47), and the console verdictLine's: one run, one word on every surface.
+                // "Server: NOT JUDGED", the header chip's word for both states (SF47, spec 011), and the
+                // console verdictLine's: one run, one word on every surface; the sentence says which state.
                 // "Server", never "gate": "gate" is not a word the file, the page or the console
                 // uses any more (SF22), and logSummary names a component, never a gate.
                 if (collected != null && collected.refusal() != null) {
@@ -440,12 +440,11 @@ public final class ServerGateEvaluation {
         // its asserts exit 1, so a log that skipped it read as a run with nothing wrong.
         for (Map.Entry<String, GateSummary> e : reportedGates().entrySet()) {
             GateSummary gate = e.getValue();
-            String reasons = String.join(", ", gate.notJudgedCounts());   // by group, spec 008
-            log.info("Server component {}: {} - {} declared, {} passed, {} warned, {} failed, {} not judged{}",
+            String counts = gate.countsText();   // the console's line, spec 011
+            log.info("Server component {}: {} - {} declared{}",
                     displayId(e.getKey()),
                     gate.status() == null ? "NOT JUDGED" : gate.status(),
-                    gate.declared(), gate.passed(), gate.warned(), gate.failed(), gate.notJudged(),
-                    reasons.length() == 0 ? "" : " (" + reasons + ")");
+                    gate.declared(), counts.isEmpty() ? "" : ", " + counts);
         }
     }
 
@@ -772,33 +771,24 @@ public final class ServerGateEvaluation {
     }
 
     /**
-     * The header chip (D17): the gate {@link #serverStatus()} was taken from, and how many other
-     * gates there are. {@code null} only when no server assert was declared, so the header makes
-     * no claim about a server side the run never had.
+     * The header chip (D17): the server side's word, and nothing else (spec 011, the owner, 2026-12-11: "i do
+     * not want component's verdict in WIR in summary . leave this to detailed view"). {@code null} only when no
+     * server assert was declared, so the header makes no claim about a server side the run never had.
      *
-     * <p>Declared and not evaluated, it names that state in the neutral style: {@code Server ·
-     * REFUSED} over a payload that was given and refused, {@code Server · NOT COLLECTED} on the
-     * interim report, before any collector has run — the Summary card's two words for the same
-     * two states (SF47, Q7). It used to return null here, by decision: "nothing was evaluated, so
-     * the header says nothing". The card beside it said REFUSED, and on a refused run the header
-     * was then silent about the one CONFIG ERROR the run exits 1 over. Neither word is a verdict:
-     * {@link #serverStatus()} stays absent on both, as the CI/CD JSON's {@code serverComponents}
-     * does, and the badge is {@code badge-none}.
+     * <p>On an evaluated run the word is {@link #serverStatus()}, the CI/CD JSON's {@code serverStatus}: one
+     * fold decides both (D24), so the header and the JSON cannot disagree. Declared and not evaluated, the
+     * state is REFUSED over a payload that was given and refused, NOT_COLLECTED on the interim report before
+     * any collector has run (SF47). Neither is a verdict, and both read NOT JUDGED, as a side that decided
+     * nothing does; the tooltip and the Server tab say which state it is. {@link #serverStatus()} stays absent
+     * on both, as the JSON's {@code serverComponents} does.
      *
-     * <p>The word is the worst component's; every other declared component is counted by its state,
-     * in the fold's order ("1 warn · 3 pass", B2), as Grafana's rule stats and the Prometheus alerts
-     * page count every state beside the worst: "2 more" hid a WARN behind a component that judged
-     * nothing. With no component reported there is no word at all, in the neutral style.
+     * <p>The chip used to name the worst component and count the rest by state ("Server · Kafka FAIL · 1 warn
+     * · 1 pass", B2). The components and their words are the Server tab's component cards now, and the Summary
+     * card counts the server asserts in one line.
      *
-     * <p>The count is of DECLARED gates — the badges the Server tab's gate strip shows — so
-     * "1 more" is one more badge to find there. {@value #NO_GATE_ID} takes part in the fold and
-     * can be the gate the chip names (asserts that named no declared gate decided nothing, and
-     * they exit 1), but the strip lists what the document declares and has no badge for it, so
-     * counting it as "one more" sent the reader looking for a badge that is not there.
-     *
-     * <p>Decided here rather than in the template. A {@code th:} expression picking a winner
-     * among gates would be a second place a verdict is chosen, which is exactly what
-     * "one place per side, and only one" forbids — and it could not be unit-tested.
+     * <p>Decided here rather than in the template. A {@code th:} expression choosing the word would be a
+     * second place a verdict is chosen, which is exactly what "one place per side, and only one" forbids — and
+     * it could not be unit-tested.
      */
     public Chip headerChip() {
         if (!evaluated()) {
@@ -807,32 +797,10 @@ public final class ServerGateEvaluation {
             }
             return Chip.unjudged(payloadRefusal != null ? Chip.REFUSED : Chip.NOT_COLLECTED);
         }
-        int declaredGates = gates.size();
-        Map.Entry<String, GateSummary> worst = worstBuildingGate();
-        if (worst == null) {
-            // Nothing reported: no word to give, and nothing a reader could take for PASS or FAIL.
-            return new Chip(null, null, null, declaredGates);
-        }
-        ServerGate declared = config.gate(worst.getKey());
-        // The reserved entry is named as the Server tab names its card (SF22); its id stays the wire's.
-        String label = declared != null ? declared.label() : displayId(worst.getKey());
-        int others = gates.containsKey(worst.getKey()) ? declaredGates - 1 : declaredGates;
-        // The rest by state, in the fold's order (B2): a WARN behind a component that judged nothing
-        // is said, as Grafana's rule stats and the Prometheus alerts page count every state.
-        Map<String, Integer> byState = new LinkedHashMap<>();
-        for (String state : new String[] {"FAIL", NOT_EVALUATED, "WARN", "PASS"}) {
-            byState.put(state, 0);
-        }
-        for (Map.Entry<String, GateSummary> gate : gates.entrySet()) {
-            if (!gate.getKey().equals(worst.getKey())) {
-                byState.merge(wireStatus(gate.getValue().status()), 1, Integer::sum);
-            }
-        }
-        byState.values().removeIf(n -> n == 0);
-        return new Chip(worst.getKey(), label, wireStatus(worst.getValue().status()), others, byState);
+        return new Chip(serverStatus());
     }
 
-    /** What the header renders: one gate's word, and how many gates are not named. */
+    /** What the header renders: the server side's state, as one word. */
     public static final class Chip {
 
         /** Declared, and the payload given for it was refused: nothing was judged (SF47). */
@@ -841,136 +809,78 @@ public final class ServerGateEvaluation {
         /** Declared, and no payload given yet — the interim report (SF47). */
         public static final String NOT_COLLECTED = "NOT_COLLECTED";
 
-        private final String gateId;
-        private final String label;
         private final String status;
-        private final int others;
-        private final Map<String, Integer> othersByState;
 
-        Chip(String gateId, String label, String status, int others) {
-            this(gateId, label, status, others, Collections.<String, Integer>emptyMap());
-        }
-
-        Chip(String gateId, String label, String status, int others, Map<String, Integer> othersByState) {
-            this.gateId = gateId;
-            this.label = label;
+        Chip(String status) {
             this.status = status;
-            this.others = others;
-            this.othersByState = Collections.unmodifiableMap(new LinkedHashMap<>(othersByState));
         }
 
         /** The chip of a run whose server asserts were declared and not evaluated: {@link #REFUSED} or {@link #NOT_COLLECTED}. */
         static Chip unjudged(String state) {
-            return new Chip(null, null, state, 0);
+            return new Chip(state);
         }
 
         /**
-         * The components the chip does not name, counted by state in the fold's order — FAIL,
-         * NOT_EVALUATED, WARN, PASS — non-zero states only (B2). Empty when {@link #getOthers()} is 0.
-         */
-        public Map<String, Integer> getOthersByState() { return othersByState; }
-
-        /** {@code "1 warn · 3 pass"}: the counts as the chip and the Summary card write them. */
-        public String getOthersText() {
-            StringBuilder text = new StringBuilder();
-            for (Map.Entry<String, Integer> state : othersByState.entrySet()) {
-                if (text.length() > 0) {
-                    text.append(" · ");
-                }
-                text.append(state.getValue()).append(' ')
-                        .append(wordOf(state.getKey()).toLowerCase(java.util.Locale.ROOT));
-            }
-            return text.toString();
-        }
-
-        /** True for {@link #REFUSED} and {@link #NOT_COLLECTED}: no component was evaluated at all. */
-        private boolean unjudged() {
-            return gateId == null && (REFUSED.equals(status) || NOT_COLLECTED.equals(status));
-        }
-
-        /** The worst component's id, or null when none was reported, or nothing was evaluated. */
-        public String getGateId() { return gateId; }
-
-        /**
-         * Its label, falling back to the id — and {@value ServerGateEvaluation#NO_GATE_LABEL} for
-         * the reserved entry, as the Server tab names it. Null when none was reported.
-         */
-        public String getLabel() { return label; }
-
-        /**
-         * Its status as a word, or null when none was reported — {@link #REFUSED} or
-         * {@link #NOT_COLLECTED} when nothing was evaluated. Never a wire word in those two cases:
-         * the CI/CD JSON has no {@code serverStatus} on such a run.
+         * The side's state: PASS, WARN, FAIL or NOT_EVALUATED on an evaluated run ({@link #serverStatus()}),
+         * {@link #REFUSED} or {@link #NOT_COLLECTED} when nothing was evaluated. The template writes it as
+         * {@code data-wir-chip-state}, which a page whose sidecar did not arrive reads to tell a verdict from a
+         * state that is none.
          */
         public String getStatus() { return status; }
 
-        /**
-         * How many DECLARED components the chip does not name — the strip's other badges.
-         * {@value ServerGateEvaluation#NO_GATE_ID} is never counted: the strip has no badge for it.
-         */
-        public int getOthers() { return others; }
-
-        /**
-         * The chip's text: {@code "Server · Kafka FAIL · 1 warn · 1 pass"}, {@code "Server · nothing judged"},
-         * or the state of a run judged against nothing, {@code "Server · REFUSED"} or
-         * {@code "Server · NOT COLLECTED"} — the Summary card's word for it.
-         */
+        /** The chip's text: {@code "Server FAIL"}, {@code "Server NOT JUDGED"} — the badge's CSS draws it in capitals. */
         public String getText() {
-            if (unjudged()) {
-                return "Server · " + getStatusLabel();
-            }
-            if (gateId == null) {
-                return "Server · nothing judged";
-            }
-            String rest = getOthersText();
-            return "Server · " + label + " " + getStatusLabel() + (rest.isEmpty() ? "" : " · " + rest);
+            return "Server " + getStatusLabel();
         }
 
-        /** The tooltip: what the chip is a pointer to, and why it says what it says. */
+        /** The tooltip: what the chip is a pointer to, and which state the word stands for. */
         public String getTitle() {
-            if (REFUSED.equals(status) && gateId == null) {
+            if (REFUSED.equals(status)) {
                 return "The server-metrics payload given to this report was refused, so no server assert "
                         + "was judged - open the Server tab for why";
             }
-            if (NOT_COLLECTED.equals(status) && gateId == null) {
+            if (NOT_COLLECTED.equals(status)) {
                 return "Nothing has been collected for this report yet, so no server assert was judged - "
                         + "open the Server tab for what was declared";
             }
-            if (gateId == null) {
-                return "No server component was judged. Open the Server tab for why";
+            if (NOT_EVALUATED.equals(status)) {
+                return "A server component decided nothing, so the server side has no verdict - open the "
+                        + "Server tab for why";
             }
-            return "The worst server component - open the Server tab for every component";
+            return "The server asserts' verdict - open the Server tab for every component and assert";
         }
 
         /**
-         * The badge class the header paints it with. Decided here because only three of the
-         * four statuses have a colour: a gate whose KPIs were all NOT_JUDGED has no verdict to
-         * show, and building the class name in the template as {@code 'badge-' + status} would
-         * have produced {@code badge-not_judged}, which no stylesheet defines — an unstyled
-         * badge reads as neither a pass nor a failure, which is the worst of the three.
+         * The badge class the header paints it with. Decided here because only three of the states have a
+         * colour: building the class name in the template as {@code 'badge-' + status} would have produced
+         * {@code badge-not_judged}, which no stylesheet defines — an unstyled badge reads as neither a pass nor
+         * a failure, which is the worst of the three. Every state that is no verdict has the one neutral look
+         * (spec 011).
          */
         public String getBadgeClass() {
             if ("PASS".equals(status)) return "badge-pass";
             if ("WARN".equals(status)) return "badge-warn";
             if ("FAIL".equals(status)) return "badge-fail";
-            if (REFUSED.equals(status)) return "badge-error";   // reads ERROR (spec 008)
             return "badge-none";
         }
 
-        /** The word the chip shows for its state (spec 008, G2). */
+        /** The word the chip shows for its state. */
         public String getStatusLabel() {
             return wordOf(status);
         }
 
         /**
-         * A state as a reader is shown it, in the words of spec 008 (the owner's G2): a component that judged
-         * nothing is NOT JUDGED, a run given no server data reads NO DATA, refused server data ERROR. The states
-         * keep their names everywhere else (the JSON, the page's {@code data-wir-chip-state}).
+         * A state as a reader is shown it (spec 011, the owner's S1, 2026-12-12): a component that judged
+         * nothing, a run given no server data and refused server data all read NOT JUDGED. The states keep
+         * their names everywhere else (the JSON, the page's {@code data-wir-chip-state}).
+         * {@code WIR.status.chipLabel} mirrors it, and {@code server-parity-vectors.json}'s {@code chipWords}
+         * holds both.
          */
         static String wordOf(String state) {
-            if ("NOT_JUDGED".equals(state) || "NOT_EVALUATED".equals(state)) return "NOT JUDGED";
-            if (NOT_COLLECTED.equals(state)) return "NO DATA";
-            if (REFUSED.equals(state)) return "ERROR";
+            if ("NOT_JUDGED".equals(state) || NOT_EVALUATED.equals(state)
+                    || NOT_COLLECTED.equals(state) || REFUSED.equals(state)) {
+                return "NOT JUDGED";
+            }
             return state;
         }
     }

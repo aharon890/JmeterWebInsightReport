@@ -15,7 +15,7 @@
  *                     the UI calls for it:
  *                       - client  load:unreachable dragged from lt 100000 to lt 10 (no server
  *                                 assert names a client rule since spec 006: needs-load stays
- *                                 SKIPPED, load not achieved)
+ *                                 NOT JUDGED, load not achieved)
  *                       - server  needs-load's requiresLoad lowered in the editor from gte 100000
  *                                 to gte 10, which the run reached, so it is judged
  *                       - server  lag-spike's fail band dragged to 899.6, which the commit rounds
@@ -149,7 +149,7 @@ function save(reportHtml, outDir) {
         problems.push('the client drag did not land: load:unreachable is '
             + JSON.stringify(loadRule && { fail: loadRule.fail, status: loadRule.status }));
     }
-    expectRow('needs-load', 'SKIPPED', 'a client retune reaches no server assert (spec 006; the word is spec 008\'s)');
+    expectRow('needs-load', 'NOT JUDGED', 'a client retune reaches no server assert (spec 006; the word is spec 011\'s)');
 
     // Server: the load an assert requires, in the editor (spec 006: the condition is the assert's own).
     SK.edit(keyOf('needs-load'));

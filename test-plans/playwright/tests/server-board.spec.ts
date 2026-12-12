@@ -57,15 +57,15 @@ test.describe('Server tab — the component board', () => {
     await expect(page.locator('#serverEditor select[data-field="component"]')).toHaveValue('db');
   });
 
-  test('[R] spec 008: the box counts ERROR and NO DATA, names the skipped after them, never the disabled', async ({ page }) => {
-    // E26: INVALID_RULE and SOURCE_FAILED (ERROR), NO_MATCH (NO DATA), LOW_COVERAGE and LOAD_NOT_ACHIEVED (SKIPPED),
-    // one DISABLED. The owner's answer of 2026-12-11: "Count as the words do".
+  test('[R] spec 011: the box counts every NOT JUDGED row in one number, never the disabled', async ({ page }) => {
+    // E26: INVALID_RULE and SOURCE_FAILED (could not run), NO_MATCH, LOW_COVERAGE and LOAD_NOT_ACHIEVED, one DISABLED.
+    // The owner's S1 (2026-12-12): one word for "no verdict"; each row says why.
     await loadClean(page, 'E26');
     await switchTab(page, 'server');
     const box = page.locator('#serverProblems');
-    await expect(box).toContainText('3 server asserts were not judged (2 error, 1 no data); 2 skipped');
-    await expect(box).toContainText('webinsight.report.server.failonerror=true makes the 2 ERROR ones and the 1 '
-      + 'skipped for low coverage fatal; the others never fail the build.');
+    await expect(box.locator('strong')).toHaveText('5 server asserts were not judged');
+    await expect(box).toContainText('webinsight.report.server.failonerror=true makes the 2 that could not run and the 1 '
+      + 'under the coverage floor fatal; the others never fail the build.');
     await expect(box).not.toContainText('disabled');
   });
 
@@ -434,7 +434,7 @@ test.describe('Server tab — the component board', () => {
       const row = document.querySelector(`tr.wir-kpi-row[data-kpi-key="${W._keyOf('sparse-coverage')}"]`)!;
       return Array.from(row.children).map((td) => td.textContent!.trim());
     });
-    expect(cells[0]).toContain('SKIPPED');   // LOW COVERAGE reads SKIPPED (spec 008)
+    expect(cells[0]).toContain('NOT JUDGED');   // LOW COVERAGE reads NOT JUDGED (spec 011)
     expect(cells[4]).toBe('4% (2 of 48)');      // Coverage
     expect(cells[5]).toBe('1');       // Instances, as serverAsserts[].instances
     // A row that measured nothing still reads a dash in both (the typo-reducer pin, server-tab).
@@ -472,14 +472,17 @@ test.describe('Summary — the server card', () => {
     const card = page.locator('#serverStrip .wir-server-strip');
     await expect(card).toBeVisible();
     await expect(card.locator('.wir-gate-label').first()).toHaveText('Server');
-    // The verdict the run was gated on: the worst component (D24), as the header chip says it.
+    // The verdict the run was gated on (D24), as the header chip says it, then every server assert counted in one
+    // line in the console's words (spec 011: the card names no component in its counts).
     await expect(card.locator('.wir-chip-lg')).toHaveText('FAIL');
-    await expect(card.locator('.wir-gate-counts .wir-count')).toHaveText(['Kafka FAIL', 'DB WARN']);
+    await expect(card.locator('.wir-gate-sub')).toHaveText(
+      '12 server asserts: 4 passed, 1 warned, 1 failed, 5 not judged, 1 disabled');
+    await expect(card.locator('.wir-gate-counts')).toHaveCount(0);
     // Worst first — the FAIL leads. (FAIL ranks 0, and `rank || 99` once sorted it out of the three.)
     const rows = card.locator('.wir-gate-breach');
     await expect(rows).toHaveCount(3);
-    // SF26 (moved deliberately from 'kafka · lag-spike'): a line names its component as the
-    // count above it does — "Kafka", not the id — so one card names one component one way.
+    // SF26 (moved deliberately from 'kafka · lag-spike'): a line names its component by its label,
+    // "Kafka", not the id, as the Server tab's card does.
     await expect(rows.first()).toContainText('Kafka · lag-spike');
     await expect(rows.first()).toContainText('900 msgs vs > 500 msgs');
     await card.locator('#openServerBtn').click();
@@ -491,8 +494,11 @@ test.describe('Summary — the server card', () => {
       await loadClean(page, id);
       const verdict = await page.evaluate(() => (window as any).chartData.serverVerdict);
       expect(verdict, `${id} ships the fold's word`).toBeTruthy();
-      await expect(page.locator('#serverStrip .wir-chip-lg'), id)
-        .toHaveText(verdict.status.replace(/_/g, ' '));
+      const word: Record<string, string> = { PASS: 'PASS', WARN: 'WARN', FAIL: 'FAIL', NOT_EVALUATED: 'NOT JUDGED' };
+      await expect(page.locator('#serverStrip .wir-chip-lg'), id).toHaveText(word[verdict.status]);
+      // And the count line is Java's, written once (GateSummary.countsText), never counted again here.
+      expect(verdict.countLine, id).toMatch(/^\d+ server asserts?: /);
+      await expect(page.locator('#serverStrip .wir-gate-sub'), id).toHaveText(verdict.countLine);
     }
   });
 
@@ -521,7 +527,7 @@ test.describe('Summary — the server card', () => {
               const counts = { total: 1, disabled: 0, noMatch: 0, invalidRule: 1, loadNotAchieved: 0,
                 noValue: 0, sourceFailed: 0, lowCoverage: 0, tooFewPoints: 0 };
               value.serverVerdict = {
-                status: 'NOT_EVALUATED', component: '(no gate)', label: '(no component)', others: 2,
+                status: 'NOT_EVALUATED', countLine: 'the count line as Java writes it',
                 reserved: { id: '(no gate)', label: '(no component)',
                   // evaluated: 1, as Java ships it — an INVALID_RULE assert is counted as evaluated.
                   collectionId: value.serverGates[0].collectionId, status: 'NOT_EVALUATED', declared: 1,
@@ -535,10 +541,9 @@ test.describe('Summary — the server card', () => {
       await loadClean(page, 'E27');
       const card = page.locator('#serverStrip .wir-server-strip');
       await expect(card.locator('.wir-chip-lg')).toHaveText('NOT JUDGED');
-      // The declared components as the build counted them, then the entry the word came from,
-      // named as the chip and the Server tab name it.
-      await expect(card.locator('.wir-gate-counts .wir-count'))
-        .toHaveText(['Orders DB PASS', 'Event bus WARN', '(no component) NOT JUDGED']);
+      // The count line is Java's; the card counts nothing itself (spec 011).
+      await expect(card.locator('.wir-gate-sub')).toHaveText('the count line as Java writes it');
+      await expect(card.locator('.wir-gate-counts')).toHaveCount(0);
       await expect(card.locator('.wir-gate-breach', { hasText: 'cache-lag' }))
         .toContainText('(no component) · cache-lag');
     });
@@ -546,8 +551,8 @@ test.describe('Summary — the server card', () => {
   test('[U] SF26: one name per assert on the card — a catalogue one by its label, its id the dim line under it', async ({ page }) => {
     await loadClean(page, 'E27');
     const card = page.locator('#serverStrip .wir-server-strip');
-    await expect(card.locator('.wir-gate-counts .wir-count')).toHaveText(['Orders DB PASS', 'Event bus WARN']);
-    // "events · events-consumer-lag-max": the component by its id beside a count naming it "Event
+    await expect(card.locator('.wir-gate-counts')).toHaveCount(0);
+    // "events · events-consumer-lag-max": the component by its id where the Server tab names it "Event
     // bus", and the metric never by name.
     const line = card.locator('.wir-gate-breach').first();
     await expect(line.locator('strong')).toHaveText('Event bus · Consumer lag, worst partition (msgs)');
@@ -809,12 +814,13 @@ test.describe('Server tab — the filter row (SF40, SF41)', () => {
       await expect(chips(page).filter({ hasText: /^FAIL 1$/ })).toHaveAttribute('aria-pressed', 'true');
       await expect(page.locator('#serverKpiTable tbody tr.wir-kpi-row')).toHaveCount(1);
 
-      // Every word for "no verdict" is a chip of its own (spec 008: one per group), on both tabs (Q12):
+      // "No verdict" is one chip, NOT JUDGED, beside DISABLED (spec 011), on both tabs (Q12):
       // §3's "Not judged ▾" contradicted its own "shaped like the Asserts tab", which has no ▾.
       await chips(page).filter({ hasText: /^FAIL 1$/ }).click();
       await expect(page.locator('#tab-server .wir-table-toolbar[data-table="serverKpiTable"]')).not.toContainText('Not judged');
       await expect(page.locator('#tab-server .wir-table-toolbar[data-table="serverKpiTable"] .wir-status-chips')).not.toContainText('▾');
-      expect(texts).toEqual(expect.arrayContaining(['ERROR 2', 'SKIPPED 2', 'NO DATA 1', 'DISABLED 1']));
+      expect(texts).toEqual(expect.arrayContaining(['NOT JUDGED 5', 'DISABLED 1']));
+      for (const t of texts) expect(t).not.toMatch(/^(ERROR|SKIPPED|NO DATA) /);
       await switchTab(page, 'asserts');
       const asserts = await page.locator('#tab-asserts .wir-status-chip').allTextContents();
       expect(asserts.length).toBeGreaterThan(0);
@@ -848,7 +854,7 @@ test.describe('Server tab — SF46 residue', () => {
     await loadClean(page, 'E26');
     await switchTab(page, 'server');
     const row = page.locator('tr.wir-kpi-row', { has: page.locator('.wir-kpi-name:text-is("typo-reducer")') });
-    await expect(row.locator('.wir-chip')).toHaveText('ERROR');
+    await expect(row.locator('.wir-chip')).toHaveText('NOT JUDGED');
     await expect(row.locator('.wir-kpi-reduce')).toHaveCount(0);
     await expect(row).not.toContainText('?');
     await expect(row.locator('xpath=following-sibling::tr[1]')).toContainText('maxx');

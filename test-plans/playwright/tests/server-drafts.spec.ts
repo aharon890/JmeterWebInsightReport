@@ -8,6 +8,15 @@ import { loadClean, loadDirty, switchTab, expectNoJsErrors } from './helpers';
 const E26_ANNOTATIONS = path.resolve(__dirname, '..', '..', 'server-metrics', 'e26-server.json');
 
 /** The status chip on one KPI's row of the board, or null when the row is not there. */
+/** A row's not-judged reason, null for a verdict. Since spec 011 every such row's chip reads NOT JUDGED, so a check that
+ *  a row is not refused asks the reason, never the word. */
+async function kpiReason(page: Page, id: string): Promise<string | null> {
+  return page.evaluate((kpiId) => {
+    const r = (window as any).WIR.serverKpis._board().find((x: any) => x.id === kpiId);
+    return r ? r.notJudged : null;
+  }, id);
+}
+
 async function kpiStatus(page: Page, id: string): Promise<string | null> {
   return page.evaluate((kpiId) => {
     const row = Array.from(document.querySelectorAll('#serverKpiTable tbody tr.wir-kpi-row'))
@@ -279,7 +288,7 @@ test.describe('Server drafts survive a reload', () => {
       W.asserts.setDocumentText(JSON.stringify(doc, null, 2));
       W.asserts.applyDocument();
     });
-    expect(await kpiStatus(page, 'cpu-headroom')).not.toBe('ERROR');
+    expect(await kpiReason(page, 'cpu-headroom')).not.toBe('INVALID_RULE');
 
     await loadDirty(page, 'E26');
 
@@ -292,9 +301,9 @@ test.describe('Server drafts survive a reload', () => {
       .toBe('payments');
 
     await switchTab(page, 'server');
-    expect(await kpiStatus(page, 'cpu-headroom'), 'restored onto a block without its component')
-      .not.toBe('ERROR');
-    expect(await kpiStatus(page, 'lag-spike')).not.toBe('ERROR');
+    expect(await kpiReason(page, 'cpu-headroom'), 'restored onto a block without its component')
+      .not.toBe('INVALID_RULE');
+    expect(await kpiReason(page, 'lag-spike')).not.toBe('INVALID_RULE');
   });
 
   test('[U] an opened file is still the document after a reload, and still says so',
@@ -1434,7 +1443,8 @@ test.describe('A server assert states the load it needs; no client rule decides 
   test('[U] retuning a client load rule leaves the server assert alone; editing its own condition re-decides it', async ({ page }) => {
     await loadClean(page, 'E26');
     await switchTab(page, 'server');
-    expect(await kpiStatus(page, 'needs-load')).toBe('SKIPPED');
+    expect(await kpiStatus(page, 'needs-load')).toBe('NOT JUDGED');
+    expect(await kpiReason(page, 'needs-load')).toBe('LOAD_NOT_ACHIEVED');
 
     // load:unreachable asks for 100000/s, as needs-load does; lower the CLIENT rule to what the run achieved.
     await switchTab(page, 'asserts');
@@ -1443,8 +1453,8 @@ test.describe('A server assert states the load it needs; no client rule decides 
     await page.click('#editorSave');
     await expect(page.locator('#assertsUnsavedPill')).toHaveText('1 unsaved change');
     await switchTab(page, 'server');
-    expect(await kpiStatus(page, 'needs-load'), 'a client rule re-decided a server assert')
-      .toBe('SKIPPED');
+    expect(await kpiReason(page, 'needs-load'), 'a client rule re-decided a server assert')
+      .toBe('LOAD_NOT_ACHIEVED');
 
     // Its own condition lowered to what the run achieved: judged now — on cpu's maximum, far over
     // needs-load's limit of 1.

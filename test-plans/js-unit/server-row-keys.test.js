@@ -53,7 +53,7 @@ function same(actual, expected, why) {
         + ', received ' + JSON.stringify(actual));
 }
 
-/** [key, component, display, edited] per row, copied out of the page's realm. */
+/** [key, component, display, edited] per row, copied out of the page's realm. A new row nothing was collected for reads NOT JUDGED (spec 011). */
 function rows(WIR) {
     return JSON.parse(JSON.stringify(WIR.serverKpis._board().map((r) => [r.key, r.gate, r.display, r.edited])));
 }
@@ -130,7 +130,7 @@ test('an edit put back while a new same-id assert is inserted ahead of it: the p
         b.asserts = [b.asserts[0], b.asserts[1], fresh, Object.assign({}, b.asserts[2], { fail: { gt: 5000 } })];
     });
     same(rows(W).map((r) => [r[0].charAt(0) === 'n' ? 'new' : r[0], r[2], r[3]]),
-        [['k0', 'PASS', false], ['k1', 'PASS', false], ['new', 'NOT_EVALUATED', true], ['k2', 'PASS', false]]);
+        [['k0', 'PASS', false], ['k1', 'PASS', false], ['new', 'NOT JUDGED', true], ['k2', 'PASS', false]]);
     assert.strictEqual(W.document.countOf('server'), 1, 'one assert added');
 });
 
@@ -181,7 +181,7 @@ test('a row renamed in the editor keeps its key when a new assert with its old i
     });
     same(rows(W).map(keyed).map((r) => [r[0], r[3]]), [['k0', false], ['new', true], ['k1', true], ['k2', false]]);
     replace(W, (b) => { b.asserts[2] = JSON.parse(JSON.stringify(UP_B)); });
-    same(rows(W).map(keyed), [['k0', 'a', 'PASS', false], ['new', 'b', 'NOT_EVALUATED', true],
+    same(rows(W).map(keyed), [['k0', 'a', 'PASS', false], ['new', 'b', 'NOT JUDGED', true],
         ['k1', 'b', 'PASS', false], ['k2', 'b', 'PASS', false]]);
     assert.strictEqual(W.document.countOf('server'), 1, 'one assert added');
 });
@@ -204,7 +204,7 @@ test('pass 3 on the board: an assert moved on the board, retuned as its new sibl
     const W = page();
     replace(W, (b) => { b.asserts[0].component = 'b'; });
     replace(W, (b) => { b.asserts = [Object.assign({}, b.asserts[0], { fail: { gt: 600 } }), b.asserts[1]]; });
-    same(rows(W), [['k0', 'b', 'NOT_EVALUATED', true], ['k1', 'b', 'PASS', false]]);
+    same(rows(W), [['k0', 'b', 'NOT JUDGED', true], ['k1', 'b', 'PASS', false]]);
     assert.strictEqual(W.document.countOf('server'), 2, 'k0 edited, k2 deleted');
 });
 
@@ -216,7 +216,7 @@ test('pass 3 on the file: both same-id asserts deleted, then re-added retuned in
     replace(W, (b) => {
         b.asserts = [b.asserts[0], Object.assign({}, LAG_B, { fail: { gt: 6000 } }), Object.assign({}, LAG_A, { fail: { gt: 600 } })];
     });
-    same(rows(W), [['k1', 'b', 'PASS', false], ['k2', 'b', 'NOT_EVALUATED', true], ['k0', 'a', 'NOT_EVALUATED', true]]);
+    same(rows(W), [['k1', 'b', 'PASS', false], ['k2', 'b', 'NOT JUDGED', true], ['k0', 'a', 'NOT JUDGED', true]]);
     assert.strictEqual(W.document.countOf('server'), 2);
 });
 
@@ -226,7 +226,7 @@ test('pass 4 on the file: an assert deleted, then re-added moved and retuned, is
     const W = page();
     replace(W, (b) => { b.asserts = [b.asserts[0], b.asserts[2]]; });
     replace(W, (b) => { b.asserts.splice(1, 0, Object.assign({}, UP_B, { component: 'a', fail: { gt: 2 } })); });
-    same(rows(W), [['k0', 'a', 'PASS', false], ['k1', 'a', 'NOT_EVALUATED', true], ['k2', 'b', 'PASS', false]]);
+    same(rows(W), [['k0', 'a', 'PASS', false], ['k1', 'a', 'NOT JUDGED', true], ['k2', 'b', 'PASS', false]]);
     assert.strictEqual(W.document.countOf('server'), 1);
 });
 
@@ -262,7 +262,7 @@ test('pass 3 on the file before pass 4 on the board: a deleted assert re-added r
     const W = page();
     replace(W, (b) => { b.asserts = [b.asserts[1], b.asserts[2]]; });
     replace(W, (b) => { b.asserts = [Object.assign({}, LAG_A, { fail: { gt: 600 } }), b.asserts[0]]; });
-    same(rows(W), [['k0', 'a', 'NOT_EVALUATED', true], ['k1', 'b', 'PASS', false]]);
+    same(rows(W), [['k0', 'a', 'NOT JUDGED', true], ['k1', 'b', 'PASS', false]]);
     assert.strictEqual(W.document.countOf('server'), 2, 'k0 edited, k2 deleted');
 });
 
@@ -273,7 +273,7 @@ test('pass 1 finishes before pass 2: a copy of a shipped assert written ahead of
     const W = page();
     replace(W, (b) => { b.asserts[0].fail = { gt: 5000 }; });
     replace(W, (b) => { b.asserts.unshift(JSON.parse(JSON.stringify(LAG_A))); });
-    same(rows(W).map(keyed), [['new', 'a', 'NOT_EVALUATED', true], ['k0', 'a', 'NOT_EVALUATED', true],
+    same(rows(W).map(keyed), [['new', 'a', 'NOT JUDGED', true], ['k0', 'a', 'NOT JUDGED', true],
         ['k1', 'b', 'PASS', false], ['k2', 'b', 'PASS', false]]);
     assert.strictEqual(W.document.countOf('server'), 2);
 });

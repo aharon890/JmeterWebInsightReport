@@ -1,0 +1,25 @@
+{
+  "_comment": [
+    "Spec 011: client rules declared, none of them judged. One names a sampler plain.jtl does not",
+    "have (NO_MATCH) and one is switched off (DISABLED), so the gate decides nothing: gate.status and",
+    "the top-level status both read NOT_EVALUATED, and assertsEvaluated is true. Until 5.1.0 the",
+    "top-level status read UNKNOWN here, the word for a run with no client rule at all."
+  ],
+  "assertions": [
+    {
+      "id": "not-in-this-run",
+      "description": "names a sampler the run never had",
+      "target": { "sampler": "GET /not-in-this-run" },
+      "metric": "p95",
+      "fail": { "gt": 1000 }
+    },
+    {
+      "id": "switched-off",
+      "description": "parked by the tester",
+      "target": { "sampler": "GET /api/products" },
+      "metric": "p95",
+      "fail": { "gt": 1 },
+      "enabled": false
+    }
+  ]
+}

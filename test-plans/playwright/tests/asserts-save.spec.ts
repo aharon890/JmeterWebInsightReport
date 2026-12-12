@@ -642,7 +642,7 @@ test.describe('An unreadable band (C-1) [E25]', () => {
     const doc = JSON.parse(await page.evaluate(() => (window as any).WIR.document.text()));
     doc.assertions.find((a: any) => a.id === 'slow-api-p95').fail = { gtt: 900 };
     await openWith(page, 'unreadable.json', JSON.stringify(doc, null, 2));
-    await expect(page.locator('tr[data-rule-id="slow-api-p95"] td').first()).toContainText('ERROR');
+    await expect(page.locator('tr[data-rule-id="slow-api-p95"] td').first()).toContainText('NOT JUDGED');
 
     const noOp = await written(page, 'slow-api-p95');
     expect(noOp.warn).toEqual({ gt: 1 });

@@ -38,7 +38,7 @@
     --color-total-row-bg: #f0f4ff;
     --color-ramp-badge-bg: #f1f5f9;
     /* #475569, 6.9:1 on the badge's #f1f5f9: #64748b was 4.34:1, under 4.5:1 for the 12px bold
-       neutral badge — ASSERTS NOT EVALUATED, and since SF47 Server · NOT COLLECTED / REFUSED on every
+       neutral badge — ASSERTS NOT JUDGED, and since SF47 Server NOT JUDGED (spec 011) on every
        interim and refused run. */
     --color-ramp-badge-text: #475569;
     --color-ramp-badge-border: #e2e8f0;
@@ -119,13 +119,6 @@ body {
 .badge-none {
     background: var(--color-ramp-badge-bg);
     color: var(--color-ramp-badge-text);
-}
-
-/* Server data given and refused (spec 008): the header chip reads ERROR, in .wir-chip-error's colours. */
-.badge-error {
-    background: var(--badge-fail-bg);
-    color: var(--badge-fail-text);
-    border: 1px solid var(--color-error);
 }
 
 /* Tab Navigation */
@@ -1863,28 +1856,15 @@ body.dark-mode .wir-undo-btn {
 .wir-chip-warn { background: var(--badge-warn-bg); color: var(--badge-warn-text); }
 .wir-chip-fail { background: var(--badge-fail-bg); color: var(--badge-fail-text); }
 
-/* The words for "no verdict" (spec 008) are not verdicts. NO DATA, SKIPPED and DISABLED must not
-   read as a quiet pass, so they take the neutral ramp rather than the green one, as Grafana's
-   "No data" and Jenkins' skipped tests are grey. `not_judged` is the per-MATCH form, which the
-   cell markers in the samplers table use; `not-judged` a row with no reason. */
+/* The words for "no verdict" are not verdicts. NOT JUDGED and DISABLED (spec 011) must not read as a
+   quiet pass, so they take the neutral ramp rather than the green one, as Grafana's "No data" and
+   Jenkins' skipped tests are grey. `not_judged` is the per-MATCH form, which the cell markers in the
+   samplers table use; `not-judged` the display word. */
 .wir-chip-disabled,
-.wir-chip-no-data,
-.wir-chip-skipped,
 .wir-chip-not-judged,
 .wir-chip-not_judged {
     background: var(--color-ramp-badge-bg);
     color: var(--color-ramp-badge-text);
-}
-
-/* ERROR (spec 008: a rule that cannot run, a source that never answered, refused server data)
-   borrows the fail palette and adds an outline, as Grafana's "Error" state is red. It does not
-   count as a failure — nothing was measured, so there is no verdict to take — but it means a
-   check the file asked for never ran, and the surface has to say that louder than "parked" or
-   "no data". */
-.wir-chip-error {
-    background: var(--badge-fail-bg);
-    color: var(--badge-fail-text);
-    border: 1px solid var(--color-error);
 }
 
 .wir-chip-not_evaluated {
@@ -1978,12 +1958,11 @@ body.dark-mode .wir-undo-btn {
     border-radius: 4px;
 }
 
-.wir-count-fail, .wir-count-error { background: var(--badge-fail-bg); color: var(--badge-fail-text); }
+.wir-count-fail { background: var(--badge-fail-bg); color: var(--badge-fail-text); }
 .wir-count-warn { background: var(--badge-warn-bg); color: var(--badge-warn-text); }
 .wir-count-pass { background: var(--badge-pass-bg); color: var(--badge-pass-text); }
 .wir-count-disabled,
-.wir-count-no-data,
-.wir-count-skipped { background: var(--color-ramp-badge-bg); color: var(--color-ramp-badge-text); }
+.wir-count-not-judged { background: var(--color-ramp-badge-bg); color: var(--color-ramp-badge-text); }
 
 .wir-gate-breaches {
     flex: 1 1 340px;
@@ -2694,13 +2673,6 @@ body.dark-mode .wir-preview { background: var(--color-bg-deep); }
     cursor: pointer;
 }
 
-/* Two classes, so this survives regardless of where the chip rules sit in the file: INVALID
-   borrows the fail palette and is told apart by its outline, and a flat `border: none` above
-   would erase exactly that distinction. */
-.wir-cell-verdict.wir-chip-error {
-    border-color: var(--color-error);
-}
-
 .wir-cell-verdict:hover,
 .wir-cell-verdict:focus {
     outline: 2px solid var(--color-primary);
@@ -2965,8 +2937,7 @@ body.dark-mode .wir-preview { background: var(--color-bg-deep); }
 
 .wir-status-chip:hover { filter: brightness(0.97); }
 
-.wir-status-chip-on.wir-chip-fail,
-.wir-status-chip-on.wir-chip-error {
+.wir-status-chip-on.wir-chip-fail {
     background: var(--badge-fail-bg);
     color: var(--badge-fail-text);
     border-color: var(--badge-fail-text);
@@ -2984,8 +2955,7 @@ body.dark-mode .wir-preview { background: var(--color-bg-deep); }
     border-color: var(--badge-pass-text);
 }
 
-.wir-status-chip-on.wir-chip-no-data,
-.wir-status-chip-on.wir-chip-skipped,
+.wir-status-chip-on.wir-chip-not-judged,
 .wir-status-chip-on.wir-chip-disabled {
     background: var(--color-ramp-badge-bg);
     color: var(--color-ramp-badge-text);

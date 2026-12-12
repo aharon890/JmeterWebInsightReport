@@ -2092,7 +2092,7 @@ selftest_report_gate_verdict() {
     done
     local -a refused=(
         'no gate|{"status": "UNKNOWN", "assertsEvaluated": false}'
-        'a gate that judged nothing|{"status": "UNKNOWN", "assertsEvaluated": true, "gate": {"status": "NOT_EVALUATED", "declared": 2, "evaluated": 0}}'
+        'a gate that judged nothing|{"status": "NOT_EVALUATED", "assertsEvaluated": true, "gate": {"status": "NOT_EVALUATED", "declared": 2, "evaluated": 0}}'
         'server asserts only|{"status": "UNKNOWN", "assertsEvaluated": true, "serverStatus": "PASS"}'
         'a .json that is not JSON|not json'
     )

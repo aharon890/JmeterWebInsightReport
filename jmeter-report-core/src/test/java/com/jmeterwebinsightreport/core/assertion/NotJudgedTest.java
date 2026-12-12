@@ -49,6 +49,20 @@ class NotJudgedTest {
     }
 
     @Test
+    void everyGroupButDisabledReadsNotJudged() {
+        // Spec 011 (S1, 2026-12-12): one word for "no verdict" on the page and the console, with the reason's
+        // sentence under it. The group's wire name is unchanged: it is the JSON's notJudgedGroup since 5.0.0.
+        for (NotJudged.Group g : NotJudged.Group.values()) {
+            boolean disabled = g == NotJudged.Group.DISABLED;
+            assertEquals(disabled ? "DISABLED" : "NOT JUDGED", g.word(), "word of " + g);
+            assertEquals(disabled ? "disabled" : "not judged", g.label(), "label of " + g);
+        }
+        assertEquals(java.util.Arrays.asList("ERROR", "NO_DATA", "SKIPPED", "DISABLED"),
+                java.util.Arrays.stream(NotJudged.Group.values()).map(NotJudged.Group::wireName)
+                        .collect(java.util.stream.Collectors.toList()));
+    }
+
+    @Test
     void countKeysAreDistinctSoTheSumStaysClosed() {
         // Two reasons sharing a key would publish one count over the other — the exact defect
         // the missing default arm exists to refuse.

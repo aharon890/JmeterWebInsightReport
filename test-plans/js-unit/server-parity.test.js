@@ -520,6 +520,19 @@ try {
     console.log('       ' + (e && e.message ? e.message.split('\n')[0] : e));
 }
 
+/* Spec 011: a side's state reads as Chip.wordOf reads it (chipWords), in the header, the card and Copy Verdict. */
+try {
+    const words = VECTORS.chipWords || {};
+    const pinned = Object.keys(words).filter((k) => k !== '_comment');
+    assert.strictEqual(pinned.length, 7, 'every chip state is pinned');
+    pinned.forEach((k) => assert.strictEqual(WIR.status.chipLabel(k), words[k], `chip word for ${k}`));
+    console.log('  ok   every chip state reads as the vector file says');
+} catch (e) {
+    failed++;
+    console.log('  FAIL every chip state reads as the vector file says');
+    console.log('       ' + (e && e.message ? e.message.split('\n')[0] : e));
+}
+
 /* Spec 008: a reason reads as its group's word wherever the page shows it (WIR.status.DISPLAY). */
 try {
     const groups = VECTORS.reasonGroups || {};
