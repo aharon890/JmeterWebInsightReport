@@ -67,7 +67,10 @@ CASES=(
     "G16|gate-server.old-block.json|-|server-metrics.json||-|gate-server.server.json"
     "G17|gate-server-coverage-no-floor.json|-|server-metrics.json"
     "G18|gate-server-when-no-data.json|-|server-metrics.json"
+    "G19|gate-judged-nothing.json|-|-"
 )
+# G19 is spec 011: client rules declared and none judged (one names a sampler plain.jtl lacks, one is switched off).
+# The top-level status reads NOT_EVALUATED, as gate.status does; it read UNKNOWN, the word for no client rule, before.
 # G18 is spec 009: whenNoData over G5's payload, whose db series 'nothing' came back EMPTY. pass and fail make that NO DATA
 # a verdict with no number (serverStatus FAIL, from the fail), the default keeps it NO DATA, and an assert with data is
 # judged on its number whatever its whenNoData says.

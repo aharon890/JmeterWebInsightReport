@@ -179,7 +179,7 @@ test.describe('Server tab — the board', () => {
     const board = await sweep('the board');
     expect(board.tab, 'the sweep must see the board, not an empty pane').toContain('cpu-headroom');
     // innerText is what is painted, so the chip's text-transform makes it upper case.
-    expect(board.chip.toLowerCase(), 'the sweep must see the chip').toContain('kafka fail');
+    expect(board.chip.toLowerCase(), 'the sweep must see the chip').toContain('server fail');
 
     // Every reason row and every chart, open at once.
     await page.evaluate(() => {
@@ -349,18 +349,19 @@ test.describe('Server tab — the board', () => {
     await expect(page.locator('.wir-gate-badge .wir-observe')).toHaveCount(0);
   });
 
-  test('[R] the header chip names the worst BUILDING gate and counts the rest', async ({ page }) => {
+  test('[R] the header chip says the server side\'s word and nothing else', async ({ page }) => {
     await loadClean(page, 'E26');
-    // D17. kafka FAILs and db only WARNs; the chip names the worst and counts the rest by state (B2:
-    // "1 more" hid db's WARN, as Grafana's rule stats and the Prometheus alerts page would not).
+    // D17, spec 011 (the owner, 2026-12-11: "leave this to detailed view"). kafka FAILs and db only WARNs; the chip
+    // says the side's word, serverStatus's, and names no component and counts nothing: the Server tab's cards do.
     const chip = page.locator('.wir-server-chip');
     await expect(chip).toBeVisible();
-    await expect(chip).toHaveText('Server · Kafka FAIL · 1 warn');
+    await expect(chip).toHaveText('Server FAIL');
     await expect(chip).toHaveClass(/badge-fail/);
+    await expect(chip).toHaveAttribute('data-wir-chip-state', 'FAIL');
   });
 
   test('[R] L3-6: the header chip is the way to the Server tab, from any tab', async ({ page }) => {
-    // The chip names a gate and counts the rest - a pointer to the tab, and it was a
+    // The chip is the server side's word - a pointer to the tab, and it was a
     // <span> nobody could follow. It is a button now, bound by report.js to the same switchTab
     // the tab bar uses (data-wir-tab, a listener - no inline handler for the sweep to excuse).
     await loadClean(page, 'E26');
@@ -407,22 +408,23 @@ test.describe('Server tab — the board', () => {
     const db = byCard.db;
     expect(kafka[0]).toBe('FAIL');
     expect(db[0]).toBe('WARN');
-    // ERROR sorts above PASS: a check the file asked for never ran, which is more interesting
-    // than one that passed (spec 008: an INVALID rule and a source that failed both read ERROR).
-    expect(db.indexOf('ERROR')).toBeGreaterThanOrEqual(0);
-    expect(db.lastIndexOf('ERROR')).toBeLessThan(db.indexOf('PASS'));
-    // ...and the other words sink below it: LOW COVERAGE reads SKIPPED, as LOAD NOT ACHIEVED does.
-    expect(db.indexOf('PASS')).toBeLessThan(db.indexOf('SKIPPED'));
-    expect(kafka.indexOf('PASS')).toBeLessThan(kafka.indexOf('SKIPPED'));
+    // NOT JUDGED sorts above PASS: a check the file asked for decided nothing, which is more interesting
+    // than one that passed (spec 011: an INVALID rule, a failed source, no data and a skip all read NOT JUDGED).
+    for (const card of [kafka, db]) {
+      expect(card.indexOf('NOT JUDGED')).toBeGreaterThanOrEqual(0);
+      expect(card.lastIndexOf('NOT JUDGED')).toBeLessThan(card.indexOf('PASS'));
+    }
+    // ...and the one the tester switched off sinks below PASS.
     expect(kafka.indexOf('PASS')).toBeLessThan(kafka.indexOf('DISABLED'));
     const statuses = kafka.concat(db);
+    for (const retired of ['ERROR', 'SKIPPED', 'NO DATA']) expect(statuses).not.toContain(retired);
 
     // Every unjudged KPI explains itself in the evaluator's own words.
     const reasons = await page.evaluate(() =>
       Array.from(document.querySelectorAll('#serverKpiTable tbody tr.wir-reason-row'))
         .map((r) => r.textContent!.trim()));
     expect(reasons.length).toBe(statuses.filter((s) =>
-      ['ERROR', 'SKIPPED', 'NO DATA', 'DISABLED'].includes(s)).length);
+      ['NOT JUDGED', 'DISABLED'].includes(s)).length);
     expect(reasons.some((r) => r.includes('is not a reducer'))).toBe(true);
     expect(reasons.some((r) => r.includes('coverage'))).toBe(true);
   });
@@ -1771,19 +1773,24 @@ test.describe('Server tab — the honest empty states', () => {
 
       const chip = (id: string) => page.locator('#serverKpiTable tbody tr.wir-kpi-row')
         .filter({ has: page.locator(`.wir-kpi-name:text-is("${id}")`) }).locator('.wir-chip');
-      // What needs no series is exact without one — a file defect, a parked assert, a load condition.
-      await expect(chip('typo-reducer')).toHaveText('ERROR');
+      // What needs no series is exact without one — a file defect, a parked assert, a load condition. Each reads its
+      // word (spec 011: NOT JUDGED, or DISABLED) and its reason says which it is.
+      await expect(chip('typo-reducer')).toHaveText('NOT JUDGED');
       await expect(chip('parked')).toHaveText('DISABLED');
-      await expect(chip('needs-load')).toHaveText('SKIPPED');
+      await expect(chip('needs-load')).toHaveText('NOT JUDGED');
       // Everything else waits for its actual half, and says so.
       await expect(chip('lag-spike')).toHaveText('NOT JUDGED');
+      const reasonOf = await page.evaluate(() => Object.fromEntries((window as any).WIR.serverKpis._board()
+        .map((r: any) => [r.id, r.notJudged])));
+      expect([reasonOf['typo-reducer'], reasonOf['needs-load'], reasonOf['lag-spike']])
+        .toEqual(['INVALID_RULE', 'LOAD_NOT_ACHIEVED', null]);
       await expect(page.locator('.wir-uncollected-row').first()).toContainText('Not collected yet');
       await expect(board).toContainText('nothing collected yet');
       // The status filter chip for those rows reads as the row's chip does, never the raw token
-      // (review:C) — NOT_EVALUATED is a value appended past the fixed order on this report.
+      // (review:C), and is one chip with the rows that decided nothing for a reason (spec 011).
       const statusChips = await page.locator('#tab-server .wir-table-toolbar[data-table="serverKpiTable"] .wir-status-chip')
         .allTextContents();
-      expect(statusChips.some((c) => /^NOT JUDGED \d+$/.test(c)), statusChips.join(' | ')).toBe(true);
+      expect(statusChips.filter((c) => /^NOT JUDGED \d+$/.test(c)), statusChips.join(' | ')).toHaveLength(1);
       expect(statusChips.some((c) => c.indexOf('_') >= 0), 'a raw token on a chip: ' + statusChips.join(' | '))
         .toBe(false);
 
@@ -1840,7 +1847,8 @@ test.describe('Server tab — the honest empty states', () => {
       await expect(board).toContainText('declare no server asserts');
       await expect(board).toContainText('generated with 12');
       await expect(board).toContainText('the header still shows the verdict the build took');
-      await expect(page.locator('.wir-server-chip')).toContainText('Kafka FAIL');
+      // The header keeps the build's word (spec 011: the side's word alone, no component).
+      await expect(page.locator('.wir-server-chip')).toHaveText('Server FAIL');
     });
 
   test('[U] ...and on the interim report it claims no verdict the header does not show (review:D)',

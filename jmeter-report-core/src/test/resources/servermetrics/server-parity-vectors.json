@@ -155,7 +155,7 @@
   "TOO_FEW_POINTS": "tooFewPoints"
  },
  "reasonGroups": {
-  "_comment": "Spec 008 (G2): NotJudged.group() and WIR.status.REASON_GROUP - the one of three words a reason reads as, beside DISABLED. The JSON's notJudgedGroup is this value.",
+  "_comment": "Spec 008 (G2): NotJudged.group() and WIR.status.REASON_GROUP - the group a reason belongs to. The JSON's notJudgedGroup is this value, and whenNoData reads only NO_DATA; since spec 011 every group but DISABLED reads NOT JUDGED (groupWords).",
   "DISABLED": "DISABLED",
   "NO_MATCH": "NO_DATA",
   "NO_VALUE": "NO_DATA",
@@ -166,11 +166,21 @@
   "TOO_FEW_POINTS": "SKIPPED"
  },
  "groupWords": {
-  "_comment": "Spec 008: NotJudged.Group.word() and WIR.status.GROUP_WORD - how a group reads on the page and the console.",
-  "NO_DATA": "NO DATA",
-  "ERROR": "ERROR",
-  "SKIPPED": "SKIPPED",
+  "_comment": "Spec 011 (S1, 2026-12-12): NotJudged.Group.word() and WIR.status.GROUP_WORD - how a group reads on the page and the console: one word for no verdict, beside DISABLED.",
+  "NO_DATA": "NOT JUDGED",
+  "ERROR": "NOT JUDGED",
+  "SKIPPED": "NOT JUDGED",
   "DISABLED": "DISABLED"
+ },
+ "chipWords": {
+  "_comment": "Spec 011: ServerGateEvaluation.Chip.wordOf and WIR.status.chipLabel - how a side's state reads in the header, the Summary card and the console. The states keep their names in the data (data-wir-chip-state, chartData).",
+  "PASS": "PASS",
+  "WARN": "WARN",
+  "FAIL": "FAIL",
+  "NOT_EVALUATED": "NOT JUDGED",
+  "NOT_JUDGED": "NOT JUDGED",
+  "NOT_COLLECTED": "NOT JUDGED",
+  "REFUSED": "NOT JUDGED"
  },
  "configErrorReasons": [
   "INVALID_RULE",
@@ -5666,7 +5676,7 @@
    "expect": {
     "status": "NOT_JUDGED",
     "notJudged": "INVALID_RULE",
-    "detail": "\"onMissing\" is not a key of a server assert. To say what no data means for this assert, write \"whenNoData\": \"pass\" or \"fail\" (the default is \"notJudged\"). It reads only NO DATA - a query that matched nothing, or no point in the judged time; a failed source and a broken rule stay errors, and a coverage floor or a minimum of points still decides.",
+    "detail": "\"onMissing\" is not a key of a server assert. To say what no data means for this assert, write \"whenNoData\": \"pass\" or \"fail\" (the default is \"notJudged\"). It acts only where there is no data - a query that matched nothing, or no point in the judged time; a failed source and a broken rule stay not judged, and a coverage floor or a minimum of points still decides.",
     "pointsJudged": null
    }
   },

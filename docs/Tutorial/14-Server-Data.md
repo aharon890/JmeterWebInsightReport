@@ -206,13 +206,13 @@ The run's window is from its earliest sample's start to its latest sample's end.
 | The CSV | What the report says | Fix |
 |---|---|---|
 | covers the run | judged | — |
-| starts or ends inside the run | judged on the points it has, the hole named beside the verdict; `SKIPPED` (`LOW_COVERAGE`) only under a `collection.coverageFloor` the file sets | export the whole window |
-| is entirely outside the run, by a whole number of hours | `ERROR` (`SOURCE_FAILED`): "…none inside the run … They start 3h late, which is usually a time zone" | write the zone (`Z` for UTC, or `+03:00`), or set `webinsight.report.servermetrics.timezone`, or move it with `.clockoffset` |
-| is entirely outside the run, by seconds | `ERROR` (`SOURCE_FAILED`), naming the shift as clock skew | `webinsight.report.servermetrics.clockoffset=-30s` |
-| is from another day | `ERROR` (`SOURCE_FAILED`): "The file covers another period" | export the run's window |
-| has rows before and after the run and none inside it | `ERROR` (`SOURCE_FAILED`): "…none inside the run … before and after the run" | export the run's window |
-| has times with no zone | `ERROR` (`SOURCE_FAILED`) naming the line | add the zone, or `.timezone` |
-| has epoch seconds, microseconds or nanoseconds | `ERROR` (`SOURCE_FAILED`) naming the unit | epoch **milliseconds** |
+| starts or ends inside the run | judged on the points it has, the hole named beside the verdict; `NOT JUDGED` (`LOW_COVERAGE`) only under a `collection.coverageFloor` the file sets | export the whole window |
+| is entirely outside the run, by a whole number of hours | `NOT JUDGED` (`SOURCE_FAILED`): "…none inside the run … They start 3h late, which is usually a time zone" | write the zone (`Z` for UTC, or `+03:00`), or set `webinsight.report.servermetrics.timezone`, or move it with `.clockoffset` |
+| is entirely outside the run, by seconds | `NOT JUDGED` (`SOURCE_FAILED`), naming the shift as clock skew | `webinsight.report.servermetrics.clockoffset=-30s` |
+| is from another day | `NOT JUDGED` (`SOURCE_FAILED`): "The file covers another period" | export the run's window |
+| has rows before and after the run and none inside it | `NOT JUDGED` (`SOURCE_FAILED`): "…none inside the run … before and after the run" | export the run's window |
+| has times with no zone | `NOT JUDGED` (`SOURCE_FAILED`) naming the line | add the zone, or `.timezone` |
+| has epoch seconds, microseconds or nanoseconds | `NOT JUDGED` (`SOURCE_FAILED`) naming the unit | epoch **milliseconds** |
 
 A wide export (say, "last 24 hours") whose local times are written as `Z` is the one mistake no check
 can see: it covers the run, on the wrong hour. Compare the **Window judged** line on the Server tab
@@ -222,18 +222,18 @@ with the times your monitoring tool shows.
 
 | You see | Why | Fix |
 |---|---|---|
-| Server tab: **Add the server data** / chip `Server · NO DATA` | this report was built without server data | follow the panel. After **Rebuild report with server data**, reload the same report (or click **Open report**); after Tools › Generate HTML report or `jmeter -g`, open the one in the new output folder |
+| Server tab: **Add the server data** / chip `Server NOT JUDGED` | this report was built without server data | follow the panel. After **Rebuild report with server data**, reload the same report (or click **Open report**); after Tools › Generate HTML report or `jmeter -g`, open the one in the new output folder |
 | the line under **Server data (CSV)** reads `Overridden by webinsight.report.servermetrics = … - this is the file Rebuild reads` | JMeter was started with that property (`-J`, `-q` or `user.properties`), and it wins over the field | remove it there and restart JMeter, or point it at this run's file |
 | the line under **Server data (CSV)** warns the file was saved before this run ended | it is probably the previous run's export | export this run's window again |
 | **Rebuild report with server data** refuses a `${name}` | a test-plan variable in a field edited since the run, or in any field after JMeter restarted (there is no run to read it from); it exists only while a test runs. `${timestamp}` in Report Filename is the plugin's own and is left alone | `${__P(name)}`, with the property set when JMeter starts |
 | **Rebuild report with server data** refuses `the backslash before ${…} stops JMeter evaluating it` | a `\` right before `${` is an escape to JMeter's function parser, so the function never runs | write the path with `/`, as the refusal shows it |
-| `NO DATA` (`NO_MATCH`) — "no row of the CSV names component db, metric connections" | no row carries that pair | the names table under **Add the server data**; the console lists the pairs the file does carry |
-| `ERROR` (`SOURCE_FAILED`) — "no row names component app, metric cpu.pct; 62 rows name App/cpu.pct" | a case or `.`/`_`/`-` difference | write the names exactly as the annotations do |
-| `ERROR` (`INVALID_RULE`) — "sustainedFor 30s is not a whole number of the data's measured 4s spacing" | the export's interval does not divide the `sustainedFor` | a `sustainedFor` that is a multiple of both the interval and the step (`60s` for 4 s rows at 15 s) |
+| `NOT JUDGED` (`NO_MATCH`) — "no row of the CSV names component db, metric connections" | no row carries that pair | the names table under **Add the server data**; the console lists the pairs the file does carry |
+| `NOT JUDGED` (`SOURCE_FAILED`) — "no row names component app, metric cpu.pct; 62 rows name App/cpu.pct" | a case or `.`/`_`/`-` difference | write the names exactly as the annotations do |
+| `NOT JUDGED` (`INVALID_RULE`) — "sustainedFor 30s is not a whole number of the data's measured 4s spacing" | the export's interval does not divide the `sustainedFor` | a `sustainedFor` that is a multiple of both the interval and the step (`60s` for 4 s rows at 15 s) |
 | console: `WARNING component db: every catalogue metric it asks for (3) came back empty` | nothing in the source answers for that component | its `match`, or whether its exporter is collected at all |
-| `ERROR` (`SOURCE_FAILED`) — "…has 6 cells where the header has 5" | an unquoted `,` inside a value (`90,9`) | a `.` decimal point, or quote the cell |
-| `ERROR` (`SOURCE_FAILED`) — "…none inside the run…" | the times miss the run | [Lining up](#lining-up-the-data-with-the-run) |
-| chip `Server · ERROR` | the payload belongs to another run, or the CSV could not be read | the tab says which |
+| `NOT JUDGED` (`SOURCE_FAILED`) — "…has 6 cells where the header has 5" | an unquoted `,` inside a value (`90,9`) | a `.` decimal point, or quote the cell |
+| `NOT JUDGED` (`SOURCE_FAILED`) — "…none inside the run…" | the times miss the run | [Lining up](#lining-up-the-data-with-the-run) |
+| chip `Server NOT JUDGED`, its tooltip saying the payload was refused | the payload belongs to another run, or the CSV could not be read | the tab says which |
 | the report says nothing was declared, and the console printed `CONFIG ERROR — JMeter received a property named "webinsight"` | PowerShell split an unquoted `-J` | put the settings in `run.properties`, or quote each `-J` |
 | `WARNING — … holds a control character` | a single backslash in a properties-file path | forward slashes |
 | JMeter: "Cannot write to '…' as folder is not empty" | Tools › Generate HTML report's output folder, or `jmeter -g`'s `-o`, already holds files (the Rebuild button writes over its report and needs no new folder) | a new folder |

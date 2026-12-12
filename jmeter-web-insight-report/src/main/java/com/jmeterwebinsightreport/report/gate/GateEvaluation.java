@@ -178,13 +178,12 @@ public final class GateEvaluation {
         // words — the same line the console prints, so the log and the terminal cannot describe
         // one run in two vocabularies. (The old line printed every reason including zeroes;
         // with seven of them that is wallpaper.)
-        // By group since spec 008 ("2 error, 1 no data"), the console's words: GateSummary.notJudgedCounts().
-        String reasons = String.join(", ", gate.notJudgedCounts());
-        log.info("Quality gate: {} — {} declared, {} passed, {} warned, {} failed, "
-                        + "{} not judged{}",
+        // Since spec 011 the console's own line, GateSummary.countsText(): "4 passed, 2 not judged, 1 disabled".
+        // It printed "3 not judged (2 not judged, 1 disabled)" once three groups shared one word.
+        String counts = gate.countsText();
+        log.info("Quality gate: {} — {} declared{}",
                 gate.status() == null ? "NOT JUDGED" : gate.status(),
-                gate.declared(), gate.passed(), gate.warned(), gate.failed(),
-                gate.notJudged(), reasons.length() == 0 ? "" : " (" + reasons + ")");
+                gate.declared(), counts.isEmpty() ? "" : ", " + counts);
     }
 
     /** Every declared rule, in file order, derived ones included. */

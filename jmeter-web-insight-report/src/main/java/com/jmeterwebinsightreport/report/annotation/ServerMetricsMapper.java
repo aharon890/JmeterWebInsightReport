@@ -759,11 +759,11 @@ public final class ServerMetricsMapper {
                 + "on another), each saying which end was missed.");
         m.put("warnAt", "\"warnAt\" is not a key of a server assert. There is no implicit 80% "
                 + "warning; write the warn band you mean: \"warn\": {\"gt\": 640}.");
-        // Spec 009: it names the key that says what no data means, which reads NO DATA only - never an error or a skip.
+        // Spec 009: it names the key that says what no data means, which acts on no data only - never on an error or a skip.
         m.put("onMissing", "\"onMissing\" is not a key of a server assert. To say what no data means for "
                 + "this assert, write \"whenNoData\": \"pass\" or \"fail\" (the default is \"notJudged\"). "
-                + "It reads only NO DATA - a query that matched nothing, or no point in the judged time; a failed "
-                + "source and a broken rule stay errors, and a coverage floor or a minimum of points still decides.");
+                + "It acts only where there is no data - a query that matched nothing, or no point in the judged time; a failed "
+                + "source and a broken rule stay not judged, and a coverage floor or a minimum of points still decides.");
         m.put("onLoadShortfall", "\"onLoadShortfall\" is not a key of a server assert. State the load "
                 + "the assert needs instead — \"requiresLoad\": {\"target\": {\"scope\": \"overall\"}, "
                 + "\"metric\": \"throughput\", \"gte\": 10} — and a run that missed it leaves this server "

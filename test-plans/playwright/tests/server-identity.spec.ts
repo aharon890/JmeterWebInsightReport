@@ -435,7 +435,7 @@ test.describe('A retired key is shown, refused and removable in the editor (R1-1
       W.serverKpis.reread();
     });
     // Java: INVALID_RULE — a top-level "sustainedFor" is ignored. The mirror judged it FAIL.
-    await expect(rowsNamed(page, 'lag-spike').locator('.wir-chip')).toHaveText('ERROR');
+    await expect(rowsNamed(page, 'lag-spike').locator('.wir-chip')).toHaveText('NOT JUDGED');
 
     await page.evaluate(() => {
       const W = (window as any).WIR.serverKpis;
@@ -457,12 +457,14 @@ test.describe('A retired key is shown, refused and removable in the editor (R1-1
     const written = (await writtenKpis(page)).find((k: any) => k.id === 'lag-spike');
     expect(written.sustainedFor, 'the retired key survived the Save').toBeUndefined();
     expect(written.reduce).toEqual({ kind: 'max', over: { sustainedFor: '5s' } });
-    await expect(rowsNamed(page, 'lag-spike').locator('.wir-chip')).not.toHaveText('ERROR');
+    // By the reason, not the word: since spec 011 every row that decided nothing reads NOT JUDGED.
+    expect(await page.evaluate(() => (window as any).WIR.serverKpis._board()
+      .filter((r: any) => r.id === 'lag-spike').map((r: any) => r.notJudged))).not.toContain('INVALID_RULE');
   });
 });
 
 test.describe('divideBy is retired: a ratio is divided in the query (spec 006)', () => {
-  test('[U] an assert carrying divideBy is ERROR in the mapper\'s words until the key is removed', async ({ page }) => {
+  test('[U] an assert carrying divideBy is NOT JUDGED in the mapper\'s words until the key is removed', async ({ page }) => {
     await openServer(page);
     await page.evaluate(() => {
       const W = (window as any).WIR;
@@ -472,7 +474,7 @@ test.describe('divideBy is retired: a ratio is divided in the query (spec 006)',
       W.serverKpis.reread();
     });
     // Java: INVALID_RULE — a retired key, refused with the replacement named.
-    await expect(rowsNamed(page, 'cpu-load-met').locator('.wir-chip')).toHaveText('ERROR');
+    await expect(rowsNamed(page, 'cpu-load-met').locator('.wir-chip')).toHaveText('NOT JUDGED');
 
     await page.evaluate(() => {
       const W = (window as any).WIR.serverKpis;

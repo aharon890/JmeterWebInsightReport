@@ -164,6 +164,37 @@ class ThymeleafReportRendererTest {
     }
 
     /**
+     * Spec 011: the client badge answers for the client rules alone. Declared client rules that judged nothing read
+     * ASSERTS NOT JUDGED beside judged server asserts too; it read SERVER ASSERTS ONLY there, because the server side
+     * set the one "declared" flag the badge asked. SERVER ASSERTS ONLY stays for a run with no client rule.
+     */
+    @Test
+    void render_clientRulesThatJudgedNothingReadNotJudgedBesideJudgedServerAsserts() throws Exception {
+        ReportData data = com.jmeterwebinsightreport.report.gate.ServerFixtures.run();
+        String server = com.jmeterwebinsightreport.report.gate.ServerFixtures.block(null,
+                com.jmeterwebinsightreport.report.gate.ServerFixtures.kpi("lag", "lag", 500, null));
+        com.jmeterwebinsightreport.report.gate.ServerGateEvaluation judged =
+                com.jmeterwebinsightreport.report.gate.ServerFixtures.evaluate(server,
+                        com.jmeterwebinsightreport.report.gate.ServerFixtures.payloadJson("r",
+                                com.jmeterwebinsightreport.report.gate.ServerFixtures.ok("lag", 100)), data);
+        assertTrue(judged.evaluated(), "sanity: the server side was judged");
+        com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();
+
+        ReportAnnotations ghost = json.readValue("{\"assertions\":[{\"id\":\"ghost\","
+                + "\"target\":{\"sampler\":\"GET /not-in-this-run\"},\"metric\":\"p95\",\"fail\":{\"gt\":1}}]}",
+                ReportAnnotations.class);
+        String both = renderer.render(data, ChartDataJson.of(data), "", "", "", ghost, null, null,
+                com.jmeterwebinsightreport.report.gate.GateEvaluation.of(data, ghost), judged);
+        assertTrue(both.contains(">ASSERTS NOT JUDGED<"), "the client rules were declared and judged nothing");
+        assertFalse(both.contains("SERVER ASSERTS ONLY"), "the client side is not empty");
+
+        ReportAnnotations none = new ReportAnnotations();
+        String serverOnly = renderer.render(data, ChartDataJson.of(data), "", "", "", none, null, null,
+                com.jmeterwebinsightreport.report.gate.GateEvaluation.of(data, none), judged);
+        assertTrue(serverOnly.contains(">SERVER ASSERTS ONLY<"), "no client rule: the server side's alone");
+    }
+
+    /**
      * A run that declared nothing must not claim a pass, however clean it was.
      *
      * <p>The fallback badge rendered {@code badge-pass} / "ALL PASSED" whenever the run recorded

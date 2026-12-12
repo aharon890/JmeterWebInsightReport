@@ -124,7 +124,7 @@ test('with data the key changes nothing: lag is judged on its number', () => {
 test('the "not judged" box counts only the row that decided nothing', () => {
     const WIR = page();
     const html = WIR.serverKpis._problemsHtml();
-    assert.ok(html.includes('1 server assert was not judged (1 no data)'), html);
+    assert.ok(html.includes('<strong>1 server assert was not judged</strong>'), html);
 });
 
 test('a Save of another field writes whenNoData back as the file wrote it', () => {

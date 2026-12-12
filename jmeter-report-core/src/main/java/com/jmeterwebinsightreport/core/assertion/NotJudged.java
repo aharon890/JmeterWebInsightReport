@@ -249,15 +249,15 @@ public enum NotJudged {
     }
 
     /**
-     * The one of three words a reader is shown for this reason (spec 008, the owner's G2, 2026-12-10: "too
-     * many statuses for not judged"), beside {@link Group#DISABLED}, which stays itself. The reason stays the
-     * sentence under the word; every key and count of the JSON keeps the reason, and {@code notJudgedGroup}
-     * beside {@code notJudged} names the group.
+     * The group of this reason (spec 008): {@link Group#NO_DATA}, nothing in the data answers for the assert;
+     * {@link Group#ERROR}, the file or the source is wrong; {@link Group#SKIPPED}, the data is there and the run
+     * or a minimum the tester set stood the assert down; {@link Group#DISABLED}, the file switched it off. Every
+     * key and count of the JSON keeps the reason, and {@code notJudgedGroup} beside {@code notJudged} names the
+     * group; {@code whenNoData} (spec 009) reads only {@link Group#NO_DATA}.
      *
-     * <p>Grouped by what the reader does next, as Grafana's alert states and Jenkins' test counts are:
-     * {@link Group#NO_DATA}, nothing in the data answers for the assert; {@link Group#ERROR}, the file or the
-     * source is wrong; {@link Group#SKIPPED}, the data is there and the run or a minimum the tester set stood the
-     * assert down. LOW_COVERAGE reads SKIPPED and stays a config error ({@link #isConfigError()}): STRICT and
+     * <p>Since spec 011 (the owner's S1, 2026-12-12: "status should be 1 true status per assert") every group but
+     * DISABLED reads NOT JUDGED on the page and the console, with the reason's sentence under it
+     * ({@link Group#word()}). LOW_COVERAGE stays a config error ({@link #isConfigError()}): STRICT and
      * {@code server.failonerror} still count it as a check that never ran. JUnit is unchanged.
      *
      * <p>No {@code default} arm, as {@link #countKey()}: a reason added later must choose its group.
@@ -279,16 +279,16 @@ public enum NotJudged {
     }
 
     /**
-     * The words a not-judged result is shown in (spec 008). {@link #word()} is the page's and the console's
-     * word ({@code WIR.status.GROUP_WORD}, pinned by {@code groupWords}); {@link #wireName()} is the value of
-     * the JSON's {@code notJudgedGroup}. The declaration order is the order a human-facing list counts them
-     * in: errors first, as {@link NotJudged#displayOrder()} puts the config errors first, and DISABLED, the
-     * one the tester chose, last.
+     * The groups a not-judged result falls in (spec 008). {@link #word()} is the page's and the console's
+     * word ({@code WIR.status.GROUP_WORD}, pinned by {@code groupWords}): NOT JUDGED for all three groups that
+     * decided nothing, DISABLED for the one the tester switched off (spec 011, S1). {@link #wireName()} is the
+     * value of the JSON's {@code notJudgedGroup}, unchanged since 5.0.0. The declaration order is the order a
+     * human-facing list counts them in: the not judged first, and DISABLED, the one the tester chose, last.
      */
     public enum Group {
-        ERROR("ERROR"),
-        NO_DATA("NO DATA"),
-        SKIPPED("SKIPPED"),
+        ERROR("NOT JUDGED"),
+        NO_DATA("NOT JUDGED"),
+        SKIPPED("NOT JUDGED"),
         DISABLED("DISABLED");
 
         private final String word;
@@ -297,12 +297,12 @@ public enum NotJudged {
             this.word = word;
         }
 
-        /** How the group reads on the page and the console: NO DATA, ERROR, SKIPPED, DISABLED. */
+        /** How the group reads on the page and the console: NOT JUDGED, or DISABLED (spec 011). */
         public String word() {
             return word;
         }
 
-        /** How a count line names the group: "2 error, 1 no data" - the word in lower case. */
+        /** How a count line names the group: "2 not judged, 1 disabled" - the word in lower case. */
         public String label() {
             return word.toLowerCase(java.util.Locale.ROOT);
         }

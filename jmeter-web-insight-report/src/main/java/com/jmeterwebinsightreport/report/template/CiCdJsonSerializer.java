@@ -144,21 +144,25 @@ public class CiCdJsonSerializer {
             }
             cicd.put("tool", tool);
         }
-        cicd.put("status", overallStatus != null ? overallStatus.name() : "UNKNOWN");
+        // A declared client gate that judged nothing reads NOT_EVALUATED, the word gate.status uses (spec 011);
+        // UNKNOWN is for a run with no client rule. hasGate(), never gate != null: a run with no rule hands over an
+        // empty gate, and must keep UNKNOWN.
+        boolean gateRan = gate != null && gate.hasGate();
+        cicd.put("status", overallStatus != null ? overallStatus.name()
+                : gateRan ? ServerGateEvaluation.NOT_EVALUATED : "UNKNOWN");
         // D24: the server side's own word, beside the client's and never folded into it — present
         // exactly when serverGates is, so a pipeline that reads one reads the other.
         if (server != null && server.evaluated()) {
             cicd.put("serverStatus", server.serverStatus());
         }
         // "UNKNOWN" conflated two very different situations: no thresholds were configured, and
-        // thresholds were evaluated but produced no verdict. A pipeline reading only `status`
-        // could not tell "the gate is not set up" from "the gate ran", which is how a typo in
-        // -Jwebinsight.report.annotations silently turned the quality gate off.
+        // thresholds were evaluated but produced no verdict. `status` itself tells them apart since
+        // spec 011 (UNKNOWN, NOT_EVALUATED), and assertsEvaluated says whether any gate ran: a typo in
+        // -Jwebinsight.report.annotations once silently turned the quality gate off.
         // A gate that ran counts as evaluated even when it produced no per-sampler verdict —
         // every rule unmatched, or invalid before it could match. Reading only the sampler map
         // said the gate was never set up about a gate that had just failed the build in the `gate`
         // block three keys below, which is the one thing this pair of fields exists to prevent.
-        boolean gateRan = gate != null && gate.hasGate();
         // One vocabulary. The sla* keys were emitted beside these as deprecated aliases for
         // exactly one release; that dialect is no longer a supported way to declare a gate, so
         // there is no longer a reader who could be speaking that dialect on purpose.

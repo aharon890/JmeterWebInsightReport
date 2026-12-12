@@ -85,9 +85,10 @@ class GateSummaryTest {
     }
 
     @Test
-    void theNotJudgedAreCountedByGroupInTheConsolesWordsAndOrder() {
-        // Spec 008 (G2): a count line names the group, "2 error, 3 skipped, 2 no data, 1 disabled" in
-        // the order ERROR, NO DATA, SKIPPED, DISABLED, zero groups left out; the groups sum to notJudged.
+    void theNotJudgedAreCountedInOneWordBesideDisabled() {
+        // Spec 011 (the owner's S1, 2026-12-12): every group but DISABLED reads NOT JUDGED, so a count line says
+        // "7 not judged, 1 disabled", zero entries left out. The groups stay, and still sum to notJudged: they are
+        // the JSON's notJudgedGroup and whenNoData's test.
         GateSummary gate = GateSummary.of(oneOfEachReason());
         int sum = 0;
         for (NotJudged.Group g : NotJudged.Group.values()) {
@@ -98,12 +99,28 @@ class GateSummaryTest {
         assertEquals(2, gate.notJudged(NotJudged.Group.NO_DATA));
         assertEquals(3, gate.notJudged(NotJudged.Group.SKIPPED));
         assertEquals(1, gate.notJudged(NotJudged.Group.DISABLED));
-        assertEquals(Arrays.asList("2 error", "2 no data", "3 skipped", "1 disabled"), gate.notJudgedCounts());
+        assertEquals(Arrays.asList("7 not judged", "1 disabled"), gate.notJudgedCounts());
 
         List<RuleResult> some = Arrays.asList(
                 RuleResult.of(rule("ok"), AssertionStatus.PASS, new ArrayList<>(), 1),
                 RuleResult.notJudged(rule("short"), NotJudged.TOO_FEW_POINTS));
-        assertEquals(Arrays.asList("1 skipped"), GateSummary.of(some).notJudgedCounts());
+        assertEquals(Arrays.asList("1 not judged"), GateSummary.of(some).notJudgedCounts());
+    }
+
+    @Test
+    void theCountsReadInTheConsolesOrderWithZerosLeftOut() {
+        // Spec 011: one line of counts for the console and the Summary card, "passed, warned, failed, not judged,
+        // disabled", each part only when it holds any.
+        assertEquals("7 not judged, 1 disabled", GateSummary.of(oneOfEachReason()).countsText());
+        List<RuleResult> some = Arrays.asList(
+                RuleResult.of(rule("ok"), AssertionStatus.PASS, new ArrayList<>(), 1),
+                RuleResult.of(rule("ok2"), AssertionStatus.PASS, new ArrayList<>(), 1),
+                RuleResult.of(rule("slow"), AssertionStatus.WARN, new ArrayList<>(), 1),
+                RuleResult.of(rule("bad"), AssertionStatus.FAIL, new ArrayList<>(), 1),
+                RuleResult.notJudged(rule("short"), NotJudged.TOO_FEW_POINTS),
+                RuleResult.notJudged(rule("off"), NotJudged.DISABLED));
+        assertEquals("2 passed, 1 warned, 1 failed, 1 not judged, 1 disabled", GateSummary.of(some).countsText());
+        assertEquals("", GateSummary.of(new ArrayList<RuleResult>()).countsText());
     }
 
     @Test

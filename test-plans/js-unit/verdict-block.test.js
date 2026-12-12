@@ -5,7 +5,8 @@
  * Copy Summary copied the summary cards and the top five — neither verdict, because the gate strip
  * and the server card are not summary cards. The block is the header's test name and time, the
  * client verdict in the header badge's word with the gate strip's own counts (or "none declared"),
- * the server verdict in the header chip's words when server asserts are declared, the strip's "Draft
+ * the server verdict in the header chip's word with the Summary card's count line when server asserts
+ * are declared (spec 011: no component is named), the strip's "Draft
  * differs" line when it shows one, and the report's file name.
  *
  * Two halves: the text, from the facts the button collects (verdictBlockText — pure, over plain
@@ -29,8 +30,8 @@ const FULL = {
     testName: 'E25 Asserts',
     generated: 'Generated: 16 Oct 2026, 14:02',
     asserts: { badge: 'ASSERTS FAIL', status: 'FAIL', declared: 13,
-        counts: [{ n: 3, label: 'failed' }, { n: 6, label: 'passed' }, { n: 1, label: 'error' }] },
-    server: { word: 'FAIL', label: 'Kafka', others: 1, othersText: '1 warn' },
+        counts: [{ n: 3, label: 'failed' }, { n: 6, label: 'passed' }, { n: 1, label: 'not judged' }] },
+    server: { word: 'FAIL', countLine: '12 server asserts: 4 passed, 1 warned, 1 failed, 5 not judged, 1 disabled' },
     draftDiffers: true,
     fileName: 'E25-report.html'
 };
@@ -38,8 +39,8 @@ const FULL = {
 test('AF5: every line, in order', () => {
     assert.strictEqual(text(FULL), [
         'E25 Asserts — Generated: 16 Oct 2026, 14:02',
-        'Asserts: FAIL — 13 rules declared: 3 failed, 6 passed, 1 error',
-        'Server: FAIL — Kafka · 1 warn',
+        'Asserts: FAIL — 13 rules declared: 3 failed, 6 passed, 1 not judged',
+        'Server: FAIL — 12 server asserts: 4 passed, 1 warned, 1 failed, 5 not judged, 1 disabled',
         'Draft differs — see Asserts',
         'E25-report.html'
     ].join('\n'));
@@ -51,11 +52,11 @@ test('AF5: the client word is the header badge\'s — WARNING, not the strip chi
     assert.strictEqual(text(facts).split('\n')[1], 'Asserts: WARNING — 13 rules declared: 1 warned');
     // A run whose every rule decided nothing: the badge's NOT JUDGED (spec 008).
     const none = Object.assign({}, FULL, { asserts: Object.assign({}, FULL.asserts,
-        { badge: 'ASSERTS NOT JUDGED', status: null, declared: 1, counts: [{ n: 1, label: 'no data' }] }) });
-    assert.strictEqual(text(none).split('\n')[1], 'Asserts: NOT JUDGED — 1 rule declared: 1 no data');
+        { badge: 'ASSERTS NOT JUDGED', status: null, declared: 1, counts: [{ n: 1, label: 'not judged' }] }) });
+    assert.strictEqual(text(none).split('\n')[1], 'Asserts: NOT JUDGED — 1 rule declared: 1 not judged');
     // No badge in the header (a page without metadata): the strip's own word.
     const bare = Object.assign({}, FULL, { asserts: Object.assign({}, FULL.asserts, { badge: null }) });
-    assert.strictEqual(text(bare).split('\n')[1], 'Asserts: FAIL — 13 rules declared: 3 failed, 6 passed, 1 error');
+    assert.strictEqual(text(bare).split('\n')[1], 'Asserts: FAIL — 13 rules declared: 3 failed, 6 passed, 1 not judged');
 });
 
 test('AF5: a run with no client gate says so, and claims nothing', () => {
@@ -104,14 +105,17 @@ test('AF5 review: with the strip\'s model, its counts and the badge\'s word, as 
         { badge: null, status: 'FAIL', declared: 13, counts: FULL.asserts.counts });
 });
 
-test('AF5: no server line unless server asserts are declared — and the unjudged states are named', () => {
+test('AF5: no server line unless server asserts are declared — the word, then the count line, never a component', () => {
     assert.ok(!/Server:/.test(text(Object.assign({}, FULL, { server: null }))));
-    assert.strictEqual(text(Object.assign({}, FULL, { server: { word: 'NO DATA' } })).split('\n')[2],
-        'Server: NO DATA');
-    assert.strictEqual(text(Object.assign({}, FULL, { server: { word: 'ERROR', label: null, others: 0 } })).split('\n')[2],
-        'Server: ERROR');
-    assert.strictEqual(text(Object.assign({}, FULL, { server: { word: 'PASS', label: 'Orders DB', others: 0 } })).split('\n')[2],
-        'Server: PASS — Orders DB');
+    assert.strictEqual(text(Object.assign({}, FULL, { server: { word: 'NOT JUDGED' } })).split('\n')[2],
+        'Server: NOT JUDGED');
+    assert.strictEqual(text(Object.assign({}, FULL, { server: { word: 'NOT JUDGED', countLine: null } })).split('\n')[2],
+        'Server: NOT JUDGED');
+    assert.strictEqual(text(Object.assign({}, FULL, { server: { word: 'PASS', countLine: '1 server assert: 1 passed' } }))
+        .split('\n')[2], 'Server: PASS — 1 server assert: 1 passed');
+    // A fact the page no longer collects is never written: no component name, no "· 1 warn".
+    assert.strictEqual(text(Object.assign({}, FULL, { server: { word: 'PASS', label: 'Orders DB', othersText: '1 warn' } }))
+        .split('\n')[2], 'Server: PASS');
 });
 
 test('AF5: at most six lines, none empty, and plain text — nothing escaped for HTML', () => {

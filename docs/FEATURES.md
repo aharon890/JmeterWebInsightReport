@@ -496,9 +496,9 @@ Full reference with the meaning and the fix for each:
   cannot be computed by two different rules. A rule that measured eleven samplers and could not
   measure a twelfth reports the worst of the eleven, so a genuine `FAIL` among them stands.
 - **Nothing gated ≠ passed.** A gate of nothing but NOT_JUDGED rules reports NOT JUDGED
-  (`gate.status` `NOT_EVALUATED`). A run with no rules at all has no gate: the header reads
-  NO ASSERTS DECLARED, and the JSON reports `assertsEvaluated: false` unless server asserts were
-  judged. Either way the top-level `status` is `UNKNOWN`. It was reported, not judged.
+  (`gate.status` and the top-level `status` `NOT_EVALUATED`, since 5.1.0). A run with no rules at all has no
+  gate: the header reads NO ASSERTS DECLARED, the top-level `status` is `UNKNOWN`, and the JSON reports
+  `assertsEvaluated: false` unless server asserts were judged. It was reported, not judged.
 - **There is deliberately no "inconclusive".** In CI a fifth status must resolve to pass or
   fail anyway — as a failure it is FAIL with extra words, as a pass it is the silent green this
   feature exists to prevent. Where the honest answer is "the question was wrong", the report
@@ -506,18 +506,20 @@ Full reference with the meaning and the fix for each:
 
 ### Display
 - **Header badge** — the client gate's verdict (ASSERTS PASS / ASSERTS WARNING / ASSERTS FAIL;
-  when no client rule decided anything, NO ASSERTS DECLARED, ASSERTS NOT JUDGED, or SERVER
-  ASSERTS ONLY on a run whose server asserts alone were judged), never a draft, and never moved by
-  a server assert
+  when no client rule decided anything, NO ASSERTS DECLARED, ASSERTS NOT JUDGED when client rules were
+  declared, or SERVER ASSERTS ONLY on a run with no client rule whose server asserts were judged), never a
+  draft, and never moved by a server assert
 - **Server chip** — beside the badge on a run with server asserts, and a link to the Server tab.
-  It names the worst component, ranked FAIL > NOT JUDGED > WARN > PASS — the same fold
-  as the JSON's `serverStatus`, so the two cannot disagree — and counts the other declared
-  components by state: `Server · Kafka FAIL · 1 warn · 1 pass`. With no component reported it reads
-  `Server · nothing judged`. With server asserts declared and nothing judged it says which, in
-  the Summary card's words: `Server · NO DATA` on the interim report, in the neutral style,
-  which has collected nothing yet, and `Server · ERROR`, red-outlined, when the payload given was refused. No
-  chip at all on a run that declared no server assert
+  It says the server side's word and nothing else: `Server PASS`, `Server WARN`, `Server FAIL` or
+  `Server NOT JUDGED` — the JSON's `serverStatus`, the worst over the components (FAIL > NOT JUDGED >
+  WARN > PASS), so the two cannot disagree. It names no component and counts nothing (5.1.0): the Server
+  tab's component cards do. Declared and judged against nothing — the interim report, which has collected
+  nothing yet, or a payload that was refused — it reads `Server NOT JUDGED` in the neutral style, and its
+  tooltip and the Server tab say which. No chip at all on a run that declared no server assert
 - **Summary gate strip** — verdict, counts, and the three worst breaches with actual vs limit
+- **Summary server card** — the server side's word, one line counting every server assert in the
+  console's words (`12 server asserts: 4 passed, 1 warned, 1 failed, 5 not judged, 1 disabled`), and the
+  three that most need looking at; no component is counted there
 - **Asserts tab** — every rule, its verdict, its matches; the editor; drafts; saving
 - **Budget column** — how much of each fail band the measured value used: `24%`, `212%`, `<1%`
   when a real budget rounds away, and **empty** when there is no budget to measure. Those last

@@ -628,6 +628,23 @@ class ServerParityTest {
     }
 
     @Test
+    void everyChipStateReadsAsTheVectorFileSays() throws IOException {
+        // Spec 011: the header chip's word for a side's state. The page writes the same word with
+        // WIR.status.chipLabel, and server-parity.test.js checks it against the same block.
+        JsonNode words = vectors().get("chipWords");
+        assertNotNull(words, "the vector file pins no chip words");
+        java.util.Iterator<String> states = words.fieldNames();
+        int pinned = 0;
+        while (states.hasNext()) {
+            String state = states.next();
+            if (state.startsWith("_")) continue;
+            assertEquals(words.get(state).asText(), ServerGateEvaluation.Chip.wordOf(state), "chip word for " + state);
+            pinned++;
+        }
+        assertEquals(7, pinned, "every state the chip can hold is pinned");
+    }
+
+    @Test
     void theVectorFileCoversEveryStatusEveryReasonAndEveryReducer() throws IOException {
         // Coverage is what rots: the server-only reasons in particular have no other vector
         // file to live in, and the client file deliberately refuses them.

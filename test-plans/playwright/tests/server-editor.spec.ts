@@ -706,7 +706,7 @@ test.describe('The KPI editor', () => {
     await page.locator('#serverEditor [data-field="loadValue"]').fill('100000');
     await page.click('#serverEditorSave');
     expect((await written()).requiresLoad.gte).toBe(100000);
-    await expect(row.locator('.wir-chip')).toHaveText('SKIPPED');
+    await expect(row.locator('.wir-chip')).toHaveText('NOT JUDGED');
     await expect(row).toContainText('needs throughput ≥ 100000 /s on the whole run');
     expect(await page.evaluate(() => (window as any).WIR.serverKpis._board()
       .find((r: any) => r.id === 'cpu-headroom').detail))
@@ -779,8 +779,8 @@ test.describe('The KPI editor', () => {
     async ({ page }) => {
       await openServer(page);
       for (const [id, status, reads] of [
-        ['source-never-answered', 'FAILED', 'ERROR'],
-        ['nothing-recorded', 'EMPTY', 'NO DATA'],
+        ['source-never-answered', 'FAILED', 'NOT JUDGED'],
+        ['nothing-recorded', 'EMPTY', 'NOT JUDGED'],
       ]) {
         await editKpi(page, id);
         const line = page.locator('#serverEditor .wir-validate');

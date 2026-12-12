@@ -43,7 +43,7 @@ test.describe('Asserts tab [E25]', () => {
       .allInnerTexts();
     const seen = new Set(statuses.map(s => s.trim()));
 
-    for (const state of ['PASS', 'WARN', 'FAIL', 'NO DATA', 'DISABLED', 'ERROR']) {
+    for (const state of ['PASS', 'WARN', 'FAIL', 'NOT JUDGED', 'DISABLED']) {
       expect(seen, `no row rendered with status ${state}`).toContain(state);
     }
   });
@@ -53,12 +53,12 @@ test.describe('Asserts tab [E25]', () => {
     await loadClean(page, 'E25');
     await switchTab(page, 'asserts');
 
-    // The DISPLAY vocabulary, worst first — a mirror of SORT_RANK in report.js. ERROR sits
-    // between WARN and PASS: it is not a verdict, but a check the file asked for that never ran
-    // is still more interesting than one that passed, and the table is read top-down until it
-    // stops being interesting. The other words for "no verdict" (spec 008) sink below PASS.
+    // The DISPLAY vocabulary, worst first — a mirror of SORT_RANK in report.js. NOT JUDGED sits
+    // between WARN and PASS (spec 011): it is not a verdict, but a check the file asked for that decided
+    // nothing is still more interesting than one that passed, and the table is read top-down until it
+    // stops being interesting. DISABLED, the one the tester switched off, sinks below PASS.
     const rank: Record<string, number> = {
-      FAIL: 0, WARN: 1, ERROR: 2, PASS: 3, 'NO DATA': 4, SKIPPED: 5, DISABLED: 6,
+      FAIL: 0, WARN: 1, 'NOT JUDGED': 2, PASS: 3, DISABLED: 4,
     };
     const statuses = (await page.locator('#assertsTable tbody tr.wir-rule-row td:first-child')
       .allInnerTexts()).map(s => rank[s.trim()]);

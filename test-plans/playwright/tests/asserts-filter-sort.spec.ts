@@ -49,18 +49,20 @@ test.describe('Assertion Rules — filtering [E25]', () => {
     await openTab(page);
     const before = await page.locator('#tab-asserts .wir-status-chip').allInnerTexts();
     expect(before.map(s => s.trim())).toEqual(
-      ['FAIL 1', 'WARN 1', 'ERROR 1', 'PASS 8', 'NO DATA 1', 'DISABLED 1']);
+      ['FAIL 1', 'WARN 1', 'NOT JUDGED 2', 'PASS 8', 'DISABLED 1']);
 
     await page.click('#tab-asserts .wir-status-chip[data-status="FAIL"]');
     const after = await page.locator('#tab-asserts .wir-status-chip').allInnerTexts();
     expect(after.map(s => s.trim())).toEqual(before.map(s => s.trim()));
   });
 
-  test('a reason with no rules gets no chip', async ({ page }) => {
-    // E25 has nothing skipped, so SKIPPED must not render an empty chip.
-    // Chips are the run's own contents; a zero one would be noise that reads as a category.
+  test('a word no rule reads gets no chip, and the retired words none at all', async ({ page }) => {
+    // Chips are the run's own contents; a zero one would be noise that reads as a category. Spec 011: every row that
+    // decided nothing reads NOT JUDGED, so ERROR, NO DATA and SKIPPED are no chips any more.
     await openTab(page);
-    await expect(page.locator('#tab-asserts .wir-status-chip[data-status="SKIPPED"]')).toHaveCount(0);
+    for (const retired of ['ERROR', 'NO DATA', 'SKIPPED']) {
+      await expect(page.locator(`#tab-asserts .wir-status-chip[data-status="${retired}"]`), retired).toHaveCount(0);
+    }
   });
 
   test('searching a sampler name finds the rules that judge it without naming it',
@@ -208,13 +210,13 @@ test.describe('Assertion Rules — filtering [E25]', () => {
    * Since the collapse, an unmatched rule IS a display status with its own chip in the strip —
    * so the checkbox was a second, less discoverable way to press the same button.
    */
-  test('the NO DATA chip is how you isolate unmatched rules', async ({ page }) => {
+  test('the NOT JUDGED chip isolates the rules that decided nothing, unmatched ones included', async ({ page }) => {
     await openTab(page);
     await expect(page.locator('#assertsFilter-unmatchedOnly'),
       'the redundant checkbox must be gone').toHaveCount(0);
 
-    await page.click('#tab-asserts .wir-status-chip[data-status="NO DATA"]');
-    expect(await visible(page)).toEqual(['renamed-sampler']);
+    await page.click('#tab-asserts .wir-status-chip[data-status="NOT JUDGED"]');
+    expect((await visible(page)).slice().sort()).toEqual(['renamed-sampler', 'unknown-metric']);
   });
 
   test('Drafts only', async ({ page }) => {
@@ -429,14 +431,14 @@ test.describe('Assertion Rules — the shared table toolbar [E25]', () => {
   test('the chips are the one status control: no popover in the header', async ({ page }) => {
     await openTab(page);
     await expect(page.locator('#assertsStatusBtn')).toHaveCount(0);
-    await expect(page.locator('.wir-table-toolbar[data-table="assertsTable"] .wir-status-chip')).toHaveCount(6);
+    await expect(page.locator('.wir-table-toolbar[data-table="assertsTable"] .wir-status-chip')).toHaveCount(5);
   });
 
   test('Group by status puts the rules under a header per status, counts only, worst first', async ({ page }) => {
     await openTab(page);
     await page.selectOption('#assertsTable-group', 'status');
     const groups = page.locator('#assertsTable tr.wir-group-row');
-    await expect(groups).toHaveCount(6);
+    await expect(groups).toHaveCount(5);
     await expect(groups.first()).toContainText('FAIL');
     await expect(groups.first().locator('.wir-group-counts')).toHaveText('1 rule · 1 fail');
     // a group closes and opens

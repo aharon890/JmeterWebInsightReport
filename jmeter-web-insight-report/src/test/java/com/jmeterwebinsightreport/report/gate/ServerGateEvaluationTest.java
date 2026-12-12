@@ -17,6 +17,7 @@ import static com.jmeterwebinsightreport.report.gate.ServerFixtures.run;
 import static com.jmeterwebinsightreport.report.gate.ServerFixtures.series;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -186,18 +187,21 @@ class ServerGateEvaluationTest {
     }
 
     @Test
-    void theHeaderChipNamesTheWorstComponentAndCountsTheRest() throws Exception {
+    void theHeaderChipSaysTheSidesWordAndNothingElse() throws Exception {
+        // Spec 011 (the owner, 2026-12-11: "i do not want component's verdict in WIR in summary"): the header
+        // reads SERVER and the side's verdict, serverStatus; the components and their counts are the Server tab's.
         String doc = block(THREE,
                 kpi("k", "lag", 1, "kafka"),
                 raw("d", "db", "\"reduce\":{\"kind\":\"max\"},\"warn\":{\"gt\":1},\"fail\":{\"gt\":9999}"));
         ServerGateEvaluation e = evaluate(doc, payloadJson("r", ok("lag", 100)), run());
         ServerGateEvaluation.Chip chip = e.headerChip();
         assertNotNull(chip);
-        assertEquals("kafka", chip.getGateId());
-        assertEquals("Kafka", chip.getLabel());
         assertEquals("FAIL", chip.getStatus());
+        assertEquals(e.serverStatus(), chip.getStatus(), "one fold for the chip and the JSON (D24)");
+        assertEquals("Server FAIL", chip.getText(), "no component named, nothing counted");
         assertEquals("badge-fail", chip.getBadgeClass());
-        assertEquals(2, chip.getOthers(), "db and idle are counted, not named");
+        assertTrue(chip.getTitle().contains("Server tab"), chip.getTitle());
+        assertFalse(chip.getTitle().contains("KPI"), chip.getTitle());
     }
 
     @Test
@@ -207,9 +211,9 @@ class ServerGateEvaluationTest {
         ServerGateEvaluation e = evaluate(doc, payloadJson("r", ok("lag", 100)), run());
         ServerGateEvaluation.Chip chip = e.headerChip();
         assertNotNull(chip);
-        assertEquals("kafka", chip.getGateId());
         assertEquals("NOT_EVALUATED", chip.getStatus());
         assertEquals("NOT JUDGED", chip.getStatusLabel(), "spelled for a reader (spec 008)");
+        assertEquals("Server NOT JUDGED", chip.getText());
         assertEquals("badge-none", chip.getBadgeClass(), "no colour for a component with no verdict");
     }
 
@@ -224,16 +228,15 @@ class ServerGateEvaluationTest {
         assertNull(e.gates().get("kafka").status(), "sanity: the dead component decided nothing");
         assertTrue(e.fatalConfigErrors() > 0, "sanity: and it exits 1 under failonerror");
         ServerGateEvaluation.Chip chip = e.headerChip();
-        assertEquals("kafka", chip.getGateId(), "the component that decided nothing, not api's PASS");
-        assertEquals("Server · Kafka NOT JUDGED · 1 pass", chip.getText());
+        assertEquals("NOT_EVALUATED", chip.getStatus(), "the component that decided nothing, not api's PASS");
+        assertEquals("Server NOT JUDGED", chip.getText());
         assertEquals("NOT_EVALUATED", e.serverStatus());
     }
 
     @Test
-    void theChipCountsTheOtherComponentsByStateSoAWarnIsNeverHiddenBehindTheWorst() throws Exception {
-        // B2 (owner, 2026-10-27): keep D24's rank and surface the hidden WARNs. Grafana's alert rule
-        // stats and the Prometheus alerts page show a count per state beside the worst one; "2 more"
-        // hid a WARN behind a component that judged nothing (petstore F6: kafka-lag WARN).
+    void theChipCountsNoComponentTheServerTabDoes() throws Exception {
+        // Spec 011 retires B2's counts in the header ("Server · Kafka NOT JUDGED · 1 warn · 1 pass"): the header
+        // says the side's word, and the Server tab's component cards say each component's, the WARN included.
         String three = "{\"kafka\":{\"type\":\"custom\",\"description\":\"Kafka\"},"
                 + "\"api\":{\"type\":\"custom\",\"description\":\"API\"},\"db\":{\"type\":\"custom\",\"description\":\"DB\"}}";
         String doc = block(three, kpi("dead", "down", 1, "kafka"),
@@ -243,10 +246,9 @@ class ServerGateEvaluationTest {
                 series("down", "FAILED", null, "HTTP 503", new double[0])), run());
 
         ServerGateEvaluation.Chip chip = e.headerChip();
-        assertEquals("kafka", chip.getGateId(), "the rank stays D24's");
-        assertEquals("NOT_EVALUATED", e.serverStatus());
-        assertEquals("Server · Kafka NOT JUDGED · 1 warn · 1 pass", chip.getText());
-        assertEquals(2, chip.getOthers(), "the count of the rest is unchanged");
+        assertEquals("NOT_EVALUATED", e.serverStatus(), "the rank stays D24's");
+        assertEquals("Server NOT JUDGED", chip.getText());
+        assertEquals(AssertionStatus.WARN, e.gates().get("api").status(), "the WARN is the api card's to say");
     }
 
     @Test
@@ -262,9 +264,7 @@ class ServerGateEvaluationTest {
             ServerGateEvaluation e = evaluate(doc, payloadJson("r", ok("lag", 100),
                     series("down", "FAILED", null, "HTTP 503", new double[0])), run());
             assertEquals(c[2], e.serverStatus(), c[0] + " vs " + c[1]);
-            assertEquals("b", e.headerChip().getGateId(), c[2] + " is b's");
-            assertEquals(c[2], e.headerChip().getStatus());
-            assertEquals(1, e.headerChip().getOthers());
+            assertEquals(c[2], e.headerChip().getStatus(), c[2] + " is b's");
         }
         assertNull(evaluate(block(null, kpi("lag", "lag", 500, null)), null, run()).serverStatus());
         assertNull(ServerGateEvaluation.none().serverStatus());
@@ -280,9 +280,7 @@ class ServerGateEvaluationTest {
         assertTrue(e.builds(ServerGateEvaluation.NO_GATE_ID));
         assertEquals(1, e.reportedGates().get(ServerGateEvaluation.NO_GATE_ID).invalidRule());
         assertEquals("NOT_EVALUATED", e.serverStatus(), "kafka's PASS does not speak for a refused assert");
-        // The wire keeps its id; a reader sees the word the Server tab's card uses (SF22).
-        assertEquals(ServerGateEvaluation.NO_GATE_ID, e.headerChip().getGateId());
-        assertEquals("(no component)", e.headerChip().getLabel());
+        assertEquals("Server NOT JUDGED", e.headerChip().getText(), "the side's word, the reserved entry's");
 
         ServerGateEvaluation clean = evaluate(block("{\"kafka\":{\"type\":\"custom\"}}", kpi("lag", "lag", 500, "kafka")),
                 payloadJson("r", ok("lag", 100)), run());
@@ -338,22 +336,18 @@ class ServerGateEvaluationTest {
     }
 
     @Test
-    void theChipCountsTheStripsBadgesAndNeverTheReservedGate() throws Exception {
+    void theChipIsTheSidesWordWhicheverComponentDecidedIt() throws Exception {
         String two = "{\"kafka\":{\"type\":\"custom\",\"description\":\"Kafka\"},\"db\":{\"type\":\"custom\",\"description\":\"DB\"}}";
         String typo = kpi("typo", "lag", 500, "kafak");
 
         ServerGateEvaluation named = evaluate(block(two, kpi("k", "lag", 1, "kafka"), kpi("d", "lag", 500, "db"), typo),
                 payloadJson("r", ok("lag", 100)), run());
         assertEquals("[kafka, db, (no gate)]", named.reportedGates().keySet().toString(), "sanity: an orphan");
-        assertEquals("kafka", named.headerChip().getGateId());
-        assertEquals(1, named.headerChip().getOthers(), "db only - the strip has no (no gate) badge");
-        assertEquals("Server · Kafka FAIL · 1 pass", named.headerChip().getText());
+        assertEquals("Server FAIL", named.headerChip().getText());
 
         ServerGateEvaluation reserved = evaluate(block(two, kpi("k", "lag", 500, "kafka"), kpi("d", "lag", 500, "db"), typo),
                 payloadJson("r", ok("lag", 100)), run());
-        assertEquals(ServerGateEvaluation.NO_GATE_ID, reserved.headerChip().getGateId());
-        assertEquals(2, reserved.headerChip().getOthers(), "kafka and db");
-        assertEquals("Server · (no component) NOT JUDGED · 2 pass", reserved.headerChip().getText());
+        assertEquals("Server NOT JUDGED", reserved.headerChip().getText(), "the reserved entry decided nothing");
     }
 
     @Test
@@ -364,7 +358,6 @@ class ServerGateEvaluationTest {
 
         ServerGateEvaluation evaluated = evaluate(doc, payloadJson("r", ok("lag", 100)), run());
         assertEquals("1 server check(s) never ran ((no component): 1 invalid)", evaluated.fatalConfigReason());
-        assertEquals("(no component)", evaluated.headerChip().getLabel());
         assertEquals("(no component)", ServerGateEvaluation.displayId(ServerGateEvaluation.NO_GATE_ID));
         assertEquals("kafka", ServerGateEvaluation.displayId("kafka"), "a declared id is its own name");
 
@@ -419,9 +412,9 @@ class ServerGateEvaluationTest {
             }
         }
         assertEquals(2, unjudged.size(), "one line per run: " + logged);
-        assertTrue(unjudged.get(0).startsWith("Server: NO DATA - 1 server assert(s) declared, no payload given"),
+        assertTrue(unjudged.get(0).startsWith("Server: NOT JUDGED - 1 server assert(s) declared, no payload given"),
                 unjudged.get(0));
-        assertTrue(unjudged.get(1).startsWith("Server: ERROR - 1 server assert(s) declared, and the payload given was refused"),
+        assertTrue(unjudged.get(1).startsWith("Server: NOT JUDGED - 1 server assert(s) declared, and the payload given was refused"),
                 unjudged.get(1));
     }
 
@@ -497,18 +490,18 @@ class ServerGateEvaluationTest {
         ServerGateEvaluation interim = evaluate(doc, null, run());
         ServerGateEvaluation.Chip waiting = interim.headerChip();
         assertNotNull(waiting, "the interim report: declared, nothing collected yet");
-        assertEquals("Server · NO DATA", waiting.getText());
-        assertEquals(ServerGateEvaluation.Chip.NOT_COLLECTED, waiting.getStatus());
+        assertEquals("Server NOT JUDGED", waiting.getText(), "spec 011: one word for no verdict");
+        assertEquals(ServerGateEvaluation.Chip.NOT_COLLECTED, waiting.getStatus(), "the state keeps its name in the data");
         assertEquals("badge-none", waiting.getBadgeClass());
-        assertNull(waiting.getGateId(), "no component was judged, so none is named");
         assertTrue(waiting.getTitle().contains("Nothing has been collected"), waiting.getTitle());
 
         ServerGateEvaluation refused = evaluateRefused(doc, run());
         ServerGateEvaluation.Chip chip = refused.headerChip();
         assertNotNull(chip, "a refused payload is a CONFIG ERROR here, and the header said nothing");
-        assertEquals("Server · ERROR", chip.getText());
-        assertEquals("badge-error", chip.getBadgeClass(), "spec 008: ERROR reads red-outlined, as on every surface");
+        assertEquals("Server NOT JUDGED", chip.getText());
+        assertEquals("badge-none", chip.getBadgeClass(), "spec 011: NOT JUDGED has one look, the muted one");
         assertTrue(chip.getTitle().contains("was refused"), chip.getTitle());
+        assertNotEquals(waiting.getTitle(), chip.getTitle(), "the tooltip says which state the one word stands for");
 
         // Words, not verdicts: serverStatus stays absent on both, as serverComponents[] does.
         assertNull(interim.serverStatus());

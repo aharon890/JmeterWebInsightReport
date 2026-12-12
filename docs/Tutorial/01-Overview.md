@@ -131,11 +131,12 @@ JMeter's own HTML report does the same. The CI/CD JSON's `generatedAt` carries t
   errors — an error count is not a verdict, and errors have their own header card and tab.
 - **Server chip** — beside the badge, on a run that declares server asserts. It speaks for the
   server side, which is judged separately and never folded into the badge:
-  - `Server · Kafka FAIL · 1 warn · 1 pass` — the worst component (FAIL, then NOT JUDGED, then
-    WARN, then PASS), and the other components counted by their state
-  - `Server · nothing judged` — the server asserts were evaluated, but no component was reported
-  - `Server · NO DATA` — the interim report: nothing has been collected yet
-  - `Server · ERROR` — the server-metrics payload given to the report was refused
+  - `Server FAIL`, `Server WARN`, `Server PASS` — the server side's verdict: the worst of its
+    components (FAIL, then NOT JUDGED, then WARN, then PASS). The chip names no component and counts
+    nothing; the Server tab's component cards do
+  - `Server NOT JUDGED` — the server side decided nothing: no component judged anything, nothing has
+    been collected yet (the interim report), or the server-metrics payload given to the report was
+    refused. Point at the chip to see which
 
   Click it to open the Server tab.
 

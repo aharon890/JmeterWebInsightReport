@@ -87,7 +87,6 @@ Low:
     `.wir-chip-*`.
   - An active status filter loses its chip when its count drops to 0 (report.js:18290).
   - `wir-count-not_evaluated` has no CSS.
-  - The Summary server card counts components one way in its sub-line and another in its chips.
   - The `(no component)` card has no badge.
   - Validate query ignores DISABLED, INVALID and LOAD NOT ACHIEVED.
 - Worst-match ties differ from Java for integer-like sampler names (`Object.keys` order,
@@ -99,7 +98,6 @@ Low:
   `presentStatuses`). Port the Server board's fallback.
 - Dead code:
   - `visibleKpis`
-  - "Server · nothing judged" and the chip's "NOT JUDGED" arm. Remove their docs lines with them.
 - `prune-actions.sh`: the caches listing ignores the exit code and is not paginated (the runs
   listing was fixed in 4.0.4).
 
@@ -141,7 +139,7 @@ Low:
   - asserts-chart-lines:238 and :248 (match the whole table's HTML)
   - server-board:193-200 and verdict-block.spec:86-99 (compare the page with itself)
   - summary-tab.spec.ts:170-176 (asserts nothing)
-- **Goldens hold none of:** top-level WARN, NOT_EVALUATED, NO_VALUE, SOURCE_FAILED, a load rule that
+- **Goldens hold none of:** top-level WARN, NO_VALUE, SOURCE_FAILED, a load rule that
   was not judged, `(no gate)`, the interim `serverMetrics` suite (its `<skipped>` testcase; G2 and
   G4 do have `<skipped>` cases).
 - **js-unit:** nothing tests the sort/filter/count functions, or checks that every CSS class the

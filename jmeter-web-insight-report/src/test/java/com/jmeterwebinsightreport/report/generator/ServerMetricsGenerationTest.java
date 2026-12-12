@@ -214,10 +214,10 @@ class ServerMetricsGenerationTest {
     }
 
     @Test
-    void theHeaderChipIsAButtonToTheServerTabNamingTheWorstComponent() throws Exception {
+    void theHeaderChipIsAButtonToTheServerTabSayingTheSidesWord() throws Exception {
         // L3-6 + D24. The chip is rendered by the template from ServerGateEvaluation.headerChip();
         // this pins what reaches the HTML: a button bound (by data-wir-tab, not an inline handler)
-        // to the Server tab, coloured and named by the worst component.
+        // to the Server tab, coloured and worded by the side's verdict (spec 011: no component, no count).
         ReportData data = run();
         String building = "{\"serverMetrics\":{\"components\":" + GATES + ",\"asserts\":[{\"id\":\"up-max\","
                 + "\"component\":\"kafka\",\"query\":\"up\",\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":5}}]}}";
@@ -230,9 +230,8 @@ class ServerMetricsGenerationTest {
         chip = chip.substring(0, chip.indexOf("</button>") + 9);
         assertTrue(chip.contains("data-wir-tab=\"server\""), chip);
         assertFalse(chip.contains("onclick"), chip);
-        assertTrue(html.contains("badge-fail\" data-wir-tab=\"server\""), "the component's verdict colours it");
-        assertTrue(html.contains(">Server · Kafka FAIL · 1 not judged</button>"),
-                "and names it, and counts the rest by state: db declares no assert, so it judged nothing");
+        assertTrue(html.contains("badge-fail\" data-wir-tab=\"server\""), "the side's verdict colours it");
+        assertTrue(chip.contains(">Server FAIL</button>"), "and says it, naming no component: " + chip);
     }
 
     // ---- the gates, end to end (M4) -------------------------------------------------
@@ -353,7 +352,7 @@ class ServerMetricsGenerationTest {
 
         assertFalse(a.hasConfigProblem(), a.configProblemReason());
         assertFalse(a.anyGateFailsBuild());
-        assertTrue(a.verdictLine().contains("Server: NO DATA — 1 server assert(s) declared, no payload given"), a.verdictLine());
+        assertTrue(a.verdictLine().contains("Server: NOT JUDGED — 1 server assert(s) declared, no payload given"), a.verdictLine());
         String cicd = read(a.file(ReportArtifacts.Kind.JSON));
         assertFalse(cicd.contains("serverComponents"), "the interim report carries no server block");
         assertTrue(cicd.contains("\"assertsEvaluated\" : false"), cicd);
@@ -365,7 +364,7 @@ class ServerMetricsGenerationTest {
         assertTrue(xml.contains("<skipped message=\"Nothing collected yet: no server-metrics payload was given"), xml);
         assertFalse(xml.contains("<failure"), xml);
         String html = read(a.html());
-        assertTrue(html.contains(">Server · NO DATA</button>"), "the header chip");
+        assertTrue(html.contains(">Server NOT JUDGED</button>"), "the header chip");
         // The chip's state, for a page whose sidecar did not arrive: NOT_COLLECTED is no verdict,
         // and the Summary card must not call it one (review of SF47).
         assertTrue(html.contains("data-wir-chip-state=\"NOT_COLLECTED\""), "the chip carries its state");

@@ -164,10 +164,11 @@ final class GatePayloadBuilder {
     /**
      * The server verdict the run was gated on, as THE fold decided it (D24, SF22):
      * {@code status} is {@link ServerGateEvaluation#serverStatus()}, the CI/CD JSON's
-     * {@code serverStatus}, and {@code component}, {@code label} and {@code others} are the header
-     * chip's — the entry the word was taken from, how a reader names it, and how many declared
-     * components it does not name. {@code reserved} is the {@value ServerGateEvaluation#NO_GATE_ID}
-     * entry, exactly as {@code serverComponents[]} writes it, when the run has one.
+     * {@code serverStatus}, and {@code countLine} every server assert counted in one line, "12 server
+     * asserts: 4 passed, 1 warned, 1 failed, 5 not judged, 1 disabled" (spec 011: the Summary card prints
+     * the side's word and this line, and names no component). {@code reserved} is the
+     * {@value ServerGateEvaluation#NO_GATE_ID} entry, exactly as {@code serverComponents[]} writes it, when
+     * the run has one: the card names the component of each assert that needs looking at.
      *
      * <p>So the Summary card prints the build's word rather than folding {@code serverGates} a
      * second time. That list is the DECLARED components only (the strip's badges), so a fold over
@@ -177,19 +178,20 @@ final class GatePayloadBuilder {
      */
     static Map<String, Object> verdictOf(ServerGateEvaluation server) {
         Map<String, Object> verdict = new LinkedHashMap<>();
-        ServerGateEvaluation.Chip chip = server.headerChip();
         verdict.put("status", server.serverStatus());
-        verdict.put("component", chip == null ? null : chip.getGateId());
-        verdict.put("label", chip == null ? null : chip.getLabel());
-        verdict.put("others", chip == null ? 0 : chip.getOthers());
-        // The rest by state, as the chip writes them (B2): the Summary card prints this text.
-        verdict.put("othersText", chip == null ? "" : chip.getOthersText());
+        verdict.put("countLine", countLine(GateSummary.of(server.results())));
         GateSummary reserved = server.reportedGates().get(ServerGateEvaluation.NO_GATE_ID);
         if (reserved != null) {
             verdict.put("reserved", CiCdJsonSerializer.serverGateEntries(server,
                     Collections.singletonMap(ServerGateEvaluation.NO_GATE_ID, reserved)).get(0));
         }
         return verdict;
+    }
+
+    /** "N server assert(s): " and the counts in the console's words and order (GateSummary.countsText). */
+    static String countLine(GateSummary all) {
+        int n = all.declared();
+        return n + (n == 1 ? " server assert: " : " server asserts: ") + all.countsText();
     }
 
     /**

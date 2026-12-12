@@ -68,7 +68,7 @@ Two things to know when reading a citation:
 | 3.4 | JSON is valid and has correct schema (testName, status, totalSamples, errorRate, samplers) | [x] | R06 (the goldens diff the whole `.json` of a fixed JTL), CiCdJsonSerializerTest |
 | 3.5 | JSON `status` field: PASS when the asserts pass | [x] | E10 |
 | 3.6 | JSON `status` field: FAIL when an assert fails | [x] | E11 |
-| 3.7 | JSON `status` field: UNKNOWN when no asserts are configured | [x] | R06 G1 |
+| 3.7 | JSON `status` field: UNKNOWN when no asserts are configured, NOT_EVALUATED when client rules judged nothing | [x] | R06 G1, G19 |
 | 3.8 | JSON samplers array has correct count | [x] | R06 goldens, and R07 against JMeter's Aggregate Report |
 | 3.9 | JSON samplers have apdex field | [x] | CiCdJsonSerializerTest |
 | 3.10 | JSON assertViolations populated when an assert fails | [x] | CiCdJsonSerializerTest |
@@ -112,9 +112,9 @@ Two things to know when reading a citation:
 | 4.24 | Header badge reads ASSERTS PASS / WARNING / FAIL | [~] | PASS (E10) and FAIL (E11): header-global, asserts-apdex. ASSERTS WARNING: no fixture's client gate lands on WARN |
 | 4.25 | Header badge reads NO ASSERTS DECLARED on a run with no rules | [x] | header-global (E02) |
 | 4.26 | Header badge reads ASSERTS NOT EVALUATED when the declared asserts decided nothing | [ ] | computed only (verdict-block.test.js); no fixture renders it |
-| 4.27 | Header badge reads SERVER ASSERTS ONLY on a run whose server asserts alone were judged | [ ] | E27 renders it; no test reads it |
+| 4.27 | Header badge reads SERVER ASSERTS ONLY on a run with no client rule whose server asserts were judged, ASSERTS NOT JUDGED beside them when client rules judged nothing | [~] | ThymeleafReportRendererTest; E27 renders it, no browser test reads it |
 | 4.28 | A rule that reads NO VALUE renders as such | [ ] | computed only (asserts-pure.test.js, the parity vectors); no fixture has one, client or server |
-| 4.29 | Server board on the interim report and over a refused payload (rows NOT EVALUATED with their reason line, chip `Server · NOT COLLECTED` / `REFUSED`) | [~] | server-tab, external-data — over a rewritten or spliced copy of E26/E19 only; no spec opens a report Java rendered in that state |
+| 4.29 | Server board on the interim report and over a refused payload (rows NOT JUDGED with their reason line, chip `Server NOT JUDGED`, its state in data-wir-chip-state) | [~] | server-tab, external-data — over a rewritten or spliced copy; server-fixtures over E28's real interim and refused pages of E26/E19 only; no spec opens a report Java rendered in that state |
 
 ## 5. Annotations Configuration
 

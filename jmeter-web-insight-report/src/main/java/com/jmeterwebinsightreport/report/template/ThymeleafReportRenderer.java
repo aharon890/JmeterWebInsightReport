@@ -125,7 +125,7 @@ public class ThymeleafReportRenderer {
         context.setVariable("serverEvaluated", server != null && server.evaluated());
         // The header chip (D17). Null only when no server assert is declared, and the template
         // renders nothing at all — a run with no server block must look exactly as it did before
-        // M5. Declared and judged against nothing, it is Server · NOT COLLECTED or REFUSED (SF47).
+        // M5. Declared and judged against nothing (NOT_COLLECTED or REFUSED, SF47), it reads Server NOT JUDGED.
         context.setVariable("serverChip", server == null ? null : server.headerChip());
 
         if (comparison != null) {
@@ -209,6 +209,9 @@ public class ThymeleafReportRenderer {
             // whose every rule went unmatched rendered "NO ASSERTS DECLARED", which is false —
             // rules WERE declared, they just had nothing to judge.
             context.setVariable("assertsDeclared", evaluation.hasGate());
+            // The client side's own answer (spec 011): render() widens assertsDeclared to the server side, and the
+            // badge must still say ASSERTS NOT JUDGED over client rules that judged nothing beside judged server asserts.
+            context.setVariable("clientAssertsDeclared", evaluation.hasGate());
             if (evaluation.hasGate()) {
                 context.setVariable("assertResults", evaluation.verdicts());
                 context.setVariable("overallAssertStatus", evaluation.overallStatus());

@@ -362,6 +362,10 @@ class GateOutputTest {
         assertFalse(out.has("assertions"), "no rule was declared, so none may be reported");
         assertFalse(out.path("assertsEvaluated").asBoolean(),
                 "a run gated by nothing has not been evaluated");
+        // Spec 011: UNKNOWN stays the word for no client rule. The gate handed over here is an empty one, not
+        // null, so a status keyed on "a gate was given" would read NOT_EVALUATED: it must ask hasGate().
+        assertNotNull(e.gate(), "sanity: an empty gate, not none");
+        assertEquals("UNKNOWN", out.get("status").asText());
     }
 
     @Test
@@ -382,6 +386,10 @@ class GateOutputTest {
      * {@code "status": "UNKNOWN"} and {@code "assertsEvaluated": false} three lines above a
      * {@code gate} block reading FAIL, with the JUnit XML failing the build. A pipeline reading
      * the field it has always read was told the gate was not set up.
+     *
+     * <p>Spec 011 closed the last disagreement: a gate that judged nothing wrote {@code "status": "UNKNOWN"}, the
+     * word for a run with no client rule, beside {@code gate.status} NOT_EVALUATED, and perf hub showed it as "No
+     * asserts". The top-level word is now the gate's.
      */
     @Test
     void theOneWordStatusAgreesWithTheGateBlock() throws Exception {
@@ -393,13 +401,39 @@ class GateOutputTest {
         JsonNode out = json.readTree(new CiCdJsonSerializer(json)
                 .serialize(run(), e.verdicts(), e.overallStatus(), null, e.gate()));
 
-        // The point of this test is that the two fields AGREE. Only the agreed answer has
-        // changed: an unmatched rule decides nothing, so neither side reports a verdict.
+        // The point of this test is that the two fields AGREE: an unmatched rule decides nothing, so
+        // neither reports a verdict, and both say the declared gate judged nothing.
         assertEquals("NOT_EVALUATED", out.get("gate").get("status").asText());
-        assertEquals("UNKNOWN", out.get("status").asText(),
+        assertEquals("NOT_EVALUATED", out.get("status").asText(),
                 "the one-word field must agree with the gate block, not contradict it");
         assertTrue(out.get("assertsEvaluated").asBoolean(),
                 "the gate WAS declared and did run — it simply found nothing to judge");
+    }
+
+    @Test
+    void aGateOfParkedOrBrokenRulesIsNotEvaluatedAndNoFileIsUnknown() throws Exception {
+        // Spec 011: every declared client gate that judged nothing reads NOT_EVALUATED, as gate.status does - a
+        // file whose rules are all switched off, or all unreadable, included. A run with no client rule stays UNKNOWN.
+        String[] judgedNothing = {
+            "{\"assertions\":[{\"id\":\"off\",\"target\":{\"sampler\":\"GET /fast\"},\"metric\":\"p95\","
+                    + "\"fail\":{\"gt\":1},\"enabled\":false}]}",
+            "{\"assertions\":[{\"id\":\"broken\",\"target\":{\"sampler\":\"GET /fast\"},\"metric\":\"nope\","
+                    + "\"fail\":{\"gt\":1}}]}",
+        };
+        for (String doc : judgedNothing) {
+            GateEvaluation e = GateEvaluation.of(run(), json.readValue(doc, ReportAnnotations.class));
+            JsonNode out = json.readTree(new CiCdJsonSerializer(json)
+                    .serialize(run(), e.verdicts(), e.overallStatus(), null, e.gate()));
+            assertEquals("NOT_EVALUATED", out.get("gate").get("status").asText(), doc);
+            assertEquals("NOT_EVALUATED", out.get("status").asText(), doc);
+        }
+        for (GateEvaluation e : new GateEvaluation[] {GateEvaluation.none(),
+                GateEvaluation.of(run(), json.readValue("{\"assertions\":[]}", ReportAnnotations.class))}) {
+            JsonNode out = json.readTree(new CiCdJsonSerializer(json)
+                    .serialize(run(), e.verdicts(), e.overallStatus(), null, e.gate()));
+            assertEquals("UNKNOWN", out.get("status").asText(), "no client rule: " + out);
+            assertFalse(out.has("gate"), out.toString());
+        }
     }
 
     @Test
