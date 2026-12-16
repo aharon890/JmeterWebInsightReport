@@ -1433,14 +1433,21 @@ function totalRowFigures(data, isChild) {
         if (f.min === Infinity) f.min = 0;
     }
     f.errorPct = f.samples > 0 ? (f.errors / f.samples * 100) : 0;
-    f.mean = o.mean;
-    f.median = o.median;
-    f.p90 = o.p90;
-    f.p95 = o.p95;
-    f.p99 = o.p99;
+    /* Each figure exact where the payload carries it (overall.exact: written only where two decimals changed it), so
+       the row rounds once, as the rows below it do. Rounding the two-decimal copy again wrote 16 for a mean of 15.497
+       (6,106 ms over 394 samples) that rounds to 15.50 (the re-test of 16 Dec 2026, F-043). */
+    var x = o.exact || {};
+    var exactOr = function (key) { return typeof x[key] === 'number' ? x[key] : o[key]; };
+    f.mean = exactOr('mean');
+    f.median = exactOr('median');
+    f.p90 = exactOr('p90');
+    f.p95 = exactOr('p95');
+    f.p99 = exactOr('p99');
     f.throughput = o.throughput;
-    f.receivedKBs = o.receivedBytesPerSec != null ? o.receivedBytesPerSec / 1024.0 : null;
-    f.sentKBs = o.sentBytesPerSec != null ? o.sentBytesPerSec / 1024.0 : null;
+    var received = exactOr('receivedBytesPerSec');
+    var sent = exactOr('sentBytesPerSec');
+    f.receivedKBs = received != null ? received / 1024.0 : null;
+    f.sentKBs = sent != null ? sent / 1024.0 : null;
     f.apdex = o.apdex;
     return f;
 }

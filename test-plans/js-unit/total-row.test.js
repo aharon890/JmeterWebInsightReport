@@ -41,6 +41,25 @@ test('B1: the rate, KB/s, mean and Apdex are the whole run\'s, not sums or means
     assert.deepStrictEqual([t.median, t.p90, t.p95, t.p99], [30, 400, 500, 800]);
 });
 
+test('F-043 (the re-test of 16 Dec 2026): the row rounds the exact figures once, never the two-decimal copy again', () => {
+    // 6,106 ms over 394 samples is 15.497: the Samplers rows write 15. The payload's two-decimal mean is 15.5, and
+    // rounding that again wrote 16. The percentiles and the bytes are read the same way.
+    const scope = loadReportScope();
+    const p = payload();
+    p.overall = Object.assign(p.overall, { mean: 15.5, median: 12.5, p95: 40.5,
+        exact: { mean: 6106 / 394, median: 12.4996, p95: 40.4999, receivedBytesPerSec: 20484.999 } });
+    p.overall.receivedBytesPerSec = 20485;
+    const t = scope.totalRowFigures(p, isChild);
+    assert.strictEqual(t.mean, 6106 / 394);
+    assert.strictEqual(t.median, 12.4996);
+    assert.strictEqual(t.p95, 40.4999);
+    assert.strictEqual(t.receivedKBs, 20484.999 / 1024);
+    const cells = scope.sigmaTotalCellTexts(t, () => false);
+    assert.strictEqual(cells[3], '15', 'Mean');
+    assert.strictEqual(cells[4], '12', 'Median');
+    assert.strictEqual(cells[6], '40', '95th pct');
+});
+
 test("the counts, errors, min and max are the whole run's too, counted per sample", () => {
     // "Open" ran on its own 16 times (5 failed) and inside "Whole" 4 times, so its row is a child row
     // of 20; the whole run is Whole 4 + Open 16 + Heartbeat 20 = 40 samples, 5 failed
