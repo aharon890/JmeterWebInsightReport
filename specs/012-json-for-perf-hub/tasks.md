@@ -9,4 +9,4 @@
 - [x] T006 `JunitXmlWriter`: the version property. Template footer.
 - [x] T007 Canonicalisers drop `generator` and `webinsight.version`; goldens and R08 re-accepted.
 - [x] T008 Tutorial 11, FEATURES.md.
-- [ ] T009 `run-regression.sh` green; PR.
+- [x] T009 `run-regression.sh` green (17 Dec 2026: 8 of 8 stages, R05 1305 passed, plugin 5.2.0); PR.
