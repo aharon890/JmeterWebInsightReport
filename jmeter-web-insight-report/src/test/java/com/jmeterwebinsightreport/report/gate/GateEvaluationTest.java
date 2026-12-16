@@ -63,6 +63,30 @@ class GateEvaluationTest {
         return d;
     }
 
+    /**
+     * The re-test of 16 Dec 2026, F-014: the Summary's "P95, whole run" tile showed the worst p95 verdict of any
+     * sampler's rule beside the whole run's own p95, a verdict on another number. It reads the rules on the whole run
+     * only: a sampler rule's FAIL puts no badge there, and the whole run's own PASS reads PASS beside it.
+     */
+    @Test
+    void theWholeRunTilesReadOnlyTheRulesOnTheWholeRun() throws Exception {
+        ReportData data = run(stat("GET /slow", 100, 900, 0), stat("GET /fast", 100, 50, 0));
+        data.setWholeRun(stat("Whole run", 200, 400, 0));
+        String samplerRule = "{\"id\":\"slow-p95\",\"target\":{\"sampler\":\"GET /slow\"},"
+                + "\"metric\":\"p95\",\"fail\":{\"gt\":500}}";
+        String wholeRunRule = "{\"id\":\"run-p95\",\"target\":{\"scope\":\"overall\"},"
+                + "\"metric\":\"p95\",\"fail\":{\"gt\":500}}";
+
+        GateEvaluation samplerOnly = GateEvaluation.of(data, annotations("{\"assertions\":[" + samplerRule + "]}"));
+        assertEquals(AssertionStatus.FAIL, samplerOnly.gate().status(), "the sampler's rule still decides the run");
+        assertFalse(samplerOnly.metricVerdicts().containsKey("p95"), "no rule judged the whole run's p95");
+
+        GateEvaluation both = GateEvaluation.of(data,
+                annotations("{\"assertions\":[" + samplerRule + "," + wholeRunRule + "]}"));
+        assertEquals(AssertionStatus.PASS, both.metricVerdicts().get("p95"), "the whole run's own rule: 400 under 500");
+        assertFalse(both.metricVerdicts().containsKey("p99"));
+    }
+
     @Test
     void aDeclaredRuleDecidesTheRun() throws Exception {
         ReportData data = run(stat("POST /api/checkout", 900, 1120, 5.0));

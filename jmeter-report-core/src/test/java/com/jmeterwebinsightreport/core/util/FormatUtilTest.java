@@ -60,7 +60,7 @@ class FormatUtilTest {
         Locale original = Locale.getDefault();
         try {
             Locale.setDefault(Locale.forLanguageTag("ar-EG")); // String.format wrote "٤٨.٤s" here
-            assertEquals("48.4s", FormatUtil.formatDuration(48_400));
+            assertEquals("48.4 s", FormatUtil.formatDuration(48_400));
             assertEquals("2m 30s", FormatUtil.formatDuration(150_000));
             assertEquals("1h 2m 3s", FormatUtil.formatDuration(3_723_000));
         } finally {
@@ -70,7 +70,24 @@ class FormatUtilTest {
 
     @Test
     void shouldFormatMilliseconds() {
-        assertEquals("500ms", FormatUtil.formatDuration(500));
+        assertEquals("500 ms", FormatUtil.formatDuration(500));
+    }
+
+    /**
+     * The re-test of 16 Dec 2026, F-010: a 299,605 ms run read "4m 59s" on the Summary, where the Asserts tab wrote
+     * "300 s" and the JSON 299.61, because the seconds were cut off. The duration is rounded to the unit it ends on,
+     * and a rounded 60 carries into the next unit (F-017: 119,600 ms read "1m 60s").
+     */
+    @Test
+    void aDurationIsRoundedToItsLastUnitAndSixtyCarries() {
+        assertEquals("5m 0s", FormatUtil.formatDuration(299_605));
+        assertEquals("4m 59s", FormatUtil.formatDuration(299_499));
+        assertEquals("2m 0s", FormatUtil.formatDuration(119_600));
+        assertEquals("1m 0s", FormatUtil.formatDuration(59_960));
+        assertEquals("59.9 s", FormatUtil.formatDuration(59_940));
+        assertEquals("1h 0m 0s", FormatUtil.formatDuration(3_599_600));
+        assertEquals("1.0 s", FormatUtil.formatDuration(1_000));
+        assertEquals("999 ms", FormatUtil.formatDuration(999));
     }
 
     @Test
@@ -131,7 +148,7 @@ class FormatUtilTest {
 
     @Test
     void shouldFormatDuration_zero() {
-        assertEquals("0ms", FormatUtil.formatDuration(0));
+        assertEquals("0 ms", FormatUtil.formatDuration(0));
     }
 
     @Test

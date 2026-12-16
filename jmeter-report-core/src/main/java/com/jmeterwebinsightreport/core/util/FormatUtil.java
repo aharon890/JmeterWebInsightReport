@@ -44,25 +44,30 @@ public final class FormatUtil {
     }
 
     /**
-     * Format a duration in milliseconds to a human-readable string (e.g., "2m 30s", "150ms"), in
+     * Format a duration in milliseconds to a human-readable string (e.g., "2m 30s", "48.4 s", "150 ms"), in
      * Latin digits whatever the JVM's locale (an Arabic or Persian JVM wrote "٤٨.٤s").
+     *
+     * <p>The duration is rounded to the unit it ends on, never cut off, and a rounded 60 carries into the next unit:
+     * 299,605 ms is "5m 0s", as the Asserts tab's "300 s" (the re-test of 16 Dec 2026, F-010), and 59,960 ms is
+     * "1m 0s". A single unit has a space before it, as every other time on the page (F-017).
      */
     public static String formatDuration(long millis) {
         if (millis < 1000) {
-            return millis + "ms";
+            return millis + " ms";
         }
-        Duration duration = Duration.ofMillis(millis);
+        long tenths = Math.round(millis / 100.0);
+        if (tenths < 600) {
+            return String.format(Locale.ROOT, "%d.%d s", tenths / 10, tenths % 10);
+        }
+        Duration duration = Duration.ofSeconds(Math.round(millis / 1000.0));
         long hours = duration.toHours();
         long minutes = duration.toMinutesPart();
         long seconds = duration.toSecondsPart();
 
         if (hours > 0) {
             return String.format(Locale.ROOT, "%dh %dm %ds", hours, minutes, seconds);
-        } else if (minutes > 0) {
-            return String.format(Locale.ROOT, "%dm %ds", minutes, seconds);
-        } else {
-            return String.format(Locale.ROOT, "%d.%ds", seconds, duration.toMillisPart() / 100);
         }
+        return String.format(Locale.ROOT, "%dm %ds", minutes, seconds);
     }
 
     /**

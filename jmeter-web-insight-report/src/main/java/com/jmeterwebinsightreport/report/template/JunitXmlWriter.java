@@ -4,6 +4,7 @@ import com.jmeterwebinsightreport.core.model.ReportData;
 import com.jmeterwebinsightreport.core.model.SamplerStatistics;
 import com.jmeterwebinsightreport.core.assertion.AssertionRule;
 import com.jmeterwebinsightreport.core.assertion.Digits;
+import com.jmeterwebinsightreport.core.assertion.Predicate;
 import com.jmeterwebinsightreport.core.assertion.NotJudged;
 import com.jmeterwebinsightreport.core.assertion.AssertionStatus;
 import com.jmeterwebinsightreport.core.assertion.GateSummary;
@@ -704,16 +705,16 @@ public class JunitXmlWriter {
         Map<String, AssertionStatus> metricStatuses = result.getMetricStatuses();
 
         if (metricStatuses.get("p95") == AssertionStatus.FAIL) {
-            failing.add(String.format(Locale.US, "P95 %.0fms exceeds threshold", stat.getPercentile95()));
+            failing.add(legacyLine("P95", stat.getPercentile95(), 0, "ms", result.evidence("p95")));
         }
         if (metricStatuses.get("p99") == AssertionStatus.FAIL) {
-            failing.add(String.format(Locale.US, "P99 %.0fms exceeds threshold", stat.getPercentile99()));
+            failing.add(legacyLine("P99", stat.getPercentile99(), 0, "ms", result.evidence("p99")));
         }
         if (metricStatuses.get("mean") == AssertionStatus.FAIL) {
-            failing.add(String.format(Locale.US, "Mean %.0fms exceeds threshold", stat.getMeanResponseTime()));
+            failing.add(legacyLine("Mean", stat.getMeanResponseTime(), 0, "ms", result.evidence("mean")));
         }
         if (metricStatuses.get("errorRate") == AssertionStatus.FAIL) {
-            failing.add(String.format(Locale.US, "Error Rate %.1f%% exceeds threshold", stat.getErrorRate()));
+            failing.add(legacyLine("Error Rate", stat.getErrorRate(), 1, "%", result.evidence("errorRate")));
         }
         for (Map.Entry<String, AssertionStatus> e : metricStatuses.entrySet()) {
             if (e.getValue() != AssertionStatus.FAIL || LEGACY_METRICS.contains(e.getKey())) {
@@ -734,6 +735,31 @@ public class JunitXmlWriter {
         // hand with none still says what failed.
         return failing.isEmpty() ? "ASSERT FAIL: an assert on this sampler failed"
                 : "ASSERT FAIL: " + String.join("; ", failing);
+    }
+
+    /**
+     * One of the four legacy failure lines, {@code P95 611ms exceeds threshold}, which pipelines grep (FEATURES.md,
+     * Tutorial 11). The word follows the band the value breached: "exceeds threshold" for {@code gt} and {@code gte},
+     * "is below threshold" for {@code lt} and {@code lte}; and the number is written beside the bands of the rules that
+     * judged the metric (the digits rule, {@link Digits#beside}), at the line's own precision when that is enough, so
+     * it is never written on a band it is not on (the re-test of 16 Dec 2026, F-012: G9 read "Mean 119ms exceeds
+     * threshold" for a mean under {@code fail lt 119.47}).
+     */
+    private static String legacyLine(String label, double value, int decimals, String unit,
+                                     SamplerVerdicts.Evidence evidence) {
+        double[] bands = evidence == null ? new double[0] : evidence.bands();
+        double n = bands.length == 0 || Double.isNaN(value) || Double.isInfinite(value)
+                ? value : Digits.beside(value, decimals, Digits.withZero(bands));
+        String number;
+        if (Double.isFinite(n)) {
+            BigDecimal digits = BigDecimal.valueOf(n).stripTrailingZeros();
+            number = (digits.scale() < decimals ? digits.setScale(decimals) : digits).toPlainString();
+        } else {
+            number = String.format(Locale.US, "%." + decimals + "f", n);
+        }
+        Predicate band = evidence == null || evidence.match() == null ? null : evidence.match().breachedBand();
+        boolean below = band != null && (band.op() == Predicate.Op.LT || band.op() == Predicate.Op.LTE);
+        return label + ' ' + number + unit + (below ? " is below threshold" : " exceeds threshold");
     }
 
     /**

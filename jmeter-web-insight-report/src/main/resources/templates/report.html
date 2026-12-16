@@ -267,31 +267,31 @@
                         <!-- "P95, whole run", not "Avg P95": the value is the percentile of every sample
                              together (overall.getP95()), never an average of per-sampler P95s (B10). -->
                         <div class="card-label" th:title="|The 95th percentile of every sample in the run, all ${words['samplers']} together|">P95, whole run
-                            <!-- The gate's verdict for this metric, not a comparison re-derived here.
-                                 Absent when no rule mentions p95: nothing judged it, so nothing is claimed.
-                                 The title says what it is about: the rules may judge single samplers,
-                                 so the badge is not a verdict on the number beside it. -->
+                            <!-- The gate's verdict on this whole-run figure: the scope "overall" rules on p95
+                                 (GateEvaluation.metricVerdicts), not a comparison re-derived here. Absent when no
+                                 such rule exists: nothing judged it, so nothing is claimed. A rule on one sampler
+                                 is that sampler's row (F-014). -->
                             <span class="assert-badge-mini assert-badge-inline"
                                   th:if="${metricVerdicts != null and metricVerdicts.containsKey('p95')}"
                                   th:classappend="'assert-badge-' + ${metricVerdicts.get('p95').name().toLowerCase()}"
                                   th:text="${metricVerdicts.get('p95').name()}"
-                                  th:title="|Worst verdict of the rules that judge p95, on any ${words['sampler']} - not a verdict on this whole-run figure|">PASS</span>
+                                  th:title="|Worst verdict of the rules that judge the whole run's p95|">PASS</span>
                         </div>
                     </div>
                     <div class="summary-card">
                         <div class="card-value" th:text="${fmt.millis(avgP99)} + ' ms'">0 ms</div>
                         <div class="card-label" th:title="|The 99th percentile of every sample in the run, all ${words['samplers']} together|">P99, whole run
                             <!-- The gate's verdict for this metric, not a comparison re-derived here.
-                                 Absent when no rule mentions p99: nothing judged it, so nothing is claimed. -->
+                                 Absent when no whole-run rule mentions p99: nothing judged it, so nothing is claimed. -->
                             <span class="assert-badge-mini assert-badge-inline"
                                   th:if="${metricVerdicts != null and metricVerdicts.containsKey('p99')}"
                                   th:classappend="'assert-badge-' + ${metricVerdicts.get('p99').name().toLowerCase()}"
                                   th:text="${metricVerdicts.get('p99').name()}"
-                                  th:title="|Worst verdict of the rules that judge p99, on any ${words['sampler']} - not a verdict on this whole-run figure|">PASS</span>
+                                  th:title="|Worst verdict of the rules that judge the whole run's p99|">PASS</span>
                         </div>
                     </div>
                     <div class="summary-card">
-                        <div class="card-value" th:text="${fmt.number(totalThroughput)} + '/s'">0/s</div>
+                        <div class="card-value" th:text="${fmt.rate(totalThroughput)}">0/s</div>
                         <div class="card-label">Throughput</div>
                     </div>
                     <div class="summary-card" id="apdexCard">

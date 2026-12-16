@@ -3514,9 +3514,9 @@ function formatMiniTimeAxis(value) {
     if (durationSec <= 120) {
         return Math.round(elapsed) + 's';
     } else if (durationSec <= 7200) {
-        var m = Math.floor(elapsed / 60);
-        var s = Math.round(elapsed % 60);
-        return m + ':' + pad(s);
+        /* Rounded before it is split, so a rounded 60 carries: 119.6 s is 2:00, never 1:60 (F-017) */
+        var whole = Math.round(elapsed);
+        return Math.floor(whole / 60) + ':' + pad(whole % 60);
     }
     return formatClock(value);
 }
@@ -3590,20 +3590,21 @@ function formatChartValue(val, seriesName) {
     return formatResponseTime(val);
 }
 
+/* A time as the tooltips write it. Each unit is rounded before the time is split, so a rounded 60 carries into the next
+   unit (119,600 ms is "2m 0s", never "1m 60s"), and a single unit has a space before it, as the Summary's and the
+   Samplers tab's times have ("3.00 s"; the re-test of 16 Dec 2026, F-017). */
 function formatResponseTime(ms) {
     if (ms == null || isNaN(ms)) return '0 ms';
+    var sign = ms < 0 ? '-' : '';
     var abs = Math.abs(ms);
     /* Whole milliseconds — JMeter's timing granularity is 1 ms, so decimals are false precision. */
-    if (abs < 1000) return Math.round(ms) + ' ms';
-    if (abs < 60000) return (ms / 1000).toFixed(2) + 's';
-    if (abs < 3600000) {
-        var m = Math.floor(ms / 60000);
-        var s = Math.round((ms % 60000) / 1000);
-        return m + 'm ' + s + 's';
-    }
-    var h = Math.floor(ms / 3600000);
-    var min = Math.round((ms % 3600000) / 60000);
-    return h + 'h ' + min + 'm';
+    if (Math.round(abs) < 1000) return sign + Math.round(abs) + ' ms';
+    var hundredths = Math.round(abs / 10);
+    if (hundredths < 6000) return sign + (hundredths / 100).toFixed(2) + ' s';
+    var seconds = Math.round(abs / 1000);
+    if (seconds < 3600) return sign + Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's';
+    var minutes = Math.round(abs / 60000);
+    return sign + Math.floor(minutes / 60) + 'h ' + (minutes % 60) + 'm';
 }
 
 function getResponseTimeUnit(maxMs) {
@@ -7472,7 +7473,8 @@ function deltaText(val, suffix) {
         var abs = Math.abs(val);
         if (abs < 1000) text = Math.round(val);
         else if (abs < 60000) text = (val / 1000).toFixed(1) + 's';
-        else { var m = Math.floor(abs / 60000); var s = Math.round((abs % 60000) / 1000); text = (val < 0 ? '-' : '') + m + 'm' + s + 's'; }
+        /* rounded before it is split, so a rounded 60 carries: +2m0s, never +1m60s (F-017) */
+        else { var whole = Math.round(abs / 1000); text = (val < 0 ? '-' : '') + Math.floor(whole / 60) + 'm' + (whole % 60) + 's'; }
     } else if (suffix === '') {
         text = Math.round(val);
     } else {
