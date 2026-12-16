@@ -46,6 +46,14 @@ test('F-017: a Compare change in time carries a rounded 60', () => {
     assert.strictEqual(scope.deltaText(90000, ' ms'), '+1m30s');
 });
 
+test('F-009: an infinite rate is written as JMeter writes it', () => {
+    const scope = loadReportScope();
+    assert.strictEqual(scope.formatRate(Infinity), '\u221e/s');
+    assert.strictEqual(scope.formatRate('Infinity'), '\u221e/s', 'the page data carries it as text');
+    assert.strictEqual(scope.formatRate(null), '#N/A');
+    assert.strictEqual(scope.formatRate(2), '2.0/s');
+});
+
 // ---------------------------------------------------------------------------
 
 let failed = 0;

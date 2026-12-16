@@ -224,7 +224,7 @@ public class CiCdJsonSerializer {
                 s.put("p95", round2(stat.getPercentile95()));
                 s.put("p99", round2(stat.getPercentile99()));
                 s.put("errorRate", round2(stat.getErrorRate()));
-                s.put("throughput", round2(stat.getThroughput()));
+                s.put("throughput", rateOf(stat.getThroughput()));
                 s.put("apdex", stat.getApdexScore());
                 if (assertResults != null && assertResults.containsKey(stat.getSamplerName())) {
                     s.put("assertStatus",
@@ -294,7 +294,7 @@ public class CiCdJsonSerializer {
         total.put("p95", round2(sigma.getP95()));
         total.put("p99", round2(sigma.getP99()));
         total.put("max", round2(sigma.getMax()));
-        total.put("throughput", round2(sigma.getThroughput()));
+        total.put("throughput", rateOf(sigma.getThroughput()));
         // 5.2.0 (spec 012): all bytes over the test duration, as the Sigma Total row's KB/sec columns
         Double totalReceivedKb = kbPerSec(sigma.getReceivedBytesPerSec(), notMeasured, "bytes");
         Double totalSentKb = kbPerSec(sigma.getSentBytesPerSec(), notMeasured, "sentBytes");
@@ -935,6 +935,11 @@ public class CiCdJsonSerializer {
 
     private static double round2(double value) {
         return round(value, 100.0);
+    }
+
+    /** A rate at 2 decimals; null for a rate with no window, which is infinite and which JSON cannot carry (F-009). */
+    private static Double rateOf(double perSecond) {
+        return Double.isInfinite(perSecond) ? null : round2(perSecond);
     }
 
     /** Bytes per second as KB/s, as the Requests table writes them; null where the run's tool does not measure them. */

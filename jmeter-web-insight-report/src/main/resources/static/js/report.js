@@ -1475,9 +1475,11 @@ function sigmaTotalCellTexts(t, notMeasured) {
  * A throughput as the Aggregate Report's Throughput column writes it, FormatUtil.formatRate's twin
  * (JMeter's RateRenderer, pattern "#.0"): one decimal, per second, and per minute or per hour when
  * fewer than one a second or a minute (34.2/s, 20.7/min, 43.0/hour). The unit is "/s" where JMeter
- * writes "/sec".
+ * writes "/sec". A rate with no window is infinite, "∞/s" as JMeter's "∞/sec"; the page data carries it as the text
+ * "Infinity", which JSON can hold (F-009).
  */
 function formatRate(perSecond) {
+    if (perSecond === Infinity || perSecond === 'Infinity') return '\u221e/s';
     if (perSecond == null || !isFinite(perSecond)) return '#N/A';
     var rate = perSecond;
     var unit = 's';

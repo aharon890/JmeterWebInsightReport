@@ -453,6 +453,20 @@ class ReportDataSerializerTest {
         assertEquals(expected.getErrorRate(), overall.get("errorRate").asDouble(), 0.01);
     }
 
+    /**
+     * F-009: an infinite rate reaches the page as the text "Infinity", which JSON can carry and the page reads as
+     * Infinity ("∞/s" in the Σ Total row, as the template's rows write it). round2 made it 92233720368547760.
+     */
+    @Test
+    void anInfiniteThroughputReachesThePageAsInfinityText() throws JsonProcessingException {
+        ReportData data = reportDataWithSamplers();
+        data.getSamplerStatistics().get(0).setThroughput(Double.POSITIVE_INFINITY);
+
+        JsonNode json = objectMapper.readTree(ChartDataJson.of(data));
+
+        assertEquals("Infinity", json.get("samplers").get(0).get("throughput").asText());
+    }
+
     @Test
     void theThroughputTheBrowserJudgesIsCarriedAtFullPrecision() throws JsonProcessingException {
         // R2-1: the Server tab re-judges a requiresLoad condition from these two numbers, and

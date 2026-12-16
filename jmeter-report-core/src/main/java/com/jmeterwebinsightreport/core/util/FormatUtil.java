@@ -81,9 +81,13 @@ public final class FormatUtil {
     /**
      * A throughput as the Aggregate Report's Throughput column writes it (JMeter's RateRenderer):
      * one decimal, per second, and per minute or per hour when fewer than one a second or a minute
-     * (34.2/s, 20.7/min, 43.0/hour). The unit is written "/s" where JMeter writes "/sec".
+     * (34.2/s, 20.7/min, 43.0/hour). The unit is written "/s" where JMeter writes "/sec". A rate with no window
+     * is infinite, "∞/s", as JMeter writes "∞/sec" (F-009).
      */
     public static String formatRate(double perSecond) {
+        if (perSecond == Double.POSITIVE_INFINITY) {
+            return "∞/s";
+        }
         if (Double.isNaN(perSecond) || Double.isInfinite(perSecond) || perSecond == Double.MAX_VALUE) {
             return "#N/A";
         }

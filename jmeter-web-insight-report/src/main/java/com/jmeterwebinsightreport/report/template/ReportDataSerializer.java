@@ -313,7 +313,7 @@ public class ReportDataSerializer {
         overall.put("min", round2(m.getMin()));
         overall.put("max", round2(m.getMax()));
         overall.put("errorRate", round2(m.getErrorRate()));
-        overall.put("throughput", fullPrecision(m.getThroughput()));   // see samplers[] (R2-1)
+        overall.put("throughput", rateOnPage(m.getThroughput()));   // see samplers[] (R2-1)
         // All bytes over the test duration: the Σ Total row's KB/s columns (B1), which used to
         // add up the rows' own rates.
         overall.put("receivedBytesPerSec", round2(m.getReceivedBytesPerSec()));
@@ -613,7 +613,7 @@ public class ReportDataSerializer {
                 // judges stat.getThroughput() as is, so a round2'd 12.496 req/s sat ON a `lt 12.5`
                 // load rule and passed it on the board while the build stood the KPI down (R2-1).
                 // The JS formats every number it shows; this one is never displayed raw.
-                s.put("throughput", fullPrecision(stat.getThroughput()));
+                s.put("throughput", rateOnPage(stat.getThroughput()));
                 s.put("stdDev", round2(stat.getStandardDeviation()));
                 s.put("receivedBytesPerSec", round2(stat.getReceivedBytesPerSec()));
                 s.put("sentBytesPerSec", round2(stat.getSentBytesPerSec()));
@@ -902,6 +902,14 @@ public class ReportDataSerializer {
      */
     private static double fullPrecision(double value) {
         return Double.isNaN(value) || Double.isInfinite(value) ? round2(value) : value;
+    }
+
+    /**
+     * A rate at full precision, or the text {@code "Infinity"} for one with no window (F-009: every sample in one
+     * millisecond), which JSON can carry and the page reads as Infinity, "∞/s" as JMeter's "∞/sec".
+     */
+    private static Object rateOnPage(double perSecond) {
+        return perSecond == Double.POSITIVE_INFINITY ? "Infinity" : fullPrecision(perSecond);
     }
 
     /**

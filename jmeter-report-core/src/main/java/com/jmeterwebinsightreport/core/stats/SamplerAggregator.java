@@ -201,12 +201,19 @@ class SamplerAggregator {
         // "sampleCount per second": one request in a 10-minute test read as 1/s.
         if (sampleCount > 0) {
             long durationMs = lastSampleEnd - firstTimestamp;
-            // Everything in the same millisecond with zero elapsed: no measurable window.
-            // Charge it one millisecond rather than dividing by zero.
-            double durationSec = Math.max(1L, durationMs) / 1000.0;
-            stats.setThroughput(sampleCount / durationSec);
-            stats.setReceivedBytesPerSec(sumBytesReceived / durationSec);
-            stats.setSentBytesPerSec(sumBytesSent / durationSec);
+            if (durationMs > 0) {
+                double durationSec = durationMs / 1000.0;
+                stats.setThroughput(sampleCount / durationSec);
+                stats.setReceivedBytesPerSec(sumBytesReceived / durationSec);
+                stats.setSentBytesPerSec(sumBytesSent / durationSec);
+            } else {
+                // Everything in the same millisecond with zero elapsed: no window. JMeter's Aggregate Report shows
+                // Throughput "∞/sec" and KB/sec 0.00 there (the re-test of 16 Dec 2026, F-009, checked with R07's
+                // referee); this charged one millisecond, so 200 such samples read 200000/s.
+                stats.setThroughput(Double.POSITIVE_INFINITY);
+                stats.setReceivedBytesPerSec(0);
+                stats.setSentBytesPerSec(0);
+            }
         }
 
         // Connect time and latency averages

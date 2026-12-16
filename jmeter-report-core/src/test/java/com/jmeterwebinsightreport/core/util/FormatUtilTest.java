@@ -68,6 +68,13 @@ class FormatUtilTest {
         }
     }
 
+    /** F-009: JMeter's RateRenderer writes an infinite rate as "∞/sec"; the report's unit is "/s". */
+    @Test
+    void anInfiniteRateIsWrittenAsJMeterWritesIt() {
+        assertEquals("∞/s", FormatUtil.formatRate(Double.POSITIVE_INFINITY));
+        assertEquals("#N/A", FormatUtil.formatRate(Double.NaN));
+    }
+
     @Test
     void shouldFormatMilliseconds() {
         assertEquals("500 ms", FormatUtil.formatDuration(500));
