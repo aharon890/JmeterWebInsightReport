@@ -168,7 +168,7 @@ public class WebInsightDataExporter extends AbstractDataExporter {
 
             if (alreadyReported
                     || !bringsServerData(config) && thisRunAlreadyReported(outputDir, configuredName, reportData)) {
-                System.out.println("WEB-INSIGHT-REPORT: SKIPPED — this run's report is already in "
+                System.out.println("WEB-INSIGHT-REPORT: SKIPPED - this run's report is already in "
                         + outputDir.getAbsolutePath() + " (the listener wrote it during the same execution)"
                         + (alreadyReported && config.getServerMetricsFile() != null
                             ? "; the server data " + config.getServerMetricsFile().getName() + " was not read: it"
@@ -201,7 +201,7 @@ public class WebInsightDataExporter extends AbstractDataExporter {
                 configError(artifacts);
             }
             if (artifacts.anyFailed()) {
-                System.err.println("WEB-INSIGHT-REPORT: INCOMPLETE — "
+                System.err.println("WEB-INSIGHT-REPORT: INCOMPLETE - "
                         + artifacts.incompleteReason());
                 if (failOnError()) {
                     throw new ExportException(artifacts.incompleteReason()
@@ -210,7 +210,7 @@ public class WebInsightDataExporter extends AbstractDataExporter {
             }
             if (config.getRunDataProblem() != null) {
                 // webinsight.report.rundata asked for the file, so its absence is a missing artifact (spec 001)
-                System.err.println("WEB-INSIGHT-REPORT: INCOMPLETE — " + config.getRunDataProblem());
+                System.err.println("WEB-INSIGHT-REPORT: INCOMPLETE - " + config.getRunDataProblem());
                 if (failOnError()) {
                     throw new ExportException(config.getRunDataProblem()
                             + " (set -Jwebinsight.report.failonerror=false to exit 0 anyway)");
@@ -287,7 +287,7 @@ public class WebInsightDataExporter extends AbstractDataExporter {
         if (!failOnAssert()) {
             return;
         }
-        System.err.println("WEB-INSIGHT-REPORT: ASSERT FAIL — " + artifacts.verdictLine());
+        System.err.println("WEB-INSIGHT-REPORT: ASSERT FAIL - " + artifacts.verdictLine());
         NonZeroExit.arrange(NonZeroExit.FAIL_ON_ASSERT, artifacts.verdictLine());
     }
 

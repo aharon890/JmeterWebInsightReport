@@ -267,7 +267,7 @@ class ServerMetricsGenerationTest {
         assertFalse(a.hasConfigProblem(), a.configProblemReason());
         assertTrue(a.serverFailsBuild(), "max 9 > 5 on the building gate");
         assertTrue(a.anyGateFailsBuild());
-        assertTrue(a.verdictLine().contains("Server kafka: FAIL — 1 declared, 1 failed"), a.verdictLine());
+        assertTrue(a.verdictLine().contains("Server kafka: FAIL - 1 declared, 1 failed"), a.verdictLine());
         assertTrue(a.verdictLine().contains("Server db: PASS"), a.verdictLine());
 
         String cicd = read(a.file(ReportArtifacts.Kind.JSON));
@@ -352,7 +352,7 @@ class ServerMetricsGenerationTest {
 
         assertFalse(a.hasConfigProblem(), a.configProblemReason());
         assertFalse(a.anyGateFailsBuild());
-        assertTrue(a.verdictLine().contains("Server: NOT JUDGED — 1 server assert(s) declared, no payload given"), a.verdictLine());
+        assertTrue(a.verdictLine().contains("Server: NOT JUDGED - 1 server assert(s) declared, no payload given"), a.verdictLine());
         String cicd = read(a.file(ReportArtifacts.Kind.JSON));
         assertFalse(cicd.contains("serverComponents"), "the interim report carries no server block");
         assertTrue(cicd.contains("\"assertsEvaluated\" : false"), cicd);

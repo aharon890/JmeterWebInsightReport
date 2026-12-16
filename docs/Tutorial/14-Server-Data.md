@@ -136,7 +136,7 @@ jmeter -g run/results.jtl -o run/report -q run/run.properties
 - Keep the settings in `run.properties`, not in `-J` arguments: Windows PowerShell splits an unquoted
   `-Jwebinsight.report.x=y` at the first dot (the plugin catches it and says so). A relative CSV name
   is found beside the JTL.
-- Between the two commands the first prints `WEB-INSIGHT-REPORT: NEXT — …` with the window and the
+- Between the two commands the first prints `WEB-INSIGHT-REPORT: NEXT - …` with the window and the
   names: export the CSV then.
 - `-o` must be a folder that does not exist yet (or is empty), never the run folder itself.
 - Open the report: double-click it, `start run\report\web-insight-report.html` (Windows),

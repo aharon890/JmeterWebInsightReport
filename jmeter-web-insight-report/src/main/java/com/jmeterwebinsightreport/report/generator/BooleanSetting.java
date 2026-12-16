@@ -100,7 +100,7 @@ public final class BooleanSetting {
             return null;
         }
         return "Ignoring " + propertyName + "='" + raw + "': a boolean property accepts only "
-                + "'true' or 'false'. Treating it as if it were not set — " + consequence + ".";
+                + "'true' or 'false'. Treating it as if it were not set - " + consequence + ".";
     }
 
     /**
@@ -112,6 +112,6 @@ public final class BooleanSetting {
      */
     public static final String FAIL_ON_ERROR_CONSEQUENCE =
             "so the default applies and this run WILL exit non-zero if any artifact fails to be "
-                    + "written. Pass 'false' — the only accepted spelling of the opt-out — if that "
+                    + "written. Pass 'false' (the only accepted spelling of the opt-out) if that "
                     + "is not what you want";
 }

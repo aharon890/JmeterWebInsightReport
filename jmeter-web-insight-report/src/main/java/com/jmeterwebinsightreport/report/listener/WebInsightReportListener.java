@@ -884,7 +884,7 @@ public class WebInsightReportListener extends ResultCollector {
             File written = recorder.publish(artifacts.outputDirectory(), artifacts.html().getName());
             log.info("Web Insight Report: run data written to {}", written.getAbsolutePath());
         } catch (java.io.IOException e) {
-            System.err.println("WEB-INSIGHT-REPORT: INCOMPLETE — " + e.getMessage());
+            System.err.println("WEB-INSIGHT-REPORT: INCOMPLETE - " + e.getMessage());
             if (failOnError()) {
                 failTheRun(NonZeroExit.FAIL_ON_ERROR, e);
             }
@@ -999,7 +999,7 @@ public class WebInsightReportListener extends ResultCollector {
             // be able to see that its file is missing without reading a log file it was never
             // given. The reason is named here rather than left as "see the summary above",
             // because this line is now also the explanation for a non-zero exit.
-            System.err.println("WEB-INSIGHT-REPORT: INCOMPLETE — " + artifacts.incompleteReason());
+            System.err.println("WEB-INSIGHT-REPORT: INCOMPLETE - " + artifacts.incompleteReason());
         }
     }
 
