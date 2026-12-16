@@ -8,6 +8,8 @@ What is dropped, and why each one:
                  that a value built to change never changes, which is the opposite of the
                  contract. It is the one field that MUST be excluded from any such comparison.
   generatedAt    wall clock.
+  generator      the plugin version that wrote the file (spec 012), and the JUnit webinsight.version
+                 property: a release moves it, and no golden should move with it.
   artifacts.*    absolute paths, which differ per machine and per output directory. The
                  basename is kept, because WHICH files were written is part of the contract.
   JUnit attrs    timestamp, hostname and time on <testsuite>/<testcase>.
@@ -23,7 +25,7 @@ import re
 import sys
 from collections import OrderedDict
 
-DROP_KEYS = {'runId', 'generatedAt'}
+DROP_KEYS = {'runId', 'generatedAt', 'generator'}
 
 
 def canonical_json(text):
@@ -59,6 +61,8 @@ def canonical_xml(text):
     # being watched.
     text = re.sub(r'\s(timestamp|hostname|time)="[^"]*"', '', text)
     text = re.sub(r'\srunId="[^"]*"', '', text)
+    # The plugin version (spec 012): a release moves it, and no golden should move with it
+    text = re.sub(r'\n *<property name="webinsight\.version" value="[^"]*"/>', '', text)
     return text
 
 

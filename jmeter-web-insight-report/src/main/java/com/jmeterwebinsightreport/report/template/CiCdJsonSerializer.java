@@ -212,6 +212,8 @@ public class CiCdJsonSerializer {
         cicd.put("errorRate", totalSamples > 0 ? round2(totalErrors * 100.0 / totalSamples) : 0);
 
         // Per-sampler summary
+        java.util.List<String> notMeasured = meta != null && meta.getToolName() != null && meta.getNotMeasured() != null
+                ? meta.getNotMeasured() : java.util.Collections.emptyList();
         List<Map<String, Object>> samplerSummaries = new ArrayList<>();
         if (reportData.getSamplerStatistics() != null) {
             for (SamplerStatistics stat : reportData.getSamplerStatistics()) {
@@ -236,6 +238,41 @@ public class CiCdJsonSerializer {
                 s.put("median", round2(stat.getMedianResponseTime()));
                 s.put("p90", round2(stat.getPercentile90()));
                 s.put("max", round2(stat.getMaxResponseTime()));
+                // 5.2.0 (spec 012): the Aggregate Report's two KB/sec columns, as the Requests table writes them
+                // (bytes per second over 1024), null where the run's tool does not measure them (F-001)
+                Double receivedKb = kbPerSec(stat.getReceivedBytesPerSec(), notMeasured, "bytes");
+                Double sentKb = kbPerSec(stat.getSentBytesPerSec(), notMeasured, "sentBytes");
+                s.put("receivedKbPerSec", receivedKb == null ? null : round2(receivedKb));
+                s.put("sentKbPerSec", sentKb == null ? null : round2(sentKb));
+                // Where the row ran, as the page's own data says it (F-042): a reader can tell nested rows from
+                // the top-level ones totalSamples counts
+                s.put("isTransactionController", stat.isTransactionController());
+                if (stat.getParentSamplerName() != null) {
+                    s.put("parent", stat.getParentSamplerName());
+                }
+                if (stat.getChildSamplerNames() != null && !stat.getChildSamplerNames().isEmpty()) {
+                    s.put("children", stat.getChildSamplerNames());
+                }
+                if (stat.getAlsoRunsInside() != null && !stat.getAlsoRunsInside().isEmpty()) {
+                    s.put("alsoInside", stat.getAlsoRunsInside());
+                }
+                // Each figure as measured, where rounding it to 2 decimals changed it (F-004): a reader that rounds
+                // again rounds the exact value, once, as the page does
+                Map<String, Object> exact = new LinkedHashMap<>();
+                exact(exact, "mean", stat.getMeanResponseTime());
+                exact(exact, "p95", stat.getPercentile95());
+                exact(exact, "p99", stat.getPercentile99());
+                exact(exact, "errorRate", stat.getErrorRate());
+                exact(exact, "throughput", stat.getThroughput());
+                exact(exact, "min", stat.getMinResponseTime());
+                exact(exact, "median", stat.getMedianResponseTime());
+                exact(exact, "p90", stat.getPercentile90());
+                exact(exact, "max", stat.getMaxResponseTime());
+                exact(exact, "receivedKbPerSec", receivedKb);
+                exact(exact, "sentKbPerSec", sentKb);
+                if (!exact.isEmpty()) {
+                    s.put("exact", exact);
+                }
                 samplerSummaries.add(s);
             }
         }
@@ -258,6 +295,26 @@ public class CiCdJsonSerializer {
         total.put("p99", round2(sigma.getP99()));
         total.put("max", round2(sigma.getMax()));
         total.put("throughput", round2(sigma.getThroughput()));
+        // 5.2.0 (spec 012): all bytes over the test duration, as the Sigma Total row's KB/sec columns
+        Double totalReceivedKb = kbPerSec(sigma.getReceivedBytesPerSec(), notMeasured, "bytes");
+        Double totalSentKb = kbPerSec(sigma.getSentBytesPerSec(), notMeasured, "sentBytes");
+        total.put("receivedKbPerSec", totalReceivedKb == null ? null : round2(totalReceivedKb));
+        total.put("sentKbPerSec", totalSentKb == null ? null : round2(totalSentKb));
+        Map<String, Object> totalExact = new LinkedHashMap<>();
+        exact(totalExact, "errorRate", totalSamples > 0 ? totalErrors * 100.0 / totalSamples : 0);
+        exact(totalExact, "mean", sigma.getMean());
+        exact(totalExact, "min", sigma.getMin());
+        exact(totalExact, "median", sigma.getMedian());
+        exact(totalExact, "p90", sigma.getP90());
+        exact(totalExact, "p95", sigma.getP95());
+        exact(totalExact, "p99", sigma.getP99());
+        exact(totalExact, "max", sigma.getMax());
+        exact(totalExact, "throughput", sigma.getThroughput());
+        exact(totalExact, "receivedKbPerSec", totalReceivedKb);
+        exact(totalExact, "sentKbPerSec", totalSentKb);
+        if (!totalExact.isEmpty()) {
+            total.put("exact", totalExact);
+        }
         cicd.put("total", total);
 
         // Breached samplers.
@@ -325,6 +382,12 @@ public class CiCdJsonSerializer {
         if (artifacts != null) {
             cicd.put("artifacts", artifacts);
         }
+
+        // 5.2.0 (spec 012, F-033): which plugin wrote the file, last, after every older key
+        Map<String, Object> generator = new LinkedHashMap<>();
+        generator.put("name", com.jmeterwebinsightreport.report.PluginVersion.NAME);
+        generator.put("version", com.jmeterwebinsightreport.report.PluginVersion.get());
+        cicd.put("generator", generator);
 
         return objectMapper.writer(lfPrettyPrinter()).writeValueAsString(cicd);
     }
@@ -872,6 +935,21 @@ public class CiCdJsonSerializer {
 
     private static double round2(double value) {
         return round(value, 100.0);
+    }
+
+    /** Bytes per second as KB/s, as the Requests table writes them; null where the run's tool does not measure them. */
+    private static Double kbPerSec(double bytesPerSec, java.util.List<String> notMeasured, String field) {
+        return notMeasured.contains(field) ? null : bytesPerSec / 1024.0;
+    }
+
+    /**
+     * A figure as measured, written into a row's {@code exact} block only where round2 changed it, so a run of whole
+     * numbers carries none: the rule {@code ReportDataSerializer.exact} has followed for the page since R2-1.
+     */
+    private static void exact(Map<String, Object> into, String key, Double value) {
+        if (value != null && !Double.isNaN(value) && !Double.isInfinite(value) && round2(value) != value) {
+            into.put(key, value);
+        }
     }
 
     /** For ratios, where 2dp is coarse enough to turn a real fraction into a flat zero. */

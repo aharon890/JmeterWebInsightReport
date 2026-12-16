@@ -29,7 +29,13 @@
       "min": 15.0,
       "median": 15.0,
       "p90": 19.0,
-      "max": 21.0
+      "max": 21.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "exact": {
+        "throughput": 0.24978144123891594
+      }
     },
     {
       "name": "Browse by Category",
@@ -44,7 +50,14 @@
       "min": 13.0,
       "median": 13.0,
       "p90": 15.0,
-      "max": 16.0
+      "max": 16.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 13.833333333333334,
+        "throughput": 0.2398752648622716
+      }
     },
     {
       "name": "Check Stock",
@@ -59,7 +72,14 @@
       "min": 8.0,
       "median": 8.0,
       "p90": 9.0,
-      "max": 11.0
+      "max": 11.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 8.833333333333334,
+        "throughput": 0.260778859527121
+      }
     },
     {
       "name": "Filter by Price",
@@ -74,7 +94,13 @@
       "min": 23.0,
       "median": 28.0,
       "p90": 35.0,
-      "max": 36.0
+      "max": 36.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "exact": {
+        "throughput": 0.249635947576451
+      }
     },
     {
       "name": "Get Categories",
@@ -89,7 +115,14 @@
       "min": 8.0,
       "median": 9.0,
       "p90": 9.0,
-      "max": 10.0
+      "max": 10.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 8.833333333333334,
+        "throughput": 0.2607561929595828
+      }
     },
     {
       "name": "Search Pets",
@@ -104,7 +137,14 @@
       "min": 10.0,
       "median": 15.0,
       "p90": 18.0,
-      "max": 19.0
+      "max": 19.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 15.666666666666666,
+        "throughput": 0.24981264051961027
+      }
     },
     {
       "name": "View Pet Detail",
@@ -119,7 +159,14 @@
       "min": 8.0,
       "median": 9.0,
       "p90": 10.0,
-      "max": 11.0
+      "max": 11.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 9.166666666666666,
+        "throughput": 0.24988546915996834
+      }
     }
   ],
   "total": {
@@ -133,7 +180,13 @@
     "p95": 33.0,
     "p99": 36.0,
     "max": 36.0,
-    "throughput": 1.17
+    "throughput": 1.17,
+    "receivedKbPerSec": null,
+    "sentKbPerSec": null,
+    "exact": {
+      "mean": 14.833333333333334,
+      "throughput": 1.1659865078704088
+    }
   },
   "artifacts": {
     "outputDirectory": "<outputDir>",

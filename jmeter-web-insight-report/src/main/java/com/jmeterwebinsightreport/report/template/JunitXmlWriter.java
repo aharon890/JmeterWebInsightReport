@@ -479,6 +479,9 @@ public class JunitXmlWriter {
         sb.append("    <properties>\n");
         sb.append("      <property name=\"webinsight.runId\" value=\"")
                 .append(escapeXml(runId)).append("\"/>\n");
+        // Spec 012 (F-033): the plugin version that wrote the file
+        sb.append("      <property name=\"webinsight.version\" value=\"")
+                .append(escapeXml(com.jmeterwebinsightreport.report.PluginVersion.get())).append("\"/>\n");
         sb.append("    </properties>\n");
     }
 

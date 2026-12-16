@@ -1008,6 +1008,10 @@ Every report generation produces a `web-insight-report.json` alongside the web r
 From 4.7.0 each `samplers[]` entry also carries `errorCount`, `min`, `median`, `p90` and `max` (after
 its older keys), and `total` is the whole run's row, the report's Σ Total row: together they are the
 whole Aggregate Report table.
+From 5.2.0 each `samplers[]` entry and `total` add `receivedKbPerSec` and `sentKbPerSec` (the KB/sec columns, `null`
+where the tool does not measure bytes), a row adds `isTransactionController`, `parent`, `children` and `alsoInside`
+(where it ran), each ends with `exact` where rounding to 2 decimals changed a figure, and the file ends with
+`generator`, the plugin and version that wrote it (Tutorial 11).
 
 `gate`, `assertions` and `assertViolations` appear only when a client rule was declared, and
 `findings` only when there is something to report — but `findings` appears even with no `gate`

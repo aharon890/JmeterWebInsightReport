@@ -279,6 +279,121 @@ class CiCdJsonSerializerTest {
         assertFalse(json.path("assertsEvaluated").asBoolean());
     }
 
+
+    // --- 5.2.0 (spec 012): KB/s, the exact figures, the nesting and the version ---
+
+    @Test
+    void eachSamplerCarriesItsKbPerSecondAsTheRequestsTableWritesThem() throws JsonProcessingException {
+        ReportData data = createReportData("T", 60000, 300, 0);
+        SamplerStatistics s = createSamplerStats("GET /a", 300, 150.25, 300.0, 500.0, 0.0, 5.0);
+        s.setReceivedBytesPerSec(6758.4);   // 6.60 KB/s
+        s.setSentBytesPerSec(512);          // 0.50 KB/s
+        s.setTotalReceivedBytes(614400);    // 10240 B/s over the 60 s run: 10.00 KB/s
+        s.setTotalSentBytes(30720);         // 512 B/s: 0.50 KB/s
+        data.setSamplerStatistics(List.of(s));
+
+        JsonNode root = objectMapper.readTree(serializer.serialize(data, null, null));
+        JsonNode first = root.get("samplers").get(0);
+        JsonNode total = root.get("total");
+
+        assertEquals(6.6, first.get("receivedKbPerSec").asDouble(), first.toString());
+        assertEquals(0.5, first.get("sentKbPerSec").asDouble(), first.toString());
+        assertEquals(10.0, total.get("receivedKbPerSec").asDouble(), total.toString());
+        assertEquals(0.5, total.get("sentKbPerSec").asDouble(), total.toString());
+    }
+
+    @Test
+    void aToolThatDoesNotMeasureBytesWritesNullKbPerSecond() throws JsonProcessingException {
+        ReportData data = createReportData("T", 60000, 300, 0);
+        data.getMetadata().setToolName("k6");
+        data.getMetadata().setNotMeasured(List.of("bytes", "sentBytes"));
+        SamplerStatistics s = createSamplerStats("GET /a", 300, 150.25, 300.0, 500.0, 0.0, 5.0);
+        data.setSamplerStatistics(List.of(s));
+
+        JsonNode root = objectMapper.readTree(serializer.serialize(data, null, null));
+        for (JsonNode row : List.of(root.get("samplers").get(0), root.get("total"))) {
+            assertTrue(row.has("receivedKbPerSec") && row.get("receivedKbPerSec").isNull(), row.toString());
+            assertTrue(row.has("sentKbPerSec") && row.get("sentKbPerSec").isNull(), row.toString());
+        }
+    }
+
+    @Test
+    void aFigureRoundingChangedIsAlsoWrittenExactlyAndOnlyThatOne() throws JsonProcessingException {
+        ReportData data = createReportData("T", 60000, 300, 0);
+        SamplerStatistics s = createSamplerStats("GET /a", 300, 15.497, 300.0, 500.0, 0.0, 5.0);
+        s.setReceivedBytesPerSec(1000);     // 0.9765625 KB/s, written 0.98
+        data.setSamplerStatistics(List.of(s));
+        SamplerStatistics plain = createSamplerStats("GET /b", 300, 15.5, 300.0, 500.0, 0.0, 5.0);
+
+        JsonNode first = objectMapper.readTree(serializer.serialize(data, null, null)).get("samplers").get(0);
+
+        assertEquals(15.5, first.get("mean").asDouble());
+        assertEquals(0.98, first.get("receivedKbPerSec").asDouble());
+        JsonNode exact = first.get("exact");
+        assertNotNull(exact, first.toString());
+        assertEquals(15.497, exact.get("mean").asDouble());
+        assertEquals(0.9765625, exact.get("receivedKbPerSec").asDouble());
+        List<String> keys = new ArrayList<>();
+        exact.fieldNames().forEachRemaining(keys::add);
+        assertEquals(List.of("mean", "receivedKbPerSec"), keys, "only the figures rounding changed");
+
+        data.setSamplerStatistics(List.of(plain));
+        JsonNode second = objectMapper.readTree(serializer.serialize(data, null, null)).get("samplers").get(0);
+        assertFalse(second.has("exact"), second.toString());
+    }
+
+    @Test
+    void theWholeRunsExactMeanIsWrittenBesideItsRoundedOne() throws JsonProcessingException {
+        // F-004: 6,106 ms over 394 samples is 15.497...; the file wrote 15.5 and perf hub rounded that to 16
+        ReportData data = createReportData("T", 60000, 394, 0);
+        SamplerStatistics s = createSamplerStats("GET /a", 394, 6106.0 / 394, 30.0, 50.0, 0.0, 6.57);
+        data.setSamplerStatistics(List.of(s));
+        data.setWholeRun(createSamplerStats("whole run", 394, 6106.0 / 394, 30.0, 50.0, 0.0, 6.57));
+
+        JsonNode total = objectMapper.readTree(serializer.serialize(data, null, null)).get("total");
+
+        assertEquals(15.5, total.get("mean").asDouble(), total.toString());
+        assertEquals(6106.0 / 394, total.get("exact").get("mean").asDouble(), total.toString());
+        List<String> keys = new ArrayList<>();
+        total.fieldNames().forEachRemaining(keys::add);
+        assertEquals("exact", keys.get(keys.size() - 1), keys.toString());
+    }
+
+    @Test
+    void aNestedRowSaysWhereItRanAndATransactionNamesItsChildren() throws JsonProcessingException {
+        ReportData data = createReportData("TC Run", 60000, 300, 0);
+        SamplerStatistics parent = createSamplerStats("Login Flow", 100, 300, 400, 500, 0.0, 1.67);
+        parent.setTransactionController(true);
+        parent.setChildSamplerNames(List.of("POST /login"));
+        SamplerStatistics child = createSamplerStats("POST /login", 100, 150, 200, 250, 0.0, 1.67);
+        child.setParentSamplerName("Login Flow");
+        child.setAlsoRunsInside(List.of("Checkout Flow"));
+        data.setSamplerStatistics(List.of(parent, child));
+
+        JsonNode samplers = objectMapper.readTree(serializer.serialize(data, null, null)).get("samplers");
+
+        JsonNode p = samplers.get(0);
+        assertTrue(p.get("isTransactionController").asBoolean(), p.toString());
+        assertFalse(p.has("parent"), p.toString());
+        assertEquals("POST /login", p.get("children").get(0).asText(), p.toString());
+        JsonNode c = samplers.get(1);
+        assertFalse(c.get("isTransactionController").asBoolean(), c.toString());
+        assertEquals("Login Flow", c.get("parent").asText(), c.toString());
+        assertEquals("Checkout Flow", c.get("alsoInside").get(0).asText(), c.toString());
+        assertFalse(c.has("children"), c.toString());
+    }
+
+    @Test
+    void theFileEndsByNamingThePluginThatWroteIt() throws JsonProcessingException {
+        JsonNode root = objectMapper.readTree(serializer.serialize(createReportData("T", 1000, 10, 0), null, null));
+
+        List<String> top = new ArrayList<>();
+        root.fieldNames().forEachRemaining(top::add);
+        assertEquals("generator", top.get(top.size() - 1), top.toString());
+        assertEquals("jmeter-web-insight-report", root.get("generator").get("name").asText());
+        assertEquals(com.jmeterwebinsightreport.report.PluginVersion.get(), root.get("generator").get("version").asText());
+    }
+
     // --- Helper methods ---
 
     private static ReportData createReportData(String testName, long duration,
@@ -333,7 +448,8 @@ class CiCdJsonSerializerTest {
         List<String> keys = new ArrayList<>();
         first.fieldNames().forEachRemaining(keys::add);
         assertEquals(List.of("name", "sampleCount", "mean", "p95", "p99", "errorRate", "throughput", "apdex",
-                "errorCount", "min", "median", "p90", "max"), keys);
+                "errorCount", "min", "median", "p90", "max", "receivedKbPerSec", "sentKbPerSec",
+                "isTransactionController"), keys);
     }
 
     @Test
@@ -381,7 +497,7 @@ class CiCdJsonSerializerTest {
         List<String> keys = new ArrayList<>();
         total.fieldNames().forEachRemaining(keys::add);
         assertEquals(List.of("sampleCount", "errorCount", "errorRate", "mean", "min", "median", "p90", "p95", "p99",
-                "max", "throughput"), keys);
+                "max", "throughput", "receivedKbPerSec", "sentKbPerSec"), keys);
         assertEquals(root.get("totalSamples").asLong(), total.get("sampleCount").asLong());
         assertEquals(root.get("totalErrors").asLong(), total.get("errorCount").asLong());
         assertEquals(root.get("errorRate").asDouble(), total.get("errorRate").asDouble());

@@ -29,7 +29,15 @@
       "min": 15.0,
       "median": 17.0,
       "p90": 18.0,
-      "max": 84.0
+      "max": 84.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "parent": "Complete Checkout Flow",
+      "exact": {
+        "mean": 27.833333333333332,
+        "throughput": 0.26373626373626374
+      }
     },
     {
       "name": "Admin Login (cleanup)",
@@ -44,7 +52,13 @@
       "min": 105.0,
       "median": 105.0,
       "p90": 105.0,
-      "max": 105.0
+      "max": 105.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "exact": {
+        "throughput": 9.523809523809524
+      }
     },
     {
       "name": "Browse Pets",
@@ -59,7 +73,15 @@
       "min": 14.0,
       "median": 15.0,
       "p90": 17.0,
-      "max": 20.0
+      "max": 20.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "parent": "Complete Checkout Flow",
+      "exact": {
+        "mean": 16.166666666666668,
+        "throughput": 0.2530257664572175
+      }
     },
     {
       "name": "Check Stock",
@@ -74,7 +96,15 @@
       "min": 7.0,
       "median": 8.0,
       "p90": 9.0,
-      "max": 10.0
+      "max": 10.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "parent": "Complete Checkout Flow",
+      "exact": {
+        "mean": 8.166666666666666,
+        "throughput": 0.2585538222873395
+      }
     },
     {
       "name": "Checkout",
@@ -89,7 +119,15 @@
       "min": 14.0,
       "median": 15.0,
       "p90": 19.0,
-      "max": 738.0
+      "max": 738.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "parent": "Complete Checkout Flow",
+      "exact": {
+        "mean": 136.16666666666666,
+        "throughput": 0.2508780732563974
+      }
     },
     {
       "name": "Complete Checkout Flow",
@@ -104,7 +142,25 @@
       "min": 98.0,
       "median": 109.0,
       "p90": 205.0,
-      "max": 2563.0
+      "max": 2563.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": true,
+      "children": [
+        "Login",
+        "Browse Pets",
+        "View Pet Detail",
+        "Check Stock",
+        "Checkout",
+        "Add Item to Order",
+        "Verify Order",
+        "Complete Order",
+        "Delete Order (cleanup)"
+      ],
+      "exact": {
+        "mean": 533.1666666666666,
+        "throughput": 0.1689379434621016
+      }
     },
     {
       "name": "Complete Order",
@@ -119,7 +175,15 @@
       "min": 10.0,
       "median": 10.0,
       "p90": 18.0,
-      "max": 608.0
+      "max": 608.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "parent": "Complete Checkout Flow",
+      "exact": {
+        "mean": 111.16666666666667,
+        "throughput": 0.25716857400025717
+      }
     },
     {
       "name": "Delete Order (cleanup)",
@@ -134,7 +198,15 @@
       "min": 8.0,
       "median": 8.0,
       "p90": 16.0,
-      "max": 16.0
+      "max": 16.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "parent": "Complete Checkout Flow",
+      "exact": {
+        "mean": 11.166666666666666,
+        "throughput": 0.263701489913418
+      }
     },
     {
       "name": "Login",
@@ -149,7 +221,15 @@
       "min": 8.0,
       "median": 11.0,
       "p90": 24.0,
-      "max": 1032.0
+      "max": 1032.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "parent": "Complete Checkout Flow",
+      "exact": {
+        "mean": 182.83333333333334,
+        "throughput": 0.24669023928953213
+      }
     },
     {
       "name": "Read Stock Before Run (setup)",
@@ -164,7 +244,13 @@
       "min": 344.0,
       "median": 344.0,
       "p90": 344.0,
-      "max": 344.0
+      "max": 344.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "exact": {
+        "throughput": 2.906976744186047
+      }
     },
     {
       "name": "Restore Stock (cleanup)",
@@ -179,7 +265,13 @@
       "min": 533.0,
       "median": 533.0,
       "p90": 533.0,
-      "max": 533.0
+      "max": 533.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "exact": {
+        "throughput": 1.8761726078799248
+      }
     },
     {
       "name": "Verify Order",
@@ -194,7 +286,14 @@
       "min": 8.0,
       "median": 10.0,
       "p90": 45.0,
-      "max": 97.0
+      "max": 97.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "parent": "Complete Checkout Flow",
+      "exact": {
+        "throughput": 0.262065953264905
+      }
     },
     {
       "name": "View Pet Detail",
@@ -209,7 +308,15 @@
       "min": 7.0,
       "median": 8.0,
       "p90": 9.0,
-      "max": 14.0
+      "max": 14.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "parent": "Complete Checkout Flow",
+      "exact": {
+        "mean": 9.166666666666666,
+        "throughput": 0.25753283543651817
+      }
     }
   ],
   "total": {
@@ -223,7 +330,13 @@
     "p95": 2563.0,
     "p99": 2563.0,
     "max": 2563.0,
-    "throughput": 0.25
+    "throughput": 0.25,
+    "receivedKbPerSec": null,
+    "sentKbPerSec": null,
+    "exact": {
+      "mean": 464.55555555555554,
+      "throughput": 0.24656183222837103
+    }
   },
   "artifacts": {
     "outputDirectory": "<outputDir>",

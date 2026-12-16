@@ -30,7 +30,17 @@
       "min": 90.0,
       "median": 90.0,
       "p90": 100.0,
-      "max": 100.0
+      "max": 100.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": true,
+      "children": [
+        "Login",
+        "Pay"
+      ],
+      "exact": {
+        "throughput": 6.666666666666667
+      }
     },
     {
       "name": "Health",
@@ -45,7 +55,13 @@
       "min": 5.0,
       "median": 5.0,
       "p90": 7.0,
-      "max": 7.0
+      "max": 7.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "exact": {
+        "throughput": 9.66183574879227
+      }
     },
     {
       "name": "Login",
@@ -60,7 +76,14 @@
       "min": 35.0,
       "median": 35.0,
       "p90": 40.0,
-      "max": 40.0
+      "max": 40.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "parent": "Checkout",
+      "exact": {
+        "throughput": 23.52941176470588
+      }
     },
     {
       "name": "Pay",
@@ -75,7 +98,14 @@
       "min": 55.0,
       "median": 55.0,
       "p90": 60.0,
-      "max": 60.0
+      "max": 60.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "parent": "Checkout",
+      "exact": {
+        "throughput": 19.047619047619047
+      }
     }
   ],
   "total": {
@@ -89,7 +119,12 @@
     "p95": 100.0,
     "p99": 100.0,
     "max": 100.0,
-    "throughput": 3.31
+    "throughput": 3.31,
+    "receivedKbPerSec": null,
+    "sentKbPerSec": null,
+    "exact": {
+      "throughput": 3.314001657000828
+    }
   },
   "artifacts": {
     "outputDirectory": "<outputDir>",
