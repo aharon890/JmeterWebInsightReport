@@ -137,6 +137,32 @@ class ThymeleafReportRendererTest {
      * is still {@code badge-fail} — internals no reader sees, whose renaming would be churn
      * every browser spec pays for.
      */
+    /**
+     * F-014 (the re-test of 16 Dec 2026): the "P95, whole run" and "P99, whole run" tiles carry the verdict of the rules
+     * on the whole run's figure, and no badge when only samplers' rules judge that metric. A sampler's verdict is its
+     * row in the Samplers table. The browser fixtures E10 and E11 judge every sampler and never the whole run, so this
+     * is where the badge itself is held.
+     */
+    @Test
+    void render_theWholeRunTilesCarryOnlyTheWholeRunRulesBadge() throws Exception {
+        ReportData data = createReportDataWithSamplers();
+        com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();
+        ReportAnnotations wholeRun = json.readValue("{\"assertions\":[{\"id\":\"run-p95\","
+                + "\"target\":{\"scope\":\"overall\"},\"metric\":\"p95\",\"fail\":{\"gt\":1000000}}]}",
+                ReportAnnotations.class);
+        String judged = renderer.render(data, ChartDataJson.of(data), "", "", wholeRun);
+        // The tiles' badge; the Samplers table's rows carry their own assert-badge-mini, which stays.
+        assertTrue(judged.matches("(?s).*class=\"assert-badge-mini assert-badge-inline[^\"]*assert-badge-pass\"[^>]*>PASS</span>.*"),
+                "a rule on the whole run's p95 puts its verdict on the tile");
+
+        ReportAnnotations samplerOnly = json.readValue("{\"assertions\":[{\"id\":\"users-p95\","
+                + "\"target\":{\"sampler\":\"GET /api/users\"},\"metric\":\"p95\",\"fail\":{\"gt\":1}}]}",
+                ReportAnnotations.class);
+        String sampler = renderer.render(data, ChartDataJson.of(data), "", "", samplerOnly);
+        assertFalse(sampler.contains("class=\"assert-badge-mini assert-badge-inline"),
+                "a sampler's FAIL is that sampler's row, not a verdict on the whole run's figure");
+    }
+
     @Test
     void render_showsTheBadgeWhenEveryRuleWentUnmatched() throws Exception {
         ReportData data = createReportDataWithSamplers();

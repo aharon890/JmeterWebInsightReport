@@ -153,16 +153,21 @@ test.describe('Summary Tab — Top 5 Slowest', () => {
 });
 
 test.describe('Summary Tab — Assert Badges on Cards', () => {
-  test('Asserts PASS report: P95/P99 cards show an assert badge', async ({ page }) => {
+  test('Asserts PASS report, rules on every sampler: the whole-run P95/P99 cards carry no assert badge', async ({ page }) => {
+    // F-014 (the re-test of 16 Dec 2026): the P95 and P99 tiles carry the verdict of the rules on the whole run's
+    // figure only. This fixture's rules judge every sampler (match "*") and never the whole run, so no tile has a
+    // badge; each sampler's verdict is its row in the Samplers table. ThymeleafReportRendererTest holds the badge.
     await loadClean(page, 'E10');
-    const badges = page.locator('.summary-card .assert-badge-mini');
-    expect(await badges.count()).toBeGreaterThanOrEqual(1);
+    await expect(page.locator('.summary-card .assert-badge-mini')).toHaveCount(0);
   });
 
-  test('Asserts FAIL report: P95/P99 cards show an assert badge', async ({ page }) => {
+  test('Asserts FAIL report, rules on every sampler: the whole-run P95/P99 cards carry no assert badge', async ({ page }) => {
+    // F-014 (the re-test of 16 Dec 2026): the P95 and P99 tiles carry the verdict of the rules on the whole run's
+    // figure only. This fixture's rules judge every sampler (match "*") and never the whole run, so no tile has a
+    // badge; each sampler's verdict is its row in the Samplers table. ThymeleafReportRendererTest holds the badge.
     await loadClean(page, 'E11');
-    const badges = page.locator('.summary-card .assert-badge-mini');
-    expect(await badges.count()).toBeGreaterThanOrEqual(1);
+    await expect(page.locator('.summary-card .assert-badge-mini')).toHaveCount(0);
+    await expect(page.locator('.status-badge')).toContainText('ASSERTS FAIL');
   });
 });
 
