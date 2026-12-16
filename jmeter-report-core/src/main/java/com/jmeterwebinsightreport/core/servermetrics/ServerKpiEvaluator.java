@@ -159,7 +159,7 @@ public final class ServerKpiEvaluator {
                     + "this server assert; re-run wir-collect");
         }
         double coverage = series.getCoverage() == null ? Double.NaN : series.getCoverage();
-        int instances = series.getInstances().size();
+        int instances = instancesInWindow(series, window);
         CollectionStatus status;
         try {
             status = series.collectionStatus();
@@ -204,6 +204,29 @@ public final class ServerKpiEvaluator {
         return judge(kpi, reduced, Double.NaN, instances, points).withFigures(figures);
     }
 
+    /**
+     * The instances an assert's across folds: those with a point in the judged window, as Tutorials 11 and 13 say. It
+     * counted every instance collected, so an instance seen only in the ramp-up was counted in {@code instances} (the
+     * JSON, the Server tab's Instances column and JUnit's {@code instances:} line) though nothing of it was judged (the
+     * re-test of 16 Dec 2026, F-021). The page's mirror counts the same, and the server parity vectors hold both.
+     */
+    static int instancesInWindow(ServerMetricsPayload.SeriesRecord series, long[] window) {
+        int n = 0;
+        for (ServerMetricsPayload.InstanceRecord instance : series.getInstances()) {
+            List<ServerMetricsPayload.Point> points = instance.getPoints();
+            if (points == null) {
+                continue;
+            }
+            for (ServerMetricsPayload.Point p : points) {
+                if (p.getTs() >= window[0] && p.getTs() <= window[1]) {
+                    n++;
+                    break;
+                }
+            }
+        }
+        return n;
+    }
+
     /** Whether the series came back with points to read: not FAILED, EMPTY or not requested. */
     private static boolean returnedPoints(ServerMetricsPayload.SeriesRecord series) {
         try {
@@ -216,7 +239,7 @@ public final class ServerKpiEvaluator {
     /** {@code blocked} standing on its series' figures, with the number the series measured (FR-006). */
     private static KpiResult standing(KpiResult blocked, ServerKpi kpi, ServerMetricsPayload.SeriesRecord series,
                                       ServerMetricsPayload payload, long[] window) {
-        return measured(blocked.withInstances(series.getInstances().size()).withFigures(figuresOf(series, payload, window)),
+        return measured(blocked.withInstances(instancesInWindow(series, window)).withFigures(figuresOf(series, payload, window)),
                 kpi, series, window, stepOf(payload, series.getSource()));
     }
 

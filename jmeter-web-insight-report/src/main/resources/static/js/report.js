@@ -24644,6 +24644,22 @@ WIR.serverKpis = (function () {
      * the next run refuses it and the editor's own footer said so). Null when only the points can
      * decide.
      */
+    /* ServerKpiEvaluator.instancesInWindow's twin: the instances with a point in the judged window, the ones an
+       assert's across folds (the re-test of 16 Dec 2026, F-021: every instance collected was counted). On a capped
+       series the page holds 20 of the collector's instances, so it counts the collector's total there, as it did; its
+       board shows the build's own count (bakedOf), and an edit of it reads NOT RE-JUDGED. */
+    function instancesInWindow(series, window) {
+        if (!series || !series.instances) return 0;
+        var tally = instanceTally(series);
+        if (tally.total > tally.shown) return tally.total;
+        var n = 0;
+        series.instances.forEach(function (inst) {
+            var hit = (inst.points || []).some(function (p) { return p[0] >= window[0] && p[0] <= window[1]; });
+            if (hit) n++;
+        });
+        return n;
+    }
+
     function verdictBeforePoints(kpi, config, payload, run, builtWindow) {
         var early = verdictBeforeLoad(kpi);
         if (early) return early;
@@ -24654,7 +24670,7 @@ WIR.serverKpis = (function () {
         if (blocked) {
             /* The load decides first; what the series measured is said beside it (ServerKpiEvaluator.standing). */
             if (!series || !returnedPoints(series.status) || !hasOwn(COLLECTION_STATUSES, series.status)) return blocked;
-            blocked.instances = instanceTally(series).total;
+            blocked.instances = instancesInWindow(series, window);
             return measured(withFigures(blocked, seriesFigures(series, payload, window, builtWindow)), kpi, series,
                 window, stepOf(payload, series.source));
         }
@@ -24665,9 +24681,8 @@ WIR.serverKpis = (function () {
         }
 
         var coverage = series.coverage === null || series.coverage === undefined ? NaN : series.coverage;
-        /* The collector's count (instanceTally), not the page's: on a capped series the writer
-           ships 20 of 21, and Java's KpiResult counts 21. */
-        var instances = instanceTally(series).total;
+        /* The instances the across folds, those with a point in the judged time (instancesInWindow, F-021). */
+        var instances = instancesInWindow(series, window);
         /* SeriesRecord.collectionStatus(): a missing status is NOT_REQUESTED — INVALID_RULE, "re-run
            wir-collect" — and one this version does not know is SOURCE_FAILED. The mirror let both
            fall through and judged the points, so a hand-written payload with no status FAILed on
@@ -24710,7 +24725,7 @@ WIR.serverKpis = (function () {
         if (early) return early;
 
         var series = findSeries(payload, kpi.source, kpi.query, kpi.gate);
-        var instances = (series.instances || []).length;
+        var instances = instancesInWindow(series, window);
         var step = stepOf(payload, kpi.source);
         /* A capped series reaches here only through evaluate(), never the board, which keeps the build's verdict
            (bakedOf, rowsFor): the page's thinned copy is counted then, an estimate no surface shows as the verdict -
