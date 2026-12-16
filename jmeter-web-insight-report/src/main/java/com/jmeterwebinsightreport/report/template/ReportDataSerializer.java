@@ -539,7 +539,8 @@ public class ReportDataSerializer {
             timestamps.add(bucket.getTimestamp().toEpochMilli());
             // Since T7 a second can hold requests that started in it and none that ended, or the
             // reverse: each series is null where it has nothing, as the per-sampler ones are, so the
-            // line breaks there (C23) rather than drawing a mean of 0 ms or no threads
+            // line breaks there (C23) rather than drawing a mean of 0 ms or no threads. A second with no
+            // sample at all is no bucket, so the line joins across it, as JMeter's dashboard does (F-011)
             boolean ended = bucket.getSampleCount() > 0;
             meanResponseTimes.add(ended ? round2(bucket.getMeanResponseTime()) : null);
             throughputs.add(bucket.getThroughput() > 0 ? round2(bucket.getThroughput()) : null);

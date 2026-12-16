@@ -222,8 +222,10 @@ renamed (`management.observations.http.server.requests.name`) names these otherw
 - **A series starts the first time its tags occur.** Micrometer creates a timer for a tag set the
   first time it records one: a 5xx status the service had not returned since it started, or a GC
   cause the JVM had not had. `rate()` takes the new series' first count as its baseline, so those
-  first 5xx, or that first pause, are not counted. `errors.5xx.pct` reads 0, not nothing, on a
-  service that has returned no 5xx at all.
+  first 5xx, or that first pause, are not counted. `errors.5xx.pct` reads 0 when requests came in
+  and none was a 5xx, on a service that has returned no 5xx at all. With no request at all in the rate
+  window it reads nothing (0 over 0), so the assert is not judged (`NO_VALUE`), or FAILs under
+  `whenNoData: fail`.
 - **`heap.used.pct` divides by the heap's maximum.** Its peak includes a full young generation, so a
   healthy JVM under load peaks high: judge it beside `heap.live.growth`, the leak signal, or against
   a baseline run. Generational ZGC (the only ZGC from JDK 24) and generational Shenandoah give their

@@ -177,6 +177,8 @@ Throughput line, which is JMeter's Hits per Second. A 3-second request that star
 counts in the throughput of second 0 and in the response time of second 3. Both reports of a run
 place it alike (a transaction's idle time does not move it). A second where requests started and none
 ended has a throughput and no response time, and the reverse; the line breaks where it has no value.
+A second with no request at all is not in the data, so the line joins straight across a stretch with no
+load, as JMeter's HTML report joins it.
 A Statistical-mode result's elapsed is its samples' total, so it lands at its start plus that total,
 which is where JMeter's HTML report puts the row too.
 

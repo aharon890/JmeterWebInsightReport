@@ -712,8 +712,10 @@ function zipTimeSeries(timestamps, values, opts) {
     if (chartGranularity <= 1000) {
         var result = [];
         for (var i = 0; i < timestamps.length; i++) {
-            /* Emit [t, null] for absent points so ECharts breaks the line across idle gaps
-             * instead of drawing a straight bridge over them (C23). */
+            /* Emit [t, null] for a second the run has where this series has no value, so ECharts breaks the line
+             * there (C23). A second with no sample at all is not in the data, so the line joins straight across a
+             * stretch with no load, as JMeter's dashboard does (the re-test of 16 Dec 2026, F-011; the owner kept
+             * JMeter's way, Q-3). */
             result.push([timestamps[i], values[i] == null ? null : values[i]]);
         }
         return result;
@@ -4720,7 +4722,7 @@ var DETAIL_CHART_RENDERERS = {
 };
 
 /**
- * A point with no neighbour drawn as a dot: the line breaks across idle seconds (C23), and a line with no symbol draws
+ * A point with no neighbour drawn as a dot: the line breaks at a second the run has with no value (C23), and a line with no symbol draws
  * nothing for a point that stands alone. A request seen a few times in a short run (K2's Login: 6 in 36 s) had an
  * empty response time and timing parts chart. A stretch of joined points stays a plain line.
  */
