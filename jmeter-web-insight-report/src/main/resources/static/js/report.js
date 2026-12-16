@@ -20073,6 +20073,16 @@ WIR.serverKpis = (function () {
      * keeps the gated verdict: the build took it, and changing it because someone typed in a form
      * would make the report lie about what happened. A click narrows the board to its card.
      */
+    /* The "(no component)" card's entry: the build's reserved verdict (chartData.serverVerdict.reserved, the CI/CD JSON's
+       "(no gate)" entry), so the card carries its word as every other card does (the re-test of 16 Dec 2026, F-037). None
+       on a run that was not judged, or had no such entry. */
+    function reservedEntry() {
+        var reserved = state.evaluated && state.verdict && state.verdict.reserved ? state.verdict.reserved : null;
+        if (!reserved) return null;
+        return { id: reserved.id, label: reserved.label || NO_COMPONENT_LABEL, baked: reserved, declared: false,
+            would: null, unknown: false, changed: false, reserved: true };
+    }
+
     function badgeHtml(entry) {
         var g = entry.baked || {};
         var status = entry.baked ? (g.status || 'NOT_EVALUATED') : 'NOT_EVALUATED';
@@ -20086,6 +20096,12 @@ WIR.serverKpis = (function () {
            "Orders DB · Orders DB PASS" said the label twice. The name is the button's accessible
            name, because a click narrows the board to this card. */
         var word = entry.baked ? S.chipLabel(status) : 'NOT IN THIS RUN';
+        /* The reserved card's badge says the verdict and filters nothing: no assert on it names a component the board
+           could narrow to. */
+        if (entry.reserved) {
+            return '<span class="wir-gate-badge ' + S.chipClass(status) + '" title="' + esc(counts) + '"'
+                + ' aria-label="' + esc(entry.label + ' ' + word) + '">' + esc(word) + '</span>';
+        }
         /* A toggle in the filter row's set, so it says whether it is on, as the status chips do
            (SF41) — and what pressing it now does. */
         var on = state.filters.gate === entry.id;
@@ -20707,6 +20723,7 @@ WIR.serverKpis = (function () {
 
     /* A component's card: `open` is its group's state (null for a card with no rows), `suffix` its sort buttons'. */
     function cardHtml(id, entry, rows, open, suffix) {
+        if (id === null && !entry) entry = reservedEntry();
         var table = declaredComponents();
         var c = id && hasOwn(table.byId, id) ? table.byId[id] : null;
         var type = c ? catalogueType(c.type) : null;
@@ -28542,6 +28559,7 @@ WIR.serverKpis = (function () {
         _blockShapeProblem: blockShapeProblem,
         _problemsHtml: problemsHtml,
         _summaryCardHtml: summaryCardHtml,
+        _cardHtml: cardHtml,
         _findings: currentFindings,
         _reducerFromJson: reducerFromJson,
         _serverBandFromJson: serverBandFromJson,
