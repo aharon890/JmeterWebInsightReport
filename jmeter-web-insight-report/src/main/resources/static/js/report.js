@@ -24018,7 +24018,7 @@ WIR.serverKpis = (function () {
             case 'avg':
                 var sum = 0;
                 points.forEach(function (p) { sum += p[1]; });
-                return sum / points.length;
+                return fifteenDigits(sum / points.length);
             case 'last': return points[points.length - 1][1];
             case 'p': return nearestRank(points.map(function (p) { return p[1]; }), reducer.percentile);
             case 'slope': return slopePerMinute(points);
@@ -24030,6 +24030,12 @@ WIR.serverKpis = (function () {
         return (points || []).filter(function (p) {
             return p[0] >= window[0] && p[0] <= window[1];
         }).slice().sort(function (a, b) { return a[0] - b[0]; });
+    }
+
+    /* ServerKpiEvaluator.fifteenDigits's twin: an average to 15 significant digits before it is judged, so the noise of
+       a sum in doubles never decides a verdict (0.05 and 0.55 average 0.30000000000000004; F-044). */
+    function fifteenDigits(v) {
+        return isFinite(v) && v !== 0 ? Number(v.toPrecision(15)) : v;
     }
 
     /**
@@ -24051,7 +24057,7 @@ WIR.serverKpis = (function () {
         if (kpi.across === 'avg') {
             var sum = 0;
             perInstance.forEach(function (v) { sum += v; });
-            return sum / perInstance.length;
+            return fifteenDigits(sum / perInstance.length);
         }
         /* The WORST instance: the highest under max, the lowest under min (SF2). */
         var low = kpi.across === 'min';

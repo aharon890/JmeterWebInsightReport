@@ -767,7 +767,7 @@ public final class ServerKpiEvaluator {
             for (double v : perInstance) {
                 sum += v;
             }
-            return sum / perInstance.size();
+            return fifteenDigits(sum / perInstance.size());
         }
         boolean low = across == Across.MIN;
         double worst = low ? Double.POSITIVE_INFINITY : Double.NEGATIVE_INFINITY;
@@ -775,6 +775,19 @@ public final class ServerKpiEvaluator {
             worst = low ? Math.min(worst, v) : Math.max(worst, v);
         }
         return worst;
+    }
+
+    /**
+     * An average to 15 significant digits, before it is judged. A sum in doubles leaves noise in the last digits: 0.05
+     * and 0.55 average 0.30000000000000004, which FAILed {@code gt 0.3}, and a WARN read beside a "0.3" the digits rule
+     * writes (the re-test of 16 Dec 2026, F-044). Fifteen digits is what a double holds of any decimal number, so the
+     * figure is the one the points mean. A tie rounds away from zero, as the page's {@code toPrecision(15)} does.
+     */
+    static double fifteenDigits(double v) {
+        if (!Double.isFinite(v) || v == 0) {
+            return v;
+        }
+        return new BigDecimal(v).round(new java.math.MathContext(15, java.math.RoundingMode.HALF_UP)).doubleValue();
     }
 
     private static List<ServerMetricsPayload.Point> inWindow(List<ServerMetricsPayload.Point> points, long[] window) {
@@ -809,7 +822,7 @@ public final class ServerKpiEvaluator {
                 for (ServerMetricsPayload.Point p : points) {
                     sum += p.getValue();
                 }
-                return sum / points.size();
+                return fifteenDigits(sum / points.size());
             }
             case LAST:
                 return points.get(points.size() - 1).getValue();

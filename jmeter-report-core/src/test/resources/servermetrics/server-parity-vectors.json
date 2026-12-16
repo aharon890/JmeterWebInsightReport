@@ -1115,6 +1115,33 @@
    },
    {
     "source": "metrics",
+    "query": "noise-avg",
+    "resolvedQuery": "noise-avg",
+    "status": "OK",
+    "coverage": 1,
+    "instances": [
+     {
+      "labels": {
+       "pod": "a"
+      },
+      "points": [
+       [60000, 0.05],
+       [120000, 0.55]
+      ]
+     },
+     {
+      "labels": {
+       "pod": "b"
+      },
+      "points": [
+       [60000, 0.55],
+       [120000, 0.55]
+      ]
+     }
+    ]
+   },
+   {
+    "source": "metrics",
     "query": "half-in-ramp",
     "resolvedQuery": "half-in-ramp",
     "status": "OK",
@@ -6815,6 +6842,48 @@
     "instances": 1,
     "pointsJudged": 37,
     "actual": 200
+   }
+  },
+  {
+   "name": "F-044 (the re-test of 16 Dec 2026): an average is taken to 15 significant digits before it is judged - 0.05 and 0.55 average 0.30000000000000004 in doubles, which a gt 0.3 band FAILed on noise",
+   "kpi": {
+    "id": "noise-avg-reduce",
+    "component": "c",
+    "query": "noise-avg",
+    "reduce": {
+     "kind": "avg"
+    },
+    "across": "min",
+    "fail": {
+     "gt": 0.3
+    }
+   },
+   "expect": {
+    "status": "PASS",
+    "actual": 0.3,
+    "instances": 2,
+    "pointsJudged": 2
+   }
+  },
+  {
+   "name": "F-044: the average across instances too - last 0.05 on one and 0.55 on the other",
+   "kpi": {
+    "id": "noise-avg-across",
+    "component": "c",
+    "query": "noise-avg",
+    "reduce": {
+     "kind": "min"
+    },
+    "across": "avg",
+    "fail": {
+     "gt": 0.3
+    }
+   },
+   "expect": {
+    "status": "PASS",
+    "actual": 0.3,
+    "instances": 2,
+    "pointsJudged": 2
    }
   },
   {
