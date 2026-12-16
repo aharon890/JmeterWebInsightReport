@@ -29,7 +29,14 @@
       "min": 31.0,
       "median": 31.0,
       "p90": 32.0,
-      "max": 32.0
+      "max": 32.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "parent": "Complete Checkout Flow",
+      "exact": {
+        "throughput": 2.1695895859699874
+      }
     },
     {
       "name": "Batch B",
@@ -44,7 +51,15 @@
       "min": 31.0,
       "median": 31.0,
       "p90": 32.0,
-      "max": 32.0
+      "max": 32.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "parent": "Complete Checkout Flow",
+      "exact": {
+        "mean": 31.333333333333332,
+        "throughput": 2.1695895859699874
+      }
     },
     {
       "name": "Complete Checkout Flow",
@@ -59,7 +74,25 @@
       "min": 31.0,
       "median": 157.0,
       "p90": 159.0,
-      "max": 161.0
+      "max": 161.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": true,
+      "children": [
+        "Login",
+        "Inner Payment",
+        "Server Error",
+        "Refused",
+        "Batch B",
+        "Batch A",
+        "Redirected",
+        "Second Pass"
+      ],
+      "exact": {
+        "mean": 97.8695652173913,
+        "errorRate": 52.17391304347826,
+        "throughput": 3.877929522846063
+      }
     },
     {
       "name": "Inner Payment",
@@ -74,7 +107,17 @@
       "min": 31.0,
       "median": 31.0,
       "p90": 32.0,
-      "max": 32.0
+      "max": 32.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": true,
+      "parent": "Complete Checkout Flow",
+      "children": [
+        "Pay"
+      ],
+      "exact": {
+        "throughput": 2.1303035682584768
+      }
     },
     {
       "name": "Login",
@@ -89,7 +132,15 @@
       "min": 31.0,
       "median": 31.0,
       "p90": 32.0,
-      "max": 32.0
+      "max": 32.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "parent": "Complete Checkout Flow",
+      "exact": {
+        "mean": 31.333333333333332,
+        "throughput": 2.1691973969631237
+      }
     },
     {
       "name": "Outside Group",
@@ -104,7 +155,14 @@
       "min": 31.0,
       "median": 32.0,
       "p90": 32.0,
-      "max": 32.0
+      "max": 32.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 31.833333333333332,
+        "throughput": 2.1695895859699874
+      }
     },
     {
       "name": "Pay",
@@ -119,7 +177,14 @@
       "min": 31.0,
       "median": 31.0,
       "p90": 32.0,
-      "max": 32.0
+      "max": 32.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "parent": "Inner Payment",
+      "exact": {
+        "throughput": 2.1695895859699874
+      }
     },
     {
       "name": "Redirected",
@@ -134,7 +199,15 @@
       "min": 1.0,
       "median": 1.0,
       "p90": 31.0,
-      "max": 32.0
+      "max": 32.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "parent": "Complete Checkout Flow",
+      "exact": {
+        "mean": 16.041666666666668,
+        "throughput": 4.3383947939262475
+      }
     },
     {
       "name": "Refused",
@@ -149,7 +222,14 @@
       "min": 0.0,
       "median": 0.0,
       "p90": 0.0,
-      "max": 0.0
+      "max": 0.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "parent": "Complete Checkout Flow",
+      "exact": {
+        "throughput": 2.1818181818181817
+      }
     },
     {
       "name": "Second Pass",
@@ -164,7 +244,15 @@
       "min": 31.0,
       "median": 32.0,
       "p90": 32.0,
-      "max": 32.0
+      "max": 32.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "parent": "Complete Checkout Flow",
+      "exact": {
+        "mean": 31.90909090909091,
+        "throughput": 2.1868787276341948
+      }
     },
     {
       "name": "Server Error",
@@ -179,7 +267,15 @@
       "min": 1.0,
       "median": 1.0,
       "p90": 1.0,
-      "max": 2.0
+      "max": 2.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "parent": "Complete Checkout Flow",
+      "exact": {
+        "mean": 1.0833333333333333,
+        "throughput": 2.1814215597164153
+      }
     },
     {
       "name": "Setup Read",
@@ -194,7 +290,10 @@
       "min": 32.0,
       "median": 32.0,
       "p90": 32.0,
-      "max": 32.0
+      "max": 32.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false
     },
     {
       "name": "Teardown Clean",
@@ -209,7 +308,10 @@
       "min": 32.0,
       "median": 32.0,
       "p90": 32.0,
-      "max": 32.0
+      "max": 32.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false
     },
     {
       "name": "http://127.0.0.1:8080/unnamed?token=secret123",
@@ -224,7 +326,14 @@
       "min": 31.0,
       "median": 31.0,
       "p90": 32.0,
-      "max": 32.0
+      "max": 32.0,
+      "receivedKbPerSec": null,
+      "sentKbPerSec": null,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 31.272727272727273,
+        "throughput": 2.1868787276341948
+      }
     }
   ],
   "total": {
@@ -238,7 +347,13 @@
     "p95": 159.0,
     "p99": 161.0,
     "max": 161.0,
-    "throughput": 7.91
+    "throughput": 7.91,
+    "receivedKbPerSec": null,
+    "sentKbPerSec": null,
+    "exact": {
+      "mean": 63.354166666666664,
+      "throughput": 7.9129574678536105
+    }
   },
   "artifacts": {
     "outputDirectory": "<outputDir>",

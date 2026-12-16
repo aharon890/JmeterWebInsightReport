@@ -178,6 +178,8 @@ public class ThymeleafReportRenderer {
                 ? reportData.getMetadata().getTestName() : "");
         context.setVariable("fmt", new FormatUtilHelper());
         putToolWords(context, reportData);
+        // Spec 012 (F-033): the footer names the plugin version, as the JSON and JUnit do
+        context.setVariable("pluginVersion", com.jmeterwebinsightreport.report.PluginVersion.get());
 
         // Chart data: inline or external
         if (externalDataMode) {

@@ -7,14 +7,12 @@ import com.jmeterwebinsightreport.report.gate.ServerGateEvaluation;
 import com.jmeterwebinsightreport.report.template.CiCdJsonSerializer;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
 
 /**
  * {@code print-asserts} (spec 006, iteration 3, the owner's A2): the asserts a runner's files declare, as JSON on
@@ -48,10 +46,6 @@ public final class PrintAsserts {
     static final String TYPE = "asserts";
     static final String FORMAT_VERSION = "2.0";
     static final String PRODUCER = "jmeter-web-insight-report";
-
-    /** Maven writes the version here, into the JAR; the classes a unit test runs from have none. */
-    private static final String POM_PROPERTIES =
-            "/META-INF/maven/com.jmeterwebinsightreport/jmeter-web-insight-report/pom.properties";
 
     private PrintAsserts() {
     }
@@ -201,18 +195,6 @@ public final class PrintAsserts {
 
     /** The plugin's own version, from the JAR Maven wrote; "unknown" where there is none (a unit test's classes). */
     static String version() {
-        try (InputStream in = PrintAsserts.class.getResourceAsStream(POM_PROPERTIES)) {
-            if (in != null) {
-                Properties p = new Properties();
-                p.load(in);
-                String v = p.getProperty("version");
-                if (v != null && !v.trim().isEmpty()) {
-                    return v.trim();
-                }
-            }
-        } catch (IOException ignored) {
-            // no version to name
-        }
-        return "unknown";
+        return com.jmeterwebinsightreport.report.PluginVersion.get();
     }
 }

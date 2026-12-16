@@ -355,7 +355,21 @@ class JunitXmlWriterTest {
             assertEquals("webinsight.runId", property.getAttribute("name"));
             assertEquals(expected, property.getAttribute("value"),
                     "and it must be the same id the HTML, the payload and the CI/CD JSON carry");
+            // Spec 012 (F-033): and the plugin version that wrote the file, right after the id
+            org.w3c.dom.Element version = nextElementSibling(property);
+            assertNotNull(version, "suite " + i + " names no plugin version\n" + xml);
+            assertEquals("webinsight.version", version.getAttribute("name"));
+            assertEquals(com.jmeterwebinsightreport.report.PluginVersion.get(), version.getAttribute("value"));
         }
+    }
+
+    private static org.w3c.dom.Element nextElementSibling(org.w3c.dom.Element e) {
+        for (org.w3c.dom.Node n = e.getNextSibling(); n != null; n = n.getNextSibling()) {
+            if (n instanceof org.w3c.dom.Element) {
+                return (org.w3c.dom.Element) n;
+            }
+        }
+        return null;
     }
 
     @Test

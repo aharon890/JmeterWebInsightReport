@@ -69,7 +69,16 @@
       "min": 8.0,
       "median": 119.0,
       "p90": 170.0,
-      "max": 292.0
+      "max": 292.0,
+      "receivedKbPerSec": 6.64,
+      "sentKbPerSec": 1.78,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 119.4675,
+        "throughput": 8.29892736363825,
+        "receivedKbPerSec": 6.641573217286666,
+        "sentKbPerSec": 1.7829726757816553
+      }
     },
     {
       "name": "GET /api/search",
@@ -85,7 +94,16 @@
       "min": 1.0,
       "median": 215.0,
       "p90": 325.0,
-      "max": 538.0
+      "max": 538.0,
+      "receivedKbPerSec": 6.63,
+      "sentKbPerSec": 1.78,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 211.405,
+        "throughput": 8.283288465520812,
+        "receivedKbPerSec": 6.6290575170842825,
+        "sentKbPerSec": 1.779612756264237
+      }
     },
     {
       "name": "POST /api/checkout",
@@ -101,7 +119,16 @@
       "min": 8.0,
       "median": 377.0,
       "p90": 557.0,
-      "max": 703.0
+      "max": 703.0,
+      "receivedKbPerSec": 6.61,
+      "sentKbPerSec": 1.78,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 373.8625,
+        "throughput": 8.26326770921561,
+        "receivedKbPerSec": 6.613035046584172,
+        "sentKbPerSec": 1.7753114219017911
+      }
     }
   ],
   "total": {
@@ -115,7 +142,16 @@
     "p95": 528.0,
     "p99": 633.0,
     "max": 703.0,
-    "throughput": 24.76
+    "throughput": 24.76,
+    "receivedKbPerSec": 19.82,
+    "sentKbPerSec": 5.32,
+    "exact": {
+      "errorRate": 2.0833333333333335,
+      "mean": 234.91166666666666,
+      "throughput": 24.760647078243647,
+      "receivedKbPerSec": 19.81577175841862,
+      "sentKbPerSec": 5.319670270716408
+    }
   },
   "assertViolations": [
     {

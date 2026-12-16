@@ -74,7 +74,11 @@ described in their own section.
       "min": 18.0,
       "median": 96.0,
       "p90": 301.0,
-      "max": 1204.0
+      "max": 1204.0,
+      "receivedKbPerSec": 312.48,
+      "sentKbPerSec": 41.02,
+      "isTransactionController": false,
+      "exact": { "mean": 120.41733, "receivedKbPerSec": 312.4807 }
     },
     {
       "name": "POST /checkout",
@@ -90,7 +94,10 @@ described in their own section.
       "min": 41.0,
       "median": 702.0,
       "p90": 1812.0,
-      "max": 6110.0
+      "max": 6110.0,
+      "receivedKbPerSec": 88.6,
+      "sentKbPerSec": 127.35,
+      "isTransactionController": false
     }
   ],
   "total": {
@@ -104,7 +111,10 @@ described in their own section.
     "p95": 1890.0,
     "p99": 3410.0,
     "max": 6110.0,
-    "throughput": 1164.85
+    "throughput": 1164.85,
+    "receivedKbPerSec": 401.08,
+    "sentKbPerSec": 168.37,
+    "exact": { "mean": 494.0712, "throughput": 1164.8533 }
   },
   "assertViolations": [
     { "sampler": "POST /checkout", "status": "FAIL" },
@@ -160,16 +170,17 @@ described in their own section.
     "json": { "path": "/out/web-insight-report.json", "outcome": "WRITTEN" },
     "xml": { "path": "/out/web-insight-report.xml", "outcome": "PLANNED" },
     "data": { "path": "/out/web-insight-data.js", "outcome": "SKIPPED", "detail": "inline" }
-  }
+  },
+  "generator": { "name": "jmeter-web-insight-report", "version": "5.2.0" }
 }
 ```
 
 The keys come in that order: `status` and `serverStatus` side by side near the top, the client
 `gate` and `assertions[]`, then the server `serverComponents[]` and `serverAsserts[]`, then
-`findings[]`, `generatedAt` (with the generating machine's time zone) and `artifacts`, the path of
+`findings[]`, `generatedAt` (with the generating machine's time zone), `artifacts`, the path of
 every file the run planned — the JUnit XML only when it is enabled, the chart-data file `SKIPPED`
-when the data stayed inline. The server keys are described in [Server asserts in the
-JSON](#server-asserts-in-the-json) below.
+when the data stayed inline, and last, from 5.2.0, `generator`: the plugin and the version that wrote the file.
+The server keys are described in [Server asserts in the JSON](#server-asserts-in-the-json) below.
 
 `artifacts.xml` reads `PLANNED` in this file even on a run that wrote the XML: the JSON is
 written before the XML, so it cannot report the XML's outcome. Do not read it as a failure. Whether
@@ -190,6 +201,23 @@ the same one as the report's Σ Total row and the TOTAL row of JMeter's Aggregat
 Times are in milliseconds, percentiles are a time some request really had (the Aggregate Report's
 rule), and `throughput` is per second. A value the run's tool does not measure is `null`, never 0.
 An older file has neither, which is how a consumer tells the releases apart.
+
+**From 5.2.0, the KB/sec columns, the exact figures and where a row ran.** Each `samplers[]` entry adds, after
+`max`:
+
+- `receivedKbPerSec` and `sentKbPerSec`, the Aggregate Report's Received and Sent KB/sec columns as the Requests table
+  writes them (bytes per second over 1024, 2 decimals). `total` adds the same two after `throughput`: all bytes over
+  the test duration, as the Σ Total row. A run whose tool does not measure bytes (k6) writes `null` for both.
+- `isTransactionController`, then `parent` on a row nested under another (a transaction's request, a redirect, an
+  embedded resource), `children` on a row with rows under it, and `alsoInside` where the name also ran elsewhere.
+  A nested row's samples are inside another row's, so adding up the rows counts them twice; `totalSamples` counts
+  each sample once, as JMeter's TOTAL row does.
+- `exact`, last, only where rounding to 2 decimals changed a figure: each such figure as measured, under the row's own
+  key. A mean of 5.495 ms is written `"mean": 5.5` and `"exact": {"mean": 5.495}`; a pipeline that rounds to whole
+  milliseconds rounds the exact value, so it reads 5, as the report does, and not 6. `total` ends with its own `exact`.
+
+The JUnit XML's suites carry the version too, as a `webinsight.version` property after `webinsight.runId`, and the
+page's footer names it.
 
 **Every rule is the same kind of rule.** A `loadValidity` block is folded into `assertions[]` at
 load as an ordinary rule, so there is one kind of rule, one place it lives, and nothing to
@@ -613,6 +641,9 @@ grep -q "$RUN_ID" out/web-insight-report.html || { echo "artifact set is mixed";
 
 # 3. Correlate the JUnit XML your CI ingested with the report a human will open
 xmllint --xpath 'string(//property[@name="webinsight.runId"]/@value)' out/web-insight-report.xml
+
+# 4. Which plugin version judged it (5.2.0 and later)
+jq -r '.generator.version' out/web-insight-report.json
 ```
 
 ## Exit codes and the console markers
@@ -741,6 +772,7 @@ shown under [Server component suites](#server-component-suites)):
   <testsuite name="Checkout Load Test" tests="2" failures="1" time="75.0">
     <properties>
       <property name="webinsight.runId" value="3f2a7c19b40de85a"/>
+      <property name="webinsight.version" value="5.2.0"/>
     </properties>
     <testcase name="GET /api/products" time="0.120" classname="performance">
     </testcase>
@@ -756,6 +788,7 @@ p50: 812.50 ms (FAIL)
   <testsuite name="Checkout Load Test - assertions" tests="6" failures="3" skipped="1" time="0.0">
     <properties>
       <property name="webinsight.runId" value="3f2a7c19b40de85a"/>
+      <property name="webinsight.version" value="5.2.0"/>
     </properties>
     <testcase name="checkout-p95" time="0.000" classname="assertions">
       <failure message="Assertion &apos;checkout-p95&apos;: p95 2340 ms on POST /checkout breached &gt; 1000 ms - Payment gateway budget, contract §4.2">
@@ -893,6 +926,7 @@ then the `query:` that was run, `reduce:` (left out when the reducer could not b
   <testsuite name="Checkout Load Test - kafka" tests="4" failures="1" skipped="2" time="0.0">
     <properties>
       <property name="webinsight.runId" value="3f2a7c19b40de85a"/>
+      <property name="webinsight.version" value="5.2.0"/>
     </properties>
     <testcase name="up-fails" time="0.000" classname="server-metrics">
       <failure message="Server assert &apos;up-fails&apos;: max 49 msgs breached &gt; 20 msgs - a real breach">
@@ -938,6 +972,7 @@ The example is the same JTL exported again with its payload missing, so it carri
   <testsuite name="Checkout Load Test - serverMetrics" tests="1" failures="1" skipped="0" time="0.0">
     <properties>
       <property name="webinsight.runId" value="3f2a7c19b40de85a"/>
+      <property name="webinsight.version" value="5.2.0"/>
     </properties>
     <testcase name="serverMetrics.payload" time="0.000" classname="server-metrics">
       <failure message="the server-metrics payload does not exist: &apos;server-metrics.json&apos; — no server assert was judged. The server asserts this run declares depend on it, so this is a configuration error">
