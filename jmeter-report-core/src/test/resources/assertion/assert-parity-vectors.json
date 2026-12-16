@@ -949,6 +949,53 @@
                 "metric": "constructor:class=protocol", "fail": { "gt": 0 } },
       "expect": { "status": "NOT_JUDGED", "notJudged": "INVALID_RULE", "matched": 0,
                   "reason": "'constructor' is not a metric, so it cannot take a selector" }
+    },
+    {
+      "_why": "F-016 (the re-test of 16 Dec 2026): every metric a rule can name has a vector. A score, lower is worse.",
+      "name": "apdex on a sampler, under its lower band",
+      "rule": { "id": "checkout-apdex", "target": { "sampler": "POST /api/checkout" }, "metric": "apdex",
+                "fail": { "lt": 0.7 } },
+      "expect": { "status": "FAIL", "matched": 1,
+                  "matches": [{ "sampler": "POST /api/checkout", "actual": 0.61, "status": "FAIL" }] }
+    },
+    {
+      "_why": "F-016: lte on its own value breaches where lt does not, in one rule.",
+      "name": "sampleCount on its own value: lte warns, lt does not fail",
+      "rule": { "id": "products-count", "target": { "sampler": "GET /api/products" }, "metric": "sampleCount",
+                "warn": { "lte": 1500 }, "fail": { "lt": 1500 } },
+      "expect": { "status": "WARN", "matched": 1,
+                  "matches": [{ "sampler": "GET /api/products", "actual": 1500, "status": "WARN" }] }
+    },
+    {
+      "_why": "F-016: gte on its own value breaches.",
+      "name": "min on its own value under gte fails",
+      "rule": { "id": "checkout-min", "target": { "sampler": "POST /api/checkout" }, "metric": "min",
+                "fail": { "gte": 150 } },
+      "expect": { "status": "FAIL", "matched": 1,
+                  "matches": [{ "sampler": "POST /api/checkout", "actual": 150, "status": "FAIL" }] }
+    },
+    {
+      "_why": "F-016: gte warns on the value where gt does not fail, in one rule.",
+      "name": "max on its own value: gte warns, gt does not fail",
+      "rule": { "id": "products-max", "target": { "sampler": "GET /api/products" }, "metric": "max",
+                "warn": { "gte": 620 }, "fail": { "gt": 620 } },
+      "expect": { "status": "WARN", "matched": 1,
+                  "matches": [{ "sampler": "GET /api/products", "actual": 620, "status": "WARN" }] }
+    },
+    {
+      "_why": "F-016: the run's duration, 120 s from the metadata, a whole-run metric only.",
+      "name": "duration on the whole run: lte warns on its own value, lt does not fail",
+      "rule": { "id": "run-duration", "target": { "scope": "overall" }, "metric": "duration",
+                "warn": { "lte": 120 }, "fail": { "lt": 120 } },
+      "expect": { "status": "WARN", "matched": 1 }
+    },
+    {
+      "_why": "F-016: duration is whole-run only, as maxThreads is.",
+      "name": "duration per sampler is INVALID",
+      "rule": { "id": "sampler-duration", "target": { "sampler": "GET /api/products" }, "metric": "duration",
+                "fail": { "gt": 10 } },
+      "expect": { "status": "NOT_JUDGED", "notJudged": "INVALID_RULE", "matched": 0,
+                  "reason": "is not available per sampler" }
     }
   ],
   "gateCases": [
