@@ -57,43 +57,43 @@ public final class BuildReport {
     /** The whole command, testable: returns the exit code instead of calling {@code System.exit}. */
     public static int run(String[] args, PrintStream out, PrintStream err, Map<String, String> environment) {
         if (args.length == 1 && ("--help".equals(args[0]) || "-h".equals(args[0]))) {
-            out.print(help());
+            out.print(ConsoleText.line(help()));
             return 0;
         }
         Options o;
         try {
             o = Options.parse(args);
         } catch (IllegalArgumentException e) {
-            err.println("build-report: " + e.getMessage());
-            err.println(USAGE);
-            err.println(MORE);
+            err.println(ConsoleText.line("build-report: " + e.getMessage()));
+            err.println(ConsoleText.line(USAGE));
+            err.println(ConsoleText.line(MORE));
             return 1;
         }
         File given = o.k6Results != null ? o.k6Results : o.runData;
         if (!given.isFile()) {
-            err.println("build-report: " + (o.k6Results != null ? "k6's results" : "the run data")
-                    + " does not exist: " + given.getAbsolutePath());
+            err.println(ConsoleText.line("build-report: " + (o.k6Results != null ? "k6's results" : "the run data")
+                    + " does not exist: " + given.getAbsolutePath()));
             return 1;
         }
         if (o.k6Summary != null && !o.k6Summary.isFile()) {
-            err.println("build-report: k6's summary does not exist: " + o.k6Summary.getAbsolutePath());
+            err.println(ConsoleText.line("build-report: k6's summary does not exist: " + o.k6Summary.getAbsolutePath()));
             return 1;
         }
         Map<String, String> settings;
         try {
             settings = o.settings();
         } catch (IOException e) {
-            err.println("build-report: the properties file could not be read: " + e.getMessage());
+            err.println(ConsoleText.line("build-report: the properties file could not be read: " + e.getMessage()));
             return 1;
         }
         Function<String, String> props = settings::get;
         Consumer<String> warn = w -> {
             if (w != null) {
-                err.println("WARNING " + w);
+                err.println(ConsoleText.line("WARNING " + w));
             }
         };
 
-        String propertyError = PropertyCheck.emit(PropertyCheck.check(settings), w -> err.println("WARNING " + w));
+        String propertyError = PropertyCheck.emit(PropertyCheck.check(settings), w -> err.println(ConsoleText.line("WARNING " + w)));
         boolean failOnError = ExitPolicy.failOnError(props.apply(NonZeroExit.FAIL_ON_ERROR), warn);
         boolean failOnServerError = ExitPolicy.failOnServerError(props.apply(NonZeroExit.FAIL_ON_SERVER_ERROR), warn);
         boolean failOnAssert = ExitPolicy.failOnAssert(props.apply(NonZeroExit.FAIL_ON_ASSERT), warn);
@@ -104,7 +104,7 @@ public final class BuildReport {
 
         try {
             if (!o.out.isDirectory() && !o.out.mkdirs()) {
-                err.println("build-report: the output folder could not be created: " + o.out.getAbsolutePath());
+                err.println(ConsoleText.line("build-report: the output folder could not be created: " + o.out.getAbsolutePath()));
                 return 1;
             }
             ReportConfiguration config = ReportRebuild.configuration(o.out, props);
@@ -113,40 +113,40 @@ public final class BuildReport {
                 o.runData = k6RunData(o, config, props, out);
             }
             ReportData data = ReportRebuild.parseRunData(o.runData, config, props);
-            out.println("build-report: " + toolLine(data) + ", run data format " + RunDataFormat.VERSION
-                    + " reader");
+            out.println(ConsoleText.line("build-report: " + toolLine(data) + ", run data format " + RunDataFormat.VERSION
+                    + " reader"));
             ReportRebuild.readCompanionFiles(config, o.out, o.runData, data, props, out, err, environment,
                     ReportRebuild.Route.BUILD_REPORT);
             ReportArtifacts artifacts = ReportRebuild.generateAndAnnounce(config, data,
                     o.runData.getPath().replace(File.separatorChar, '/'), out, null);
             String client = artifacts.clientConfigMarker();
             if (client != null) {
-                err.println(client);
+                err.println(ConsoleText.line(client));
                 if (failOnError) {
                     code = 1;
                 }
             }
             String server = artifacts.serverConfigMarker(failOnServerError);
             if (server != null) {
-                err.println(server);
+                err.println(ConsoleText.line(server));
                 if (failOnServerError) {
                     code = 1;
                 }
             }
             if (artifacts.anyFailed()) {
-                err.println("WEB-INSIGHT-REPORT: INCOMPLETE - " + artifacts.incompleteReason());
+                err.println(ConsoleText.line("WEB-INSIGHT-REPORT: INCOMPLETE - " + artifacts.incompleteReason()));
                 if (failOnError) {
                     code = 1;
                 }
             }
             if (failOnAssert && artifacts.anyGateFailsBuild()) {
-                err.println("WEB-INSIGHT-REPORT: ASSERT FAIL - " + artifacts.verdictLine());
+                err.println(ConsoleText.line("WEB-INSIGHT-REPORT: ASSERT FAIL - " + artifacts.verdictLine()));
                 code = 1;
             }
             return code;
         } catch (Exception e) {
-            err.println(ReportArtifacts.failureLine(e));
-            err.println("build-report: " + ReportArtifacts.describe(e));
+            err.println(ConsoleText.line(ReportArtifacts.failureLine(e)));
+            err.println(ConsoleText.line("build-report: " + ReportArtifacts.describe(e)));
             return 1;
         }
     }
@@ -171,12 +171,12 @@ public final class BuildReport {
             target.deleteOnExit();
         }
         K6Results.Result r = K6Results.toRunData(o.k6Results, o.k6Summary, testName, target);
-        out.println("build-report: k6 results read: " + r.requests + " requests, " + r.passes + " group passes"
+        out.println(ConsoleText.line("build-report: k6 results read: " + r.requests + " requests, " + r.passes + " group passes"
                 + (r.cutOffPasses > 0 ? " (" + r.cutOffPasses + " cut off by the end of the test)" : "")
                 + (r.wholeSeconds ? "; whole-second times" : "")
-                + (r.withoutUsers ? "; no vu and iter, so request rows only" : ""));
+                + (r.withoutUsers ? "; no vu and iter, so request rows only" : "")));
         if (o.writeRunData) {
-            out.println("Run data: " + target.getPath());
+            out.println(ConsoleText.line("Run data: " + target.getPath()));
         }
         return target;
     }

@@ -1,5 +1,6 @@
 package com.jmeterwebinsightreport.report.exporter;
 
+import com.jmeterwebinsightreport.ConsoleText;
 import com.jmeterwebinsightreport.core.assertion.AssertionStatus;
 import com.jmeterwebinsightreport.core.model.ReportData;
 import com.jmeterwebinsightreport.report.gate.GateEvaluation;
@@ -168,12 +169,12 @@ public class WebInsightDataExporter extends AbstractDataExporter {
 
             if (alreadyReported
                     || !bringsServerData(config) && thisRunAlreadyReported(outputDir, configuredName, reportData)) {
-                System.out.println("WEB-INSIGHT-REPORT: SKIPPED - this run's report is already in "
+                System.out.println(ConsoleText.line("WEB-INSIGHT-REPORT: SKIPPED - this run's report is already in "
                         + outputDir.getAbsolutePath() + " (the listener wrote it during the same execution)"
                         + (alreadyReported && config.getServerMetricsFile() != null
                             ? "; the server data " + config.getServerMetricsFile().getName() + " was not read: it"
                                 + " cannot be this run's yet - export the run's window, then add it with jmeter -g"
-                            : ""));
+                            : "")));
                 // At WARN, not INFO: this line is the ONLY explanation for a run that produces
                 // no Web Insight report from the CLI exporter. It now fires only when the
                 // existing report is provably this same run's, so it is no longer the report
@@ -201,8 +202,8 @@ public class WebInsightDataExporter extends AbstractDataExporter {
                 configError(artifacts);
             }
             if (artifacts.anyFailed()) {
-                System.err.println("WEB-INSIGHT-REPORT: INCOMPLETE - "
-                        + artifacts.incompleteReason());
+                System.err.println(ConsoleText.line("WEB-INSIGHT-REPORT: INCOMPLETE - "
+                        + artifacts.incompleteReason()));
                 if (failOnError()) {
                     throw new ExportException(artifacts.incompleteReason()
                             + " (set -Jwebinsight.report.failonerror=false to exit 0 anyway)");
@@ -210,7 +211,7 @@ public class WebInsightDataExporter extends AbstractDataExporter {
             }
             if (config.getRunDataProblem() != null) {
                 // webinsight.report.rundata asked for the file, so its absence is a missing artifact (spec 001)
-                System.err.println("WEB-INSIGHT-REPORT: INCOMPLETE - " + config.getRunDataProblem());
+                System.err.println(ConsoleText.line("WEB-INSIGHT-REPORT: INCOMPLETE - " + config.getRunDataProblem()));
                 if (failOnError()) {
                     throw new ExportException(config.getRunDataProblem()
                             + " (set -Jwebinsight.report.failonerror=false to exit 0 anyway)");
@@ -222,7 +223,7 @@ public class WebInsightDataExporter extends AbstractDataExporter {
         } catch (Exception e) {
             // Unlike the listener, this propagates and JMeter exits 1 — so the marker is all
             // that is added here, for a pipeline grepping one pattern across both modes.
-            System.err.println(ReportArtifacts.failureLine(e));
+            System.err.println(ConsoleText.line(ReportArtifacts.failureLine(e)));
             throw new ExportException("Failed to generate Web Insight Report from JTL " + jtlFile
                     + ": " + ReportArtifacts.describe(e), e);
         }
@@ -247,7 +248,7 @@ public class WebInsightDataExporter extends AbstractDataExporter {
         // server tab is a bonus on the client report. Each side prints its own marker.
         String client = artifacts.clientConfigMarker();
         if (client != null) {
-            System.err.println(client);
+            System.err.println(ConsoleText.line(client));
             if (failOnError()) {
                 NonZeroExit.arrange(NonZeroExit.FAIL_ON_ERROR, artifacts.clientConfigProblemReason()
                         + " (set -Jwebinsight.report.failonerror=false to exit 0 anyway)");
@@ -256,7 +257,7 @@ public class WebInsightDataExporter extends AbstractDataExporter {
         boolean serverFatal = failOnServerError();
         String server = artifacts.serverConfigMarker(serverFatal);
         if (server != null) {
-            System.err.println(server);
+            System.err.println(ConsoleText.line(server));
             if (serverFatal) {
                 NonZeroExit.arrange(NonZeroExit.FAIL_ON_SERVER_ERROR, artifacts.serverConfigProblemReason()
                         + " (" + NonZeroExit.FAIL_ON_SERVER_ERROR + "=true)");
@@ -287,7 +288,7 @@ public class WebInsightDataExporter extends AbstractDataExporter {
         if (!failOnAssert()) {
             return;
         }
-        System.err.println("WEB-INSIGHT-REPORT: ASSERT FAIL - " + artifacts.verdictLine());
+        System.err.println(ConsoleText.line("WEB-INSIGHT-REPORT: ASSERT FAIL - " + artifacts.verdictLine()));
         NonZeroExit.arrange(NonZeroExit.FAIL_ON_ASSERT, artifacts.verdictLine());
     }
 

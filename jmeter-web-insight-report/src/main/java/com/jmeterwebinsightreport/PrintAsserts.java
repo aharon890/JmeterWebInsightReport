@@ -57,7 +57,7 @@ public final class PrintAsserts {
     /** The whole command, testable: returns the exit code instead of calling {@code System.exit}. */
     public static int run(String[] args, PrintStream out, PrintStream err) {
         if (args.length == 1 && ("--help".equals(args[0]) || "-h".equals(args[0]))) {
-            out.print(help());
+            out.print(ConsoleText.line(help()));
             out.flush();
             return 0;
         }
@@ -65,9 +65,9 @@ public final class PrintAsserts {
         try {
             inputs = parse(args);
         } catch (IllegalArgumentException e) {
-            err.println("print-asserts: " + e.getMessage());
-            err.println(USAGE);
-            err.println(MORE);
+            err.println(ConsoleText.line("print-asserts: " + e.getMessage()));
+            err.println(ConsoleText.line(USAGE));
+            err.println(ConsoleText.line(MORE));
             return 1;
         }
         // A reader's log line (the loader's "Loading annotations from", a finding logged as an error) must never reach
@@ -78,7 +78,7 @@ public final class PrintAsserts {
         try {
             json = document(inputs);
         } catch (IOException | RuntimeException e) {
-            err.println("print-asserts: could not print the asserts: " + e);
+            err.println(ConsoleText.line("print-asserts: could not print the asserts: " + e));
             e.printStackTrace(err);
             return 1;
         } finally {

@@ -1200,7 +1200,8 @@ Optional JUnit XML report for native CI/CD test result integration. Disabled by 
 **Output:** `web-insight-report.xml` (or matching the HTML filename). Each top-level sampler = test case, assert breaches = test failures with metric details. If nothing was declared, all test cases pass.
 
 The failure message text is `ASSERT FAIL: …`, and CI jobs grep it. It names every failing metric:
-p95, p99, mean and errorRate in a fixed wording (`P95 611ms exceeds threshold`), any other
+p95, p99, mean and errorRate in a fixed wording, `P95 611ms exceeds threshold` for an upper limit (`gt`, `gte`)
+and `P95 120ms is below threshold` for a lower one (`lt`, `lte`, since 5.2.0), any other
 by its measurement and the band it breached (`p50 119.361 ms breached > 119.36 ms`).
 
 **The suites.** The sampler suite, then the client-rule suite and one suite per server component:

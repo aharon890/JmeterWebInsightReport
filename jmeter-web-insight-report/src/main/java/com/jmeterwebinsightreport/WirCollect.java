@@ -103,7 +103,7 @@ import java.util.function.Function;
  *
  * <p>Console lines are ASCII. They are for {@code grep} in a CI log, and the JVM writes
  * {@code System.out} in the platform charset — an em dash became U+FFFD in every log captured
- * under Git Bash and Jenkins. Every line goes through {@link #ascii}, the findings and errors
+ * under Git Bash and Jenkins. Every line goes through {@link ConsoleText#ascii}, the findings and errors
  * other classes wrote included: only {@code --help} was ASCII until review:W.
  */
 public final class WirCollect {
@@ -145,9 +145,9 @@ public final class WirCollect {
         } catch (OutOfMemoryError e) {
             // The CSV is held in memory while it is indexed - about ten times its size. A raw stack
             // trace said nothing a CI log reader could act on.
-            System.err.println("wir-collect: ran out of memory reading the server data (" + e.getMessage()
+            System.err.println(ConsoleText.ascii("wir-collect: ran out of memory reading the server data (" + e.getMessage()
                     + "). Give the JVM more heap, e.g. JAVA_TOOL_OPTIONS=-Xmx2g, or export a narrower window"
-                    + " - the rows outside the run are not used");
+                    + " - the rows outside the run are not used"));
             code = 1;
         }
         System.exit(code);
@@ -916,78 +916,9 @@ public final class WirCollect {
         return key.indexOf('=') <= 0 && OPTIONS.contains(key) && !key.equals("no-wait");
     }
 
-    /** One console line, ASCII (see {@link #ascii}). Every line this class prints goes through here. */
+    /** One console line, ASCII (see {@link ConsoleText#ascii}). Every line this class prints goes through here. */
     private static void println(PrintStream stream, String line) {
-        stream.println(ascii(line));
-    }
-
-    /**
-     * {@code text} as ASCII, for the console. What is printed here is mostly written elsewhere -
-     * the mapper's findings, the collector's and the sources' errors - for the page and the payload,
-     * which are UTF-8, so it carries typography (an em dash, an arrow, a {@code >=} sign); and a query
-     * or a path from the user's file may carry anything. The typography gets its ASCII spelling;
-     * anything else becomes its Java escape (a backslash, {@code u} and four hex digits: an e-acute
-     * is {@code u00e9}), which says exactly what was there and still greps. The payload and the
-     * report keep the original text.
-     *
-     * <p>Control characters are escaped too (SF25): a tab as backslash-t, a line feed as
-     * backslash-n, a carriage return as backslash-r, and any other one (DEL included) as its Java
-     * escape. A multi-line PromQL query - which the U7 trim leaves alone inside - printed a raw line
-     * break and split one outcome over two lines of a console that promises one line per outcome.
-     */
-    public static String ascii(String text) {
-        StringBuilder sb = null;
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (c >= 0x20 && c < 0x7f) {
-                if (sb != null) {
-                    sb.append(c);
-                }
-                continue;
-            }
-            if (sb == null) {
-                sb = new StringBuilder(text.length() + 16).append(text, 0, i);
-            }
-            sb.append(asciiFor(c));
-        }
-        return sb == null ? text : sb.toString();
-    }
-
-    /** Code points, not character literals: a no-break space is invisible in a literal. */
-    private static String asciiFor(char c) {
-        switch (c) {
-            case 0x09:
-                return "\\t";   // tab
-            case 0x0a:
-                return "\\n";   // line feed
-            case 0x0d:
-                return "\\r";   // carriage return
-            case 0x2014: case 0x2013: case 0x2012: case 0x2010: case 0x2011: case 0x2212:
-                return "-";     // em, en and figure dash, hyphens, minus sign
-            case 0x00b7: case 0x2022:
-                return "|";     // middle dot, bullet: the criteria separator ("warn > 650 ms  |  fail > 800 ms")
-            case 0x2192:
-                return "->";    // rightwards arrow
-            case 0x21d2:
-                return "=>";    // rightwards double arrow
-            case 0x2265:
-                return ">=";
-            case 0x2264:
-                return "<=";
-            case 0x2026:
-                return "...";   // ellipsis
-            case 0x2018: case 0x2019:
-                return "'";     // single curly quotes
-            case 0x201c: case 0x201d:
-                return "\"";    // double curly quotes
-            // No case for U+00A0, the no-break space: it is the invisible character a pasted query
-            // most often carries, and spelt as a plain space it read exactly like the padding a
-            // query is trimmed of - an EMPTY series with no visible cause. It gets its escape.
-            case 0x00d7:
-                return "x";     // multiplication sign
-            default:
-                return String.format("\\u%04x", (int) c);
-        }
+        stream.println(ConsoleText.ascii(line));
     }
 
     /**

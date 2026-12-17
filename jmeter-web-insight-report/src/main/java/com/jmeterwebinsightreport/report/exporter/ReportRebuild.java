@@ -1,5 +1,6 @@
 package com.jmeterwebinsightreport.report.exporter;
 
+import com.jmeterwebinsightreport.ConsoleText;
 import com.jmeterwebinsightreport.WirCollect;
 import com.jmeterwebinsightreport.core.model.ReportData;
 import com.jmeterwebinsightreport.core.rundata.RunHeader;
@@ -263,7 +264,7 @@ public final class ReportRebuild {
         }
         try {
             File written = recorder.publish(artifacts.outputDirectory(), artifacts.html().getName());
-            out.println("Run data: " + written.getPath());
+            out.println(ConsoleText.line("Run data: " + written.getPath()));
             log.info("Run data written: {}", written.getAbsolutePath());
         } catch (IOException e) {
             config.setRunDataProblem(e.getMessage());
@@ -442,11 +443,11 @@ public final class ReportRebuild {
             if (log != null) {
                 log.accept(artifacts.successMarker());
             }
-            out.println(artifacts.consoleSummary());
-            out.println(artifacts.successMarker());
+            out.println(ConsoleText.line(artifacts.consoleSummary()));
+            out.println(ConsoleText.line(artifacts.successMarker()));
             String next = artifacts.nextStepsLine(jtlForNext);
             if (next != null) {
-                out.println(next);
+                out.println(ConsoleText.line(next));
                 if (log != null) {
                     log.accept(next);
                 }
@@ -605,14 +606,14 @@ public final class ReportRebuild {
         try {
             code = WirCollect.run(args.toArray(new String[0]), parsed, out, collectorErr, env);
         } catch (OutOfMemoryError e) {
-            collectorErr.println("wir-collect: ran out of memory reading " + given.getName()
-                    + " - give JMeter more heap (JVM_ARGS=-Xmx2g) or export a narrower window");
+            collectorErr.println(ConsoleText.ascii("wir-collect: ran out of memory reading " + given.getName()
+                    + " - give JMeter more heap (JVM_ARGS=-Xmx2g) or export a narrower window"));
             code = 1;
         } catch (RuntimeException e) {
             // A fault in the collector costs the Server tab, never the client report (decision B):
             // uncaught, it reached the exporter as an ExportException and no report was written.
-            collectorErr.println("wir-collect: could not collect " + given.getName() + " - "
-                    + ReportArtifacts.describe(e));
+            collectorErr.println(ConsoleText.ascii("wir-collect: could not collect " + given.getName() + " - "
+                    + ReportArtifacts.describe(e)));
             code = 1;
         }
         collectorErr.flush();
@@ -666,9 +667,9 @@ public final class ReportRebuild {
             }
             for (String form : forms) {
                 for (String spelt : Arrays.asList(form, form.replace('\\', '/'), form.replace('/', '\\'))) {
-                    String ascii = WirCollect.ascii(spelt);
+                    String ascii = ConsoleText.ascii(spelt);
                     if (!ascii.equals(name)) {
-                        names.put(ascii, WirCollect.ascii(name));
+                        names.put(ascii, ConsoleText.ascii(name));
                     }
                 }
             }

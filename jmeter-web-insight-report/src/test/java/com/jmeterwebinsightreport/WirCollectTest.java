@@ -294,10 +294,10 @@ class WirCollectTest {
         // The typography has an ASCII spelling; anything else is its Java escape, which says exactly
         // what was there - a label value in a query, a path - and still greps.
         assertEquals("a - b - c -> d => e >= f <= g ... 'h' \"i\" j | k",
-                WirCollect.ascii("a — b – c → d ⇒ e ≥ f ≤ g … ‘h’ “i” j · k"));
-        assertEquals("pod=\"caf\\u00e9\" \\ud83d\\ude00", WirCollect.ascii("pod=\"café\" 😀"));
+                ConsoleText.ascii("a — b – c → d ⇒ e ≥ f ≤ g … ‘h’ “i” j · k"));
+        assertEquals("pod=\"caf\\u00e9\" \\ud83d\\ude00", ConsoleText.ascii("pod=\"café\" 😀"));
         String plain = "wir-collect: OK rec up coverage=100%";
-        assertTrue(plain == WirCollect.ascii(plain), "ASCII text is returned as it is");
+        assertTrue(plain == ConsoleText.ascii(plain), "ASCII text is returned as it is");
     }
 
     @Test
@@ -309,10 +309,10 @@ class WirCollectTest {
         char tab = (char) 9, lf = (char) 10, cr = (char) 13, bell = (char) 7, del = (char) 127;
         String backslash = String.valueOf((char) 92);
         assertEquals("sum by (pod)" + backslash + "n  (rate(x[1m]))" + backslash + "t" + backslash + "r",
-                WirCollect.ascii("sum by (pod)" + lf + "  (rate(x[1m]))" + tab + cr));
-        assertEquals("a" + backslash + "u0007b" + backslash + "u007f", WirCollect.ascii("a" + bell + "b" + del));
+                ConsoleText.ascii("sum by (pod)" + lf + "  (rate(x[1m]))" + tab + cr));
+        assertEquals("a" + backslash + "u0007b" + backslash + "u007f", ConsoleText.ascii("a" + bell + "b" + del));
         for (int c = 0; c < 0x20; c++) {
-            String once = WirCollect.ascii(String.valueOf((char) c));
+            String once = ConsoleText.ascii(String.valueOf((char) c));
             assertTrue(once.chars().allMatch(ch -> ch >= 0x20 && ch < 0x7f), "U+" + Integer.toHexString(c) + " -> " + once);
         }
     }
@@ -340,7 +340,7 @@ class WirCollectTest {
     /** A no-break space, by code point: a literal one would be invisible in this file too. */
     private static final String NBSP = String.valueOf((char) 0x00a0);
 
-    /** What {@link WirCollect#ascii} prints for it: a backslash, then u00a0. */
+    /** What {@link ConsoleText#ascii} prints for it: a backslash, then u00a0. */
     private static final String NBSP_ESCAPED = (char) 92 + "u00a0";
 
     private static final String PADDING_WARNING = "the query has an invisible character at its start (U+00A0)"
@@ -385,7 +385,7 @@ class WirCollectTest {
                 dir.resolve("plain-out.json").toString(), recordings), s.outStream(), s.errStream(),
                 Collections.<String, String>emptyMap());
         assertFalse(s.out().contains("WARNING"), s.out());
-        assertEquals(NBSP_ESCAPED + "lag", WirCollect.ascii(NBSP + "lag"), "a no-break space is shown, not spelt as a space");
+        assertEquals(NBSP_ESCAPED + "lag", ConsoleText.ascii(NBSP + "lag"), "a no-break space is shown, not spelt as a space");
     }
 
     @Test

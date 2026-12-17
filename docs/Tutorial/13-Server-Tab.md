@@ -1204,7 +1204,7 @@ jq -e '(.gate.failed // 0) == 0 and (.serverStatus // "PASS") != "FAIL" and (.ga
 ```
 
 The console prints one clause per server component after the client verdict, for a log you grep:
-`Server kafka: FAIL — 1 declared, 1 failed`.
+`Server kafka: FAIL - 1 declared, 1 failed`.
 
 ---
 

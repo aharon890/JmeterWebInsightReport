@@ -188,7 +188,10 @@ the XML was written is reported by the exit code and the `INCOMPLETE` marker (se
 the console markers](#exit-codes-and-the-console-markers)).
 
 Units and populations: `duration` is in milliseconds. `errorRate`, at the top and on each sampler,
-is a percentage — `0.39` is 0.39%, not 39%. `totalSamples` and `totalErrors` count top-level
+is a percentage — `0.39` is 0.39%, not 39%. It is rounded half up to two decimals, as JMeter's HTML dashboard rounds it;
+the page's Error % is JMeter's Aggregate Report's, which rounds half to even. The two differ only on an exact half,
+by 0.01: 20 errors in 640 samples (3.125%) is `3.13` here and 3.12% on the page, and `total.exact.errorRate` (each
+sampler's `exact.errorRate` likewise) holds the `3.125` both were rounded from. `totalSamples` and `totalErrors` count top-level
 samplers only (a transaction's children are not counted again), so they match the report's header
 cards. Every number the JSON writes as a double keeps its decimal point: an integral `891` is
 written `891.0`.
@@ -710,6 +713,11 @@ reading `jmeter.log`, which by default has no Console appender at all:
 | `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and the client gate or a server component said FAIL. `-g -o` only; the listener writes the same fact to `jmeter.log` |
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as the process exits, naming the flag that turned this run into exit 1: `webinsight.report.failonerror`, `webinsight.report.server.failonerror` or `webinsight.report.failonassert`. Printed only when the plugin arranges the exit itself — on the listener path, for every case; on `-g -o`, for a configuration error and for `failonassert`. An artifact failure on `-g -o` (`FAILED`, or `INCOMPLETE` under `failonerror`) reaches JMeter as an export error, and JMeter exits 1 without this line |
 
+Every line WIR prints on the console spells its typography in ASCII, so a Windows console's code page cannot turn
+it into a byte a CI log cannot read: a reason's em dash prints as ` - `, `≥` as `>=` and the criteria's middle dot
+as `|` (5.2.1; 5.2.0 did this for the markers' own dash only). Every other character prints as written. The page,
+the JSON, JUnit and `jmeter.log` keep the text as it is.
+
 `CONFIG ERROR` is the one that comes with a complete, readable report. That is deliberate: the
 report is the artifact you debug the configuration *from*: the Asserts tab opens on a red banner
 naming each rule that could not run, and the Server tab says why each server assert decided nothing,
@@ -719,8 +727,8 @@ The verdict line that opens the summary block every run prints carries one claus
 never a rollup:
 `Asserts: FAIL - …` for the client gate, then one `Server <component>: …` clause per server
 component, e.g. `Server kafka: FAIL - 3 declared, 2 passed, 1 failed`. With server asserts declared
-and nothing judged it says so in the header chip's word, and why: `Server: NOT JUDGED — 12 server
-assert(s) declared, no payload given` on the interim report, `Server: NOT JUDGED — …, the payload
+and nothing judged it says so in the header chip's word, and why: `Server: NOT JUDGED - 12 server
+assert(s) declared, no payload given` on the interim report, `Server: NOT JUDGED - ..., the payload
 given was refused` over a refused payload.
 
 ```bash
@@ -849,8 +857,9 @@ expect `24.76/s`. A rule that judged several samplers is
 reported by its **worst judged match** — the match the JSON's `attainment` describes (see above) —
 so a rule failing on two samplers names the slower one, not the first.
 
-**The sampler suite names every failing metric.** p95, p99, mean and errorRate have fixed wording
-(`P95 611ms exceeds threshold`), which a pipeline can grep. Any other metric that failed a
+**The sampler suite names every failing metric.** p95, p99, mean and errorRate have fixed wording,
+which a pipeline can grep: `P95 611ms exceeds threshold` for an upper limit (`gt`, `gte`) and
+`P95 120ms is below threshold` for a lower one (`lt`, `lte`, since 5.2.0). Any other metric that failed a
 sampler is named by the measurement that failed it, beside the band it breached:
 `ASSERT FAIL: p50 119.361 ms breached > 119.36 ms; throughput 8.299 /s breached < 8.3 /s`. Two rules failing one
 metric on one sampler measure the same value, which is named once, beside the band of the first rule

@@ -1085,8 +1085,9 @@ was written — a usage, input or environment fault. There is no other code (D27
 before step 3 — the only report that gates — so a collection failure was decided by the collector
 instead of the report (it first bit as an observe-only gate breaking the build it had promised
 never to break; observe-only is retired, the reasoning is not). The payload records what happened
-and the report decides what it means. Console lines are ASCII, because they are for `grep` in a
-CI log, and the payload is written with LF line endings on every OS. `--test-name` must be the
+and the report decides what it means. Console lines are ASCII (`ConsoleText.ascii`), because they are for `grep` in a
+CI log; the report's markers and warnings go through `ConsoleText.line`, the same typography table with every other
+character as written, and `ConsoleTextTest` holds every console print in the plugin to one of the two (F-058), and the payload is written with LF line endings on every OS. `--test-name` must be the
 same text as `-Jwebinsight.report.title` whenever step 3 sets one: `runId` hashes it.
 
 **The CSV backend (`--csv`).** Long format, one row per point, header required, columns found by

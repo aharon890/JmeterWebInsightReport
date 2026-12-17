@@ -1,5 +1,6 @@
 package com.jmeterwebinsightreport.report.listener;
 
+import com.jmeterwebinsightreport.ConsoleText;
 import com.jmeterwebinsightreport.core.model.ReportData;
 import com.jmeterwebinsightreport.core.rundata.RunSample;
 import com.jmeterwebinsightreport.core.rundata.RunHeader;
@@ -777,7 +778,7 @@ public class WebInsightReportListener extends ResultCollector {
                 // run and still arrange at most one non-zero exit.
                 String client = artifacts.clientConfigMarker();
                 if (client != null) {
-                    System.err.println(client);
+                    System.err.println(ConsoleText.line(client));
                     if (failOnError()) {
                         failTheRun(NonZeroExit.FAIL_ON_ERROR,
                                 new IllegalStateException(artifacts.clientConfigProblemReason()));
@@ -787,7 +788,7 @@ public class WebInsightReportListener extends ResultCollector {
                         getJMeterProperty(NonZeroExit.FAIL_ON_SERVER_ERROR), log::warn);
                 String server = artifacts.serverConfigMarker(serverFatal);
                 if (server != null) {
-                    System.err.println(server);
+                    System.err.println(ConsoleText.line(server));
                     if (serverFatal) {
                         failTheRun(NonZeroExit.FAIL_ON_SERVER_ERROR,
                                 new IllegalStateException(artifacts.serverConfigProblemReason()));
@@ -812,7 +813,7 @@ public class WebInsightReportListener extends ResultCollector {
             // the output-directory-is-a-file case the path it names is the report, not the
             // directory that is actually wrong.
             log.error("Failed to generate Web Insight Report: {}", ReportArtifacts.describe(e), e);
-            System.err.println(ReportArtifacts.failureLine(e));
+            System.err.println(ConsoleText.line(ReportArtifacts.failureLine(e)));
 
             if (failOnError()) {
                 failTheRun(NonZeroExit.FAIL_ON_ERROR, e);
@@ -884,7 +885,7 @@ public class WebInsightReportListener extends ResultCollector {
             File written = recorder.publish(artifacts.outputDirectory(), artifacts.html().getName());
             log.info("Web Insight Report: run data written to {}", written.getAbsolutePath());
         } catch (java.io.IOException e) {
-            System.err.println("WEB-INSIGHT-REPORT: INCOMPLETE - " + e.getMessage());
+            System.err.println(ConsoleText.line("WEB-INSIGHT-REPORT: INCOMPLETE - " + e.getMessage()));
             if (failOnError()) {
                 failTheRun(NonZeroExit.FAIL_ON_ERROR, e);
             }
@@ -977,10 +978,10 @@ public class WebInsightReportListener extends ResultCollector {
         // the block there too would duplicate all of it and leave jmeter.log with a
         // five-line record that no grep matches on more than its first line.
         log.info("{}", artifacts.successMarker());
-        System.out.println(artifacts.consoleSummary());
+        System.out.println(ConsoleText.line(artifacts.consoleSummary()));
         // One line, fixed prefix, absolute path: this is what a pipeline greps rather than
         // parsing a block or reading jmeter.log.
-        System.out.println(artifacts.successMarker());
+        System.out.println(ConsoleText.line(artifacts.successMarker()));
         // The listener cannot see -l's path; it names its own Results file when one is set, and the
         // JTL generically otherwise - the name this run resolved, not a function re-run now (R2).
         // Logged too, so the GUI's log viewer shows it. When the Server data field (or the property
@@ -991,7 +992,7 @@ public class WebInsightReportListener extends ResultCollector {
                 : ownJtl.trim().replace(java.io.File.separatorChar, '/'),
                 serverDataToWrite(), guiMode());
         if (next != null) {
-            System.out.println(next);
+            System.out.println(ConsoleText.line(next));
             log.info("{}", next);
         }
         if (artifacts.anyFailed()) {
@@ -999,7 +1000,7 @@ public class WebInsightReportListener extends ResultCollector {
             // be able to see that its file is missing without reading a log file it was never
             // given. The reason is named here rather than left as "see the summary above",
             // because this line is now also the explanation for a non-zero exit.
-            System.err.println("WEB-INSIGHT-REPORT: INCOMPLETE - " + artifacts.incompleteReason());
+            System.err.println(ConsoleText.line("WEB-INSIGHT-REPORT: INCOMPLETE - " + artifacts.incompleteReason()));
         }
     }
 

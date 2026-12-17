@@ -91,6 +91,35 @@ class BuildReportTest {
         return new ObjectMapper().readTree(new File(dir, "web-insight-report.json"));
     }
 
+    /**
+     * The plans audit (17 Dec 2026), F-058: a line WIR writes on the console joins its parts with " - ", never an em
+     * dash, which a Windows console writes as byte 0x97. An asserts file that does not exist and one that cannot be
+     * read, client and server, are the reasons the audit's probes found on WIR 5.2.0.
+     */
+    @Test
+    void theConsoleLinesOfAMissingOrUnreadableAssertsFileCarryNoEmDash() throws Exception {
+        File runData = jmeterRunData("plain");
+        File missing = tmp.resolve("no-such-asserts.json").toFile();
+        File unreadable = tmp.resolve("unreadable.json").toFile();
+        Files.writeString(unreadable.toPath(), "{\"assertions\": [", StandardCharsets.UTF_8);
+        String[][] cases = {
+            {"--annotations", missing.getPath(), "CONFIG ERROR - the annotations file does not exist: "},
+            {"--annotations", unreadable.getPath(), "CONFIG ERROR - the annotations file could not be read: "},
+            // The server file's reason is in the report and the JSON; the console counts it
+            {"--serverasserts", missing.getPath(), "SERVER NOT JUDGED - 1 server check(s) never ran"},
+            {"--serverasserts", unreadable.getPath(), "SERVER NOT JUDGED - 1 server check(s) never ran"},
+        };
+        int n = 0;
+        for (String[] c : cases) {
+            outBytes.reset();
+            errBytes.reset();
+            run("--run-data", runData.getPath(), "--out", tmp.resolve("console-" + n++).toString(), c[0], c[1]);
+            String console = outBytes.toString(StandardCharsets.UTF_8) + err();
+            assertTrue(console.contains(c[2]), c[0] + " " + c[1] + ":\n" + console);
+            assertFalse(console.contains("—"), c[0] + " " + c[1] + " printed an em dash:\n" + console);
+        }
+    }
+
     @Test
     void itBuildsTheReportFromRunDataWithNoJMeterProperties() throws Exception {
         File out = tmp.resolve("report").toFile();
