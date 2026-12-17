@@ -87,7 +87,6 @@ Low:
     `.wir-chip-*`.
   - An active status filter loses its chip when its count drops to 0 (report.js:18290).
   - `wir-count-not_evaluated` has no CSS.
-  - The `(no component)` card has no badge.
   - Validate query ignores DISABLED, INVALID and LOAD NOT ACHIEVED.
 - Worst-match ties differ from Java for integer-like sampler names (`Object.keys` order,
   report.js:9904).

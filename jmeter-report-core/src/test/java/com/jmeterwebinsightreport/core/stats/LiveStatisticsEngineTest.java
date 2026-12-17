@@ -1224,16 +1224,23 @@ class LiveStatisticsEngineTest {
         assertEquals(2500.0, s.getSentBytesPerSec(), 0.0001);
     }
 
+    /**
+     * The re-test of 16 Dec 2026, F-009: samples that all start and end in one millisecond have no window. JMeter's
+     * Aggregate Report shows such a row's Throughput as "∞/sec" and its KB/sec as 0.00 (R07's referee, run on three
+     * zero-elapsed rows of one millisecond, 17 Dec 2026). It was charged one millisecond, so 200 such samples read
+     * 200000/s, and their bytes as many KB/s.
+     */
     @Test
-    void throughput_zeroElapsedSamplesInOneInstantDoNotDivideByZero() {
+    void throughput_samplesInOneInstantReadAsJMeterReadsThem() {
         long ts = 1700000000000L;
         for (int i = 0; i < 200; i++) {
-            engine.recordSample("instant", 0, true, 0, 0, ts, -1, -1);
+            engine.recordSample("instant", 0, true, 1000, 500, ts, -1, -1);
         }
 
         SamplerStatistics s = findSampler(engine.buildReportData("t"), "instant");
-        assertTrue(Double.isFinite(s.getThroughput()), "throughput must stay finite");
-        assertTrue(s.getThroughput() > 0);
+        assertEquals(Double.POSITIVE_INFINITY, s.getThroughput(), "JMeter: ∞/sec");
+        assertEquals(0.0, s.getReceivedBytesPerSec(), "JMeter: 0.00 KB/sec");
+        assertEquals(0.0, s.getSentBytesPerSec(), "JMeter: 0.00 KB/sec");
     }
     // --- Numerical stability and bucket bookkeeping (CORE-13, CORE-17) ---
 

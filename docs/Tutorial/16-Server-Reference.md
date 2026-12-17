@@ -654,7 +654,10 @@ time,component,metric,instance,value
 Every catalogue query that takes a rate reads `[${rateWindow}]`, and the collector fills it as Grafana's
 `$__rate_interval` does: four scrape intervals, or one step and one scrape interval when that is wider. That is
 `[1m]` at Prometheus's default 15 s, `[2m]` at 30 s, `[4m]` at 1 m, and `[315s]` at 15 s under `--step 5m`, so no
-stretch of the run falls between two points' windows. A shorter window holds fewer than two scrapes, and `rate()`
+stretch between the first and the last judged point falls between two points' windows. The two ends are not the run's
+alone: the first judged point's window reaches back before the run starts, so it counts traffic from just before it,
+and the stretch after the last point is in no judged point. A short run is judged mostly on its first windows, and
+other traffic on the same service in that minute moves its number. A shorter window holds fewer than two scrapes, and `rate()`
 then returns nothing. Write `${rateWindow}` in an assert's own query (`sum(rate(http_requests_total[${rateWindow}]))`)
 and it is filled the same way.
 

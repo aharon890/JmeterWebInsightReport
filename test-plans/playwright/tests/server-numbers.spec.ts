@@ -343,13 +343,14 @@ test.describe('SF17: large numbers fit their axes', () => {
       + 'so they are not drawn against the series itself');
   });
 
-  test('[U] SF17: the Summary tab writes one throughput once — the Asserts card reads 24.76 /s, as the Throughput card does', async ({ page }) => {
-    // The client card's formatter wrote rates to one decimal: "throughput 24.8 /s vs < 100000 /s"
-    // one card from the Test Summary card's "24.76/s". The server reason beside them is Java's
-    // requiresLoad sentence, mirrored verbatim, and is not this formatter's.
+  test('[U] SF17: the Asserts card writes a rule\'s throughput beside its band, 24.76 /s; the Throughput card the Samplers Σ Total rate', async ({ page }) => {
+    // The client card's formatter wrote rates to one decimal: "throughput 24.8 /s vs < 100000 /s". A rule's actual
+    // keeps two decimals beside its band (Digits). The Throughput card is the whole run's rate as the Samplers table's
+    // Σ Total row and JMeter's Aggregate Report TOTAL write it, "#.0" per second (the re-test of 16 Dec 2026, F-017,
+    // approved 17 Dec 2026). The server reason beside them is Java's requiresLoad sentence, mirrored verbatim.
     await loadClean(page, 'E26');
     const card = page.locator('.summary-card', { has: page.locator('.card-label', { hasText: /^Throughput$/ }) });
-    await expect(card.locator('.card-value')).toHaveText('24.76/s');
+    await expect(card.locator('.card-value')).toHaveText('24.8/s');
     await expect(page.locator('#gateStrip .wir-breach', { hasText: 'load:unreachable' }))
       .toContainText('throughput 24.76 /s vs < 100000 /s');
   });

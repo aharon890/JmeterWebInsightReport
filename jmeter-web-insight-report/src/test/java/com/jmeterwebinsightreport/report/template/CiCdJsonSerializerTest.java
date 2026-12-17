@@ -302,6 +302,19 @@ class CiCdJsonSerializerTest {
         assertEquals(0.5, total.get("sentKbPerSec").asDouble(), total.toString());
     }
 
+    /** F-009: a rate with no window is infinite, which JSON cannot carry: it is written null, never a huge number. */
+    @Test
+    void anInfiniteThroughputIsWrittenNull() throws JsonProcessingException {
+        ReportData data = createReportData("T", 60000, 300, 0);
+        SamplerStatistics s = createSamplerStats("GET /a", 300, 150.25, 300.0, 500.0, 0.0, 5.0);
+        s.setThroughput(Double.POSITIVE_INFINITY);
+        data.setSamplerStatistics(List.of(s));
+
+        JsonNode first = objectMapper.readTree(serializer.serialize(data, null, null)).get("samplers").get(0);
+        assertTrue(first.has("throughput") && first.get("throughput").isNull(), first.toString());
+        assertFalse(first.has("exact") && first.get("exact").has("throughput"), first.toString());
+    }
+
     @Test
     void aToolThatDoesNotMeasureBytesWritesNullKbPerSecond() throws JsonProcessingException {
         ReportData data = createReportData("T", 60000, 300, 0);

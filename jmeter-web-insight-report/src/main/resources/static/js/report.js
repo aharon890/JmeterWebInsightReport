@@ -712,8 +712,10 @@ function zipTimeSeries(timestamps, values, opts) {
     if (chartGranularity <= 1000) {
         var result = [];
         for (var i = 0; i < timestamps.length; i++) {
-            /* Emit [t, null] for absent points so ECharts breaks the line across idle gaps
-             * instead of drawing a straight bridge over them (C23). */
+            /* Emit [t, null] for a second the run has where this series has no value, so ECharts breaks the line
+             * there (C23). A second with no sample at all is not in the data, so the line joins straight across a
+             * stretch with no load, as JMeter's dashboard does (the re-test of 16 Dec 2026, F-011; the owner kept
+             * JMeter's way, Q-3). */
             result.push([timestamps[i], values[i] == null ? null : values[i]]);
         }
         return result;
@@ -1433,14 +1435,21 @@ function totalRowFigures(data, isChild) {
         if (f.min === Infinity) f.min = 0;
     }
     f.errorPct = f.samples > 0 ? (f.errors / f.samples * 100) : 0;
-    f.mean = o.mean;
-    f.median = o.median;
-    f.p90 = o.p90;
-    f.p95 = o.p95;
-    f.p99 = o.p99;
+    /* Each figure exact where the payload carries it (overall.exact: written only where two decimals changed it), so
+       the row rounds once, as the rows below it do. Rounding the two-decimal copy again wrote 16 for a mean of 15.497
+       (6,106 ms over 394 samples) that rounds to 15.50 (the re-test of 16 Dec 2026, F-043). */
+    var x = o.exact || {};
+    var exactOr = function (key) { return typeof x[key] === 'number' ? x[key] : o[key]; };
+    f.mean = exactOr('mean');
+    f.median = exactOr('median');
+    f.p90 = exactOr('p90');
+    f.p95 = exactOr('p95');
+    f.p99 = exactOr('p99');
     f.throughput = o.throughput;
-    f.receivedKBs = o.receivedBytesPerSec != null ? o.receivedBytesPerSec / 1024.0 : null;
-    f.sentKBs = o.sentBytesPerSec != null ? o.sentBytesPerSec / 1024.0 : null;
+    var received = exactOr('receivedBytesPerSec');
+    var sent = exactOr('sentBytesPerSec');
+    f.receivedKBs = received != null ? received / 1024.0 : null;
+    f.sentKBs = sent != null ? sent / 1024.0 : null;
     f.apdex = o.apdex;
     return f;
 }
@@ -1475,9 +1484,11 @@ function sigmaTotalCellTexts(t, notMeasured) {
  * A throughput as the Aggregate Report's Throughput column writes it, FormatUtil.formatRate's twin
  * (JMeter's RateRenderer, pattern "#.0"): one decimal, per second, and per minute or per hour when
  * fewer than one a second or a minute (34.2/s, 20.7/min, 43.0/hour). The unit is "/s" where JMeter
- * writes "/sec".
+ * writes "/sec". A rate with no window is infinite, "∞/s" as JMeter's "∞/sec"; the page data carries it as the text
+ * "Infinity", which JSON can hold (F-009).
  */
 function formatRate(perSecond) {
+    if (perSecond === Infinity || perSecond === 'Infinity') return '\u221e/s';
     if (perSecond == null || !isFinite(perSecond)) return '#N/A';
     var rate = perSecond;
     var unit = 's';
@@ -3514,9 +3525,9 @@ function formatMiniTimeAxis(value) {
     if (durationSec <= 120) {
         return Math.round(elapsed) + 's';
     } else if (durationSec <= 7200) {
-        var m = Math.floor(elapsed / 60);
-        var s = Math.round(elapsed % 60);
-        return m + ':' + pad(s);
+        /* Rounded before it is split, so a rounded 60 carries: 119.6 s is 2:00, never 1:60 (F-017) */
+        var whole = Math.round(elapsed);
+        return Math.floor(whole / 60) + ':' + pad(whole % 60);
     }
     return formatClock(value);
 }
@@ -3590,20 +3601,21 @@ function formatChartValue(val, seriesName) {
     return formatResponseTime(val);
 }
 
+/* A time as the tooltips write it. Each unit is rounded before the time is split, so a rounded 60 carries into the next
+   unit (119,600 ms is "2m 0s", never "1m 60s"), and a single unit has a space before it, as the Summary's and the
+   Samplers tab's times have ("3.00 s"; the re-test of 16 Dec 2026, F-017). */
 function formatResponseTime(ms) {
     if (ms == null || isNaN(ms)) return '0 ms';
+    var sign = ms < 0 ? '-' : '';
     var abs = Math.abs(ms);
     /* Whole milliseconds — JMeter's timing granularity is 1 ms, so decimals are false precision. */
-    if (abs < 1000) return Math.round(ms) + ' ms';
-    if (abs < 60000) return (ms / 1000).toFixed(2) + 's';
-    if (abs < 3600000) {
-        var m = Math.floor(ms / 60000);
-        var s = Math.round((ms % 60000) / 1000);
-        return m + 'm ' + s + 's';
-    }
-    var h = Math.floor(ms / 3600000);
-    var min = Math.round((ms % 3600000) / 60000);
-    return h + 'h ' + min + 'm';
+    if (Math.round(abs) < 1000) return sign + Math.round(abs) + ' ms';
+    var hundredths = Math.round(abs / 10);
+    if (hundredths < 6000) return sign + (hundredths / 100).toFixed(2) + ' s';
+    var seconds = Math.round(abs / 1000);
+    if (seconds < 3600) return sign + Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's';
+    var minutes = Math.round(abs / 60000);
+    return sign + Math.floor(minutes / 60) + 'h ' + (minutes % 60) + 'm';
 }
 
 function getResponseTimeUnit(maxMs) {
@@ -4710,7 +4722,7 @@ var DETAIL_CHART_RENDERERS = {
 };
 
 /**
- * A point with no neighbour drawn as a dot: the line breaks across idle seconds (C23), and a line with no symbol draws
+ * A point with no neighbour drawn as a dot: the line breaks at a second the run has with no value (C23), and a line with no symbol draws
  * nothing for a point that stands alone. A request seen a few times in a short run (K2's Login: 6 in 36 s) had an
  * empty response time and timing parts chart. A stretch of joined points stays a plain line.
  */
@@ -7472,7 +7484,8 @@ function deltaText(val, suffix) {
         var abs = Math.abs(val);
         if (abs < 1000) text = Math.round(val);
         else if (abs < 60000) text = (val / 1000).toFixed(1) + 's';
-        else { var m = Math.floor(abs / 60000); var s = Math.round((abs % 60000) / 1000); text = (val < 0 ? '-' : '') + m + 'm' + s + 's'; }
+        /* rounded before it is split, so a rounded 60 carries: +2m0s, never +1m60s (F-017) */
+        else { var whole = Math.round(abs / 1000); text = (val < 0 ? '-' : '') + Math.floor(whole / 60) + 'm' + (whole % 60) + 's'; }
     } else if (suffix === '') {
         text = Math.round(val);
     } else {
@@ -20069,6 +20082,16 @@ WIR.serverKpis = (function () {
      * keeps the gated verdict: the build took it, and changing it because someone typed in a form
      * would make the report lie about what happened. A click narrows the board to its card.
      */
+    /* The "(no component)" card's entry: the build's reserved verdict (chartData.serverVerdict.reserved, the CI/CD JSON's
+       "(no gate)" entry), so the card carries its word as every other card does (the re-test of 16 Dec 2026, F-037). None
+       on a run that was not judged, or had no such entry. */
+    function reservedEntry() {
+        var reserved = state.evaluated && state.verdict && state.verdict.reserved ? state.verdict.reserved : null;
+        if (!reserved) return null;
+        return { id: reserved.id, label: reserved.label || NO_COMPONENT_LABEL, baked: reserved, declared: false,
+            would: null, unknown: false, changed: false, reserved: true };
+    }
+
     function badgeHtml(entry) {
         var g = entry.baked || {};
         var status = entry.baked ? (g.status || 'NOT_EVALUATED') : 'NOT_EVALUATED';
@@ -20082,6 +20105,12 @@ WIR.serverKpis = (function () {
            "Orders DB · Orders DB PASS" said the label twice. The name is the button's accessible
            name, because a click narrows the board to this card. */
         var word = entry.baked ? S.chipLabel(status) : 'NOT IN THIS RUN';
+        /* The reserved card's badge says the verdict and filters nothing: no assert on it names a component the board
+           could narrow to. */
+        if (entry.reserved) {
+            return '<span class="wir-gate-badge ' + S.chipClass(status) + '" title="' + esc(counts) + '"'
+                + ' aria-label="' + esc(entry.label + ' ' + word) + '">' + esc(word) + '</span>';
+        }
         /* A toggle in the filter row's set, so it says whether it is on, as the status chips do
            (SF41) — and what pressing it now does. */
         var on = state.filters.gate === entry.id;
@@ -20703,6 +20732,7 @@ WIR.serverKpis = (function () {
 
     /* A component's card: `open` is its group's state (null for a card with no rows), `suffix` its sort buttons'. */
     function cardHtml(id, entry, rows, open, suffix) {
+        if (id === null && !entry) entry = reservedEntry();
         var table = declaredComponents();
         var c = id && hasOwn(table.byId, id) ? table.byId[id] : null;
         var type = c ? catalogueType(c.type) : null;
@@ -24014,7 +24044,7 @@ WIR.serverKpis = (function () {
             case 'avg':
                 var sum = 0;
                 points.forEach(function (p) { sum += p[1]; });
-                return sum / points.length;
+                return fifteenDigits(sum / points.length);
             case 'last': return points[points.length - 1][1];
             case 'p': return nearestRank(points.map(function (p) { return p[1]; }), reducer.percentile);
             case 'slope': return slopePerMinute(points);
@@ -24026,6 +24056,12 @@ WIR.serverKpis = (function () {
         return (points || []).filter(function (p) {
             return p[0] >= window[0] && p[0] <= window[1];
         }).slice().sort(function (a, b) { return a[0] - b[0]; });
+    }
+
+    /* ServerKpiEvaluator.fifteenDigits's twin: an average to 15 significant digits before it is judged, so the noise of
+       a sum in doubles never decides a verdict (0.05 and 0.55 average 0.30000000000000004; F-044). */
+    function fifteenDigits(v) {
+        return isFinite(v) && v !== 0 ? Number(v.toPrecision(15)) : v;
     }
 
     /**
@@ -24047,7 +24083,7 @@ WIR.serverKpis = (function () {
         if (kpi.across === 'avg') {
             var sum = 0;
             perInstance.forEach(function (v) { sum += v; });
-            return sum / perInstance.length;
+            return fifteenDigits(sum / perInstance.length);
         }
         /* The WORST instance: the highest under max, the lowest under min (SF2). */
         var low = kpi.across === 'min';
@@ -24640,6 +24676,22 @@ WIR.serverKpis = (function () {
      * the next run refuses it and the editor's own footer said so). Null when only the points can
      * decide.
      */
+    /* ServerKpiEvaluator.instancesInWindow's twin: the instances with a point in the judged window, the ones an
+       assert's across folds (the re-test of 16 Dec 2026, F-021: every instance collected was counted). On a capped
+       series the page holds 20 of the collector's instances, so it counts the collector's total there, as it did; its
+       board shows the build's own count (bakedOf), and an edit of it reads NOT RE-JUDGED. */
+    function instancesInWindow(series, window) {
+        if (!series || !series.instances) return 0;
+        var tally = instanceTally(series);
+        if (tally.total > tally.shown) return tally.total;
+        var n = 0;
+        series.instances.forEach(function (inst) {
+            var hit = (inst.points || []).some(function (p) { return p[0] >= window[0] && p[0] <= window[1]; });
+            if (hit) n++;
+        });
+        return n;
+    }
+
     function verdictBeforePoints(kpi, config, payload, run, builtWindow) {
         var early = verdictBeforeLoad(kpi);
         if (early) return early;
@@ -24650,7 +24702,7 @@ WIR.serverKpis = (function () {
         if (blocked) {
             /* The load decides first; what the series measured is said beside it (ServerKpiEvaluator.standing). */
             if (!series || !returnedPoints(series.status) || !hasOwn(COLLECTION_STATUSES, series.status)) return blocked;
-            blocked.instances = instanceTally(series).total;
+            blocked.instances = instancesInWindow(series, window);
             return measured(withFigures(blocked, seriesFigures(series, payload, window, builtWindow)), kpi, series,
                 window, stepOf(payload, series.source));
         }
@@ -24661,9 +24713,8 @@ WIR.serverKpis = (function () {
         }
 
         var coverage = series.coverage === null || series.coverage === undefined ? NaN : series.coverage;
-        /* The collector's count (instanceTally), not the page's: on a capped series the writer
-           ships 20 of 21, and Java's KpiResult counts 21. */
-        var instances = instanceTally(series).total;
+        /* The instances the across folds, those with a point in the judged time (instancesInWindow, F-021). */
+        var instances = instancesInWindow(series, window);
         /* SeriesRecord.collectionStatus(): a missing status is NOT_REQUESTED — INVALID_RULE, "re-run
            wir-collect" — and one this version does not know is SOURCE_FAILED. The mirror let both
            fall through and judged the points, so a hand-written payload with no status FAILed on
@@ -24706,7 +24757,7 @@ WIR.serverKpis = (function () {
         if (early) return early;
 
         var series = findSeries(payload, kpi.source, kpi.query, kpi.gate);
-        var instances = (series.instances || []).length;
+        var instances = instancesInWindow(series, window);
         var step = stepOf(payload, kpi.source);
         /* A capped series reaches here only through evaluate(), never the board, which keeps the build's verdict
            (bakedOf, rowsFor): the page's thinned copy is counted then, an estimate no surface shows as the verdict -
@@ -28517,6 +28568,7 @@ WIR.serverKpis = (function () {
         _blockShapeProblem: blockShapeProblem,
         _problemsHtml: problemsHtml,
         _summaryCardHtml: summaryCardHtml,
+        _cardHtml: cardHtml,
         _findings: currentFindings,
         _reducerFromJson: reducerFromJson,
         _serverBandFromJson: serverBandFromJson,

@@ -5,7 +5,7 @@
       <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
     </properties>
     <testcase name="GET /api/products" classname="performance">
-      <failure message="ASSERT FAIL: Mean 119ms exceeds threshold; throughput 8.299 /s breached &lt; 8.3 /s">
+      <failure message="ASSERT FAIL: Mean 119ms is below threshold; throughput 8.299 /s breached &lt; 8.3 /s">
 Mean: 119ms (FAIL)
 throughput: 8.299 /s (FAIL)
       </failure>

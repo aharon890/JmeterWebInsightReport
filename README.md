@@ -199,7 +199,7 @@ platform:
 Every run prints the verdict, the resolved path of each artifact, plus one greppable line:
 
 ```
-Asserts: PASS — 3 declared, 3 passed; Server kafka: FAIL — 4 declared, 1 passed, 1 failed, …
+Asserts: PASS - 3 declared, 3 passed; Server kafka: FAIL - 4 declared, 1 passed, 1 failed, …
 Web Insight Report generated:
   HTML : /out/web-insight-report.html
   JSON : /out/web-insight-report.json
@@ -217,12 +217,12 @@ These markers are what a pipeline should grep rather than parsing the block abov
 | Marker | Stream | Means |
 |---|---|---|
 | `WEB-INSIGHT-REPORT: OK <path>` | stdout | the report was published |
-| `WEB-INSIGHT-REPORT: INCOMPLETE — <reason>` | stderr | the report exists but a sibling does not; the reason names the artifact |
+| `WEB-INSIGHT-REPORT: INCOMPLETE - <reason>` | stderr | the report exists but a sibling does not; the reason names the artifact |
 | `WEB-INSIGHT-REPORT: FAILED <reason>` | stderr | nothing usable was produced; the exception class is named |
-| `WEB-INSIGHT-REPORT: CONFIG ERROR — <reason>` | stderr | every artifact is there, but the client gate is not the one your file declared; the reason says how many checks never ran and why |
-| `WEB-INSIGHT-REPORT: SERVER NOT JUDGED — <reason>` | stderr | server checks the file asked for never ran (a failed collection, coverage under the floor, a server assert that cannot run, a refused payload). The report and the client verdict are complete; the exit code is unchanged unless `webinsight.report.server.failonerror=true`, which prints this as `CONFIG ERROR` instead |
-| `WEB-INSIGHT-REPORT: WARNING — <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), or a path mangled by single backslashes in a properties file |
-| `WEB-INSIGHT-REPORT: ASSERT FAIL — <verdict line>` | stderr | `failonassert=true` and the client gate or a server component said FAIL (`-g -o` only; the listener writes it to `jmeter.log`) |
+| `WEB-INSIGHT-REPORT: CONFIG ERROR - <reason>` | stderr | every artifact is there, but the client gate is not the one your file declared; the reason says how many checks never ran and why |
+| `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - <reason>` | stderr | server checks the file asked for never ran (a failed collection, coverage under the floor, a server assert that cannot run, a refused payload). The report and the client verdict are complete; the exit code is unchanged unless `webinsight.report.server.failonerror=true`, which prints this as `CONFIG ERROR` instead |
+| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), or a path mangled by single backslashes in a properties file |
+| `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and the client gate or a server component said FAIL (`-g -o` only; the listener writes it to `jmeter.log`) |
 
 `INCOMPLETE`, `FAILED` and `CONFIG ERROR` exit non-zero by default, `SERVER NOT JUDGED` never does;
 `-Jwebinsight.report.failonerror=false` makes them exit 0. The one exception is a `-g -o` run that

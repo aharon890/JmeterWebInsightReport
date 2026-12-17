@@ -667,7 +667,7 @@ every case above honours it.
 
 **Server data never changes the exit code by default.** The server tab is a bonus on the client
 report: a server assert the file got wrong, a series that could not be collected, coverage under
-the floor and a refused payload are said on stderr as `WEB-INSIGHT-REPORT: SERVER NOT JUDGED — …`,
+the floor and a refused payload are said on stderr as `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - …`,
 at the top of the Server tab, in the CI/CD JSON and in JUnit, and the exit code is the client
 side's. `webinsight.report.server.failonerror=true` makes them fatal (exit 1, marked `CONFIG
 ERROR`). A `serverMetrics` block whose shape does not read (`"asserts": {}`) costs the server side
@@ -701,13 +701,13 @@ reading `jmeter.log`, which by default has no Console appender at all:
 | Marker | Stream | Means |
 |---|---|---|
 | `WEB-INSIGHT-REPORT: OK <path>` | stdout | the report was published |
-| `WEB-INSIGHT-REPORT: INCOMPLETE — <reason>` | stderr | the report exists, a sibling does not; the reason names the artifact and why |
+| `WEB-INSIGHT-REPORT: INCOMPLETE - <reason>` | stderr | the report exists, a sibling does not; the reason names the artifact and why |
 | `WEB-INSIGHT-REPORT: FAILED <reason>` | stderr | nothing usable was produced; the exception class is named |
-| `WEB-INSIGHT-REPORT: CONFIG ERROR — <reason>` | stderr | the artifacts are all there, but the gate is not the one your file declared; the reason says how many checks never ran and why. Printed for the client side, and for the server side under `webinsight.report.server.failonerror=true`; it always means the run exits non-zero (unless `failonerror=false`) |
-| `WEB-INSIGHT-REPORT: NEXT — <what to do>` | stdout | enabled server asserts are declared and no server data was given to this report: the window to export, the component/metric names, and the command that adds it |
-| `WEB-INSIGHT-REPORT: SERVER NOT JUDGED — <reason>` | stderr | server checks the file asked for never ran — a failed collection, coverage under the floor, a server assert that cannot run, a refused payload. The report and the client verdict are complete and the exit code is unchanged |
-| `WEB-INSIGHT-REPORT: WARNING — <reason>` | stderr | a `webinsight.*` property nothing reads (a typo, with the nearest name), or a path a properties file mangled (single backslashes) |
-| `WEB-INSIGHT-REPORT: ASSERT FAIL — <verdict line>` | stderr | `failonassert=true` and the client gate or a server component said FAIL. `-g -o` only; the listener writes the same fact to `jmeter.log` |
+| `WEB-INSIGHT-REPORT: CONFIG ERROR - <reason>` | stderr | the artifacts are all there, but the gate is not the one your file declared; the reason says how many checks never ran and why. Printed for the client side, and for the server side under `webinsight.report.server.failonerror=true`; it always means the run exits non-zero (unless `failonerror=false`) |
+| `WEB-INSIGHT-REPORT: NEXT - <what to do>` | stdout | enabled server asserts are declared and no server data was given to this report: the window to export, the component/metric names, and the command that adds it |
+| `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - <reason>` | stderr | server checks the file asked for never ran — a failed collection, coverage under the floor, a server assert that cannot run, a refused payload. The report and the client verdict are complete and the exit code is unchanged |
+| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (a typo, with the nearest name), or a path a properties file mangled (single backslashes) |
+| `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and the client gate or a server component said FAIL. `-g -o` only; the listener writes the same fact to `jmeter.log` |
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as the process exits, naming the flag that turned this run into exit 1: `webinsight.report.failonerror`, `webinsight.report.server.failonerror` or `webinsight.report.failonassert`. Printed only when the plugin arranges the exit itself — on the listener path, for every case; on `-g -o`, for a configuration error and for `failonassert`. An artifact failure on `-g -o` (`FAILED`, or `INCOMPLETE` under `failonerror`) reaches JMeter as an export error, and JMeter exits 1 without this line |
 
 `CONFIG ERROR` is the one that comes with a complete, readable report. That is deliberate: the
@@ -717,8 +717,8 @@ or why the payload was refused.
 
 The verdict line that opens the summary block every run prints carries one clause per side,
 never a rollup:
-`Asserts: FAIL — …` for the client gate, then one `Server <component>: …` clause per server
-component, e.g. `Server kafka: FAIL — 3 declared, 2 passed, 1 failed`. With server asserts declared
+`Asserts: FAIL - …` for the client gate, then one `Server <component>: …` clause per server
+component, e.g. `Server kafka: FAIL - 3 declared, 2 passed, 1 failed`. With server asserts declared
 and nothing judged it says so in the header chip's word, and why: `Server: NOT JUDGED — 12 server
 assert(s) declared, no payload given` on the interim report, `Server: NOT JUDGED — …, the payload
 given was refused` over a refused payload.

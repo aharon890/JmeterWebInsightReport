@@ -159,7 +159,7 @@ public final class ServerKpiEvaluator {
                     + "this server assert; re-run wir-collect");
         }
         double coverage = series.getCoverage() == null ? Double.NaN : series.getCoverage();
-        int instances = series.getInstances().size();
+        int instances = instancesInWindow(series, window);
         CollectionStatus status;
         try {
             status = series.collectionStatus();
@@ -204,6 +204,29 @@ public final class ServerKpiEvaluator {
         return judge(kpi, reduced, Double.NaN, instances, points).withFigures(figures);
     }
 
+    /**
+     * The instances an assert's across folds: those with a point in the judged window, as Tutorials 11 and 13 say. It
+     * counted every instance collected, so an instance seen only in the ramp-up was counted in {@code instances} (the
+     * JSON, the Server tab's Instances column and JUnit's {@code instances:} line) though nothing of it was judged (the
+     * re-test of 16 Dec 2026, F-021). The page's mirror counts the same, and the server parity vectors hold both.
+     */
+    static int instancesInWindow(ServerMetricsPayload.SeriesRecord series, long[] window) {
+        int n = 0;
+        for (ServerMetricsPayload.InstanceRecord instance : series.getInstances()) {
+            List<ServerMetricsPayload.Point> points = instance.getPoints();
+            if (points == null) {
+                continue;
+            }
+            for (ServerMetricsPayload.Point p : points) {
+                if (p.getTs() >= window[0] && p.getTs() <= window[1]) {
+                    n++;
+                    break;
+                }
+            }
+        }
+        return n;
+    }
+
     /** Whether the series came back with points to read: not FAILED, EMPTY or not requested. */
     private static boolean returnedPoints(ServerMetricsPayload.SeriesRecord series) {
         try {
@@ -216,7 +239,7 @@ public final class ServerKpiEvaluator {
     /** {@code blocked} standing on its series' figures, with the number the series measured (FR-006). */
     private static KpiResult standing(KpiResult blocked, ServerKpi kpi, ServerMetricsPayload.SeriesRecord series,
                                       ServerMetricsPayload payload, long[] window) {
-        return measured(blocked.withInstances(series.getInstances().size()).withFigures(figuresOf(series, payload, window)),
+        return measured(blocked.withInstances(instancesInWindow(series, window)).withFigures(figuresOf(series, payload, window)),
                 kpi, series, window, stepOf(payload, series.getSource()));
     }
 
@@ -744,7 +767,7 @@ public final class ServerKpiEvaluator {
             for (double v : perInstance) {
                 sum += v;
             }
-            return sum / perInstance.size();
+            return fifteenDigits(sum / perInstance.size());
         }
         boolean low = across == Across.MIN;
         double worst = low ? Double.POSITIVE_INFINITY : Double.NEGATIVE_INFINITY;
@@ -752,6 +775,19 @@ public final class ServerKpiEvaluator {
             worst = low ? Math.min(worst, v) : Math.max(worst, v);
         }
         return worst;
+    }
+
+    /**
+     * An average to 15 significant digits, before it is judged. A sum in doubles leaves noise in the last digits: 0.05
+     * and 0.55 average 0.30000000000000004, which FAILed {@code gt 0.3}, and a WARN read beside a "0.3" the digits rule
+     * writes (the re-test of 16 Dec 2026, F-044). Fifteen digits is what a double holds of any decimal number, so the
+     * figure is the one the points mean. A tie rounds away from zero, as the page's {@code toPrecision(15)} does.
+     */
+    static double fifteenDigits(double v) {
+        if (!Double.isFinite(v) || v == 0) {
+            return v;
+        }
+        return new BigDecimal(v).round(new java.math.MathContext(15, java.math.RoundingMode.HALF_UP)).doubleValue();
     }
 
     private static List<ServerMetricsPayload.Point> inWindow(List<ServerMetricsPayload.Point> points, long[] window) {
@@ -786,7 +822,7 @@ public final class ServerKpiEvaluator {
                 for (ServerMetricsPayload.Point p : points) {
                     sum += p.getValue();
                 }
-                return sum / points.size();
+                return fifteenDigits(sum / points.size());
             }
             case LAST:
                 return points.get(points.size() - 1).getValue();

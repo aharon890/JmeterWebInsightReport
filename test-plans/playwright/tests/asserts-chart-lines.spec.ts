@@ -224,10 +224,12 @@ test.describe('Assert badges across tabs [E11]', () => {
     await expect(badge).toHaveClass(/badge-fail/);
   });
 
-  test('[R] Summary P95 card has an assert mini-badge', async ({ page }) => {
+  test('[R] Summary P95 card has no assert mini-badge: the FAILs are the samplers\', not the whole run\'s', async ({ page }) => {
+    // F-014 (the re-test of 16 Dec 2026): the P95 and P99 tiles carry the verdict of the rules on the whole run's
+    // figure only. This fixture's rules judge every sampler (match "*") and never the whole run, so no tile has a
+    // badge; each sampler's verdict is its row in the Samplers table. ThymeleafReportRendererTest holds the badge.
     await loadClean(page, 'E11');
-    const assertBadges = page.locator('.summary-card .assert-badge-mini');
-    expect(await assertBadges.count()).toBeGreaterThanOrEqual(1);
+    await expect(page.locator('.summary-card .assert-badge-mini')).toHaveCount(0);
   });
 
   test('[R] Samplers table has FAIL badges on failing samplers', async ({ page }) => {

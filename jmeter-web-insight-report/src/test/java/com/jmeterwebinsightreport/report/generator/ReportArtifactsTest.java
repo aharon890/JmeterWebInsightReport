@@ -50,11 +50,11 @@ class ReportArtifactsTest {
         assertFalse(a.hasClientConfigProblem());
         assertNull(a.clientConfigMarker(), "no CONFIG ERROR for a side that cannot exit non-zero");
         String lenient = a.serverConfigMarker(false);
-        assertTrue(lenient.startsWith("WEB-INSIGHT-REPORT: SERVER NOT JUDGED — the payload was refused"), lenient);
+        assertTrue(lenient.startsWith("WEB-INSIGHT-REPORT: SERVER NOT JUDGED - the payload was refused"), lenient);
         assertTrue(lenient.contains("exit code is unchanged"), lenient);
         assertTrue(lenient.contains(NonZeroExit.FAIL_ON_SERVER_ERROR + "=true"), lenient);
         // Under the opt-in it exits non-zero, so it is a CONFIG ERROR like the client's.
-        assertEquals("WEB-INSIGHT-REPORT: CONFIG ERROR — the payload was refused", a.serverConfigMarker(true));
+        assertEquals("WEB-INSIGHT-REPORT: CONFIG ERROR - the payload was refused", a.serverConfigMarker(true));
     }
 
     @Test
@@ -62,7 +62,7 @@ class ReportArtifactsTest {
         ReportArtifacts a = inlineRun().recordConfigProblem(2, null);
         assertTrue(a.hasClientConfigProblem());
         assertFalse(a.hasServerConfigProblem());
-        assertTrue(a.clientConfigMarker().startsWith("WEB-INSIGHT-REPORT: CONFIG ERROR — 2 declared check(s) never ran"));
+        assertTrue(a.clientConfigMarker().startsWith("WEB-INSIGHT-REPORT: CONFIG ERROR - 2 declared check(s) never ran"));
         assertNull(a.serverConfigMarker(false));
         assertEquals(a.clientConfigProblemReason(), a.configProblemReason());
     }
@@ -71,7 +71,7 @@ class ReportArtifactsTest {
     void bothSidesWrongNameBothInTheCombinedReason() {
         ReportArtifacts a = inlineRun().recordConfigProblem(0, "the annotations file does not exist")
                 .recordServerMetricsProblem("the payload was refused");
-        assertEquals("the annotations file does not exist — no gate ran; the payload was refused",
+        assertEquals("the annotations file does not exist - no gate ran; the payload was refused",
                 a.configProblemReason());
         assertTrue(a.hasConfigProblem());
     }
@@ -86,7 +86,7 @@ class ReportArtifactsTest {
                         null, data);
         ReportArtifacts a = inlineRun().recordServerGates(declared).recordRunWindow(1_700_000_000_000L, 1_700_000_060_000L);
         String next = a.nextStepsLine("run/results.jtl");
-        assertTrue(next.startsWith("WEB-INSIGHT-REPORT: NEXT — 1 server assert(s) wait for server data. Export"
+        assertTrue(next.startsWith("WEB-INSIGHT-REPORT: NEXT - 1 server assert(s) wait for server data. Export"
                 + " 2023-11-14T22:13:20Z .. 2023-11-14T22:14:20Z (epoch ms 1700000000000 .. 1700000060000"), next);
         assertTrue(next.contains("/lag"), next);
         assertTrue(next.contains("jmeter -g run/results.jtl -o <a new folder> -q "), next);
@@ -156,7 +156,7 @@ class ReportArtifactsTest {
         ReportArtifacts mixed = inlineRun().recordServerGates(com.jmeterwebinsightreport.report.gate.ServerFixtures.evaluate(
                 com.jmeterwebinsightreport.report.gate.ServerFixtures.block(null, on, off, offToo), null, data));
         String next = mixed.nextStepsLine("x.jtl");
-        assertTrue(next.startsWith("WEB-INSIGHT-REPORT: NEXT — 1 server assert(s) wait for server data."), next);
+        assertTrue(next.startsWith("WEB-INSIGHT-REPORT: NEXT - 1 server assert(s) wait for server data."), next);
         assertTrue(next.contains("/lag"), next);
         assertFalse(next.contains("/cpu"), next);
 
@@ -171,7 +171,7 @@ class ReportArtifactsTest {
         ReportArtifacts withNameless = inlineRun().recordServerGates(com.jmeterwebinsightreport.report.gate.ServerFixtures.evaluate(
                 com.jmeterwebinsightreport.report.gate.ServerFixtures.block(null, on, nameless), null, data));
         String counted = withNameless.nextStepsLine("x.jtl");
-        assertTrue(counted.startsWith("WEB-INSIGHT-REPORT: NEXT — 1 server assert(s) wait for server data."), counted);
+        assertTrue(counted.startsWith("WEB-INSIGHT-REPORT: NEXT - 1 server assert(s) wait for server data."), counted);
         assertEquals(1, withNameless.serverGates().requiredSeries().size());
     }
 
@@ -245,7 +245,7 @@ class ReportArtifactsTest {
     @Test
     void verdictLineStatesThatNothingWasJudged() {
         String line = inlineRun().verdictLine();
-        assertEquals("Asserts: NOT JUDGED — nothing was declared, so nothing was judged", line);
+        assertEquals("Asserts: NOT JUDGED - nothing was declared, so nothing was judged", line);
         assertTrue(inlineRun().consoleSummary().startsWith(line));
     }
 
@@ -255,7 +255,7 @@ class ReportArtifactsTest {
         a.recordGate(evaluate(banded("ok", 100_000), banded("bad", 1)));
 
         String line = a.verdictLine();
-        assertTrue(line.startsWith("Asserts: FAIL — 2 declared"), line);
+        assertTrue(line.startsWith("Asserts: FAIL - 2 declared"), line);
         assertTrue(line.contains("1 passed"), line);
         assertTrue(line.contains("1 failed"), line);
         // Zero counts are omitted: a two-rule gate should not read as a wall of zeroes.
@@ -279,7 +279,7 @@ class ReportArtifactsTest {
                 AssertionRule.builder(AssertionTarget.sampler("A"), "nope").id("broken")
                         .fail(Predicate.of(Predicate.Op.GT, 1)).build()));
 
-        assertEquals("Asserts: NOT JUDGED — 3 declared, 2 not judged, 1 disabled",
+        assertEquals("Asserts: NOT JUDGED - 3 declared, 2 not judged, 1 disabled",
                 a.verdictLine());
     }
 
@@ -325,7 +325,7 @@ class ReportArtifactsTest {
                         outputDir.resolve("r.json").toString(), null, "Is a directory"));
 
         String summary = a.consoleSummary();
-        assertTrue(summary.contains("JSON : FAILED — Is a directory: "), summary);
+        assertTrue(summary.contains("JSON : FAILED - Is a directory: "), summary);
         assertTrue(summary.contains(a.file(ReportArtifacts.Kind.HTML).getAbsolutePath()), summary);
         assertTrue(a.anyFailed());
     }
@@ -512,7 +512,7 @@ class ReportArtifactsTest {
                 "alone, the payload sentence is the whole reason");
         String load = inlineRun().recordConfigProblem(0, "annotations.json could not be read")
                 .recordServerMetricsProblem(payload).configProblemReason();
-        assertTrue(load.startsWith("annotations.json could not be read — no gate ran; "), load);
+        assertTrue(load.startsWith("annotations.json could not be read - no gate ran; "), load);
         assertTrue(load.endsWith(payload), load);
         assertTrue(inlineRun().recordServerMetricsProblem(payload).hasConfigProblem());
         assertFalse(inlineRun().recordServerMetricsProblem(null).hasConfigProblem());
@@ -540,7 +540,7 @@ class ReportArtifactsTest {
             assertTrue(a.serverFailsBuild(), component);
             assertTrue(a.anyGateFailsBuild(), component);
             assertFalse(a.hasConfigProblem(), "a FAIL is a verdict, not a config problem");
-            assertTrue(a.verdictLine().contains("; Server " + component + ": FAIL — 1 declared, 1 failed"), a.verdictLine());
+            assertTrue(a.verdictLine().contains("; Server " + component + ": FAIL - 1 declared, 1 failed"), a.verdictLine());
             assertFalse(a.verdictLine().contains("observe-only"), a.verdictLine());
         }
     }
@@ -579,13 +579,13 @@ class ReportArtifactsTest {
         String typo = com.jmeterwebinsightreport.report.gate.ServerFixtures.kpi("typo", "lag", 500, "kafak");
         ReportArtifacts beside = inlineRun().recordServerGates(server(GATES, lag,
                 com.jmeterwebinsightreport.report.gate.ServerFixtures.kpi("k", "lag", 500, "kafka"), typo));
-        assertTrue(beside.verdictLine().endsWith("; Server kafka: PASS — 1 declared, 1 passed; Server db: NOT JUDGED"
-                + " — 0 declared; Server (no component): NOT JUDGED — 1 declared, 1 not judged"), beside.verdictLine());
+        assertTrue(beside.verdictLine().endsWith("; Server kafka: PASS - 1 declared, 1 passed; Server db: NOT JUDGED"
+                + " - 0 declared; Server (no component): NOT JUDGED - 1 declared, 1 not judged"), beside.verdictLine());
         assertTrue(beside.configProblemReason().contains("1 server check(s) never ran ((no component): 1 invalid)"),
                 beside.configProblemReason());
 
         ReportArtifacts none = inlineRun().recordServerGates(server("{}", lag, typo));
-        assertTrue(none.verdictLine().endsWith("; Server (no component): NOT JUDGED — 1 declared, 1 not judged"),
+        assertTrue(none.verdictLine().endsWith("; Server (no component): NOT JUDGED - 1 declared, 1 not judged"),
                 "no component declared still says what the server side did: " + none.verdictLine());
         for (ReportArtifacts a : new ReportArtifacts[] {beside, none}) {
             assertFalse(a.verdictLine().contains("(no gate)"), "the wire id is not a reader's word: " + a.verdictLine());
@@ -599,7 +599,7 @@ class ReportArtifactsTest {
         // read NOT COLLECTED on the interim report, and the console said NOT EVALUATED.
         ReportArtifacts a = inlineRun().recordServerGates(server(null, null,
                 com.jmeterwebinsightreport.report.gate.ServerFixtures.kpi("k", "lag", 500, null)));
-        assertTrue(a.verdictLine().endsWith("; Server: NOT JUDGED — 1 server assert(s) declared, no payload given"), a.verdictLine());
+        assertTrue(a.verdictLine().endsWith("; Server: NOT JUDGED - 1 server assert(s) declared, no payload given"), a.verdictLine());
         assertFalse(a.hasConfigProblem());
         assertFalse(a.anyGateFailsBuild());
 
@@ -611,6 +611,6 @@ class ReportArtifactsTest {
                         com.jmeterwebinsightreport.report.gate.ServerFixtures.run());
         assertEquals("Server NOT JUDGED", refused.headerChip().getText());
         String line = inlineRun().recordServerGates(refused).verdictLine();
-        assertTrue(line.endsWith("; Server: NOT JUDGED — 1 server assert(s) declared, the payload given was refused"), line);
+        assertTrue(line.endsWith("; Server: NOT JUDGED - 1 server assert(s) declared, the payload given was refused"), line);
     }
 }

@@ -1115,6 +1115,63 @@
    },
    {
     "source": "metrics",
+    "query": "noise-avg",
+    "resolvedQuery": "noise-avg",
+    "status": "OK",
+    "coverage": 1,
+    "instances": [
+     {
+      "labels": {
+       "pod": "a"
+      },
+      "points": [
+       [60000, 0.05],
+       [120000, 0.55]
+      ]
+     },
+     {
+      "labels": {
+       "pod": "b"
+      },
+      "points": [
+       [60000, 0.55],
+       [120000, 0.55]
+      ]
+     }
+    ]
+   },
+   {
+    "source": "metrics",
+    "query": "half-in-ramp",
+    "resolvedQuery": "half-in-ramp",
+    "status": "OK",
+    "coverage": 1,
+    "instances": [
+     {
+      "labels": {
+       "pod": "warm-up-only"
+      },
+      "points": [
+       [0, 90],
+       [15000, 90],
+       [30000, 90],
+       [45000, 90]
+      ]
+     },
+     {
+      "labels": {
+       "pod": "whole-run"
+      },
+      "points": [
+       [60000, 10],
+       [120000, 12],
+       [180000, 11]
+      ]
+     }
+    ]
+   },
+   {
+    "source": "metrics",
     "query": "ragged",
     "resolvedQuery": "ragged",
     "status": "OK",
@@ -6788,6 +6845,68 @@
    }
   },
   {
+   "name": "F-044 (the re-test of 16 Dec 2026): an average is taken to 15 significant digits before it is judged - 0.05 and 0.55 average 0.30000000000000004 in doubles, which a gt 0.3 band FAILed on noise",
+   "kpi": {
+    "id": "noise-avg-reduce",
+    "component": "c",
+    "query": "noise-avg",
+    "reduce": {
+     "kind": "avg"
+    },
+    "across": "min",
+    "fail": {
+     "gt": 0.3
+    }
+   },
+   "expect": {
+    "status": "PASS",
+    "actual": 0.3,
+    "instances": 2,
+    "pointsJudged": 2
+   }
+  },
+  {
+   "name": "F-044: the average across instances too - last 0.05 on one and 0.55 on the other",
+   "kpi": {
+    "id": "noise-avg-across",
+    "component": "c",
+    "query": "noise-avg",
+    "reduce": {
+     "kind": "min"
+    },
+    "across": "avg",
+    "fail": {
+     "gt": 0.3
+    }
+   },
+   "expect": {
+    "status": "PASS",
+    "actual": 0.3,
+    "instances": 2,
+    "pointsJudged": 2
+   }
+  },
+  {
+   "name": "F-021 (the re-test of 16 Dec 2026): instances counts the instances the across folded, those with a point in the judged time - one of two here",
+   "kpi": {
+    "id": "half-in-ramp-max",
+    "component": "c",
+    "query": "half-in-ramp",
+    "reduce": {
+     "kind": "max"
+    },
+    "fail": {
+     "gt": 50
+    }
+   },
+   "expect": {
+    "status": "PASS",
+    "actual": 12,
+    "instances": 1,
+    "pointsJudged": 3
+   }
+  },
+  {
    "name": "C7: the ramp-up the run excludes is not counted - no point left is 0 points, under any minimum",
    "minimumPoints": 1,
    "kpi": {
@@ -6805,7 +6924,7 @@
     "status": "NOT_JUDGED",
     "notJudged": "TOO_FEW_POINTS",
     "detail": "0 points; webinsight.report.server.minimumpoints asks for 1",
-    "instances": 1,
+    "instances": 0,
     "pointsJudged": 0
    }
   },

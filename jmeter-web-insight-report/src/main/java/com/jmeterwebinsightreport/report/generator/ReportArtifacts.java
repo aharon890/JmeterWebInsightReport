@@ -234,7 +234,7 @@ public final class ReportArtifacts {
         if (waiting == 0) {
             return null;
         }
-        StringBuilder sb = new StringBuilder("WEB-INSIGHT-REPORT: NEXT — ")
+        StringBuilder sb = new StringBuilder("WEB-INSIGHT-REPORT: NEXT - ")
                 .append(waiting).append(" server assert(s) wait for server data.");
         if (runStart >= 0 && runEnd >= 0) {
             sb.append(" Export ").append(java.time.Instant.ofEpochMilli(runStart)).append(" .. ")
@@ -337,10 +337,10 @@ public final class ReportArtifacts {
     /** The client half of {@link #configProblemReason()}, or an empty string. */
     public String clientConfigProblemReason() {
         if (loadProblem != null) {
-            return loadProblem + " — no gate ran";
+            return loadProblem + " - no gate ran";
         }
         if (configErrors > 0) {
-            return configErrors + " declared check(s) never ran — see the findings and the gate's "
+            return configErrors + " declared check(s) never ran - see the findings and the gate's "
                     + "not-judged reasons; the gate did not judge what the file declared";
         }
         return "";
@@ -352,7 +352,7 @@ public final class ReportArtifacts {
      */
     public String clientConfigMarker() {
         return hasClientConfigProblem()
-                ? "WEB-INSIGHT-REPORT: CONFIG ERROR — " + clientConfigProblemReason() : null;
+                ? "WEB-INSIGHT-REPORT: CONFIG ERROR - " + clientConfigProblemReason() : null;
     }
 
     /**
@@ -367,9 +367,9 @@ public final class ReportArtifacts {
             return null;
         }
         if (fatal) {
-            return "WEB-INSIGHT-REPORT: CONFIG ERROR — " + serverConfigProblemReason();
+            return "WEB-INSIGHT-REPORT: CONFIG ERROR - " + serverConfigProblemReason();
         }
-        return "WEB-INSIGHT-REPORT: SERVER NOT JUDGED — " + serverConfigProblemReason()
+        return "WEB-INSIGHT-REPORT: SERVER NOT JUDGED - " + serverConfigProblemReason()
                 + ". The report and the client verdict are complete and the exit code is unchanged"
                 + " (set " + NonZeroExit.FAIL_ON_SERVER_ERROR + "=true to make this fatal)";
     }
@@ -457,7 +457,7 @@ public final class ReportArtifacts {
     public String verdictLine() {
         StringBuilder sb = new StringBuilder();
         if (gate == null || !gate.hasGate()) {
-            sb.append("Asserts: NOT JUDGED — nothing was declared, so nothing was judged");
+            sb.append("Asserts: NOT JUDGED - nothing was declared, so nothing was judged");
         } else {
             sb.append("Asserts: ").append(gate.status() == null ? "NOT JUDGED" : gate.status().name());
             appendCounts(sb, gate);
@@ -474,7 +474,7 @@ public final class ReportArtifacts {
                 // sentence is in the CONFIG ERROR reason; this says which state it is, after the
                 // header chip's word for both (NOT JUDGED, spec 011), so the console and the page
                 // describe one run in one word.
-                sb.append("; Server: ").append(serverGates.headerChip().getStatusLabel()).append(" — ")
+                sb.append("; Server: ").append(serverGates.headerChip().getStatusLabel()).append(" - ")
                         .append(serverGates.config().kpis().size())
                         .append(serverGates.payloadRefusal() != null
                                 ? " server assert(s) declared, the payload given was refused"
@@ -500,7 +500,7 @@ public final class ReportArtifacts {
      * reasons are the JSON's notJudged block and the CONFIG ERROR line's.
      */
     private static void appendCounts(StringBuilder sb, GateSummary gate) {
-        sb.append(" — ").append(gate.declared()).append(" declared");
+        sb.append(" - ").append(gate.declared()).append(" declared");
         String counts = gate.countsText();
         if (!counts.isEmpty()) {
             sb.append(", ").append(counts);
@@ -667,7 +667,7 @@ public final class ReportArtifacts {
         if (sb.length() == 0) {
             return null;
         }
-        return "Incomplete artifact set in " + outputDirectory().getPath() + " — " + sb;
+        return "Incomplete artifact set in " + outputDirectory().getPath() + " - " + sb;
     }
 
     /** Promote an inline run to external, once the payload turns out to be too big. */
@@ -735,7 +735,7 @@ public final class ReportArtifacts {
                     sb.append(a.note != null ? a.note : "skipped");
                     break;
                 case FAILED:
-                    sb.append("FAILED — ").append(a.note);
+                    sb.append("FAILED - ").append(a.note);
                     break;
                 case PLANNED:
                 default:

@@ -906,8 +906,9 @@ it at the top in the run's own words, with a `Remove "<key>" from this server as
 the assert can be saved without it.
 
 **Save server assert** is disabled, with the sentence, for anything the run would refuse. The editor
-and `jmeter -g` share one set of refusals. An id another server assert already has is refused
-(`Another server assert already has that id.`). Warnings that do not refuse, such as a warn band
+and `jmeter -g` share one set of refusals, with one exception: an id another server assert already has.
+The editor refuses an id your edit gives (`Another server assert already has that id.`), and `jmeter -g`
+judges both asserts and warns, as the [Reference](16-Server-Reference.md#server-asserts) says. Warnings that do not refuse, such as a warn band
 the fail band already covers, are listed above the button. A warning about a run-level key the form
 has no field for, such as a `serverMetrics.requiresLoad` the assert inherits that cannot be read, says
 to fix it with **Edit document…** in this tab's toolbar.

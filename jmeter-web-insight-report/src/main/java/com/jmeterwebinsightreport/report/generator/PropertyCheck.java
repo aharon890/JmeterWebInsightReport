@@ -155,7 +155,7 @@ public final class PropertyCheck {
                 String near = nearest(name);
                 problems.add(new Problem(Severity.WARNING, "the JMeter property " + name + " is not one the "
                         + "Web Insight plugin reads, so it does nothing"
-                        + (near != null ? " — did you mean " + near + "?" : "")));
+                        + (near != null ? " - did you mean " + near + "?" : "")));
             }
             if (MinimumPoints.PROPERTY.equals(name) && MinimumPoints.problem(value) != null) {
                 problems.add(new Problem(Severity.WARNING, MinimumPoints.problem(value)));
@@ -180,8 +180,8 @@ public final class PropertyCheck {
     public static String emit(List<Problem> problems, java.util.function.Consumer<String> log) {
         StringBuilder errors = new StringBuilder();
         for (Problem p : problems) {
-            String line = (p.severity() == Severity.ERROR ? "WEB-INSIGHT-REPORT: CONFIG ERROR — "
-                    : "WEB-INSIGHT-REPORT: WARNING — ") + p.message();
+            String line = (p.severity() == Severity.ERROR ? "WEB-INSIGHT-REPORT: CONFIG ERROR - "
+                    : "WEB-INSIGHT-REPORT: WARNING - ") + p.message();
             System.err.println(line);
             if (log != null) {
                 log.accept(line);

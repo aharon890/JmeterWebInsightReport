@@ -4,6 +4,7 @@ import com.jmeterwebinsightreport.core.assertion.AssertionEvaluator;
 import com.jmeterwebinsightreport.core.assertion.AssertionStatus;
 import com.jmeterwebinsightreport.core.assertion.RuleResult;
 import com.jmeterwebinsightreport.core.assertion.AssertionRule;
+import com.jmeterwebinsightreport.core.assertion.AssertionTarget;
 import com.jmeterwebinsightreport.core.assertion.AssertionValidator;
 import com.jmeterwebinsightreport.core.assertion.GateSummary;
 import com.jmeterwebinsightreport.core.assertion.NotJudged;
@@ -248,10 +249,11 @@ public final class GateEvaluation {
      * measured against the wrong population, computed in the template, by the one surface that
      * had not been folded into the gate.
      *
-     * <p>Keyed by canonical metric name, so {@code p95} covers a named-sampler rule, a
-     * pattern rule and a {@code scope: "overall"} rule alike: the badge answers "is anything
-     * unhappy about p95 in this run", which is what a glance at a summary card is asking.
-     * A metric no rule mentions gets no badge, because nothing judged it — that is the
+     * <p>Keyed by canonical metric name, over the {@code scope: "overall"} rules only: the cards are the whole run's
+     * figures ("P95, whole run"), so their badge is the verdict on that figure. It used to fold every rule on the
+     * metric, a named-sampler rule and a pattern rule included, and showed a sampler's FAIL beside a whole-run p95
+     * no rule had judged (the re-test of 16 Dec 2026, F-014). A sampler's verdict is on its own row of the Samplers
+     * table. A metric no whole-run rule mentions gets no badge, because nothing judged it — that is the
      * declared-equals-judged principle showing through to the UI.
      *
      * <p>This carried a private {@code toVerdict} + {@code worse} pair that folded seven statuses
@@ -267,6 +269,9 @@ public final class GateEvaluation {
                 continue;
             }
             AssertionRule rule = result.rule();
+            if (rule.target() == null || rule.target().kind() != AssertionTarget.Kind.OVERALL) {
+                continue;
+            }
             String metric = rule.metric() != null
                     ? rule.metric().canonicalName() : rule.metricName();
             worstByMetric.put(metric,

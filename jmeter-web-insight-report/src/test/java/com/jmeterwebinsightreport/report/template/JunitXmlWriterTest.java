@@ -681,6 +681,37 @@ class JunitXmlWriterTest {
         assertEquals("Server assert 'overflow': avg Infinity breached > 1", failureMessage(cases.get("overflow")));
     }
 
+    /**
+     * The re-test of 16 Dec 2026, F-012 (the owner's answer of 17 Dec: "Say 'is below' for a lower limit"): the sampler
+     * suite's legacy words said "exceeds threshold" for every FAIL, a lower limit included (golden G9: "Mean 119ms
+     * exceeds threshold" under {@code fail lt 119.47}), and wrote the number with {@code %.0f}, which can print the
+     * band's own number. The word follows the band the value breached, and the number is written beside the bands by
+     * the digits rule, never on one.
+     */
+    @Test
+    void theLegacyFailureWordsFollowTheBandAndNeverPrintTheBand() throws Exception {
+        SamplerStatistics a = createSampler("GET /a", 100, 608, 700, 0);
+        SamplerStatistics b = createSampler("GET /b", 119.996, 300, 400, 0);
+        ReportData data = createReportData(a, b);
+        String annotations = "{\"assertions\":["
+                + "{\"id\":\"a-mean\",\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"mean\",\"fail\":{\"lt\":120}},"
+                + "{\"id\":\"a-p95\",\"target\":{\"sampler\":\"GET /a\"},\"metric\":\"p95\",\"fail\":{\"gt\":600}},"
+                + "{\"id\":\"b-mean\",\"target\":{\"sampler\":\"GET /b\"},\"metric\":\"mean\",\"fail\":{\"lte\":120}}]}";
+        com.jmeterwebinsightreport.report.gate.GateEvaluation evaluation =
+                com.jmeterwebinsightreport.report.gate.GateEvaluation.of(data,
+                        com.jmeterwebinsightreport.report.gate.ServerFixtures.annotations(annotations));
+        Document doc = parseXml(writer.render(data, evaluation.verdicts(), "Checkout", evaluation.gate()));
+        java.util.Map<String, String> messages = new java.util.HashMap<>();
+        org.w3c.dom.NodeList cases = doc.getElementsByTagName("testcase");
+        for (int i = 0; i < cases.getLength(); i++) {
+            org.w3c.dom.Element c = (org.w3c.dom.Element) cases.item(i);
+            if (c.getElementsByTagName("failure").getLength() > 0) messages.put(c.getAttribute("name"), failureMessage(c));
+        }
+        assertEquals("ASSERT FAIL: P95 608ms exceeds threshold; Mean 100ms is below threshold", messages.get("GET /a"));
+        // 120 would be on the band it is under: the digits rule writes the number that is not
+        assertEquals("ASSERT FAIL: Mean 119.996ms is below threshold", messages.get("GET /b"));
+    }
+
     /** The client rule suite's testcases by rule id, the gate built from {@code annotations} as a run builds it. */
     private java.util.Map<String, org.w3c.dom.Element> assertionCases(ReportData data, String annotations)
             throws Exception {
