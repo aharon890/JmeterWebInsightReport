@@ -107,6 +107,15 @@ its value from `${secret.NAME}`,
 an environment variable the collector resolves and masks wherever the URL is written. The URL may
 also carry `${env.*}` placeholders.
 
+**What a range query returns where Prometheus stored nothing.** `wir-collect` asks Prometheus's `query_range`, as
+Grafana does, and Prometheus answers each step with the newest sample at or before it, up to 5 minutes old (its
+lookback, `--query.lookback-delta`). A target that goes down ends its series at once, because Prometheus marks it
+stale. But where it stored neither a sample nor that mark (Prometheus itself not scraping for a while, or samples
+that come by remote write or federation), every step of up to 5 minutes repeats the last value, so a stretch with no
+data reads as a flat line, is judged on that value, and shows no gap; only a stretch longer than 5 minutes is a
+hole. To see such a stretch, ask for the samples themselves (`count_over_time(heap_used[1m])`, or the target's
+`up`), or read the export from the tool that stored the data with `--csv`.
+
 **`--recording DIR`** replays recorded Prometheus `query_range` responses, one file per query,
 named by the first 16 hex characters of the SHA-256 of the resolved query text:
 `<digest>.json`, where the digest is `printf '%s' 'up' | sha256sum | cut -c1-16`. A missing file
@@ -866,7 +875,7 @@ no declared environment is a configuration error.
 | `metric` | A catalogue metric of the component's type. Supplies the query, `unit`, `reduce` and `across` | one of `metric` or `query` |
 | `query` | PromQL (or a CSV `metric` text), with `${env.*}` / `${run.*}`. Required on a `custom` component. Read trimmed of surrounding spaces, tabs and newlines, as every other text field is; an invisible character at either end (a no-break or zero-width space, a bidi or tag character, a C1 control) is not trimmed and raises a warning, because nothing will match it. One that an `${env.*}` value brings is invisible to the file's checks, so `wir-collect` prints the warning for the query it resolved | one of `metric` or `query` |
 | `unit` | The series' unit: what the collected values are in, written beside the numbers. Converts nothing. A verdict's number is written in it with `/min` added for a `slope` (`B/min`, or `/min` with no unit), wherever a verdict's number is written: the board, the Summary card, the Per instance panel, the picker, Set thresholds, the Generate review, the editor and JUnit; the CI/CD JSON keeps it as declared. So a slope's `unit` is `B`, never `B/min`, which would read `B/min/min` | the catalogue's, for a `metric` |
-| `reduce.kind` | `max`, `min`, `avg`, `last`, `pN` (0 < N < 100, e.g. `p95`, `p99.9`, nearest-rank), `slope` (least squares, **per minute**) | the catalogue's for a `metric`; otherwise required |
+| `reduce.kind` | `max`, `min`, `avg`, `last`, `pN` (0 < N < 100, e.g. `p95`, `p99.9`), by nearest rank: the smallest point at or above N% of the judged points, as JMeter's Aggregate Report and WIR's client side take a percentile. JMeter's HTML dashboard and Prometheus's `quantile_over_time` interpolate between two points, so a Grafana panel of the same series can read a little differently, `slope` (least squares, **per minute**) | the catalogue's for a `metric`; otherwise required |
 | `reduce.over` | `max` and `min` only, one of: `{"sustainedFor": "30s"}`, the highest (lowest) level held for at least that long; `{"breachBudget": 0.02}`, the level exceeded at most that fraction of the time | — |
 | `across` | How instances fold into one number: `max` (the worst instance when higher is worse), `min` (the worst when lower is worse) or `avg` | the catalogue's for a `metric` (`min` on most metrics where lower is worse, such as `up` or a hit ratio, else `max`); otherwise `max` |
 | `whenNoData` | What no data means for this assert: `notJudged`, `pass` or `fail`. It reads only no data (`NO_MATCH`: nothing in the data answers for the assert; `NO_VALUE`: no point, or no complete window, in the judged time). `pass` and `fail` are a verdict with no number, and the row and JUnit say `no data, read as PASS (whenNoData: pass): …`. A failed source, a broken rule, a coverage floor, a minimum of points, a load not reached and `DISABLED` are never read through it. For an assert where no data is the good answer, such as "the rejected-orders counter stays at zero" on an exporter that publishes nothing until the first one. Written in the file only: the editor has no control for it, and every Save keeps it | `notJudged` |

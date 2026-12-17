@@ -38,7 +38,7 @@ public final class WirCollectLauncher {
         try {
             code = run(args);
         } catch (Refusal r) {
-            System.err.println(refusalPrefix(args) + ": " + r.getMessage());
+            System.err.println(ConsoleText.line(refusalPrefix(args) + ": " + r.getMessage()));
             code = 1;
         }
         if (code != 0) {

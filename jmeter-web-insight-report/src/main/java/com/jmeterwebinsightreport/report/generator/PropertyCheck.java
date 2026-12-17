@@ -1,5 +1,6 @@
 package com.jmeterwebinsightreport.report.generator;
 
+import com.jmeterwebinsightreport.ConsoleText;
 import com.jmeterwebinsightreport.report.exporter.ReportRebuild;
 
 import java.util.ArrayList;
@@ -182,7 +183,7 @@ public final class PropertyCheck {
         for (Problem p : problems) {
             String line = (p.severity() == Severity.ERROR ? "WEB-INSIGHT-REPORT: CONFIG ERROR - "
                     : "WEB-INSIGHT-REPORT: WARNING - ") + p.message();
-            System.err.println(line);
+            System.err.println(ConsoleText.line(line));
             if (log != null) {
                 log.accept(line);
             }

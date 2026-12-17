@@ -1,5 +1,6 @@
 package com.jmeterwebinsightreport.report.generator;
 
+import com.jmeterwebinsightreport.ConsoleText;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -87,7 +88,7 @@ public final class NonZeroExit {
         }
         try {
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-                System.err.println("WEB-INSIGHT-REPORT: exiting 1 because " + flag + "=true");
+                System.err.println(ConsoleText.line("WEB-INSIGHT-REPORT: exiting 1 because " + flag + "=true"));
                 System.err.flush();
                 Runtime.getRuntime().halt(1);
             }, "webinsight-nonzero-exit"));

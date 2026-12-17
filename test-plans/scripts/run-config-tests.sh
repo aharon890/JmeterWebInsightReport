@@ -694,6 +694,13 @@ assert_log_contains "$C22_DIR/jmeter-runtime.log" "the annotations file does not
     || C22_NOTES="$(append_note "$C22_NOTES" "no log line for the missing annotations file")"
 assert_log_contains "$C22_DIR/jmeter-runtime.log" "definitely-not-here.json" \
     || C22_NOTES="$(append_note "$C22_NOTES" "the log line does not name the path")"
+# The plans audit (17 Dec 2026), F-058: the console joins the reason's parts with " - ", never an em dash, which a
+# Windows console writes as byte 0x97 and a UTF-8 one as E2 80 94. jmeter.log keeps its text.
+assert_contains "$C22_DIR/jmeter.log" "definitely-not-here.json - nothing was declared" \
+    || C22_NOTES="$(append_note "$C22_NOTES" "the console's CONFIG ERROR line does not join its reason with ' - ' -- see $C22_DIR/jmeter.log")"
+if LC_ALL=C grep -q -e $'\xe2\x80\x94' -e $'\x97' "$C22_DIR/jmeter.log"; then
+    C22_NOTES="$(append_note "$C22_NOTES" "the console carries an em dash -- see $C22_DIR/jmeter.log")"
+fi
 # The finding reaches the artifact a pipeline reads, which is the point of A4: a typo'd
 # path used to produce a report indistinguishable from one that never wanted a gate.
 assert_contains "$C22_DIR/C22-report.json" '"findings"' \

@@ -234,7 +234,7 @@ with the times your monitoring tool shows.
 | `NOT JUDGED` (`SOURCE_FAILED`) — "…has 6 cells where the header has 5" | an unquoted `,` inside a value (`90,9`) | a `.` decimal point, or quote the cell |
 | `NOT JUDGED` (`SOURCE_FAILED`) — "…none inside the run…" | the times miss the run | [Lining up](#lining-up-the-data-with-the-run) |
 | chip `Server NOT JUDGED`, its tooltip saying the payload was refused | the payload belongs to another run, or the CSV could not be read | the tab says which |
-| the report says nothing was declared, and the console printed `CONFIG ERROR — JMeter received a property named "webinsight"` | PowerShell split an unquoted `-J` | put the settings in `run.properties`, or quote each `-J` |
+| the report says nothing was declared, and the console printed `CONFIG ERROR - JMeter received a property named "webinsight"` | PowerShell split an unquoted `-J` | put the settings in `run.properties`, or quote each `-J` |
 | `WARNING — … holds a control character` | a single backslash in a properties-file path | forward slashes |
 | JMeter: "Cannot write to '…' as folder is not empty" | Tools › Generate HTML report's output folder, or `jmeter -g`'s `-o`, already holds files (the Rebuild button writes over its report and needs no new folder) | a new folder |
 | only JMeter's own dashboard (`index.html`) in the output folder | the Web Insight exporter is not registered | the `jmeter.reportgenerator.exporter.webinsight.classname` line in `run.properties` |
