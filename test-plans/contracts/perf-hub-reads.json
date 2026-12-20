@@ -1,0 +1,540 @@
+{
+  "about": "What perf hub reads from Web Insight Report: its machine-readable file of a run (web-insight-report.json, the goldens' expected G<n>.json) and print-asserts' answer. Each field has its path, its JSON type, and either always (every golden or every answer has it) or when (only some do; where it is there, it has its type). A row field is held on every sampler row and on total; samplersOnly is on the rows only. readBy names the perf hub class that reads it. WebInsightReportContractTest holds the 33 goldens copied beside this file and the four print-asserts answers in ../wir-print-asserts to it; Web Insight Report keeps a copy of this file (test-plans/contracts/perf-hub-reads.json) and holds its own goldens to it, so a renamed or retyped field fails a test in the repository that renamed it. A field perf hub starts to read is added here and copied there.",
+  "perfHubCommit": "cb20b10",
+  "report": {
+    "root": [
+      {
+        "path": "status",
+        "type": "string",
+        "always": true,
+        "readBy": "WebInsightNumbers (the client verdict)"
+      },
+      {
+        "path": "assertsEvaluated",
+        "type": "boolean",
+        "always": true,
+        "readBy": "WebInsightNumbers (false reads UNKNOWN, No asserts)"
+      },
+      {
+        "path": "serverStatus",
+        "type": "string",
+        "when": "a server assert was judged",
+        "readBy": "WebInsightNumbers (the server verdict)"
+      },
+      {
+        "path": "serverData.state",
+        "type": "string",
+        "when": "server asserts were declared",
+        "readBy": "WebInsightNumbers (REFUSED and NOT_COLLECTED read NOT JUDGED)"
+      },
+      {
+        "path": "window.startMillis",
+        "type": "number",
+        "always": true,
+        "readBy": "WebInsightNumbers (the run's start on the pages)"
+      },
+      {
+        "path": "window.endMillis",
+        "type": "number",
+        "always": true,
+        "readBy": "WebInsightNumbers (the run's end on the pages)"
+      },
+      {
+        "path": "samplers",
+        "type": "array",
+        "always": true,
+        "readBy": "WebInsightNumbers, RunRowsReader (a row each)"
+      },
+      {
+        "path": "total",
+        "type": "object",
+        "always": true,
+        "readBy": "WebInsightNumbers, RunRowsReader (the Total row)"
+      },
+      {
+        "path": "tool.name",
+        "type": "string",
+        "when": "a k6 run",
+        "readBy": "WebInsightNumbers (k6's byte rates)"
+      },
+      {
+        "path": "assertions",
+        "type": "array",
+        "when": "client asserts were declared",
+        "readBy": "CriteriaReader, RunRowsReader (Assert Results, Trends)"
+      },
+      {
+        "path": "serverAsserts",
+        "type": "array",
+        "when": "server asserts were declared",
+        "readBy": "CriteriaReader, RunRowsReader (Assert Results, Trends)"
+      }
+    ],
+    "row": [
+      {
+        "path": "name",
+        "type": "string",
+        "always": true,
+        "samplersOnly": true,
+        "readBy": "WebInsightNumbers, RunRowsReader (the row's key)"
+      },
+      {
+        "path": "sampleCount",
+        "type": "number",
+        "always": true,
+        "readBy": "WebInsightNumbers, RunRowsReader"
+      },
+      {
+        "path": "errorCount",
+        "type": "number",
+        "always": true,
+        "readBy": "WebInsightNumbers, RunRowsReader"
+      },
+      {
+        "path": "errorRate",
+        "type": "number",
+        "always": true,
+        "readBy": "WebInsightNumbers, RunRowsReader"
+      },
+      {
+        "path": "mean",
+        "type": "number",
+        "always": true,
+        "readBy": "WebInsightNumbers, RunRowsReader"
+      },
+      {
+        "path": "min",
+        "type": "number",
+        "always": true,
+        "readBy": "WebInsightNumbers, RunRowsReader"
+      },
+      {
+        "path": "median",
+        "type": "number",
+        "always": true,
+        "readBy": "WebInsightNumbers, RunRowsReader"
+      },
+      {
+        "path": "p90",
+        "type": "number",
+        "always": true,
+        "readBy": "WebInsightNumbers, RunRowsReader"
+      },
+      {
+        "path": "p95",
+        "type": "number",
+        "always": true,
+        "readBy": "WebInsightNumbers, RunRowsReader"
+      },
+      {
+        "path": "p99",
+        "type": "number",
+        "always": true,
+        "readBy": "WebInsightNumbers, RunRowsReader"
+      },
+      {
+        "path": "max",
+        "type": "number",
+        "always": true,
+        "readBy": "WebInsightNumbers, RunRowsReader"
+      },
+      {
+        "path": "throughput",
+        "type": "number",
+        "always": true,
+        "readBy": "WebInsightNumbers, RunRowsReader"
+      },
+      {
+        "path": "receivedKbPerSec",
+        "type": "number",
+        "always": true,
+        "readBy": "WebInsightNumbers (Received KB/s, since 5.2.0)"
+      },
+      {
+        "path": "sentKbPerSec",
+        "type": "number",
+        "always": true,
+        "readBy": "WebInsightNumbers (Sent KB/s, since 5.2.0)"
+      },
+      {
+        "path": "exact",
+        "type": "object",
+        "always": true,
+        "readBy": "WebInsightNumbers (the unrounded figure where rounding changed it, since 5.2.0)"
+      }
+    ],
+    "clientAssert": [
+      {
+        "path": "id",
+        "type": "string",
+        "always": true,
+        "readBy": "CriteriaReader, RunRowsReader"
+      },
+      {
+        "path": "target",
+        "type": "string",
+        "always": true,
+        "readBy": "CriteriaReader, RunRowsReader"
+      },
+      {
+        "path": "targetKind",
+        "type": "string",
+        "always": true,
+        "readBy": "CriteriaReader, RunRowsReader"
+      },
+      {
+        "path": "metric",
+        "type": "string",
+        "always": true,
+        "readBy": "CriteriaReader, RunRowsReader"
+      },
+      {
+        "path": "unit",
+        "type": "string",
+        "always": true,
+        "readBy": "CriteriaReader, RunRowsReader"
+      },
+      {
+        "path": "status",
+        "type": "string",
+        "always": true,
+        "readBy": "RunRowsReader (the assert's status)"
+      },
+      {
+        "path": "results",
+        "type": "array",
+        "always": true,
+        "readBy": "RunRowsReader (one row a sampler judged)"
+      },
+      {
+        "path": "criteria",
+        "type": "string",
+        "when": "the rule is valid",
+        "readBy": "CriteriaReader (the Criteria text)"
+      },
+      {
+        "path": "warn",
+        "type": "object",
+        "when": "the rule has a warn band",
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "fail",
+        "type": "object",
+        "when": "the rule has a fail band",
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "description",
+        "type": "string",
+        "when": "the rule has one",
+        "readBy": "CriteriaReader, RunRowsReader"
+      },
+      {
+        "path": "notJudged",
+        "type": "string",
+        "when": "the rule judged nothing",
+        "readBy": "CriteriaReader, RunRowsReader"
+      },
+      {
+        "path": "reason",
+        "type": "string",
+        "when": "the rule judged nothing",
+        "readBy": "CriteriaReader, RunRowsReader"
+      },
+      {
+        "path": "attainment",
+        "type": "object",
+        "when": "the rule was judged",
+        "readBy": "RunRowsReader (the fail threshold)"
+      }
+    ],
+    "serverAssert": [
+      {
+        "path": "id",
+        "type": "string",
+        "always": true,
+        "readBy": "CriteriaReader, RunRowsReader"
+      },
+      {
+        "path": "component",
+        "type": "string",
+        "always": true,
+        "readBy": "CriteriaReader, RunRowsReader"
+      },
+      {
+        "path": "query",
+        "type": "string",
+        "always": true,
+        "readBy": "CriteriaReader (what the assert is judged with)"
+      },
+      {
+        "path": "unit",
+        "type": "string",
+        "always": true,
+        "readBy": "CriteriaReader, RunRowsReader"
+      },
+      {
+        "path": "reduce",
+        "type": "object",
+        "when": "the reducer is valid (null where it is not)",
+        "readBy": "CriteriaReader, RunRowsReader"
+      },
+      {
+        "path": "across",
+        "type": "string",
+        "always": true,
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "status",
+        "type": "string",
+        "always": true,
+        "readBy": "RunRowsReader (the assert's status)"
+      },
+      {
+        "path": "criteria",
+        "type": "string",
+        "always": true,
+        "readBy": "CriteriaReader (the Criteria text)"
+      },
+      {
+        "path": "pointsJudged",
+        "type": "number",
+        "when": "the assert was judged (null where it was not)",
+        "readBy": "RunRowsReader"
+      },
+      {
+        "path": "fail",
+        "type": "object",
+        "when": "the assert has a fail band",
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "warn",
+        "type": "object",
+        "when": "the assert has a warn band",
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "description",
+        "type": "string",
+        "when": "the assert has one",
+        "readBy": "CriteriaReader, RunRowsReader"
+      },
+      {
+        "path": "notJudged",
+        "type": "string",
+        "when": "the assert judged nothing",
+        "readBy": "CriteriaReader, RunRowsReader"
+      },
+      {
+        "path": "reason",
+        "type": "string",
+        "when": "the assert judged nothing",
+        "readBy": "CriteriaReader, RunRowsReader"
+      }
+    ]
+  },
+  "printAsserts": {
+    "root": [
+      {
+        "path": "type",
+        "type": "string",
+        "always": true,
+        "value": "asserts",
+        "readBy": "CriteriaReading"
+      },
+      {
+        "path": "formatVersion",
+        "type": "string",
+        "always": true,
+        "startsWith": "2.",
+        "readBy": "CriteriaReading (perf hub reads format 2)"
+      },
+      {
+        "path": "inputs",
+        "type": "array",
+        "always": true,
+        "readBy": "CriteriaReading (one input a file asked, in the order asked)"
+      }
+    ],
+    "part": [
+      {
+        "path": "problem",
+        "type": "string|null",
+        "always": true,
+        "readBy": "CriteriaReading (a side not known, with its reason)"
+      }
+    ],
+    "clientList": "assertions",
+    "serverList": "serverAsserts",
+    "clientEntry": [
+      {
+        "path": "id",
+        "type": "string",
+        "always": true,
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "idDerived",
+        "type": "boolean",
+        "always": true,
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "target",
+        "type": "string",
+        "always": true,
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "targetKind",
+        "type": "string",
+        "always": true,
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "metric",
+        "type": "string",
+        "always": true,
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "unit",
+        "type": "string",
+        "always": true,
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "enabled",
+        "type": "boolean",
+        "always": true,
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "criteria",
+        "type": "string",
+        "when": "the rule is valid",
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "warn",
+        "type": "object",
+        "when": "the rule has a warn band",
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "fail",
+        "type": "object",
+        "when": "the rule has a fail band",
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "description",
+        "type": "string",
+        "when": "the rule has one",
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "notJudged",
+        "type": "string",
+        "when": "the rule cannot be judged",
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "reason",
+        "type": "string",
+        "when": "the rule cannot be judged",
+        "readBy": "CriteriaReader"
+      }
+    ],
+    "serverEntry": [
+      {
+        "path": "id",
+        "type": "string",
+        "always": true,
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "idDerived",
+        "type": "boolean",
+        "always": true,
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "component",
+        "type": "string",
+        "always": true,
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "query",
+        "type": "string",
+        "always": true,
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "unit",
+        "type": "string",
+        "always": true,
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "reduce",
+        "type": "object",
+        "when": "the reducer is valid (null where it is not)",
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "across",
+        "type": "string",
+        "always": true,
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "enabled",
+        "type": "boolean",
+        "always": true,
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "criteria",
+        "type": "string",
+        "when": "the assert is valid",
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "warn",
+        "type": "object",
+        "when": "the assert has a warn band",
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "fail",
+        "type": "object",
+        "when": "the assert has a fail band",
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "description",
+        "type": "string",
+        "when": "the assert has one",
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "notJudged",
+        "type": "string",
+        "when": "the assert cannot be judged",
+        "readBy": "CriteriaReader"
+      },
+      {
+        "path": "reason",
+        "type": "string",
+        "when": "the assert cannot be judged",
+        "readBy": "CriteriaReader"
+      }
+    ]
+  },
+  "copiedFrom": "perf hub backend/src/test/resources/contracts/wir-report/fields.json at 79a91d7 (perf hub PR #106). Change it there and here together, with perf hub's reader."
+}
