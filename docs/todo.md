@@ -1,5 +1,10 @@
 # To do
 
+> **Test gaps are no longer kept here (2026-12-19).** WIR's test gaps are now kept in the maintainer's test-coverage
+> map, which took over every test gap of this file that still holds, each checked against the code of 5.2.1. The
+> decisions, feature ideas and housekeeping below stay as this file's own notes, as of 4.0.4; other files cite its
+> sections.
+
 Open work as of 4.0.4. Line numbers are at 4.0.1 unless marked otherwise; `report.js` is
 `jmeter-web-insight-report/src/main/resources/static/js/report.js`.
 

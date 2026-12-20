@@ -1,5 +1,9 @@
 # Test Coverage Gap Analysis — Complete Audit
 
+> **No longer kept up to date (2026-12-19).** WIR's test gaps are now kept in the maintainer's test-coverage map,
+> which took over every entry of this file that still holds, each checked against the code of 5.2.1. This file stays
+> as a record of 4.0.18, because other files cite its sections; a gap found from now on is not written here.
+
 Comprehensive review of ALL scenarios across runtime, configuration, data, UI, and integration dimensions.
 
 **Last updated:** 2026-10-23 (4.0.18)
