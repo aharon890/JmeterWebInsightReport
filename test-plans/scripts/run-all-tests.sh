@@ -691,6 +691,51 @@ if should_run E29; then
 fi
 
 # -----------------------------------------------------------------------------
+#  E33 — Chart values: a designed run for chart-values.spec.ts
+#
+#  Generated, as E29 is: gen-chart-values.js writes a seeded JTL, so the runId
+#  and every number are the same on every machine, and `-g -o` builds the
+#  report. It carries what no timer-driven fixture can: more than 500 errors
+#  (the Error Timeline keeps the first 500 and says so), every heatmap bin edge
+#  and one ms either side, seven samplers whose P95s tie twice (inside the
+#  Top 5 and across its fifth row), requests that start in one second and end
+#  in a later one, and three seconds with no request. No row nests, so R07
+#  holds it to JMeter's Aggregate Report over the generated file. The spec reads
+#  each chart's drawn series and compares it with chart-oracle.js's values,
+#  worked out from that file alone (M-WIR-DISPLAY-01).
+# -----------------------------------------------------------------------------
+if should_run E33; then
+    E33_DIR="$RESULTS_DIR/E33"
+    E33_INPUTS="$RESULTS_DIR/E33-inputs"
+    e33_status="PASS"; e33_note=""
+    e33_report="$E33_DIR/E33-report.html"
+
+    rm -rf "$E33_DIR" "$E33_INPUTS"
+    if _report_survived_rm "$e33_report" "$RESULTS_DIR/E33-jmeter.log"; then
+        e33_status="FAIL"; e33_note="could not remove the previous report; not running over it"
+    elif ! node "$TEST_PLANS/scripts/gen-chart-values.js" "$E33_INPUTS" > "$RESULTS_DIR/E33-jmeter.log" 2>&1; then
+        e33_status="FAIL"; e33_note="gen-chart-values.js failed"
+    else
+        echo "[E33] Chart values, a designed run — generated, then -g -o ..."
+        run_jmeter -g "$E33_INPUTS/chart-values.jtl" -o "$E33_DIR" \
+            -Jwebinsight.report.filename=E33-report.html \
+            >> "$RESULTS_DIR/E33-jmeter.log" 2>&1
+    fi
+
+    if ! file_exists "$e33_report"; then
+        e33_status="FAIL"; e33_note="$(append_note "$e33_note" "HTML not generated")"
+    fi
+    if log_has_stacktrace "$RESULTS_DIR/E33-jmeter.log"; then
+        e33_status="FAIL"; e33_note="$(append_note "$e33_note" "Stack trace in log")"
+    fi
+
+    [[ "$e33_status" == "PASS" ]] && write_fixture_stamp "$E33_DIR"
+
+    record E33 "Chart values, a designed run" "$e33_status" "$e33_note"
+    echo "E33,Chart values,charts,local,chart-values.jtl,$e33_status,true,true,$e33_note,$(iso_timestamp)" >> "$CSV_REPORT"
+fi
+
+# -----------------------------------------------------------------------------
 #  K1, K2 — a k6 run's report (spec 001, US3; spec 002)
 #
 #  The report of a k6 run, built by the report's own k6 adapter with no JMeter
