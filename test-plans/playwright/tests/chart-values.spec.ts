@@ -96,6 +96,9 @@ function seriesDiffs(where: string, points: Point[], expected: Map<number, numbe
   return out;
 }
 
+/** A value inside a double-quoted CSS attribute selector: backslashes first, then quotes. */
+const attr = (v: string) => v.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+
 const seriesNamed = (d: Drawn | null, name: string) => (d ? d.series.find((s) => s.name === name) : undefined);
 
 /* ------------------------------------------------------------------ the checks */
@@ -184,9 +187,9 @@ async function detailDiffs(page: Page, rows: any[], keys: string[]): Promise<str
   await tab(page, 'samplers');
   const out: string[] = [];
   for (const label of oracle.labelsOf(rows)) {
-    const row = page.locator(`tr[data-sampler="${label.replace(/"/g, '\\"')}"]`).first();
+    const row = page.locator(`tr[data-sampler="${attr(label)}"]`).first();
     await row.locator('td').nth(1).click();
-    const panel = `tr.sampler-detail-row[data-detail-for="${label.replace(/"/g, '\\"')}"]`;
+    const panel = `tr.sampler-detail-row[data-detail-for="${attr(label)}"]`;
     await page.waitForFunction((sel) => {
       const ec = (window as any).echarts;
       const slots = document.querySelectorAll(sel + ' .detail-chart-container');
@@ -232,10 +235,10 @@ async function timingPartDiffs(page: Page, csvGz: string): Promise<string[]> {
   const names: Record<string, string> = { blocked: 'Blocked', connecting: 'Connecting', tlsHandshaking: 'TLS', sending: 'Sending', waiting: 'Waiting', receiving: 'Receiving' };
   const out: string[] = [];
   for (const label of Object.keys(parts)) {
-    const row = page.locator(`tr[data-sampler="${label.replace(/"/g, '\\"')}"]`).first();
+    const row = page.locator(`tr[data-sampler="${attr(label)}"]`).first();
     if (!(await row.count())) { out.push(`timing parts: no row for ${label}`); continue; }
     await row.locator('td').nth(1).click();
-    const sel = `tr.sampler-detail-row[data-detail-for="${label.replace(/"/g, '\\"')}"] .detail-chart-container`;
+    const sel = `tr.sampler-detail-row[data-detail-for="${attr(label)}"] .detail-chart-container`;
     await page.waitForFunction((s) => { const c = document.querySelector(s); return c && (window as any).echarts.getInstanceByDom(c); }, sel);
     const d = await drawn(page, sel);
     for (const [part, name] of Object.entries(names)) {
