@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="JMeter Web Insight Report" tests="3" failures="0">
+  <testsuite name="JMeter Web Insight Report" tests="3" failures="0">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="GET /api/products" classname="performance">
+    </testcase>
+    <testcase name="GET /api/search" classname="performance">
+    </testcase>
+    <testcase name="POST /api/checkout" classname="performance">
+    </testcase>
+  </testsuite>
+  <testsuite name="JMeter Web Insight Report - kafka" tests="2" failures="1" skipped="0">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="kafka-up-max-passes" classname="server-metrics">
+    </testcase>
+    <testcase name="typo-reducer" classname="server-metrics">
+      <failure message="Server assert could not run: reduce.kind &apos;maxx&apos; is not a reducer — valid here: max, min, avg, last, slope, pN (e.g. p95)">
+component: kafka
+query:     up
+criteria:  fail &gt; 1
+problem:   Server assert could not run: reduce.kind &apos;maxx&apos; is not a reducer — valid here: max, min, avg, last, slope, pN (e.g. p95)
+instances: 0
+      </failure>
+    </testcase>
+  </testsuite>
+</testsuites>

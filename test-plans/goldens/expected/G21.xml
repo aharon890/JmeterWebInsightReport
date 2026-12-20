@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="JMeter Web Insight Report" tests="3" failures="0">
+  <testsuite name="JMeter Web Insight Report" tests="3" failures="0">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="GET /api/products" classname="performance">
+    </testcase>
+    <testcase name="GET /api/search" classname="performance">
+    </testcase>
+    <testcase name="POST /api/checkout" classname="performance">
+    </testcase>
+  </testsuite>
+  <testsuite name="JMeter Web Insight Report - assertions" tests="4" failures="0" skipped="0">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="products-p95-warns" classname="assertions">
+      <system-out>WARN: Assertion &apos;products-p95-warns&apos;: p95 182 ms on GET /api/products breached &gt; 100 ms</system-out>
+    </testcase>
+    <testcase name="checkout-p95-passes" classname="assertions">
+    </testcase>
+    <testcase name="search-mean-passes" classname="assertions">
+    </testcase>
+    <testcase name="run-error-rate-warns" classname="assertions">
+      <system-out>WARN: Assertion &apos;run-error-rate-warns&apos;: errorRate 2.08 % on Whole run breached &gt; 1 %</system-out>
+    </testcase>
+  </testsuite>
+</testsuites>

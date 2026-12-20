@@ -1,0 +1,21 @@
+{
+  "_comment": [
+    "M-WIR-BEHAVIOUR-01, beside the decision table's row 5 (G24, E34/r05s): client rules declared and none judged (one names a",
+    "sampler plain.jtl lacks, one is parked), and server asserts judged (kafka PASSes). Tutorial 01, 10 and 13",
+    "say the badge reads SERVER ASSERTS ONLY when no client rule gave a verdict and the server asserts were",
+    "judged; status NOT_EVALUATED (README, FEATURES), serverStatus PASS; exit 0.",
+    "made with love for performance testing"
+  ],
+  "assertions": [
+    { "id": "not-in-this-run", "target": { "sampler": "GET /not-in-this-run" }, "metric": "p95", "fail": { "gt": 1000 } },
+    { "id": "switched-off", "target": { "sampler": "GET /api/products" }, "metric": "p95", "fail": { "gt": 1 }, "enabled": false }
+  ],
+  "serverMetrics": {
+    "components": {
+      "kafka": { "type": "custom", "description": "Kafka" }
+    },
+    "asserts": [
+      { "id": "kafka-up-max-passes", "component": "kafka", "query": "up", "reduce": { "kind": "max" }, "fail": { "gt": 1000 } }
+    ]
+  }
+}

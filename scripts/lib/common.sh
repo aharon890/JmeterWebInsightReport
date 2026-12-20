@@ -871,7 +871,7 @@ _several_plugin_jars_sentence() {
 # much JMeter work an automated cycle has to do — every other scenario in
 # run-all-tests.sh validates only "a report was produced" and is manual-tier.
 # Keep in step with REQUIRED_FIXTURES in test-plans/playwright/global-setup.ts.
-FIXTURE_IDS="E02 E05 E06 E07 E08 E09 E10 E11 E12 E19 E25 E26 E27 E28 E29 E31 E33 CMP CMP31 CMPK CMPX K1 K2"
+FIXTURE_IDS="E02 E05 E06 E07 E08 E09 E10 E11 E12 E19 E25 E26 E27 E28 E29 E31 E33 E34 CMP CMP31 CMPK CMPX K1 K2"
 
 # Every tracked .sh and git hook must be committed 100755.
 #
@@ -1459,7 +1459,7 @@ run_counts_against_jmeter() {
 
     for id in $FIXTURE_IDS; do
         case "$id" in
-            E26|E27|E28) _check_g "$id" "$TEST_PLANS/goldens/plain.jtl" || fail=1 ;;
+            E26|E27|E28|E34) _check_g "$id" "$TEST_PLANS/goldens/plain.jtl" || fail=1 ;;
             E29)         _check_g "$id" "$RESULTS_DIR/E29-inputs/soak.jtl" || fail=1 ;;
             E33)         _check_g "$id" "$RESULTS_DIR/E33-inputs/chart-values.jtl" || fail=1 ;;
             K1|K2)

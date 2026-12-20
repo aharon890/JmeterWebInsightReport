@@ -13,6 +13,10 @@ What is dropped, and why each one:
   artifacts.*    absolute paths, which differ per machine and per output directory. The
                  basename is kept, because WHICH files were written is part of the contract.
   JUnit attrs    timestamp, hostname and time on <testsuite>/<testcase>.
+  goldens dir    the machine's part of a path into test-plans/goldens/ inside a sentence: the
+                 harness hands WIR absolute paths, and a message that names its file (an
+                 annotations file that is not JSON, G26) wrote the checkout's directory into the
+                 baseline. The file's name and the folder are kept, as <goldens>/<name>.
 
 What is deliberately NOT dropped: every measured number. They come from a committed, fixed JTL,
 so they are constants -- and a change that moves one is exactly what this exists to make loud.
@@ -26,6 +30,9 @@ import sys
 from collections import OrderedDict
 
 DROP_KEYS = {'runId', 'generatedAt', 'generator'}
+# A path that starts a word (or follows a quote or bracket), on Windows or POSIX, up to the first
+# test-plans/goldens/ in it: spaces allowed, a quote or a line end stops it.
+GOLDENS_PATH = re.compile(r'(^|[\s\'"(])(?:[A-Za-z]:)?[\\/][^\'"\n]*?[\\/]test-plans[\\/]goldens[\\/]')
 
 
 def canonical_json(text):
@@ -52,6 +59,8 @@ def _walk(node, path):
         return out
     if isinstance(node, list):
         return [_walk(v, path) for v in node]
+    if isinstance(node, str):
+        return GOLDENS_PATH.sub(r'\1<goldens>/', node)
     return node
 
 

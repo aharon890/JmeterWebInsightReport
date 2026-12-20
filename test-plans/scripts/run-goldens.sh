@@ -49,6 +49,7 @@ PY="$PYTHON"
 # id | annotations file (or -) | baseline jtl (or -) | server-metrics payload or CSV (or -) | extra -J (or none)
 #    | the run, when it is run data rather than plain.jtl (built by build-report, with no jmeter -g) (or -)
 #    | the server asserts file, webinsight.report.serverasserts (or none)
+#    | the results file in place of plain.jtl (or none): no-connect is plain.jtl with its Connect column not saved
 CASES=(
     "G1|-|-|-"
     "G2|gate-mixed.json|-|-"
@@ -68,7 +69,39 @@ CASES=(
     "G17|gate-server-coverage-no-floor.json|-|server-metrics.json"
     "G18|gate-server-when-no-data.json|-|server-metrics.json"
     "G19|gate-judged-nothing.json|-|-"
+    "G20|verdict-client-pass.json|-|-"
+    "G21|verdict-client-warn.json|-|-"
+    "G22|verdict-client-fail.json|-|-"
+    "G23|verdict-client-no-value.json|-|-||-||no-connect"
+    "G24|verdict-client-none-judged-server-judged.json|-|server-metrics.json"
+    "G25|verdict-client-all-invalid.json|-|-"
+    "G26|verdict-not-json.json|-|-"
+    "G27|gate-server-fail.json|-|-"
+    "G28|verdict-server-pass.json|-|server-metrics.json"
+    "G29|verdict-server-warn.json|-|server-metrics.json"
+    "G30|verdict-server-pass-beside-invalid.json|-|server-metrics.json"
+    "G31|verdict-server-load-not-met.json|-|server-metrics.json"
+    "G32|verdict-client-pass-server-fail.json|-|server-metrics.json"
+    "G33|verdict-no-gate.json|-|server-metrics.json"
 )
+# G20-G33 are M-WIR-BEHAVIOUR-01: the rows of the decision table (WIR's docs; the list is in
+# test-plans/playwright/tests/verdict-states.spec.ts) that no golden reached, each over plain.jtl
+# with limits set by hand around its figures (worked out from the file, not by WIR). The words each
+# must produce come from the docs, never from these baselines: verdict-states.spec.ts holds every
+# expected/G*.json's two statuses and its JUnit to the table, and jq-gate.txt both jq lines.
+#   G20 client rules, all PASS                    G27 server asserts and no payload (the interim)
+#   G21 client rules, the worst a WARN            G28 server asserts only, all PASS
+#   G22 a client FAIL, nothing broken             G29 server asserts only, the worst a WARN
+#   G23 a client rule the run cannot answer        G30 a server PASS beside an INVALID_RULE
+#   G24 client rules judged nothing, server PASS  G31 a server assert whose load was not reached
+#   G25 every client rule broken (INVALID_RULE)   G32 client PASS beside a server FAIL
+#   G26 an annotations file that is not JSON      G33 a server assert naming no component, (no gate)
+# Row 21, client rules over a run with no sample, has no golden: `jmeter -g` over a results file
+# with no row fails in JMeter's own dashboard (JsonExporter) before the exporter runs, and
+# build-report refuses run data with no sample. E34/r21 is a listener run of zero threads instead.
+# G23's rule asks for connect time of a results file saved without the Connect column, the docs' own case of NO_VALUE
+# ("a JTL column the test did not write", Tutorial 10): the run is plain.jtl's, made at run time by dropping its last
+# column, so no second copy of the samples is committed.
 # G19 is spec 011: client rules declared and none judged (one names a sampler plain.jtl lacks, one is switched off).
 # The top-level status reads NOT_EVALUATED, as gate.status does; it read UNKNOWN, the word for no client rule, before.
 # G18 is spec 009: whenNoData over G5's payload, whose db series 'nothing' came back EMPTY. pass and fail make that NO DATA
@@ -152,14 +185,27 @@ fail=0
 accepted=0
 
 for case in "${CASES[@]}"; do
-    IFS='|' read -r id ann base payload extra input serverasserts <<< "$case"
+    IFS='|' read -r id ann base payload extra input serverasserts results <<< "$case"
     out="$WORK_DIR/$id"
     # NOT created here, and nothing is written into it before JMeter runs: `-g -o` refuses a
     # directory that is not empty, so even the log has to live outside it. CLAUDE.md documents
     # the same trap for the publish lock file, which is why `rm -rf dir` beats `rm -rf dir/*`.
     log="$WORK_DIR/$id.jmeter.log"
 
-    args=(-g "$GOLDEN_DIR/plain.jtl" -o "$out"
+    jtl="$GOLDEN_DIR/plain.jtl"
+    case "$results" in
+        "") ;;
+        no-connect)
+            # Connect is plain.jtl's last column and a number, so the last comma ends the row's other columns
+            jtl="$WORK_DIR/$id.plain-no-connect.jtl"
+            sed 's/,[^,]*$//' "$GOLDEN_DIR/plain.jtl" > "$jtl"
+            if [[ "$(head -1 "$jtl")" != *",Latency,IdleTime" ]]; then
+                echo "[GOLDEN] $id: plain.jtl's last column is no longer Connect, so no-connect cannot be made" >&2
+                fail=1; continue
+            fi ;;
+        *) echo "[GOLDEN] $id: unknown results file '$results'" >&2; fail=1; continue ;;
+    esac
+    args=(-g "$jtl" -o "$out"
           -Jwebinsight.report.junit=true
           -Jwebinsight.report.failonerror=false
           -Jwebinsight.report.filename="$id-report.html")

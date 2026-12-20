@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="JMeter Web Insight Report" tests="3" failures="0">
+  <testsuite name="JMeter Web Insight Report" tests="3" failures="0">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="GET /api/products" classname="performance">
+    </testcase>
+    <testcase name="GET /api/search" classname="performance">
+    </testcase>
+    <testcase name="POST /api/checkout" classname="performance">
+    </testcase>
+  </testsuite>
+  <testsuite name="JMeter Web Insight Report - assertions" tests="4" failures="4" skipped="0">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="typo-metric" classname="assertions">
+      <failure message="rule could not run: unknown metric &apos;p95x&apos; — did you mean &apos;p95&apos;?">
+target:   GET /api/products
+metric:   p95x
+criteria: fail &gt; 1
+problem:  rule could not run: unknown metric &apos;p95x&apos; — did you mean &apos;p95&apos;?
+      </failure>
+    </testcase>
+    <testcase name="two-operators" classname="assertions">
+      <failure message="rule could not run: fail has 2 operators (gt, lt) — exactly one is allowed — so this rule declares a limit it cannot apply, and would report PASS without ever testing fail">
+target:   GET /api/products
+metric:   p95
+criteria: 
+problem:  rule could not run: fail has 2 operators (gt, lt) — exactly one is allowed — so this rule declares a limit it cannot apply, and would report PASS without ever testing fail
+      </failure>
+    </testcase>
+    <testcase name="cannot-breach" classname="assertions">
+      <failure message="rule could not run: fail can never fire: &lt; -19 ms is unreachable because this metric is never negative. The rule reports PASS on every run, including one that measured nothing at all. A tolerance meant as a percentage is written as a fraction — 0.2, not 20.">
+target:   GET /api/search
+metric:   mean
+criteria: fail &lt; -19 ms
+problem:  rule could not run: fail can never fire: &lt; -19 ms is unreachable because this metric is never negative. The rule reports PASS on every run, including one that measured nothing at all. A tolerance meant as a percentage is written as a fraction — 0.2, not 20.
+      </failure>
+    </testcase>
+    <testcase name="retired-key" classname="assertions">
+      <failure message="rule could not run: &quot;observe&quot; is no longer a rule modifier. It meant &quot;report this and never gate&quot;, and a rule that keeps its bands without it does gate — so leaving it in place would silently invert what the rule was written to do. Delete the bands to stop the rule judging, or delete &quot;observe&quot; to let it judge.">
+target:   POST /api/checkout
+metric:   p95
+criteria: fail &gt; 1000 ms
+problem:  rule could not run: &quot;observe&quot; is no longer a rule modifier. It meant &quot;report this and never gate&quot;, and a rule that keeps its bands without it does gate — so leaving it in place would silently invert what the rule was written to do. Delete the bands to stop the rule judging, or delete &quot;observe&quot; to let it judge.
+      </failure>
+    </testcase>
+  </testsuite>
+</testsuites>

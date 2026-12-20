@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="JMeter Web Insight Report" tests="3" failures="0">
+  <testsuite name="JMeter Web Insight Report" tests="3" failures="0">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="GET /api/products" classname="performance">
+    </testcase>
+    <testcase name="GET /api/search" classname="performance">
+    </testcase>
+    <testcase name="POST /api/checkout" classname="performance">
+    </testcase>
+  </testsuite>
+  <testsuite name="JMeter Web Insight Report - kafka" tests="1" failures="0" skipped="0">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="kafka-up-max-passes" classname="server-metrics">
+    </testcase>
+  </testsuite>
+  <testsuite name="JMeter Web Insight Report - (no gate)" tests="1" failures="1" skipped="0">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="names-no-component" classname="server-metrics">
+      <failure message="Server assert could not run: component &apos;cache&apos; is not declared under serverMetrics.components (declared: kafka)">
+component: cache
+query:     up
+reduce:    max across max
+criteria:  fail &gt; 1000
+problem:   Server assert could not run: component &apos;cache&apos; is not declared under serverMetrics.components (declared: kafka)
+instances: 0
+      </failure>
+    </testcase>
+  </testsuite>
+</testsuites>

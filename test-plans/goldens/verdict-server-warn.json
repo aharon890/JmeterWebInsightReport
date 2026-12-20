@@ -1,0 +1,19 @@
+{
+  "_comment": [
+    "M-WIR-BEHAVIOUR-01, the decision table's row 12 (G29, E34/r12): server asserts only, the worst is a WARN,",
+    "over the goldens' committed payload ('up' is 1..50 on kafka and db). kafka's max is over its warn band",
+    "(10) and under its fail band (1000); db PASSes. No client rule: the header reads SERVER ASSERTS ONLY",
+    "beside the chip Server WARN; status UNKNOWN, serverStatus WARN; a WARN never moves the exit code: 0.",
+    "made with love for performance testing"
+  ],
+  "serverMetrics": {
+    "components": {
+      "kafka": { "type": "custom", "description": "Kafka" },
+      "db": { "type": "custom", "description": "DB" }
+    },
+    "asserts": [
+      { "id": "kafka-up-max-warns", "component": "kafka", "query": "up", "reduce": { "kind": "max" }, "warn": { "gt": 10 }, "fail": { "gt": 1000 } },
+      { "id": "db-up-max-passes", "component": "db", "query": "up", "reduce": { "kind": "max" }, "fail": { "gt": 1000 } }
+    ]
+  }
+}
