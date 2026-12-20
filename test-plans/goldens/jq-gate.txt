@@ -63,8 +63,27 @@
 #   G15 G5 under server.minimumpoints=49   every assert TOO_FEW_POINTS (48 points): kafka's FAIL
 #                                          decides nothing, serverStatus NOT_EVALUATED, and too few
 #                                          points is no check that never ran (spec 006, C7)
+#   The rest are the decision table's rows (M-WIR-BEHAVIOUR-01, verdict-states.spec.ts), each answer
+#   worked out by hand from the two lines over what the docs say the row's JSON holds:
+#   G13 G10's inputs as k6 run data       client FAIL; serverStatus FAIL
+#   G18 whenNoData over G5's payload      no client rule; db FAILs on its empty series: serverStatus FAIL
+#   G19 client rules that judged nothing  gate NOT_EVALUATED (one NO_MATCH, one DISABLED): no check
+#                                          that never ran, so both lines pass it
+#   G20 client rules, all PASS            G21 the worst a WARN: both pass (a WARN is no failure)
+#   G22 a client FAIL                     both refuse it
+#   G23 a client NO_VALUE                 judged nothing, the run's data, not the file: both pass
+#   G24 client none judged, server PASS   both pass
+#   G25 every client rule INVALID_RULE    DEFAULT passes (nothing failed), STRICT refuses the four
+#   G26 an annotations file not JSON      no gate at all: DEFAULT passes, STRICT refuses its ERROR finding
+#   G27 server asserts, no payload        the interim report: no server block and no ERROR, both pass
+#   G28 server asserts, all PASS          G29 the worst a WARN: both pass
+#   G30 a server PASS beside INVALID_RULE DEFAULT passes, STRICT refuses the broken assert
+#   G31 a server load not reached         LOAD_NOT_ACHIEVED is no check that never ran: both pass
+#   G32 client PASS, server FAIL          the server half alone refuses it, on both lines
+#   G33 a server assert with no component serverStatus NOT_EVALUATED: DEFAULT passes, STRICT refuses the
+#                                          (no gate) entry's INVALID_RULE
 #
-CASES      G1    G2    G3    G4    G5    G7    G8    G15
-# NAME     G1    G2    G3    G4    G5    G7    G8    G15    program
-DEFAULT    true  false true  false false true  true  true   (.gate.failed // 0) == 0 and (.serverStatus // "PASS") != "FAIL"
-STRICT     true  false false false false false false true   (.gate.failed // 0) == 0 and (.serverStatus // "PASS") != "FAIL" and (.gate.notJudged.invalidRule // 0) == 0 and ([.serverComponents[]? | .notJudged.invalidRule + .notJudged.sourceFailed + .notJudged.lowCoverage] | add // 0) == 0 and ([.findings[]? | select(.severity == "error")] | length) == 0
+CASES      G1    G2    G3    G4    G5    G7    G8    G15   G13   G18   G19   G20   G21   G22   G23   G24   G25   G26   G27   G28   G29   G30   G31   G32   G33
+# NAME     G1    G2    G3    G4    G5    G7    G8    G15   G13   G18   G19   G20   G21   G22   G23   G24   G25   G26   G27   G28   G29   G30   G31   G32   G33    program
+DEFAULT    true  false true  false false true  true  true  false false true  true  true  false true  true  true  true  true  true  true  true  true  false true   (.gate.failed // 0) == 0 and (.serverStatus // "PASS") != "FAIL"
+STRICT     true  false false false false false false true  false false true  true  true  false true  true  false false true  true  true  false true  false false  (.gate.failed // 0) == 0 and (.serverStatus // "PASS") != "FAIL" and (.gate.notJudged.invalidRule // 0) == 0 and ([.serverComponents[]? | .notJudged.invalidRule + .notJudged.sourceFailed + .notJudged.lowCoverage] | add // 0) == 0 and ([.findings[]? | select(.severity == "error")] | length) == 0

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="JMeter Web Insight Report" tests="3" failures="0">
+  <testsuite name="JMeter Web Insight Report" tests="3" failures="0">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="GET /api/products" classname="performance">
+    </testcase>
+    <testcase name="GET /api/search" classname="performance">
+    </testcase>
+    <testcase name="POST /api/checkout" classname="performance">
+    </testcase>
+  </testsuite>
+  <testsuite name="JMeter Web Insight Report - assertions" tests="2" failures="0" skipped="0">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="products-p95-passes" classname="assertions">
+    </testcase>
+    <testcase name="run-error-rate-passes" classname="assertions">
+    </testcase>
+  </testsuite>
+  <testsuite name="JMeter Web Insight Report - kafka" tests="1" failures="1" skipped="0">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="kafka-up-max-fails" classname="server-metrics">
+      <failure message="Server assert &apos;kafka-up-max-fails&apos;: max 49 breached &gt; 20">
+component: kafka
+query:     up
+reduce:    max across max
+criteria:  warn &gt; 10 · fail &gt; 20
+actual:    49
+points:    on 48 points · one point every 1 s · coverage 100% (48 of 48)
+instances: 1
+      </failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="JMeter Web Insight Report - db" tests="1" failures="0" skipped="0">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="db-up-max-passes" classname="server-metrics">
+    </testcase>
+  </testsuite>
+</testsuites>

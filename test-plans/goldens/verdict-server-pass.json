@@ -1,0 +1,20 @@
+{
+  "_comment": [
+    "M-WIR-BEHAVIOUR-01, the decision table's row 11 (G28, E34/r11): server asserts only, every one PASSes,",
+    "over the goldens' committed payload (server-metrics.json: 'up' is 1..50, one point a second, on kafka",
+    "and on db). Bands set by hand at 20 times the series' largest value, so nothing can breach them.",
+    "No client rule: the header reads SERVER ASSERTS ONLY beside the chip Server PASS; status UNKNOWN,",
+    "serverStatus PASS; exit 0.",
+    "made with love for performance testing"
+  ],
+  "serverMetrics": {
+    "components": {
+      "kafka": { "type": "custom", "description": "Kafka" },
+      "db": { "type": "custom", "description": "DB" }
+    },
+    "asserts": [
+      { "id": "kafka-up-max-passes", "component": "kafka", "query": "up", "reduce": { "kind": "max" }, "fail": { "gt": 1000 } },
+      { "id": "db-up-p50-passes", "component": "db", "query": "up", "reduce": { "kind": "p50" }, "warn": { "gt": 500 }, "fail": { "gt": 1000 } }
+    ]
+  }
+}

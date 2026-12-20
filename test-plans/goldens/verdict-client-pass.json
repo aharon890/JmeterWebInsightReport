@@ -1,0 +1,16 @@
+{
+  "_comment": [
+    "M-WIR-BEHAVIOUR-01, the decision table's row 2 (G20, E34/r02): client rules only, every one PASSes.",
+    "Bands set by hand around plain.jtl's figures, worked out from the file by JMeter's rule and not by WIR:",
+    "GET /api/products p95 182, POST /api/checkout p95 608, GET /api/search mean 211.4, whole-run error rate 2.08 %.",
+    "Each band is at least 1.6 times the value, so no rounding can move a verdict.",
+    "Row 21 (no golden: E34/r21, a listener run of zero threads) judges this same file over a results file with no sample.",
+    "made with love for performance testing"
+  ],
+  "assertions": [
+    { "id": "products-p95-passes", "target": { "sampler": "GET /api/products" }, "metric": "p95", "fail": { "gt": 400 } },
+    { "id": "checkout-p95-passes", "target": { "sampler": "POST /api/checkout" }, "metric": "p95", "fail": { "gt": 1000 } },
+    { "id": "search-mean-passes", "target": { "sampler": "GET /api/search" }, "metric": "mean", "fail": { "gt": 400 } },
+    { "id": "run-error-rate-passes", "target": { "scope": "overall" }, "metric": "errorRate", "fail": { "gt": 10 } }
+  ]
+}

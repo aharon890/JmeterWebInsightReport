@@ -1,0 +1,16 @@
+{
+  "_comment": [
+    "M-WIR-BEHAVIOUR-01, the decision table's row 7 (G25, E34/r07): every client rule is broken, each a",
+    "different way the docs name (Tutorial 10, 'How a verdict is reached', step 2): an unknown metric,",
+    "a band with two operators, a band nothing can breach, and a retired key. Each is",
+    "NOT_JUDGED / INVALID_RULE: the gate judged nothing (ASSERTS NOT JUDGED, NOT_EVALUATED), every",
+    "testcase is a JUnit failure, and the run exits 1 under failonerror, which is on by default.",
+    "made with love for performance testing"
+  ],
+  "assertions": [
+    { "id": "typo-metric", "target": { "sampler": "GET /api/products" }, "metric": "p95x", "fail": { "gt": 1 } },
+    { "id": "two-operators", "target": { "sampler": "GET /api/products" }, "metric": "p95", "fail": { "gt": 100, "lt": 50 } },
+    { "id": "cannot-breach", "target": { "sampler": "GET /api/search" }, "metric": "mean", "fail": { "lt": -19 } },
+    { "id": "retired-key", "target": { "sampler": "POST /api/checkout" }, "metric": "p95", "observe": true, "fail": { "gt": 1000 } }
+  ]
+}

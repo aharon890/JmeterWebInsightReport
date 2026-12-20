@@ -1,0 +1,19 @@
+{
+  "_comment": [
+    "M-WIR-BEHAVIOUR-01, the decision table's row 20 (G33, E34/r20): a server assert that names a component",
+    "the file does not declare ('cache'), beside one on kafka that PASSes. The docs: it is reported under the",
+    "reserved entry '(no gate)', labelled '(no component)', as INVALID_RULE, a JUnit failure in a",
+    "'<testName> - (no gate)' suite, said as SERVER NOT JUDGED, and the exit stays 0 by default.",
+    "No client rule.",
+    "made with love for performance testing"
+  ],
+  "serverMetrics": {
+    "components": {
+      "kafka": { "type": "custom", "description": "Kafka" }
+    },
+    "asserts": [
+      { "id": "kafka-up-max-passes", "component": "kafka", "query": "up", "reduce": { "kind": "max" }, "fail": { "gt": 1000 } },
+      { "id": "names-no-component", "component": "cache", "query": "up", "reduce": { "kind": "max" }, "fail": { "gt": 1000 } }
+    ]
+  }
+}

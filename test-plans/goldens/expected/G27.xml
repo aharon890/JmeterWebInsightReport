@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="JMeter Web Insight Report" tests="3" failures="0">
+  <testsuite name="JMeter Web Insight Report" tests="3" failures="0">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="GET /api/products" classname="performance">
+    </testcase>
+    <testcase name="GET /api/search" classname="performance">
+    </testcase>
+    <testcase name="POST /api/checkout" classname="performance">
+    </testcase>
+  </testsuite>
+  <testsuite name="JMeter Web Insight Report - serverMetrics" tests="1" failures="0" skipped="1">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="serverMetrics.payload" classname="server-metrics">
+      <skipped message="Nothing collected yet: no server-metrics payload was given, so none of the 3 declared server assert(s) was judged. Collect the server data (wir-collect), then regenerate with webinsight.report.servermetrics in a -q properties file (or a quoted &quot;-Jwebinsight.report.servermetrics=&lt;server-metrics.json&gt;&quot;)"/>
+    </testcase>
+  </testsuite>
+</testsuites>

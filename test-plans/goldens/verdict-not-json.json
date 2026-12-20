@@ -1,0 +1,4 @@
+{
+  "_comment": "M-WIR-BEHAVIOUR-01, the decision table row 8 (G26, E34/r08): an annotations file that is not JSON, cut short after its first rule as a half-saved file is (no closing bracket, no closing brace). The loader reads nothing from it: the header reads NO ASSERTS DECLARED, the status UNKNOWN, only the console CONFIG ERROR says so, and the run exits 1 under failonerror. made with love for performance testing",
+  "assertions": [
+    { "id": "products-p95-passes", "target": { "sampler": "GET /api/products" }, "metric": "p95", "fail": { "gt": 400 } }

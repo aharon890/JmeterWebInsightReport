@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="JMeter Web Insight Report" tests="3" failures="1">
+  <testsuite name="JMeter Web Insight Report" tests="3" failures="1">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="GET /api/products" classname="performance">
+    </testcase>
+    <testcase name="GET /api/search" classname="performance">
+    </testcase>
+    <testcase name="POST /api/checkout" classname="performance">
+      <failure message="ASSERT FAIL: P95 608ms exceeds threshold">
+P95: 608ms (FAIL)
+      </failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="JMeter Web Insight Report - assertions" tests="3" failures="1" skipped="0">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="products-p95-passes" classname="assertions">
+    </testcase>
+    <testcase name="checkout-p95-fails" classname="assertions">
+      <failure message="Assertion &apos;checkout-p95-fails&apos;: p95 608 ms on POST /api/checkout breached &gt; 500 ms">
+target:   POST /api/checkout
+metric:   p95
+criteria: warn &gt; 300 ms · fail &gt; 500 ms
+  [FAIL] POST /api/checkout = 608 ms
+      </failure>
+    </testcase>
+    <testcase name="run-error-rate-passes" classname="assertions">
+    </testcase>
+  </testsuite>
+</testsuites>

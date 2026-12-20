@@ -1,0 +1,14 @@
+{
+  "_comment": [
+    "M-WIR-BEHAVIOUR-01, the decision table's row 4 (G22, E34/r04): client rules only, one FAILs and nothing",
+    "is broken. POST /api/checkout p95 608 breaches its fail band of 500; the other two PASS. A FAIL is an",
+    "answer, not an error: the header reads ASSERTS FAIL, the run exits 0 by default and 1 under",
+    "failonassert=true (E34/r04-failonassert), with the ASSERT FAIL marker.",
+    "made with love for performance testing"
+  ],
+  "assertions": [
+    { "id": "products-p95-passes", "target": { "sampler": "GET /api/products" }, "metric": "p95", "fail": { "gt": 400 } },
+    { "id": "checkout-p95-fails", "target": { "sampler": "POST /api/checkout" }, "metric": "p95", "warn": { "gt": 300 }, "fail": { "gt": 500 } },
+    { "id": "run-error-rate-passes", "target": { "scope": "overall" }, "metric": "errorRate", "fail": { "gt": 10 } }
+  ]
+}

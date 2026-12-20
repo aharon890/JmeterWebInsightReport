@@ -1,0 +1,24 @@
+{
+  "_comment": [
+    "M-WIR-BEHAVIOUR-01, the decision table's row 19 (G32, E34/r19): every client rule PASSes and a server",
+    "component FAILs. Two verdicts, never one: the header reads ASSERTS PASS beside the chip Server FAIL;",
+    "status PASS, serverStatus FAIL. A FAIL is an answer, not an error, so the run exits 0 by default and 1",
+    "under failonassert=true (E34/r19-failonassert). Client bands as verdict-client-pass.json; kafka's max",
+    "(about 49 of 'up' 1..50) breaches its fail band of 20.",
+    "made with love for performance testing"
+  ],
+  "assertions": [
+    { "id": "products-p95-passes", "target": { "sampler": "GET /api/products" }, "metric": "p95", "fail": { "gt": 400 } },
+    { "id": "run-error-rate-passes", "target": { "scope": "overall" }, "metric": "errorRate", "fail": { "gt": 10 } }
+  ],
+  "serverMetrics": {
+    "components": {
+      "kafka": { "type": "custom", "description": "Kafka" },
+      "db": { "type": "custom", "description": "DB" }
+    },
+    "asserts": [
+      { "id": "kafka-up-max-fails", "component": "kafka", "query": "up", "reduce": { "kind": "max" }, "warn": { "gt": 10 }, "fail": { "gt": 20 } },
+      { "id": "db-up-max-passes", "component": "db", "query": "up", "reduce": { "kind": "max" }, "fail": { "gt": 1000 } }
+    ]
+  }
+}

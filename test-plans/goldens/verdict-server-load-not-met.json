@@ -1,0 +1,19 @@
+{
+  "_comment": [
+    "M-WIR-BEHAVIOUR-01, the decision table's row 18 (G31, E34/r18): no client rule; on kafka one server assert",
+    "PASSes and one requires a load the run did not reach (whole-run throughput of at least 100000 /s; plain.jtl",
+    "ran at about 24.8 /s), so it is NOT_JUDGED / LOAD_NOT_ACHIEVED with its number kept, a JUnit skip, and no",
+    "configuration error: kafka PASS, serverStatus PASS, the chip Server PASS, exit 0, and both jq lines pass.",
+    "made with love for performance testing"
+  ],
+  "serverMetrics": {
+    "components": {
+      "kafka": { "type": "custom", "description": "Kafka" }
+    },
+    "asserts": [
+      { "id": "kafka-up-max-passes", "component": "kafka", "query": "up", "reduce": { "kind": "max" }, "fail": { "gt": 1000 } },
+      { "id": "kafka-up-needs-load", "component": "kafka", "query": "up", "reduce": { "kind": "max" },
+        "requiresLoad": { "target": { "scope": "overall" }, "metric": "throughput", "gte": 100000 }, "fail": { "gt": 1 } }
+    ]
+  }
+}

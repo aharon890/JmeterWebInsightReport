@@ -736,6 +736,168 @@ if should_run E33; then
 fi
 
 # -----------------------------------------------------------------------------
+#  E34 — The decision table: a page for every verdict state (M-WIR-BEHAVIOUR-01)
+#
+#  The docs' decision table has 22 rows: what a run declared and what was judged,
+#  and for each the header's badge and chip, the JSON's status and serverStatus,
+#  the JUnit file and the exit code. verdict-states.spec.ts holds each row's page
+#  to its words, and every page here is built from committed inputs, so each is
+#  a constant: plain.jtl and the goldens' annotations and server data, under the
+#  DEFAULT flags (no failonerror=false, as the goldens use), so the exit code is
+#  the one a pipeline gets. The main page is row 1, plain.jtl with nothing
+#  declared, which R07 holds to the Aggregate Report; each row's page is in
+#  E34/<case>/ beside the console it printed (console.txt) and its exit code
+#  (exit-code.txt). Three more cases add the flag that moves an exit code:
+#  failonassert on a client FAIL and on a server FAIL, server.failonerror on a
+#  missing payload. Row 5's no-value case reads plain.jtl saved without its
+#  Connect column; row 21 is a listener run of zero threads (`jmeter -g` cannot
+#  read a results file with no row: JMeter's own dashboard fails first); row 22
+#  is another tool's run (G13's k6 run data), built by build-report. The cases
+#  run WIR_JOBS at a time, each with its own logs, after the main page.
+# -----------------------------------------------------------------------------
+_e34_done() {
+    # _e34_done <case>: beside the case's page, the console it printed and its exit code, and a
+    # marker when that console holds a stack trace. Run in the case's own background job: the
+    # parent's loop afterwards forks nothing (three forks a case cost 3 s each in this shell).
+    local case="$1" log="$E34_LOGS/$1"
+    [[ -f "$E34_DIR/$case/E34-$case.html" ]] || return 0
+    cp "$log.console.txt" "$E34_DIR/$case/console.txt"
+    cp "$log.exit-code.txt" "$E34_DIR/$case/exit-code.txt"
+    if log_has_stacktrace "$log.console.txt"; then : > "$log.stacktrace"; fi
+}
+_e34_g() {
+    # _e34_g <case> <annotations or -> <server data or -> [-J...]: jmeter -g over plain.jtl
+    local case="$1" ann="$2" data="$3"; shift 3
+    local jtl="$TEST_PLANS/goldens/plain.jtl" log="$E34_LOGS/$case"
+    [[ "$case" == r05v ]] && jtl="$E34_INPUTS/plain-no-connect.jtl"
+    set -- "$@" -Jwebinsight.report.junit=true -Jwebinsight.report.filename="E34-$case.html"
+    if [[ "$ann" != - ]]; then set -- "$@" -Jwebinsight.report.annotations="$TEST_PLANS/goldens/$ann"; fi
+    if [[ "$data" != - ]]; then set -- "$@" -Jwebinsight.report.servermetrics="$TEST_PLANS/goldens/$data"; fi
+    WIR_RUNTIME_LOG="$log.runtime.log" run_jmeter -g "$jtl" -o "$E34_DIR/$case" "$@" > "$log.console.txt" 2>&1
+    echo "$?" > "$log.exit-code.txt"
+    _e34_done "$case"
+}
+_e34_zero_samples() {
+    # Row 21: client rules over a run with no sample, the listener's report of a zero-thread run (J32's way)
+    local log="$E34_LOGS/r21"
+    mkdir -p "$E34_DIR/r21"
+    WIR_RUNTIME_LOG="$log.runtime.log" run_jmeter -n -t "$TEST_PLANS/single-sampler-test.jmx" \
+        -l "$E34_INPUTS/r21-results.jtl" -Jthreads=0 -Jduration=4 -Jrampup=1 \
+        -Jwebinsight.report.output="$E34_DIR/r21" -Jwebinsight.report.filename=E34-r21.html \
+        -Jwebinsight.report.junit=true \
+        -Jwebinsight.report.annotations="$TEST_PLANS/goldens/verdict-client-pass.json" \
+        > "$log.console.txt" 2>&1
+    echo "$?" > "$log.exit-code.txt"
+    _e34_done r21
+}
+_e34_other_tool() {
+    # Row 22: another tool's run (spec 001), G13's inputs, built by build-report with no JMeter run
+    local log="$E34_LOGS/r22" jar
+    jar="$(ls "$JMETER_EXT"/jmeter-web-insight-report-*.jar 2>/dev/null | head -1)"
+    java -jar "$jar" build-report --run-data "$TEST_PLANS/run-data/S1/k6-run-data.jsonl" --out "$E34_DIR/r22" \
+        --annotations "$TEST_PLANS/goldens/gate-server.json" \
+        --servermetrics "$TEST_PLANS/goldens/server-metrics.csv" \
+        --property webinsight.report.servermetrics.step=1s --property webinsight.report.junit=true \
+        --property webinsight.report.filename=E34-r22.html > "$log.console.txt" 2>&1
+    echo "$?" > "$log.exit-code.txt"
+    _e34_done r22
+}
+# One case a line: <case> <how> <annotations or -> <server data or -> [the flag the case adds]
+E34_CASES="r02 g verdict-client-pass.json -
+r03 g verdict-client-warn.json -
+r04 g verdict-client-fail.json -
+r04-failonassert g verdict-client-fail.json - -Jwebinsight.report.failonassert=true
+r05 g gate-judged-nothing.json -
+r05v g verdict-client-no-value.json -
+r05s g verdict-client-none-judged-server-judged.json server-metrics.json
+r06 g gate-broken.json -
+r07 g verdict-client-all-invalid.json -
+r08 g verdict-not-json.json -
+r09 g gate-server-fail.json -
+r10 g gate-server-fail.json server-metrics-that-does-not-exist.json
+r10-server-failonerror g gate-server-fail.json server-metrics-that-does-not-exist.json -Jwebinsight.report.server.failonerror=true
+r11 g verdict-server-pass.json server-metrics.json
+r12 g verdict-server-warn.json server-metrics.json
+r13 g gate-server-fail.json server-metrics.json
+r14 g gate-server-fail.json server-metrics.json -Jwebinsight.report.server.minimumpoints=49
+r15 g verdict-server-pass-beside-invalid.json server-metrics.json
+r16 g gate-server-coverage.json server-metrics.json
+r17 g gate-server-when-no-data.json server-metrics.json
+r18 g verdict-server-load-not-met.json server-metrics.json
+r19 g verdict-client-pass-server-fail.json server-metrics.json
+r19-failonassert g verdict-client-pass-server-fail.json server-metrics.json -Jwebinsight.report.failonassert=true
+r20 g verdict-no-gate.json server-metrics.json
+r21 zero - -
+r22 other - -"
+
+if should_run E34; then
+    E34_DIR="$RESULTS_DIR/E34"
+    E34_INPUTS="$RESULTS_DIR/E34-inputs"
+    E34_LOGS="$RESULTS_DIR/E34-logs"
+    e34_status="PASS"; e34_note=""
+    e34_report="$E34_DIR/E34-report.html"
+
+    rm -rf "$E34_DIR" "$E34_INPUTS" "$E34_LOGS"
+    mkdir -p "$E34_INPUTS" "$E34_LOGS"
+    if _report_survived_rm "$e34_report" "$RESULTS_DIR/E34-jmeter.log"; then
+        e34_status="FAIL"; e34_note="could not remove the previous report; not running over it"
+    else
+        echo "[E34] The decision table — row 1, then each row's page, $WIR_JOBS at a time ..."
+        # Connect is plain.jtl's last column and a number, so the last comma ends the row's other columns
+        sed 's/,[^,]*$//' "$TEST_PLANS/goldens/plain.jtl" > "$E34_INPUTS/plain-no-connect.jtl"
+        WIR_RUNTIME_LOG="$E34_LOGS/r01.runtime.log" run_jmeter -g "$TEST_PLANS/goldens/plain.jtl" -o "$E34_DIR" \
+            -Jwebinsight.report.filename=E34-report.html -Jwebinsight.report.junit=true \
+            > "$RESULTS_DIR/E34-jmeter.log" 2>&1
+        echo "$?" > "$E34_LOGS/r01.exit-code.txt"
+        cp "$RESULTS_DIR/E34-jmeter.log" "$E34_LOGS/r01.console.txt"
+        e34_pids=""; e34_running=0
+        while read -r e34_case e34_how e34_ann e34_data e34_flag; do
+            [[ -n "$e34_case" ]] || continue
+            case "$e34_how" in
+                g)
+                    if [[ -n "$e34_flag" ]]; then _e34_g "$e34_case" "$e34_ann" "$e34_data" "$e34_flag" &
+                    else _e34_g "$e34_case" "$e34_ann" "$e34_data" &
+                    fi ;;
+                zero)  _e34_zero_samples & ;;
+                other) _e34_other_tool & ;;
+            esac
+            e34_pids="$e34_pids $!"; e34_running=$((e34_running + 1))
+            if [[ $e34_running -ge $WIR_JOBS ]]; then
+                for _p in $e34_pids; do wait "$_p"; done
+                e34_pids=""; e34_running=0
+            fi
+        done <<< "$E34_CASES"
+        for _p in $e34_pids; do wait "$_p"; done
+    fi
+
+    if ! file_exists "$e34_report"; then
+        e34_status="FAIL"; e34_note="$(append_note "$e34_note" "HTML not generated")"
+    fi
+    while read -r e34_case _rest; do
+        [[ -n "$e34_case" ]] || continue
+        if [[ ! -f "$E34_DIR/$e34_case/E34-$e34_case.html" ]]; then
+            e34_status="FAIL"; e34_note="${e34_note:+$e34_note; }$e34_case: no page"
+        elif [[ ! -f "$E34_DIR/$e34_case/exit-code.txt" ]]; then
+            e34_status="FAIL"; e34_note="${e34_note:+$e34_note; }$e34_case: no exit code beside its page"
+        elif [[ -f "$E34_LOGS/$e34_case.stacktrace" ]]; then
+            e34_status="FAIL"; e34_note="${e34_note:+$e34_note; }$e34_case: stack trace in its console"
+        fi
+    done <<< "$E34_CASES"
+    if log_has_stacktrace "$RESULTS_DIR/E34-jmeter.log"; then
+        e34_status="FAIL"; e34_note="$(append_note "$e34_note" "Stack trace in log")"
+    fi
+    if file_exists "$e34_report"; then
+        cp "$E34_LOGS/r01.exit-code.txt" "$E34_DIR/exit-code.txt"
+        cp "$E34_LOGS/r01.console.txt" "$E34_DIR/console.txt"
+    fi
+
+    [[ "$e34_status" == "PASS" ]] && write_fixture_stamp "$E34_DIR"
+
+    record E34 "The decision table, a page for every verdict state" "$e34_status" "$e34_note"
+    echo "E34,Decision table,asserts,local,plain.jtl,$e34_status,true,true,$e34_note,$(iso_timestamp)" >> "$CSV_REPORT"
+fi
+
+# -----------------------------------------------------------------------------
 #  K1, K2 — a k6 run's report (spec 001, US3; spec 002)
 #
 #  The report of a k6 run, built by the report's own k6 adapter with no JMeter

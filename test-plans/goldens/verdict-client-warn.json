@@ -1,0 +1,15 @@
+{
+  "_comment": [
+    "M-WIR-BEHAVIOUR-01, the decision table's row 3 (G21, E34/r03): client rules only, the worst is a WARN.",
+    "GET /api/products p95 182 is over its warn band (100) and under its fail band (400); the whole-run",
+    "error rate 2.08 % is over its warn band (1) and under its fail band (10); the other two PASS.",
+    "No rule FAILs, so the run's verdict is WARN: the header reads ASSERTS WARNING and the run exits 0.",
+    "made with love for performance testing"
+  ],
+  "assertions": [
+    { "id": "products-p95-warns", "target": { "sampler": "GET /api/products" }, "metric": "p95", "warn": { "gt": 100 }, "fail": { "gt": 400 } },
+    { "id": "checkout-p95-passes", "target": { "sampler": "POST /api/checkout" }, "metric": "p95", "fail": { "gt": 1000 } },
+    { "id": "search-mean-passes", "target": { "sampler": "GET /api/search" }, "metric": "mean", "fail": { "gt": 400 } },
+    { "id": "run-error-rate-warns", "target": { "scope": "overall" }, "metric": "errorRate", "warn": { "gt": 1 }, "fail": { "gt": 10 } }
+  ]
+}

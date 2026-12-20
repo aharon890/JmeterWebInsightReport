@@ -1,0 +1,18 @@
+{
+  "_comment": [
+    "M-WIR-BEHAVIOUR-01, the decision table's row 15 (G30, E34/r15): no client rule; on kafka one server assert",
+    "PASSes beside one the file got wrong (an unknown reducer, INVALID_RULE). The verdict is what was judged:",
+    "kafka PASS, serverStatus PASS, the chip Server PASS; the broken one is a JUnit failure and said as",
+    "SERVER NOT JUDGED, and the exit stays 0 by default (server data never changes it). STRICT refuses it.",
+    "made with love for performance testing"
+  ],
+  "serverMetrics": {
+    "components": {
+      "kafka": { "type": "custom", "description": "Kafka" }
+    },
+    "asserts": [
+      { "id": "kafka-up-max-passes", "component": "kafka", "query": "up", "reduce": { "kind": "max" }, "fail": { "gt": 1000 } },
+      { "id": "typo-reducer", "component": "kafka", "query": "up", "reduce": { "kind": "maxx" }, "fail": { "gt": 1 } }
+    ]
+  }
+}

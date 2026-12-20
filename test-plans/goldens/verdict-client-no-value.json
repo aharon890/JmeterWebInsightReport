@@ -1,0 +1,14 @@
+{
+  "_comment": [
+    "M-WIR-BEHAVIOUR-01, the decision table's row 5 with its third reason (G23, E34/r05v): one client rule,",
+    "well formed, that this run cannot answer. It asks for connect time, and the run is plain.jtl saved",
+    "without its Connect column (run-goldens.sh makes it, the results field 'no-connect'), so the rule is",
+    "NOT_JUDGED / NO_VALUE: 'a JTL column the test did not write' (Tutorial 10). Nothing was judged: the",
+    "header reads ASSERTS NOT JUDGED, the JSON's status NOT_EVALUATED, its JUnit testcase is a skip, and",
+    "the run exits 0 (NO_VALUE is no configuration error).",
+    "made with love for performance testing"
+  ],
+  "assertions": [
+    { "id": "products-connect-time", "target": { "sampler": "GET /api/products" }, "metric": "connectTime", "fail": { "gt": 1000 } }
+  ]
+}
