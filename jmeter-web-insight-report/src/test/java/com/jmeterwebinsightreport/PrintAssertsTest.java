@@ -448,6 +448,7 @@ class PrintAssertsTest {
                 {"G11", "gate-catalogue.json", null},
                 {"G12", "../server-metrics/e26-server.json", null},
                 {"G14", "gate-server.client.json", "gate-server.server.json"},
+                {"G34", "gate-thin-metrics.json", null},
         };
         int compared = 0;
         for (String[] c : cases) {

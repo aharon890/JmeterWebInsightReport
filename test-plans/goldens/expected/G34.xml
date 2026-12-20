@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="JMeter Web Insight Report" tests="3" failures="3">
+  <testsuite name="JMeter Web Insight Report" tests="3" failures="3">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="GET /api/products" classname="performance">
+      <failure message="ASSERT FAIL: stdDev 40.38 ms breached &gt; 40.37 ms; latency 108.40 ms breached &gt; 108.39 ms; connectTime 4.043 ms breached &gt; 4.04 ms; receivedKbPerSec 6.642 KB/s breached &gt; 6.64 KB/s; sentKbPerSec 1.783 KB/s breached &gt; 1.78 KB/s; sampleCount 400 breached &lt; 401">
+stdDev: 40.38 ms (FAIL)
+latency: 108.40 ms (FAIL)
+connectTime: 4.043 ms (FAIL)
+receivedKbPerSec: 6.642 KB/s (FAIL)
+sentKbPerSec: 1.783 KB/s (FAIL)
+sampleCount: 400 (FAIL)
+      </failure>
+    </testcase>
+    <testcase name="GET /api/search" classname="performance">
+      <failure message="ASSERT FAIL: min 1 ms breached ≤ 1 ms">
+apdex: 0.979 (PASS)
+errorCount: 8 (WARN)
+min: 1 ms (FAIL)
+      </failure>
+    </testcase>
+    <testcase name="POST /api/checkout" classname="performance">
+      <failure message="ASSERT FAIL: errorCount 17 breached &gt; 16; max 703 ms breached ≥ 703 ms">
+stdDev: 139.78 ms (WARN)
+apdex: 0.866 (WARN)
+errorCount: 17 (FAIL)
+max: 703 ms (FAIL)
+      </failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="JMeter Web Insight Report - assertions" tests="32" failures="14" skipped="0">
+    <properties>
+      <property name="webinsight.runId" value="967a1b397b7fb1d2"/>
+    </properties>
+    <testcase name="thin-stddev-population" classname="assertions">
+    </testcase>
+    <testcase name="thin-stddev-over" classname="assertions">
+      <failure message="Assertion &apos;thin-stddev-over&apos;: stdDev 40.38 ms on GET /api/products breached &gt; 40.37 ms - stdDev 40.3755 just over 40.37">
+target:   GET /api/products
+metric:   stdDev
+criteria: fail &gt; 40.37 ms
+  [FAIL] GET /api/products = 40.38 ms
+      </failure>
+    </testcase>
+    <testcase name="thin-stddev-warn" classname="assertions">
+      <system-out>WARN: Assertion &apos;thin-stddev-warn&apos;: stdDev 139.78 ms on POST /api/checkout breached &gt; 139.7 ms - stdDev 139.7769 between warn 139.7 and fail 139.9; the n - 1 formula (139.9519) would FAIL</system-out>
+    </testcase>
+    <testcase name="thin-latency-over" classname="assertions">
+      <failure message="Assertion &apos;thin-latency-over&apos;: latency 108.40 ms on GET /api/products breached &gt; 108.39 ms - latency 108.4 just over 108.39">
+target:   GET /api/products
+metric:   latency
+criteria: fail &gt; 108.39 ms
+  [FAIL] GET /api/products = 108.40 ms
+      </failure>
+    </testcase>
+    <testcase name="thin-latency-under" classname="assertions">
+    </testcase>
+    <testcase name="thin-connect-over" classname="assertions">
+      <failure message="Assertion &apos;thin-connect-over&apos;: connectTime 4.043 ms on GET /api/products breached &gt; 4.04 ms - connect time 4.0425 just over 4.04">
+target:   GET /api/products
+metric:   connectTime
+criteria: fail &gt; 4.04 ms
+  [FAIL] GET /api/products = 4.043 ms
+      </failure>
+    </testcase>
+    <testcase name="thin-connect-under" classname="assertions">
+    </testcase>
+    <testcase name="thin-received-over" classname="assertions">
+      <failure message="Assertion &apos;thin-received-over&apos;: receivedKbPerSec 6.642 KB/s on GET /api/products breached &gt; 6.64 KB/s - received 6.6416 KB/s just over 6.64; over the whole run&apos;s window it would read 6.6053 and PASS">
+target:   GET /api/products
+metric:   receivedKbPerSec
+criteria: fail &gt; 6.64 KB/s
+  [FAIL] GET /api/products = 6.642 KB/s
+      </failure>
+    </testcase>
+    <testcase name="thin-received-under" classname="assertions">
+    </testcase>
+    <testcase name="thin-sent-over" classname="assertions">
+      <failure message="Assertion &apos;thin-sent-over&apos;: sentKbPerSec 1.783 KB/s on GET /api/products breached &gt; 1.78 KB/s - sent 1.7830 KB/s just over 1.78">
+target:   GET /api/products
+metric:   sentKbPerSec
+criteria: fail &gt; 1.78 KB/s
+  [FAIL] GET /api/products = 1.783 KB/s
+      </failure>
+    </testcase>
+    <testcase name="thin-sent-under" classname="assertions">
+    </testcase>
+    <testcase name="thin-apdex-under-floor" classname="assertions">
+    </testcase>
+    <testcase name="thin-apdex-over-floor" classname="assertions">
+    </testcase>
+    <testcase name="thin-apdex-warn" classname="assertions">
+      <system-out>WARN: Assertion &apos;thin-apdex-warn&apos;: apdex 0.866 on POST /api/checkout breached &lt; 0.867 - Apdex 0.86625 between warn 0.867 and fail 0.866: the 17 failed samples count as frustrated</system-out>
+    </testcase>
+    <testcase name="thin-samples-short" classname="assertions">
+      <failure message="Assertion &apos;thin-samples-short&apos;: sampleCount 400 on GET /api/products breached &lt; 401 - 400 samples, one short of 401">
+target:   GET /api/products
+metric:   sampleCount
+criteria: fail &lt; 401
+  [FAIL] GET /api/products = 400
+      </failure>
+    </testcase>
+    <testcase name="thin-samples-on-floor" classname="assertions">
+    </testcase>
+    <testcase name="thin-errors-over" classname="assertions">
+      <failure message="Assertion &apos;thin-errors-over&apos;: errorCount 17 on POST /api/checkout breached &gt; 16 - 17 errors, one over 16">
+target:   POST /api/checkout
+metric:   errorCount
+criteria: fail &gt; 16
+  [FAIL] POST /api/checkout = 17
+      </failure>
+    </testcase>
+    <testcase name="thin-errors-on-limit" classname="assertions">
+    </testcase>
+    <testcase name="thin-errors-on-gte" classname="assertions">
+      <system-out>WARN: Assertion &apos;thin-errors-on-gte&apos;: errorCount 8 on GET /api/search breached ≥ 8 - 8 errors on warn &gt;= 8</system-out>
+    </testcase>
+    <testcase name="thin-min-on-lte" classname="assertions">
+      <failure message="Assertion &apos;thin-min-on-lte&apos;: min 1 ms on GET /api/search breached ≤ 1 ms - min 1 ms on its floor, which lte breaches">
+target:   GET /api/search
+metric:   min
+criteria: fail ≤ 1 ms
+  [FAIL] GET /api/search = 1 ms
+      </failure>
+    </testcase>
+    <testcase name="thin-min-on-lt" classname="assertions">
+    </testcase>
+    <testcase name="thin-max-on-gte" classname="assertions">
+      <failure message="Assertion &apos;thin-max-on-gte&apos;: max 703 ms on POST /api/checkout breached ≥ 703 ms - max 703 ms on its limit, which gte breaches">
+target:   POST /api/checkout
+metric:   max
+criteria: fail ≥ 703 ms
+  [FAIL] POST /api/checkout = 703 ms
+      </failure>
+    </testcase>
+    <testcase name="thin-max-on-gt" classname="assertions">
+    </testcase>
+    <testcase name="thin-run-samples-short" classname="assertions">
+      <failure message="Assertion &apos;thin-run-samples-short&apos;: totalSamples 1200 on Whole run breached &lt; 1201 - 1200 samples, one short of 1201">
+target:   Whole run
+metric:   totalSamples
+criteria: fail &lt; 1201
+  [FAIL] Whole run = 1200
+      </failure>
+    </testcase>
+    <testcase name="thin-run-samples-on-floor" classname="assertions">
+    </testcase>
+    <testcase name="thin-run-duration-over" classname="assertions">
+      <failure message="Assertion &apos;thin-run-duration-over&apos;: duration 48.464 s on Whole run breached &gt; 48.463 s - 48.464 s just over 48.463">
+target:   Whole run
+metric:   duration
+criteria: fail &gt; 48.463 s
+  [FAIL] Whole run = 48.464 s
+      </failure>
+    </testcase>
+    <testcase name="thin-run-duration-under" classname="assertions">
+    </testcase>
+    <testcase name="thin-run-threads-short" classname="assertions">
+      <failure message="Assertion &apos;thin-run-threads-short&apos;: maxThreads 3 on Whole run breached &lt; 4 - 3 threads at most, one short of 4">
+target:   Whole run
+metric:   maxThreads
+criteria: fail &lt; 4
+  [FAIL] Whole run = 3
+      </failure>
+    </testcase>
+    <testcase name="thin-run-threads-on-floor" classname="assertions">
+    </testcase>
+    <testcase name="thin-run-threads-on-lte" classname="assertions">
+      <system-out>WARN: Assertion &apos;thin-run-threads-on-lte&apos;: maxThreads 3 on Whole run breached ≤ 3 - 3 threads on warn &lt;= 3</system-out>
+    </testcase>
+    <testcase name="thin-run-apdex-under-floor" classname="assertions">
+      <failure message="Assertion &apos;thin-run-apdex-under-floor&apos;: apdex 0.948 on Whole run breached &lt; 0.9484 - Apdex 0.948333 just under 0.9484; per-sampler scores rounded first (0.95) would PASS">
+target:   Whole run
+metric:   apdex
+criteria: fail &lt; 0.9484
+  [FAIL] Whole run = 0.948
+      </failure>
+    </testcase>
+    <testcase name="thin-run-apdex-over-floor" classname="assertions">
+      <failure message="Assertion &apos;thin-run-apdex-over-floor&apos;: apdex 0.948 on Whole run breached &lt; 0.9483 - Apdex 0.948333 just over 0.9483">
+target:   Whole run
+metric:   apdex
+criteria: fail &lt; 0.9483
+  [FAIL] Whole run = 0.948
+      </failure>
+    </testcase>
+  </testsuite>
+</testsuites>

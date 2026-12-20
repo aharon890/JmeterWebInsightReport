@@ -996,6 +996,192 @@
                 "fail": { "gt": 10 } },
       "expect": { "status": "NOT_JUDGED", "notJudged": "INVALID_RULE", "matched": 0,
                   "reason": "is not available per sampler" }
+    },
+    {
+      "_why": "M-WIR-CALCULATIONS-02: each thin metric judged on both sides of its limit, from the sampler stats above, by hand.",
+      "name": "latency 100 ms against fail > 99.99: just over its limit",
+      "rule": { "id": "thin-latency-just-over", "target": { "sampler": "GET /api/products" }, "metric": "latency", "fail": { "gt": 99.99 } },
+      "expect": { "status": "FAIL", "matched": 1, "matches": [{ "sampler": "GET /api/products", "actual": 100, "status": "FAIL" }] }
+    },
+    {
+      "name": "latency 100 ms against fail > 100: on its limit, which gt does not breach",
+      "rule": { "id": "thin-latency-on-gt", "target": { "sampler": "GET /api/products" }, "metric": "latency", "fail": { "gt": 100 } },
+      "expect": { "status": "PASS", "matched": 1, "matches": [{ "sampler": "GET /api/products", "actual": 100, "status": "PASS" }] }
+    },
+    {
+      "name": "connectTime 15 ms against fail >= 15: on its limit, which gte breaches",
+      "rule": { "id": "thin-connect-on-gte", "target": { "sampler": "GET /api/products" }, "metric": "connectTime", "fail": { "gte": 15 } },
+      "expect": { "status": "FAIL", "matched": 1, "matches": [{ "sampler": "GET /api/products", "actual": 15, "status": "FAIL" }] }
+    },
+    {
+      "name": "connectTime 15 ms against fail > 15.01: just under its limit",
+      "rule": { "id": "thin-connect-just-under", "target": { "sampler": "GET /api/products" }, "metric": "connectTime", "fail": { "gt": 15.01 } },
+      "expect": { "status": "PASS", "matched": 1, "matches": [{ "sampler": "GET /api/products", "actual": 15, "status": "PASS" }] }
+    },
+    {
+      "name": "receivedKbPerSec 45056 B/s = 44 KB/s against fail > 43.99: just over",
+      "rule": { "id": "thin-received-just-over", "target": { "sampler": "GET /api/products" }, "metric": "receivedKbPerSec", "fail": { "gt": 43.99 } },
+      "expect": { "status": "FAIL", "matched": 1, "matches": [{ "sampler": "GET /api/products", "actual": 44, "status": "FAIL" }] }
+    },
+    {
+      "name": "receivedKbPerSec 44 KB/s against fail > 44: on it; a kB of 1000 bytes (45.056) would fail",
+      "rule": { "id": "thin-received-on-gt", "target": { "sampler": "GET /api/products" }, "metric": "receivedKbPerSec", "fail": { "gt": 44 } },
+      "expect": { "status": "PASS", "matched": 1, "matches": [{ "sampler": "GET /api/products", "actual": 44, "status": "PASS" }] }
+    },
+    {
+      "name": "sentKbPerSec 8192 B/s = 8 KB/s against warn >= 8: on its limit, which gte breaches",
+      "rule": { "id": "thin-sent-on-gte", "target": { "sampler": "GET /api/products" }, "metric": "sentKbPerSec", "warn": { "gte": 8 } },
+      "expect": { "status": "WARN", "matched": 1, "matches": [{ "sampler": "GET /api/products", "actual": 8, "status": "WARN" }] }
+    },
+    {
+      "name": "sentKbPerSec 8 KB/s against fail > 8: on it; a kB of 1000 bytes (8.192) would fail",
+      "rule": { "id": "thin-sent-on-gt", "target": { "sampler": "GET /api/products" }, "metric": "sentKbPerSec", "fail": { "gt": 8 } },
+      "expect": { "status": "PASS", "matched": 1, "matches": [{ "sampler": "GET /api/products", "actual": 8, "status": "PASS" }] }
+    },
+    {
+      "name": "stdDev 55 ms against fail > 54.99: just over its limit",
+      "rule": { "id": "thin-stddev-just-over", "target": { "sampler": "GET /api/products" }, "metric": "stdDev", "fail": { "gt": 54.99 } },
+      "expect": { "status": "FAIL", "matched": 1, "matches": [{ "sampler": "GET /api/products", "actual": 55, "status": "FAIL" }] }
+    },
+    {
+      "name": "stdDev 55 ms against fail > 55: on its limit, which gt does not breach",
+      "rule": { "id": "thin-stddev-on-gt", "target": { "sampler": "GET /api/products" }, "metric": "stdDev", "fail": { "gt": 55 } },
+      "expect": { "status": "PASS", "matched": 1, "matches": [{ "sampler": "GET /api/products", "actual": 55, "status": "PASS" }] }
+    },
+    {
+      "name": "stdDev 220 ms between warn > 219 and fail > 221: a warning",
+      "rule": { "id": "thin-stddev-warn-band", "target": { "sampler": "POST /api/checkout" }, "metric": "stdDev", "warn": { "gt": 219 }, "fail": { "gt": 221 } },
+      "expect": { "status": "WARN", "matched": 1, "matches": [{ "sampler": "POST /api/checkout", "actual": 220, "status": "WARN" }] }
+    },
+    {
+      "name": "apdex 0.61 against fail < 0.611: just under its floor",
+      "rule": { "id": "thin-apdex-just-under-floor", "target": { "sampler": "POST /api/checkout" }, "metric": "apdex", "fail": { "lt": 0.611 } },
+      "expect": { "status": "FAIL", "matched": 1, "matches": [{ "sampler": "POST /api/checkout", "actual": 0.61, "status": "FAIL" }] }
+    },
+    {
+      "name": "apdex 0.61 against fail < 0.61: on its floor, which lt does not breach",
+      "rule": { "id": "thin-apdex-on-lt", "target": { "sampler": "POST /api/checkout" }, "metric": "apdex", "fail": { "lt": 0.61 } },
+      "expect": { "status": "PASS", "matched": 1, "matches": [{ "sampler": "POST /api/checkout", "actual": 0.61, "status": "PASS" }] }
+    },
+    {
+      "name": "apdex 1.0 against fail <= 1: on its floor, which lte breaches",
+      "rule": { "id": "thin-apdex-perfect-on-lte", "target": { "sampler": "POST /api/health-probe" }, "metric": "apdex", "fail": { "lte": 1 } },
+      "expect": { "status": "FAIL", "matched": 1, "matches": [{ "sampler": "POST /api/health-probe", "actual": 1, "status": "FAIL" }] }
+    },
+    {
+      "name": "sampleCount 1500 against fail < 1501: one sample short of its floor",
+      "rule": { "id": "thin-samples-one-short", "target": { "sampler": "GET /api/products" }, "metric": "sampleCount", "fail": { "lt": 1501 } },
+      "expect": { "status": "FAIL", "matched": 1, "matches": [{ "sampler": "GET /api/products", "actual": 1500, "status": "FAIL" }] }
+    },
+    {
+      "name": "sampleCount 1500 against fail < 1500: on its floor, which lt does not breach",
+      "rule": { "id": "thin-samples-on-lt", "target": { "sampler": "GET /api/products" }, "metric": "sampleCount", "fail": { "lt": 1500 } },
+      "expect": { "status": "PASS", "matched": 1, "matches": [{ "sampler": "GET /api/products", "actual": 1500, "status": "PASS" }] }
+    },
+    {
+      "name": "errorCount 45 against fail > 44: one error over its limit",
+      "rule": { "id": "thin-errors-one-over", "target": { "sampler": "POST /api/checkout" }, "metric": "errorCount", "fail": { "gt": 44 } },
+      "expect": { "status": "FAIL", "matched": 1, "matches": [{ "sampler": "POST /api/checkout", "actual": 45, "status": "FAIL" }] }
+    },
+    {
+      "name": "errorCount 45 against fail > 45: on its limit, which gt does not breach",
+      "rule": { "id": "thin-errors-on-gt", "target": { "sampler": "POST /api/checkout" }, "metric": "errorCount", "fail": { "gt": 45 } },
+      "expect": { "status": "PASS", "matched": 1, "matches": [{ "sampler": "POST /api/checkout", "actual": 45, "status": "PASS" }] }
+    },
+    {
+      "name": "errorCount 0 against fail > 0: none, so no breach",
+      "rule": { "id": "thin-errors-none-on-gt-zero", "target": { "sampler": "GET /api/products" }, "metric": "errorCount", "fail": { "gt": 0 } },
+      "expect": { "status": "PASS", "matched": 1, "matches": [{ "sampler": "GET /api/products", "actual": 0, "status": "PASS" }] }
+    },
+    {
+      "name": "min 150 ms against fail < 150.5: just under its floor",
+      "rule": { "id": "thin-min-just-under", "target": { "sampler": "POST /api/checkout" }, "metric": "min", "fail": { "lt": 150.5 } },
+      "expect": { "status": "FAIL", "matched": 1, "matches": [{ "sampler": "POST /api/checkout", "actual": 150, "status": "FAIL" }] }
+    },
+    {
+      "name": "min 150 ms against fail < 150: on its floor, which lt does not breach",
+      "rule": { "id": "thin-min-on-lt", "target": { "sampler": "POST /api/checkout" }, "metric": "min", "fail": { "lt": 150 } },
+      "expect": { "status": "PASS", "matched": 1, "matches": [{ "sampler": "POST /api/checkout", "actual": 150, "status": "PASS" }] }
+    },
+    {
+      "name": "max 620 ms against fail > 619.99: just over its limit",
+      "rule": { "id": "thin-max-just-over", "target": { "sampler": "GET /api/products" }, "metric": "max", "fail": { "gt": 619.99 } },
+      "expect": { "status": "FAIL", "matched": 1, "matches": [{ "sampler": "GET /api/products", "actual": 620, "status": "FAIL" }] }
+    },
+    {
+      "name": "max 620 ms against fail >= 620.01: just under its limit",
+      "rule": { "id": "thin-max-just-under", "target": { "sampler": "GET /api/products" }, "metric": "max", "fail": { "gte": 620.01 } },
+      "expect": { "status": "PASS", "matched": 1, "matches": [{ "sampler": "GET /api/products", "actual": 620, "status": "PASS" }] }
+    },
+    {
+      "name": "maxThreads 20 against fail < 21: one thread short of the load asked for",
+      "rule": { "id": "thin-threads-one-short", "target": { "scope": "overall" }, "metric": "maxThreads", "fail": { "lt": 21 } },
+      "expect": { "status": "FAIL", "matched": 1 }
+    },
+    {
+      "name": "maxThreads 20 against fail < 20: on its floor, which lt does not breach",
+      "rule": { "id": "thin-threads-on-lt", "target": { "scope": "overall" }, "metric": "maxThreads", "fail": { "lt": 20 } },
+      "expect": { "status": "PASS", "matched": 1 }
+    },
+    {
+      "name": "maxThreads 20 against warn <= 20: on its floor, which lte breaches",
+      "rule": { "id": "thin-threads-on-lte", "target": { "scope": "overall" }, "metric": "maxThreads", "warn": { "lte": 20 } },
+      "expect": { "status": "WARN", "matched": 1 }
+    },
+    {
+      "name": "duration 120 s against fail > 119.999: just over its limit",
+      "rule": { "id": "thin-duration-just-over", "target": { "scope": "overall" }, "metric": "duration", "fail": { "gt": 119.999 } },
+      "expect": { "status": "FAIL", "matched": 1 }
+    },
+    {
+      "name": "duration 120 s against fail > 120: on its limit, which gt does not breach",
+      "rule": { "id": "thin-duration-on-gt", "target": { "scope": "overall" }, "metric": "duration", "fail": { "gt": 120 } },
+      "expect": { "status": "PASS", "matched": 1 }
+    },
+    {
+      "name": "totalSamples 3312 against fail < 3313: one sample short of its floor",
+      "rule": { "id": "thin-total-one-short", "target": { "scope": "overall" }, "metric": "totalSamples", "fail": { "lt": 3313 } },
+      "expect": { "status": "FAIL", "matched": 1 }
+    },
+    {
+      "name": "totalSamples 3312 against fail < 3312: on its floor; a whole run without the hidden sampler (3300) would fail",
+      "rule": { "id": "thin-total-on-lt", "target": { "scope": "overall" }, "metric": "totalSamples", "fail": { "lt": 3312 } },
+      "expect": { "status": "PASS", "matched": 1 }
+    },
+    {
+      "name": "whole-run apdex 0.8596 against fail < 0.87: under its floor",
+      "rule": { "id": "thin-run-apdex-under-floor", "target": { "scope": "overall" }, "metric": "apdex", "fail": { "lt": 0.87 } },
+      "expect": { "status": "FAIL", "matched": 1 }
+    },
+    {
+      "name": "whole-run apdex 0.8596 against fail < 0.85: over its floor",
+      "rule": { "id": "thin-run-apdex-over-floor", "target": { "scope": "overall" }, "metric": "apdex", "fail": { "lt": 0.85 } },
+      "expect": { "status": "PASS", "matched": 1 }
+    },
+    {
+      "name": "mean 120 ms against fail > 119.99: just over its limit",
+      "rule": { "id": "thin-mean-just-over", "target": { "sampler": "GET /api/products" }, "metric": "mean", "fail": { "gt": 119.99 } },
+      "expect": { "status": "FAIL", "matched": 1, "matches": [{ "sampler": "GET /api/products", "actual": 120, "status": "FAIL" }] }
+    },
+    {
+      "name": "mean 120 ms against fail > 120: on its limit, which gt does not breach",
+      "rule": { "id": "thin-mean-on-gt", "target": { "sampler": "GET /api/products" }, "metric": "mean", "fail": { "gt": 120 } },
+      "expect": { "status": "PASS", "matched": 1, "matches": [{ "sampler": "GET /api/products", "actual": 120, "status": "PASS" }] }
+    },
+    {
+      "name": "median 110 ms against fail > 110: on its limit, which gt does not breach",
+      "rule": { "id": "thin-median-on-gt", "target": { "sampler": "GET /api/products" }, "metric": "median", "fail": { "gt": 110 } },
+      "expect": { "status": "PASS", "matched": 1, "matches": [{ "sampler": "GET /api/products", "actual": 110, "status": "PASS" }] }
+    },
+    {
+      "name": "whole-run mean 974400 / 3312 = 294.2 ms against fail > 294: over its limit",
+      "rule": { "id": "thin-run-mean-over", "target": { "scope": "overall" }, "metric": "mean", "fail": { "gt": 294 } },
+      "expect": { "status": "FAIL", "matched": 1 }
+    },
+    {
+      "name": "whole-run mean 294.2 ms against fail > 294.5: under its limit",
+      "rule": { "id": "thin-run-mean-under", "target": { "scope": "overall" }, "metric": "mean", "fail": { "gt": 294.5 } },
+      "expect": { "status": "PASS", "matched": 1 }
     }
   ],
   "gateCases": [

@@ -83,7 +83,13 @@ CASES=(
     "G31|verdict-server-load-not-met.json|-|server-metrics.json"
     "G32|verdict-client-pass-server-fail.json|-|server-metrics.json"
     "G33|verdict-no-gate.json|-|server-metrics.json"
+    "G34|gate-thin-metrics.json|-|-"
 )
+# G34 is M-WIR-CALCULATIONS-02: the metrics no other golden judges near a limit (latency, connect time, both KB/s,
+# the standard deviation, Apdex, the counts, min, max, threads and duration), each by a rule just over its limit and
+# one on or just under it, over plain.jtl. The limits come from the file by JMeter's definitions (the second judge's
+# reader, and JMeter 5.6.3's own StatCalculatorLong for the standard deviation), never from WIR, so a change of
+# formula flips a verdict: the population standard deviation passes `fail gt 40.4` where the n - 1 one fails it.
 # G20-G33 are M-WIR-BEHAVIOUR-01: the rows of the decision table (WIR's docs; the list is in
 # test-plans/playwright/tests/verdict-states.spec.ts) that no golden reached, each over plain.jtl
 # with limits set by hand around its figures (worked out from the file, not by WIR). The words each

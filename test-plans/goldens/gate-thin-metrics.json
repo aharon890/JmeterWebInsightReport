@@ -1,0 +1,375 @@
+{
+  "_comment": [
+    "G34: the thin metrics on both sides of their limits, client rules only, over plain.jtl (M-WIR-CALCULATIONS-02).",
+    "Every band sits a hair from the number the second judge works out from plain.jtl by JMeter's Aggregate Report",
+    "definitions (second-judge.mjs readResults; the standard deviation also by JMeter 5.6.3's own StatCalculatorLong),",
+    "never from WIR: a rule just over its limit, and one just under it or on it, for each metric. A change of",
+    "formula flips a verdict and R06 fails: the sample standard deviation (n - 1), a kB of 1000 bytes, the whole run's",
+    "window for a sampler's rate, failed samples counted into Apdex, per-sampler Apdex rounded before the whole run.",
+    "plain.jtl: GET /api/products stdDev 40.3755 (n - 1: 40.4261), latency 108.4, connect 4.0425, received 6.6416 KB/s",
+    "(over its own 48.199 s; 1000-byte kB 6.8010), sent 1.7830 KB/s, 400 samples; POST /api/checkout stdDev 139.7769",
+    "(n - 1: 139.9519), Apdex 0.86625 ((310 + 73/2) / 400), 17 errors, max 703; GET /api/search Apdex 0.97875, 8 errors,",
+    "min 1; the whole run 1200 samples, 48.464 s, 3 threads at most (allThreads), Apdex 0.948333 ((1101 + 74/2) / 1200)."
+  ],
+  "version": "1.0",
+  "assertions": [
+    {
+      "id": "thin-stddev-population",
+      "description": "stdDev 40.3755 under 40.4: PASS by the population formula JMeter uses; the n - 1 formula (40.4261) would FAIL",
+      "target": {
+        "sampler": "GET /api/products"
+      },
+      "metric": "stdDev",
+      "fail": {
+        "gt": 40.4
+      }
+    },
+    {
+      "id": "thin-stddev-over",
+      "description": "stdDev 40.3755 just over 40.37",
+      "target": {
+        "sampler": "GET /api/products"
+      },
+      "metric": "stdDev",
+      "fail": {
+        "gt": 40.37
+      }
+    },
+    {
+      "id": "thin-stddev-warn",
+      "description": "stdDev 139.7769 between warn 139.7 and fail 139.9; the n - 1 formula (139.9519) would FAIL",
+      "target": {
+        "sampler": "POST /api/checkout"
+      },
+      "metric": "stdDev",
+      "warn": {
+        "gt": 139.7
+      },
+      "fail": {
+        "gt": 139.9
+      }
+    },
+    {
+      "id": "thin-latency-over",
+      "description": "latency 108.4 just over 108.39",
+      "target": {
+        "sampler": "GET /api/products"
+      },
+      "metric": "latency",
+      "fail": {
+        "gt": 108.39
+      }
+    },
+    {
+      "id": "thin-latency-under",
+      "description": "latency 108.4 just under 108.41",
+      "target": {
+        "sampler": "GET /api/products"
+      },
+      "metric": "latency",
+      "fail": {
+        "gt": 108.41
+      }
+    },
+    {
+      "id": "thin-connect-over",
+      "description": "connect time 4.0425 just over 4.04",
+      "target": {
+        "sampler": "GET /api/products"
+      },
+      "metric": "connectTime",
+      "fail": {
+        "gt": 4.04
+      }
+    },
+    {
+      "id": "thin-connect-under",
+      "description": "connect time 4.0425 just under 4.045",
+      "target": {
+        "sampler": "GET /api/products"
+      },
+      "metric": "connectTime",
+      "fail": {
+        "gt": 4.045
+      }
+    },
+    {
+      "id": "thin-received-over",
+      "description": "received 6.6416 KB/s just over 6.64; over the whole run's window it would read 6.6053 and PASS",
+      "target": {
+        "sampler": "GET /api/products"
+      },
+      "metric": "receivedKbPerSec",
+      "fail": {
+        "gt": 6.64
+      }
+    },
+    {
+      "id": "thin-received-under",
+      "description": "received 6.6416 KB/s under 6.65; a 1000-byte kB (6.8010) would FAIL",
+      "target": {
+        "sampler": "GET /api/products"
+      },
+      "metric": "receivedKbPerSec",
+      "fail": {
+        "gt": 6.65
+      }
+    },
+    {
+      "id": "thin-sent-over",
+      "description": "sent 1.7830 KB/s just over 1.78",
+      "target": {
+        "sampler": "GET /api/products"
+      },
+      "metric": "sentKbPerSec",
+      "fail": {
+        "gt": 1.78
+      }
+    },
+    {
+      "id": "thin-sent-under",
+      "description": "sent 1.7830 KB/s under 1.79; a 1000-byte kB (1.8258) would FAIL",
+      "target": {
+        "sampler": "GET /api/products"
+      },
+      "metric": "sentKbPerSec",
+      "fail": {
+        "gt": 1.79
+      }
+    },
+    {
+      "id": "thin-apdex-under-floor",
+      "description": "Apdex 0.97875 just under its floor 0.979",
+      "target": {
+        "sampler": "GET /api/search"
+      },
+      "metric": "apdex",
+      "fail": {
+        "lt": 0.979
+      }
+    },
+    {
+      "id": "thin-apdex-over-floor",
+      "description": "Apdex 0.97875 just over its floor 0.978",
+      "target": {
+        "sampler": "GET /api/search"
+      },
+      "metric": "apdex",
+      "fail": {
+        "lt": 0.978
+      }
+    },
+    {
+      "id": "thin-apdex-warn",
+      "description": "Apdex 0.86625 between warn 0.867 and fail 0.866: the 17 failed samples count as frustrated",
+      "target": {
+        "sampler": "POST /api/checkout"
+      },
+      "metric": "apdex",
+      "warn": {
+        "lt": 0.867
+      },
+      "fail": {
+        "lt": 0.866
+      }
+    },
+    {
+      "id": "thin-samples-short",
+      "description": "400 samples, one short of 401",
+      "target": {
+        "sampler": "GET /api/products"
+      },
+      "metric": "sampleCount",
+      "fail": {
+        "lt": 401
+      }
+    },
+    {
+      "id": "thin-samples-on-floor",
+      "description": "400 samples on the floor 400, which lt does not breach",
+      "target": {
+        "sampler": "GET /api/products"
+      },
+      "metric": "sampleCount",
+      "fail": {
+        "lt": 400
+      }
+    },
+    {
+      "id": "thin-errors-over",
+      "description": "17 errors, one over 16",
+      "target": {
+        "sampler": "POST /api/checkout"
+      },
+      "metric": "errorCount",
+      "fail": {
+        "gt": 16
+      }
+    },
+    {
+      "id": "thin-errors-on-limit",
+      "description": "17 errors on the limit 17, which gt does not breach",
+      "target": {
+        "sampler": "POST /api/checkout"
+      },
+      "metric": "errorCount",
+      "fail": {
+        "gt": 17
+      }
+    },
+    {
+      "id": "thin-errors-on-gte",
+      "description": "8 errors on warn >= 8",
+      "target": {
+        "sampler": "GET /api/search"
+      },
+      "metric": "errorCount",
+      "warn": {
+        "gte": 8
+      }
+    },
+    {
+      "id": "thin-min-on-lte",
+      "description": "min 1 ms on its floor, which lte breaches",
+      "target": {
+        "sampler": "GET /api/search"
+      },
+      "metric": "min",
+      "fail": {
+        "lte": 1
+      }
+    },
+    {
+      "id": "thin-min-on-lt",
+      "description": "min 1 ms on its floor, which lt does not breach",
+      "target": {
+        "sampler": "GET /api/search"
+      },
+      "metric": "min",
+      "fail": {
+        "lt": 1
+      }
+    },
+    {
+      "id": "thin-max-on-gte",
+      "description": "max 703 ms on its limit, which gte breaches",
+      "target": {
+        "sampler": "POST /api/checkout"
+      },
+      "metric": "max",
+      "fail": {
+        "gte": 703
+      }
+    },
+    {
+      "id": "thin-max-on-gt",
+      "description": "max 703 ms on its limit, which gt does not breach",
+      "target": {
+        "sampler": "POST /api/checkout"
+      },
+      "metric": "max",
+      "fail": {
+        "gt": 703
+      }
+    },
+    {
+      "id": "thin-run-samples-short",
+      "description": "1200 samples, one short of 1201",
+      "target": {
+        "scope": "overall"
+      },
+      "metric": "totalSamples",
+      "fail": {
+        "lt": 1201
+      }
+    },
+    {
+      "id": "thin-run-samples-on-floor",
+      "description": "1200 samples on the floor 1200, which lt does not breach",
+      "target": {
+        "scope": "overall"
+      },
+      "metric": "totalSamples",
+      "fail": {
+        "lt": 1200
+      }
+    },
+    {
+      "id": "thin-run-duration-over",
+      "description": "48.464 s just over 48.463",
+      "target": {
+        "scope": "overall"
+      },
+      "metric": "duration",
+      "fail": {
+        "gt": 48.463
+      }
+    },
+    {
+      "id": "thin-run-duration-under",
+      "description": "48.464 s just under 48.465",
+      "target": {
+        "scope": "overall"
+      },
+      "metric": "duration",
+      "fail": {
+        "gt": 48.465
+      }
+    },
+    {
+      "id": "thin-run-threads-short",
+      "description": "3 threads at most, one short of 4",
+      "target": {
+        "scope": "overall"
+      },
+      "metric": "maxThreads",
+      "fail": {
+        "lt": 4
+      }
+    },
+    {
+      "id": "thin-run-threads-on-floor",
+      "description": "3 threads on the floor 3, which lt does not breach",
+      "target": {
+        "scope": "overall"
+      },
+      "metric": "maxThreads",
+      "fail": {
+        "lt": 3
+      }
+    },
+    {
+      "id": "thin-run-threads-on-lte",
+      "description": "3 threads on warn <= 3",
+      "target": {
+        "scope": "overall"
+      },
+      "metric": "maxThreads",
+      "warn": {
+        "lte": 3
+      }
+    },
+    {
+      "id": "thin-run-apdex-under-floor",
+      "description": "Apdex 0.948333 just under 0.9484; per-sampler scores rounded first (0.95) would PASS",
+      "target": {
+        "scope": "overall"
+      },
+      "metric": "apdex",
+      "fail": {
+        "lt": 0.9484
+      }
+    },
+    {
+      "id": "thin-run-apdex-over-floor",
+      "description": "Apdex 0.948333 just over 0.9483",
+      "target": {
+        "scope": "overall"
+      },
+      "metric": "apdex",
+      "fail": {
+        "lt": 0.9483
+      }
+    }
+  ]
+}
