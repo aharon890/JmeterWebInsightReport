@@ -523,4 +523,28 @@ class AssertionParityTest {
         assertTrue(corridors >= 1, "no corridor case carries an attainment: the worst match of a "
                 + "corridor is held by no vector");
     }
+
+    /**
+     * Each metric a rule can name is judged on both sides of its limit (M-WIR-CALCULATIONS-02): at
+     * least one vector breaches a band on it (WARN or FAIL) and at least one sits on or inside its
+     * band (PASS). A metric with one case says only that one side works.
+     */
+    @org.junit.jupiter.api.Test
+    void everyMetricIsJudgedOnBothSidesOfItsLimit() throws IOException {
+        List<String> metrics = Arrays.asList("sampleCount", "errorCount", "errorRate", "mean", "min", "max",
+                "stdDev", "latency", "connectTime", "throughput", "receivedKbPerSec", "sentKbPerSec", "apdex",
+                "totalSamples", "duration", "maxThreads");
+        Map<String, List<String>> sides = new LinkedHashMap<>();
+        for (JsonNode c : vectors().get("cases")) {
+            String metric = c.get("rule").path("metric").asText();
+            String status = c.get("expect").get("status").asText();
+            if (!metrics.contains(metric) || "NOT_JUDGED".equals(status)) continue;
+            sides.computeIfAbsent(metric, k -> new ArrayList<>()).add("PASS".equals(status) ? "inside" : "breached");
+        }
+        for (String metric : metrics) {
+            List<String> seen = sides.getOrDefault(metric, Collections.emptyList());
+            assertTrue(seen.contains("breached") && seen.contains("inside"),
+                    metric + " is judged on one side of its limit only: " + seen);
+        }
+    }
 }
