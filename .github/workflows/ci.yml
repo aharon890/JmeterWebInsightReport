@@ -180,6 +180,7 @@ jobs:
           selftest_fixture_stamps
           selftest_failed_regeneration
           selftest_report_gate_verdict
+          selftest_report_generator_temp_dirs
 
       # The jq a pipeline gates with lives in one file, test-plans/goldens/jq-gate.txt, and every
       # line of it is run over the golden CI/CD documents its CASES line names — G5-G8 among them,

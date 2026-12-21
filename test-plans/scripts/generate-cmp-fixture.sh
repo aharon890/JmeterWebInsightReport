@@ -132,16 +132,18 @@ build_k6() {
 # report, in a directory of its own, its page and JSON moved up beside the current one as the
 # other pairs keep them; last, the two files copied in under the names the specs read. The first
 # log is written beside the directory and moved in after, as the directory must be empty for -o.
+# Through run_jmeter, which gives each -g a report generator temp folder of its own: these two run
+# beside the fixture suite's -g rows in R04, from the same working folder.
 if [[ "$BASELINE_TOOL" == "hand" ]]; then
     echo "[CMP] Current: compare-known-answers/current.jtl, compared against its baseline.jtl ..."
-    "$JMETER" -g "$KNOWN/current.jtl" -o "$CMP_DIR" \
+    run_jmeter -g "$KNOWN/current.jtl" -o "$CMP_DIR" \
         -Jwebinsight.report.filename="$REPORT" \
         -Jwebinsight.report.title="Known answers current" \
         -Jwebinsight.report.baseline="$KNOWN/baseline.jtl" \
         "${KNOWN_THRESHOLDS[@]}" > "$RESULTS_DIR/$CMP_ID-jmeter-current.log" 2>&1
     mv "$RESULTS_DIR/$CMP_ID-jmeter-current.log" "$CMP_DIR/jmeter-current.log"
     echo "[CMP] Baseline: compare-known-answers/baseline.jtl, on its own ..."
-    "$JMETER" -g "$KNOWN/baseline.jtl" -o "$CMP_DIR/baseline-report" \
+    run_jmeter -g "$KNOWN/baseline.jtl" -o "$CMP_DIR/baseline-report" \
         -Jwebinsight.report.filename="baseline.html" \
         -Jwebinsight.report.title="Known answers baseline" > "$CMP_DIR/jmeter-baseline.log" 2>&1
     mv "$CMP_DIR/baseline-report/baseline.html" "$CMP_DIR/baseline-report/baseline.json" "$CMP_DIR/" 2>/dev/null

@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Configuration & Runtime Scenario Tests (C01-C48)
+#  Configuration & Runtime Scenario Tests (C01-C51)
 #  Defaults, paths, JUnit XML, Apdex, ramp-up, timestamp filenames, output logging
 #
 #  C01-C16 are the original configuration cases. C17-C31 cover output paths: every
 #  one corresponds to a finding that was reproduced against a real JMeter run and was
-#  invisible to this suite. C30 asserts the logging that makes the rest assertable.
+#  invisible to this suite. C30 asserts the logging that makes the rest assertable. C49-C51 are the
+#  settings in a real JMeter, case by case (settings-cases.js; see the block above print_summary).
 #
 #  Assumes the plugin is already deployed (run ./scripts/build-and-deploy.sh).
 #
 #  --stages C01-C23: run only the stages numbered in that range (C17b is 17). The
 #  stages write their own folders, so two ranges can run at once: run-release.sh
-#  runs C01-C23 beside C24-C48, halving the longest runner it has. Keep C01-C11 in
-#  one range: C02-C04 and C11 read C01's report, C06 reads C05's.
+#  runs C01-C23 beside C24-C48, halving the longest runner it has, C49 in a lane of its own
+#  and C50-C51 after the two runners of its shortest lane. Keep C01-C11 in one range: C02-C04
+#  and C11 read C01's report, C06 reads C05's.
 # =============================================================================
 set -uo pipefail
 
@@ -2764,6 +2766,88 @@ if [[ -z "$C48_NOTES" ]]; then
 else
     record C48 "Scenario 01: thin server data is judged" FAIL "$C48_NOTES"
 fi
+fi
+
+# -----------------------------------------------------------------------------
+# C49-C51: the settings in a real JMeter (M-WIR-SETTINGS-01). settings-cases.js writes each case's inputs and its
+#      JMeter arguments, each case runs through run_jmeter from its own folder, SETTINGS_JOBS at a time (default
+#      WIR_JOBS, else 4; run_jmeter gives every -g its own report generator temp folder), and the same script
+#      judges them all against the documented rule, with answers worked out from the inputs. A case with a
+#      control must also fail on the run without its setting (the planted fault), and a known difference names
+#      its candidate and fails the day it is gone. One line a case in $RESULTS/<stage>/judge.log, one JSON line a
+#      case in checks.jsonl.
+#        C49  the eleven reader options of webinsight.report.servermetrics and the ramp-up, on -g, two data sets
+#        C50  the other properties a tester sets, on -g and on listener runs
+#        C51  the exporter line in reportgenerator.properties (a copy of JMeter's bin, -d) and PowerShell's -J split
+# -----------------------------------------------------------------------------
+settings_run_case() {   # <case dir> <mode>
+    local cdir="$1" mode="$2" a rc shell launcher
+    local args=()
+    while IFS= read -r a || [[ -n "$a" ]]; do args+=("$a"); done < "$cdir/args.txt"
+    if [[ "$mode" == "powershell" ]]; then
+        if command -v powershell >/dev/null 2>&1; then
+            shell=powershell; launcher="$JMETER_HOME/bin/jmeter.bat"
+        elif command -v pwsh >/dev/null 2>&1; then
+            shell=pwsh; launcher="$JMETER_HOME/bin/jmeter"
+        else
+            echo "no PowerShell on this machine (neither powershell nor pwsh on PATH)" > "$cdir/skipped"
+            return 0
+        fi
+        command -v cygpath >/dev/null 2>&1 && launcher="$(cygpath -w "$launcher")"
+        echo "$shell $("$shell" -NoProfile -Command '$PSVersionTable.PSVersion.ToString()' < /dev/null 2>/dev/null | tr -d '\r')" > "$cdir/shell"
+        # stdin from /dev/null: jmeter.bat pauses for a key after a non-zero exit
+        ( cd "$cdir" && "$shell" -NoProfile -ExecutionPolicy Bypass -File "${args[0]}" \
+            -JMeter "$launcher" -Jtl "${args[1]}" -Out "${args[2]}" ) < /dev/null > "$cdir/console.txt" 2>&1
+        rc=$?
+    else
+        ( cd "$cdir" && WIR_RUNTIME_LOG="$cdir/runtime.log" run_jmeter "${args[@]}" ) < /dev/null > "$cdir/console.txt" 2>&1
+        rc=$?
+    fi
+    echo "$rc" > "$cdir/rc"
+}
+
+settings_stage() {   # <stage id> <title>
+    local id="$1" title="$2" dir="$RESULTS/$1" jobs="${SETTINGS_JOBS:-${WIR_JOBS:-4}}" phase case p mode n summary
+    echo "[$id] $title..."
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    if ! command -v node >/dev/null 2>&1; then
+        record "$id" "$title" FAIL "node is not on PATH -- the cases are written and judged with node"
+        return 0
+    fi
+    if ! node "$TEST_PLANS/scripts/settings-cases.js" prepare "$dir" "$TEST_PLANS" "$JMETER_HOME" "$id" \
+            > "$dir/prepare.log" 2>&1; then
+        record "$id" "$title" FAIL "the cases were not written: $(tail -1 "$dir/prepare.log")"
+        return 0
+    fi
+    for phase in 1 2; do
+        n=0
+        while IFS=$'\t' read -r case p mode; do
+            [[ -n "$case" && "$p" == "$phase" ]] || continue
+            settings_run_case "$dir/$case" "$mode" < /dev/null &
+            n=$((n + 1))
+            (( n % jobs == 0 )) && wait
+        done < "$dir/cases.tsv"
+        wait
+    done
+    node "$TEST_PLANS/scripts/settings-cases.js" judge "$dir" "$id" > "$dir/judge.log" 2>&1
+    grep -v "^\[$id\] PASS " "$dir/judge.log" | sed 's/^/    /'
+    summary="$(tail -1 "$dir/judge.log")"
+    if grep -q "^\[$id\] [0-9]* cases: .*, 0 fail," "$dir/judge.log"; then
+        record "$id" "$title" PASS "${summary#\[$id\] } -- see $dir/judge.log"
+    else
+        record "$id" "$title" FAIL "${summary#\[$id\] } -- see $dir/judge.log"
+    fi
+}
+
+if stage_on C49; then
+    settings_stage C49 "Settings: the reader options and the ramp-up on a real jmeter -g"
+fi
+if stage_on C50; then
+    settings_stage C50 "Settings: the other properties on real -g and listener runs"
+fi
+if stage_on C51; then
+    settings_stage C51 "Settings: the exporter line and PowerShell's -J split"
 fi
 
 print_summary "CONFIGURATION TEST SUMMARY"
