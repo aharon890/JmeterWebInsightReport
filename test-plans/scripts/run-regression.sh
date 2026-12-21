@@ -172,6 +172,7 @@ step_static_checks() {
     selftest_fixture_stamps  || fail=1
     selftest_failed_regeneration || fail=1
     selftest_report_gate_verdict || fail=1
+    selftest_report_generator_temp_dirs || fail=1
     return $fail
 }
 

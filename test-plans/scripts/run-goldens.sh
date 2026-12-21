@@ -236,7 +236,8 @@ for case in "${CASES[@]}"; do
         [[ -n "$extra" ]] && bargs+=(--property "${extra#-J}")
         java -jar "$jar" "${bargs[@]}" > "$log" 2>&1
     else
-        "$JMETER" "${args[@]}" > "$log" 2>&1
+        # run_jmeter: a report generator temp folder of its own, as the release lanes run -g side by side
+        run_jmeter "${args[@]}" > "$log" 2>&1
     fi
     rc=$?
 

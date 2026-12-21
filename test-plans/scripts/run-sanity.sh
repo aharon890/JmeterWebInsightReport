@@ -76,6 +76,7 @@ selftest_purge_old_plugin_jars || static_fail=1
 selftest_fixture_stamps  || static_fail=1
 selftest_failed_regeneration || static_fail=1
 selftest_report_gate_verdict || static_fail=1
+selftest_report_generator_temp_dirs || static_fail=1
 if [[ $static_fail -eq 0 ]]; then
     record S03 "Static checks (syntax, fixture lists, exec bits, line endings, NUL bytes, report.js rules, self-tests)" PASS
 else

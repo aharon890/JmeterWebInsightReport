@@ -542,21 +542,137 @@ selftest_purge_old_plugin_jars() {
 #
 # WIR_RUNTIME_LOG lets a caller that invokes run_jmeter directly (the C and N suites,
 # which do not go through run_test_jmeter) opt in without restating -j themselves.
+#
+# JMeter's report generator (-g, and -e after a run) works in jmeter.reportgenerator.temp_dir,
+# "temp" under the working folder unless set: one folder for every run started there. It makes the
+# folder when it is missing and deletes it afterwards, so two at once race. One finds it missing,
+# the other makes it, and the first one's mkdir fails ("Cannot create temporary directory ...
+# temp, check property jmeter.reportgenerator.temp_dir"), or one deletes it under the other. The
+# runners start -g side by side from one folder (E34's rows four at a time, beside the comparison
+# fixtures in R04, and the release lanes), and E34 lost a row to it three times. So every -g and -e
+# run gets a folder of its own under $RESULTS_DIR/.report-generator-temp, given first so that a
+# caller's own -J, which comes later, wins; JMeter makes and deletes the folder inside it, and the
+# rest goes when JMeter returns. selftest_report_generator_temp_dirs holds it.
 run_jmeter() {
-    local i
+    local i a rg_dir="" rc
     for ((i = 1; i < $#; i++)); do
         if [[ "${!i}" == "-l" ]]; then
             local next=$((i + 1))
             rm -f "${!next}"
         fi
     done
+    for a in "$@"; do
+        if [[ "$a" == -g || "$a" == -e ]]; then
+            mkdir -p "$RESULTS_DIR/.report-generator-temp" 2>/dev/null
+            rg_dir="$(mktemp -d "$RESULTS_DIR/.report-generator-temp/run.XXXXXX")" || rg_dir=""
+            break
+        fi
+    done
+    if [[ -n "$rg_dir" ]]; then
+        set -- "-Jjmeter.reportgenerator.temp_dir=$rg_dir/temp" "$@"
+    fi
     if [[ -n "${WIR_RUNTIME_LOG:-}" ]]; then
         mkdir -p "$(dirname "$WIR_RUNTIME_LOG")" 2>/dev/null
         "$JMETER" -j "$WIR_RUNTIME_LOG" "$@"
     else
         "$JMETER" "$@"
     fi
+    rc=$?
+    [[ -z "$rg_dir" ]] || rm -rf "$rg_dir"
+    return $rc
 }
+
+# Two report generators started at once from one folder must not share JMeter's temp folder.
+# The stub JMeter below resolves jmeter.reportgenerator.temp_dir as JMeter 5.6.3's ReportGenerator
+# does (the last -J wins; default "temp", relative to the working folder; made when missing and
+# deleted afterwards only by the run that made it) and fails as JMeter fails when another run made
+# it or deleted it under it. Two `-g` runs from one folder, the second started while the first
+# works, must each get a folder of their own, absolute, gone afterwards; a listener run gets none;
+# `-e` gets one; a caller's own temp_dir wins; JMeter's exit code comes back unchanged. Needs no
+# JMeter, so it runs in CI.
+selftest_report_generator_temp_dirs() (
+    local tmp work rc fail=0 a b
+    tmp="$(mktemp -d)" || { echo "[SELFTEST] mktemp failed" >&2; return 1; }
+    work="$tmp/one-working-folder"
+    mkdir -p "$tmp/home/bin" "$tmp/logs" "$work" "$tmp/results"
+    cat > "$tmp/home/bin/jmeter" <<'STUB'
+#!/usr/bin/env bash
+out="" temp="temp" gen=0 prev=""
+for a in "$@"; do
+    case "$a" in
+        -g|-e) gen=1 ;;
+        -Jjmeter.reportgenerator.temp_dir=*) temp="${a#*=}" ;;
+    esac
+    [[ "$prev" == -o ]] && out="$a"
+    prev="$a"
+done
+name="$(basename "${out:-none}")"
+printf '%s\n' "$@" > "$STUB_LOGS/$name.args"
+[[ $gen -eq 1 ]] || exit "${STUB_RC:-0}"
+case "$temp" in /*|[A-Za-z]:*) ;; *) temp="$PWD/$temp" ;; esac
+printf '%s\n' "$temp" > "$STUB_LOGS/$name.temp"
+made=0
+if [[ ! -d "$temp" ]]; then
+    mkdir "$temp" 2>/dev/null || { echo "Cannot create temporary directory \"$temp\""; exit 1; }
+    made=1
+fi
+sleep "${STUB_WORK:-1}"
+[[ -d "$temp" ]] || { echo "the temporary directory \"$temp\" was deleted under this run"; exit 1; }
+[[ $made -eq 1 ]] && rm -rf "$temp"
+exit "${STUB_RC:-0}"
+STUB
+    chmod +x "$tmp/home/bin/jmeter"
+    export STUB_LOGS="$tmp/logs"
+    JMETER="$tmp/home/bin/jmeter"
+    RESULTS_DIR="$tmp/results"
+
+    # 1. Two -g runs at once from one working folder, the second while the first works.
+    ( cd "$work" && run_jmeter -g "$tmp/x.jtl" -o "$tmp/out-a" > "$tmp/logs/a.console" 2>&1 ) & a=$!
+    sleep 0.4
+    ( cd "$work" && run_jmeter -g "$tmp/x.jtl" -o "$tmp/out-b" > "$tmp/logs/b.console" 2>&1 ) & b=$!
+    rc=0; wait "$a" || rc=1; wait "$b" || rc=1
+    if [[ $rc -ne 0 ]]; then
+        echo "[SELFTEST] two jmeter -g at once from one folder failed on JMeter's report generator temp folder:" >&2
+        { cat "$tmp/logs/a.console" "$tmp/logs/b.console" || true; } | sed 's/^/    /' >&2; fail=1
+    fi
+    a="$(cat "$tmp/logs/out-a.temp" 2>/dev/null)"; b="$(cat "$tmp/logs/out-b.temp" 2>/dev/null)"
+    if [[ -z "$a" || "$a" == "$b" ]]; then
+        echo "[SELFTEST] two jmeter -g at once share one report generator temp folder (${a:-none} and ${b:-none})" >&2
+        fail=1
+    elif [[ "$a" == "$work/temp" || "$b" == "$work/temp" ]]; then
+        echo "[SELFTEST] a jmeter -g run used JMeter's default temp folder in its working folder ($work/temp)" >&2
+        fail=1
+    fi
+    for f in "$a" "$b"; do
+        if [[ -n "$f" && -e "$(dirname "$f")" && "$(dirname "$f")" != "$work" ]]; then
+            echo "[SELFTEST] the temp folder made for a jmeter -g run is still there afterwards: $(dirname "$f")" >&2
+            fail=1
+        fi
+    done
+
+    # 2. A listener run gets no temp folder; one that also builds the dashboard (-e) does.
+    run_jmeter -n -t "$tmp/x.jmx" -l "$tmp/x.jtl" -o "$tmp/out-n" > /dev/null 2>&1
+    if grep -q '^-Jjmeter.reportgenerator.temp_dir=' "$tmp/logs/out-n.args" 2>/dev/null; then
+        echo "[SELFTEST] a listener run without -e was given a report generator temp folder" >&2; fail=1
+    fi
+    run_jmeter -n -t "$tmp/x.jmx" -l "$tmp/x.jtl" -e -o "$tmp/out-e" > /dev/null 2>&1
+    if ! grep -q '^-Jjmeter.reportgenerator.temp_dir=' "$tmp/logs/out-e.args" 2>/dev/null; then
+        echo "[SELFTEST] a run with -e was given no report generator temp folder of its own" >&2; fail=1
+    fi
+
+    # 3. A caller's own temp folder wins, and JMeter's exit code comes back unchanged.
+    rc=0
+    STUB_WORK=0 STUB_RC=3 run_jmeter -g "$tmp/x.jtl" -o "$tmp/out-own" \
+        -Jjmeter.reportgenerator.temp_dir="$tmp/mine" > /dev/null 2>&1 || rc=$?
+    if [[ "$(cat "$tmp/logs/out-own.temp" 2>/dev/null)" != "$tmp/mine" ]]; then
+        echo "[SELFTEST] a caller's own jmeter.reportgenerator.temp_dir did not win" >&2; fail=1
+    fi
+    [[ $rc -eq 3 ]] || { echo "[SELFTEST] run_jmeter returned $rc where JMeter exited 3" >&2; fail=1; }
+
+    rm -rf "$tmp"
+    [[ $fail -eq 0 ]] || return 1
+    echo "[SELFTEST] every jmeter -g and -e gets a report generator temp folder of its own"
+)
 
 # run_test_jmeter <out_dir> <jmx> <report_basename> <title> [extra args...]
 #
