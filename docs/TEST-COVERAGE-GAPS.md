@@ -160,7 +160,7 @@ rows rather than one with two test names.
 | # | Scenario | Status | Existing Test |
 |---|----------|--------|---------------|
 | 6.1 | No baseline — Compare tab hidden | [x] | Playwright compare-tab |
-| 6.2 | `baseline.jtl` auto-detected in the output dir — Compare tab shown | [ ] | — (CMP, C16 and C34 all pass the baseline explicitly; nothing exercises auto-detection) |
+| 6.2 | `baseline.jtl` auto-detected in the output dir — Compare tab shown | [x] | H11 (the listener) and H12 (`-g`), run-family-fh-tests.sh |
 | 6.3 | Custom baseline path via `-Jwebinsight.report.baseline` | [x] | CMP (compare-tab.spec.ts), C16, C34 |
 | 6.4 | Custom regression thresholds via annotations | [x] | ComparisonResultTest |
 | 6.5 | Custom thresholds via `-Jwebinsight.compare.*` properties | [x] | C34, ComparisonThresholdResolverTest |
@@ -275,7 +275,7 @@ with the HTML report's `statistics.json`, which no runner called.
 | 12.2 | Read-only output directory → error logged | [x] | C19, B10 |
 | 12.3 | Invalid annotations JSON → warning logged, report still generates | [x] | AnnotationLoaderTest |
 | 12.4 | Missing baseline.jtl path in -J property → no Compare tab | [x] | N03 |
-| 12.5 | Corrupt baseline.jtl → warning logged, no Compare | [ ] | — (N02 is a corrupt annotations file, H03 a missing baseline; no runner passes a corrupt one) |
+| 12.5 | Corrupt baseline.jtl → warning logged, no Compare | [x] | H13, run-family-fh-tests.sh (eight baselines that cannot be read, and one with a broken row) |
 | 12.6 | Zero samples (empty test run) → report generates without crash | [x] | N01 |
 | 12.7 | Sampler name with only special chars | [x] | N05 (empty label) |
 
@@ -296,57 +296,60 @@ copy is the plugin's).
 
 ---
 
-## 13. Specified but never automated
+## 13. Specified, and automated since
 
-These scenarios were designed — entry point, precondition, expected result — and no
-runner records them yet (the twelve `T` ids `run-title-junit-tests.sh` now records were
-removed from this table). They came from a scenario matrix kept as a spreadsheet
-outside version control; that file has been retired, because a hand-maintained list of
-what the runners cover drifts from the runners (it had, badly: 43 rows claimed and never
-executed, 24 executed and never listed) and the runners are the only list that cannot lie.
+These scenarios were designed — entry point, precondition, expected result — before any
+runner recorded them. Since pull request #84 (merged 2026-12-21) every row is recorded by a
+runner, under the id in the last column, so none is still missing; the rows stay as the
+record of what each was designed to show, which the runners' comments cite. They came from
+a scenario matrix kept as a spreadsheet outside version control; that file has been
+retired, because a hand-maintained list of what the runners cover drifts from the runners
+(it had, badly: 43 rows claimed and never executed, 24 executed and never listed) and the
+runners are the only list that cannot lie.
 
 `./scripts/list-scenarios.sh` prints what is actually executed, from the runners themselves.
-This section is the other half — what was intended and is still missing — which is the one
-thing that could not be regenerated.
+This section was the other half — what was intended and still missing — which is the one
+thing that could not be regenerated. A scenario designed from now on goes to the maintainer's
+test-coverage map (the note at the top), not here.
 
-| # | Scenario | Expected | Entry |
-|---|----------|----------|-------|
-| | **A-Listener repeated runs** | | |
-| A13 | Run the same plan twice into $SHARED under distinct filenames, titles RUN-1 then RUN-2. Compare the runId in each pair. | Two DIFFERENT 16-hex ids. The fingerprint carries startTime as an Instant, so two runs of one unchanged plan are distinct at the millisecond and A04-style same-second col | CLI-listener |
-| A14 | Three filenames in turn: one ending in a space, CON.html, and a 200-character name. | All three rejected, each with a WARN naming the value, each falling back to web-insight-report.html with the report still produced - the A05 shape. Rejected on every plat | CLI-listener |
-| | **B-CLI listener** | | |
-| B13 | One run with JUnit on and external data forced, so all four artifacts exist. Read the runId out of each. | One 16-hex value in all four: inlined into the HTML identity check, first key of web-insight-data.js, first top-level key of the .json, and a property name=webinsight.runId in the .xml | CLI-listener |
-| B14 | Output directory exists and cannot be written; nothing else configured. | Refused BEFORE rendering by a create-and-delete probe write, not by File.canWrite(), which answers true for an ACL-denied directory on Windows and let the whole 1.5 MB re | CLI-listener |
-| B15 | JSON write fails while the HTML succeeds. | HTML kept and the write failure still swallowed - a report without its CI/CD sibling is worth having. What is new is that the run no longer ends well: INCOMPLETE on stder | CLI-listener |
-| B16 | -Jwebinsight.report.failonerror=false with an output path that cannot be written. | Exit 0, exactly as before the default flipped. It buys back the status and nothing else: FAILED is still on the console and the ERROR is still in the log. An unrecognised | CLI-listener |
-| | **D-Both paths** | | |
-| D07 | -e -o over a directory holding a same-named report from an unrelated earlier run; then the same again where the report IS this run (the listener wrote it first). | Opposite answers, both decided on the runId in the .json sibling rather than on the name. The foreign report is OVERWRITTEN with a line saying so; this run own report is  | CLI-both |
-| | **F-External data** | | |
-| F07 | External run into a directory already holding a complete external pair from an earlier run, with THIS run payload path seeded as a directory so its write fails after the HTML has been produced. | Nothing published: all four artifacts are staged before any of them is moved, so a payload that cannot be staged takes its HTML with it. The earlier pair survives byte-id | CLI-listener |
-| | **G-Docker** | | |
-| G06 | Lock spike on the G02 harness: two containers, one bind-mounted lock file, one holding a FileChannel lock for eight seconds while the other spins on tryLock. | Answers whether FileChannel.lock is mutual exclusion or a silent no-op ACROSS CONTAINERS on a Docker Desktop for Windows bind mount. A no-op would mean the publish sequen | Docker |
-| | **H-Negative and edge** | | |
-| H08 | No output directory configured anywhere, launched from a working directory that cannot be written. | A report is still produced and the intent line names where it went, absolutely, before any work is done. The default is a probe-tested chain - directory of -l, directory  | CLI-listener |
-| H09 | -Jwebinsight.report.output points at a directory that exists and cannot be written. | Fails, naming the directory, and writes nothing anywhere else. The chain applies to the DEFAULT only: a report that quietly turns up somewhere other than where it was con | CLI-listener |
-| H10 | Run into a shared output directory that already holds another run report-annotations.json, with no annotations configured. | Auto-detection still happens - it is the documented convenience - but it is now a WARN naming the file it adopted, not an INFO. It is an INPUT being read out of an OUTPUT | CLI-listener |
-| | **I-Report title** | | |
-| T01 | Nothing configured anywhere. | Hardcoded default 'JMeter Web Insight Report'. | CLI-listener |
-| T02 | Literal title via -J. | Applied verbatim to HTML, JSON and XML. | CLI-listener |
-| T03 | Literal title in the JMX element. | Applied verbatim. | CLI-listener |
-| T04 | EMPTY -J with a JMX title set. | -J is empty so it falls THROUGH to the JMX field, which wins. Not the hardcoded default. | CLI-listener |
-| T05 | Non-empty -J and a JMX literal. | -J wins. | CLI-listener |
-| T06 | Blank JMX field and no -J. | Hardcoded default. | CLI-listener |
-| T08 | JMX full property reference ${__P(wir.jmx.title)}, property set. | Evaluated to the property's value. | CLI-listener |
-| T09 | Same, property unset. | The __P default argument is used: 'JMX Fallback Title'. | CLI-listener |
-| T10 | JMX PARTIAL reference 'Load ${__P(wir.env)} build ${__P(wir.build)}', both set. | Both substituted, literal text preserved: 'Load staging build 42'. | CLI-listener |
-| T11 | Same, one property missing. | The missing one takes its __P default: 'Load staging build 0'. Surrounding text intact. | CLI-listener |
-| T12 | -J title containing a function reference. | NOT evaluated - the literal ${__P(wir.jmx.title)} becomes the title. | CLI-listener |
-| T13 | -J function reference plus a good JMX literal title. | -J wins and is literal, so the working JMX title is discarded. Worst-of-both combination. | CLI-listener |
-| T14 | Title containing the plugin's own ${timestamp}. | ${timestamp} is a FILENAME placeholder only, so it survives literally in the title. Confirms the two substitution mechanisms do not leak into each other. | CLI-listener |
-| T17 | Non-ASCII title via the JMX path (UTF-8 bytes inside the .jmx). | Round-trips exactly through HTML, JSON and XML. Tests the PLUGIN's encoding with no argv in the way. | CLI-listener |
-| T18 | Very long title (520 characters). | Handled; round-trips intact. | CLI-listener |
-| I37 | -J title of ${__P(env)} with a working literal title in the JMX field. | The title is still the literal ${__P(env)} - -J values are never function-evaluated (F14) and -J still wins (F13) - but an unevaluated ${...} surviving into the rendered  | CLI-listener |
-| | **J-JUnit XML** | | |
-| T20 | Nothing set on either surface. | No .xml. Assertion must first prove a report WAS produced - an absence check passes for free when nothing ran. | CLI-listener |
-| T24 | -J false with the JMX checkbox true. | No .xml. Note it disables via the DEFAULT, not by reading the flag - the checkbox is never consulted. | CLI-listener |
-| J35 | -Jwebinsight.report.junit=yes with the JMX checkbox TICKED. | A WARN naming the property and the value it got, and the .xml IS written - from the ticked box, because an unrecognised boolean is treated as UNSET rather than as false,  | CLI-listener |
+| # | Scenario | Expected | Entry | Recorded as |
+|---|----------|----------|-------|-------------|
+| | **A-Listener repeated runs** | | | |
+| A13 | Run the same plan twice into $SHARED under distinct filenames, titles RUN-1 then RUN-2. Compare the runId in each pair. | Two DIFFERENT 16-hex ids. The fingerprint carries startTime as an Instant, so two runs of one unchanged plan are distinct at the millisecond and A04-style same-second col | CLI-listener | A13, run-family-ab-tests.sh |
+| A14 | Three filenames in turn: one ending in a space, CON.html, and a 200-character name. | All three rejected, each with a WARN naming the value, each falling back to web-insight-report.html with the report still produced - the A05 shape. Rejected on every plat | CLI-listener | A14, run-family-ab-tests.sh |
+| | **B-CLI listener** | | | |
+| B13 | One run with JUnit on and external data forced, so all four artifacts exist. Read the runId out of each. | One 16-hex value in all four: inlined into the HTML identity check, first key of web-insight-data.js, first top-level key of the .json, and a property name=webinsight.runId in the .xml | CLI-listener | B13, run-family-ab-tests.sh |
+| B14 | Output directory exists and cannot be written; nothing else configured. | Refused BEFORE rendering by a create-and-delete probe write, not by File.canWrite(), which answers true for an ACL-denied directory on Windows and let the whole 1.5 MB re | CLI-listener | B14, run-family-ab-tests.sh |
+| B15 | JSON write fails while the HTML succeeds. | HTML kept and the write failure still swallowed - a report without its CI/CD sibling is worth having. What is new is that the run no longer ends well: INCOMPLETE on stder | CLI-listener | B15, run-family-ab-tests.sh |
+| B16 | -Jwebinsight.report.failonerror=false with an output path that cannot be written. | Exit 0, exactly as before the default flipped. It buys back the status and nothing else: FAILED is still on the console and the ERROR is still in the log. An unrecognised | CLI-listener | B16, run-family-ab-tests.sh |
+| | **D-Both paths** | | | |
+| D07 | -e -o over a directory holding a same-named report from an unrelated earlier run; then the same again where the report IS this run (the listener wrote it first). | Opposite answers, both decided on the runId in the .json sibling rather than on the name. The foreign report is OVERWRITTEN with a line saying so; this run own report is  | CLI-both | D07, run-family-cd-tests.sh |
+| | **F-External data** | | | |
+| F07 | External run into a directory already holding a complete external pair from an earlier run, with THIS run payload path seeded as a directory so its write fails after the HTML has been produced. | Nothing published: all four artifacts are staged before any of them is moved, so a payload that cannot be staged takes its HTML with it. The earlier pair survives byte-id | CLI-listener | F07, run-family-fh-tests.sh |
+| | **G-Docker** | | | |
+| G06 | Lock spike on the G02 harness: two containers, one bind-mounted lock file, one holding a FileChannel lock for eight seconds while the other spins on tryLock. | Answers whether FileChannel.lock is mutual exclusion or a silent no-op ACROSS CONTAINERS on a Docker Desktop for Windows bind mount. A no-op would mean the publish sequen | Docker | G06, run-family-g-tests.sh |
+| | **H-Negative and edge** | | | |
+| H08 | No output directory configured anywhere, launched from a working directory that cannot be written. | A report is still produced and the intent line names where it went, absolutely, before any work is done. The default is a probe-tested chain - directory of -l, directory  | CLI-listener | H08, run-family-fh-tests.sh |
+| H09 | -Jwebinsight.report.output points at a directory that exists and cannot be written. | Fails, naming the directory, and writes nothing anywhere else. The chain applies to the DEFAULT only: a report that quietly turns up somewhere other than where it was con | CLI-listener | H09, run-family-fh-tests.sh |
+| H10 | Run into a shared output directory that already holds another run report-annotations.json, with no annotations configured. | Auto-detection still happens - it is the documented convenience - but it is now a WARN naming the file it adopted, not an INFO. It is an INPUT being read out of an OUTPUT | CLI-listener | H10, run-family-fh-tests.sh |
+| | **I-Report title** | | | |
+| T01 | Nothing configured anywhere. | Hardcoded default 'JMeter Web Insight Report'. | CLI-listener | T01, run-title-junit-tests.sh |
+| T02 | Literal title via -J. | Applied verbatim to HTML, JSON and XML. | CLI-listener | T02, run-title-junit-tests.sh |
+| T03 | Literal title in the JMX element. | Applied verbatim. | CLI-listener | T03, run-title-junit-tests.sh |
+| T04 | EMPTY -J with a JMX title set. | -J is empty so it falls THROUGH to the JMX field, which wins. Not the hardcoded default. | CLI-listener | T04, run-title-junit-tests.sh |
+| T05 | Non-empty -J and a JMX literal. | -J wins. | CLI-listener | T05, run-title-junit-tests.sh |
+| T06 | Blank JMX field and no -J. | Hardcoded default. | CLI-listener | T06, run-title-junit-tests.sh |
+| T08 | JMX full property reference ${__P(wir.jmx.title)}, property set. | Evaluated to the property's value. | CLI-listener | T08, run-title-junit-tests.sh |
+| T09 | Same, property unset. | The __P default argument is used: 'JMX Fallback Title'. | CLI-listener | T09, run-title-junit-tests.sh |
+| T10 | JMX PARTIAL reference 'Load ${__P(wir.env)} build ${__P(wir.build)}', both set. | Both substituted, literal text preserved: 'Load staging build 42'. | CLI-listener | T10, run-title-junit-tests.sh |
+| T11 | Same, one property missing. | The missing one takes its __P default: 'Load staging build 0'. Surrounding text intact. | CLI-listener | T11, run-title-junit-tests.sh |
+| T12 | -J title containing a function reference. | NOT evaluated - the literal ${__P(wir.jmx.title)} becomes the title. | CLI-listener | T12, run-title-junit-tests.sh |
+| T13 | -J function reference plus a good JMX literal title. | -J wins and is literal, so the working JMX title is discarded. Worst-of-both combination. | CLI-listener | T13, run-title-junit-tests.sh |
+| T14 | Title containing the plugin's own ${timestamp}. | ${timestamp} is a FILENAME placeholder only, so it survives literally in the title. Confirms the two substitution mechanisms do not leak into each other. | CLI-listener | T14, run-title-junit-tests.sh |
+| T17 | Non-ASCII title via the JMX path (UTF-8 bytes inside the .jmx). | Round-trips exactly through HTML, JSON and XML. Tests the PLUGIN's encoding with no argv in the way. | CLI-listener | T17, run-title-junit-tests.sh |
+| T18 | Very long title (520 characters). | Handled; round-trips intact. | CLI-listener | T18, run-title-junit-tests.sh |
+| I37 | -J title of ${__P(env)} with a working literal title in the JMX field. | The title is still the literal ${__P(env)} - -J values are never function-evaluated (F14) and -J still wins (F13) - but an unevaluated ${...} surviving into the rendered  | CLI-listener | T30, run-title-junit-tests.sh (I37 is another scenario there) |
+| | **J-JUnit XML** | | | |
+| T20 | Nothing set on either surface. | No .xml. Assertion must first prove a report WAS produced - an absence check passes for free when nothing ran. | CLI-listener | T20, run-title-junit-tests.sh |
+| T24 | -J false with the JMX checkbox true. | No .xml. Note it disables via the DEFAULT, not by reading the flag - the checkbox is never consulted. | CLI-listener | T24, run-title-junit-tests.sh |
+| J35 | -Jwebinsight.report.junit=yes with the JMX checkbox TICKED. | A WARN naming the property and the value it got, and the .xml IS written - from the ticked box, because an unrecognised boolean is treated as UNSET rather than as false,  | CLI-listener | T25, run-title-junit-tests.sh |

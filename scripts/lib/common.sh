@@ -871,7 +871,7 @@ _several_plugin_jars_sentence() {
 # much JMeter work an automated cycle has to do — every other scenario in
 # run-all-tests.sh validates only "a report was produced" and is manual-tier.
 # Keep in step with REQUIRED_FIXTURES in test-plans/playwright/global-setup.ts.
-FIXTURE_IDS="E02 E05 E06 E07 E08 E09 E10 E11 E12 E19 E25 E26 E27 E28 E29 E31 E33 E34 CMP CMP31 CMPK CMPX K1 K2"
+FIXTURE_IDS="E02 E05 E06 E07 E08 E09 E10 E11 E12 E19 E25 E26 E27 E28 E29 E31 E33 E34 CMP CMP31 CMPK CMPX CMPH K1 K2"
 
 # Every tracked .sh and git hook must be committed 100755.
 #
@@ -1488,6 +1488,16 @@ run_counts_against_jmeter() {
                 else
                     _check "$id-baseline" "$RESULTS_DIR/$id/baseline.json" "$RESULTS_DIR/$id/baseline.jtl" \
                         "$RESULTS_DIR/$id/baseline-in-test-plan.jtl" || fail=1
+                fi ;;
+            CMPH)
+                # The known-answer pair: -g over two hand-made files that nest nothing, each held to itself
+                _check_g CMPH "$TEST_PLANS/compare-known-answers/current.jtl" || fail=1
+                if PYTHONIOENCODING=utf-8 "$PYTHON" "$TEST_PLANS/scripts/verify-data-integrity.py" --require-no-nesting \
+                        "$TEST_PLANS/compare-known-answers/baseline.jtl"; then
+                    _check CMPH-baseline "$RESULTS_DIR/CMPH/baseline.json" "$TEST_PLANS/compare-known-answers/baseline.jtl" \
+                        "$TEST_PLANS/compare-known-answers/baseline.jtl" || fail=1
+                else
+                    fail=1
                 fi ;;
             E31)
                 # The run report's title, which runId hashes: without it -g names the run otherwise

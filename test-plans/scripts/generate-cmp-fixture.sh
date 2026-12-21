@@ -11,7 +11,7 @@
 #  is compared against it — because the Compare tab only renders when a baseline
 #  JTL is configured.
 #
-#  Four comparison fixtures come from it, chosen by CMP_ID:
+#  Five comparison fixtures come from it, chosen by CMP_ID:
 #    CMP    quick-smoke-test.jmx, 30 s of two thread groups (the default)
 #    CMP31  E31's plan (transaction-alone-and-nested-test.jmx): a transaction run on its
 #           own and inside another one, and transactions the test end cuts off. The
@@ -24,6 +24,10 @@
 #    CMPX   K2 against the results file of E02's plan at E02's load (full-load-test.jmx):
 #           a pair of two tools, JMeter against k6, compared without judging (spec 004,
 #           User Story 2). JMeter writes the baseline, build-report the k6 run.
+#    CMPH   the known-answer pair (test-plans/compare-known-answers/): two hand-made results
+#           files, each change on a limit or just over it, compared by -g under all five
+#           thresholds, whose every figure and status expected.json holds from the design,
+#           worked out by hand. No JMeter run: -g twice over the committed files.
 #  CMP_JMX and CMP_LOAD_ARGS override the plan and its -J load arguments of a JMeter side.
 # =============================================================================
 set -uo pipefail
@@ -47,7 +51,11 @@ case "$CMP_ID" in
            # E02's load, as run-all-tests.sh runs E02
            DEFAULT_LOAD="-Jthreads_browse=20 -Jthreads_shop=15 -Jthreads_api=10 -Jthreads_admin=5 -Jduration=120 -Jrampup=20"
            CURRENT_TOOL=k6 ;;
-    *)     echo "[CMP] FAILED: no comparison fixture called $CMP_ID (CMP, CMP31, CMPK or CMPX)" >&2; exit 1 ;;
+    CMPH)  DEFAULT_JMX=""
+           DEFAULT_LOAD=""
+           BASELINE_TOOL=hand
+           CURRENT_TOOL=hand ;;
+    *)     echo "[CMP] FAILED: no comparison fixture called $CMP_ID (CMP, CMP31, CMPK, CMPX or CMPH)" >&2; exit 1 ;;
 esac
 CMP_DIR="$RESULTS_DIR/$CMP_ID"
 JMX="${CMP_JMX:-$DEFAULT_JMX}"
@@ -56,6 +64,11 @@ LOAD_ARGS=(${CMP_LOAD_ARGS-$DEFAULT_LOAD})
 REPORT="$CMP_ID-report.html"
 # The k6 side's committed run (the K2 fixture's inputs)
 K6_RUN="$TEST_PLANS/run-data/K2"
+# The hand-made pair's committed files, and the five thresholds CMPH is judged under (expected.json's "fixture")
+KNOWN="$TEST_PLANS/compare-known-answers"
+KNOWN_THRESHOLDS=(-Jwebinsight.compare.p95.threshold=10 -Jwebinsight.compare.errorrate.threshold=2
+    -Jwebinsight.compare.mean.threshold=10 -Jwebinsight.compare.p99.threshold=10
+    -Jwebinsight.compare.throughput.threshold=10)
 
 print_banner "$CMP_ID Comparison Fixture — Web Insight Report"
 
@@ -114,8 +127,31 @@ build_k6() {
     fi
 }
 
+# --- The hand-made pair: -g twice over the committed files -------------------
+# The current report first, into the emptied directory -g -o demands; then the baseline's own
+# report, in a directory of its own, its page and JSON moved up beside the current one as the
+# other pairs keep them; last, the two files copied in under the names the specs read. The first
+# log is written beside the directory and moved in after, as the directory must be empty for -o.
+if [[ "$BASELINE_TOOL" == "hand" ]]; then
+    echo "[CMP] Current: compare-known-answers/current.jtl, compared against its baseline.jtl ..."
+    "$JMETER" -g "$KNOWN/current.jtl" -o "$CMP_DIR" \
+        -Jwebinsight.report.filename="$REPORT" \
+        -Jwebinsight.report.title="Known answers current" \
+        -Jwebinsight.report.baseline="$KNOWN/baseline.jtl" \
+        "${KNOWN_THRESHOLDS[@]}" > "$RESULTS_DIR/$CMP_ID-jmeter-current.log" 2>&1
+    mv "$RESULTS_DIR/$CMP_ID-jmeter-current.log" "$CMP_DIR/jmeter-current.log"
+    echo "[CMP] Baseline: compare-known-answers/baseline.jtl, on its own ..."
+    "$JMETER" -g "$KNOWN/baseline.jtl" -o "$CMP_DIR/baseline-report" \
+        -Jwebinsight.report.filename="baseline.html" \
+        -Jwebinsight.report.title="Known answers baseline" > "$CMP_DIR/jmeter-baseline.log" 2>&1
+    mv "$CMP_DIR/baseline-report/baseline.html" "$CMP_DIR/baseline-report/baseline.json" "$CMP_DIR/" 2>/dev/null
+    cp "$KNOWN/baseline.jtl" "$CMP_DIR/baseline.jtl"
+    cp "$KNOWN/current.jtl" "$CMP_DIR/results.jtl"
+    if ! file_exists "$CMP_DIR/baseline.html"; then
+        record "$CMP_ID" "The baseline's own report" FAIL "not generated — see $CMP_DIR/jmeter-baseline.log"
+    fi
 # --- Run 1: the baseline ------------------------------------------------------
-if [[ "$BASELINE_TOOL" == "k6" ]]; then
+elif [[ "$BASELINE_TOOL" == "k6" ]]; then
     # K2's own report, and its run data: the baseline the k6 run below is compared with
     echo "[CMP] Baseline: K2's k6 run, build-report --from k6 ..."
     build_k6 baseline.html "$CMP_DIR/build-report-baseline.log"
@@ -147,7 +183,9 @@ fi
 # A separate JTL, and the baseline passed explicitly: auto-detection only looks
 # for a file literally named baseline.jtl, which is exactly the path this fixture
 # should not depend on.
-if [[ "$CURRENT_TOOL" == "k6" ]]; then
+if [[ "$CURRENT_TOOL" == "hand" ]]; then
+    :   # written above, before the baseline's own report
+elif [[ "$CURRENT_TOOL" == "k6" ]]; then
     echo "[CMP] Current: K2's k6 run, compared against $(basename "$BASELINE_FILE") ..."
     build_k6 "$REPORT" "$CMP_DIR/build-report-current.log" "$BASELINE_FILE"
 else

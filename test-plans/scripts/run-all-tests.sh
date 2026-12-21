@@ -12,7 +12,7 @@
 #                       smoke (E24, E30). run-release.sh runs it beside the regression, so
 #                       the two never write one scenario's directory at once.
 #
-#  fixtures is FIXTURE_IDS minus CMP, CMP31, CMPK and CMPX, which no scenario here
+#  fixtures is FIXTURE_IDS minus CMP, CMP31, CMPK, CMPX and CMPH, which no scenario here
 #  produces — generate-cmp-fixture.sh owns them. Do not "fix" the count by adding them.
 #
 #  --only E26,E27 narrows the suite to the ids listed, to regenerate just the
@@ -93,8 +93,8 @@ in_suite() {
 
 ONLY_IDS="${ONLY_IDS//,/ }"
 if [[ " $ONLY_IDS " == *" CMP "* || " $ONLY_IDS " == *" CMP31 "* || " $ONLY_IDS " == *" CMPK "* \
-        || " $ONLY_IDS " == *" CMPX "* ]]; then
-    echo "ERROR: --only CMP / CMP31 / CMPK / CMPX — no scenario here produces them; run generate-cmp-fixture.sh (CMP_ID=CMP31, CMPK or CMPX for the others)" >&2
+        || " $ONLY_IDS " == *" CMPX "* || " $ONLY_IDS " == *" CMPH "* ]]; then
+    echo "ERROR: --only CMP / CMP31 / CMPK / CMPX / CMPH — no scenario here produces them; run generate-cmp-fixture.sh (CMP_ID=CMP31, CMPK, CMPX or CMPH for the others)" >&2
     exit 2
 fi
 ONLY_RAN=""

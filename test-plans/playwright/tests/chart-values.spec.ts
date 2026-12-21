@@ -540,7 +540,7 @@ test.describe('Charts draw what the results file says (timer-driven and comparis
     expect(diffs, show(diffs)).toEqual([]);
   });
 
-  for (const id of ['CMP', 'CMP31']) {
+  for (const id of ['CMP', 'CMP31', 'CMPH']) {
     test(`[C] ${id}: both Compare charts, each run at elapsed time from its own start, at 1 s and at 5 s`, async ({ page }) => {
       const current = rowsOf(id);
       const baseline = rowsOf(id, 'baseline.jtl');
