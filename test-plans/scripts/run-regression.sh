@@ -107,7 +107,7 @@ fi
 #
 #   phase 1 (after R01):  R04 fixtures  |  R02 unit tests  |  R03 static checks  |  R06 goldens
 #                         (inside R04: the fixture suite | CMP | CMP31 | CMPK | CMPX | CMPH | the live smoke)
-#   phase 2 (after R04):  R07 counts against JMeter  |  R08 run data conformance
+#   phase 2 (after R04):  R07 counts against JMeter  |  R08 run data conformance  |  R09 charts against JMeter
 #   phase 3:              R05 browser tests, alone
 #
 # R05 runs alone, last: it uses most of this machine's CPU on its own (83-90% of 24 threads), and
@@ -115,7 +115,8 @@ fi
 # its own log under $RESULTS_DIR/regression-logs, and its verdict is recorded here, in step order,
 # once it has finished. Every step that shares a folder with another has its own: the smoke suite's
 # CSV and markers (run-all-tests.sh), the goldens self-test's work folder (GOLDENS_WORK_DIR), and
-# R07's and R08's referee classes.
+# R07's and R08's referee classes. R09 opens six pages in headless Chromium for about a minute, one
+# at a time each; it is not R05 and runs with --no-browser-tests too.
 STEP_LOGS="$RESULTS_DIR/regression-logs"
 rm -rf "$STEP_LOGS"
 mkdir -p "$STEP_LOGS"
@@ -283,6 +284,14 @@ step_run_data() {
     "$TEST_PLANS/scripts/run-run-data.sh" > "$RESULTS_DIR/run-data.log" 2>&1
 }
 
+# What the Timeline and Summary charts draw, held to JMeter's own HTML report over the same results
+# file: the test beds' display check and JMeter comparison over E33, E26 and E02, then three planted
+# faults each must catch (check-display-against-jmeter.sh, M-WIR-DISPLAY-02). Every other stage holds
+# the charts to the report's own data or to a second reading of the JTL; this one to JMeter.
+step_charts_against_jmeter() {
+    "$TEST_PLANS/scripts/check-display-against-jmeter.sh" > "$RESULTS_DIR/charts-against-jmeter.log" 2>&1
+}
+
 # A drifted fixture list (R03 names it) makes R04 generate a different set than the browser stage
 # demands, so the fixture steps do not start at all.
 LISTS_AGREE=1
@@ -343,11 +352,13 @@ fi
 # --- Phase 2 ----------------------------------------------------------------------------------
 PHASE_START=$SECONDS
 if fixtures_current; then
-    echo "[REGRESSION] Phase 2: R07 counts against JMeter and R08 run data conformance, side by side."
+    echo "[REGRESSION] Phase 2: R07 counts against JMeter, R08 run data conformance and R09 charts against JMeter, side by side."
     step_counts   > "$STEP_LOGS/R07.log" 2>&1 & P_COUNTS=$!
     step_run_data > "$STEP_LOGS/R08.log" 2>&1 & P_RUN_DATA=$!
+    step_charts_against_jmeter > "$STEP_LOGS/R09.log" 2>&1 & P_CHARTS=$!
     R07_RC=0; wait "$P_COUNTS"   || R07_RC=1
     R08_RC=0; wait "$P_RUN_DATA" || R08_RC=1
+    R09_RC=0; wait "$P_CHARTS"   || R09_RC=1
     if [[ $R07_RC -eq 0 ]]; then
         record R07 "Counts against JMeter's Aggregate Report" PASS
     else
@@ -360,9 +371,16 @@ if fixtures_current; then
         grep -E 'FAIL' "$RESULTS_DIR/run-data.log" | head -20 >&2
         record R08 "Run data conformance (k6 fixtures, JMeter as a producer)" FAIL "see $RESULTS_DIR/run-data.log"
     fi
+    if [[ $R09_RC -eq 0 ]]; then
+        record R09 "Timeline and Summary charts against JMeter's HTML report" PASS
+    else
+        grep -E 'FAIL|NOT caught|could not run' "$RESULTS_DIR/charts-against-jmeter.log" | head -20 >&2
+        record R09 "Timeline and Summary charts against JMeter's HTML report" FAIL "see $RESULTS_DIR/charts-against-jmeter.log and $RESULTS_DIR/R09/"
+    fi
 else
     record R07 "Counts against JMeter's Aggregate Report" FAIL "fixtures stale — R04 names them"
     record R08 "Run data conformance (k6 fixtures, JMeter as a producer)" FAIL "fixtures stale — R04 names them"
+    record R09 "Timeline and Summary charts against JMeter's HTML report" FAIL "fixtures stale — R04 names them"
 fi
 echo "[REGRESSION] Phase 2 took $(elapsed $PHASE_START)."
 
