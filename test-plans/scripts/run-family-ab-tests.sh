@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Output Artifact Scenarios — families A and B (A01-A12, B01-B12)
+#  Output Artifact Scenarios — families A and B (A01-A14, B01-B16)
 #
 #  Family A drives the listener through the
 #  JMX/GUI configuration surface; family B drives the same listener through -J
@@ -121,44 +121,55 @@ json_title() { "$PYTHON" -c "import json,sys;print(json.load(open(sys.argv[1],en
 xml_title()  { "$PYTHON" -c "import xml.etree.ElementTree as E,sys;print(E.parse(sys.argv[1]).getroot().get('name'))" "$1" 2>/dev/null; }
 xml_valid()  { "$PYTHON" -c "import xml.etree.ElementTree as E,sys;E.parse(sys.argv[1])" "$1" >/dev/null 2>&1; }
 
-# produced_samples <jtl> — positive proof a run actually executed, for rows whose real
-# assertion is an ABSENCE. A JTL with only its header line means JMeter started and ran
-# nothing; no JTL at all means it never started.
-produced_samples() {
-    [[ -f "$1" ]] || return 1
-    [[ "$(wc -l < "$1")" -gt 1 ]]
+# The run id, read where each artifact carries it (F11c: 16 hex characters).
+#   json_run_id <.json>  the "runId" member of the CI/CD JSON
+#   is_run_id <value>    exactly 16 lower-case hex characters
+json_run_id() { "$PYTHON" -c "import json,sys;print(json.load(open(sys.argv[1],encoding='utf-8')).get('runId',''))" "$1" 2>/dev/null; }
+is_run_id()   { [[ "$1" =~ ^[0-9a-f]{16}$ ]]; }
+
+# run_ids <html> <payload .js> <.json> <.xml> — one line per artifact, "<where>=<id>", each read
+# from the place B13 names: the page's identity check (var pageRunId), the FIRST key of the
+# payload object, the FIRST top-level key of the .json, and <property name="webinsight.runId">.
+# A key that is present but not first prints as "<where>=not-first:<id>", so position is
+# checked as well as value.
+run_ids() {
+    "$PYTHON" - "$@" <<'PY' 2>/dev/null
+import json, re, sys
+import xml.etree.ElementTree as E
+html, payload, cicd, xml = sys.argv[1:5]
+def first(d, where):
+    keys = list(d.keys())
+    if not keys or 'runId' not in d:
+        return where + '='
+    return where + '=' + ('' if keys[0] == 'runId' else 'not-first:') + str(d['runId'])
+try:
+    m = re.search(r"\bpageRunId = ([\"'])([^\"']*)\1;", open(html, encoding='utf-8', errors='replace').read())
+    print('html=' + (m.group(2) if m else ''))
+except OSError:
+    print('html=')
+try:
+    src = open(payload, encoding='utf-8', errors='replace').read()
+    body = src[src.index('=') + 1:].strip().rstrip(';')
+    print(first(json.loads(body), 'payload'))
+except (OSError, ValueError):
+    print('payload=')
+try:
+    print(first(json.load(open(cicd, encoding='utf-8')), 'json'))
+except (OSError, ValueError):
+    print('json=')
+try:
+    v = ''
+    for p in E.parse(xml).iter('property'):
+        if p.get('name') == 'webinsight.runId':
+            v = p.get('value') or ''
+    print('xml=' + v)
+except (OSError, E.ParseError):
+    print('xml=')
+PY
 }
 
-# writes_denied <dir> — true when this process genuinely cannot create a file in <dir>.
-# Asked rather than assumed: on Windows the DOS read-only attribute is advisory for
-# directories (verified — attrib +R leaves File.canWrite() true AND the write succeeds),
-# so only a real ACL denial stages B10's precondition.
-writes_denied() {
-    if ( : > "$1/.wir-probe" ) 2>/dev/null; then
-        rm -f "$1/.wir-probe"
-        return 1
-    fi
-    return 0
-}
-
-deny_writes() {
-    if command -v icacls.exe >/dev/null 2>&1 && command -v cygpath >/dev/null 2>&1; then
-        MSYS_NO_PATHCONV=1 icacls.exe "$(cygpath -w "$1")" /deny "$(whoami):(W,AD,WD)" >/dev/null 2>&1
-    else
-        chmod a-w "$1" 2>/dev/null
-    fi
-    writes_denied "$1"
-}
-
-# Always paired with deny_writes, immediately after the run — a directory left denied
-# cannot be cleaned up by the next cycle, and rm -rf would fail on it.
-allow_writes() {
-    if command -v icacls.exe >/dev/null 2>&1 && command -v cygpath >/dev/null 2>&1; then
-        MSYS_NO_PATHCONV=1 icacls.exe "$(cygpath -w "$1")" /remove:d "$(whoami)" >/dev/null 2>&1
-    fi
-    chmod u+w "$1" 2>/dev/null
-    return 0
-}
+# produced_samples, writes_denied, deny_writes and allow_writes are in scripts/lib/common.sh:
+# rows here and in run-family-fh-tests.sh (F07, H08, H09) use them.
 
 # =============================================================================
 #  Family A — the listener configured from the JMX/GUI surface
@@ -481,6 +492,89 @@ if [[ -z "$A12_NOTES" ]]; then
     record A12 "JUnit triple overwritten on rerun" PASS "one html/json/xml, all three from RUN-2"
 else
     record A12 "JUnit triple overwritten on rerun" FAIL "$A12_NOTES"
+fi
+
+# -----------------------------------------------------------------------------
+# A13 (carry): the same plan twice into one directory under distinct filenames, titles RUN-1
+#              then RUN-2 (docs/TEST-COVERAGE-GAPS.md § 13). Expected: two DIFFERENT 16-hex
+#              ids. The fingerprint carries the start time as an Instant (F11c), so two runs
+#              of one unchanged plan are distinct at the millisecond.
+#
+#              As written, the two titles differ, and the title is hashed into the id too, so
+#              that pair would differ even if the start time were dropped from the
+#              fingerprint. A second pair with ONE title is the half that can fail on that:
+#              the plan, the title and the load are the same, and only the run is not.
+# -----------------------------------------------------------------------------
+echo "[A13] The same plan twice, distinct filenames: two run ids..."
+A13_DIR="$RESULTS/A13"
+clean_dir "$A13_DIR"
+run_into "$A13_DIR" r1 "$FN_JMX" -Jwir.jmx.filename=run-1.html -Jwebinsight.report.title=RUN-1
+run_into "$A13_DIR" r2 "$FN_JMX" -Jwir.jmx.filename=run-2.html -Jwebinsight.report.title=RUN-2
+run_into "$A13_DIR" r3 "$FN_JMX" -Jwir.jmx.filename=same-1.html -Jwebinsight.report.title=A13-SAME
+run_into "$A13_DIR" r4 "$FN_JMX" -Jwir.jmx.filename=same-2.html -Jwebinsight.report.title=A13-SAME
+
+A13_NOTES=""
+A13_ID1="$(json_run_id "$A13_DIR/run-1.json")"
+A13_ID2="$(json_run_id "$A13_DIR/run-2.json")"
+A13_ID3="$(json_run_id "$A13_DIR/same-1.json")"
+A13_ID4="$(json_run_id "$A13_DIR/same-2.json")"
+for A13_PAIR in "run-1:$A13_ID1" "run-2:$A13_ID2" "same-1:$A13_ID3" "same-2:$A13_ID4"; do
+    is_run_id "${A13_PAIR#*:}" \
+        || A13_NOTES="$(append_note "$A13_NOTES" "${A13_PAIR%%:*}.json carries runId '${A13_PAIR#*:}', not 16 hex characters")"
+done
+[[ "$A13_ID1" != "$A13_ID2" ]] \
+    || A13_NOTES="$(append_note "$A13_NOTES" "RUN-1 and RUN-2 share runId '$A13_ID1'")"
+[[ "$A13_ID3" != "$A13_ID4" ]] \
+    || A13_NOTES="$(append_note "$A13_NOTES" "two runs of one plan under one title share runId '$A13_ID3': the start time is not in the fingerprint")"
+if [[ -z "$A13_NOTES" ]]; then
+    record A13 "Two runs of one plan, two run ids" PASS \
+        "RUN-1 $A13_ID1, RUN-2 $A13_ID2; one title twice: $A13_ID3, $A13_ID4"
+else
+    record A13 "Two runs of one plan, two run ids" FAIL "$A13_NOTES"
+fi
+
+# -----------------------------------------------------------------------------
+# A14 (clean, three times): three filenames in turn through the JMX surface: one ending in a
+#              space, CON.html, and a 200-character name (§ 13). Expected: all three rejected,
+#              each with a WARN naming the value, each falling back to web-insight-report.html
+#              with the report still produced — the A05 shape. Rejected on every platform:
+#              CON is a Windows device name, and the rule is applied wherever the plugin runs.
+#
+#              Each name is typed into the plan's filename field as a literal, in a copy of
+#              FN_JMX made for the case. Not through its ${__P(wir.jmx.filename)}: JMeter's __P
+#              returns JMeterUtils.getPropDefault, which trims, so a trailing space never
+#              reached the plugin that way (measured: a14-space.html was accepted as written).
+# -----------------------------------------------------------------------------
+echo "[A14] Three filenames that must be refused: a trailing space, CON.html, 200 characters..."
+A14_LONG="$(printf 'n%.0s' $(seq 1 195)).html"
+A14_NOTES=""
+A14_N=0
+for A14_NAME in "a14-space.html " "CON.html" "$A14_LONG"; do
+    A14_N=$((A14_N + 1))
+    A14_DIR="$RESULTS/A14-$A14_N"
+    A14_PLAN="$RESULTS/A14-$A14_N-plan.jmx"
+    clean_dir "$A14_DIR"
+    sed "s|\${__P(wir\.jmx\.filename,jmx-name\.html)}|$A14_NAME|" "$FN_JMX" > "$A14_PLAN"
+    grep -qF "<stringProp name=\"WebInsightReport.reportFilename\">$A14_NAME</stringProp>" "$A14_PLAN" \
+        || A14_NOTES="$(append_note "$A14_NOTES" "precondition: the plan copy does not carry '${A14_NAME:0:24}' in its filename field")"
+    run_into "$A14_DIR" r1 "$A14_PLAN" -Jwebinsight.report.title="A14-$A14_N"
+    A14_SHOWN="'${A14_NAME:0:24}…' (${#A14_NAME} characters)"
+    assert_log_contains "$A14_DIR/r1-runtime.log" "Ignoring report filename '$A14_NAME'" \
+        || A14_NOTES="$(append_note "$A14_NOTES" "$A14_SHOWN: no WARN naming the value")"
+    grep -F "Ignoring report filename '$A14_NAME'" "$A14_DIR/r1-runtime.log" 2>/dev/null | grep -q ' WARN ' \
+        || A14_NOTES="$(append_note "$A14_NOTES" "$A14_SHOWN: the refusal is not at WARN")"
+    file_exists "$A14_DIR/$DEFAULT_HTML" \
+        || A14_NOTES="$(append_note "$A14_NOTES" "$A14_SHOWN: no report under the fallback name")"
+    assert_log_contains "$A14_DIR/r1-runtime.log" "html=$DEFAULT_HTML" \
+        || A14_NOTES="$(append_note "$A14_NOTES" "$A14_SHOWN: the intent line does not show the fallback name")"
+    [[ "$(count_glob "$A14_DIR"/*.html)" -eq 1 ]] \
+        || A14_NOTES="$(append_note "$A14_NOTES" "$A14_SHOWN: $(count_glob "$A14_DIR"/*.html) html files, expected 1")"
+done
+if [[ -z "$A14_NOTES" ]]; then
+    record A14 "Trailing space, CON.html, 200 characters refused" PASS \
+        "each refused with a WARN naming it; web-insight-report.html written each time"
+else
+    record A14 "Trailing space, CON.html, 200 characters refused" FAIL "$A14_NOTES"
 fi
 
 # =============================================================================
@@ -845,6 +939,187 @@ if [[ -z "$B12_NOTES" ]]; then
         "samples recorded, no report, no intent line, clean exit — nothing was attempted, so nothing failed"
 else
     record B12 "Disabled listener" FAIL "$B12_NOTES"
+fi
+
+# -----------------------------------------------------------------------------
+# B13 (clean): one run with JUnit on and external data forced, so all four artifacts exist
+#              (docs/TEST-COVERAGE-GAPS.md § 13). Expected: one 16-hex value in all four —
+#              inlined into the HTML's identity check, the first key of web-insight-data.js,
+#              the first top-level key of the .json, and a property name=webinsight.runId in
+#              the .xml. Each is read from that place, not searched for anywhere in the file.
+# -----------------------------------------------------------------------------
+echo "[B13] One run id in all four artifacts..."
+B13_DIR="$RESULTS/B13"
+clean_dir "$B13_DIR"
+run_into "$B13_DIR" r1 "$SINGLE" -Jwebinsight.report.title=B13 \
+    -Jwebinsight.report.junit=true -Jwebinsight.report.externaldata=true
+
+B13_NOTES=""
+for B13_F in "$DEFAULT_HTML" web-insight-data.js "$DEFAULT_JSON" web-insight-report.xml; do
+    file_exists "$B13_DIR/$B13_F" || B13_NOTES="$(append_note "$B13_NOTES" "$B13_F was not written")"
+done
+B13_IDS="$(run_ids "$B13_DIR/$DEFAULT_HTML" "$B13_DIR/web-insight-data.js" \
+    "$B13_DIR/$DEFAULT_JSON" "$B13_DIR/web-insight-report.xml" | tr -d '\r')"
+B13_FIRST=""
+B13_SEEN=""
+while IFS= read -r B13_LINE; do
+    [[ -n "$B13_LINE" ]] || continue
+    B13_WHERE="${B13_LINE%%=*}"
+    B13_ID="${B13_LINE#*=}"
+    B13_SEEN="${B13_SEEN:+$B13_SEEN, }$B13_WHERE $B13_ID"
+    if ! is_run_id "$B13_ID"; then
+        B13_NOTES="$(append_note "$B13_NOTES" "the $B13_WHERE carries '${B13_ID:-nothing}' where its run id belongs")"
+    elif [[ -z "$B13_FIRST" ]]; then
+        B13_FIRST="$B13_ID"
+    elif [[ "$B13_ID" != "$B13_FIRST" ]]; then
+        B13_NOTES="$(append_note "$B13_NOTES" "the $B13_WHERE carries $B13_ID, the html $B13_FIRST")"
+    fi
+done <<EOF
+$B13_IDS
+EOF
+[[ "$(printf '%s\n' "$B13_IDS" | grep -c '=')" -eq 4 ]] \
+    || B13_NOTES="$(append_note "$B13_NOTES" "read $(printf '%s\n' "$B13_IDS" | grep -c '=') of the four places")"
+if [[ -z "$B13_NOTES" ]]; then
+    record B13 "One run id in all four artifacts" PASS "$B13_FIRST in the html, payload, json and xml"
+else
+    record B13 "One run id in all four artifacts" FAIL "$B13_NOTES (read: $B13_SEEN)"
+fi
+
+# -----------------------------------------------------------------------------
+# B14 (seed: read-only dir): the output directory exists and cannot be written, and nothing
+#      else is configured (§ 13; B10 is the same directory with a title). Expected: refused
+#      BEFORE rendering, by a create-and-delete probe write rather than File.canWrite(), which
+#      answers true for an ACL-denied directory on Windows and let the whole report render and
+#      then fail at the write, naming the staging file instead of the directory.
+#
+#      "Before rendering" is read from what a render would leave: the refusal names the
+#      directory in the probe's own words; no publish or staging failure is logged; no
+#      "Report written to"; and no staging debris, here or in the base directory.
+# -----------------------------------------------------------------------------
+echo "[B14] Unwritable output directory, nothing else configured..."
+B14_BASE="$RESULTS/B14"
+clean_dir "$B14_BASE"
+B14_OUT="$B14_BASE/readonly"
+mkdir -p "$B14_OUT"
+if ! deny_writes "$B14_OUT"; then
+    allow_writes "$B14_OUT"
+    record B14 "Unwritable directory refused before rendering" BLOCKED \
+        "could not make $B14_OUT unwritable on this platform (no icacls, and chmod is advisory)"
+else
+    run_out "$B14_BASE" r1 "$SINGLE" "$B14_OUT"
+    B14_RC=$?
+    allow_writes "$B14_OUT"
+    # The directory as Java names it: D:/... on Windows (cygpath -m), the path itself elsewhere.
+    B14_ABS="$B14_OUT"
+    command -v cygpath >/dev/null 2>&1 && B14_ABS="$(cygpath -m "$B14_OUT")"
+    B14_NOTES=""
+    produced_samples "$B14_BASE/r1.jtl" \
+        || B14_NOTES="$(append_note "$B14_NOTES" "the run produced no samples, so the absence checks prove nothing")"
+    assert_log_contains "$B14_BASE/r1-runtime.log" "Output directory is not writable:" \
+        || B14_NOTES="$(append_note "$B14_NOTES" "the probe's refusal 'Output directory is not writable:' is not in the log")"
+    grep -F "Output directory is not writable:" "$B14_BASE/r1-runtime.log" 2>/dev/null \
+        | tr '\\' '/' | grep -qiF "$(printf '%s' "$B14_ABS" | tr '\\' '/')" \
+        || B14_NOTES="$(append_note "$B14_NOTES" "the refusal does not name the directory $B14_ABS")"
+    assert_contains "$B14_BASE/r1.log" "WEB-INSIGHT-REPORT: FAILED" \
+        || B14_NOTES="$(append_note "$B14_NOTES" "no FAILED marker on the console")"
+    for B14_AFTER in "Failed to write the" "could not be moved" "Report written to"; do
+        assert_log_lacks "$B14_BASE/r1-runtime.log" "$B14_AFTER" \
+            || B14_NOTES="$(append_note "$B14_NOTES" "the log has '$B14_AFTER': the report was rendered and failed at the write")"
+    done
+    [[ "$(ls -A "$B14_OUT" 2>/dev/null | wc -l | tr -d ' ')" -eq 0 ]] \
+        || B14_NOTES="$(append_note "$B14_NOTES" "the unwritable directory holds: $(ls -A "$B14_OUT" | tr '\n' ' ')")"
+    [[ "$(count_glob "$B14_BASE"/.*.tmp)" -eq 0 ]] \
+        || B14_NOTES="$(append_note "$B14_NOTES" "staging debris in $B14_BASE")"
+    [[ "$B14_RC" -ne 0 ]] \
+        || B14_NOTES="$(append_note "$B14_NOTES" "no report was produced and the run still exited 0")"
+    if [[ -z "$B14_NOTES" ]]; then
+        record B14 "Unwritable directory refused before rendering" PASS \
+            "the probe refused it, naming the directory; nothing rendered, staged or left behind (exit $B14_RC)"
+    else
+        record B14 "Unwritable directory refused before rendering" FAIL "$B14_NOTES"
+    fi
+fi
+
+# -----------------------------------------------------------------------------
+# B15 (seed: unwritable .json path): B11's shape with stdout and stderr kept apart, because
+#      § 13 names the channel: the HTML is kept and the write failure still swallowed — a
+#      report without its CI/CD sibling is worth having — and the run no longer ends well:
+#      INCOMPLETE on STDERR, the ERROR in the log, and a non-zero exit (failonerror's default).
+# -----------------------------------------------------------------------------
+echo "[B15] JSON write fails, HTML succeeds: INCOMPLETE on stderr..."
+B15_DIR="$RESULTS/B15"
+clean_dir "$B15_DIR"
+mkdir -p "$B15_DIR/b15-report.json"
+WIR_RUNTIME_LOG="$B15_DIR/r1-runtime.log" \
+run_jmeter -n -t "$SINGLE" -l "$B15_DIR/r1.jtl" -Jthreads=2 -Jduration=4 -Jrampup=1 \
+    -Jwebinsight.report.output="$B15_DIR" -Jwebinsight.report.filename=b15-report.html \
+    -Jwebinsight.report.title=B15 > "$B15_DIR/r1.stdout.log" 2> "$B15_DIR/r1.stderr.log"
+B15_RC=$?
+B15_NOTES=""
+file_exists "$B15_DIR/b15-report.html" \
+    || B15_NOTES="$(append_note "$B15_NOTES" "the HTML was not kept")"
+assert_contains "$B15_DIR/r1.stderr.log" "WEB-INSIGHT-REPORT: INCOMPLETE" \
+    || B15_NOTES="$(append_note "$B15_NOTES" "INCOMPLETE is not on stderr")"
+assert_log_lacks "$B15_DIR/r1.stdout.log" "WEB-INSIGHT-REPORT: INCOMPLETE" \
+    || B15_NOTES="$(append_note "$B15_NOTES" "INCOMPLETE is on stdout as well")"
+grep -F "Failed to write the CI/CD JSON" "$B15_DIR/r1-runtime.log" 2>/dev/null | grep -q ' ERROR ' \
+    || B15_NOTES="$(append_note "$B15_NOTES" "the JSON failure is not in the log at ERROR")"
+[[ "$B15_RC" -ne 0 ]] \
+    || B15_NOTES="$(append_note "$B15_NOTES" "the set is incomplete and the run still exited 0")"
+if [[ -z "$B15_NOTES" ]]; then
+    record B15 "JSON write failure: INCOMPLETE on stderr" PASS \
+        "HTML kept; INCOMPLETE on stderr only; the ERROR in the log; exit $B15_RC"
+else
+    record B15 "JSON write failure: INCOMPLETE on stderr" FAIL "$B15_NOTES"
+fi
+
+# -----------------------------------------------------------------------------
+# B16 (seed: read-only dir): -Jwebinsight.report.failonerror=false with an output path that
+#      cannot be written (§ 13). Expected: exit 0, exactly as before the default flipped. It
+#      buys back the status and nothing else: FAILED is still on the console and the ERROR
+#      still in the log. The row's cut sentence goes on about an unrecognised value; written
+#      out from BooleanSetting and ExitPolicy (CLAUDE.md, "Only true and false are accepted"):
+#      failonerror=0 is read as not set, so the default true applies, with a WARN naming the
+#      property and the value, and the same run exits non-zero.
+# -----------------------------------------------------------------------------
+echo "[B16] failonerror=false over an unwritable directory, then failonerror=0..."
+B16_BASE="$RESULTS/B16"
+clean_dir "$B16_BASE"
+B16_OUT="$B16_BASE/readonly"
+mkdir -p "$B16_OUT"
+if ! deny_writes "$B16_OUT"; then
+    allow_writes "$B16_OUT"
+    record B16 "failonerror=false buys back the exit status only" BLOCKED \
+        "could not make $B16_OUT unwritable on this platform (no icacls, and chmod is advisory)"
+else
+    run_out "$B16_BASE" r1 "$SINGLE" "$B16_OUT" -Jwebinsight.report.title=B16 \
+        -Jwebinsight.report.failonerror=false
+    B16_RC1=$?
+    run_out "$B16_BASE" r2 "$SINGLE" "$B16_OUT" -Jwebinsight.report.title=B16 \
+        -Jwebinsight.report.failonerror=0
+    B16_RC2=$?
+    allow_writes "$B16_OUT"
+    B16_NOTES=""
+    produced_samples "$B16_BASE/r1.jtl" \
+        || B16_NOTES="$(append_note "$B16_NOTES" "the false run produced no samples")"
+    assert_exit_code "$B16_RC1" 0 \
+        || B16_NOTES="$(append_note "$B16_NOTES" "failonerror=false still exited $B16_RC1")"
+    assert_contains "$B16_BASE/r1.log" "WEB-INSIGHT-REPORT: FAILED" \
+        || B16_NOTES="$(append_note "$B16_NOTES" "failonerror=false silenced the FAILED marker")"
+    grep -F "Failed to generate Web Insight Report" "$B16_BASE/r1-runtime.log" 2>/dev/null | grep -q ' ERROR ' \
+        || B16_NOTES="$(append_note "$B16_NOTES" "failonerror=false silenced the ERROR in the log")"
+    grep -F "Ignoring webinsight.report.failonerror='0'" "$B16_BASE/r2-runtime.log" 2>/dev/null | grep -q ' WARN ' \
+        || B16_NOTES="$(append_note "$B16_NOTES" "failonerror=0: no WARN naming the property and the value")"
+    [[ "$B16_RC2" -ne 0 ]] \
+        || B16_NOTES="$(append_note "$B16_NOTES" "failonerror=0 exited 0: it was read as false, not as unset")"
+    assert_contains "$B16_BASE/r2.log" "WEB-INSIGHT-REPORT: FAILED" \
+        || B16_NOTES="$(append_note "$B16_NOTES" "failonerror=0: no FAILED marker on the console")"
+    if [[ -z "$B16_NOTES" ]]; then
+        record B16 "failonerror=false buys back the exit status only" PASS \
+            "false: exit 0, FAILED and the ERROR still shown; '0': a WARN, the default holds, exit $B16_RC2"
+    else
+        record B16 "failonerror=false buys back the exit status only" FAIL "$B16_NOTES"
+    fi
 fi
 
 print_summary "FAMILY A & B SCENARIO SUMMARY"

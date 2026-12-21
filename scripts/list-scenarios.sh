@@ -31,17 +31,27 @@ RUNNERS="$ROOT/test-plans/scripts"
 
 MODE="${1:---text}"
 
-# One row per `record <ID> "<name>" ...` call. The ID and the human name are both
-# arguments to record(), so the runner is already carrying everything this needs —
-# which is the whole argument for reading them instead of keeping a second list.
+# One row per `record <ID> "<name>" ...` call, and per call of a runner's own helper that
+# records on the id and name it is handed — `assert_title T01 "Default title" ...`,
+# `run_test E01 "Happy Path Smoke" ...`, `run_docker_test E16 "Docker Basic Test" ...`. The
+# ID and the human name are both arguments there too, so the runner is already carrying
+# everything this needs — which is the whole argument for reading them instead of keeping a
+# second list. Reading `record` alone missed every row a helper records: the title runner's
+# T01-T14, T17, T18, T20 and T24 ran in every release and were listed as never automated.
+#
+# A helper call is any command word followed by an id and a LITERAL quoted name; a quoted
+# argument that starts with $ (`run_case T01 "$BLANK_JMX"`) is a path or a variable, not a
+# name, and is not read as one.
 emit_rows() {
     local file base
     for file in "$RUNNERS"/run-*.sh; do
         [[ -f "$file" ]] || continue
         base="$(basename "$file")"
         # record E24 "Minimal Data" PASS   |   record "C19" "Output dir is a file" ...
-        grep -oE '^[[:space:]]*record[[:space:]]+"?[A-Z][0-9]{2}[a-z]?"?[[:space:]]+"[^"]*"' "$file" \
-            | sed -E 's/^[[:space:]]*record[[:space:]]+"?([A-Z][0-9]{2}[a-z]?)"?[[:space:]]+"(.*)"$/\1\t\2/' \
+        # assert_title T01 "Default title" "$D" ...   |   run_test E01 "Happy Path Smoke" ...
+        grep -oE '^[[:space:]]*[a-z_][a-z0-9_]*[[:space:]]+"?[A-Z][0-9]{2}[a-z]?"?[[:space:]]+"[^"$][^"]*"' "$file" \
+            | grep -vE '^[[:space:]]*(echo|printf)[[:space:]]' \
+            | sed -E 's/^[[:space:]]*[a-z_][a-z0-9_]*[[:space:]]+"?([A-Z][0-9]{2}[a-z]?)"?[[:space:]]+"(.*)"$/\1\t\2/' \
             | while IFS=$'\t' read -r id name; do
                   printf '%s\t%s\t%s\n' "$id" "$base" "$name"
               done
