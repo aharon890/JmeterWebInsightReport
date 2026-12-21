@@ -25,6 +25,16 @@
 //
 // Writes <caseDir>/comparison/: jmeter-vs-web-insight-report.html / .json / .csv and summary.txt.
 // Exit 0 = everything equal, 1 = something differs, 2 = could not run. Node built-ins only.
+//
+// WIR's copy (test-plans/playwright/campaign/, run by R09, test-plans/scripts/check-display-against-jmeter.sh): the test beds'
+// scripts/jmeter/jmeter-vs-web-insight-report.mjs at tails ff050d0 (= petstore_ms 88579fc; its last change tails 02b90ee),
+// changed only where WIR's CodeQL raised an alert on it (M-WIR-DISPLAY-02, WIR PR #87; the beds run no code scanning).
+// `git diff` against the first commit of this file is the whole change, and what the beds' copy needs:
+//   - HTML comments are stripped until none is left (stripHtmlComments), where one pass left a comment its removal
+//     had joined (js/incomplete-multi-character-sanitization);
+//   - an Error Summary key "sampler|code" is written "sampler | code" at its LAST "|" (keyLabel), where replacing the
+//     first one split a sampler name that holds a "|" (js/incomplete-sanitization). No fixture WIR runs has one, so
+//     every result is the same as the beds' copy's.
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -193,7 +203,13 @@ function decodeHtml(s) {
     return NAMED_ENTITIES[e] ?? m;
   });
 }
-const htmlText = s => decodeHtml(String(s).replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+function stripHtmlComments(s) {
+  let previous, out = String(s);
+  do { previous = out; out = out.replace(/<!--[\s\S]*?-->/g, ''); } while (out !== previous);
+  return out;
+}
+const keyLabel = wk => { const i = wk.lastIndexOf('|'); return i < 0 ? wk : wk.slice(0, i) + ' | ' + wk.slice(i + 1); };
+const htmlText = s => decodeHtml(stripHtmlComments(s).replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
 const escapeHtml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 // JMeter's error texts are escapeHtml4 + JSON-quoted, then written again as a JS string: undo both.
 function decodeJmeterErrorText(s) {
@@ -242,7 +258,7 @@ function readShownValues(html) {
     const value = chunk.match(/class="card-value"[^>]*>([\s\S]*?)<\/div>/);
     const label = chunk.match(/class="card-label"[^>]*>([\s\S]*?)<\/div>/);
     if (!value || !label) continue;
-    const labelText = decodeHtml(label[1].replace(/<!--[\s\S]*?-->/g, '').split('<')[0]).replace(/\s+/g, ' ').trim();
+    const labelText = decodeHtml(stripHtmlComments(label[1]).split('<')[0]).replace(/\s+/g, ' ').trim();
     tiles[labelText] = htmlText(value[1]);
   }
   const topSlowest = [];
@@ -813,7 +829,7 @@ function compareErrors(ctx, src) {
       if (c.byJmeterKey.size > 1 || c.transactionControllerRows) splits.push(describeCross(wk, c));
     }
     const j = jmeterByKey.get(key);
-    const wirRowsText = touching.map(([wk]) => wk.replace('|', ' | ')).join(', ');
+    const wirRowsText = touching.map(([wk]) => keyLabel(wk)).join(', ');
     const note = (splits.length ? `The Web Insight Report keeps one row per sampler + code (with its first message): ${splits.join('; ')}.` : '') + (touching.length ? ` Web Insight Report rows: ${wirRowsText}.` : ' No Web Insight Report row holds these failures.');
     check({ source: S, section, item: 'Error Summary rows re-added vs Errors table: count', label: key, wirExact: wirCount, wirShown: shownComplete ? String(shownCount) : null, jmeterExact: j?.count ?? 0, jmeterShown: j ? String(j.count) : '(no row)', kind: 'count', reference: 'JMeter Errors table: Number of errors', note: note.trim() });
     const single = touching.length === 1 ? shownByKey.get(touching[0][0]) : null;
@@ -824,11 +840,11 @@ function compareErrors(ctx, src) {
   for (const r of wirRows) {
     const wk = r.samplerName + '|' + r.responseCode, c = cross.get(wk);
     if (!c) {
-      check({ source: S, section, item: 'Error Summary row not found in results.jtl', label: wk.replace('|', ' | '), wirExact: r.occurrenceCount, jmeterExact: 0, kind: 'count', reference: 'results.jtl failed rows', note: 'results.jtl has no failed row with this sampler and code.' });
+      check({ source: S, section, item: 'Error Summary row not found in results.jtl', label: keyLabel(wk), wirExact: r.occurrenceCount, jmeterExact: 0, kind: 'count', reference: 'results.jtl failed rows', note: 'results.jtl has no failed row with this sampler and code.' });
     } else if (!c.byJmeterKey.size) {
-      check({ source: S, section, item: 'Error Summary row with no JMeter counterpart', label: wk.replace('|', ' | '), wirExact: r.occurrenceCount, jmeterExact: 0, kind: 'count', reference: 'JMeter Errors table', note: `All ${c.transactionControllerRows} failures are transaction-controller rows, which JMeter's Errors table leaves out (F1).` });
+      check({ source: S, section, item: 'Error Summary row with no JMeter counterpart', label: keyLabel(wk), wirExact: r.occurrenceCount, jmeterExact: 0, kind: 'count', reference: 'JMeter Errors table', note: `All ${c.transactionControllerRows} failures are transaction-controller rows, which JMeter's Errors table leaves out (F1).` });
     } else if (c.total !== r.occurrenceCount) {
-      check({ source: S, section, item: 'Error Summary row count vs results.jtl', label: wk.replace('|', ' | '), wirExact: r.occurrenceCount, jmeterExact: c.total, kind: 'count', reference: 'results.jtl failed rows with this sampler and code', noCounterpart: true });
+      check({ source: S, section, item: 'Error Summary row count vs results.jtl', label: keyLabel(wk), wirExact: r.occurrenceCount, jmeterExact: c.total, kind: 'count', reference: 'results.jtl failed rows with this sampler and code', noCounterpart: true });
     }
   }
   // Every failed request in exactly one row, on both sides.
