@@ -198,6 +198,8 @@ function notJudged(reasons, id = 'up-max', reasonRe) {
 // The CSV refused as a whole (the collector's refusal): the report is written, the server side says SERVER NOT
 // JUDGED, nothing on it is judged, the exit code stays 0 (webinsight.report.server.failonerror is false), and the
 // console names the value refused.
+// A text as a regular expression that matches it literally (every special character escaped, the backslash included).
+const literal = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function refused(value, flagRe, known = {}) {
     return [
         e.exit(0), e.report(),
@@ -207,7 +209,7 @@ function refused(value, flagRe, known = {}) {
             return { ok: a.length === 0, actual: a.length ? a.map((x) => x.id + '=' + x.status).join(' ') : 'none' };
         }),
         Object.assign(e.pred('the refusal names the value', 'a console line naming ' + JSON.stringify(value) + ' (quoted) and ' + flagRe, (r) => {
-            const quoted = new RegExp('[\'"]' + value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\'"]');
+            const quoted = new RegExp('[\'"]' + literal(value) + '[\'"]');
             const l =r.console.split(/\r?\n/).find((x) => quoted.test(x) && flagRe.test(x));
             const said = r.console.split(/\r?\n/).find((x) => /SERVER NOT JUDGED -/.test(x));
             return { ok: !!l, actual: l ? l.slice(0, 260) : 'not named: ' + (said || 'no SERVER NOT JUDGED line').replace(/^.*could not be collected: /, '').slice(0, 200) };
@@ -613,7 +615,7 @@ function defineCases(ctx) {
             add({ id, stage: 'C50', dataSet: 'DS1', args: ['-g', plain, '-o', path.join(caseDir(id), 'out'), '-q', q], row: 'WIR-P-038',
                 property: 'the five path properties', value: 'C:\\t..., C:\\r..., C:\\n..., C:\\f..., C:\\r... in a -q file', control: 'C50-base',
                 expect: ['webinsight.report.annotations', 'webinsight.report.baseline', 'webinsight.report.output', 'webinsight.report.serverasserts', 'webinsight.report.servermetrics']
-                    .map((p) => e.console(new RegExp('WARNING.*' + p.replace(/\./g, '\\.') + ' holds a control character.*forward slashes'), p + ' holds a control character ... forward slashes')) });
+                    .map((p) => e.console(new RegExp('WARNING.*' + literal(p) + ' holds a control character.*forward slashes'), p + ' holds a control character ... forward slashes')) });
         }
         // a switch set to another word: warned about, and the default stands.
         for (const [ds, sfx] of [[DS1, ''], [sets[1], '-DS2']]) {
