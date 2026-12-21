@@ -1617,6 +1617,54 @@ assert_log_lacks()    { ! assert_log_contains "$@"; }
 # `set -uo pipefail` WITHOUT -e, so `run_jmeter …; rc=$?` is safe to capture.
 assert_exit_code() { [[ "$1" == "$2" ]]; }
 
+# produced_samples <jtl> — positive proof a run actually executed, for rows whose real
+# assertion is an ABSENCE. A JTL with only its header line means JMeter started and ran
+# nothing; no JTL at all means it never started.
+produced_samples() {
+    [[ -f "$1" ]] || return 1
+    [[ "$(wc -l < "$1")" -gt 1 ]]
+}
+
+# ---- an unwritable directory, staged for real ---------------------------------
+# writes_denied <dir> — true when this process genuinely cannot create a file in <dir>.
+# Asked rather than assumed: on Windows the DOS read-only attribute is advisory for
+# directories (verified — attrib +R leaves File.canWrite() true AND the write succeeds),
+# so only a real ACL denial stages an unwritable directory there.
+writes_denied() {
+    if ( : > "$1/.wir-probe" ) 2>/dev/null; then
+        rm -f "$1/.wir-probe"
+        return 1
+    fi
+    return 0
+}
+
+# deny_writes <dir> — an icacls deny entry on Windows, chmod a-w elsewhere; then asks
+# writes_denied, so a caller that gets 1 back must record BLOCKED rather than run.
+#
+# The deny names the two rights that create something in a directory, WD (add a file, which a
+# rename into it needs too) and AD (add a subdirectory), and not the generic W: W carries
+# SYNCHRONIZE, and denying it stops the directory being opened at all, so a process could not
+# even start in it (measured: cd into it said "Permission denied"). A folder one may enter and
+# read but not write is the case every row here means, the working directory of H08 included.
+deny_writes() {
+    if command -v icacls.exe >/dev/null 2>&1 && command -v cygpath >/dev/null 2>&1; then
+        MSYS_NO_PATHCONV=1 icacls.exe "$(cygpath -w "$1")" /deny "$(whoami):(WD,AD)" >/dev/null 2>&1
+    else
+        chmod a-w "$1" 2>/dev/null
+    fi
+    writes_denied "$1"
+}
+
+# allow_writes <dir> — always paired with deny_writes, immediately after the run: a directory
+# left denied cannot be cleaned up by the next cycle, and rm -rf would fail on it.
+allow_writes() {
+    if command -v icacls.exe >/dev/null 2>&1 && command -v cygpath >/dev/null 2>&1; then
+        MSYS_NO_PATHCONV=1 icacls.exe "$(cygpath -w "$1")" /remove:d "$(whoami)" >/dev/null 2>&1
+    fi
+    chmod u+w "$1" 2>/dev/null
+    return 0
+}
+
 log_has_stacktrace() {
     grep -qE 'at [a-zA-Z0-9_.]+\(.+\.java:[0-9]+\)' "$1" 2>/dev/null
 }

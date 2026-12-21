@@ -3,7 +3,7 @@
 #  Scenario families C and D — the -g exporter, and both ingestion paths at once
 #
 #  C01-C08  `jmeter -g <jtl> -o <dir>`          (CLI exporter alone)
-#  D01-D06  `jmeter -n -t plan.jmx -e -o <dir>` (listener AND exporter active)
+#  D01-D07  `jmeter -n -t plan.jmx -e -o <dir>` (listener AND exporter active)
 #
 #  The grounding for every Expected value
 #  facts (F1-F18) are in test-plans/SCENARIO-MATRIX.md.
@@ -682,6 +682,77 @@ if [[ -z "$D06_NOTES" ]]; then
         "one stamped report (RUN-2); the exporter matched the resolved name and skipped"
 else
     record D06 "Both paths with a stamped filename" FAIL "$D06_NOTES"
+fi
+
+# -----------------------------------------------------------------------------
+# D07  Two parts, one name (docs/TEST-COVERAGE-GAPS.md § 13). Expected: opposite answers,
+#      both decided on the runId in the .json sibling rather than on the name.
+#
+#      Part 1, Pre=seed: an unrelated earlier run's report (a real listener run, SEED-RUN-1)
+#      under the default name; then a plan with no listener, -e into that directory. The
+#      exporter must find the same-named report, see another run's id in its .json, and
+#      OVERWRITE it with a line saying so: INFO naming the foreign id, then the generator's
+#      "from a DIFFERENT run" WARN. -o cannot be used over a non-empty directory (see the
+#      header), so the directory is given as jmeter.reportgenerator.outputdir.
+#
+#      Part 2, Pre=clean: the listener and -e -o in one run, so the report under that same
+#      name IS this run's when the exporter looks. It must skip, saying the run id matched,
+#      and leave the listener's report as the only one.
+# -----------------------------------------------------------------------------
+echo "[D07] The same name, another run's report and then this run's: opposite answers..."
+D07="$SUITE_DIR/D07"; mkdir -p "$D07"
+D07_SHARED="$D07/shared"
+fresh_dir "$D07_SHARED" >/dev/null 2>&1
+seed_report "$D07" "$D07_SHARED" SEED-RUN-1
+D07_SEED_ID="$("$PYTHON" -c "import json,sys;print(json.load(open(sys.argv[1],encoding='utf-8')).get('runId',''))" \
+    "$D07_SHARED/web-insight-report.json" 2>/dev/null | tr -d '\r')"
+D07_NOTES=""
+if [[ "$(json_title "$D07_SHARED/web-insight-report.json")" != "SEED-RUN-1" || -z "$D07_SEED_ID" ]]; then
+    D07_NOTES="PRECONDITION not met: the seed left no SEED-RUN-1 report with a run id"
+else
+    WIR_RUNTIME_LOG="$D07/p1-runtime.log" \
+    run_jmeter -n -t "$NOLISTENER" -l "$D07/work/p1.jtl" "${SHORT[@]}" \
+        -e -Jjmeter.reportgenerator.outputdir="$D07_SHARED" \
+        -Jwebinsight.report.title=RUN-2 > "$D07/p1.log" 2>&1
+    dashboard_present "$D07_SHARED" \
+        || D07_NOTES="$(append_note "$D07_NOTES" "part 1: the -e stage never ran")"
+    D07_P1_T="$(json_title "$D07_SHARED/web-insight-report.json")"
+    [[ "$D07_P1_T" == "RUN-2" ]] \
+        || D07_NOTES="$(append_note "$D07_NOTES" "part 1: testName is '$D07_P1_T' -- the foreign report was not overwritten")"
+    assert_log_contains "$D07/p1-runtime.log" "belongs to a different run ($D07_SEED_ID)" \
+        || D07_NOTES="$(append_note "$D07_NOTES" "part 1: no line naming the foreign run id $D07_SEED_ID")"
+    grep -F "Overwriting an existing report, from a DIFFERENT run" "$D07/p1-runtime.log" 2>/dev/null | grep -q ' WARN ' \
+        || D07_NOTES="$(append_note "$D07_NOTES" "part 1: no 'from a DIFFERENT run' WARN")"
+    ! skipped "$D07/p1-runtime.log" \
+        || D07_NOTES="$(append_note "$D07_NOTES" "part 1: the exporter skipped over another run's report")"
+    [[ "$(wir_html_count "$D07_SHARED")" -eq 1 ]] \
+        || D07_NOTES="$(append_note "$D07_NOTES" "part 1: $(wir_html_count "$D07_SHARED") Web Insight reports, expected 1")"
+fi
+
+D07_OWN="$D07/own"
+rm -rf "$D07_OWN"
+WIR_RUNTIME_LOG="$D07/p2-runtime.log" \
+run_jmeter -n -t "$SINGLE" -l "$D07/work/p2.jtl" "${SHORT[@]}" \
+    -e -o "$D07_OWN" \
+    -Jwebinsight.report.output="$D07_OWN" \
+    -Jwebinsight.report.title=RUN-2 > "$D07/p2.log" 2>&1
+dashboard_present "$D07_OWN" \
+    || D07_NOTES="$(append_note "$D07_NOTES" "part 2: the -e stage never ran")"
+[[ "$(json_title "$D07_OWN/web-insight-report.json")" == "RUN-2" ]] \
+    || D07_NOTES="$(append_note "$D07_NOTES" "part 2: no RUN-2 report from the listener")"
+assert_log_contains "$D07/p2-runtime.log" "its run id matches this one" \
+    || D07_NOTES="$(append_note "$D07_NOTES" "part 2: no skip line saying the run id matched")"
+assert_contains "$D07/p2.log" "WEB-INSIGHT-REPORT: SKIPPED" \
+    || D07_NOTES="$(append_note "$D07_NOTES" "part 2: no SKIPPED marker on the console")"
+assert_log_lacks "$D07/p2-runtime.log" "belongs to a different run" \
+    || D07_NOTES="$(append_note "$D07_NOTES" "part 2: this run's own report was read as another run's")"
+[[ "$(wir_html_count "$D07_OWN")" -eq 1 ]] \
+    || D07_NOTES="$(append_note "$D07_NOTES" "part 2: $(wir_html_count "$D07_OWN") Web Insight reports, expected 1")"
+if [[ -z "$D07_NOTES" ]]; then
+    record D07 "One name, two runs: decided on the run id" PASS \
+        "another run's report ($D07_SEED_ID) overwritten with a line saying so; this run's own report skipped, run id matched"
+else
+    record D07 "One name, two runs: decided on the run id" FAIL "$D07_NOTES"
 fi
 
 print_summary "FAMILY C & D TEST SUMMARY"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Report Title & JUnit XML Scenario Tests (T01-T28)
+#  Report Title & JUnit XML Scenario Tests (T01-T30)
 #
 #  Covers the two configuration surfaces — -J properties and the JMX/GUI test
 #  element — for the report title and for JUnit XML generation, including the
@@ -102,12 +102,19 @@ print(html.unescape(m.group(1)).strip() if m else '')
 PY
 }
 
-# assert_title <id> <name> <dir> <expected> — HTML, JSON and XML(when present) agree.
+# assert_title <id> <name> <dir> <expected> [xml] — HTML, JSON and XML (when present) agree.
+#
+# Every call goes through here, so scripts/list-scenarios.sh reads these lines as rows too.
+# The XML half used to be in this comment only: a .xml was never opened, so a row whose
+# written expectation names HTML, JSON and XML (T02, T17) passed on two of the three. Now a
+# .xml that exists is read, and a fifth argument "xml" makes it required, for the rows that
+# turn JUnit on so the XML can be judged at all.
 assert_title() {
-    local id="$1" name="$2" dir="$3" expected="$4"
-    local html json notes=""
+    local id="$1" name="$2" dir="$3" expected="$4" want_xml="${5:-}"
+    local html json xml notes=""
     html="$dir/web-insight-report.html"
     json="$dir/web-insight-report.json"
+    xml="$dir/web-insight-report.xml"
 
     if ! file_exists "$html"; then
         record "$id" "$name" FAIL "no report at $html"
@@ -127,8 +134,17 @@ assert_title() {
         notes="$(append_note "$notes" "no .json written")"
     fi
 
+    local got_xml
+    if file_exists "$xml"; then
+        got_xml="$(xml_title "$xml")"
+        [[ "$got_xml" == "$expected" ]] \
+            || notes="$(append_note "$notes" "XML testsuites name was '$got_xml'")"
+    elif [[ "$want_xml" == "xml" ]]; then
+        notes="$(append_note "$notes" "no .xml written, so the XML title cannot be judged")"
+    fi
+
     if [[ -z "$notes" ]]; then
-        record "$id" "$name" PASS "title '$expected' consistent across artifacts"
+        record "$id" "$name" PASS "title '$expected' consistent across artifacts${got_xml:+ (html, json, xml)}"
     else
         record "$id" "$name" FAIL "$notes"
     fi
@@ -143,8 +159,9 @@ D="$(run_case T01 "$BLANK_JMX")"
 assert_title T01 "Default title" "$D" "$DEFAULT_TITLE"
 
 echo "[T02] Literal title via -J..."
-D="$(run_case T02 "$BLANK_JMX" -Jwebinsight.report.title="CLI Literal Title")"
-assert_title T02 "Literal title via -J" "$D" "CLI Literal Title"
+# JUnit on, so "applied verbatim to HTML, JSON and XML" (the gap record's row) is judged on all three.
+D="$(run_case T02 "$BLANK_JMX" -Jwebinsight.report.title="CLI Literal Title" -Jwebinsight.report.junit=true)"
+assert_title T02 "Literal title via -J" "$D" "CLI Literal Title" xml
 
 echo "[T03] Literal title in the JMX element..."
 D="$(run_case T03 "$JUNIT_JMX")"
@@ -260,13 +277,15 @@ echo "[T17] Non-ASCII title survives round-trip (JMX path)..."
 # command-line argv in the way. T29 covers the -J path separately, because argv encoding
 # is a property of the OS/console rather than of this plugin.
 UNI_TITLE='负载测试 — ÄÖÜ — ok'
-D="$(run_case T17 "$UNI_JMX")"
-assert_title T17 "Non-ASCII title (JMX path)" "$D" "$UNI_TITLE"
+# JUnit on (an ASCII -J, so the title still reaches the plugin with no argv in the way), because
+# the round trip the row promises is through HTML, JSON and XML.
+D="$(run_case T17 "$UNI_JMX" -Jwebinsight.report.junit=true)"
+assert_title T17 "Non-ASCII title (JMX path)" "$D" "$UNI_TITLE" xml
 
 echo "[T18] Very long title (500+ chars)..."
 LONG_TITLE="$(printf 'L%.0s' $(seq 1 520))"
-D="$(run_case T18 "$BLANK_JMX" -Jwebinsight.report.title="$LONG_TITLE")"
-assert_title T18 "Very long title" "$D" "$LONG_TITLE"
+D="$(run_case T18 "$BLANK_JMX" -Jwebinsight.report.title="$LONG_TITLE" -Jwebinsight.report.junit=true)"
+assert_title T18 "Very long title" "$D" "$LONG_TITLE" xml
 
 echo "[T19] Title with a lone unterminated \${ does not break the run..."
 D="$(run_case T19 "$BLANK_JMX" -Jwebinsight.report.title='broken ${')"
@@ -340,6 +359,10 @@ assert_no_xml T24 "-J false suppresses JMX true" "$D" \
 # decides -- and it is ticked, so the .xml appears. "This value told us nothing" now means the
 # rest of the configuration still applies, which is the only reading that cannot lose an
 # operator's explicit choice.
+#
+# This is also the gap record's J35 (docs/TEST-COVERAGE-GAPS.md § 13: -Jwebinsight.report.junit=yes
+# with the JMX checkbox ticked; a WARN naming the property and the value, and the .xml IS written).
+# One scenario, one row: J35 is not recorded twice.
 echo "[T25] A non-'true' -J value warns and lets the JMX checkbox stand..."
 D="$(run_case T25 "$JUNIT_JMX" -Jwebinsight.report.junit=yes)"
 T25_NOTES=""
@@ -408,6 +431,38 @@ if file_exists "$D/web-insight-report.json"; then
     fi
 else
     record T29 "Non-ASCII via -J" FAIL "no .json"
+fi
+
+# =============================================================================
+#  Title — an unexpanded ${...} in a -J value
+# =============================================================================
+
+# T30 is the gap record's designed I37 (docs/TEST-COVERAGE-GAPS.md § 13; the id I37 names
+# another scenario in run-family-ij-extra-tests.sh): -J title of ${__P(env)} with a working
+# literal title in the JMX field. The title is still the literal ${__P(env)} -- -J values are
+# never function-evaluated (F14) and -J still wins (F13) -- but an unevaluated ${...} that
+# survives into the report is a WARN now, naming it, where it used to be silent.
+echo "[T30] -J title \${__P(env)} over a working JMX title: literal, and a WARN..."
+D="$(run_case T30 "$JUNIT_JMX" -Jwebinsight.report.title='${__P(env)}')"
+T30_NOTES=""
+for T30_F in html json xml; do
+    file_exists "$D/web-insight-report.$T30_F" \
+        || T30_NOTES="$(append_note "$T30_NOTES" "no .$T30_F")"
+done
+[[ "$(html_title "$D/web-insight-report.html")" == '${__P(env)}' ]] \
+    || T30_NOTES="$(append_note "$T30_NOTES" "HTML title was '$(html_title "$D/web-insight-report.html")'")"
+[[ "$(json_title "$D/web-insight-report.json")" == '${__P(env)}' ]] \
+    || T30_NOTES="$(append_note "$T30_NOTES" "JSON testName was '$(json_title "$D/web-insight-report.json")'")"
+[[ "$(xml_title "$D/web-insight-report.xml")" == '${__P(env)}' ]] \
+    || T30_NOTES="$(append_note "$T30_NOTES" "XML testsuites name was '$(xml_title "$D/web-insight-report.xml")'")"
+grep -F "The report title contains '\${__P(env)}', which reached the report unexpanded" \
+    "$D/jmeter-runtime.log" 2>/dev/null | grep -q ' WARN ' \
+    || T30_NOTES="$(append_note "$T30_NOTES" "no WARN naming the unexpanded \${__P(env)}")"
+if [[ -z "$T30_NOTES" ]]; then
+    record T30 "An unexpanded placeholder in a -J title warns" PASS \
+        "the literal \${__P(env)} in HTML, JSON and XML, over the JMX title, with a WARN naming it"
+else
+    record T30 "An unexpanded placeholder in a -J title warns" FAIL "$T30_NOTES"
 fi
 
 print_summary "TITLE & JUNIT TEST SUMMARY"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  External-Data & Negative/Edge Scenario Tests (F01-F05, H01-H04, H06)
+#  External-Data & Negative/Edge Scenario Tests (F01-F05, F07, H01-H04, H06, H08-H10)
 #
 #  Families F and H. F06,
 #  H05 and H07 are deliberately absent: they are Type=manual (a rendered page
@@ -46,7 +46,7 @@ DEFAULT_JSON="web-insight-report.json"
 DEFAULT_DATA="web-insight-data.js"
 DEFAULT_THRESHOLD=10000000     # ReportConfiguration.externalDataThreshold
 
-print_banner "External-Data & Negative/Edge Scenario Tests (F01-F05, H01-H04, H06)"
+print_banner "External-Data & Negative/Edge Scenario Tests (F01-F05, F07, H01-H04, H06, H08-H10)"
 
 rm -rf "$RESULTS"
 mkdir -p "$RESULTS"
@@ -743,6 +743,295 @@ else
     fi
 fi
 
-print_summary "FAMILY F & H SCENARIO SUMMARY (F01-F05, H01-H04, H06)"
+# -----------------------------------------------------------------------------
+#  The rows docs/TEST-COVERAGE-GAPS.md § 13 designed: F07, H08, H09, H10
+# -----------------------------------------------------------------------------
+
+# java_path <path as Java wrote it> — the same path as this shell names it, for comparing a
+# path a log line printed with one this script built: D:\a\b and /d/a/b are one directory.
+java_path() {
+    local p="${1//\\//}"
+    command -v cygpath >/dev/null 2>&1 && p="$(cygpath -u "$p" 2>/dev/null || printf '%s' "$p")"
+    printf '%s\n' "${p%/}"
+}
+
+# same_dir <a> <b> — one directory, however each is spelled (.., case on Windows, a link).
+same_dir() {
+    "$PYTHON" -c "import os,sys;n=lambda p:os.path.normcase(os.path.realpath(p));sys.exit(0 if n(sys.argv[1])==n(sys.argv[2]) else 1)" \
+        "$(native_dir "$1")" "$(native_dir "$2")" 2>/dev/null
+}
+native_dir() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
+
+# intent_dir <runtime log> — the outputDir= of the intent line, as Java printed it.
+intent_dir() {
+    sed -n 's/.*Web Insight Report: outputDir=\(.*\) html=.*/\1/p' "$1" 2>/dev/null | head -1 | tr -d '\r'
+}
+
+# line_of <log> <literal> — the line number of the first line holding <literal>, or 0.
+line_of() { local n; n="$(grep -nF -- "$2" "$1" 2>/dev/null | head -1 | cut -d: -f1)"; echo "${n:-0}"; }
+
+# java_prop <name> — a system property as the java JMeter runs on reports it (user.home,
+# java.io.tmpdir), so the fallbacks H09 watches are the ones the plugin would use.
+java_prop() {
+    local java=java
+    [[ -n "${JAVA_HOME:-}" && -x "$JAVA_HOME/bin/java" ]] && java="$JAVA_HOME/bin/java"
+    "$java" -XshowSettings:properties -version 2>&1 | sed -n "s/^ *$1 = //p" | head -1 | tr -d '\r'
+}
+
+# snapshot <dir> — every file under <dir> with its size and mtime, or "absent". Two equal
+# snapshots mean nothing was written there in between.
+snapshot() {
+    "$PYTHON" - "$(native_dir "$1")" <<'PY' 2>/dev/null
+import os, sys
+root = sys.argv[1]
+if not os.path.isdir(root):
+    print('absent'); sys.exit(0)
+for d, _, files in sorted(os.walk(root)):
+    for f in sorted(files):
+        p = os.path.join(d, f)
+        try:
+            s = os.stat(p)
+            print(os.path.relpath(p, root), s.st_size, s.st_mtime_ns)
+        except OSError:
+            print(os.path.relpath(p, root), 'unreadable')
+PY
+}
+
+# -----------------------------------------------------------------------------
+# F07 (seed): an external run into a directory already holding a complete external report
+#      from an earlier run (SEED-RUN-1: f07.html, f07.json, f07-data.js), with THIS run's
+#      payload path seeded as a directory so its write fails after the HTML has been
+#      produced. Expected (§ 13): nothing published — every artifact is staged before any is
+#      moved, so a payload that cannot be written takes its HTML with it — and the earlier
+#      pair (the HTML and its .json) survives byte-identical. And a failure is reported.
+#
+#      The directory is NOT empty: an empty one could be replaced by the rename, and the row
+#      would test nothing. The seed's own payload is what the directory replaces, so the
+#      earlier page is already missing its charts; what must not happen is this run's page
+#      and .json going out over it, pointing at a payload that never landed.
+#
+#      Measured 2026-12-21 on 5.2.1: this row FAILs. The generator publishes with the HTML as
+#      the only critical artifact (ArtifactPublication.publish(critical)), so the payload's
+#      failed move stops nothing behind it, and the run exits 1 as INCOMPLETE. The row keeps
+#      the designed expectation; which of the two is wanted is reported, not decided here.
+# -----------------------------------------------------------------------------
+echo "[F07] External run whose payload cannot be moved into place..."
+F07_DIR="$RESULTS/F07"
+F07_NOTES=""
+if ! clean_dir "$F07_DIR"; then
+    record F07 "A payload that fails takes its HTML with it" FAIL "precondition: output dir not clean"
+else
+    run_in "$F07_DIR" seed "$SINGLE_JMX" "${SMALL_LOAD[@]}" -Jwebinsight.report.title=SEED-RUN-1 \
+        -Jwebinsight.report.filename=f07.html -Jwebinsight.report.externaldata=true
+    if [[ "$(json_title "$F07_DIR/f07.json")" != "SEED-RUN-1" ]] || ! file_exists "$F07_DIR/f07-data.js"; then
+        record F07 "A payload that fails takes its HTML with it" FAIL \
+            "precondition: the seed run left no complete external report (f07.html, f07.json, f07-data.js)"
+    else
+        F07_HTML_MD5="$(file_md5 "$F07_DIR/f07.html")"
+        F07_JSON_MD5="$(file_md5 "$F07_DIR/f07.json")"
+        rm -f "$F07_DIR/f07-data.js"
+        mkdir -p "$F07_DIR/f07-data.js"
+        : > "$F07_DIR/f07-data.js/keep"
+        seed_present "$F07_DIR/f07-data.js/keep"
+        run_in "$F07_DIR" run "$SINGLE_JMX" "${SMALL_LOAD[@]}" -Jwebinsight.report.title=RUN-2 \
+            -Jwebinsight.report.filename=f07.html -Jwebinsight.report.externaldata=true
+        F07_RC=$?
+        produced_samples "$F07_DIR/run.jtl" \
+            || F07_NOTES="$(append_note "$F07_NOTES" "the run produced no samples, so 'nothing published' proves nothing")"
+        assert_log_contains "$F07_DIR/run-runtime.log" "f07-data.js" \
+            || F07_NOTES="$(append_note "$F07_NOTES" "the log never names the payload, so the run may not have tried it")"
+        [[ "$(file_md5 "$F07_DIR/f07.html")" == "$F07_HTML_MD5" ]] \
+            || F07_NOTES="$(append_note "$F07_NOTES" "f07.html was replaced (testName now $(html_title "$F07_DIR/f07.html")): this run's page went out without its payload")"
+        [[ "$(file_md5 "$F07_DIR/f07.json")" == "$F07_JSON_MD5" ]] \
+            || F07_NOTES="$(append_note "$F07_NOTES" "f07.json was replaced (testName now $(json_title "$F07_DIR/f07.json"))")"
+        [[ -d "$F07_DIR/f07-data.js" ]] \
+            || F07_NOTES="$(append_note "$F07_NOTES" "the seeded directory at the payload path was replaced")"
+        [[ "$(count_glob "$F07_DIR"/.*.tmp)" -eq 0 ]] \
+            || F07_NOTES="$(append_note "$F07_NOTES" "staging debris left: $(cd "$F07_DIR" && ls -A | grep '\.tmp$' | tr '\n' ' ')")"
+        assert_log_contains "$F07_DIR/run-runtime.log" "could not be moved into place" \
+            || F07_NOTES="$(append_note "$F07_NOTES" "the payload's failure is not in the log")"
+        [[ "$F07_RC" -ne 0 ]] \
+            || F07_NOTES="$(append_note "$F07_NOTES" "the payload was never written and the run exited 0")"
+        if [[ -z "$F07_NOTES" ]]; then
+            record F07 "A payload that fails takes its HTML with it" PASS \
+                "nothing published; the earlier f07.html and f07.json byte-identical; the failure logged; exit $F07_RC"
+        else
+            record F07 "A payload that fails takes its HTML with it" FAIL "$F07_NOTES"
+        fi
+    fi
+fi
+
+# -----------------------------------------------------------------------------
+# H08 (seed: an unwritable working directory): no output directory configured anywhere,
+#      launched from a working directory that cannot be written. Expected (§ 13): a report
+#      is still produced, and the intent line names where it went, absolutely, before any
+#      work is done — the default is a probe-tested chain (OutputDirectories.candidates: the
+#      listener's own results-file directory, the working directory, the plan's directory,
+#      ~/.jmeter-web-insight-report, the temp directory).
+#
+#      The plan is a COPY in a writable scratch folder, so the next link after the working
+#      directory is a test folder and the home folder is never reached; -t is given relative
+#      to the working directory, so "absolutely" is the plugin's doing, not this script's.
+# -----------------------------------------------------------------------------
+echo "[H08] No output directory, launched from an unwritable working directory..."
+H08_DIR="$RESULTS/H08"
+H08_NOTES=""
+if ! clean_dir "$H08_DIR"; then
+    record H08 "Default output from an unwritable working directory" FAIL "precondition: dir not clean"
+else
+    H08_CWD="$H08_DIR/cwd"; H08_PLAN="$H08_DIR/plan"
+    mkdir -p "$H08_CWD" "$H08_PLAN" "$H08_DIR/work"
+    cp "$SINGLE_JMX" "$H08_PLAN/"
+    if ! deny_writes "$H08_CWD"; then
+        allow_writes "$H08_CWD"
+        record H08 "Default output from an unwritable working directory" BLOCKED \
+            "could not make the working directory unwritable on this platform"
+    else
+        ( cd "$H08_CWD" && WIR_RUNTIME_LOG="$H08_DIR/r1-runtime.log" \
+            run_jmeter -n -t "../plan/$(basename "$SINGLE_JMX")" -l "$H08_DIR/work/r1.jtl" \
+                "${SMALL_LOAD[@]}" -Jwebinsight.report.title=H08 > "$H08_DIR/r1.log" 2>&1 )
+        H08_RC=$?
+        allow_writes "$H08_CWD"
+        H08_SAID="$(intent_dir "$H08_DIR/r1-runtime.log")"
+        produced_samples "$H08_DIR/work/r1.jtl" \
+            || H08_NOTES="$(append_note "$H08_NOTES" "the run produced no samples")"
+        [[ -n "$H08_SAID" ]] \
+            || H08_NOTES="$(append_note "$H08_NOTES" "no intent line")"
+        [[ "$H08_SAID" == /* || "$H08_SAID" =~ ^[A-Za-z]:[\\/] ]] \
+            || H08_NOTES="$(append_note "$H08_NOTES" "the intent line names '$H08_SAID', not an absolute path")"
+        if [[ -n "$H08_SAID" ]]; then
+            same_dir "$(java_path "$H08_SAID")" "$H08_PLAN" \
+                || H08_NOTES="$(append_note "$H08_NOTES" "the report went to '$H08_SAID', not the plan's directory (the next link after the working directory)")"
+            file_exists "$(java_path "$H08_SAID")/$DEFAULT_HTML" \
+                || H08_NOTES="$(append_note "$H08_NOTES" "no report where the intent line says")"
+        fi
+        assert_log_contains "$H08_DIR/r1-runtime.log" "No output directory configured — writing the report to" \
+            || H08_NOTES="$(append_note "$H08_NOTES" "no line saying where the default put it")"
+        [[ "$(ls -A "$H08_CWD" | wc -l | tr -d ' ')" -eq 0 ]] \
+            || H08_NOTES="$(append_note "$H08_NOTES" "the unwritable working directory holds: $(ls -A "$H08_CWD" | tr '\n' ' ')")"
+        H08_INTENT_AT="$(line_of "$H08_DIR/r1-runtime.log" "Web Insight Report: outputDir=")"
+        H08_DONE_AT="$(line_of "$H08_DIR/r1-runtime.log" "Report written to")"
+        [[ "$H08_INTENT_AT" -gt 0 && "$H08_DONE_AT" -gt "$H08_INTENT_AT" ]] \
+            || H08_NOTES="$(append_note "$H08_NOTES" "the intent line (line $H08_INTENT_AT) does not come before the report is written (line $H08_DONE_AT)")"
+        assert_exit_code "$H08_RC" 0 \
+            || H08_NOTES="$(append_note "$H08_NOTES" "a report was produced and the run exited $H08_RC")"
+        if [[ -z "$H08_NOTES" ]]; then
+            record H08 "Default output from an unwritable working directory" PASS \
+                "the working directory was skipped; the report went to the plan's directory, named absolutely before any work"
+        else
+            record H08 "Default output from an unwritable working directory" FAIL "$H08_NOTES"
+        fi
+    fi
+fi
+
+# -----------------------------------------------------------------------------
+# H09 (seed: read-only dir): -Jwebinsight.report.output points at a directory that exists and
+#      cannot be written. Expected (§ 13): it fails, naming the directory, and writes nothing
+#      anywhere else — the chain applies to the DEFAULT only: a report that quietly turns up
+#      somewhere other than where it was configured is its own bug.
+#
+#      Every place the chain would have used is watched: the working directory and the plan's
+#      directory (both writable scratch folders here, so a fallback had somewhere to go), the
+#      JTL's directory, ~/.jmeter-web-insight-report and <java.io.tmpdir>/web-insight-report
+#      (snapshots before and after; this row never writes either).
+# -----------------------------------------------------------------------------
+echo "[H09] A configured output directory that cannot be written..."
+H09_DIR="$RESULTS/H09"
+H09_NOTES=""
+if ! clean_dir "$H09_DIR"; then
+    record H09 "A configured unwritable directory never falls back" FAIL "precondition: dir not clean"
+else
+    H09_CWD="$H09_DIR/cwd"; H09_PLAN="$H09_DIR/plan"; H09_WORK="$H09_DIR/work"; H09_OUT="$H09_DIR/readonly"
+    mkdir -p "$H09_CWD" "$H09_PLAN" "$H09_WORK" "$H09_OUT"
+    cp "$SINGLE_JMX" "$H09_PLAN/"
+    H09_HOME="$(java_path "$(java_prop user.home)")/.jmeter-web-insight-report"
+    H09_TMP="$(java_path "$(java_prop java.io.tmpdir)")/web-insight-report"
+    H09_HOME_BEFORE="$(snapshot "$H09_HOME")"
+    H09_TMP_BEFORE="$(snapshot "$H09_TMP")"
+    if ! deny_writes "$H09_OUT"; then
+        allow_writes "$H09_OUT"
+        record H09 "A configured unwritable directory never falls back" BLOCKED \
+            "could not make the output directory unwritable on this platform"
+    else
+        ( cd "$H09_CWD" && WIR_RUNTIME_LOG="$H09_DIR/r1-runtime.log" \
+            run_jmeter -n -t "$H09_PLAN/$(basename "$SINGLE_JMX")" -l "$H09_WORK/r1.jtl" \
+                "${SMALL_LOAD[@]}" -Jwebinsight.report.title=H09 \
+                -Jwebinsight.report.output="$H09_OUT" > "$H09_DIR/r1.log" 2>&1 )
+        H09_RC=$?
+        allow_writes "$H09_OUT"
+        produced_samples "$H09_WORK/r1.jtl" \
+            || H09_NOTES="$(append_note "$H09_NOTES" "the run produced no samples, so 'nothing anywhere' proves nothing")"
+        grep -F "Output directory is not writable:" "$H09_DIR/r1-runtime.log" 2>/dev/null | tr '\\' '/' \
+            | grep -qiF "$(native_dir "$H09_OUT")" \
+            || H09_NOTES="$(append_note "$H09_NOTES" "no refusal naming the configured directory")"
+        assert_contains "$H09_DIR/r1.log" "WEB-INSIGHT-REPORT: FAILED" \
+            || H09_NOTES="$(append_note "$H09_NOTES" "no FAILED marker on the console")"
+        assert_log_lacks "$H09_DIR/r1-runtime.log" "No output directory configured" \
+            || H09_NOTES="$(append_note "$H09_NOTES" "the default chain ran for a configured directory")"
+        [[ "$H09_RC" -ne 0 ]] \
+            || H09_NOTES="$(append_note "$H09_NOTES" "no report was produced and the run exited 0")"
+        for H09_WHERE in "$H09_OUT" "$H09_CWD"; do
+            [[ "$(ls -A "$H09_WHERE" | wc -l | tr -d ' ')" -eq 0 ]] \
+                || H09_NOTES="$(append_note "$H09_NOTES" "${H09_WHERE#$H09_DIR/} holds: $(ls -A "$H09_WHERE" | tr '\n' ' ')")"
+        done
+        [[ "$(ls -A "$H09_PLAN")" == "$(basename "$SINGLE_JMX")" ]] \
+            || H09_NOTES="$(append_note "$H09_NOTES" "the plan's directory holds: $(ls -A "$H09_PLAN" | tr '\n' ' ')")"
+        [[ "$(ls -A "$H09_WORK")" == "r1.jtl" ]] \
+            || H09_NOTES="$(append_note "$H09_NOTES" "the JTL's directory holds: $(ls -A "$H09_WORK" | tr '\n' ' ')")"
+        [[ "$(snapshot "$H09_HOME")" == "$H09_HOME_BEFORE" ]] \
+            || H09_NOTES="$(append_note "$H09_NOTES" "~/.jmeter-web-insight-report changed during the run")"
+        [[ "$(snapshot "$H09_TMP")" == "$H09_TMP_BEFORE" ]] \
+            || H09_NOTES="$(append_note "$H09_NOTES" "<java.io.tmpdir>/web-insight-report changed during the run")"
+        if [[ -z "$H09_NOTES" ]]; then
+            record H09 "A configured unwritable directory never falls back" PASS \
+                "refused naming the directory, exit $H09_RC; nothing in the working, plan, JTL, home or temp folders"
+        else
+            record H09 "A configured unwritable directory never falls back" FAIL "$H09_NOTES"
+        fi
+    fi
+fi
+
+# -----------------------------------------------------------------------------
+# H10 (seed: another run's report-annotations.json in the output directory, none configured).
+#      Expected (§ 13): auto-detection still happens — the documented convenience — but it is
+#      a WARN naming the file it adopted, not an INFO: it is an INPUT read out of an OUTPUT
+#      directory, and its rules decide this run's verdict. The gate shows the file applied.
+# -----------------------------------------------------------------------------
+echo "[H10] Another run's report-annotations.json in a shared output directory..."
+H10_DIR="$RESULTS/H10"
+H10_NOTES=""
+if ! clean_dir "$H10_DIR"; then
+    record H10 "An adopted annotations file is announced at WARN" FAIL "precondition: dir not clean"
+else
+    cp "$TEST_PLANS/annotations/asserts-pass.json" "$H10_DIR/report-annotations.json"
+    seed_present "$H10_DIR/report-annotations.json"
+    run_in "$H10_DIR" r1 "$SINGLE_JMX" "${SMALL_LOAD[@]}" -Jwebinsight.report.title=H10
+    H10_LINE="$(grep -F "Auto-detected an annotations file and applying it:" "$H10_DIR/r1-runtime.log" 2>/dev/null | head -1)"
+    [[ -n "$H10_LINE" ]] \
+        || H10_NOTES="$(append_note "$H10_NOTES" "no line saying the file was adopted")"
+    if [[ -n "$H10_LINE" ]]; then
+        [[ "$H10_LINE" == *" WARN "* ]] \
+            || H10_NOTES="$(append_note "$H10_NOTES" "the adoption is not logged at WARN: ${H10_LINE:0:80}")"
+        printf '%s\n' "$H10_LINE" | tr '\\' '/' | grep -qiF "$(native_dir "$H10_DIR")/report-annotations.json" \
+            || H10_NOTES="$(append_note "$H10_NOTES" "the line does not name the file by its absolute path")"
+    fi
+    H10_APPLIED="$("$PYTHON" -c "
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+ids=sorted(a.get('id','') for a in d.get('assertions') or [])
+want=sorted(a['id'] for a in json.load(open(sys.argv[2],encoding='utf-8'))['assertions'])
+print('yes' if d.get('assertsEvaluated') and ids==want else 'no: assertsEvaluated=%s ids=%s' % (d.get('assertsEvaluated'), ids))
+" "$H10_DIR/$DEFAULT_JSON" "$H10_DIR/report-annotations.json" 2>&1 | tr -d '\r')"
+    [[ "$H10_APPLIED" == "yes" ]] \
+        || H10_NOTES="$(append_note "$H10_NOTES" "the gate does not show the adopted rules ($H10_APPLIED)")"
+    if [[ -z "$H10_NOTES" ]]; then
+        record H10 "An adopted annotations file is announced at WARN" PASS \
+            "adopted, at WARN, naming the file absolutely; its rules judged this run"
+    else
+        record H10 "An adopted annotations file is announced at WARN" FAIL "$H10_NOTES"
+    fi
+fi
+
+print_summary "FAMILY F & H SCENARIO SUMMARY (F01-F05, F07, H01-H04, H06, H08-H10)"
 
 exit $FAIL

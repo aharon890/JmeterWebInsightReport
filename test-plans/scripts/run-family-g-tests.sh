@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Family G — Docker, shared host mounts (G01-G05)
+#  Family G — Docker, shared host mounts (G01-G06)
 #
 #  Every other suite runs JMeter as a HOST process. This one runs it inside a
 #  container writing into a bind-mounted host directory, which changes two things
@@ -21,6 +21,7 @@
 #    G03  clean per iteration
 #    G04  clean
 #    G05  seed: HOST-written report titled HOST-SEED
+#    G06  clean per pairing — the lock spike: one lock file, two containers, plus a control
 #
 #  Provenance is the report TITLE, never an mtime: it reaches the HTML <title>, the
 #  JSON "testName" and the JUnit <testsuites name> (F16), so "who won" is one string
@@ -97,7 +98,7 @@ esac
 
 docker_cmd() { env ${DOCKER_ENV[@]+"${DOCKER_ENV[@]}"} docker "$@"; }
 
-print_banner "Family G — Docker / shared host mount (G01-G05)"
+print_banner "Family G — Docker / shared host mount (G01-G06)"
 
 if ! docker_cmd info >/dev/null 2>&1; then
     echo "ERROR: Docker daemon is not running. Start Docker Desktop and retry." >&2
@@ -758,6 +759,130 @@ else
         record G05 "container run over a host-written report" FAIL \
             "$G05_NOTES (seed=$G05_SEED_SOURCE; -g exporter half: $G05_EXP_VERDICT)"
     fi
+fi
+
+# -----------------------------------------------------------------------------
+# G06 (clean per pairing): the lock spike on the G02 harness (docs/TEST-COVERAGE-GAPS.md
+#      § 13): two containers, one bind-mounted lock file, one holding a FileChannel lock for
+#      eight seconds while the other spins on tryLock. It answers whether FileChannel.lock is
+#      mutual exclusion or a silent no-op ACROSS CONTAINERS on this machine's bind mount. A
+#      no-op would mean PublishLock guards nothing between containers, and the publish set is
+#      held together by the run id alone.
+#
+#      PublishLock's own javadoc records this spike done once by hand; this is it as a row.
+#      The calls are the product's: FileChannel.open(CREATE, WRITE) on
+#      <dir>/.web-insight-publish.lock, the holder in lock(), the other in tryLock every 20 ms.
+#      A Groovy script in the JMeter image (JMeter's own lib/groovy), no plugin code.
+#
+#      Judged per pairing from each side's millisecond stamps: EXCLUDED when the spinner was
+#      refused while the holder held it and got it only once the holder let go; OVERLAP when
+#      the spinner got it while the holder still held it. The negative control — the same pair
+#      on two DIFFERENT lock files — must read OVERLAP, or the harness could not see a no-op.
+# -----------------------------------------------------------------------------
+echo "[G06] Lock spike: is FileChannel.lock mutual exclusion across two containers?..."
+G06_DIR="$G_RESULTS/G06"
+G06_PAIRINGS="${G06_PAIRINGS:-3}"
+G06_HOLD="${G06_HOLD:-8}"
+G06_SPIKE="$G06_DIR/spike"
+mkdir -p "$G06_SPIKE"
+cat > "$G06_SPIKE/lock-spike.groovy" <<'GROOVY'
+import java.nio.channels.FileChannel
+import java.nio.file.Paths
+import java.nio.file.StandardOpenOption
+// args: role (hold|spin) lockFile holdSeconds barrierEpochSeconds stampFile
+def role = args[0], lockFile = args[1], hold = args[2] as long, barrier = args[3] as long
+def out = new File(args[4])
+def stamp = { String what -> out << (what + ' ' + System.currentTimeMillis() + '\n') }
+while (System.currentTimeMillis() < barrier * 1000L) { Thread.sleep(20) }
+def ch = FileChannel.open(Paths.get(lockFile), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+try {
+    if (role == 'hold') {
+        def l = ch.lock()
+        stamp('acquired')
+        Thread.sleep(hold * 1000L)
+        stamp('releasing')
+        l.release()
+    } else {
+        Thread.sleep(2000)                       // the holder takes it first
+        def deadline = System.currentTimeMillis() + (hold + 15) * 1000L
+        def l = null
+        int refused = 0
+        while (l == null && System.currentTimeMillis() < deadline) {
+            l = ch.tryLock()
+            if (l == null) {
+                if (refused++ == 0) { stamp('refused') }
+                Thread.sleep(20)
+            }
+        }
+        if (l != null) { stamp('acquired'); l.release() } else { stamp('timeout') }
+        stamp('refusals=' + refused)
+    }
+} finally {
+    ch.close()
+}
+GROOVY
+
+# g06_side <mount> <role> <lock file name> <barrier> <stamp name> — one side of a pairing.
+g06_side() {
+    docker_cmd run --rm ${DOCKER_USER[@]+"${DOCKER_USER[@]}"} --entrypoint java \
+        -v "$(host_path "$1"):/results" \
+        -v "$(host_path "$G06_SPIKE"):/spike" \
+        "$IMAGE_NAME" -cp "/opt/apache-jmeter-$JMETER_VERSION/lib/*" groovy.ui.GroovyMain \
+        /spike/lock-spike.groovy "$2" "/results/$3" "$G06_HOLD" "$4" "/results/$5"
+}
+
+# g06_at <stamp file> <word> — the millisecond stamp of <word>, empty when absent.
+g06_at() { [[ -f "$1" ]] && sed -n "s/^$2 \\([0-9]*\\)\$/\\1/p" "$1" | tr -d '\r' | head -1; }
+
+# g06_pair <dir> <holder's lock file> <spinner's lock file> — prints EXCLUDED, OVERLAP or
+# BROKEN:<why>, and keeps both sides' stamps in <dir>.
+g06_pair() {
+    local dir="$1" ha hr sf sa
+    gc_clean_dir "$dir/mount" || { echo "BROKEN:precondition"; return; }
+    local barrier=$(( $(date +%s) + BARRIER_LEAD ))
+    g06_side "$dir/mount" hold "$2" "$barrier" holder.stamp > "$dir/holder.log" 2>&1 &
+    local pid_h=$!
+    g06_side "$dir/mount" spin "$3" "$barrier" spinner.stamp > "$dir/spinner.log" 2>&1 &
+    local pid_s=$!
+    wait "$pid_h"; wait "$pid_s"
+    ha="$(g06_at "$dir/mount/holder.stamp" acquired)"
+    hr="$(g06_at "$dir/mount/holder.stamp" releasing)"
+    sf="$(g06_at "$dir/mount/spinner.stamp" refused)"
+    sa="$(g06_at "$dir/mount/spinner.stamp" acquired)"
+    if [[ -z "$ha" || -z "$hr" || -z "$sa" ]]; then
+        echo "BROKEN:holder acquired=${ha:-none} releasing=${hr:-none}, spinner acquired=${sa:-none} (see $dir)"
+    elif [[ "$sa" -lt "$hr" ]]; then
+        echo "OVERLAP:the spinner got it $((sa - ha)) ms after the holder, $((hr - sa)) ms before the holder let go"
+    elif [[ -n "$sf" && "$sf" -ge "$ha" && "$sf" -lt "$hr" ]]; then
+        echo "EXCLUDED:refused $((sf - ha)) ms into the hold, got it $((sa - hr)) ms after the release"
+    else
+        echo "BROKEN:no refusal while the holder held it (spinner refused=${sf:-none})"
+    fi
+}
+
+G06_NOTES=""
+G06_EXCLUDED=0
+G06_DETAIL=""
+for ((i = 1; i <= G06_PAIRINGS; i++)); do
+    G06_R="$(g06_pair "$G06_DIR/pair-$i" .web-insight-publish.lock .web-insight-publish.lock)"
+    G06_DETAIL="${G06_DETAIL:+$G06_DETAIL; }pair $i ${G06_R%%:*}"
+    case "$G06_R" in
+        EXCLUDED:*) G06_EXCLUDED=$((G06_EXCLUDED + 1)) ;;
+        OVERLAP:*)  G06_NOTES="$(append_note "$G06_NOTES" "pair $i: both containers held the one lock file at once: ${G06_R#*:}")" ;;
+        *)          G06_NOTES="$(append_note "$G06_NOTES" "pair $i: ${G06_R#*:}")" ;;
+    esac
+done
+G06_CONTROL="$(g06_pair "$G06_DIR/control" .web-insight-publish.lock .another-lock-file.lock)"
+case "$G06_CONTROL" in
+    OVERLAP:*) ;;
+    *) G06_NOTES="$(append_note "$G06_NOTES" "negative control (two different lock files) did not read OVERLAP, so the harness could not see a no-op: $G06_CONTROL")" ;;
+esac
+if [[ -z "$G06_NOTES" && "$G06_EXCLUDED" -eq "$G06_PAIRINGS" ]]; then
+    record G06 "Lock spike: FileChannel.lock across two containers" PASS \
+        "mutual exclusion in $G06_EXCLUDED/$G06_PAIRINGS pairings on this bind mount; the two-file control read OVERLAP (${G06_CONTROL#*:})"
+else
+    record G06 "Lock spike: FileChannel.lock across two containers" FAIL \
+        "${G06_NOTES:-only $G06_EXCLUDED/$G06_PAIRINGS pairings excluded} ($G06_DETAIL)"
 fi
 
 print_summary "FAMILY G — DOCKER / SHARED MOUNT SUMMARY"
