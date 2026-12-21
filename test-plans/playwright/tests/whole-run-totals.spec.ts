@@ -415,9 +415,11 @@ const COMPARED = ['Samples', 'Errors', 'Error %', 'Mean (ms)', 'Median (ms)', 'P
  * Σ Total row, which R07 and the tests above hold to JMeter: this run's from this page, the baseline's
  * from the baseline report the same fixture wrote (baseline.html). CMP31 is E31's plan compared with
  * itself: a transaction run alone and inside another, so adding the rows up is not the whole run. CMPK is a
- * k6 run compared with k6 (spec 004): judged as a JMeter pair, with "not measured" where k6 measures nothing.
+ * k6 run compared with k6 (spec 004): judged as a JMeter pair, with "not measured" where k6 measures nothing. CMPH
+ * is two hand-made results files compared by -g (M-WIR-BEHAVIOUR-03), whose hand answers compare-known-answers.spec.ts
+ * holds the page to; here each whole run is held to its own page, as on every other pair.
  */
-for (const id of ['CMP', 'CMP31', 'CMPK']) {
+for (const id of ['CMP', 'CMP31', 'CMPK', 'CMPH']) {
   test.describe(`${id}: the comparison reads each run's whole run`, () => {
     test('the Compare tab\'s Σ Total row is this run\'s whole run, its change the baseline\'s', async ({ page, browser }) => {
       const basePage = await browser.newPage();
@@ -517,7 +519,7 @@ test.describe('CMPX: a pair of two tools reads each run\'s whole run on each sid
 });
 
 /* The Notes tab's What Changed box, on every comparison fixture: each run's Σ Total row, as that run's own page has it */
-for (const id of ['CMP', 'CMP31', 'CMPK', 'CMPX']) {
+for (const id of ['CMP', 'CMP31', 'CMPK', 'CMPX', 'CMPH']) {
   test.describe(`${id}: What Changed reads each run's whole run`, () => {
     test('the Notes tab\'s What Changed box shows the two runs\' Σ Total rows', async ({ page, browser }) => {
       const basePage = await browser.newPage();

@@ -106,7 +106,7 @@ fi
 # So the steps that need no fixture run beside it, and the steps that do run beside each other:
 #
 #   phase 1 (after R01):  R04 fixtures  |  R02 unit tests  |  R03 static checks  |  R06 goldens
-#                         (inside R04: the fixture suite | CMP | CMP31 | CMPK | CMPX | the live smoke)
+#                         (inside R04: the fixture suite | CMP | CMP31 | CMPK | CMPX | CMPH | the live smoke)
 #   phase 2 (after R04):  R07 counts against JMeter  |  R08 run data conformance
 #   phase 3:              R05 browser tests, alone
 #
@@ -212,11 +212,11 @@ step_fixtures() {
     fi
     echo "regenerated" > "$STEP_LOGS/R04.note"
 
-    # The four producers side by side, each in its own folders: the fixture suite (its scenarios
-    # ${WIR_JOBS:-4}-up), the two comparison fixtures, and the smoke suite (E24, and E30's live
+    # The producers side by side, each in its own folders: the fixture suite (its scenarios
+    # ${WIR_JOBS:-4}-up), the five comparison fixtures, and the smoke suite (E24, and E30's live
     # server-data flow). The fixture suite holds neither smoke scenario, so a regeneration alone
     # would never run the live flow on exactly the change that needed it.
-    local p_fixtures p_cmp p_cmp31 p_cmpk p_cmpx p_smoke fixture_fail=0 smoke_fail=0 causes=""
+    local p_fixtures p_cmp p_cmp31 p_cmpk p_cmpx p_cmph p_smoke fixture_fail=0 smoke_fail=0 causes=""
     SKIP_BUILD=1 bash "$TEST_PLANS/scripts/run-all-tests.sh" --suite fixtures \
         > "$STEP_LOGS/R04-fixture-suite.log" 2>&1 &
     p_fixtures=$!
@@ -229,6 +229,9 @@ step_fixtures() {
     p_cmpk=$!
     CMP_ID=CMPX SKIP_BUILD=1 bash "$TEST_PLANS/scripts/generate-cmp-fixture.sh" > "$STEP_LOGS/R04-cmpx.log" 2>&1 &
     p_cmpx=$!
+    # The known-answer pair: -g twice over two hand-made files (test-plans/compare-known-answers/)
+    CMP_ID=CMPH SKIP_BUILD=1 bash "$TEST_PLANS/scripts/generate-cmp-fixture.sh" > "$STEP_LOGS/R04-cmph.log" 2>&1 &
+    p_cmph=$!
     run_live_smoke > "$STEP_LOGS/R04-smoke.log" 2>&1 &
     p_smoke=$!
     wait "$p_fixtures" || fixture_fail=1
@@ -236,6 +239,7 @@ step_fixtures() {
     wait "$p_cmp31"    || fixture_fail=1
     wait "$p_cmpk"     || fixture_fail=1
     wait "$p_cmpx"     || fixture_fail=1
+    wait "$p_cmph"     || fixture_fail=1
     wait "$p_smoke"    || smoke_fail=1
 
     # Both are judged, and every cause present is named: a failed smoke used to be the whole R04

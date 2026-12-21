@@ -15,9 +15,10 @@
 #  So this generates rather than stores. It cannot drift, because there is
 #  nothing for it to drift from.
 #
-#  The scenarios that were designed and never automated are the one thing that
-#  could not be derived this way; they live in
-#  docs/TEST-COVERAGE-GAPS.md § "Specified but never automated".
+#  The scenarios that were designed before any runner recorded them could not be
+#  derived this way; they were kept in docs/TEST-COVERAGE-GAPS.md § 13, and every
+#  one of them is recorded by a runner now (pull request #84). A scenario designed
+#  from now on goes to the maintainer's test-coverage map, not to a list here.
 #
 #  Usage:
 #    ./scripts/list-scenarios.sh            # grouped by runner, for reading
@@ -81,6 +82,6 @@ case "$MODE" in
         echo ""
         echo "  $(printf '%s\n' "$ROWS" | grep -c .) scenarios across $(printf '%s\n' "$ROWS" | awk -F'\t' '{print $2}' | sort -u | grep -c .) runners"
         echo ""
-        echo "  Designed but not automated: see docs/TEST-COVERAGE-GAPS.md § 13."
+        echo "  Every scenario docs/TEST-COVERAGE-GAPS.md § 13 designed is among these (§ 13 names each one's id)."
         ;;
 esac

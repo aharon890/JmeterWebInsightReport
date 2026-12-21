@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  External-Data & Negative/Edge Scenario Tests (F01-F05, F07, H01-H04, H06, H08-H10)
+#  External-Data & Negative/Edge Scenario Tests (F01-F05, F07, H01-H04, H06, H08-H13)
 #
 #  Families F and H. F06,
 #  H05 and H07 are deliberately absent: they are Type=manual (a rendered page
@@ -46,7 +46,7 @@ DEFAULT_JSON="web-insight-report.json"
 DEFAULT_DATA="web-insight-data.js"
 DEFAULT_THRESHOLD=10000000     # ReportConfiguration.externalDataThreshold
 
-print_banner "External-Data & Negative/Edge Scenario Tests (F01-F05, F07, H01-H04, H06, H08-H10)"
+print_banner "External-Data & Negative/Edge Scenario Tests (F01-F05, F07, H01-H04, H06, H08-H13)"
 
 rm -rf "$RESULTS"
 mkdir -p "$RESULTS"
@@ -1032,6 +1032,224 @@ print('yes' if d.get('assertsEvaluated') and ids==want else 'no: assertsEvaluate
     fi
 fi
 
-print_summary "FAMILY F & H SCENARIO SUMMARY (F01-F05, F07, H01-H04, H06, H08-H10)"
+# =============================================================================
+#  H11-H13 — the baseline found by itself, and a baseline that cannot be read (M-WIR-BEHAVIOUR-03)
+#
+#  The inputs are the known-answer pair under test-plans/compare-known-answers/: two hand-made results
+#  files whose comparison expected.json works out by hand. compare_statuses holds a page's comparison to
+#  it, row by row, from the inline payload (the CMPH fixture holds every figure and word in the browser).
+# =============================================================================
+KNOWN="$TEST_PLANS/compare-known-answers"
+
+# compare_statuses <html> <set> [run jtl] — each compared row's word (REGRESSION, OK, NEW, REMOVED) against
+# expected.json's under <set> ("defaults" or "fixture"). With a run jtl, the set is "every baseline sampler
+# REMOVED, every sampler of that run NEW": a run of another plan compared with the known baseline. Prints
+# "yes", or what differs.
+compare_statuses() {
+    "$PYTHON" - "$1" "$KNOWN/expected.json" "$2" "${3:-}" <<'PY' 2>&1 | tr -d '\r'
+import csv, json, re, sys
+src = open(sys.argv[1], encoding='utf-8', errors='replace').read()
+m = re.search(r'var chartData = (.*);', src)
+if not m:
+    print('no inline payload'); sys.exit(0)
+obj = json.loads(m.group(1).strip())
+if isinstance(obj, str):
+    obj = json.loads(obj)
+if 'runId' not in obj:
+    print('cannot read the inline payload'); sys.exit(0)
+got = {}
+for d in obj.get('comparisonDiffs') or []:
+    got[d['name']] = 'REMOVED' if d.get('removed') else 'NEW' if d.get('isNew') else 'REGRESSION' if d.get('regression') else 'OK'
+exp = json.load(open(sys.argv[2], encoding='utf-8'))
+if sys.argv[4]:
+    want = {s['name']: 'REMOVED' for s in exp['samplers'] if s['baseline']}
+    with open(sys.argv[4], encoding='utf-8') as f:
+        for row in csv.DictReader(f):
+            want[row['label']] = 'NEW'
+else:
+    want = {s['name']: s['status'][sys.argv[3]] for s in exp['samplers']}
+diffs = ['%s: expected %s, read %s' % (n, want.get(n, 'no row'), got.get(n, 'no row'))
+         for n in sorted(set(want) | set(got)) if want.get(n) != got.get(n)]
+print('yes' if not diffs else '%d rows differ: %s' % (len(diffs), '; '.join(diffs[:6])))
+PY
+}
+
+# -----------------------------------------------------------------------------
+# H11 (seed: the known baseline as baseline.jtl in the listener's output directory, none configured).
+#      Expected (06-Compare-Tab.md, Setup): it is found by itself and the Compare tab appears; the
+#      listener says so at WARN, naming the file, as it does for an adopted annotations file (H10).
+#      A run of another plan: every baseline sampler REMOVED, the plan's own sampler NEW.
+# -----------------------------------------------------------------------------
+echo "[H11] baseline.jtl in the listener's output directory, none configured..."
+H11_DIR="$RESULTS/H11"
+H11_NOTES=""
+if ! clean_dir "$H11_DIR"; then
+    record H11 "A baseline.jtl in the output directory is found by itself (listener)" FAIL "precondition: dir not clean"
+else
+    cp "$KNOWN/baseline.jtl" "$H11_DIR/baseline.jtl"
+    seed_present "$H11_DIR/baseline.jtl"
+    run_in "$H11_DIR" r1 "$SINGLE_JMX" "${SMALL_LOAD[@]}" -Jwebinsight.report.title=H11
+    H11_LINE="$(grep -F "Auto-detected baseline JTL" "$H11_DIR/r1-runtime.log" 2>/dev/null | head -1)"
+    if [[ -z "$H11_LINE" ]]; then
+        H11_NOTES="$(append_note "$H11_NOTES" "no line saying baseline.jtl was adopted")"
+    else
+        [[ "$H11_LINE" == *" WARN "* ]] \
+            || H11_NOTES="$(append_note "$H11_NOTES" "the adoption is not logged at WARN: ${H11_LINE:0:80}")"
+        printf '%s\n' "$H11_LINE" | tr '\\' '/' | grep -qiF "$(native_dir "$H11_DIR")/baseline.jtl" \
+            || H11_NOTES="$(append_note "$H11_NOTES" "the line does not name the file by its absolute path")"
+    fi
+    if ! file_exists "$H11_DIR/$DEFAULT_HTML"; then
+        H11_NOTES="$(append_note "$H11_NOTES" "no report produced")"
+    else
+        H11_ROWS="$(compare_statuses "$H11_DIR/$DEFAULT_HTML" "" "$H11_DIR/r1.jtl")"
+        [[ "$H11_ROWS" == "yes" ]] || H11_NOTES="$(append_note "$H11_NOTES" "the comparison: $H11_ROWS")"
+    fi
+    if [[ -z "$H11_NOTES" ]]; then
+        record H11 "A baseline.jtl in the output directory is found by itself (listener)" PASS \
+            "adopted at WARN, naming the file absolutely; 18 baseline samplers REMOVED, the plan's NEW"
+    else
+        record H11 "A baseline.jtl in the output directory is found by itself (listener)" FAIL "$H11_NOTES"
+    fi
+fi
+
+# -----------------------------------------------------------------------------
+# H12 (seed: the known baseline as baseline.jtl in a -g run's output directory, none configured).
+#      -g -o refuses a directory that is not empty, so the directory is given as JMeter's
+#      jmeter.reportgenerator.outputdir. Expected: found by itself, the comparison the documented
+#      defaults give (expected.json's "defaults"), a line naming the adopted file. The listener's line is
+#      a WARN (H11), and so is -g's for an adopted annotations file; -g's for a baseline is an INFO, the
+#      known difference candidate C-0129 reports. The row expects that INFO, so it stays green, and fails
+#      once the line is a WARN: the listed difference is gone, so drop H12_KNOWN_INFO and expect the WARN.
+# -----------------------------------------------------------------------------
+echo "[H12] baseline.jtl in a -g run's output directory, none configured..."
+H12_DIR="$RESULTS/H12"
+H12_OUT="$H12_DIR/out"
+H12_NOTES=""
+H12_KNOWN_INFO=C-0129   # the level -g logs today; empty once it logs a WARN, as the listener does
+if ! clean_dir "$H12_DIR"; then
+    record H12 "A baseline.jtl in the output directory is found by itself (-g)" FAIL "precondition: dir not clean"
+else
+    mkdir -p "$H12_OUT"
+    cp "$KNOWN/baseline.jtl" "$H12_OUT/baseline.jtl"
+    seed_present "$H12_OUT/baseline.jtl"
+    WIR_RUNTIME_LOG="$H12_DIR/g-runtime.log" \
+    run_jmeter -g "$KNOWN/current.jtl" -Jjmeter.reportgenerator.outputdir="$H12_OUT" \
+        -Jwebinsight.report.filename=H12.html > "$H12_DIR/g.log" 2>&1
+    H12_LINE="$(grep -F "Auto-detected baseline JTL" "$H12_DIR/g-runtime.log" 2>/dev/null | head -1)"
+    H12_LEVEL=""
+    if [[ -z "$H12_LINE" ]]; then
+        H12_NOTES="$(append_note "$H12_NOTES" "no line saying baseline.jtl was adopted")"
+    else
+        printf '%s\n' "$H12_LINE" | tr '\\' '/' | grep -qiF "$(native_dir "$H12_OUT")/baseline.jtl" \
+            || H12_NOTES="$(append_note "$H12_NOTES" "the line does not name the file by its absolute path")"
+        if [[ "$H12_LINE" == *" WARN "* ]]; then
+            H12_LEVEL="at WARN"
+            [[ -z "$H12_KNOWN_INFO" ]] \
+                || H12_NOTES="$(append_note "$H12_NOTES" "the line is a WARN now: $H12_KNOWN_INFO's difference is gone, so drop H12_KNOWN_INFO")"
+        elif [[ "$H12_LINE" == *" INFO "* && -n "$H12_KNOWN_INFO" ]]; then
+            H12_LEVEL="at INFO, not WARN (known: $H12_KNOWN_INFO)"
+        else
+            H12_NOTES="$(append_note "$H12_NOTES" "the adoption is not logged at WARN: ${H12_LINE:0:80}")"
+        fi
+    fi
+    if ! file_exists "$H12_OUT/H12.html"; then
+        H12_NOTES="$(append_note "$H12_NOTES" "no report produced")"
+    else
+        H12_ROWS="$(compare_statuses "$H12_OUT/H12.html" defaults)"
+        [[ "$H12_ROWS" == "yes" ]] || H12_NOTES="$(append_note "$H12_NOTES" "the comparison: $H12_ROWS")"
+    fi
+    if [[ -z "$H12_NOTES" ]]; then
+        record H12 "A baseline.jtl in the output directory is found by itself (-g)" PASS \
+            "adopted $H12_LEVEL, naming the file absolutely; every row as the documented defaults judge it"
+    else
+        record H12 "A baseline.jtl in the output directory is found by itself (-g)" FAIL "$H12_NOTES"
+    fi
+fi
+
+# -----------------------------------------------------------------------------
+# H13 (seed: a configured baseline that cannot be read, eight kinds). -g over the known current run.
+#      Expected (FEATURES.md, Run Comparison): "a file that is neither gets no Compare tab and one
+#      WARNING line"; the run is not failed for it (exit 0, the report written). A results file of
+#      which one row is broken is read without that row, said in a WARN, and compared.
+# -----------------------------------------------------------------------------
+echo "[H13] A configured baseline that cannot be read..."
+H13_DIR="$RESULTS/H13"
+H13_NOTES=""
+H13_CASES=0
+if ! clean_dir "$H13_DIR"; then
+    record H13 "A baseline that cannot be read is skipped with one WARN" FAIL "precondition: dir not clean"
+else
+    mkdir -p "$H13_DIR/in"
+    "$PYTHON" - "$KNOWN/baseline.jtl" "$(native_dir "$H13_DIR/in")" <<'PY'
+import gzip, os, sys
+src, out = sys.argv[1], sys.argv[2]
+lines = open(src, encoding='utf-8').read().split('\n')
+def w(name, text, mode='w'):
+    with open(os.path.join(out, name), mode, **({} if 'b' in mode else {'encoding': 'utf-8', 'newline': ''})) as f:
+        f.write(text)
+w('empty.jtl', '')
+w('text.jtl', 'this is not a results file\nsecond line\n')
+w('page.jtl', '<!DOCTYPE html>\n<html><body>a page</body></html>\n')
+w('truncated.jtl.gz', gzip.compress('\n'.join(lines).encode('utf-8'))[:300], 'wb')
+w('xml.jtl', '<?xml version="1.0" encoding="UTF-8"?>\n<testResults version="1.2">\n'
+  '<httpSample t="40" lt="40" ts="1700000000000" s="true" lb="unchanged" rc="200" rm="OK" tn="T 1-1" dt="text" by="1024"/>\n'
+  '</testResults>\n')
+body = [l for l in lines[1:] if l]
+w('every-row-broken.jtl', '\n'.join([lines[0]] + ['notatime' + l[l.index(','):] for l in body]) + '\n')
+w('one-row-broken.jtl', '\n'.join([lines[0], body[0], 'notatime' + body[0][body[0].index(','):]] + body[1:]) + '\n')
+PY
+    # h13_case <file> <expected WARN text> — no comparison, exit 0, the report written, the WARN once
+    h13_case() {
+        local file="$1" warn="$2" name rc n
+        name="${file%%.*}"
+        H13_CASES=$((H13_CASES + 1))
+        WIR_RUNTIME_LOG="$H13_DIR/$name-runtime.log" \
+        run_jmeter -g "$KNOWN/current.jtl" -o "$H13_DIR/$name" -Jwebinsight.report.filename=H13.html \
+            -Jwebinsight.report.baseline="$H13_DIR/in/$file" > "$H13_DIR/$name.log" 2>&1
+        rc=$?
+        assert_exit_code "$rc" 0 || H13_NOTES="$(append_note "$H13_NOTES" "$file: exit $rc")"
+        if ! file_exists "$H13_DIR/$name/H13.html"; then
+            H13_NOTES="$(append_note "$H13_NOTES" "$file: no report produced")"
+        elif ! inline_has_key "$H13_DIR/$name/H13.html" runId; then
+            H13_NOTES="$(append_note "$H13_NOTES" "$file: cannot read the inline payload")"
+        else
+            inline_has_key "$H13_DIR/$name/H13.html" comparisonDiffs \
+                && H13_NOTES="$(append_note "$H13_NOTES" "$file: comparison data reached the payload")"
+        fi
+        n="$(grep -cF -- "$warn" "$H13_DIR/$name-runtime.log" 2>/dev/null)"
+        [[ "${n:-0}" == "1" ]] || H13_NOTES="$(append_note "$H13_NOTES" "$file: '$warn' logged ${n:-0} times, not once")"
+        grep -F -- "$warn" "$H13_DIR/$name-runtime.log" 2>/dev/null | grep -qF " WARN " \
+            || H13_NOTES="$(append_note "$H13_NOTES" "$file: the line is not a WARN")"
+    }
+    NEITHER="is neither a JMeter results file"
+    h13_case empty.jtl "$NEITHER"
+    h13_case text.jtl "$NEITHER"
+    h13_case page.jtl "$NEITHER"
+    h13_case truncated.jtl.gz "$NEITHER"
+    h13_case xml.jtl "Failed to load baseline xml.jtl: XML-format JTL is not supported"
+    h13_case every-row-broken.jtl "Failed to load baseline every-row-broken.jtl: No usable samples in every-row-broken.jtl"
+    h13_case missing.jtl "Baseline JTL not found, comparison skipped"
+    # One broken row: read without it, said, and compared as the documented defaults judge the pair
+    H13_CASES=$((H13_CASES + 1))
+    WIR_RUNTIME_LOG="$H13_DIR/one-row-broken-runtime.log" \
+    run_jmeter -g "$KNOWN/current.jtl" -o "$H13_DIR/one-row-broken" -Jwebinsight.report.filename=H13.html \
+        -Jwebinsight.report.baseline="$H13_DIR/in/one-row-broken.jtl" > "$H13_DIR/one-row-broken.log" 2>&1
+    assert_log_contains "$H13_DIR/one-row-broken-runtime.log" "Skipped 1 of 2139 data rows in one-row-broken.jtl" \
+        || H13_NOTES="$(append_note "$H13_NOTES" "one-row-broken.jtl: the skipped row was not said")"
+    if file_exists "$H13_DIR/one-row-broken/H13.html"; then
+        H13_ROWS="$(compare_statuses "$H13_DIR/one-row-broken/H13.html" defaults)"
+        [[ "$H13_ROWS" == "yes" ]] || H13_NOTES="$(append_note "$H13_NOTES" "one-row-broken.jtl: $H13_ROWS")"
+    else
+        H13_NOTES="$(append_note "$H13_NOTES" "one-row-broken.jtl: no report produced")"
+    fi
+    if [[ -z "$H13_NOTES" ]]; then
+        record H13 "A baseline that cannot be read is skipped with one WARN" PASS \
+            "$H13_CASES kinds: each unreadable one skipped with one WARN, exit 0, no comparison; one broken row skipped, said, compared"
+    else
+        record H13 "A baseline that cannot be read is skipped with one WARN" FAIL "$H13_NOTES"
+    fi
+fi
+
+print_summary "FAMILY F & H SCENARIO SUMMARY (F01-F05, F07, H01-H04, H06, H08-H13)"
 
 exit $FAIL
