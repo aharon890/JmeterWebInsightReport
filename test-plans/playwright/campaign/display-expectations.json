@@ -1,0 +1,52 @@
+{
+  "about": "What R09 (test-plans/scripts/check-display-against-jmeter.sh) must find on each case, read by judge-display-check.mjs. Every check WIR-W20-001 to -026 must pass on every case unless notJudged names it, with the reason. A plant must fail exactly the checks its mustFail lists, and pass every other one. Written before the stage first ran (M-WIR-DISPLAY-02, predictions P1-P11 in its handoff file).",
+  "granularities": [1000, 5000, 10000, 60000],
+  "cases": {
+    "E33": {
+      "what": "the designed results file (gen-chart-values.js, seeded): one minute, no transaction, every response code the charts know",
+      "results": "E33-inputs/chart-values.jtl",
+      "notJudged": {}
+    },
+    "E26": {
+      "what": "the goldens' plain.jtl, a committed file: no transaction",
+      "results": "goldens/plain.jtl",
+      "notJudged": {}
+    },
+    "E02": {
+      "what": "a timer-driven JMeter run with a transaction controller (results.jtl holds its requests as rows of their own)",
+      "results": "E02/results.jtl",
+      "notJudged": {
+        "WIR-W20-015": "Σ Total is the run's top-level samples (a transaction, not its requests); JMeter's Hits per Second counts every row but the transaction's (a definition, the docs' Σ Total rule)",
+        "WIR-W20-016": "Σ Total counts the transaction, not its requests; JMeter's Total Transactions per Second counts both",
+        "WIR-W20-017": "the Σ Total error rate is of the top-level samples; JMeter's Total Transactions per Second counts the transaction and its requests",
+        "WIR-W20-018": "the comparison adds up every sampler's bytes, the transaction's beside its requests' (F6); WIR-W20-022 holds what the Σ Total line draws",
+        "WIR-W20-019": "the comparison adds up every sampler's bytes, the transaction's beside its requests' (F6); WIR-W20-023 holds what the Σ Total line draws",
+        "WIR-W20-020": "the Σ Total mean is of the top-level samples; the comparison's reference is every row of results.jtl",
+        "WIR-W20-022": "the Σ Total bytes are the top-level samples' (the transaction's, which add up its requests' at its end); JMeter's leave the transaction out and count each request at its own end",
+        "WIR-W20-023": "the Σ Total bytes are the top-level samples' (the transaction's, which add up its requests' at its end); JMeter's leave the transaction out and count each request at its own end",
+        "WIR-W20-025": "Σ Total counts the transaction, not its requests; JMeter's Total Transactions per Second counts both"
+      }
+    }
+  },
+  "plants": {
+    "granularity-has-no-effect": {
+      "checkId": "WIR-W20-101",
+      "case": "E33",
+      "what": "no effect: the Granularity selector changes nothing, every view stays at 1 s",
+      "mustFail": ["WIR-W20-001", "WIR-W20-002", "WIR-W20-003", "WIR-W20-004", "WIR-W20-005", "WIR-W20-006", "WIR-W20-007"]
+    },
+    "windows-half-as-wide": {
+      "checkId": "WIR-W20-102",
+      "case": "E33",
+      "what": "a wrong time step: a view above 1 s puts a point every half window, each over half a window",
+      "mustFail": ["WIR-W20-001", "WIR-W20-002", "WIR-W20-003", "WIR-W20-004", "WIR-W20-005", "WIR-W20-006", "WIR-W20-007"]
+    },
+    "seconds-a-second-late": {
+      "checkId": "WIR-W20-103",
+      "case": "E33",
+      "what": "a wrong time step in the data: every second of chartData one second late, its values kept",
+      "mustFail": ["WIR-W20-010", "WIR-W20-011", "WIR-W20-012", "WIR-W20-013", "WIR-W20-014", "WIR-W20-015", "WIR-W20-016", "WIR-W20-017",
+        "WIR-W20-018", "WIR-W20-019", "WIR-W20-020", "WIR-W20-021", "WIR-W20-022", "WIR-W20-023", "WIR-W20-024", "WIR-W20-025", "WIR-W20-026"]
+    }
+  }
+}

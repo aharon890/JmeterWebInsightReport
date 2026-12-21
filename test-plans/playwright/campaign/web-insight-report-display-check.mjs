@@ -12,17 +12,36 @@
 // computes on its own from chartData's per-second arrays, parsed from the HTML file here in Node (not read from the
 // page's memory):
 //   1. at 1 s granularity every drawn point must equal the per-second value;
-//   2. at the default granularity and others, a point drawn at x stands for the window [x - G/2, x + G/2): rates are
-//      sum / covered seconds (the window, clipped to the run: first second .. last second + 1 s), means are weighted by
-//      the per-second sample counts, Max is the max, Active Threads the plain mean of the seconds in the window. A point
-//      whose window holds no data of its own series, a data second no point stands for, and a point past the x axis are
-//      reported. Where the drawn value follows one of WIR's own rules instead, the issue names that rule;
+//   2. at the default granularity and others, a point drawn at x stands for the window [x, x + G), x a multiple of G
+//      from the epoch: rates are sum / G, means are weighted by the per-second sample counts (the samples that ended in
+//      each second), Max and Max Active Threads are the max. A point whose window holds no data of its own series, a
+//      point not at its window's start, a data second no point stands for, and a point past the x axis are reported;
 //   3. with the Sigma Total checkbox ticked the total lines must equal chartData's totals;
 //   4. three points per chart are hovered and the tooltip text must equal the expected value formatted as the page does;
 //   5. level C: a screenshot of every WIR Timeline chart at its default view, and of JMeter's matching chart from the
 //      case's jmeter-html-report-1s.
 // Output: <caseDir>/comparison/display/display-check.json and the PNG files beside it.
 // Exit 0: every drawn point correct; 1: issues found; 2: could not run.
+//
+// WIR's copy (test-plans/playwright/campaign/, run by R09, test-plans/scripts/check-display-against-jmeter.sh): the test beds'
+// scripts/jmeter/web-insight-report-display-check.mjs at tails ff050d0 (= petstore_ms 88579fc; its last change tails
+// 02b90ee), brought to the rules WIR 5.x documents, which are JMeter's (M-WIR-DISPLAY-02). The beds' copy reads WIR 4.x's;
+// `git diff` against the first commit of this file is the whole change:
+//   - a point drawn at x above 1 s stands for [x, x + G), x a multiple of G counted from the epoch, as JMeter keys its
+//     over-time charts (TimeStampKeysSelector: t - t % G) and docs/Tutorial/03-Timeline-Tab.md:172-178 describe; a rate
+//     is the window's sum over G, the last window too (JMeter's TimeRateAggregator). Was [x - G/2, x + G/2), clipped to
+//     the run, with WIR 4.x's late-first-point and partial-last-window rules named;
+//   - a second's mean, error % and connect/latency/processing are weighted by the samples that ENDED in it
+//     (perSamplerSeries[n].samples, chartData.sampleCounts), where a request counts (03-Timeline-Tab.md:9-10). Was
+//     weighted by the samples that started in it (the throughput);
+//   - the threads line is "Max Active Threads", the most threads in the window (03-Timeline-Tab.md:14-15). Was
+//     "Active Threads", a plain mean;
+//   - Response Codes Over Time draws every response per second by end, chartData.responseCodes, a rate per window at
+//     every granularity, whatever the sampler filter (03-Timeline-Tab.md:21-24, JMeter's Codes per Second). Was the
+//     failed samples of the first 500 error records, per 1 s whatever the granularity;
+//   - Sigma Total is the top-level samplers pooled (chartData.totalSeries, meanResponseTimes, sampleCounts): its bytes
+//     and its Connect/Latency/Processing too. Was every sampler summed, transaction controllers beside their requests;
+//   - a duration in a tooltip is written as the page writes it from 5.2.0 on: "1.50 s", "2m 5s". Was "1.50s".
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -110,8 +129,6 @@ const TS = chartData.timestamps || [];
 if (TS.length === 0) couldNotRun('chartData has no timestamps', { outputDir, caseId });
 const PER_SAMPLER = chartData.perSamplerSeries || {};
 const ALL_SAMPLER_NAMES = (chartData.samplers || []).map(s => s.name);
-const RUN_START = TS[0];
-const RUN_END = TS[TS.length - 1] + 1000;
 const TOTAL_NAME = 'Σ Total';
 
 // Expected visible samplers, from chartData alone: every sampler except hiddenSamplers and transaction-controller
@@ -137,10 +154,14 @@ function expectedDefaultGranularity() {
 function formatResponseTime(ms) {
   if (ms == null || Number.isNaN(ms)) return '0 ms';
   const abs = Math.abs(ms);
-  if (abs < 1000) return Math.round(ms) + ' ms';
-  if (abs < 60000) return (ms / 1000).toFixed(2) + 's';
-  if (abs < 3600000) return Math.floor(ms / 60000) + 'm ' + Math.round((ms % 60000) / 1000) + 's';
-  return Math.floor(ms / 3600000) + 'h ' + Math.round((ms % 3600000) / 60000) + 'm';
+  const sign = ms < 0 ? '-' : '';
+  if (Math.round(abs) < 1000) return sign + Math.round(abs) + ' ms';
+  const hundredths = Math.round(abs / 10);
+  if (hundredths < 6000) return sign + (hundredths / 100).toFixed(2) + ' s';
+  const seconds = Math.round(abs / 1000);
+  if (seconds < 3600) return sign + Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's';
+  const minutes = Math.round(abs / 60000);
+  return sign + Math.floor(minutes / 60) + 'h ' + (minutes % 60) + 'm';
 }
 function formatBytesPerSecond(v) {
   let val = v, unit = 'B/s';
@@ -195,15 +216,18 @@ function simpleSeries(name, values, counts, mode, format, extra = {}) {
 }
 
 // Connect Time / Latency (excl. Connect) / Processing: the chart's per-second definition (research 2.2, T5) combined
-// over the shown samplers, each sampler weighted by its own per-second sample count. Over a window the same weights
-// are summed over every second in it.
-function breakdownSeries(name, component, names) {
+// over the shown samplers, each sampler weighted by its own per-second sample count, the samples that ended in that
+// second. Over a window the same weights are summed over every second in it. With Sigma Total ticked the chart breaks
+// the Sigma Total down: the top-level samplers pooled (chartData.totalSeries, meanResponseTimes, sampleCounts).
+const TOTAL_BREAKDOWN = { connectTime: (chartData.totalSeries || {}).connectTime, latency: (chartData.totalSeries || {}).latency,
+  responseTime: chartData.meanResponseTimes, samples: chartData.sampleCounts };
+function breakdownSeries(name, component, names, pooledTotal) {
   const perSecondParts = i => {
     let sum = 0, weight = 0;
     for (const s of names) {
-      const ps = PER_SAMPLER[s];
+      const ps = pooledTotal ? TOTAL_BREAKDOWN : PER_SAMPLER[s];
       if (!ps) continue;
-      const ct = ps.connectTime, lat = ps.latency, rt = ps.responseTime, cnt = ps.throughput;
+      const ct = ps.connectTime, lat = ps.latency, rt = ps.responseTime, cnt = ps.samples;
       if (!ct && !lat) continue;
       const hasC = ct && ct[i] != null, hasL = lat && lat[i] != null, hasE = rt && rt[i] != null;
       if (!hasC && !hasL) continue;
@@ -240,15 +264,8 @@ function breakdownSeries(name, component, names) {
   };
 }
 
-function summedBytes(metric) {
-  const out = new Array(TS.length).fill(0);
-  for (const n of ALL_SAMPLER_NAMES) {
-    const arr = PER_SAMPLER[n] && PER_SAMPLER[n][metric];
-    if (!arr) continue;
-    for (let i = 0; i < TS.length; i++) if (arr[i] != null) out[i] += arr[i];
-  }
-  return out;
-}
+// Sigma Total's bytes: the top-level samplers' bytes per second (chartData.totalSeries), not every sampler summed.
+const totalBytes = metric => (chartData.totalSeries || {})[metric] || null;
 
 const CHARTS = [
   { id: 'summary-response-time-chart', chart: 'Summary tab: Response Time Over Time', file: 'summary-response-time-over-time' },
@@ -266,11 +283,11 @@ function expectedSeriesFor(chartId, totalTicked) {
   if (chartId === 'summary-response-time-chart' || chartId === 'response-time-chart') {
     for (const n of visible) {
       const ps = PER_SAMPLER[n];
-      if (ps && ps.responseTime) list.push(simpleSeries(n, ps.responseTime, ps.throughput, 'wavg', 'response_time'));
+      if (ps && ps.responseTime) list.push(simpleSeries(n, ps.responseTime, ps.samples, 'wavg', 'response_time'));
     }
-    if (totalTicked) list.push(simpleSeries(TOTAL_NAME, chartData.meanResponseTimes, chartData.throughputs, 'wavg', 'response_time', { total: true }));
-    if (list.length === 0) list.push(simpleSeries('Mean Response Time', chartData.meanResponseTimes, chartData.throughputs, 'wavg', 'response_time'));
-    if ((chartData.activeThreads || []).some(v => v > 0)) list.push(simpleSeries('Active Threads', chartData.activeThreads, null, 'avg', 'active_threads', { threads: true }));
+    if (totalTicked) list.push(simpleSeries(TOTAL_NAME, chartData.meanResponseTimes, chartData.sampleCounts, 'wavg', 'response_time', { total: true }));
+    if (list.length === 0) list.push(simpleSeries('Mean Response Time', chartData.meanResponseTimes, chartData.sampleCounts, 'wavg', 'response_time'));
+    if ((chartData.activeThreads || []).some(v => v > 0)) list.push(simpleSeries('Max Active Threads', chartData.activeThreads, null, 'max', 'active_threads', { threads: true }));
     return { drawn: true, list };
   }
   if (chartId === 'throughput-chart') {
@@ -281,9 +298,9 @@ function expectedSeriesFor(chartId, totalTicked) {
   }
   if (chartId === 'error-rate-chart') {
     if (!(chartData.errorRates || []).some(v => v > 0)) return { drawn: false, list, why: 'every per-second error rate is 0' };
-    for (const n of visible) { const ps = PER_SAMPLER[n]; if (ps && ps.errorRate) list.push(simpleSeries(n, ps.errorRate, ps.throughput, 'wavg', 'error_percent')); }
-    if (totalTicked) list.push(simpleSeries(TOTAL_NAME, chartData.errorRates, chartData.throughputs, 'wavg', 'error_percent', { total: true }));
-    if (list.length === 0) list.push(simpleSeries('Error Rate', chartData.errorRates, chartData.throughputs, 'wavg', 'error_percent'));
+    for (const n of visible) { const ps = PER_SAMPLER[n]; if (ps && ps.errorRate) list.push(simpleSeries(n, ps.errorRate, ps.samples, 'wavg', 'error_percent')); }
+    if (totalTicked) list.push(simpleSeries(TOTAL_NAME, chartData.errorRates, chartData.sampleCounts, 'wavg', 'error_percent', { total: true }));
+    if (list.length === 0) list.push(simpleSeries('Error Rate', chartData.errorRates, chartData.sampleCounts, 'wavg', 'error_percent'));
     return { drawn: true, list };
   }
   if (chartId === 'bytes-throughput-chart') {
@@ -294,20 +311,25 @@ function expectedSeriesFor(chartId, totalTicked) {
       if (ps.sentBytes) list.push(simpleSeries(n + ' (Sent)', ps.sentBytes, null, 'rate', 'bytes_per_second'));
     }
     if (totalTicked) {
-      list.push(simpleSeries(TOTAL_NAME + ' (Recv)', summedBytes('receivedBytes'), null, 'rate', 'bytes_per_second', { total: true }));
-      list.push(simpleSeries(TOTAL_NAME + ' (Sent)', summedBytes('sentBytes'), null, 'rate', 'bytes_per_second', { total: true }));
+      if (totalBytes('receivedBytes')) list.push(simpleSeries(TOTAL_NAME + ' (Recv)', totalBytes('receivedBytes'), null, 'rate', 'bytes_per_second', { total: true }));
+      if (totalBytes('sentBytes')) list.push(simpleSeries(TOTAL_NAME + ' (Sent)', totalBytes('sentBytes'), null, 'rate', 'bytes_per_second', { total: true }));
     }
     return { drawn: list.length > 0, list, why: list.length ? undefined : 'no bytes series for the shown samplers' };
   }
   if (chartId === 'connect-latency-chart') {
-    const names = totalTicked ? ALL_SAMPLER_NAMES : visible;
-    const parts = [breakdownSeries('Connect Time', 'connect', names), breakdownSeries('Latency (excl. Connect)', 'latency', names),
-      breakdownSeries('Processing (Response)', 'processing', names)];
+    const names = totalTicked ? [TOTAL_NAME] : visible;
+    const parts = [breakdownSeries('Connect Time', 'connect', names, totalTicked), breakdownSeries('Latency (excl. Connect)', 'latency', names, totalTicked),
+      breakdownSeries('Processing (Response)', 'processing', names, totalTicked)];
     parts.forEach(p => { p.total = totalTicked; });
     const any = TS.some((_, i) => parts[0].hasData(i) || parts[1].hasData(i));
     return { drawn: any, list: any ? parts : [], why: any ? undefined : 'no connect or latency data for the shown samplers' };
   }
-  if (chartId === 'response-codes-chart') return { drawn: null, list: [], codes: true };
+  if (chartId === 'response-codes-chart') {
+    // Every response per second by end, per code, the whole run whatever the sampler filter (03-Timeline-Tab.md:21-24)
+    const byCode = chartData.responseCodes || {};
+    for (const code of Object.keys(byCode)) list.push(simpleSeries(code, byCode[code], null, 'rate', 'requests_per_second', { codes: true }));
+    return { drawn: list.length > 0, list, why: list.length ? undefined : 'no response codes in chartData' };
+  }
   return { drawn: false, list };
 }
 
@@ -352,7 +374,6 @@ function sampleIndices(length, stride) {
 function compareChart(chartDef, drawnChart, granularity, totalTicked, totals, expectedValues) {
   const result = newChartResult(chartDef, granularity, totalTicked);
   const expected = expectedSeriesFor(chartDef.id, totalTicked);
-  if (expected.codes) return compareResponseCodes(chartDef, drawnChart, granularity, totalTicked, result);
   if (!drawnChart.drawn) {
     result.drawn = false;
     result.notes.push('not drawn; the page shows: ' + JSON.stringify(drawnChart.text || ''));
@@ -433,70 +454,46 @@ function compareChart(chartDef, drawnChart, granularity, totalTicked, totals, ex
       continue;
     }
 
-    // Check 2: aggregated points.
-    const half = Math.floor(granularity / 2);
-    let firstData = -1, lastData = -1;
-    for (let i = 0; i < TS.length; i++) if (def.hasData(i)) { if (firstData < 0) firstData = i; lastData = i; }
+    // Check 2: aggregated points. A point drawn at x stands for the window [x, x + G), x a multiple of G counted from
+    // the epoch (JMeter's TimeStampKeysSelector: t - t % G); a rate is the window's sum over G (TimeRateAggregator).
     const covered = new Int32Array(TS.length);
-    let lateExplained = null; // [fromIndex, toIndex) of data seconds a late first point actually holds
     for (let c = 0; c < pointCount; c++) {
       const k = indices ? indices[c] : c;
       const [x, y] = data[k];
-      const wStart = x - half, wEnd = x + half;
+      const wStart = x, wEnd = x + granularity;
       const i0 = lowerBound(wStart), i1 = lowerBound(wEnd);
       for (let i = i0; i < i1; i++) covered[i]++;
       let dataInWindow = false;
       for (let i = i0; i < i1; i++) if (def.hasData(i)) { dataInWindow = true; break; }
-      const coveredSeconds = (Math.min(wEnd, RUN_END) - Math.max(wStart, RUN_START)) / 1000;
-      const exp = dataInWindow ? def.window(i0, i1, Math.max(coveredSeconds, 0.001)) : null;
+      const exp = dataInWindow ? def.window(i0, i1, granularity / 1000) : null;
       values.set(k, exp);
       const point = { ...issueBase, x, x_time: clock(x), window: [clock(wStart), clock(wEnd)] };
-
+      if (x % granularity !== 0) {
+        tally(false, false, def.total);
+        addIssue(result, { ...point, drawn: round6(y), expected: round6(exp), reason: 'other', other_kind: 'drawn_at_wrong_second',
+          detail: 'drawn at ' + isoTime(x) + ', which is not the start of a ' + (granularity / 1000) + ' s window counted from the epoch' });
+        continue;
+      }
       if (!dataInWindow) {
         tally(false, false, def.total);
         if (y == null) continue;
-        if (firstData >= 0 && TS[firstData] >= wEnd && k === 0) {
-          // What WIR put in it: its bucket opens at the run's first second and closes before the next drawn window.
-          const nextStart = data.length > 1 ? data[1][0] - half : Infinity;
-          const holdTo = lowerBound(nextStart);
-          lateExplained = [firstData, holdTo];
-          const held = def.window(firstData, holdTo, granularity / 1000);
-          addIssue(result, { ...point, drawn: round6(y), expected: null, reason: 'late_first_point',
-            detail: 'first point drawn at ' + clock(x) + ', ' + ((TS[firstData] - x) / 1000) + ' s before the series\' first sample second ' + clock(TS[firstData])
-              + '; its window ' + clock(wStart) + '-' + clock(wEnd) + ' holds no data of this series'
-              + (sameNumber(held, y) ? '; the drawn value equals the data from ' + clock(TS[firstData]) + ' to ' + clock(nextStart) + ' (WIR anchors the bucket at the run\'s first second)' : '') });
-        } else {
-          addIssue(result, { ...point, drawn: round6(y), expected: null, reason: 'extra_point', detail: 'point drawn in a window where this series has no data' });
-        }
+        addIssue(result, { ...point, drawn: round6(y), expected: null, reason: 'extra_point', detail: 'point drawn in a window where this series has no data' });
         continue;
       }
       const exact = sameNumber(y, exp), display = exact || sameAtDisplay(y, exp, def.format);
-      let ok = display;
-      if (!ok) {
+      if (!display) {
         const issue = { ...point, drawn: round6(y), expected: round6(exp), reason: y == null ? 'missing_point' : 'value', detail: '' };
-        if (y != null && def.mode === 'rate' && k === data.length - 1) {
-          let lastInBucket = -1;
-          for (let i = i0; i < i1; i++) if (def.hasData(i)) lastInBucket = i;
-          const span = Math.min(granularity, TS[lastInBucket] - wStart + 1000) / 1000;
-          const wirValue = def.window(i0, i1, Math.max(1, span));
-          if (sameNumber(wirValue, y) || sameAtDisplay(wirValue, y, def.format)) {
-            issue.reason = 'partial_last_window';
-            issue.detail = 'WIR\'s rule divides the last window by the time the series covered (' + span + ' s, up to its last sample second ' + clock(TS[lastInBucket])
-              + '); the window the point stands for covers ' + coveredSeconds + ' s of the run';
-            issue.wir_rule_value = round6(wirValue);
-          }
-        }
         if (issue.reason === 'value' && def.breakdown) {
           const wirValue = def.wirRuleWindow(i0, i1);
           if (sameNumber(wirValue, y) || sameAtDisplay(wirValue, y, def.format)) {
-            issue.detail = 'WIR weights each second by the count of ALL samples (chartData.throughputs, hidden and child samplers included), not by the shown samplers\' own counts';
+            issue.detail = 'weighted each second by the count of ALL samples (chartData.throughputs, hidden and child samplers included), not by the shown samplers\' own counts';
             issue.wir_rule_value = round6(wirValue);
           }
         }
         if (!issue.detail) issue.detail = 'drawn value differs from the window value computed from chartData';
         addIssue(result, issue);
       }
-      tally(ok, exact, def.total);
+      tally(display, exact, def.total);
       if (axisMax != null && x > axisMax) addIssue(result, { ...point, drawn: round6(y), expected: round6(exp), reason: 'other', detail: 'point drawn at ' + clock(x) + ', after the x axis ends at ' + clock(axisMax) + ', so it is cut off and not visible' });
       if (axisMin != null && x < axisMin) addIssue(result, { ...point, drawn: round6(y), expected: round6(exp), reason: 'other', detail: 'point drawn before the x axis starts at ' + clock(axisMin) });
     }
@@ -505,74 +502,13 @@ function compareChart(chartDef, drawnChart, granularity, totalTicked, totals, ex
       let run = null;
       const flush = () => { if (run) addIssue(result, { ...issueBase, x: TS[run.from], x_time: clock(TS[run.from]), drawn: null, expected: run.count + ' data second(s) from ' + clock(TS[run.from]) + ' to ' + clock(TS[run.to]), reason: 'missing_point', detail: 'data seconds that no drawn point\'s window covers' }); run = null; };
       for (let i = 0; i < TS.length; i++) {
-        const explained = lateExplained && i >= lateExplained[0] && i < lateExplained[1];
-        if (def.hasData(i) && covered[i] === 0 && !explained) { if (run) { run.to = i; run.count++; } else run = { from: i, to: i, count: 1 }; }
+        if (def.hasData(i) && covered[i] === 0) { if (run) { run.to = i; run.count++; } else run = { from: i, to: i, count: 1 }; }
         else flush();
         if (covered[i] > 1 && def.hasData(i)) addIssue(result, { ...issueBase, x: TS[i], x_time: clock(TS[i]), drawn: null, expected: null, reason: 'other', detail: 'data second covered by ' + covered[i] + ' drawn windows' });
       }
       flush();
     }
   }
-  return result;
-}
-
-// Response Codes Over Time: bars per 1 s and response code from chartData.errorRecords (the shown samplers' records,
-// every record with Sigma Total ticked). The granularity selector does not apply to it (WIR's rule). Each second's bars
-// are also compared with the true error count of that second (perSamplerSeries errorRate x count), which shows what
-// the first-500 cap leaves out.
-function compareResponseCodes(chartDef, drawnChart, granularity, totalTicked, result) {
-  const names = totalTicked ? ALL_SAMPLER_NAMES : EXPECTED_VISIBLE;
-  const nameSet = new Set(names);
-  const records = (chartData.errorRecords || []).filter(r => totalTicked || nameSet.has(r.sampler));
-  const buckets = new Map(); const codes = new Set();
-  for (const r of records) {
-    const t = Math.floor(r.timestamp / 1000) * 1000;
-    if (!buckets.has(t)) buckets.set(t, new Map());
-    buckets.get(t).set(r.code, (buckets.get(t).get(r.code) || 0) + 1);
-    codes.add(r.code);
-  }
-  result.notes.push('drawn per 1 s whatever the granularity selector says (WIR\'s rule); built from chartData.errorRecords: failed samples only'
-    + (chartData.errorRecordsTruncated ? ', the first 500 only (finding F8)' : ''));
-  if (!drawnChart.drawn) {
-    result.drawn = false;
-    result.notes.push('not drawn; the page shows: ' + JSON.stringify(drawnChart.text || ''));
-    if (records.length > 0) addIssue(result, { chart: chartDef.chart, series: null, x: null, x_time: null, drawn: null, expected: records.length + ' error records', reason: 'other', detail: 'chart not drawn although there are error records for the shown samplers' });
-    return result;
-  }
-  const drawnCodes = new Map(drawnChart.series.map(s => [String(s.name), s]));
-  for (const code of codes) if (!drawnCodes.has(String(code))) addIssue(result, { chart: chartDef.chart, series: code, x: null, x_time: null, drawn: null, expected: 'a bar series', reason: 'other', detail: 'missing_series' });
-  const drawnPerSecond = new Map();
-  for (const [code, s] of drawnCodes) {
-    result.series_checked++;
-    if (!codes.has(code)) addIssue(result, { chart: chartDef.chart, series: code, x: null, x_time: null, drawn: 'a bar series', expected: null, reason: 'other', detail: 'unexpected_series' });
-    for (const [t, y] of s.data) {
-      const exp = (buckets.get(t) && buckets.get(t).get(code)) || 0;
-      result.points_checked++;
-      drawnPerSecond.set(t, (drawnPerSecond.get(t) || 0) + (y || 0));
-      if (exp === y) { result.points_equal++; result.points_equal_exactly++; }
-      else addIssue(result, { chart: chartDef.chart, series: code, x: t, x_time: clock(t), drawn: y, expected: exp, reason: buckets.has(t) ? 'value' : 'extra_point', detail: 'bar differs from the count of error records in that second' });
-    }
-  }
-  for (const t of buckets.keys()) if (!drawnPerSecond.has(t)) addIssue(result, { chart: chartDef.chart, series: null, x: t, x_time: clock(t), drawn: null, expected: [...buckets.get(t).values()].reduce((a, b) => a + b, 0), reason: 'missing_point', detail: 'second with error records but no bars' });
-  // Bars against every failed sample of the shown samplers.
-  let secondsShort = 0, errorsNotDrawn = 0, firstShort = null;
-  for (let i = 0; i < TS.length; i++) {
-    let errors = 0;
-    for (const n of names) {
-      const ps = PER_SAMPLER[n];
-      if (!ps || !ps.errorRate || ps.errorRate[i] == null || !ps.throughput) continue;
-      errors += Math.round(ps.errorRate[i] * ps.throughput[i] / 100);
-    }
-    const drawn = drawnPerSecond.get(TS[i]) || 0;
-    if (errors > drawn) { secondsShort++; errorsNotDrawn += errors - drawn; if (firstShort == null) firstShort = TS[i]; }
-  }
-  if (secondsShort > 0) {
-    addIssue(result, { chart: chartDef.chart, series: null, x: firstShort, x_time: clock(firstShort), drawn: null,
-      expected: errorsNotDrawn + ' failed samples in ' + secondsShort + ' second(s) have no bar', reason: 'missing_point',
-      detail: chartData.errorRecordsTruncated ? 'the chart counts only the first 500 error records (finding F8); later errors are not drawn (the page says so under the chart)'
-        : 'failed samples in perSamplerSeries that have no error record' });
-  }
-  result.error_bars_against_all_failed_samples = { seconds_with_errors_not_drawn: secondsShort, failed_samples_not_drawn: errorsNotDrawn };
   return result;
 }
 
@@ -810,9 +746,9 @@ async function main() {
     screenshots: [],
     rules: {
       at_1_second: 'drawn point k must be [chartData.timestamps[k], the per-second value k]; null where the series had no sample',
-      above_1_second: 'a point drawn at x stands for [x - G/2, x + G/2); rates = sum / covered seconds (window clipped to the run: first stored second to last + 1 s); response times, error % and connect/latency/processing = weighted by the per-second sample counts; Max = max; Active Threads = plain mean of the stored seconds in the window',
+      above_1_second: 'a point drawn at x stands for [x, x + G), x a multiple of G from the epoch (JMeter: t - t % G); rates = sum / G (JMeter TimeRateAggregator), the last window too; response times, error % and connect/latency/processing = weighted by the samples that ended in each second; Max and Max Active Threads = max',
       equal: 'equal exactly (1e-9 relative) or equal at the precision the tooltip shows (whole ms below 1 s, x.xxs above; /s 1 decimal; % 2 decimals; B/s, KB/s, MB/s 1 decimal; whole threads)',
-      issue_reasons: 'late_first_point: the series\' first point is drawn in a window holding none of its data, before its first sample; value: drawn value differs; missing_point: data seconds no drawn point stands for (or a bar missing); extra_point: a point where the series has no data; partial_last_window: the last point follows WIR\'s rule (divide by the time the series covered) instead of the window it stands for; other: see detail',
+      issue_reasons: 'value: drawn value differs; missing_point: data seconds no drawn point stands for (or a bar missing); extra_point: a point where the series has no data; other: see detail (drawn_at_wrong_second: not at its window\'s start)',
     },
     times: 'x is epoch ms; x_time and window are local clock times, as the page shows them',
     page_errors: pageErrors,
