@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  Web Insight Report — Error Handling & Negative Scenario Tests
-#  Tests N01-N09: robustness under edge-case and invalid inputs
+#  Tests N01-N20: robustness under edge-case and invalid inputs; N10-N20 are results files as users
+#  save them (each save setting, a cut file, two runs in one file, a stopped JMeter, as a baseline)
 #
 #  Assumes the plugin is already deployed (run ./scripts/build-and-deploy.sh).
 # =============================================================================
@@ -616,6 +617,591 @@ for N09_LOG in "$N09_DIR/jmeter-stdout.log" "$N09_DIR/jmeter-runtime.log"; do
 done
 
 record "N09" "Broken rules via -g -o exporter" "$N09_STATUS" "$N09_NOTE"
+
+# =============================================================================
+# N10-N20: results files as users save them (M-WIR-ROBUSTNESS-01, check family W25)
+#
+# The same samples saved by JMeter under each save setting (test-plans/save-settings-test.jmx: a label
+# with a comma, quotes and a non-ASCII letter, one beyond Latin-1, a transaction, a two-line failure
+# message), a file cut at a chosen byte, two runs in one file, a JMeter stopped and shut down, and each
+# of those files given as a baseline. The oracle is never WIR's own output: JMeter's Aggregate Report
+# over the same file (R07's referee, referee_check), JMeter's own dashboard over the same file (`-g`
+# writes statistics.json before WIR's exporter runs) and the file's own records
+# (results-file-facts.py). Done when each variant gives the same numbers, or a refusal that names the
+# setting, and a row dropped is said to the reader.
+#
+# A case that meets a candidate holds today's behaviour as KNOWN (the known-difference pattern of
+# run-family-fh-tests.sh H12): it stays green while the difference is there, says so in its note, and
+# FAILs the day it is gone, so the marker below is emptied and the case expects the answer it names.
+#
+# Not checks, by design: a JMeter killed mid-run, and `-g` over a file still being written. Both leave
+# a file whose last record is cut (JMeter buffers its writes), and JMeter's own reader refuses it before
+# WIR's exporter runs, naming the line: N16 holds that on the same bytes. A killed JMeter writes no
+# listener report, since testEnded never runs.
+#
+# WIR_ROBUSTNESS_PLANT=<fault> plants a fault, to show the checks red: drop-row (every -g reads its
+# file less its last record, as a reader that lost a row: each count held to JMeter must fail),
+# known-gone (each known difference reads as gone: each KNOWN case must fail) and refusal-silent (a
+# refusal no longer names its setting or line: N13, N14 and N16's refusals must fail).
+# =============================================================================
+echo ""
+echo "[N10-N20] Results files as users save them ..."
+ROBUST="$RESULTS_BASE/robustness"
+fresh_dir "$ROBUST"
+SAVE_PLAN="$TEST_PLANS/save-settings-test.jmx"
+FACTS="$TEST_PLANS/scripts/results-file-facts.py"
+ROBUST_PLANT="${WIR_ROBUSTNESS_PLANT:-}"
+# JMeter's stop port: it takes the first free one from the first, and prints it
+ROBUST_PORTS_FROM=45400
+ROBUST_PORTS_TO=45499
+# Known differences, each a candidate of M-WIR-ROBUSTNESS-01; empty one once its difference is gone
+KNOWN_ENCODING=C-0291      # a file saved in another encoding is read as UTF-8: its non-ASCII labels change
+KNOWN_DELIMITER=C-0292     # a ; or tab file: "Missing required JTL column: timeStamp", no word of the delimiter
+KNOWN_NO_HEADER=C-0293     # a file with no header row: the same refusal, where JMeter's own report reads it
+KNOWN_BASELINE_LOG=C-0294  # a baseline that cannot be read, or loses a row, is said only in jmeter.log
+ROBUST_CHECKS="$ROBUST/checks.tsv"
+: > "$ROBUST_CHECKS"
+
+ROBUST_READY=1
+require_python > "$ROBUST/python.log" 2>&1 || ROBUST_READY=0
+if [[ $ROBUST_READY -eq 1 ]]; then
+    referee_compile "$ROBUST/referee" > "$ROBUST/referee-compile.log" 2>&1 || ROBUST_READY=0
+fi
+
+facts() { PYTHONIOENCODING=utf-8 "$PYTHON" "$FACTS" "$@"; }
+
+# fact <key> <facts line>: one value of a "key=value key=value" line
+fact() { printf '%s\n' "$2" | tr ' ' '\n' | sed -n "s/^$1=//p" | head -1; }
+
+# robust_check <case> <sub-case> <PASS|FAIL|KNOWN> <note>: one line of checks.tsv, for the result lines
+robust_check() { printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" >> "$ROBUST_CHECKS"; }
+
+# robust_plan_run <dir> <title> [-J...]: the plan once, with the listener and the In-test-plan writer
+robust_plan_run() {
+    local dir="$1" title="$2"
+    shift 2
+    fresh_dir "$dir"
+    (
+      export WIR_RUNTIME_LOG="$dir/jmeter.log"
+      run_jmeter -n -t "$SAVE_PLAN" -l "$dir/results.jtl" \
+          -Jjmeterengine.nongui.port=$ROBUST_PORTS_FROM -Jjmeterengine.nongui.maxport=$ROBUST_PORTS_TO \
+          -Jin_test_plan_results_file="$dir/in-test-plan.jtl" \
+          -Jwebinsight.report.output="$dir/listener" -Jwebinsight.report.filename=report.html \
+          -Jwebinsight.report.title="$title" "$@" > "$dir/console.log" 2>&1
+    )
+}
+
+# robust_g <results file> <out dir> <title> [-J...]: jmeter -g over the file; its exit status.
+# Under the planted drop-row it reads a copy of the file less its last record.
+robust_g() {
+    local file="$1" out="$2" title="$3" read="$1"
+    shift 3
+    rm -rf "$out" "$out.planted.jtl"
+    if [[ "$ROBUST_PLANT" == drop-row ]]; then
+        read="$out.planted.jtl"
+        facts drop-last "$file" "$read" > /dev/null 2>&1
+    fi
+    (
+      export WIR_RUNTIME_LOG="$out.log"
+      run_jmeter -g "$read" -o "$out" -Jwebinsight.report.filename=report.html \
+          -Jwebinsight.report.title="$title" "$@" > "$out.console" 2>&1
+    )
+}
+
+# robust_console <out dir>: what the reader of a -g run was told, the refusal-silent plant applied
+robust_console() {
+    if [[ "$ROBUST_PLANT" == refusal-silent ]]; then
+        sed -e 's/timestamp_format//g' -e 's/field names header//g' -e 's/line [0-9][0-9]*//g' \
+            -e 's/sample <[0-9][0-9]*>//g' "$1.console"
+    else
+        cat "$1.console"
+    fi
+}
+
+# robust_refer <id> <report.json> <every row file> <in-test-plan file> [rebuilt report.json]:
+# referee_check, its summary line in ROBUST_REFERRED; status 0 when every check passed
+robust_refer() {
+    local id="$1" rc
+    shift
+    referee_check "$id" "$@" > "$ROBUST/$id.referee.txt" 2>&1
+    rc=$?
+    ROBUST_REFERRED="$(grep -m1 'checks:' "$ROBUST/$id.referee.txt" | sed 's/^ *//')"
+    [[ -n "$ROBUST_REFERRED" ]] || ROBUST_REFERRED="the referee said nothing (see $ROBUST/$id.referee.txt)"
+    return $rc
+}
+
+# robust_known <known marker> <seen 0|1>: the known-difference rule. Prints KNOWN or GONE when a marker
+# is set, NONE when it is empty; the known-gone plant reads every difference as gone
+robust_known() {
+    local seen="$2"
+    [[ "$ROBUST_PLANT" == known-gone ]] && seen=0
+    if [[ -z "$1" ]]; then echo NONE
+    elif [[ "$seen" -eq 1 ]]; then echo KNOWN
+    else echo GONE
+    fi
+}
+
+# robust_stop <dir> <title> <stoptest.sh|shutdown.sh>: a long run of the plan, ended through JMeter's
+# stop port by JMeter's own script once samples are being written
+robust_stop() {
+    local dir="$1" title="$2" script="$3" pid port="" i
+    fresh_dir "$dir"
+    (
+      export WIR_RUNTIME_LOG="$dir/jmeter.log"
+      run_jmeter -n -t "$SAVE_PLAN" -l "$dir/results.jtl" -Jloops=200 \
+          -Jjmeterengine.nongui.port=$ROBUST_PORTS_FROM -Jjmeterengine.nongui.maxport=$ROBUST_PORTS_TO \
+          -Jin_test_plan_results_file="$dir/in-test-plan.jtl" \
+          -Jwebinsight.report.output="$dir/listener" -Jwebinsight.report.filename=report.html \
+          -Jwebinsight.report.title="$title" > "$dir/console.log" 2>&1
+    ) &
+    pid=$!
+    for ((i = 0; i < 120; i++)); do
+        port="$(sed -n 's/.*message on port \([0-9][0-9]*\).*/\1/p' "$dir/console.log" 2>/dev/null | head -1)"
+        [[ -n "$port" ]] && break
+        sleep 0.5
+    done
+    sleep 4
+    if [[ -n "$port" ]]; then
+        bash "$JMETER_HOME/bin/$script" "$port" > "$dir/stop-client.log" 2>&1
+    else
+        echo "no stop port in the console" > "$dir/stop-client.log"
+    fi
+    wait "$pid"
+}
+
+# -----------------------------------------------------------------------------
+# N10: the default file. The listener's report and the -g report of its results.jtl, each held to
+# JMeter's Aggregate Report: the whole run over the In-test-plan file, each sampler over every row,
+# and the two reports to each other (runId included). The same run saves the XML (N14) and no-header
+# (N12) copies, from the plan's own writers.
+# -----------------------------------------------------------------------------
+echo "[N10] The default results file ..."
+N10_DIR="$ROBUST/N10"
+N10_STATUS="PASS"; N10_NOTE=""
+if [[ $ROBUST_READY -ne 1 ]]; then
+    N10_STATUS="FAIL"; N10_NOTE="needs Python 3 and javac for the referee (see $ROBUST)"
+else
+    robust_plan_run "$N10_DIR" "N10 save settings" \
+        -Jxml_results_file="$N10_DIR/xml.jtl" -Jno_header_results_file="$N10_DIR/no-header.jtl"
+    robust_g "$N10_DIR/results.jtl" "$N10_DIR/g" "N10 save settings"
+    N10_ROWS="$(facts rows "$N10_DIR/results.jtl")"
+    if ! file_exists "$N10_DIR/listener/report.json"; then
+        N10_STATUS="FAIL"; N10_NOTE="the listener wrote no report"
+    elif ! file_exists "$N10_DIR/g/report.json"; then
+        N10_STATUS="FAIL"; N10_NOTE="-g wrote no report over the default file"
+    elif ! robust_refer N10 "$N10_DIR/listener/report.json" "$N10_DIR/results.jtl" "$N10_DIR/in-test-plan.jtl" \
+            "$N10_DIR/g/report.json"; then
+        N10_STATUS="FAIL"; N10_NOTE="not JMeter's numbers: $ROBUST_REFERRED"
+    else
+        N10_NOTE="$(fact records "$N10_ROWS") records; $ROBUST_REFERRED"
+    fi
+fi
+robust_check N10 default "$N10_STATUS" "$N10_NOTE"
+record "N10" "Default results file: listener and -g equal JMeter's Aggregate Report" "$N10_STATUS" "$N10_NOTE"
+
+# -----------------------------------------------------------------------------
+# N11: another delimiter, ; and tab (jmeter.save.saveservice.default_delimiter, on the run and on -g).
+# JMeter's own dashboard reads the file. WIR should give the file's own numbers, or refuse naming the
+# delimiter; today it refuses as "Missing required JTL column: timeStamp" (KNOWN_DELIMITER).
+# -----------------------------------------------------------------------------
+echo ""
+echo "[N11] Another delimiter ..."
+N11_STATUS="PASS"; N11_NOTE=""
+for N11_CASE in semicolon tab; do
+    if [[ "$N11_CASE" == semicolon ]]; then N11_DELIM=';'; else N11_DELIM='\t'; fi
+    N11_DIR="$ROBUST/N11-$N11_CASE"
+    N11_ONE="PASS"; N11_WHY=""
+    if [[ $ROBUST_READY -ne 1 ]]; then
+        N11_ONE="FAIL"; N11_WHY="needs Python 3 and javac"
+    else
+        robust_plan_run "$N11_DIR" "N11 $N11_CASE" "-Jjmeter.save.saveservice.default_delimiter=$N11_DELIM"
+        robust_g "$N11_DIR/results.jtl" "$N11_DIR/g" "N11 $N11_CASE" "-Jjmeter.save.saveservice.default_delimiter=$N11_DELIM"
+        N11_RC=$?
+        N11_ROWS="$(facts rows "$N11_DIR/results.jtl" --delimiter "$N11_DELIM")"
+        N11_SEEN=0
+        robust_console "$N11_DIR/g" | grep -q 'WEB-INSIGHT-REPORT: FAILED Missing required JTL column: timeStamp' && N11_SEEN=1
+        N11_WORD="$(robust_known "$KNOWN_DELIMITER" "$N11_SEEN")"
+        if ! file_exists "$N11_DIR/g/statistics.json"; then
+            N11_ONE="FAIL"; N11_WHY="JMeter's own dashboard did not read the file, so it is not the save setting under test"
+        elif [[ "$N11_WORD" == KNOWN ]]; then
+            N11_ONE="KNOWN"; N11_WHY="known: $KNOWN_DELIMITER, refused as a missing timeStamp column, where JMeter's own dashboard read the file of $(fact records "$N11_ROWS") records"
+        elif [[ "$N11_WORD" == GONE ]]; then
+            N11_ONE="FAIL"; N11_WHY="the refusal $KNOWN_DELIMITER reports is gone: empty KNOWN_DELIMITER and expect the file's numbers or a refusal naming default_delimiter"
+        elif [[ $N11_RC -ne 0 ]]; then
+            if robust_console "$N11_DIR/g" | grep -q 'default_delimiter'; then
+                N11_WHY="refused, naming default_delimiter"
+            else
+                N11_ONE="FAIL"; N11_WHY="refused without naming default_delimiter (exit $N11_RC)"
+            fi
+        elif [[ "$(facts total "$N11_DIR/g/report.json")" != "samples=$(fact records "$N11_ROWS") errors=$(fact failures "$N11_ROWS")" ]]; then
+            N11_ONE="FAIL"; N11_WHY="-g read $(facts total "$N11_DIR/g/report.json"), the file holds $N11_ROWS"
+        else
+            N11_WHY="read: $(facts total "$N11_DIR/g/report.json")"
+        fi
+    fi
+    robust_check N11 "$N11_CASE" "$N11_ONE" "$N11_WHY"
+    [[ "$N11_ONE" == FAIL ]] && N11_STATUS="FAIL"
+    N11_NOTE="$(append_note "$N11_NOTE" "$N11_CASE: $N11_WHY")"
+done
+record "N11" "Another delimiter (; and tab)" "$N11_STATUS" "$N11_NOTE"
+
+# -----------------------------------------------------------------------------
+# N12: no header row (the plan's writer with Save Field Names off, from N10's run). JMeter's own
+# dashboard reads it, warning that the header is missing; WIR should read it or refuse naming the
+# setting (print_field_names); today it refuses as a missing timeStamp column (KNOWN_NO_HEADER).
+# -----------------------------------------------------------------------------
+echo ""
+echo "[N12] No header row ..."
+N12_DIR="$ROBUST/N12"
+N12_STATUS="PASS"; N12_NOTE=""
+fresh_dir "$N12_DIR"
+if [[ $ROBUST_READY -ne 1 || ! -f "$N10_DIR/no-header.jtl" ]]; then
+    N12_STATUS="FAIL"; N12_NOTE="needs N10's no-header.jtl, Python 3 and javac"
+else
+    robust_g "$N10_DIR/no-header.jtl" "$N12_DIR/g" "N12 no header"
+    N12_RC=$?
+    N12_ROWS="$(facts rows "$N10_DIR/no-header.jtl" --no-header)"
+    N12_SEEN=0
+    robust_console "$N12_DIR/g" | grep -q 'WEB-INSIGHT-REPORT: FAILED Missing required JTL column: timeStamp' && N12_SEEN=1
+    N12_WORD="$(robust_known "$KNOWN_NO_HEADER" "$N12_SEEN")"
+    if [[ "$(fact headers "$N12_ROWS")" != 0 ]]; then
+        N12_STATUS="FAIL"; N12_NOTE="the plan's writer wrote a header row, so this is not the case under test"
+    elif ! file_exists "$N12_DIR/g/statistics.json"; then
+        N12_STATUS="FAIL"; N12_NOTE="JMeter's own dashboard did not read the file"
+    elif [[ "$N12_WORD" == KNOWN ]]; then
+        N12_NOTE="known: $KNOWN_NO_HEADER, refused as a missing timeStamp column, where JMeter's own dashboard read the file of $(fact records "$N12_ROWS") records (all but the first, its own way)"
+    elif [[ "$N12_WORD" == GONE ]]; then
+        N12_STATUS="FAIL"; N12_NOTE="the refusal $KNOWN_NO_HEADER reports is gone: empty KNOWN_NO_HEADER and expect the file's numbers or a refusal naming print_field_names"
+    elif [[ $N12_RC -ne 0 ]]; then
+        if robust_console "$N12_DIR/g" | grep -q 'print_field_names'; then
+            N12_NOTE="refused, naming print_field_names"
+        else
+            N12_STATUS="FAIL"; N12_NOTE="refused without naming print_field_names (exit $N12_RC)"
+        fi
+    elif [[ "$(facts total "$N12_DIR/g/report.json")" != "samples=$(fact records "$N12_ROWS") errors=$(fact failures "$N12_ROWS")" ]]; then
+        N12_STATUS="FAIL"; N12_NOTE="-g read $(facts total "$N12_DIR/g/report.json"), the file holds $N12_ROWS"
+    else
+        N12_NOTE="read: $(facts total "$N12_DIR/g/report.json")"
+    fi
+fi
+[[ "$N12_NOTE" == known:* ]] && robust_check N12 no-header KNOWN "$N12_NOTE" || robust_check N12 no-header "$N12_STATUS" "$N12_NOTE"
+record "N12" "No header row" "$N12_STATUS" "$N12_NOTE"
+
+# -----------------------------------------------------------------------------
+# N13: formatted times (jmeter.save.saveservice.timestamp_format, on the run and on -g). JMeter's own
+# dashboard reads them; WIR refuses, naming timestamp_format=ms, as JtlParser documents.
+# -----------------------------------------------------------------------------
+echo ""
+echo "[N13] Formatted times ..."
+N13_DIR="$ROBUST/N13"
+N13_STATUS="PASS"; N13_NOTE=""
+N13_FORMAT='yyyy/MM/dd HH:mm:ss.SSS'
+if [[ $ROBUST_READY -ne 1 ]]; then
+    N13_STATUS="FAIL"; N13_NOTE="needs Python 3 and javac"
+else
+    robust_plan_run "$N13_DIR" "N13 formatted times" "-Jjmeter.save.saveservice.timestamp_format=$N13_FORMAT"
+    robust_g "$N13_DIR/results.jtl" "$N13_DIR/g" "N13 formatted times" "-Jjmeter.save.saveservice.timestamp_format=$N13_FORMAT"
+    N13_RC=$?
+    if ! head -2 "$N13_DIR/results.jtl" | tail -1 | grep -qE '^[0-9]{4}/[0-9]{2}/[0-9]{2} '; then
+        N13_STATUS="FAIL"; N13_NOTE="the file's times are not formatted, so this is not the case under test"
+    elif ! file_exists "$N13_DIR/g/statistics.json"; then
+        N13_STATUS="FAIL"; N13_NOTE="JMeter's own dashboard did not read the file"
+    elif [[ $N13_RC -eq 0 ]]; then
+        N13_STATUS="FAIL"; N13_NOTE="-g exited 0 over formatted times: $(facts total "$N13_DIR/g/report.json" 2>/dev/null)"
+    elif ! robust_console "$N13_DIR/g" | grep -q 'WEB-INSIGHT-REPORT: FAILED.*timestamp_format=ms'; then
+        N13_STATUS="FAIL"; N13_NOTE="the refusal does not name jmeter.save.saveservice.timestamp_format=ms"
+    else
+        N13_NOTE="refused, naming jmeter.save.saveservice.timestamp_format=ms"
+    fi
+fi
+robust_check N13 formatted-times "$N13_STATUS" "$N13_NOTE"
+record "N13" "Formatted times: refused naming timestamp_format" "$N13_STATUS" "$N13_NOTE"
+
+# -----------------------------------------------------------------------------
+# N14: XML (the plan's writer with Save As XML, from N10's run). JMeter's own reader refuses it before
+# WIR's exporter runs (FEATURES: an XML-format JTL is refused); no WIR report, a non-zero exit, and the
+# console says why. WIR's own refusal, naming output_format=csv, is N20's XML baseline.
+# -----------------------------------------------------------------------------
+echo ""
+echo "[N14] XML ..."
+N14_DIR="$ROBUST/N14"
+N14_STATUS="PASS"; N14_NOTE=""
+fresh_dir "$N14_DIR"
+if [[ $ROBUST_READY -ne 1 || ! -f "$N10_DIR/xml.jtl" ]]; then
+    N14_STATUS="FAIL"; N14_NOTE="needs N10's xml.jtl, Python 3 and javac"
+else
+    robust_g "$N10_DIR/xml.jtl" "$N14_DIR/g" "N14 xml"
+    N14_RC=$?
+    if ! head -1 "$N10_DIR/xml.jtl" | grep -q '^<?xml'; then
+        N14_STATUS="FAIL"; N14_NOTE="the plan's writer did not write XML"
+    elif [[ $N14_RC -eq 0 ]] || file_exists "$N14_DIR/g/report.html"; then
+        N14_STATUS="FAIL"; N14_NOTE="an XML file was read (exit $N14_RC)"
+    elif ! robust_console "$N14_DIR/g" | grep -q 'field names header'; then
+        N14_STATUS="FAIL"; N14_NOTE="refused, but the console does not say the file has no CSV header"
+    else
+        N14_NOTE="refused by JMeter's reader: $(robust_console "$N14_DIR/g" | grep -m1 'An error occurred' | cut -c1-120)"
+    fi
+fi
+robust_check N14 xml "$N14_STATUS" "$N14_NOTE"
+record "N14" "XML: refused, saying why" "$N14_STATUS" "$N14_NOTE"
+
+# -----------------------------------------------------------------------------
+# N15: another file encoding (_file_encoding=ISO-8859-1 in a copy of JMeter's saveservice.properties,
+# named by saveservice_properties on the run and on -g; the plan file is ASCII, so JMeter reads it the
+# same). JMeter's own dashboard reads the labels in the file's encoding; WIR should give the same
+# labels; today it reads UTF-8 and writes U+FFFD for each non-ASCII letter (KNOWN_ENCODING). The
+# counts must be the file's either way.
+# -----------------------------------------------------------------------------
+echo ""
+echo "[N15] Another file encoding ..."
+N15_DIR="$ROBUST/N15"
+N15_STATUS="PASS"; N15_NOTE=""
+if [[ $ROBUST_READY -ne 1 ]]; then
+    N15_STATUS="FAIL"; N15_NOTE="needs Python 3 and javac"
+else
+    fresh_dir "$N15_DIR"
+    N15_PROPS="$ROBUST/saveservice-latin1.properties"
+    sed 's/^_file_encoding=.*/_file_encoding=ISO-8859-1/' "$JMETER_HOME/bin/saveservice.properties" > "$N15_PROPS"
+    robust_plan_run "$N15_DIR" "N15 latin1" "-Jsaveservice_properties=$N15_PROPS"
+    robust_g "$N15_DIR/results.jtl" "$N15_DIR/g" "N15 latin1" "-Jsaveservice_properties=$N15_PROPS"
+    N15_ROWS="$(facts rows "$N15_DIR/results.jtl" --encoding iso-8859-1)"
+    if [[ "$(fact utf8 "$N15_ROWS")" != invalid ]]; then
+        N15_STATUS="FAIL"; N15_NOTE="the file is UTF-8, so the setting did not reach JMeter"
+    elif ! file_exists "$N15_DIR/g/statistics.json" || ! file_exists "$N15_DIR/g/report.json"; then
+        N15_STATUS="FAIL"; N15_NOTE="no JMeter dashboard or no WIR report over the file"
+    elif [[ "$(facts total "$N15_DIR/g/report.json")" != "samples=$(fact records "$N15_ROWS") errors=$(fact failures "$N15_ROWS")" ]]; then
+        N15_STATUS="FAIL"; N15_NOTE="-g read $(facts total "$N15_DIR/g/report.json"), the file holds $N15_ROWS"
+    else
+        N15_LABELS="$(facts labels "$N15_DIR/g/report.json" "$N15_DIR/g/statistics.json")"
+        N15_DIFFER="$(printf '%s\n' "$N15_LABELS" | sed -n 's/^differ=//p')"
+        N15_SEEN=0
+        [[ "${N15_DIFFER:-0}" -gt 0 ]] && printf '%s\n' "$N15_LABELS" | grep -q 'ufffd' && N15_SEEN=1
+        N15_WORD="$(robust_known "$KNOWN_ENCODING" "$N15_SEEN")"
+        if [[ "$N15_WORD" == KNOWN ]]; then
+            N15_NOTE="known: $KNOWN_ENCODING, $N15_DIFFER labels read with U+FFFD where JMeter read the file's own; counts the file's"
+        elif [[ "$N15_WORD" == GONE ]]; then
+            N15_STATUS="FAIL"; N15_NOTE="the labels $KNOWN_ENCODING reports are right now: empty KNOWN_ENCODING"
+        elif [[ "${N15_DIFFER:-0}" != 0 ]]; then
+            N15_STATUS="FAIL"; N15_NOTE="$N15_DIFFER labels differ from JMeter's reading of the same file"
+        else
+            N15_NOTE="the labels and counts JMeter reads"
+        fi
+    fi
+fi
+[[ "$N15_NOTE" == known:* ]] && robust_check N15 latin1 KNOWN "$N15_NOTE" || robust_check N15 latin1 "$N15_STATUS" "$N15_NOTE"
+record "N15" "Another file encoding (ISO-8859-1)" "$N15_STATUS" "$N15_NOTE"
+
+# -----------------------------------------------------------------------------
+# N16: N10's results.jtl cut at a chosen byte. At a record's end, and inside the last field of a record
+# (its Connect 12 cut to 1, which no reader can tell), the -g report equals JMeter's Aggregate Report
+# over the same bytes. In the middle of a record, and after the first line of a two-line quoted
+# message (where a file still being written stops), JMeter's own reader refuses the file before WIR's
+# exporter runs, naming the line or the sample.
+# -----------------------------------------------------------------------------
+echo ""
+echo "[N16] A file cut at a chosen byte ..."
+N16_STATUS="PASS"; N16_NOTE=""
+for N16_CASE in row-boundary in-last-field mid-row in-quoted-message; do
+    N16_DIR="$ROBUST/N16-$N16_CASE"
+    N16_ONE="PASS"; N16_WHY=""
+    fresh_dir "$N16_DIR"
+    if [[ $ROBUST_READY -ne 1 || ! -f "$N10_DIR/results.jtl" ]]; then
+        N16_ONE="FAIL"; N16_WHY="needs N10's results.jtl, Python 3 and javac"
+    elif ! facts cut "$N10_DIR/results.jtl" "$N16_DIR/cut.jtl" "$N16_CASE" > "$N16_DIR/cut.txt" 2>&1; then
+        N16_ONE="FAIL"; N16_WHY="could not cut the file: $(cat "$N16_DIR/cut.txt")"
+    else
+        robust_g "$N16_DIR/cut.jtl" "$N16_DIR/g" "N16 $N16_CASE"
+        N16_RC=$?
+        case "$N16_CASE" in
+            row-boundary|in-last-field)
+                if ! file_exists "$N16_DIR/g/report.json"; then
+                    N16_ONE="FAIL"; N16_WHY="no -g report (exit $N16_RC)"
+                elif ! robust_refer "N16-$N16_CASE" "$N16_DIR/g/report.json" "$N16_DIR/cut.jtl" "$N16_DIR/cut.jtl"; then
+                    N16_ONE="FAIL"; N16_WHY="not JMeter's numbers: $ROBUST_REFERRED"
+                else
+                    N16_WHY="$(fact records "$(facts rows "$N16_DIR/cut.jtl")") records; $ROBUST_REFERRED"
+                fi ;;
+            *)
+                if [[ $N16_RC -eq 0 ]] || file_exists "$N16_DIR/g/report.html"; then
+                    N16_ONE="FAIL"; N16_WHY="a file cut inside a record was read (exit $N16_RC)"
+                elif ! robust_console "$N16_DIR/g" | grep -qE 'line [0-9]+|sample <[0-9]+>'; then
+                    N16_ONE="FAIL"; N16_WHY="refused without naming the line or the sample"
+                else
+                    N16_WHY="refused by JMeter's reader: $(robust_console "$N16_DIR/g" | grep -m1 'An error occurred' | sed 's/.*Error while processing samples: //' | cut -c1-110)"
+                fi ;;
+        esac
+    fi
+    robust_check N16 "$N16_CASE" "$N16_ONE" "$N16_WHY"
+    [[ "$N16_ONE" == FAIL ]] && N16_STATUS="FAIL"
+    N16_NOTE="$(append_note "$N16_NOTE" "$N16_CASE: $N16_WHY")"
+done
+record "N16" "A file cut at a chosen byte" "$N16_STATUS" "$N16_NOTE"
+
+# -----------------------------------------------------------------------------
+# N17: two runs in one file. The plan run twice with the same -l and In-test-plan file, 3 s apart; JMeter
+# appends the second run's records with no second header. The -g report equals JMeter's Aggregate
+# Report over the file (one run spanning the gap, as JMeter's report reads it).
+# -----------------------------------------------------------------------------
+echo ""
+echo "[N17] Two runs in one file ..."
+N17_DIR="$ROBUST/N17"
+N17_STATUS="PASS"; N17_NOTE=""
+if [[ $ROBUST_READY -ne 1 ]]; then
+    N17_STATUS="FAIL"; N17_NOTE="needs Python 3 and javac"
+else
+    robust_plan_run "$N17_DIR" "N17 two runs"
+    sleep 3
+    # Not run_jmeter: it removes the -l file first, and appending to it is the case
+    "$JMETER" -j "$N17_DIR/jmeter-2.log" -n -t "$SAVE_PLAN" -l "$N17_DIR/results.jtl" \
+        -Jjmeterengine.nongui.port=$ROBUST_PORTS_FROM -Jjmeterengine.nongui.maxport=$ROBUST_PORTS_TO \
+        -Jin_test_plan_results_file="$N17_DIR/in-test-plan.jtl" \
+        -Jwebinsight.report.output="$N17_DIR/listener-2" -Jwebinsight.report.filename=report.html \
+        -Jwebinsight.report.title="N17 two runs" > "$N17_DIR/console-2.log" 2>&1
+    robust_g "$N17_DIR/results.jtl" "$N17_DIR/g" "N17 two runs"
+    N17_ROWS="$(facts rows "$N17_DIR/results.jtl")"
+    if [[ "$(fact headers "$N17_ROWS")" != 1 ]]; then
+        N17_STATUS="FAIL"; N17_NOTE="the file holds $(fact headers "$N17_ROWS") header rows, not 1"
+    elif ! file_exists "$N17_DIR/g/report.json"; then
+        N17_STATUS="FAIL"; N17_NOTE="-g wrote no report over the file"
+    elif ! robust_refer N17 "$N17_DIR/g/report.json" "$N17_DIR/results.jtl" "$N17_DIR/in-test-plan.jtl"; then
+        N17_STATUS="FAIL"; N17_NOTE="not JMeter's numbers: $ROBUST_REFERRED"
+    else
+        N17_NOTE="$(fact records "$N17_ROWS") records in one file; $ROBUST_REFERRED"
+    fi
+fi
+robust_check N17 two-runs "$N17_STATUS" "$N17_NOTE"
+record "N17" "Two runs in one file" "$N17_STATUS" "$N17_NOTE"
+
+# -----------------------------------------------------------------------------
+# N18 and N19: a JMeter stopped (StopTestNow) and shut down (Shutdown) through its stop port by its own
+# stoptest.sh and shutdown.sh. The listener's report equals JMeter's Aggregate Report over the files
+# the run wrote, and the -g report of the file equals the listener's. StopTestNow can end JMeter
+# itself before the listener writes ("One or more test threads won't exit", then System.exit, a JMeter
+# setting: jmeterengine.stopfail.system.exit); then no listener report is expected, the file must be
+# whole, and the -g report of it is held to JMeter.
+# -----------------------------------------------------------------------------
+# robust_stop_case <id> <stoptest.sh|shutdown.sh> <StopTestNow|Shutdown>: one of the two, judged into
+# ROBUST_STATUS and ROBUST_NOTE
+robust_stop_case() {
+    local id="$1" script="$2" word="$3" dir="$ROBUST/$1" rows
+    ROBUST_STATUS="PASS"; ROBUST_NOTE=""
+    if [[ $ROBUST_READY -ne 1 ]]; then
+        ROBUST_STATUS="FAIL"; ROBUST_NOTE="needs Python 3 and javac"
+        return
+    fi
+    robust_stop "$dir" "$id $word" "$script"
+    robust_g "$dir/results.jtl" "$dir/g" "$id $word"
+    rows="$(facts rows "$dir/results.jtl")"
+    if ! grep -q "$word" "$dir/jmeter.log" 2>/dev/null; then
+        ROBUST_STATUS="FAIL"; ROBUST_NOTE="JMeter never received $word ($(head -1 "$dir/stop-client.log" 2>/dev/null))"
+    elif ! file_exists "$dir/g/report.json"; then
+        ROBUST_STATUS="FAIL"; ROBUST_NOTE="-g wrote no report over the file the run left"
+    elif grep -q 'could not stop test' "$dir/console.log"; then
+        if [[ "$word" == Shutdown ]]; then
+            ROBUST_STATUS="FAIL"; ROBUST_NOTE="Shutdown ended in JMeter's could-not-stop exit"
+        elif file_exists "$dir/listener/report.json"; then
+            ROBUST_STATUS="FAIL"; ROBUST_NOTE="JMeter exited without ending the test, yet a listener report is there"
+        elif ! robust_refer "$id" "$dir/g/report.json" "$dir/results.jtl" "$dir/in-test-plan.jtl"; then
+            ROBUST_STATUS="FAIL"; ROBUST_NOTE="not JMeter's numbers: $ROBUST_REFERRED"
+        else
+            ROBUST_NOTE="JMeter ended itself (could not stop test), so no listener report; -g of the file: $ROBUST_REFERRED"
+        fi
+    elif ! file_exists "$dir/listener/report.json"; then
+        ROBUST_STATUS="FAIL"; ROBUST_NOTE="the listener wrote no report after $word"
+    elif ! robust_refer "$id" "$dir/listener/report.json" "$dir/results.jtl" "$dir/in-test-plan.jtl" "$dir/g/report.json"; then
+        ROBUST_STATUS="FAIL"; ROBUST_NOTE="not JMeter's numbers: $ROBUST_REFERRED"
+    else
+        ROBUST_NOTE="$(fact records "$rows") records; $ROBUST_REFERRED"
+    fi
+}
+
+echo ""
+echo "[N18] A JMeter stopped (StopTestNow) ..."
+robust_stop_case N18 stoptest.sh StopTestNow
+robust_check N18 stoptestnow "$ROBUST_STATUS" "$ROBUST_NOTE"
+record "N18" "A JMeter stopped (StopTestNow)" "$ROBUST_STATUS" "$ROBUST_NOTE"
+
+echo ""
+echo "[N19] A JMeter shut down (Shutdown) ..."
+robust_stop_case N19 shutdown.sh Shutdown
+robust_check N19 shutdown "$ROBUST_STATUS" "$ROBUST_NOTE"
+record "N19" "A JMeter shut down (Shutdown)" "$ROBUST_STATUS" "$ROBUST_NOTE"
+
+# -----------------------------------------------------------------------------
+# N20: each of those files given as a baseline (-Jwebinsight.report.baseline) to a -g over N10's
+# results.jtl, where WIR's reader alone reads it. The default file: a comparison with the file's own
+# counts. A file WIR cannot read (; , tab, no header, formatted times, XML) and one cut inside a record
+# should be said to the reader; today each is said only in jmeter.log (KNOWN_BASELINE_LOG): no
+# comparison for the first five, one record fewer for the cut one, and the console says OK.
+# -----------------------------------------------------------------------------
+echo ""
+echo "[N20] Each file as a baseline ..."
+N20_STATUS="PASS"; N20_NOTE=""
+for N20_CASE in default:N10/in-test-plan.jtl semicolon:N11-semicolon/results.jtl tab:N11-tab/results.jtl \
+        no-header:N10/no-header.jtl formatted-times:N13/results.jtl xml:N10/xml.jtl mid-row:N16-mid-row/cut.jtl; do
+    N20_NAME="${N20_CASE%%:*}"; N20_FILE="$ROBUST/${N20_CASE#*:}"
+    N20_DIR="$ROBUST/N20-$N20_NAME"
+    N20_ONE="PASS"; N20_WHY=""
+    fresh_dir "$N20_DIR"
+    if [[ $ROBUST_READY -ne 1 || ! -f "$N20_FILE" || ! -f "$N10_DIR/results.jtl" ]]; then
+        N20_ONE="FAIL"; N20_WHY="needs ${N20_CASE#*:}, N10's results.jtl, Python 3 and javac"
+    else
+        robust_g "$N10_DIR/results.jtl" "$N20_DIR/g" "N20 $N20_NAME" "-Jwebinsight.report.baseline=$N20_FILE"
+        N20_RC=$?
+        if ! file_exists "$N20_DIR/g/report.html"; then
+            N20_ONE="FAIL"; N20_WHY="no -g report (exit $N20_RC)"
+        else
+            N20_PAGE="$(facts page "$N20_DIR/g/report.html")"
+            N20_SAID=0
+            robust_console "$N20_DIR/g" | grep -qi 'baseline' && N20_SAID=1
+            case "$N20_NAME" in
+                default)
+                    N20_ROWS="$(facts rows "$N20_FILE")"
+                    if [[ "$(fact hasComparison "$N20_PAGE")" != true || "$(fact baselineSamples "$N20_PAGE")" != "$(fact records "$N20_ROWS")" ]]; then
+                        N20_ONE="FAIL"; N20_WHY="the comparison is not of the file's $(fact records "$N20_ROWS") records: $N20_PAGE"
+                    else
+                        N20_WHY="compared with the baseline's $(fact records "$N20_ROWS") records"
+                    fi ;;
+                mid-row)
+                    N20_ROWS="$(facts rows "$N20_FILE")"
+                    N20_LOGGED=0
+                    grep -q 'Skipped 1 of' "$N20_DIR/g.log" 2>/dev/null && N20_LOGGED=1
+                    N20_KNOWN="$(robust_known "$KNOWN_BASELINE_LOG" "$(( N20_LOGGED == 1 && N20_SAID == 0 ? 1 : 0 ))")"
+                    if [[ "$(fact hasComparison "$N20_PAGE")" != true ]]; then
+                        N20_ONE="FAIL"; N20_WHY="no comparison with a baseline cut inside its last record"
+                    elif [[ "$N20_KNOWN" == KNOWN ]]; then
+                        N20_ONE="KNOWN"; N20_WHY="known: $KNOWN_BASELINE_LOG, compared with $(fact baselineSamples "$N20_PAGE") of the file's $(fact records "$N20_ROWS") records, the cut one dropped, said only in jmeter.log"
+                    elif [[ "$N20_KNOWN" == GONE ]]; then
+                        N20_ONE="FAIL"; N20_WHY="the dropped row is said now, or not logged: empty KNOWN_BASELINE_LOG and expect it on the console"
+                    elif [[ $N20_SAID -ne 1 ]]; then
+                        N20_ONE="FAIL"; N20_WHY="a dropped baseline row is not said on the console"
+                    else
+                        N20_WHY="the dropped row is said on the console"
+                    fi ;;
+                *)
+                    N20_LOGGED=0
+                    grep -q 'Failed to load baseline' "$N20_DIR/g.log" 2>/dev/null && N20_LOGGED=1
+                    N20_KNOWN="$(robust_known "$KNOWN_BASELINE_LOG" "$(( N20_LOGGED == 1 && N20_SAID == 0 ? 1 : 0 ))")"
+                    if [[ "$(fact hasComparison "$N20_PAGE")" == true ]]; then
+                        N20_WHY="compared with $(fact baselineSamples "$N20_PAGE") records"
+                        [[ "$N20_KNOWN" == KNOWN ]] && { N20_ONE="FAIL"; N20_WHY="$N20_WHY, yet jmeter.log says it failed to load"; }
+                    elif [[ "$N20_KNOWN" == KNOWN ]]; then
+                        N20_ONE="KNOWN"; N20_WHY="known: $KNOWN_BASELINE_LOG, no comparison; only jmeter.log says why: $(grep -m1 'Failed to load baseline' "$N20_DIR/g.log" | sed 's/.*Failed to load baseline [^:]*: //' | cut -c1-90)"
+                    elif [[ "$N20_KNOWN" == GONE ]]; then
+                        N20_ONE="FAIL"; N20_WHY="the console says it now, or jmeter.log does not: empty KNOWN_BASELINE_LOG and expect it on the console"
+                    elif [[ $N20_SAID -ne 1 ]]; then
+                        N20_ONE="FAIL"; N20_WHY="no comparison, and the console does not say why"
+                    else
+                        N20_WHY="no comparison, said on the console"
+                    fi ;;
+            esac
+        fi
+    fi
+    robust_check N20 "$N20_NAME" "$N20_ONE" "$N20_WHY"
+    [[ "$N20_ONE" == FAIL ]] && N20_STATUS="FAIL"
+    N20_NOTE="$(append_note "$N20_NOTE" "$N20_NAME: $N20_WHY")"
+done
+record "N20" "Each file as a baseline" "$N20_STATUS" "$N20_NOTE"
 
 print_summary "ERROR HANDLING TEST SUMMARY"
 

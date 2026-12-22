@@ -400,7 +400,7 @@ echo ""
 echo "  Not covered here — run manually before a release:"
 echo "    ./test-plans/scripts/run-all-tests.sh      # + E01/E03/E04/E13/E15/E22 and E20 external-data"
 echo "    ./test-plans/scripts/run-config-tests.sh   # config/property handling"
-echo "    ./test-plans/scripts/run-error-tests.sh    # N01-N09"
+echo "    ./test-plans/scripts/run-error-tests.sh    # N01-N20"
 echo "    ./test-plans/scripts/run-docker-tests.sh   # E16, E17"
 
 exit $FAIL
