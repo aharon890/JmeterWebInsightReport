@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  Web Insight Report — Error Handling & Negative Scenario Tests
-#  Tests N01-N20: robustness under edge-case and invalid inputs; N10-N20 are results files as users
-#  save them (each save setting, a cut file, two runs in one file, a stopped JMeter, as a baseline)
+#  Tests N01-N25: robustness under edge-case and invalid inputs; N10-N20 are results files as users
+#  save them (each save setting, a cut file, two runs in one file, a stopped JMeter, as a baseline);
+#  N21-N25 are many and odd inputs (500 odd sampler names, 709 errors, bodies at the size limit, a
+#  binary body, rules over more than 200 samplers)
 #
 #  Assumes the plugin is already deployed (run ./scripts/build-and-deploy.sh).
 # =============================================================================
@@ -1202,6 +1204,110 @@ for N20_CASE in default:N10/in-test-plan.jtl semicolon:N11-semicolon/results.jtl
     N20_NOTE="$(append_note "$N20_NOTE" "$N20_NAME: $N20_WHY")"
 done
 record "N20" "Each file as a baseline" "$N20_STATUS" "$N20_NOTE"
+
+# =============================================================================
+# N21-N25: many and odd (M-WIR-ROBUSTNESS-02, check family W26)
+#
+# One run of test-plans/many-and-odd-test.jmx over what many-and-odd.py generates: 500 sampler names
+# (non-ASCII, markup-like, 300 characters long, lookalike pairs, names like WIR's own "Σ Total" and
+# "Whole run"), two samples each and 700 errors among them, nine HTTP 500 answers from the plan's own
+# server on 127.0.0.1 whose bodies sit around the 16,384-character limit (one a binary body), and two
+# rules: errorRate over every sampler (509 matched) and p95 over a list of 201. The listener's report
+# and the -g report of results.jtl are each held to JMeter's Aggregate Report (R07's referee) and to
+# the generator's own list, read off the JSON and off each page as a reader is shown it
+# (many-and-odd-page.js, Chromium over file://, Light, UTC); the bodies to JMeter's own reading of
+# each (the plan writes SampleResult.getResponseDataAsString as UTF-16 code units). WIR's output is
+# never the expected value. Known differences are held as KNOWN by the checker, its KNOWN markers.
+#
+# N21 the names, N22 more than 500 errors, N23 the bodies at the limit, N24 the binary body, N25 the
+# rules over more than 200 samplers. WIR_ROBUSTNESS_PLANT=<fault> plants a fault on the side read from
+# WIR, to show the checks red (many-and-odd.py names them): trim-names, lose-error, cut-bytes,
+# drop-bodies, capped-badges and known-gone.
+# =============================================================================
+echo ""
+echo "[N21-N25] Many and odd ..."
+MANY="$RESULTS_BASE/many-and-odd"
+fresh_dir "$MANY"
+MANY_PLAN="$TEST_PLANS/many-and-odd-test.jmx"
+MANY_TOOL="$TEST_PLANS/scripts/many-and-odd.py"
+MANY_PAGE="$TEST_PLANS/scripts/many-and-odd-page.js"
+MANY_PW="$TEST_PLANS/playwright"
+# JMeter's stop port, and the plan's body server: each the first free port of its range
+MANY_PORTS_FROM=45500
+MANY_PORTS_TO=45599
+MANY_BODY_FROM=45600
+MANY_BODY_TO=45699
+MANY_READY=$ROBUST_READY
+MANY_WHY="needs Python 3 and javac"
+if [[ $MANY_READY -eq 1 ]] && { ! command -v node > /dev/null 2>&1 || [[ ! -d "$MANY_PW/node_modules/playwright" ]]; }; then
+    MANY_READY=0; MANY_WHY="needs node and test-plans/playwright's npm ci"
+fi
+if [[ $MANY_READY -eq 1 ]]; then
+    PYTHONIOENCODING=utf-8 "$PYTHON" "$MANY_TOOL" generate "$MANY/gen" > "$MANY/generate.log" 2>&1 \
+        || { MANY_READY=0; MANY_WHY="the generator failed (see $MANY/generate.log)"; }
+fi
+if [[ $MANY_READY -eq 1 ]]; then
+    (
+      export WIR_RUNTIME_LOG="$MANY/jmeter.log"
+      run_jmeter -n -t "$MANY_PLAN" -l "$MANY/results.jtl" \
+          -Jjmeterengine.nongui.port=$MANY_PORTS_FROM -Jjmeterengine.nongui.maxport=$MANY_PORTS_TO \
+          -Jmany_dir="$MANY/gen" -Jbody_port_from=$MANY_BODY_FROM -Jbody_port_to=$MANY_BODY_TO \
+          -Jin_test_plan_results_file="$MANY/in-test-plan.jtl" \
+          -Jwebinsight.report.annotations="$MANY/gen/annotations.json" \
+          -Jwebinsight.report.output="$MANY/listener" -Jwebinsight.report.filename=report.html \
+          -Jwebinsight.report.title="N21-N25 many and odd" > "$MANY/console.log" 2>&1
+    )
+    robust_g "$MANY/results.jtl" "$MANY/g" "N21-N25 many and odd" \
+        -Jwebinsight.report.annotations="$MANY/gen/annotations.json"
+    if ! file_exists "$MANY/listener/report.json" || ! file_exists "$MANY/g/report.json"; then
+        MANY_READY=0; MANY_WHY="no listener or -g report (see $MANY/console.log and $MANY/g.console)"
+    fi
+fi
+MANY_REFERRED=""
+if [[ $MANY_READY -eq 1 ]]; then
+    for MANY_SIDE in listener g; do
+        node "$MANY_PAGE" "$MANY_PW" "$MANY/$MANY_SIDE/report.html" "$MANY/page-$MANY_SIDE.json" \
+            > "$MANY/page-$MANY_SIDE.log" 2>&1 || { MANY_READY=0; MANY_WHY="the page reader failed (see $MANY/page-$MANY_SIDE.log)"; }
+    done
+    MANY_REF_STATUS=PASS
+    if robust_refer N21-listener "$MANY/listener/report.json" "$MANY/results.jtl" "$MANY/in-test-plan.jtl" \
+            "$MANY/g/report.json"; then
+        MANY_REFERRED="listener $ROBUST_REFERRED"
+    else
+        MANY_REF_STATUS=FAIL; MANY_REFERRED="listener, not JMeter's numbers: $ROBUST_REFERRED"
+    fi
+    if robust_refer N21-g "$MANY/g/report.json" "$MANY/results.jtl" "$MANY/in-test-plan.jtl"; then
+        MANY_REFERRED="$MANY_REFERRED; -g $ROBUST_REFERRED"
+    else
+        MANY_REF_STATUS=FAIL; MANY_REFERRED="$MANY_REFERRED; -g, not JMeter's numbers: $ROBUST_REFERRED"
+    fi
+fi
+
+# many_case <id> <title>: one case, its checker lines into checks.tsv, its verdict recorded
+many_case() {
+    local id="$1" title="$2" status="PASS" note="" lines
+    if [[ $MANY_READY -ne 1 ]]; then
+        robust_check "$id" setup FAIL "$MANY_WHY"
+        record "$id" "$title" FAIL "$MANY_WHY"
+        return
+    fi
+    lines="$(WIR_ROBUSTNESS_PLANT="$ROBUST_PLANT" PYTHONIOENCODING=utf-8 "$PYTHON" "$MANY_TOOL" check "$id" "$MANY/gen" "$MANY")"
+    [[ -n "$lines" ]] || lines="$(printf '%s\tchecker\tFAIL\tthe checker printed nothing' "$id")"
+    if [[ "$id" == N21 ]]; then
+        lines="$(printf '%s\n%s\treferee\t%s\t%s' "$lines" "$id" "$MANY_REF_STATUS" "$MANY_REFERRED")"
+    fi
+    printf '%s\n' "$lines" >> "$ROBUST_CHECKS"
+    printf '%s\n' "$lines" | awk -F'\t' '$3 == "FAIL"' | grep -q . && status=FAIL
+    note="$(printf '%s\n' "$lines" | awk -F'\t' '{n[$3]++} END {printf "%d checks: %d pass, %d known, %d fail", NR, n["PASS"], n["KNOWN"], n["FAIL"]}')"
+    [[ $status == FAIL ]] && note="$note; first: $(printf '%s\n' "$lines" | awk -F'\t' '$3 == "FAIL" {print $2 ": " $4; exit}')"
+    record "$id" "$title" "$status" "$note"
+}
+
+many_case N21 "500 odd sampler names, as the list wrote them"
+many_case N22 "More than 500 errors (709)"
+many_case N23 "Response bodies around the 16,384-character limit"
+many_case N24 "A binary response body"
+many_case N25 "Rules over more than 200 samplers (509 and 201)"
 
 print_summary "ERROR HANDLING TEST SUMMARY"
 
