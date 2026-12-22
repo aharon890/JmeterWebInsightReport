@@ -1378,6 +1378,12 @@ test.describe('Server tab — charts that agree with the board (M7c E)', () => {
       for (const round of [1, 2]) {
         await page.locator(dot).click();
         await expect(page.locator(popup + '.open'), `${what}, opening ${round}`).toBeVisible();
+        // The page listens for a click elsewhere from 10 ms after the opening (closeOnClickElsewhere's
+        // timer, so the opening click is not heard as one), and a reader's next click is never that
+        // quick. This one came 7-10 ms after the opening and the listener 14-15 ms after (measured
+        // 2026-12-22, once a trace stopped slowing each step): so wait for a page timer set after the
+        // page's, which fires after it, and click where a reader would.
+        await page.evaluate(() => new Promise((r) => setTimeout(r, 50)));
         await page.mouse.click(5, 5);
         await expect(page.locator(popup + '.open'), `${what}, a click elsewhere closes opening ${round}`).toHaveCount(0);
       }

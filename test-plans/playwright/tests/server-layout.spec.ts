@@ -688,18 +688,21 @@ test.describe('SF37: the Server tab\'s charts reach contrast in both themes', ()
     await switchTab(page, 'server');
     await openRows(page, ['cpu-headroom']);
     await switchTab(page, 'timeline');
-    // Hover the Timeline's response-time chart, then count the visible tooltips: all, and those
-    // naming one of cpu-headroom's instances (a Server tooltip).
-    const hover = () => page.evaluate(() => {
+    // Hover the Timeline's response-time chart, then count the visible tooltips: all, those fully
+    // shown, and those naming one of cpu-headroom's instances (a Server tooltip). tooltips(false)
+    // counts without hovering.
+    const tooltips = (hoverFirst: boolean) => page.evaluate((h) => {
       const W = window as any;
       const inst = W.echarts.getInstanceByDom(document.getElementById('response-time-chart')!);
-      inst.dispatchAction({ type: 'showTip', x: 200, y: inst.getHeight() / 2 });
+      if (h) inst.dispatchAction({ type: 'showTip', x: 200, y: inst.getHeight() / 2 });
       const shown = [...document.querySelectorAll('div')].filter((d) =>
         /z-index:\s*9999999/.test(d.getAttribute('style') || '') && d.style.display !== 'none'
         && getComputedStyle(d).visibility !== 'hidden' && Number(getComputedStyle(d).opacity) > 0
         && d.offsetParent !== null);
-      return { all: shown.length, server: shown.filter((d) => /instance=[ab]\b/.test(d.textContent || '')).length };
-    });
+      return { all: shown.length, full: shown.filter((d) => getComputedStyle(d).opacity === '1').length,
+        server: shown.filter((d) => /instance=[ab]\b/.test(d.textContent || '')).length };
+    }, hoverFirst);
+    const hover = () => tooltips(true);
     const regroup = (group: string) => page.evaluate((g) => {
       const W = window as any;
       const k = W.WIR.serverKpis._keyOf('cpu-headroom');
@@ -715,8 +718,14 @@ test.describe('SF37: the Server tab\'s charts reach contrast in both themes', ()
     await regroup('wir-server-linked');
     await page.evaluate(() => (window as any).echarts.getInstanceByDom(document.getElementById('response-time-chart')!)
       .dispatchAction({ type: 'hideTip' }));
+    // ECharts fades a tooltip out and in, the control's over some 300 ms after the hideTip (measured
+    // 2026-12-22, once a trace stopped slowing each step). Counted at once, the test saw the control's
+    // Server tooltip still fading out and failed with no leak, and a leaked one only starting to fade
+    // in went unseen. So: wait until no tooltip is shown, hover, and count once the Timeline's own is
+    // fully shown, when a Server tooltip the same hover showed is shown too.
+    await expect.poll(() => tooltips(false).then((c) => c.all), { message: 'the control\'s tooltips are gone' }).toBe(0);
     // The Timeline's own tooltip shows, and no Server one beside it.
-    await expect.poll(() => hover().then((c) => c.all), { message: 'the Timeline\'s own tooltip' }).toBeGreaterThan(0);
+    await expect.poll(() => hover().then((c) => c.full), { message: 'the Timeline\'s own tooltip' }).toBeGreaterThan(0);
     expect((await hover()).server, 'a Server tooltip floating over the Timeline').toBe(0);
   });
 
