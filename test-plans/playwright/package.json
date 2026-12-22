@@ -9,6 +9,7 @@
     "test:ui": "node node_modules/@playwright/test/cli.js test --ui"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "^1.58.0"
   }
 }
