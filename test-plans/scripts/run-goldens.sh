@@ -49,7 +49,8 @@ PY="$PYTHON"
 # id | annotations file (or -) | baseline jtl (or -) | server-metrics payload or CSV (or -) | extra -J (or none)
 #    | the run, when it is run data rather than plain.jtl (built by build-report, with no jmeter -g) (or -)
 #    | the server asserts file, webinsight.report.serverasserts (or none)
-#    | the results file in place of plain.jtl (or none): no-connect is plain.jtl with its Connect column not saved
+#    | the results file in place of plain.jtl (or none): no-connect is plain.jtl with its Connect column not saved,
+#      a file name ending .jtl is that committed file under test-plans/goldens
 CASES=(
     "G1|-|-|-"
     "G2|gate-mixed.json|-|-"
@@ -84,7 +85,17 @@ CASES=(
     "G32|verdict-client-pass-server-fail.json|-|server-metrics.json"
     "G33|verdict-no-gate.json|-|server-metrics.json"
     "G34|gate-thin-metrics.json|-|-"
+    "G35|gate-http-samples.json|-|-||-||http-mirror.jtl"
+    "G36|gate-http-samples.json|-|-||-||http-mirror-in-test-plan.jtl"
 )
+# G35 and G36 are M-WIR-CALCULATIONS-01: real HTTP samples, a run of E36's plan (http-mirror-test.jmx) against JMeter's
+# HTTP Mirror Server. G35 reads its results.jtl, saved with sub-results (a followed redirect's hops, a page's embedded
+# resources, one level outside a transaction and two inside one); G36 the same run's In-test-plan results file, saved
+# without them. The rules sit a hair from what the second judge works out from the file's own columns (latency,
+# connect time, both KB/s, the counts), so a change in how -g reads a sub-result row, a container or a transaction
+# flips a verdict, and the canonical JSON pins what each sub-result row becomes: nested under its request inside a
+# transaction, a row of its own outside one. The whole run is judged by no rule: G35's totalSamples (432, where the
+# listener of that run counted 240, as G36 does) is candidate C-0268's question, and a change there moves G35 alone.
 # G34 is M-WIR-CALCULATIONS-02: the metrics no other golden judges near a limit (latency, connect time, both KB/s,
 # the standard deviation, Apdex, the counts, min, max, threads and duration), each by a rule just over its limit and
 # one on or just under it, over plain.jtl. The limits come from the file by JMeter's definitions (the second judge's
@@ -201,6 +212,12 @@ for case in "${CASES[@]}"; do
     jtl="$GOLDEN_DIR/plain.jtl"
     case "$results" in
         "") ;;
+        *.jtl)
+            jtl="$GOLDEN_DIR/$results"
+            if [[ ! -f "$jtl" ]]; then
+                echo "[GOLDEN] $id: the results file '$results' is not in test-plans/goldens" >&2
+                fail=1; continue
+            fi ;;
         no-connect)
             # Connect is plain.jtl's last column and a number, so the last comma ends the row's other columns
             jtl="$WORK_DIR/$id.plain-no-connect.jtl"
