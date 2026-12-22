@@ -1,0 +1,1185 @@
+{
+  "testName": "JMeter Web Insight Report",
+  "status": "FAIL",
+  "assertsEvaluated": true,
+  "duration": 6087,
+  "window": {
+    "start": "2026-12-22T13:38:17.717Z",
+    "end": "2026-12-22T13:38:23.804Z",
+    "startMillis": 1797946697717,
+    "endMillis": 1797946703804
+  },
+  "totalSamples": 432,
+  "totalErrors": 24,
+  "errorRate": 5.56,
+  "samplers": [
+    {
+      "name": "Browse",
+      "sampleCount": 24,
+      "mean": 60.5,
+      "p95": 66.0,
+      "p99": 68.0,
+      "errorRate": 0.0,
+      "throughput": 4.17,
+      "apdex": 1.0,
+      "errorCount": 0,
+      "min": 51.0,
+      "median": 62.0,
+      "p90": 65.0,
+      "max": 68.0,
+      "receivedKbPerSec": 2.57,
+      "sentKbPerSec": 1.86,
+      "isTransactionController": false,
+      "exact": {
+        "throughput": 4.165220409580007,
+        "receivedKbPerSec": 2.574789569593891,
+        "sentKbPerSec": 1.8629599097535579
+      }
+    },
+    {
+      "name": "Browse item (redirect followed)",
+      "sampleCount": 24,
+      "mean": 33.54,
+      "p95": 40.0,
+      "p99": 41.0,
+      "errorRate": 0.0,
+      "throughput": 4.19,
+      "apdex": 1.0,
+      "errorCount": 0,
+      "min": 23.0,
+      "median": 36.0,
+      "p90": 39.0,
+      "max": 41.0,
+      "receivedKbPerSec": 1.81,
+      "sentKbPerSec": 1.28,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 33.541666666666664,
+        "throughput": 4.185559818625741,
+        "receivedKbPerSec": 1.814832577607255,
+        "sentKbPerSec": 1.283462678758284
+      }
+    },
+    {
+      "name": "Browse item (redirect followed)-0",
+      "sampleCount": 24,
+      "mean": 18.0,
+      "p95": 25.0,
+      "p99": 25.0,
+      "errorRate": 0.0,
+      "throughput": 4.2,
+      "apdex": 1.0,
+      "errorCount": 0,
+      "min": 11.0,
+      "median": 20.0,
+      "p90": 24.0,
+      "max": 25.0,
+      "receivedKbPerSec": 1.05,
+      "sentKbPerSec": 0.7,
+      "isTransactionController": false,
+      "exact": {
+        "throughput": 4.197271773347325,
+        "receivedKbPerSec": 1.0452190451206715,
+        "sentKbPerSec": 0.6968126967471143
+      }
+    },
+    {
+      "name": "Browse item (redirect followed)-1",
+      "sampleCount": 24,
+      "mean": 15.46,
+      "p95": 20.0,
+      "p99": 23.0,
+      "errorRate": 0.0,
+      "throughput": 4.19,
+      "apdex": 1.0,
+      "errorCount": 0,
+      "min": 11.0,
+      "median": 16.0,
+      "p90": 16.0,
+      "max": 23.0,
+      "receivedKbPerSec": 0.77,
+      "sentKbPerSec": 0.59,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 15.458333333333334,
+        "throughput": 4.194337644180356,
+        "receivedKbPerSec": 0.7741502097168822,
+        "sentKbPerSec": 0.5898287312128626
+      }
+    },
+    {
+      "name": "Browse list",
+      "sampleCount": 24,
+      "mean": 26.96,
+      "p95": 28.0,
+      "p99": 29.0,
+      "errorRate": 0.0,
+      "throughput": 4.19,
+      "apdex": 1.0,
+      "errorCount": 0,
+      "min": 26.0,
+      "median": 27.0,
+      "p90": 28.0,
+      "max": 29.0,
+      "receivedKbPerSec": 0.77,
+      "sentKbPerSec": 0.59,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 26.958333333333332,
+        "throughput": 4.1928721174004195,
+        "receivedKbPerSec": 0.773879716981132,
+        "sentKbPerSec": 0.5896226415094339
+      }
+    },
+    {
+      "name": "Checkout",
+      "sampleCount": 24,
+      "mean": 77.83,
+      "p95": 99.0,
+      "p99": 110.0,
+      "errorRate": 16.67,
+      "throughput": 4.15,
+      "apdex": 0.833,
+      "assertStatus": "FAIL",
+      "errorCount": 4,
+      "min": 70.0,
+      "median": 73.0,
+      "p90": 97.0,
+      "max": 110.0,
+      "receivedKbPerSec": 3.87,
+      "sentKbPerSec": 5.89,
+      "isTransactionController": true,
+      "children": [
+        "Checkout cart",
+        "Checkout pay page"
+      ],
+      "exact": {
+        "mean": 77.83333333333333,
+        "errorRate": 16.666666666666668,
+        "throughput": 4.1522491349480966,
+        "receivedKbPerSec": 3.8738105536332177,
+        "sentKbPerSec": 5.893166089965398
+      }
+    },
+    {
+      "name": "Checkout cart",
+      "sampleCount": 24,
+      "mean": 43.46,
+      "p95": 53.0,
+      "p99": 57.0,
+      "errorRate": 0.0,
+      "throughput": 4.17,
+      "apdex": 1.0,
+      "errorCount": 0,
+      "min": 41.0,
+      "median": 42.0,
+      "p90": 47.0,
+      "max": 57.0,
+      "receivedKbPerSec": 0.78,
+      "sentKbPerSec": 0.6,
+      "isTransactionController": false,
+      "parent": "Checkout",
+      "exact": {
+        "mean": 43.458333333333336,
+        "throughput": 4.173913043478261,
+        "receivedKbPerSec": 0.7785326086956522,
+        "sentKbPerSec": 0.595108695652174
+      }
+    },
+    {
+      "name": "Checkout pay page",
+      "sampleCount": 24,
+      "mean": 34.38,
+      "p95": 55.0,
+      "p99": 57.0,
+      "errorRate": 16.67,
+      "throughput": 4.18,
+      "apdex": 0.833,
+      "errorCount": 4,
+      "min": 28.0,
+      "median": 30.0,
+      "p90": 55.0,
+      "max": 57.0,
+      "receivedKbPerSec": 3.12,
+      "sentKbPerSec": 5.34,
+      "isTransactionController": false,
+      "parent": "Checkout",
+      "children": [
+        "Checkout pay page-0",
+        "Checkout pay page-1",
+        "Checkout pay page-2"
+      ],
+      "exact": {
+        "mean": 34.375,
+        "errorRate": 16.666666666666668,
+        "throughput": 4.183371099877985,
+        "receivedKbPerSec": 3.122548805996165,
+        "sentKbPerSec": 5.34087937946662
+      }
+    },
+    {
+      "name": "Checkout pay page-0",
+      "sampleCount": 24,
+      "mean": 27.33,
+      "p95": 28.0,
+      "p99": 33.0,
+      "errorRate": 0.0,
+      "throughput": 4.19,
+      "apdex": 1.0,
+      "errorCount": 0,
+      "min": 26.0,
+      "median": 27.0,
+      "p90": 28.0,
+      "max": 33.0,
+      "receivedKbPerSec": 2.06,
+      "sentKbPerSec": 1.72,
+      "isTransactionController": false,
+      "parent": "Checkout pay page",
+      "exact": {
+        "mean": 27.333333333333332,
+        "throughput": 4.185559818625741,
+        "receivedKbPerSec": 2.0634864405301707,
+        "sentKbPerSec": 1.7160522758981513
+      }
+    },
+    {
+      "name": "Checkout pay page-1",
+      "sampleCount": 24,
+      "mean": 1.21,
+      "p95": 2.0,
+      "p99": 2.0,
+      "errorRate": 0.0,
+      "throughput": 4.21,
+      "apdex": 1.0,
+      "errorCount": 0,
+      "min": 0.0,
+      "median": 1.0,
+      "p90": 2.0,
+      "max": 2.0,
+      "receivedKbPerSec": 0.38,
+      "sentKbPerSec": 1.82,
+      "isTransactionController": false,
+      "parent": "Checkout pay page",
+      "exact": {
+        "mean": 1.2083333333333333,
+        "throughput": 4.209049456331112,
+        "receivedKbPerSec": 0.38226718695194667,
+        "sentKbPerSec": 1.824332471062785
+      }
+    },
+    {
+      "name": "Checkout pay page-2",
+      "sampleCount": 24,
+      "mean": 5.46,
+      "p95": 27.0,
+      "p99": 29.0,
+      "errorRate": 16.67,
+      "throughput": 4.21,
+      "apdex": 0.833,
+      "assertStatus": "FAIL",
+      "errorCount": 4,
+      "min": 0.0,
+      "median": 1.0,
+      "p90": 27.0,
+      "max": 29.0,
+      "receivedKbPerSec": 0.68,
+      "sentKbPerSec": 1.82,
+      "isTransactionController": false,
+      "parent": "Checkout pay page",
+      "exact": {
+        "mean": 5.458333333333333,
+        "errorRate": 16.666666666666668,
+        "throughput": 4.209787756533942,
+        "receivedKbPerSec": 0.6845016225223646,
+        "sentKbPerSec": 1.8239672864409753
+      }
+    },
+    {
+      "name": "GET home",
+      "sampleCount": 24,
+      "mean": 58.38,
+      "p95": 79.0,
+      "p99": 79.0,
+      "errorRate": 0.0,
+      "throughput": 4.15,
+      "apdex": 1.0,
+      "assertStatus": "FAIL",
+      "errorCount": 0,
+      "min": 31.0,
+      "median": 61.0,
+      "p90": 77.0,
+      "max": 79.0,
+      "receivedKbPerSec": 0.74,
+      "sentKbPerSec": 0.55,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 58.375,
+        "throughput": 4.145793746761099,
+        "receivedKbPerSec": 0.7368500604594922,
+        "sentKbPerSec": 0.5546618586975298
+      }
+    },
+    {
+      "name": "GET old link (redirect automatic)",
+      "sampleCount": 24,
+      "mean": 17.83,
+      "p95": 19.0,
+      "p99": 20.0,
+      "errorRate": 0.0,
+      "throughput": 4.2,
+      "apdex": 1.0,
+      "errorCount": 0,
+      "min": 17.0,
+      "median": 18.0,
+      "p90": 18.0,
+      "max": 20.0,
+      "receivedKbPerSec": 0.78,
+      "sentKbPerSec": 0.6,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 17.833333333333332,
+        "throughput": 4.195070791819612,
+        "receivedKbPerSec": 0.7824790246460409,
+        "sentKbPerSec": 0.5981253277399056
+      }
+    },
+    {
+      "name": "GET old link (redirect followed)",
+      "sampleCount": 24,
+      "mean": 33.83,
+      "p95": 35.0,
+      "p99": 37.0,
+      "errorRate": 0.0,
+      "throughput": 4.18,
+      "apdex": 1.0,
+      "assertStatus": "FAIL",
+      "errorCount": 0,
+      "min": 32.0,
+      "median": 34.0,
+      "p90": 35.0,
+      "max": 37.0,
+      "receivedKbPerSec": 1.75,
+      "sentKbPerSec": 1.23,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 33.833333333333336,
+        "throughput": 4.179728317659352,
+        "receivedKbPerSec": 1.7469958202716824,
+        "sentKbPerSec": 1.2286115464994776
+      }
+    },
+    {
+      "name": "GET old link (redirect followed)-0",
+      "sampleCount": 24,
+      "mean": 16.79,
+      "p95": 18.0,
+      "p99": 18.0,
+      "errorRate": 0.0,
+      "throughput": 4.19,
+      "apdex": 1.0,
+      "assertStatus": "FAIL",
+      "errorCount": 0,
+      "min": 16.0,
+      "median": 17.0,
+      "p90": 18.0,
+      "max": 18.0,
+      "receivedKbPerSec": 0.99,
+      "sentKbPerSec": 0.65,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 16.791666666666668,
+        "throughput": 4.191407614390499,
+        "receivedKbPerSec": 0.9905475026196298,
+        "sentKbPerSec": 0.6549074397485155
+      }
+    },
+    {
+      "name": "GET old link (redirect followed)-1",
+      "sampleCount": 24,
+      "mean": 16.83,
+      "p95": 18.0,
+      "p99": 18.0,
+      "errorRate": 0.0,
+      "throughput": 4.19,
+      "apdex": 1.0,
+      "errorCount": 0,
+      "min": 16.0,
+      "median": 17.0,
+      "p90": 18.0,
+      "max": 18.0,
+      "receivedKbPerSec": 0.76,
+      "sentKbPerSec": 0.58,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 16.833333333333332,
+        "throughput": 4.193604752752053,
+        "receivedKbPerSec": 0.7617289882928534,
+        "sentKbPerSec": 0.5774397169316792
+      }
+    },
+    {
+      "name": "GET stock (503 every third)",
+      "sampleCount": 24,
+      "mean": 13.83,
+      "p95": 16.0,
+      "p99": 16.0,
+      "errorRate": 33.33,
+      "throughput": 4.2,
+      "apdex": 0.667,
+      "errorCount": 8,
+      "min": 11.0,
+      "median": 15.0,
+      "p90": 16.0,
+      "max": 16.0,
+      "receivedKbPerSec": 0.87,
+      "sentKbPerSec": 0.66,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 13.833333333333334,
+        "errorRate": 33.333333333333336,
+        "throughput": 4.198005947175092,
+        "receivedKbPerSec": 0.8650188035683051,
+        "sentKbPerSec": 0.6573049676403708
+      }
+    },
+    {
+      "name": "POST product page (embedded resources)",
+      "sampleCount": 24,
+      "mean": 35.5,
+      "p95": 57.0,
+      "p99": 59.0,
+      "errorRate": 25.0,
+      "throughput": 4.17,
+      "apdex": 0.75,
+      "assertStatus": "FAIL",
+      "errorCount": 6,
+      "min": 25.0,
+      "median": 29.0,
+      "p90": 55.0,
+      "max": 59.0,
+      "receivedKbPerSec": 3.95,
+      "sentKbPerSec": 8.17,
+      "isTransactionController": false,
+      "exact": {
+        "throughput": 4.166666666666667,
+        "receivedKbPerSec": 3.946940104166667,
+        "sentKbPerSec": 8.173624674479168
+      }
+    },
+    {
+      "name": "POST product page (embedded resources)-0",
+      "sampleCount": 24,
+      "mean": 24.88,
+      "p95": 32.0,
+      "p99": 33.0,
+      "errorRate": 0.0,
+      "throughput": 4.19,
+      "apdex": 1.0,
+      "errorCount": 0,
+      "min": 22.0,
+      "median": 24.0,
+      "p90": 29.0,
+      "max": 33.0,
+      "receivedKbPerSec": 2.31,
+      "sentKbPerSec": 1.96,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 24.875,
+        "throughput": 4.189944134078212,
+        "receivedKbPerSec": 2.3108114743365924,
+        "sentKbPerSec": 1.963013377269553
+      }
+    },
+    {
+      "name": "POST product page (embedded resources)-1",
+      "sampleCount": 24,
+      "mean": 1.5,
+      "p95": 2.0,
+      "p99": 3.0,
+      "errorRate": 0.0,
+      "throughput": 4.23,
+      "apdex": 1.0,
+      "assertStatus": "FAIL",
+      "errorCount": 0,
+      "min": 1.0,
+      "median": 1.0,
+      "p90": 2.0,
+      "max": 3.0,
+      "receivedKbPerSec": 0.38,
+      "sentKbPerSec": 2.11,
+      "isTransactionController": false,
+      "exact": {
+        "throughput": 4.226096143687268,
+        "receivedKbPerSec": 0.38381537242472263,
+        "sentKbPerSec": 2.107889263074485
+      }
+    },
+    {
+      "name": "POST product page (embedded resources)-2",
+      "sampleCount": 24,
+      "mean": 1.17,
+      "p95": 2.0,
+      "p99": 2.0,
+      "errorRate": 0.0,
+      "throughput": 4.23,
+      "apdex": 1.0,
+      "errorCount": 0,
+      "min": 0.0,
+      "median": 1.0,
+      "p90": 2.0,
+      "max": 2.0,
+      "receivedKbPerSec": 0.38,
+      "sentKbPerSec": 2.11,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 1.1666666666666667,
+        "throughput": 4.226096143687268,
+        "receivedKbPerSec": 0.38381537242472263,
+        "sentKbPerSec": 2.107889263074485
+      }
+    },
+    {
+      "name": "POST product page (embedded resources)-3",
+      "sampleCount": 24,
+      "mean": 6.79,
+      "p95": 28.0,
+      "p99": 29.0,
+      "errorRate": 25.0,
+      "throughput": 4.21,
+      "apdex": 0.75,
+      "assertStatus": "FAIL",
+      "errorCount": 6,
+      "min": 0.0,
+      "median": 1.0,
+      "p90": 22.0,
+      "max": 29.0,
+      "receivedKbPerSec": 0.9,
+      "sentKbPerSec": 2.08,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 6.791666666666667,
+        "throughput": 4.206098843322818,
+        "receivedKbPerSec": 0.9005734095688748,
+        "sentKbPerSec": 2.084565588853838
+      }
+    },
+    {
+      "name": "POST search",
+      "sampleCount": 24,
+      "mean": 28.63,
+      "p95": 32.0,
+      "p99": 40.0,
+      "errorRate": 0.0,
+      "throughput": 4.17,
+      "apdex": 1.0,
+      "assertStatus": "FAIL",
+      "errorCount": 0,
+      "min": 22.0,
+      "median": 30.0,
+      "p90": 31.0,
+      "max": 40.0,
+      "receivedKbPerSec": 3.62,
+      "sentKbPerSec": 3.43,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 28.625,
+        "throughput": 4.173913043478261,
+        "receivedKbPerSec": 3.616508152173913,
+        "sentKbPerSec": 3.4330842391304346
+      }
+    }
+  ],
+  "total": {
+    "sampleCount": 432,
+    "errorCount": 24,
+    "errorRate": 5.56,
+    "mean": 27.13,
+    "min": 0.0,
+    "median": 22.0,
+    "p90": 63.0,
+    "p95": 72.0,
+    "p99": 87.0,
+    "max": 110.0,
+    "throughput": 70.97,
+    "receivedKbPerSec": 26.69,
+    "sentKbPerSec": 33.07,
+    "exact": {
+      "errorRate": 5.555555555555555,
+      "mean": 27.125,
+      "throughput": 70.97092163627403,
+      "receivedKbPerSec": 26.69335006982093,
+      "sentKbPerSec": 33.06900207409233
+    }
+  },
+  "assertViolations": [
+    {
+      "sampler": "GET old link (redirect followed)",
+      "status": "FAIL"
+    },
+    {
+      "sampler": "GET old link (redirect followed)-0",
+      "status": "FAIL"
+    },
+    {
+      "sampler": "GET home",
+      "status": "FAIL"
+    },
+    {
+      "sampler": "POST product page (embedded resources)-1",
+      "status": "FAIL"
+    },
+    {
+      "sampler": "POST product page (embedded resources)",
+      "status": "FAIL"
+    },
+    {
+      "sampler": "POST search",
+      "status": "FAIL"
+    },
+    {
+      "sampler": "Checkout",
+      "status": "FAIL"
+    },
+    {
+      "sampler": "POST product page (embedded resources)-3",
+      "status": "FAIL"
+    },
+    {
+      "sampler": "Checkout pay page-2",
+      "status": "FAIL"
+    }
+  ],
+  "gate": {
+    "status": "FAIL",
+    "declared": 18,
+    "evaluated": 18,
+    "passed": 9,
+    "warned": 0,
+    "failed": 9,
+    "notJudged": {
+      "total": 0,
+      "disabled": 0,
+      "noMatch": 0,
+      "noValue": 0,
+      "invalidRule": 0,
+      "sourceFailed": 0,
+      "lowCoverage": 0,
+      "loadNotAchieved": 0,
+      "tooFewPoints": 0
+    }
+  },
+  "assertions": [
+    {
+      "id": "redirect-latency-over",
+      "description": "a followed redirect's latency 16.6667, its first hop's, just over 16.66",
+      "target": "GET old link (redirect followed)",
+      "targetKind": "sampler",
+      "metric": "latency",
+      "unit": "ms",
+      "status": "FAIL",
+      "matched": 1,
+      "attainment": {
+        "actual": 16.67,
+        "failThreshold": 16.66,
+        "consumed": 1.0004,
+        "breached": true
+      },
+      "results": [
+        {
+          "sampler": "GET old link (redirect followed)",
+          "actual": 16.67,
+          "status": "FAIL",
+          "predicate": "gt",
+          "threshold": 16.66
+        }
+      ],
+      "fail": {
+        "gt": 16.66
+      },
+      "criteria": "fail > 16.66 ms"
+    },
+    {
+      "id": "redirect-latency-under",
+      "description": "the same just under 16.67; the hops' sum (33.42) or the elapsed (33.83) would FAIL",
+      "target": "GET old link (redirect followed)",
+      "targetKind": "sampler",
+      "metric": "latency",
+      "unit": "ms",
+      "status": "PASS",
+      "matched": 1,
+      "attainment": {
+        "actual": 16.667,
+        "failThreshold": 16.67,
+        "consumed": 0.9998,
+        "breached": false
+      },
+      "results": [
+        {
+          "sampler": "GET old link (redirect followed)",
+          "actual": 16.667,
+          "status": "PASS"
+        }
+      ],
+      "fail": {
+        "gt": 16.67
+      },
+      "criteria": "fail > 16.67 ms"
+    },
+    {
+      "id": "redirect-hop-connect-on",
+      "description": "the 302 hop's connect time 0.5, on gte 0.5",
+      "target": "GET old link (redirect followed)-0",
+      "targetKind": "sampler",
+      "metric": "connectTime",
+      "unit": "ms",
+      "status": "FAIL",
+      "matched": 1,
+      "attainment": {
+        "actual": 0.5,
+        "failThreshold": 0.5,
+        "consumed": 1.0,
+        "breached": true
+      },
+      "results": [
+        {
+          "sampler": "GET old link (redirect followed)-0",
+          "actual": 0.5,
+          "status": "FAIL",
+          "predicate": "gte",
+          "threshold": 0.5
+        }
+      ],
+      "fail": {
+        "gte": 0.5
+      },
+      "criteria": "fail ≥ 0.5 ms"
+    },
+    {
+      "id": "home-connect-over",
+      "description": "connect time 1.0417 just over 1.04",
+      "target": "GET home",
+      "targetKind": "sampler",
+      "metric": "connectTime",
+      "unit": "ms",
+      "status": "FAIL",
+      "matched": 1,
+      "attainment": {
+        "actual": 1.042,
+        "failThreshold": 1.04,
+        "consumed": 1.0016,
+        "breached": true
+      },
+      "results": [
+        {
+          "sampler": "GET home",
+          "actual": 1.042,
+          "status": "FAIL",
+          "predicate": "gt",
+          "threshold": 1.04
+        }
+      ],
+      "fail": {
+        "gt": 1.04
+      },
+      "criteria": "fail > 1.04 ms"
+    },
+    {
+      "id": "home-connect-under",
+      "description": "connect time 1.0417 just under 1.05",
+      "target": "GET home",
+      "targetKind": "sampler",
+      "metric": "connectTime",
+      "unit": "ms",
+      "status": "PASS",
+      "matched": 1,
+      "attainment": {
+        "actual": 1.04,
+        "failThreshold": 1.05,
+        "consumed": 0.9921,
+        "breached": false
+      },
+      "results": [
+        {
+          "sampler": "GET home",
+          "actual": 1.04,
+          "status": "PASS"
+        }
+      ],
+      "fail": {
+        "gt": 1.05
+      },
+      "criteria": "fail > 1.05 ms"
+    },
+    {
+      "id": "resource-connect-over",
+      "description": "an embedded resource's connect time 0.75 just over 0.74",
+      "target": "POST product page (embedded resources)-1",
+      "targetKind": "sampler",
+      "metric": "connectTime",
+      "unit": "ms",
+      "status": "FAIL",
+      "matched": 1,
+      "attainment": {
+        "actual": 0.75,
+        "failThreshold": 0.74,
+        "consumed": 1.0135,
+        "breached": true
+      },
+      "results": [
+        {
+          "sampler": "POST product page (embedded resources)-1",
+          "actual": 0.75,
+          "status": "FAIL",
+          "predicate": "gt",
+          "threshold": 0.74
+        }
+      ],
+      "fail": {
+        "gt": 0.74
+      },
+      "criteria": "fail > 0.74 ms"
+    },
+    {
+      "id": "resource-connect-on",
+      "description": "the same on gt 0.75: PASS",
+      "target": "POST product page (embedded resources)-1",
+      "targetKind": "sampler",
+      "metric": "connectTime",
+      "unit": "ms",
+      "status": "PASS",
+      "matched": 1,
+      "attainment": {
+        "actual": 0.75,
+        "failThreshold": 0.75,
+        "consumed": 1.0,
+        "breached": false
+      },
+      "results": [
+        {
+          "sampler": "POST product page (embedded resources)-1",
+          "actual": 0.75,
+          "status": "PASS"
+        }
+      ],
+      "fail": {
+        "gt": 0.75
+      },
+      "criteria": "fail > 0.75 ms"
+    },
+    {
+      "id": "resource-latency-zero",
+      "description": "a 204 answer's latency is 0 in every row: PASS on gt 0",
+      "target": "POST product page (embedded resources)-1",
+      "targetKind": "sampler",
+      "metric": "latency",
+      "unit": "ms",
+      "status": "PASS",
+      "matched": 1,
+      "results": [
+        {
+          "sampler": "POST product page (embedded resources)-1",
+          "actual": 0.0,
+          "status": "PASS"
+        }
+      ],
+      "fail": {
+        "gt": 0.0
+      },
+      "criteria": "fail > 0 ms"
+    },
+    {
+      "id": "page-received-over",
+      "description": "the page with its resources: received 3.9469 KB/s just over 3.94",
+      "target": "POST product page (embedded resources)",
+      "targetKind": "sampler",
+      "metric": "receivedKbPerSec",
+      "unit": "KB/s",
+      "status": "FAIL",
+      "matched": 1,
+      "attainment": {
+        "actual": 3.95,
+        "failThreshold": 3.94,
+        "consumed": 1.0018,
+        "breached": true
+      },
+      "results": [
+        {
+          "sampler": "POST product page (embedded resources)",
+          "actual": 3.95,
+          "status": "FAIL",
+          "predicate": "gt",
+          "threshold": 3.94
+        }
+      ],
+      "fail": {
+        "gt": 3.94
+      },
+      "criteria": "fail > 3.94 KB/s"
+    },
+    {
+      "id": "page-received-under",
+      "description": "the same just under 3.95",
+      "target": "POST product page (embedded resources)",
+      "targetKind": "sampler",
+      "metric": "receivedKbPerSec",
+      "unit": "KB/s",
+      "status": "PASS",
+      "matched": 1,
+      "attainment": {
+        "actual": 3.947,
+        "failThreshold": 3.95,
+        "consumed": 0.9992,
+        "breached": false
+      },
+      "results": [
+        {
+          "sampler": "POST product page (embedded resources)",
+          "actual": 3.947,
+          "status": "PASS"
+        }
+      ],
+      "fail": {
+        "gt": 3.95
+      },
+      "criteria": "fail > 3.95 KB/s"
+    },
+    {
+      "id": "search-sent-over",
+      "description": "a growing POST body: sent 3.4331 KB/s just over 3.43",
+      "target": "POST search",
+      "targetKind": "sampler",
+      "metric": "sentKbPerSec",
+      "unit": "KB/s",
+      "status": "FAIL",
+      "matched": 1,
+      "attainment": {
+        "actual": 3.433,
+        "failThreshold": 3.43,
+        "consumed": 1.0009,
+        "breached": true
+      },
+      "results": [
+        {
+          "sampler": "POST search",
+          "actual": 3.433,
+          "status": "FAIL",
+          "predicate": "gt",
+          "threshold": 3.43
+        }
+      ],
+      "fail": {
+        "gt": 3.43
+      },
+      "criteria": "fail > 3.43 KB/s"
+    },
+    {
+      "id": "search-sent-under",
+      "description": "the same just under 3.44",
+      "target": "POST search",
+      "targetKind": "sampler",
+      "metric": "sentKbPerSec",
+      "unit": "KB/s",
+      "status": "PASS",
+      "matched": 1,
+      "attainment": {
+        "actual": 3.43,
+        "failThreshold": 3.44,
+        "consumed": 0.998,
+        "breached": false
+      },
+      "results": [
+        {
+          "sampler": "POST search",
+          "actual": 3.43,
+          "status": "PASS"
+        }
+      ],
+      "fail": {
+        "gt": 3.44
+      },
+      "criteria": "fail > 3.44 KB/s"
+    },
+    {
+      "id": "checkout-connect-over",
+      "description": "a transaction's parent sample: connect 1.375, its steps', just over 1.37",
+      "target": "Checkout",
+      "targetKind": "sampler",
+      "metric": "connectTime",
+      "unit": "ms",
+      "status": "FAIL",
+      "matched": 1,
+      "attainment": {
+        "actual": 1.38,
+        "failThreshold": 1.37,
+        "consumed": 1.0036,
+        "breached": true
+      },
+      "results": [
+        {
+          "sampler": "Checkout",
+          "actual": 1.38,
+          "status": "FAIL",
+          "predicate": "gt",
+          "threshold": 1.37
+        }
+      ],
+      "fail": {
+        "gt": 1.37
+      },
+      "criteria": "fail > 1.37 ms"
+    },
+    {
+      "id": "checkout-connect-under",
+      "description": "the same just under 1.38",
+      "target": "Checkout",
+      "targetKind": "sampler",
+      "metric": "connectTime",
+      "unit": "ms",
+      "status": "PASS",
+      "matched": 1,
+      "attainment": {
+        "actual": 1.375,
+        "failThreshold": 1.38,
+        "consumed": 0.9964,
+        "breached": false
+      },
+      "results": [
+        {
+          "sampler": "Checkout",
+          "actual": 1.375,
+          "status": "PASS"
+        }
+      ],
+      "fail": {
+        "gt": 1.38
+      },
+      "criteria": "fail > 1.38 ms"
+    },
+    {
+      "id": "checkout-latency-zero",
+      "description": "a transaction's parent sample has latency 0: PASS on gt 0",
+      "target": "Checkout",
+      "targetKind": "sampler",
+      "metric": "latency",
+      "unit": "ms",
+      "status": "PASS",
+      "matched": 1,
+      "results": [
+        {
+          "sampler": "Checkout",
+          "actual": 0.0,
+          "status": "PASS"
+        }
+      ],
+      "fail": {
+        "gt": 0.0
+      },
+      "criteria": "fail > 0 ms"
+    },
+    {
+      "id": "app-js-errors-over",
+      "description": "the 404 resource: 6 errors of 24, just over 5",
+      "target": "POST product page (embedded resources)-3",
+      "targetKind": "sampler",
+      "metric": "errorCount",
+      "unit": "",
+      "status": "FAIL",
+      "matched": 1,
+      "attainment": {
+        "actual": 6.0,
+        "failThreshold": 5.0,
+        "consumed": 1.2,
+        "breached": true
+      },
+      "results": [
+        {
+          "sampler": "POST product page (embedded resources)-3",
+          "actual": 6.0,
+          "status": "FAIL",
+          "predicate": "gt",
+          "threshold": 5.0
+        }
+      ],
+      "fail": {
+        "gt": 5.0
+      },
+      "criteria": "fail > 5"
+    },
+    {
+      "id": "app-js-errors-on",
+      "description": "the same on gt 6: PASS",
+      "target": "POST product page (embedded resources)-3",
+      "targetKind": "sampler",
+      "metric": "errorCount",
+      "unit": "",
+      "status": "PASS",
+      "matched": 1,
+      "attainment": {
+        "actual": 6.0,
+        "failThreshold": 6.0,
+        "consumed": 1.0,
+        "breached": false
+      },
+      "results": [
+        {
+          "sampler": "POST product page (embedded resources)-3",
+          "actual": 6.0,
+          "status": "PASS"
+        }
+      ],
+      "fail": {
+        "gt": 6.0
+      },
+      "criteria": "fail > 6"
+    },
+    {
+      "id": "pay-png-samples-short",
+      "description": "a resource two levels deep (inside a transaction's step): 24 samples, under 25",
+      "target": "Checkout pay page-2",
+      "targetKind": "sampler",
+      "metric": "sampleCount",
+      "unit": "",
+      "status": "FAIL",
+      "matched": 1,
+      "attainment": {
+        "actual": 24.0,
+        "failThreshold": 25.0,
+        "consumed": 1.0417,
+        "breached": true
+      },
+      "results": [
+        {
+          "sampler": "Checkout pay page-2",
+          "actual": 24.0,
+          "status": "FAIL",
+          "predicate": "lt",
+          "threshold": 25.0
+        }
+      ],
+      "fail": {
+        "lt": 25.0
+      },
+      "criteria": "fail < 25"
+    }
+  ],
+  "artifacts": {
+    "outputDirectory": "<outputDir>",
+    "html": {
+      "path": "G35-report.html",
+      "outcome": "WRITTEN"
+    },
+    "json": {
+      "path": "G35-report.json",
+      "outcome": "WRITTEN"
+    },
+    "xml": {
+      "path": "G35-report.xml",
+      "outcome": "PLANNED"
+    },
+    "data": {
+      "path": "G35-report-data.js",
+      "outcome": "SKIPPED",
+      "detail": "inline"
+    }
+  }
+}

@@ -43,6 +43,15 @@ nothing in them nests. It cannot see a transaction the test end cut off when no 
 transaction carries the message, and it does not look at timing: the goldens' plain.jtl is generated,
 and its rows of one thread overlap. Those inputs are committed or generated, and known not to nest.
 
+--sub-results <jtl> holds the listener's nesting of a request's own sub-results (a followed redirect's hops, a
+page's embedded resources), which JMeter writes right after their request, renamed "<request>-<n>": the report's
+row of each names that request as its `parent`, and the request lists it among its `children`. A file with no such
+row fails, as a check that compared nothing. E36 is the fixture that has them.
+
+--no-whole-run <why> compares each sampler and the page's rows but no whole run, and prints why: for a -g report of
+a results file whose whole run is not the listener's (E36's results.jtl, saved with sub-results, counts the
+sub-results outside a transaction as samples of their own on -g; candidate C-0268 asks whether it should).
+
 Usage:
     python verify-data-integrity.py --fixture E02 --report E02-report.json \
         --every-row rows.csv --in-test-plan in-test-plan.csv [--rebuilt-report g.json] [--output out.csv]
@@ -330,6 +339,59 @@ def nesting_rows(jtl):
     return found
 
 
+def is_sub_result_of(label, request):
+    """JMeter's name for a sub-result of `request`: its label, a dash and a position (SampleResult.storeSubResult)."""
+    rest = label[len(request) + 1:] if label.startswith(request + '-') else ''
+    return rest.isdigit()
+
+
+def sub_result_pairs(jtl):
+    """{sub-result: its request} for every row JMeter wrote as a request's renamed sub-result: "<request>-<n>", right
+    after its request or a sibling, on its thread (CSVSaveService writes a sample's sub-results depth first after it).
+    A followed redirect's hops and a page's embedded resources are such rows."""
+    pairs, chains = {}, {}
+    try:
+        with open(jtl, encoding='utf-8', newline='') as f:
+            for r in csv.DictReader(f):
+                thread, label = r.get('threadName') or '', r.get('label') or ''
+                chain = chains.setdefault(thread, [])
+                while chain and not is_sub_result_of(label, chain[-1]):
+                    chain.pop()
+                if chain:
+                    pairs.setdefault(label, chain[-1])
+                chain.append(label)
+    except (OSError, ValueError) as e:
+        print(f'ERROR: could not read {jtl}: {e}', file=sys.stderr)
+        sys.exit(2)
+    return pairs
+
+
+def compare_sub_results(fixture, report, pairs):
+    """The listener nests every sub-result under its request (FEATURES.md, "Transaction Controller Hierarchy"): the
+    report's row of each sub-result names its request as `parent`, and the request lists it among its `children`."""
+    results = []
+
+    def add(subject, metric, status, ours, expected, message):
+        results.append({'fixture': fixture, 'subject': subject, 'metric': metric, 'status': status,
+                        'report': ours, 'jmeter': expected, 'message': message})
+
+    if not pairs:
+        add('sub-results', 'rows', 'FAIL', None, None, 'the results file has no renamed sub-result row, so nothing was compared')
+    by_name = {s['name']: s for s in report.get('samplers', [])}
+    for sub, request in sorted(pairs.items()):
+        s = by_name.get(sub)
+        if s is None:
+            add(sub, 'parent', 'FAIL', None, request, 'a sub-result row of the results file, missing from the report')
+            continue
+        parent = s.get('parent')
+        add(sub, 'parent', 'PASS' if parent == request else 'FAIL', parent, request,
+            'nested under its request' if parent == request else f'its request is {request}')
+        children = (by_name.get(request) or {}).get('children') or []
+        add(request, 'children', 'PASS' if sub in children else 'FAIL', children, sub,
+            'lists it' if sub in children else f'does not list {sub}')
+    return results
+
+
 def print_results(fixture, results):
     failed = [r for r in results if r['status'] == 'FAIL']
     undecided = [r for r in results if r['status'] == 'UNDECIDED']
@@ -358,6 +420,10 @@ def main():
     p.add_argument('--report-html', help="the report's page: its Samplers rows against the Aggregate Report's table")
     p.add_argument('--run-data', help="the run's run data: its notMeasured columns read \"not measured\" (I5)")
     p.add_argument('--require-no-nesting', metavar='JTL', help='refuse a file with transaction or sub-result rows')
+    p.add_argument('--sub-results', metavar='JTL',
+                   help="every renamed sub-result row of this results file nested under its request in the report")
+    p.add_argument('--no-whole-run', metavar='WHY',
+                   help='compare each sampler only, not the whole run, for the reason given (printed)')
     p.add_argument('--output', '-o', help='write every check to this CSV')
     a = p.parse_args()
 
@@ -369,14 +435,23 @@ def main():
             sys.exit(1)
         sys.exit(0)
 
-    if not (a.report and a.every_row and a.in_test_plan):
-        p.error('--report, --every-row and --in-test-plan are required')
+    if not (a.report and a.every_row and (a.in_test_plan or a.no_whole_run)):
+        p.error('--report, --every-row and --in-test-plan (or --no-whole-run) are required')
+    if a.no_whole_run and (a.in_test_plan or a.rebuilt_report):
+        p.error('--no-whole-run compares no whole run: give it no --in-test-plan and no --rebuilt-report')
     report = read_json(a.report, 'the report')
     every_row, every_row_total = read_referee(a.every_row)
-    _, in_test_plan_total = read_referee(a.in_test_plan)
     rebuilt = read_json(a.rebuilt_report, 'the rebuilt report') if a.rebuilt_report else None
 
-    results = compare(a.fixture, report, every_row, every_row_total, in_test_plan_total, rebuilt)
+    if a.no_whole_run:
+        print(f'  [{a.fixture}] the whole run is not compared: {a.no_whole_run}')
+        results = [r for r in compare(a.fixture, report, every_row, every_row_total, (None, None), None)
+                   if r['subject'] != 'whole run' or r['metric'] == 'samples']
+    else:
+        _, in_test_plan_total = read_referee(a.in_test_plan)
+        results = compare(a.fixture, report, every_row, every_row_total, in_test_plan_total, rebuilt)
+    if a.sub_results:
+        results += compare_sub_results(a.fixture, report, sub_result_pairs(a.sub_results))
     if a.report_html:
         titles, page_rows = read_sampler_table(a.report_html)
         not_measured = read_not_measured(a.run_data) if a.run_data else frozenset()

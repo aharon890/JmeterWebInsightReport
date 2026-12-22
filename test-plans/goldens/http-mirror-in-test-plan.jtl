@@ -1,0 +1,241 @@
+timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,bytes,sentBytes,grpThreads,allThreads,URL,Latency,IdleTime,Connect
+1797946697717,66,GET home,200,OK,Shoppers 1-1,text,true,,182,137,1,1,http://127.0.0.1:45000/home,63,0,11
+1797946697787,40,POST search,200,OK,Shoppers 1-1,text,true,,759,714,1,1,http://127.0.0.1:45000/search,39,0,18
+1797946697828,37,GET old link (redirect followed),200,OK,Shoppers 1-1,text,true,,428,301,1,1,http://127.0.0.1:45000/new-link,18,0,1
+1797946697867,20,GET old link (redirect automatic),200,OK,Shoppers 1-1,text,true,,191,146,1,1,http://127.0.0.1:45000/new-link-auto,20,0,4
+1797946697888,55,POST product page (embedded resources),200,OK,Shoppers 1-1,text,true,,844,2010,1,1,http://127.0.0.1:45000/product,32,0,10
+1797946697944,80,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,882,1454,1,1,null,0,2,6
+1797946698026,27,Browse list,200,OK,Shoppers 1-1,text,true,,189,144,1,1,http://127.0.0.1:45000/browse/list,27,0,1
+1797946698054,24,Browse item (redirect followed),200,OK,Shoppers 1-1,text,true,,444,314,1,1,http://127.0.0.1:45000/browse/item,12,0,1
+1797946698026,51,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,633,458,1,1,null,39,2,2
+1797946698087,12,GET stock (503 every third),200,OK,Shoppers 1-1,text,true,,199,154,1,1,http://127.0.0.1:45000/stock?status=200%20OK,12,0,1
+1797946698120,61,GET home,200,OK,Shoppers 1-2,text,true,,182,137,2,2,http://127.0.0.1:45000/home,61,0,1
+1797946698182,30,POST search,200,OK,Shoppers 1-2,text,true,,759,714,2,2,http://127.0.0.1:45000/search,30,0,0
+1797946698213,34,GET old link (redirect followed),200,OK,Shoppers 1-2,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,17,0,0
+1797946698248,18,GET old link (redirect automatic),200,OK,Shoppers 1-2,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,18,0,2
+1797946698267,29,POST product page (embedded resources),200,OK,Shoppers 1-2,text,true,,844,2010,2,2,http://127.0.0.1:45000/product,23,0,0
+1797946698251,72,GET home,200,OK,Shoppers 1-1,text,true,,182,137,2,2,http://127.0.0.1:45000/home,72,0,1
+1797946698323,30,POST search,200,OK,Shoppers 1-1,text,true,,1015,970,2,2,http://127.0.0.1:45000/search,29,0,1
+1797946698296,87,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,882,1454,2,2,null,0,0,2
+1797946698353,35,GET old link (redirect followed),200,OK,Shoppers 1-1,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,17,0,1
+1797946698388,18,GET old link (redirect automatic),200,OK,Shoppers 1-1,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,18,0,2
+1797946698384,27,Browse list,200,OK,Shoppers 1-2,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,27,0,1
+1797946698407,27,POST product page (embedded resources),200,OK,Shoppers 1-1,text,true,,844,2010,2,2,http://127.0.0.1:45000/product,22,0,0
+1797946698411,36,Browse item (redirect followed),200,OK,Shoppers 1-2,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,20,0,1
+1797946698384,63,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,633,458,2,2,null,47,0,2
+1797946698447,15,GET stock (503 every third),200,OK,Shoppers 1-2,text,true,,199,154,2,2,http://127.0.0.1:45000/stock?status=200%20OK,15,0,1
+1797946698434,74,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,882,1454,2,2,null,0,0,2
+1797946698509,27,Browse list,200,OK,Shoppers 1-1,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,27,0,1
+1797946698536,36,Browse item (redirect followed),200,OK,Shoppers 1-1,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,20,0,1
+1797946698509,63,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,633,458,2,2,null,47,0,2
+1797946698572,15,GET stock (503 every third),200,OK,Shoppers 1-1,text,true,,199,154,2,2,http://127.0.0.1:45000/stock?status=200%20OK,14,0,1
+1797946698618,79,GET home,200,OK,Shoppers 1-2,text,true,,182,137,2,2,http://127.0.0.1:45000/home,78,0,1
+1797946698697,31,POST search,200,OK,Shoppers 1-2,text,true,,1015,970,2,2,http://127.0.0.1:45000/search,30,0,1
+1797946698728,33,GET old link (redirect followed),200,OK,Shoppers 1-2,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,16,0,1
+1797946698744,31,GET home,200,OK,Shoppers 1-1,text,true,,182,137,2,2,http://127.0.0.1:45000/home,31,0,0
+1797946698762,18,GET old link (redirect automatic),200,OK,Shoppers 1-2,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,18,0,2
+1797946698775,22,POST search,200,OK,Shoppers 1-1,text,true,,1272,1227,2,2,http://127.0.0.1:45000/search,22,0,1
+1797946698780,30,POST product page (embedded resources),200,OK,Shoppers 1-2,text,true,,844,2010,2,2,http://127.0.0.1:45000/product,25,0,1
+1797946698798,34,GET old link (redirect followed),200,OK,Shoppers 1-1,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,17,0,0
+1797946698833,18,GET old link (redirect automatic),200,OK,Shoppers 1-1,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,18,0,1
+1797946698851,25,POST product page (embedded resources),200,OK,Shoppers 1-1,text,true,,844,2010,2,2,http://127.0.0.1:45000/product,22,0,1
+1797946698811,72,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,882,1454,2,2,null,0,0,0
+1797946698884,26,Browse list,200,OK,Shoppers 1-2,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,26,0,0
+1797946698910,33,Browse item (redirect followed),200,OK,Shoppers 1-2,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,21,0,1
+1797946698883,59,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,633,458,2,2,null,47,2,1
+1797946698877,70,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,882,1454,2,2,null,0,2,0
+1797946698944,11,GET stock (503 every third),200,OK,Shoppers 1-2,text,true,,199,154,2,2,http://127.0.0.1:45000/stock?status=200%20OK,11,0,1
+1797946698949,27,Browse list,200,OK,Shoppers 1-1,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,26,0,0
+1797946698976,33,Browse item (redirect followed),200,OK,Shoppers 1-1,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,17,0,1
+1797946698949,60,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,633,458,2,2,null,43,0,1
+1797946699010,15,GET stock (503 every third),503,Service Unavailable,Shoppers 1-1,text,false,,235,173,2,2,http://127.0.0.1:45000/stock?status=503%20Service%20Unavailable,14,0,0
+1797946699106,42,GET home,200,OK,Shoppers 1-2,text,true,,182,137,2,2,http://127.0.0.1:45000/home,42,0,1
+1797946699149,30,POST search,200,OK,Shoppers 1-2,text,true,,1272,1227,2,2,http://127.0.0.1:45000/search,30,0,1
+1797946699180,34,GET old link (redirect followed),200,OK,Shoppers 1-2,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,16,0,0
+1797946699214,18,GET old link (redirect automatic),200,OK,Shoppers 1-2,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,18,0,2
+1797946699180,60,GET home,200,OK,Shoppers 1-1,text,true,,182,137,2,2,http://127.0.0.1:45000/home,60,0,0
+1797946699232,28,POST product page (embedded resources),200,OK,Shoppers 1-2,text,true,,844,2010,2,2,http://127.0.0.1:45000/product,24,0,1
+1797946699241,30,POST search,200,OK,Shoppers 1-1,text,true,,503,458,2,2,http://127.0.0.1:45000/search,30,0,0
+1797946699272,32,GET old link (redirect followed),200,OK,Shoppers 1-1,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,16,0,0
+1797946699305,17,GET old link (redirect automatic),200,OK,Shoppers 1-1,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,17,0,1
+1797946699260,71,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,882,1454,2,2,null,0,1,1
+1797946699332,28,Browse list,200,OK,Shoppers 1-2,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,28,0,1
+1797946699323,46,POST product page (embedded resources),200,"Embedded resource download error:http://127.0.0.1:45000/res/app.js?status=404%20Not%20Found code:404 message:Not Found, ",Shoppers 1-1,text,false,,1348,2005,2,2,http://127.0.0.1:45000/product,22,0,0
+1797946699361,36,Browse item (redirect followed),200,OK,Shoppers 1-2,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,20,0,0
+1797946699332,64,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,633,458,2,2,null,48,1,1
+1797946699397,15,GET stock (503 every third),503,Service Unavailable,Shoppers 1-2,text,false,,235,173,2,2,http://127.0.0.1:45000/stock?status=503%20Service%20Unavailable,15,0,1
+1797946699370,73,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,882,1454,2,2,null,0,0,2
+1797946699443,27,Browse list,200,OK,Shoppers 1-1,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,27,0,0
+1797946699470,36,Browse item (redirect followed),200,OK,Shoppers 1-1,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,21,0,1
+1797946699443,63,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,633,458,2,2,null,48,1,1
+1797946699507,15,GET stock (503 every third),200,OK,Shoppers 1-1,text,true,,199,154,2,2,http://127.0.0.1:45000/stock?status=200%20OK,15,0,0
+1797946699570,62,GET home,200,OK,Shoppers 1-2,text,true,,182,137,2,2,http://127.0.0.1:45000/home,61,0,1
+1797946699632,31,POST search,200,OK,Shoppers 1-2,text,true,,503,458,2,2,http://127.0.0.1:45000/search,30,0,1
+1797946699663,34,GET old link (redirect followed),200,OK,Shoppers 1-2,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,18,0,1
+1797946699698,18,GET old link (redirect automatic),200,OK,Shoppers 1-2,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,18,0,1
+1797946699678,72,GET home,200,OK,Shoppers 1-1,text,true,,182,137,2,2,http://127.0.0.1:45000/home,72,0,1
+1797946699750,22,POST search,200,OK,Shoppers 1-1,text,true,,759,714,2,2,http://127.0.0.1:45000/search,22,0,1
+1797946699717,55,POST product page (embedded resources),200,"Embedded resource download error:http://127.0.0.1:45000/res/app.js?status=404%20Not%20Found code:404 message:Not Found, ",Shoppers 1-2,text,false,,1348,2005,2,2,http://127.0.0.1:45000/product,24,0,0
+1797946699773,34,GET old link (redirect followed),200,OK,Shoppers 1-1,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,16,0,1
+1797946699807,18,GET old link (redirect automatic),200,OK,Shoppers 1-1,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,18,0,2
+1797946699773,77,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,882,1454,2,2,null,0,0,2
+1797946699826,27,POST product page (embedded resources),200,OK,Shoppers 1-1,text,true,,844,2010,2,2,http://127.0.0.1:45000/product,22,0,1
+1797946699851,28,Browse list,200,OK,Shoppers 1-2,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,28,0,0
+1797946699879,29,Browse item (redirect followed),200,OK,Shoppers 1-2,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,18,0,1
+1797946699851,57,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,633,458,2,2,null,46,1,1
+1797946699909,12,GET stock (503 every third),200,OK,Shoppers 1-2,text,true,,199,154,2,2,http://127.0.0.1:45000/stock?status=200%20OK,12,0,0
+1797946699853,97,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 1",Shoppers 1-1,,false,,1322,1450,2,2,null,0,1,1
+1797946699952,27,Browse list,200,OK,Shoppers 1-1,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,27,0,1
+1797946699979,28,Browse item (redirect followed),200,OK,Shoppers 1-1,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,12,0,1
+1797946699952,55,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,633,458,2,2,null,39,0,2
+1797946700008,15,GET stock (503 every third),200,OK,Shoppers 1-1,text,true,,199,154,2,2,http://127.0.0.1:45000/stock?status=200%20OK,14,0,0
+1797946700072,76,GET home,200,OK,Shoppers 1-2,text,true,,182,137,2,2,http://127.0.0.1:45000/home,75,0,1
+1797946700148,30,POST search,200,OK,Shoppers 1-2,text,true,,759,714,2,2,http://127.0.0.1:45000/search,30,0,1
+1797946700178,33,GET home,200,OK,Shoppers 1-1,text,true,,182,137,2,2,http://127.0.0.1:45000/home,32,0,1
+1797946700178,35,GET old link (redirect followed),200,OK,Shoppers 1-2,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,18,0,1
+1797946700213,18,GET old link (redirect automatic),200,OK,Shoppers 1-2,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,18,0,2
+1797946700211,22,POST search,200,OK,Shoppers 1-1,text,true,,1015,970,2,2,http://127.0.0.1:45000/search,21,0,1
+1797946700231,28,POST product page (embedded resources),200,OK,Shoppers 1-2,text,true,,844,2010,2,2,http://127.0.0.1:45000/product,24,0,1
+1797946700233,34,GET old link (redirect followed),200,OK,Shoppers 1-1,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,17,0,0
+1797946700268,18,GET old link (redirect automatic),200,OK,Shoppers 1-1,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,17,0,2
+1797946700288,34,POST product page (embedded resources),200,OK,Shoppers 1-1,text,true,,844,2010,2,2,http://127.0.0.1:45000/product,29,0,1
+1797946700259,96,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 1",Shoppers 1-2,,false,,1322,1450,2,2,null,0,2,0
+1797946700357,29,Browse list,200,OK,Shoppers 1-2,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,29,0,1
+1797946700322,73,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,882,1454,2,2,null,0,0,1
+1797946700387,25,Browse item (redirect followed),200,OK,Shoppers 1-2,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,12,0,1
+1797946700357,54,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,633,458,2,2,null,41,2,2
+1797946700395,28,Browse list,200,OK,Shoppers 1-1,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,28,0,0
+1797946700413,12,GET stock (503 every third),200,OK,Shoppers 1-2,text,true,,199,154,2,2,http://127.0.0.1:45000/stock?status=200%20OK,12,0,1
+1797946700423,36,Browse item (redirect followed),200,OK,Shoppers 1-1,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,12,0,1
+1797946700395,64,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,633,458,2,2,null,40,0,1
+1797946700459,16,GET stock (503 every third),503,Service Unavailable,Shoppers 1-1,text,false,,235,173,2,2,http://127.0.0.1:45000/stock?status=503%20Service%20Unavailable,15,0,1
+1797946700583,47,GET home,200,OK,Shoppers 1-2,text,true,,182,137,2,2,http://127.0.0.1:45000/home,47,0,0
+1797946700630,31,POST search,200,OK,Shoppers 1-2,text,true,,1015,970,2,2,http://127.0.0.1:45000/search,31,0,1
+1797946700630,64,GET home,200,OK,Shoppers 1-1,text,true,,182,137,2,2,http://127.0.0.1:45000/home,63,0,1
+1797946700662,33,GET old link (redirect followed),200,OK,Shoppers 1-2,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,16,0,0
+1797946700696,18,GET old link (redirect automatic),200,OK,Shoppers 1-2,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,17,0,1
+1797946700695,30,POST search,200,OK,Shoppers 1-1,text,true,,1272,1227,2,2,http://127.0.0.1:45000/search,30,0,1
+1797946700714,35,POST product page (embedded resources),200,OK,Shoppers 1-2,text,true,,844,2010,2,2,http://127.0.0.1:45000/product,27,0,1
+1797946700725,35,GET old link (redirect followed),200,OK,Shoppers 1-1,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,17,0,1
+1797946700761,18,GET old link (redirect automatic),200,OK,Shoppers 1-1,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,18,0,2
+1797946700780,27,POST product page (embedded resources),200,OK,Shoppers 1-1,text,true,,844,2010,2,2,http://127.0.0.1:45000/product,22,0,0
+1797946700749,73,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,882,1454,2,2,null,0,1,2
+1797946700823,28,Browse list,200,OK,Shoppers 1-2,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,28,0,0
+1797946700852,23,Browse item (redirect followed),200,OK,Shoppers 1-2,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,11,0,0
+1797946700823,51,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,633,458,2,2,null,39,1,0
+1797946700808,72,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,882,1454,2,2,null,0,2,0
+1797946700875,12,GET stock (503 every third),503,Service Unavailable,Shoppers 1-2,text,false,,235,173,2,2,http://127.0.0.1:45000/stock?status=503%20Service%20Unavailable,12,0,1
+1797946700882,28,Browse list,200,OK,Shoppers 1-1,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,28,0,1
+1797946700910,33,Browse item (redirect followed),200,OK,Shoppers 1-1,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,16,0,1
+1797946700882,61,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,633,458,2,2,null,44,0,2
+1797946700943,15,GET stock (503 every third),200,OK,Shoppers 1-1,text,true,,199,154,2,2,http://127.0.0.1:45000/stock?status=200%20OK,14,0,1
+1797946701039,60,GET home,200,OK,Shoppers 1-2,text,true,,182,137,2,2,http://127.0.0.1:45000/home,60,0,1
+1797946701099,30,POST search,200,OK,Shoppers 1-2,text,true,,1272,1227,2,2,http://127.0.0.1:45000/search,30,0,1
+1797946701130,34,GET old link (redirect followed),200,OK,Shoppers 1-2,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,16,0,0
+1797946701164,18,GET old link (redirect automatic),200,OK,Shoppers 1-2,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,18,0,2
+1797946701114,77,GET home,200,OK,Shoppers 1-1,text,true,,182,137,2,2,http://127.0.0.1:45000/home,77,0,1
+1797946701182,29,POST product page (embedded resources),200,OK,Shoppers 1-2,text,true,,844,2010,2,2,http://127.0.0.1:45000/product,24,0,1
+1797946701192,30,POST search,200,OK,Shoppers 1-1,text,true,,503,458,2,2,http://127.0.0.1:45000/search,30,0,0
+1797946701223,33,GET old link (redirect followed),200,OK,Shoppers 1-1,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,16,0,0
+1797946701256,18,GET old link (redirect automatic),200,OK,Shoppers 1-1,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,18,0,2
+1797946701211,71,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,882,1454,2,2,null,0,0,2
+1797946701282,26,Browse list,200,OK,Shoppers 1-2,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,26,0,1
+1797946701274,47,POST product page (embedded resources),200,"Embedded resource download error:http://127.0.0.1:45000/res/app.js?status=404%20Not%20Found code:404 message:Not Found, ",Shoppers 1-1,text,false,,1348,2005,2,2,http://127.0.0.1:45000/product,23,0,1
+1797946701309,39,Browse item (redirect followed),200,OK,Shoppers 1-2,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,23,0,0
+1797946701282,65,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,633,458,2,2,null,49,1,1
+1797946701349,15,GET stock (503 every third),200,OK,Shoppers 1-2,text,true,,199,154,2,2,http://127.0.0.1:45000/stock?status=200%20OK,15,0,0
+1797946701322,73,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,882,1454,2,2,null,0,0,1
+1797946701395,26,Browse list,200,OK,Shoppers 1-1,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,25,0,0
+1797946701421,37,Browse item (redirect followed),200,OK,Shoppers 1-1,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,21,0,1
+1797946701395,63,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,633,458,2,2,null,46,0,1
+1797946701459,14,GET stock (503 every third),200,OK,Shoppers 1-1,text,true,,199,154,2,2,http://127.0.0.1:45000/stock?status=200%20OK,14,0,0
+1797946701521,79,GET home,200,OK,Shoppers 1-2,text,true,,182,137,2,2,http://127.0.0.1:45000/home,78,0,0
+1797946701600,31,POST search,200,OK,Shoppers 1-2,text,true,,503,458,2,2,http://127.0.0.1:45000/search,30,0,1
+1797946701631,32,GET home,200,OK,Shoppers 1-1,text,true,,182,137,2,2,http://127.0.0.1:45000/home,32,0,0
+1797946701631,33,GET old link (redirect followed),200,OK,Shoppers 1-2,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,16,0,0
+1797946701664,18,GET old link (redirect automatic),200,OK,Shoppers 1-2,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,18,0,2
+1797946701663,29,POST search,200,OK,Shoppers 1-1,text,true,,759,714,2,2,http://127.0.0.1:45000/search,29,0,1
+1797946701692,34,GET old link (redirect followed),200,OK,Shoppers 1-1,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,17,0,1
+1797946701682,50,POST product page (embedded resources),200,"Embedded resource download error:http://127.0.0.1:45000/res/app.js?status=404%20Not%20Found code:404 message:Not Found, ",Shoppers 1-2,text,false,,1348,2005,2,2,http://127.0.0.1:45000/product,25,0,1
+1797946701727,17,GET old link (redirect automatic),200,OK,Shoppers 1-1,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,17,0,1
+1797946701745,29,POST product page (embedded resources),200,OK,Shoppers 1-1,text,true,,844,2010,2,2,http://127.0.0.1:45000/product,24,0,1
+1797946701733,71,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,882,1454,2,2,null,0,0,1
+1797946701804,26,Browse list,200,OK,Shoppers 1-2,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,26,0,0
+1797946701775,71,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,882,1454,2,2,null,0,1,1
+1797946701830,34,Browse item (redirect followed),200,OK,Shoppers 1-2,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,13,0,1
+1797946701804,60,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,633,458,2,2,null,39,0,1
+1797946701847,26,Browse list,200,OK,Shoppers 1-1,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,26,0,0
+1797946701864,13,GET stock (503 every third),200,OK,Shoppers 1-2,text,true,,199,154,2,2,http://127.0.0.1:45000/stock?status=200%20OK,13,0,1
+1797946701873,38,Browse item (redirect followed),200,OK,Shoppers 1-1,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,22,0,1
+1797946701847,64,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,633,458,2,2,null,48,0,1
+1797946701911,16,GET stock (503 every third),503,Service Unavailable,Shoppers 1-1,text,false,,235,173,2,2,http://127.0.0.1:45000/stock?status=503%20Service%20Unavailable,16,0,1
+1797946702038,32,GET home,200,OK,Shoppers 1-2,text,true,,182,137,2,2,http://127.0.0.1:45000/home,32,0,0
+1797946702070,30,POST search,200,OK,Shoppers 1-2,text,true,,759,714,2,2,http://127.0.0.1:45000/search,30,0,1
+1797946702100,34,GET old link (redirect followed),200,OK,Shoppers 1-2,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,16,0,1
+1797946702085,61,GET home,200,OK,Shoppers 1-1,text,true,,182,137,2,2,http://127.0.0.1:45000/home,61,0,0
+1797946702134,17,GET old link (redirect automatic),200,OK,Shoppers 1-2,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,17,0,2
+1797946702146,22,POST search,200,OK,Shoppers 1-1,text,true,,1015,970,2,2,http://127.0.0.1:45000/search,22,0,1
+1797946702151,28,POST product page (embedded resources),200,OK,Shoppers 1-2,text,true,,844,2010,2,2,http://127.0.0.1:45000/product,25,0,1
+1797946702168,35,GET old link (redirect followed),200,OK,Shoppers 1-1,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,17,0,1
+1797946702203,18,GET old link (redirect automatic),200,OK,Shoppers 1-1,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,18,0,1
+1797946702221,26,POST product page (embedded resources),200,OK,Shoppers 1-1,text,true,,844,2010,2,2,http://127.0.0.1:45000/product,23,0,1
+1797946702179,70,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,882,1454,2,2,null,0,0,2
+1797946702249,26,Browse list,200,OK,Shoppers 1-2,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,26,0,0
+1797946702275,40,Browse item (redirect followed),200,OK,Shoppers 1-2,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,25,0,1
+1797946702249,66,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,633,458,2,2,null,51,0,1
+1797946702316,11,GET stock (503 every third),503,Service Unavailable,Shoppers 1-2,text,false,,235,173,2,2,http://127.0.0.1:45000/stock?status=503%20Service%20Unavailable,11,0,0
+1797946702247,110,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 1",Shoppers 1-1,,false,,1322,1450,2,2,null,0,1,2
+1797946702358,27,Browse list,200,OK,Shoppers 1-1,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,27,0,1
+1797946702385,41,Browse item (redirect followed),200,OK,Shoppers 1-1,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,25,0,1
+1797946702358,68,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,633,458,2,2,null,52,0,2
+1797946702426,15,GET stock (503 every third),200,OK,Shoppers 1-1,text,true,,199,154,2,2,http://127.0.0.1:45000/stock?status=200%20OK,15,0,1
+1797946702489,63,GET home,200,OK,Shoppers 1-2,text,true,,182,137,2,2,http://127.0.0.1:45000/home,63,0,1
+1797946702552,32,POST search,200,OK,Shoppers 1-2,text,true,,1015,970,2,2,http://127.0.0.1:45000/search,31,0,1
+1797946702584,33,GET old link (redirect followed),200,OK,Shoppers 1-2,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,17,0,0
+1797946702618,17,GET old link (redirect automatic),200,OK,Shoppers 1-2,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,17,0,1
+1797946702635,30,POST product page (embedded resources),200,OK,Shoppers 1-2,text,true,,844,2010,2,2,http://127.0.0.1:45000/product,26,0,1
+1797946702599,72,GET home,200,OK,Shoppers 1-1,text,true,,182,137,2,2,http://127.0.0.1:45000/home,72,0,0
+1797946702671,22,POST search,200,OK,Shoppers 1-1,text,true,,1272,1227,2,2,http://127.0.0.1:45000/search,22,0,1
+1797946702693,32,GET old link (redirect followed),200,OK,Shoppers 1-1,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,16,0,1
+1797946702726,17,GET old link (redirect automatic),200,OK,Shoppers 1-1,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,17,0,1
+1797946702665,99,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 1",Shoppers 1-2,,false,,1322,1450,2,2,null,0,0,1
+1797946702744,25,POST product page (embedded resources),200,OK,Shoppers 1-1,text,true,,844,2010,2,2,http://127.0.0.1:45000/product,22,0,0
+1797946702764,26,Browse list,200,OK,Shoppers 1-2,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,26,0,1
+1797946702790,28,Browse item (redirect followed),200,OK,Shoppers 1-2,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,11,0,1
+1797946702764,54,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,633,458,2,2,null,37,0,2
+1797946702818,11,GET stock (503 every third),200,OK,Shoppers 1-2,text,true,,199,154,2,2,http://127.0.0.1:45000/stock?status=200%20OK,11,0,0
+1797946702769,71,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,882,1454,2,2,null,0,0,0
+1797946702840,27,Browse list,200,OK,Shoppers 1-1,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,27,0,0
+1797946702867,29,Browse item (redirect followed),200,OK,Shoppers 1-1,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,13,0,1
+1797946702840,56,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,633,458,2,2,null,40,0,1
+1797946702896,16,GET stock (503 every third),200,OK,Shoppers 1-1,text,true,,199,154,2,2,http://127.0.0.1:45000/stock?status=200%20OK,16,0,1
+1797946702980,74,GET home,200,OK,Shoppers 1-2,text,true,,182,137,2,2,http://127.0.0.1:45000/home,74,0,1
+1797946703054,30,POST search,200,OK,Shoppers 1-2,text,true,,1272,1227,2,2,http://127.0.0.1:45000/search,30,0,1
+1797946703069,45,GET home,200,OK,Shoppers 1-1,text,true,,182,137,2,2,http://127.0.0.1:45000/home,45,0,1
+1797946703085,34,GET old link (redirect followed),200,OK,Shoppers 1-2,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,17,0,0
+1797946703115,22,POST search,200,OK,Shoppers 1-1,text,true,,503,458,2,2,http://127.0.0.1:45000/search,22,0,1
+1797946703120,19,GET old link (redirect automatic),200,OK,Shoppers 1-2,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,19,0,2
+1797946703139,26,POST product page (embedded resources),200,OK,Shoppers 1-2,text,true,,844,2010,2,2,http://127.0.0.1:45000/product,23,0,1
+1797946703137,34,GET old link (redirect followed),200,OK,Shoppers 1-1,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,17,0,1
+1797946703172,17,GET old link (redirect automatic),200,OK,Shoppers 1-1,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,17,0,1
+1797946703165,71,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,882,1454,2,2,null,0,0,2
+1797946703189,57,POST product page (embedded resources),200,"Embedded resource download error:http://127.0.0.1:45000/res/app.js?status=404%20Not%20Found code:404 message:Not Found, ",Shoppers 1-1,text,false,,1348,2005,2,2,http://127.0.0.1:45000/product,33,0,1
+1797946703236,28,Browse list,200,OK,Shoppers 1-2,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,27,0,0
+1797946703264,37,Browse item (redirect followed),200,OK,Shoppers 1-2,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,21,0,0
+1797946703236,65,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,633,458,2,2,null,48,0,0
+1797946703302,11,GET stock (503 every third),200,OK,Shoppers 1-2,text,true,,199,154,2,2,http://127.0.0.1:45000/stock?status=200%20OK,11,0,0
+1797946703247,71,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,882,1454,2,2,null,0,1,1
+1797946703319,26,Browse list,200,OK,Shoppers 1-1,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,26,0,0
+1797946703345,36,Browse item (redirect followed),200,OK,Shoppers 1-1,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,20,0,1
+1797946703319,62,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,633,458,2,2,null,46,1,1
+1797946703382,15,GET stock (503 every third),503,Service Unavailable,Shoppers 1-1,text,false,,235,173,2,2,http://127.0.0.1:45000/stock?status=503%20Service%20Unavailable,15,0,0
+1797946703465,41,GET home,200,OK,Shoppers 1-2,text,true,,182,137,2,2,http://127.0.0.1:45000/home,41,0,0
+1797946703507,30,POST search,200,OK,Shoppers 1-2,text,true,,503,458,2,2,http://127.0.0.1:45000/search,30,0,0
+1797946703538,32,GET old link (redirect followed),200,OK,Shoppers 1-2,text,true,,428,301,1,1,http://127.0.0.1:45000/new-link,16,0,0
+1797946703571,17,GET old link (redirect automatic),200,OK,Shoppers 1-2,text,true,,191,146,1,1,http://127.0.0.1:45000/new-link-auto,17,0,1
+1797946703589,59,POST product page (embedded resources),200,"Embedded resource download error:http://127.0.0.1:45000/res/app.js?status=404%20Not%20Found code:404 message:Not Found, ",Shoppers 1-2,text,false,,1348,2005,1,1,http://127.0.0.1:45000/product,27,0,0
+1797946703648,75,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,882,1454,1,1,null,0,1,1
+1797946703724,26,Browse list,200,OK,Shoppers 1-2,text,true,,189,144,1,1,http://127.0.0.1:45000/browse/list,25,0,0
+1797946703750,38,Browse item (redirect followed),200,OK,Shoppers 1-2,text,true,,444,314,1,1,http://127.0.0.1:45000/browse/item,22,0,0
+1797946703724,64,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,633,458,1,1,null,47,0,0
+1797946703789,15,GET stock (503 every third),503,Service Unavailable,Shoppers 1-2,text,false,,235,173,1,1,http://127.0.0.1:45000/stock?status=503%20Service%20Unavailable,15,0,0

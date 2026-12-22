@@ -987,7 +987,7 @@ _several_plugin_jars_sentence() {
 # much JMeter work an automated cycle has to do — every other scenario in
 # run-all-tests.sh validates only "a report was produced" and is manual-tier.
 # Keep in step with REQUIRED_FIXTURES in test-plans/playwright/global-setup.ts.
-FIXTURE_IDS="E02 E05 E06 E07 E08 E09 E10 E11 E12 E19 E25 E26 E27 E28 E29 E31 E33 E34 E35 CMP CMP31 CMPK CMPX CMPH K1 K2"
+FIXTURE_IDS="E02 E05 E06 E07 E08 E09 E10 E11 E12 E19 E25 E26 E27 E28 E29 E31 E33 E34 E35 E36 CMP CMP31 CMPK CMPX CMPH K1 K2"
 
 # Every tracked .sh and git hook must be committed 100755.
 #
@@ -1631,6 +1631,44 @@ run_counts_against_jmeter() {
                     # and the rebuild sampler by sampler: -g's transaction nesting is its own logic
                     _check E31-rebuilt "$out/E31-rebuilt/E31-rebuilt.json" "$RESULTS_DIR/E31/results.jtl" \
                         "$RESULTS_DIR/E31/in-test-plan.jtl" || fail=1
+                fi ;;
+            E36)
+                # Real HTTP samples (M-WIR-CALCULATIONS-01): a followed redirect's hops and a page's embedded
+                # resources are sub-results, outside a transaction and inside one. The run report as every live
+                # fixture, and each sub-result row nested under its request, as the listener received it. The -g
+                # rebuild of the file the plan wrote with sub-results off must read the run as the listener did:
+                # totals and runId. The -g rebuild of results.jtl, saved with sub-results, is held sampler by
+                # sampler only: on -g the sub-results outside a transaction are samples of their own and count in
+                # its whole run, where the listener and the Aggregate Report in the plan do not (candidate C-0268).
+                local title36 f36 ok36=1
+                title36="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["testName"])' \
+                    "$RESULTS_DIR/E36/E36-report.json" 2>/dev/null)"
+                for f36 in in-test-plan results; do
+                    if ! run_jmeter -g "$RESULTS_DIR/E36/$f36.jtl" -o "$out/E36-$f36-rebuilt" \
+                            -Jwebinsight.report.filename="E36-$f36-rebuilt.html" \
+                            -Jwebinsight.report.title="$title36" > "$out/E36-$f36-rebuilt.log" 2>&1 \
+                            || ! file_exists "$out/E36-$f36-rebuilt/E36-$f36-rebuilt.json"; then
+                        echo "  [E36] FAIL: the -g rebuild of $f36.jtl wrote no report — see $out/E36-$f36-rebuilt.log"
+                        fail=1; ok36=0
+                    fi
+                done
+                if [[ $ok36 -eq 1 ]]; then
+                    referee_run "$RESULTS_DIR/E36/results.jtl" "$out/E36-every-row.csv" \
+                        && referee_run "$RESULTS_DIR/E36/in-test-plan.jtl" "$out/E36-in-test-plan.csv" \
+                        || { echo "  [E36] FAIL: the referee could not read E36's results files"; fail=1; ok36=0; }
+                fi
+                if [[ $ok36 -eq 1 ]]; then
+                    PYTHONIOENCODING=utf-8 "$PYTHON" "$TEST_PLANS/scripts/verify-data-integrity.py" --fixture E36 \
+                        --report "$RESULTS_DIR/E36/E36-report.json" --every-row "$out/E36-every-row.csv" \
+                        --in-test-plan "$out/E36-in-test-plan.csv" \
+                        --rebuilt-report "$out/E36-in-test-plan-rebuilt/E36-in-test-plan-rebuilt.json" \
+                        --sub-results "$RESULTS_DIR/E36/results.jtl" \
+                        --report-html "$RESULTS_DIR/E36/E36-report.html" --output "$out/E36.csv" || fail=1
+                    PYTHONIOENCODING=utf-8 "$PYTHON" "$TEST_PLANS/scripts/verify-data-integrity.py" --fixture E36-rebuilt \
+                        --report "$out/E36-results-rebuilt/E36-results-rebuilt.json" --every-row "$out/E36-every-row.csv" \
+                        --no-whole-run "the -g rebuild of results.jtl counts the sub-results outside a transaction (C-0268)" \
+                        --report-html "$out/E36-results-rebuilt/E36-results-rebuilt.html" \
+                        --output "$out/E36-rebuilt.csv" || fail=1
                 fi ;;
             *)
                 if file_exists "$RESULTS_DIR/$id/in-test-plan.jtl"; then
