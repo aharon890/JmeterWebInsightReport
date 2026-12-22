@@ -10,6 +10,19 @@ const isCI = !!process.env.CI;
 // Failure-only capture costs nothing in debuggability, because a passing test's trace
 // is never opened. Measured on a green 275-test run: 764 KB. Set WIR_FULL_TRACE=1 to
 // get the old behaviour back while chasing something locally.
+//
+// Kept means saved, not recorded: 'retain-on-failure' records every test's trace and throws
+// it away when the test passes. With DOM snapshots and the screencast, that is the report
+// itself (about 3 MB, as a snapshot resource) and a frame film for every test, about 6 MB
+// for a short test and 40 MB for an every-reader-same-page one. On the Windows PC
+// (2026-12-22) Windows Defender scanned all of it, at 20-30 % of the machine, and opening a
+// new page waited behind it for up to 50 s: 1 to 9 tests a regression ran out of their 30 s
+// "while setting up page", never in the report's own steps. With the same tests and only
+// the trace changed (173 tests, 12 workers): 67-85 s, a new page's p90 4-6 s, against
+// 43 s and 0.2 s for this lean trace, which is also what no trace at all measured. It still
+// saves, for each failure, every action with its time, the error, the console and network
+// log and the source; the screenshot on failure stays, and WIR_FULL_TRACE=1 records the
+// snapshots and the screencast again for one failure you are chasing.
 const fullCapture = !!process.env.WIR_FULL_TRACE;
 
 export default defineConfig({
@@ -41,7 +54,7 @@ export default defineConfig({
   use: {
     headless: true,
     screenshot: fullCapture ? 'on' : 'only-on-failure',
-    trace: fullCapture ? 'on' : 'retain-on-failure',
+    trace: fullCapture ? 'on' : { mode: 'retain-on-failure', snapshots: false, screenshots: false },
     video: 'off',
   },
   projects: [
