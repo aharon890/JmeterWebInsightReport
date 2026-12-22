@@ -50,6 +50,13 @@ const TOTAL = 'Σ Total';
 const THREADS = 'Max Active Threads';
 const FIRST_SECOND = Math.min(...oracle.runSeconds(ROWS));
 const LAST_SECOND = Math.max(...oracle.runSeconds(ROWS));
+/** A run's first and last second, from its results file (chart-oracle.js: every second a request started or ended in). */
+type Run = { first: number; last: number };
+const PLAIN_RUN: Run = { first: FIRST_SECOND, last: LAST_SECOND };
+function runOf(id: string): Run {
+  const sec = oracle.runSeconds(oracle.readJtl(path.join(path.dirname(getReportPath(id)), 'results.jtl')));
+  return { first: Math.min(...sec), last: Math.max(...sec) };
+}
 const TEST_START = Math.min(...ROWS.map((r: any) => r.ts));
 
 /** The Timeline's charts with a time axis, and the two with none (03-Timeline-Tab.md "Charts"). */
@@ -144,11 +151,11 @@ const isLine = (s: Series) => s.type === 'line' && s.name !== THREADS;
 /* ---------------------------------------------------------------- the checks */
 
 /** The time range: read-only, the zoom in the report's clock, Reset, no number narrowed, full date+time in elapsed mode. */
-async function timeRangeDiffs(page: Page, file: string): Promise<string[]> {
+async function timeRangeDiffs(page: Page, file: string, run: Run = PLAIN_RUN): Promise<string[]> {
   const d: string[] = [];
   await openClean(page, file);
   const z = await zone(page);
-  const full = [inZone(FIRST_SECOND, z), inZone(LAST_SECOND, z)];
+  const full = [inZone(run.first, z), inZone(run.last, z)];
   const atLoad = await rangeShown(page);
   if (atLoad.join() !== full.join()) d.push(`at load the range reads ${atLoad.join(' - ')}, the run is ${full.join(' - ')}`);
 
@@ -164,7 +171,7 @@ async function timeRangeDiffs(page: Page, file: string): Promise<string[]> {
   const before = await numbersShown(page);
   await tab(page, 'timeline');
   for (const id of TIMELINE_TIME_CHARTS) await waitForChart(page, id);
-  const t1 = FIRST_SECOND + 10000, t2 = FIRST_SECOND + 30000;
+  const t1 = run.first + 10000, t2 = run.first + 30000;
   await page.evaluate(([t1, t2]) => (window as any).echarts.getInstanceByDom(document.getElementById('response-time-chart'))
     .dispatchAction({ type: 'dataZoom', startValue: t1, endValue: t2 }), [t1, t2]);
   await page.waitForTimeout(300);
@@ -200,7 +207,7 @@ async function timeRangeDiffs(page: Page, file: string): Promise<string[]> {
 }
 
 /** Zoom with the wheel, then pan: a drag moves the window and keeps its width, and the range follows. */
-async function zoomAndPanDiffs(page: Page, file: string): Promise<string[]> {
+async function zoomAndPanDiffs(page: Page, file: string, run: Run = PLAIN_RUN): Promise<string[]> {
   const d: string[] = [];
   await openClean(page, file);
   const z = await zone(page);
@@ -216,7 +223,7 @@ async function zoomAndPanDiffs(page: Page, file: string): Promise<string[]> {
   const w = wheeled && wheeled.zoom;
   if (!w || !(w.end - w.start < 100)) { d.push(`the mouse wheel did not zoom: ${JSON.stringify(w)}`); return d; }
 
-  const t1 = FIRST_SECOND + 10000, t2 = FIRST_SECOND + 30000;
+  const t1 = run.first + 10000, t2 = run.first + 30000;
   await page.evaluate(([t1, t2]) => (window as any).echarts.getInstanceByDom(document.getElementById('response-time-chart'))
     .dispatchAction({ type: 'dataZoom', startValue: t1, endValue: t2 }), [t1, t2]);
   await page.waitForTimeout(300);
@@ -751,6 +758,16 @@ test.describe('W21: the controls nobody read, by what each one changes (M-WIR-DI
     const r = await chartOrderDiffs(page, E35(), 'timeline', 'timelineChartContainer');
     if (!r.hiddenKept) r.d.push('a chart hidden on the Timeline is shown again after a reload');
     expect(r.d, show(r.d)).toEqual([]);
+  });
+
+  test('[WIR-W21-017] the time range on a second run: E02, a live run with transactions, held to its own results file', async ({ page }) => {
+    const d = await timeRangeDiffs(page, getReportPath('E02'), runOf('E02'));
+    expect(d, show(d)).toEqual([]);
+  });
+
+  test('[WIR-W21-018] zoom and pan on a second run (E02)', async ({ page }) => {
+    const d = await zoomAndPanDiffs(page, getReportPath('E02'), runOf('E02'));
+    expect(d, show(d)).toEqual([]);
   });
 
   for (const [n, id, tabName, container] of [['004', 'E35', 'errors', 'errorChartContainer'], ['005', 'CMP', 'compare', 'compareChartContainer']] as
