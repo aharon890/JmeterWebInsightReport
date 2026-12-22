@@ -51,11 +51,11 @@ export async function openReport(browser: Browser, id: string, mode: Mode,
   const context = await browser.newContext({ viewport, timezoneId: 'UTC', locale: 'en-US' });
   await context.addInitScript((m) => {
     try {
-      if (sessionStorage.getItem('__w23_opened')) return;
+      if (sessionStorage.getItem('__w24_opened')) return;
       Object.keys(localStorage).filter((k) => k.startsWith('wir_')).forEach((k) => localStorage.removeItem(k));
       localStorage.setItem('wir_darkMode', String(m.dark));
       localStorage.setItem('wir_colorblindMode', String(m.cb));
-      sessionStorage.setItem('__w23_opened', '1');
+      sessionStorage.setItem('__w24_opened', '1');
     } catch (e) { /* storage refused: the page opens in its defaults, and the mode check below fails */ }
   }, mode);
   const page = await context.newPage();

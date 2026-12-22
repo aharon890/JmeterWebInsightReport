@@ -32,11 +32,11 @@ interface Stop { key: string; desc: string; outline: boolean; borderChanged: boo
 
 /**
  * Tabs from the page's top (a click on its empty corner, as a reader puts the caret there) until focus comes back to
- * the first stop or leaves the page. Each stop is marked in the page (data-w23-stop), so the pointer sweep can ask
+ * the first stop or leaves the page. Each stop is marked in the page (data-w24-stop), so the pointer sweep can ask
  * whether the walk reached a thing.
  */
 async function walk(page: Page, max = 900): Promise<{ stops: Stop[]; trapped: string | null; ended: string }> {
-  await page.evaluate(() => document.querySelectorAll('[data-w23-stop]').forEach((e) => e.removeAttribute('data-w23-stop')));
+  await page.evaluate(() => document.querySelectorAll('[data-w24-stop]').forEach((e) => e.removeAttribute('data-w24-stop')));
   // a mark of this walk only: every stop is numbered afresh, so a stop of an earlier walk cannot read as a repeat
   // from the page's top: a click in its corner, with the page scrolled back up first (a click lower down would
   // start the walk there)
@@ -52,9 +52,9 @@ async function walk(page: Page, max = 900): Promise<{ stops: Stop[]; trapped: st
     const s = await page.evaluate((n) => {
       const a = document.activeElement as HTMLElement | null;
       if (!a || a === document.body || a === document.documentElement) return null;
-      const again = a.getAttribute('data-w23-stop');
+      const again = a.getAttribute('data-w24-stop');
       if (again !== null) return { key: again, desc: '', outline: true, borderChanged: true, hidden: null };
-      a.setAttribute('data-w23-stop', String(n));
+      a.setAttribute('data-w24-stop', String(n));
       const cs = getComputedStyle(a);
       const outline = cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 1;
       // where no outline is drawn, the border must change with focus: read it focused, then without the focus styles
@@ -113,10 +113,10 @@ async function unreached(page: Page, tab: string): Promise<string[]> {
       document.getElementById('filterBar'), document.getElementById('tab-' + t)];
     const out: Element[] = [];
     const reached = (el: Element) => {
-      for (let e: Element | null = el; e; e = e.parentElement) if (e.hasAttribute('data-w23-stop')) return true;
+      for (let e: Element | null = el; e; e = e.parentElement) if (e.hasAttribute('data-w24-stop')) return true;
       if (el.tagName === 'LABEL') {
         const c = (el as HTMLLabelElement).control;
-        if (c && c.hasAttribute('data-w23-stop')) return true;
+        if (c && c.hasAttribute('data-w24-stop')) return true;
       }
       return false;
     };
@@ -216,7 +216,7 @@ test('[WIR-W24-049] keyboard: a Requests row\'s charts and an Errors row\'s deta
     await showTab(page, 'samplers');
     // every stop of the walk inside the first request row: Enter and Space on each never opens its charts
     const r = await walk(page);
-    const inRow = await page.$$eval('#samplerTable tbody tr[data-sampler] [data-w23-stop]', (es) => es.length);
+    const inRow = await page.$$eval('#samplerTable tbody tr[data-sampler] [data-w24-stop]', (es) => es.length);
     expect(r.stops.length).toBeGreaterThan(10);
     expect(inRow, 'the walk reaches buttons inside the rows').toBeGreaterThan(0);
     const rowFocusable = await page.$$eval('#samplerTable tbody tr[onclick]', (rs) => rs.filter((x) => (x as HTMLElement).tabIndex >= 0).length);
@@ -295,20 +295,20 @@ test('[WIR-W24-105] planted: the walk finds a focus drawn with no outline, a con
     await page.evaluate(() => {
       (document.getElementById('filterBarToggle') as HTMLElement).tabIndex = -1;
       const bar = document.createElement('div');
-      bar.id = 'w23-planted-bar';
+      bar.id = 'w24-planted-bar';
       bar.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:110px;background:#fff;z-index:9999';
       document.body.appendChild(bar);
     });
     const r = await walk(page);
     expect(r.stops.some((s) => /^button\.tab-btn/.test(s.desc) && !s.outline && !s.borderChanged), 'a tab button with no focus shown').toBe(true);
-    expect(r.stops.some((s) => s.hidden === 'div#w23-planted-bar.'), 'a control under the planted bar').toBe(true);
+    expect(r.stops.some((s) => s.hidden === 'div#w24-planted-bar.'), 'a control under the planted bar').toBe(true);
     const u = await unreached(page, 'summary');
     expect(u.some((x) => /^button#filterBarToggle/.test(x)), 'the Filters button the walk no longer reaches').toBe(true);
     // a trap: Tab from the Palette's first button always comes back to it
     await page.evaluate(() => {
       const b = document.querySelector('#paletteToggle .filter-toggle-btn') as HTMLElement;
       b.addEventListener('keydown', (e) => { if (e.key === 'Tab') { e.preventDefault(); b.focus(); } });
-      document.getElementById('w23-planted-bar')!.remove();
+      document.getElementById('w24-planted-bar')!.remove();
     });
     const t = await walk(page);
     expect(t.ended, `the walk is held on the Palette button (${t.stops.length} stops: ${t.stops.slice(-3).map((s) => s.desc).join(' | ')})`).toBe('trapped');
