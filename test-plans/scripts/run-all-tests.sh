@@ -353,6 +353,13 @@ run_test E25 "Assertion Rules"         configuration asserts-scenario-test.jmx  
 # runs it, plus transactions a timed thread group leaves open at the end. R07 holds its counts to
 # JMeter's own; the Samplers-table specs read its transaction hierarchy.
 run_test E31 "Nested Transactions"     functional    transaction-alone-and-nested-test.jmx ""
+# Real HTTP samples (M-WIR-CALCULATIONS-01): the one plan with HTTP samplers, against JMeter's own HTTP Mirror
+# Server, which its setUp thread group starts inside this JMeter on the first free port from 45000 and its
+# tearDown group stops (no other process and no shared target; the mirror listens on every interface for the
+# seconds the run lasts, as JMeter's mirror does, and every request goes to 127.0.0.1). Real connect times, a
+# followed redirect, embedded resources (sub-results), a transaction with a parent sample and one without. R07
+# holds it, its sub-results' nesting and its -g rebuilds; the goldens' G35 is its committed results file.
+run_test E36 "Real HTTP samples"       functional    http-mirror-test.jmx ""
 
 echo ""
 echo "  Waiting for in-flight scenarios (WIR_JOBS=$WIR_JOBS) ..."

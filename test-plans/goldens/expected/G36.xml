@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="JMeter Web Insight Report" tests="10" failures="5">
+  <testsuite name="JMeter Web Insight Report" tests="10" failures="5">
+    <properties>
+      <property name="webinsight.runId" value="94c5ad5c4377f86a"/>
+    </properties>
+    <testcase name="Browse" classname="performance">
+    </testcase>
+    <testcase name="Browse item (redirect followed)" classname="performance">
+    </testcase>
+    <testcase name="Browse list" classname="performance">
+    </testcase>
+    <testcase name="Checkout" classname="performance">
+      <failure message="ASSERT FAIL: connectTime 1.375 ms breached &gt; 1.37 ms">
+connectTime: 1.375 ms (FAIL)
+latency: 0 ms (PASS)
+      </failure>
+    </testcase>
+    <testcase name="GET home" classname="performance">
+      <failure message="ASSERT FAIL: connectTime 1.042 ms breached &gt; 1.04 ms">
+connectTime: 1.042 ms (FAIL)
+      </failure>
+    </testcase>
+    <testcase name="GET old link (redirect automatic)" classname="performance">
+    </testcase>
+    <testcase name="GET old link (redirect followed)" classname="performance">
+      <failure message="ASSERT FAIL: latency 16.667 ms breached &gt; 16.66 ms">
+latency: 16.667 ms (FAIL)
+      </failure>
+    </testcase>
+    <testcase name="GET stock (503 every third)" classname="performance">
+    </testcase>
+    <testcase name="POST product page (embedded resources)" classname="performance">
+      <failure message="ASSERT FAIL: receivedKbPerSec 3.947 KB/s breached &gt; 3.94 KB/s">
+receivedKbPerSec: 3.947 KB/s (FAIL)
+      </failure>
+    </testcase>
+    <testcase name="POST search" classname="performance">
+      <failure message="ASSERT FAIL: sentKbPerSec 3.433 KB/s breached &gt; 3.43 KB/s">
+sentKbPerSec: 3.433 KB/s (FAIL)
+      </failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="JMeter Web Insight Report - assertions" tests="18" failures="5" skipped="7">
+    <properties>
+      <property name="webinsight.runId" value="94c5ad5c4377f86a"/>
+    </properties>
+    <testcase name="redirect-latency-over" classname="assertions">
+      <failure message="Assertion &apos;redirect-latency-over&apos;: latency 16.67 ms on GET old link (redirect followed) breached &gt; 16.66 ms - a followed redirect&apos;s latency 16.6667, its first hop&apos;s, just over 16.66">
+target:   GET old link (redirect followed)
+metric:   latency
+criteria: fail &gt; 16.66 ms
+  [FAIL] GET old link (redirect followed) = 16.67 ms
+      </failure>
+    </testcase>
+    <testcase name="redirect-latency-under" classname="assertions">
+    </testcase>
+    <testcase name="redirect-hop-connect-on" classname="assertions">
+      <skipped message="rule matched nothing in this run"/>
+    </testcase>
+    <testcase name="home-connect-over" classname="assertions">
+      <failure message="Assertion &apos;home-connect-over&apos;: connectTime 1.042 ms on GET home breached &gt; 1.04 ms - connect time 1.0417 just over 1.04">
+target:   GET home
+metric:   connectTime
+criteria: fail &gt; 1.04 ms
+  [FAIL] GET home = 1.042 ms
+      </failure>
+    </testcase>
+    <testcase name="home-connect-under" classname="assertions">
+    </testcase>
+    <testcase name="resource-connect-over" classname="assertions">
+      <skipped message="rule matched nothing in this run"/>
+    </testcase>
+    <testcase name="resource-connect-on" classname="assertions">
+      <skipped message="rule matched nothing in this run"/>
+    </testcase>
+    <testcase name="resource-latency-zero" classname="assertions">
+      <skipped message="rule matched nothing in this run"/>
+    </testcase>
+    <testcase name="page-received-over" classname="assertions">
+      <failure message="Assertion &apos;page-received-over&apos;: receivedKbPerSec 3.95 KB/s on POST product page (embedded resources) breached &gt; 3.94 KB/s - the page with its resources: received 3.9469 KB/s just over 3.94">
+target:   POST product page (embedded resources)
+metric:   receivedKbPerSec
+criteria: fail &gt; 3.94 KB/s
+  [FAIL] POST product page (embedded resources) = 3.95 KB/s
+      </failure>
+    </testcase>
+    <testcase name="page-received-under" classname="assertions">
+    </testcase>
+    <testcase name="search-sent-over" classname="assertions">
+      <failure message="Assertion &apos;search-sent-over&apos;: sentKbPerSec 3.433 KB/s on POST search breached &gt; 3.43 KB/s - a growing POST body: sent 3.4331 KB/s just over 3.43">
+target:   POST search
+metric:   sentKbPerSec
+criteria: fail &gt; 3.43 KB/s
+  [FAIL] POST search = 3.433 KB/s
+      </failure>
+    </testcase>
+    <testcase name="search-sent-under" classname="assertions">
+    </testcase>
+    <testcase name="checkout-connect-over" classname="assertions">
+      <failure message="Assertion &apos;checkout-connect-over&apos;: connectTime 1.38 ms on Checkout breached &gt; 1.37 ms - a transaction&apos;s parent sample: connect 1.375, its steps&apos;, just over 1.37">
+target:   Checkout
+metric:   connectTime
+criteria: fail &gt; 1.37 ms
+  [FAIL] Checkout = 1.38 ms
+      </failure>
+    </testcase>
+    <testcase name="checkout-connect-under" classname="assertions">
+    </testcase>
+    <testcase name="checkout-latency-zero" classname="assertions">
+    </testcase>
+    <testcase name="app-js-errors-over" classname="assertions">
+      <skipped message="rule matched nothing in this run"/>
+    </testcase>
+    <testcase name="app-js-errors-on" classname="assertions">
+      <skipped message="rule matched nothing in this run"/>
+    </testcase>
+    <testcase name="pay-png-samples-short" classname="assertions">
+      <skipped message="rule matched nothing in this run"/>
+    </testcase>
+  </testsuite>
+</testsuites>

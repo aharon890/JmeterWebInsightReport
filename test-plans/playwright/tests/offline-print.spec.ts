@@ -50,6 +50,29 @@ const PRINT = { format: 'A4' as const, margin: { top: '10mm', bottom: '10mm', le
 const show = (d: string[]) => d.slice(0, 15).join('\n') + (d.length > 15 ? `\n... and ${d.length - 15} more` : '');
 /** Letters and digits only, lower case: a PDF writes text in runs, cased by CSS, with its own spaces. */
 const norm = (s: string) => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+/**
+ * The text run that starts the report's title on a page: the first run that begins the title with at least 3 of its
+ * letters, or that, joined with the runs of its size after it, spells the whole title. Chromium splits a line into runs
+ * at a kerning pair, so "Real HTTP samples" prints as "R", "eal HT", "TP samples" (E36, M-WIR-CALCULATIONS-01), and
+ * one run alone read that title as missing. A prefix of joined runs is not enough: a label printed letter by letter
+ * ("R", "E", "A", "D") would begin "Real".
+ */
+function titleRun(texts: any[], title: string): any {
+  const want = norm(title), need = Math.min(3, want.length);
+  for (let i = 0; i < texts.length; i++) {
+    let got = norm(texts[i].s);
+    if (!got || !want.startsWith(got)) continue;
+    if (got.length >= need) return texts[i];
+    for (let j = i + 1; j < texts.length && got.length < want.length; j++) {
+      const n = norm(texts[j].s);
+      if (!n) continue;
+      if (texts[j].size !== texts[i].size || !want.startsWith(got + n)) break;
+      got += n;
+    }
+    if (got === want) return texts[i];
+  }
+  return undefined;
+}
 
 /* ---------------------------------------------------------------- the reports */
 
@@ -426,7 +449,7 @@ async function printProblems(page: Page, offered: string[], active = 'summary'):
   r.controlLabels = facts.controlLabels.filter((l) => text.includes(norm(l))).sort();
   // the charts
   const { regions, pageClip } = chartRegions(pages);
-  const title = pages[0] && pages[0].texts.find((t: any) => norm(t.s).length >= Math.min(3, norm(facts.title).length) && norm(facts.title).startsWith(norm(t.s)));
+  const title = pages[0] && titleRun(pages[0].texts, facts.title);
   if (!title) { r.problems.push(`the report's title "${facts.title}" is not on page 1`); return r; }
   const s = title.size / facts.titlePx; // points per CSS pixel on paper
   if (process.env.W22_DEBUG) {
@@ -518,8 +541,19 @@ test.describe('W22: offline and print (M-WIR-DISPLAY-04)', () => {
     expect(problems, show(problems)).toEqual([]);
   });
 
-  REQUIRED_FIXTURES.forEach((id, n) => {
-    const checkId = `WIR-W22-${String(n + 2).padStart(3, '0')}`;
+  // A check id never moves (the test system's playbook): the 26 fixtures this family first printed keep the ids they
+  // had, in this order, and a fixture added to REQUIRED_FIXTURES since takes the next number after the family's highest
+  // (WIR-W22-031), in the order the list names it. Numbered by place in the list, E36 took CMP's WIR-W22-021 and K2 the
+  // fixed WIR-W22-028 (M-WIR-CALCULATIONS-01).
+  const FIRST_PRINTED = ['E02', 'E05', 'E06', 'E07', 'E08', 'E09', 'E10', 'E11', 'E12', 'E19', 'E25', 'E26', 'E27', 'E28',
+    'E29', 'E31', 'E33', 'E34', 'E35', 'CMP', 'CMP31', 'CMPK', 'CMPX', 'CMPH', 'K1', 'K2'];
+  const addedSince = REQUIRED_FIXTURES.filter((id) => !FIRST_PRINTED.includes(id));
+  const fixtureCheckId = (id: string) => {
+    const n = FIRST_PRINTED.indexOf(id);
+    return `WIR-W22-${String(n >= 0 ? n + 2 : 32 + addedSince.indexOf(id)).padStart(3, '0')}`;
+  };
+  REQUIRED_FIXTURES.forEach((id) => {
+    const checkId = fixtureCheckId(id);
     test(`[${checkId}] ${id}: opened with the network blocked it draws every chart; printed, every tab is there, no control, no chart cut`, async ({ browser }) => {
       const file = getReportPath(id);
       const o = await openOffline(browser, file);
