@@ -1,0 +1,286 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="Many and odd">
+      <stringProp name="TestPlan.comments">M-WIR-ROBUSTNESS-02 (run-error-tests.sh N21-N25, check family W26). Reads what test-plans/scripts/many-and-odd.py generate wrote into the folder the many_dir property names, and the generator's list is the oracle. The thread groups run one after another. setUp: a small HTTP server of its own inside this JMeter (the JDK's com.sun.net.httpserver), on 127.0.0.1 and the first free port from body_port_from (45600) to body_port_to (45699), answering /body/case with HTTP 500 and that case's bytes from bodies/; its sample is ignored. "Bodies": one GET a case, in the generator's order, before any other failure, so every body is among the first 500 errors the report keeps in detail; a post-processor writes JMeter's own reading of each body (getResponseDataAsString) as UTF-16 code units into decoded/. "Names": one JSR223 sampler that takes its label from names.jsonl, 2 samples a name in two passes over the list (name_samples, 1000), failing where the list says, with the list's code, message and assertion failure message; a 1 to 4 ms sleep a sample. tearDown stops the server. The plan file is ASCII only: every odd character comes from the generated files.</stringProp>
+      <boolProp name="TestPlan.functional_mode">false</boolProp>
+      <boolProp name="TestPlan.serialize_threadgroups">true</boolProp>
+      <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments">
+        <collectionProp name="Arguments.arguments"/>
+      </elementProp>
+    </TestPlan>
+    <hashTree>
+      <SetupThreadGroup guiclass="SetupThreadGroupGui" testclass="SetupThreadGroup" testname="Start the body server">
+        <stringProp name="ThreadGroup.num_threads">1</stringProp>
+        <intProp name="ThreadGroup.ramp_time">0</intProp>
+        <longProp name="ThreadGroup.duration">0</longProp>
+        <longProp name="ThreadGroup.delay">0</longProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">stoptest</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">1</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </SetupThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Start the body server">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">// The generator's files: the names list and each body case's bytes and content type
+def dir = new File(props.getProperty('many_dir'))
+def slurper = new groovy.json.JsonSlurper()
+def meta = slurper.parse(new File(dir, 'bodies.json'), 'UTF-8')
+def names = []
+new File(dir, 'names.jsonl').eachLine('UTF-8') { line -&gt; if (line.trim()) names.add(slurper.parseText(line)) }
+def bodies = [:]
+meta.cases.each { c -&gt; bodies[c] = new File(new File(dir, 'bodies'), c + '.bin').bytes }
+// The server: the first port from body_port_from to body_port_to that 127.0.0.1 can bind
+int from = (props.getProperty('body_port_from') ?: '45600') as int
+int to = (props.getProperty('body_port_to') ?: '45699') as int
+def server = null
+int port = 0
+for (int p = from; p &lt;= to &amp;&amp; server == null; p++) {
+    try {
+        server = com.sun.net.httpserver.HttpServer.create(
+            new java.net.InetSocketAddress(java.net.InetAddress.getByName('127.0.0.1'), p), 0)
+        port = p
+    } catch (java.io.IOException e) { /* in use: the next one */ }
+}
+if (server == null) throw new IllegalStateException('no free port from ' + from + ' to ' + to)
+server.createContext('/body/', { ex -&gt;
+    String c = ex.getRequestURI().getPath().substring('/body/'.length())
+    byte[] b = bodies[c]
+    if (b == null) {
+        ex.sendResponseHeaders(404, -1)
+    } else {
+        ex.getResponseHeaders().add('Content-Type', meta.types[c] as String)
+        ex.sendResponseHeaders(500, b.length)
+        ex.getResponseBody().write(b)
+    }
+    ex.close()
+} as com.sun.net.httpserver.HttpHandler)
+server.start()
+props.put('many_server', server)
+props.setProperty('many_port', String.valueOf(port))
+props.put('many_cases', meta.cases)
+props.put('many_names', names)
+log.info('many-and-odd: body server on 127.0.0.1:' + port + ', ' + names.size() + ' names, ' + meta.cases.size() + ' body cases')
+SampleResult.setIgnore()
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+      </hashTree>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Bodies">
+        <stringProp name="ThreadGroup.num_threads">1</stringProp>
+        <intProp name="ThreadGroup.ramp_time">0</intProp>
+        <longProp name="ThreadGroup.duration">0</longProp>
+        <longProp name="ThreadGroup.delay">0</longProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">${__P(body_cases,9)}</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="body ${bodyCase}">
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments" guiclass="HTTPArgumentsPanel" testclass="Arguments">
+            <collectionProp name="Arguments.arguments"/>
+          </elementProp>
+          <stringProp name="HTTPSampler.domain">127.0.0.1</stringProp>
+          <stringProp name="HTTPSampler.port">${__P(many_port)}</stringProp>
+          <stringProp name="HTTPSampler.protocol">http</stringProp>
+          <stringProp name="HTTPSampler.path">/body/${bodyCase}</stringProp>
+          <stringProp name="HTTPSampler.method">GET</stringProp>
+          <stringProp name="HTTPSampler.connect_timeout">5000</stringProp>
+          <stringProp name="HTTPSampler.response_timeout">10000</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">false</boolProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="The next body case">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="script">int n = (vars.getObject('bodyN') ?: 0) as int
+vars.putObject('bodyN', n + 1)
+def cases = props.get('many_cases')
+vars.put('bodyCase', cases[n % cases.size()] as String)
+</stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="filename"></stringProp>
+          </JSR223PreProcessor>
+          <hashTree/>
+          <JSR223PostProcessor guiclass="TestBeanGUI" testclass="JSR223PostProcessor" testname="JMeter's own reading of the body">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="script">// What a listener receives as the body: getResponseDataAsString, kept as UTF-16 code units
+def out = new File(new File(props.getProperty('many_dir')), 'decoded')
+out.mkdirs()
+String c = vars.get('bodyCase')
+new File(out, c + '.utf16be').bytes = prev.getResponseDataAsString().getBytes('UTF-16BE')
+new File(out, c + '.encoding').text = prev.getDataEncodingWithDefault()
+</stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="filename"></stringProp>
+          </JSR223PostProcessor>
+          <hashTree/>
+        </hashTree>
+      </hashTree>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Names">
+        <stringProp name="ThreadGroup.num_threads">1</stringProp>
+        <intProp name="ThreadGroup.ramp_time">0</intProp>
+        <longProp name="ThreadGroup.duration">0</longProp>
+        <longProp name="ThreadGroup.delay">0</longProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">${__P(name_samples,1000)}</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="names">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">// Sample n is name n % 500 of the list, in pass n / 500: its label, sleep and outcome are the list's
+int n = (vars.getObject('nameN') ?: 0) as int
+vars.putObject('nameN', n + 1)
+def names = props.get('many_names')
+def row = names[n % names.size()]
+int pass = (int) (n / names.size())
+SampleResult.setSampleLabel(row.label as String)
+Thread.sleep(row.sleep as long)
+SampleResult.setDataType(org.apache.jmeter.samplers.SampleResult.TEXT)
+SampleResult.setResponseData('name ' + row.i, 'UTF-8')
+if (row.fail[pass % 2]) {
+    SampleResult.setSuccessful(false)
+    SampleResult.setResponseCode(row.code as String)
+    SampleResult.setResponseMessage(row.message as String)
+    if (row.assertion != null) {
+        def a = new org.apache.jmeter.assertions.AssertionResult('Odd check')
+        a.setFailure(true)
+        a.setFailureMessage(row.assertion as String)
+        SampleResult.addAssertionResult(a)
+    }
+} else {
+    SampleResult.setSuccessful(true)
+    SampleResult.setResponseCode('200')
+    SampleResult.setResponseMessage('OK')
+}
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+      </hashTree>
+      <PostThreadGroup guiclass="PostThreadGroupGui" testclass="PostThreadGroup" testname="Stop the body server">
+        <stringProp name="ThreadGroup.num_threads">1</stringProp>
+        <intProp name="ThreadGroup.ramp_time">0</intProp>
+        <longProp name="ThreadGroup.duration">0</longProp>
+        <longProp name="ThreadGroup.delay">0</longProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">1</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </PostThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Stop the body server">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">def server = props.get('many_server')
+if (server != null) {
+    server.stop(0)
+    props.remove('many_server')
+}
+SampleResult.setIgnore()
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+      </hashTree>
+      <ResultCollector guiclass="SimpleDataWriter" testclass="ResultCollector" testname="In-test-plan results (no sub-results)" enabled="true">
+        <stringProp name="TestPlan.comments">What a listener in the test plan receives, one row per sample: the referee's whole run. Writes only when the in_test_plan_results_file property names a file.</stringProp>
+        <boolProp name="ResultCollector.error_logging">false</boolProp>
+        <objProp>
+          <name>saveConfig</name>
+          <value class="SampleSaveConfiguration">
+            <time>true</time>
+            <latency>true</latency>
+            <timestamp>true</timestamp>
+            <success>true</success>
+            <label>true</label>
+            <code>true</code>
+            <message>true</message>
+            <threadName>true</threadName>
+            <dataType>true</dataType>
+            <encoding>false</encoding>
+            <assertions>true</assertions>
+            <subresults>false</subresults>
+            <responseData>false</responseData>
+            <samplerData>false</samplerData>
+            <xml>false</xml>
+            <fieldNames>true</fieldNames>
+            <responseHeaders>false</responseHeaders>
+            <requestHeaders>false</requestHeaders>
+            <responseDataOnError>false</responseDataOnError>
+            <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
+            <assertionsResultsToSave>0</assertionsResultsToSave>
+            <bytes>true</bytes>
+            <sentBytes>true</sentBytes>
+            <url>true</url>
+            <threadCounts>true</threadCounts>
+            <idleTime>true</idleTime>
+            <connectTime>true</connectTime>
+          </value>
+        </objProp>
+        <stringProp name="filename">${__P(in_test_plan_results_file,)}</stringProp>
+      </ResultCollector>
+      <hashTree/>
+      <com.jmeterwebinsightreport.report.listener.WebInsightReportListener guiclass="com.jmeterwebinsightreport.report.listener.WebInsightReportListenerGui" testclass="com.jmeterwebinsightreport.report.listener.WebInsightReportListener" testname="Web Insight Report">
+        <boolProp name="ResultCollector.error_logging">false</boolProp>
+        <objProp>
+          <name>saveConfig</name>
+          <value class="SampleSaveConfiguration">
+            <time>true</time>
+            <latency>true</latency>
+            <timestamp>true</timestamp>
+            <success>true</success>
+            <label>true</label>
+            <code>true</code>
+            <message>true</message>
+            <threadName>true</threadName>
+            <dataType>true</dataType>
+            <encoding>false</encoding>
+            <assertions>true</assertions>
+            <subresults>true</subresults>
+            <responseData>false</responseData>
+            <samplerData>false</samplerData>
+            <xml>false</xml>
+            <fieldNames>true</fieldNames>
+            <responseHeaders>false</responseHeaders>
+            <requestHeaders>false</requestHeaders>
+            <responseDataOnError>false</responseDataOnError>
+            <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
+            <assertionsResultsToSave>0</assertionsResultsToSave>
+            <bytes>true</bytes>
+            <sentBytes>true</sentBytes>
+            <url>true</url>
+            <threadCounts>true</threadCounts>
+            <idleTime>true</idleTime>
+            <connectTime>true</connectTime>
+          </value>
+        </objProp>
+      </com.jmeterwebinsightreport.report.listener.WebInsightReportListener>
+      <hashTree/>
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>
