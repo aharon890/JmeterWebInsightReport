@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  Web Insight Report — Error Handling & Negative Scenario Tests
-#  Tests N01-N25: robustness under edge-case and invalid inputs; N10-N20 are results files as users
+#  Tests N01-N27: robustness under edge-case and invalid inputs; N10-N20 are results files as users
 #  save them (each save setting, a cut file, two runs in one file, a stopped JMeter, as a baseline);
 #  N21-N25 are many and odd inputs (500 odd sampler names, 709 errors, bodies at the size limit, a
-#  binary body, rules over more than 200 samplers)
+#  binary body, rules over more than 200 samplers); N26-N27 are distributed runs (two jmeter-server
+#  engines and a controller on 127.0.0.1, then one engine killed)
 #
 #  Assumes the plugin is already deployed (run ./scripts/build-and-deploy.sh).
 # =============================================================================
@@ -1308,6 +1309,259 @@ many_case N22 "More than 500 errors (709)"
 many_case N23 "Response bodies around the 16,384-character limit"
 many_case N24 "A binary response body"
 many_case N25 "Rules over more than 200 samplers (509 and 201)"
+
+# =============================================================================
+# N26-N27: distributed runs (M-WIR-ROBUSTNESS-03, check family W28)
+#
+# Two jmeter-server engines on 127.0.0.1 and a controller with -R, all on this machine, run
+# test-plans/distributed-runs-test.jmx: 2 threads on each engine, engine a one sampler more. Each engine
+# writes every sample it made to its own file before anything crosses RMI (the plan's JSR223 Listener,
+# which JMeter leaves on the engine), and JMeter's Aggregate Report over each (R07's referee) is that
+# engine's own report: the oracle. N26 (30 loops) holds the controller's file to both engines' rows, its
+# Aggregate Report to the sum of theirs, the listener's report and the -g report to JMeter's over both
+# engines' rows, and the Max Threads tile to every engine's threads together. N27 (60 loops) kills engine
+# b's JVM, by the pid the plan wrote, once it made 150 rows of its own; it holds the listener to
+# FEATURES.md ("Distributed Testing": no report, and a WARN that it waits on a host) and -g to JMeter
+# over the rows the controller wrote whole. JMeter's controller does not end once an engine is gone: the
+# case waits, sends JMeter's Shutdown, waits again, then ends the controller by its pid (jps) and says
+# which. Known differences (C-0339, C-0340) are KNOWN in distributed-runs.py, the checker.
+#
+# Every JVM in UTC with a small heap, every port in 45700-45799. WIR_ROBUSTNESS_PLANT=<fault>: drop-row
+# and refusal-silent as above, known-gone, lose-row (each engine's own file read less its first row:
+# every count held to the engines must fail) and no-kill (N27 leaves engine b running: its kill check
+# must fail).
+# =============================================================================
+echo ""
+echo "[N26-N27] Distributed runs ..."
+DIST="$RESULTS_BASE/distributed"
+fresh_dir "$DIST"
+DIST_PLAN="$TEST_PLANS/distributed-runs-test.jmx"
+DIST_TOOL="$TEST_PLANS/scripts/distributed-runs.py"
+DIST_THREADS=2
+DIST_HEAP="-Xms128m -Xmx512m -XX:MaxMetaspaceSize=256m"
+DIST_JVM_ARGS="-Duser.timezone=UTC -Djava.rmi.server.hostname=127.0.0.1"
+DIST_READY=$ROBUST_READY
+DIST_WHY="needs Python 3 and javac"
+if [[ $DIST_READY -eq 1 ]] && ! command -v jps > /dev/null 2>&1; then
+    DIST_READY=0; DIST_WHY="needs jps (a JDK on PATH) to find and end the case's JVMs"
+fi
+
+# dist_engine <dir> <a|b> <server_port> <server.rmi.localport>: one jmeter-server, in the background
+dist_engine() {
+    local dir="$1" name="$2"
+    (
+      cd "$dir" || exit 1
+      export JVM_ARGS="$DIST_JVM_ARGS" HEAP="$DIST_HEAP"
+      "$JMETER" -s -j "$dir/engine-$name.log" -Jserver_port="$3" -Jserver.rmi.localport="$4" \
+          -Jserver.rmi.ssl.disable=true -Jserver.exitaftertest=true -Jengine_name="$name" \
+          -Jengine_results_file="$dir/engine-$name.csv" -Jengine_pid_file="$dir/engine-$name.pid" \
+          > "$dir/engine-$name.console" 2>&1
+    ) &
+    DIST_JOBS="$DIST_JOBS $!"
+}
+
+# dist_ready <dir>: both engines listen (each printed "Created remote object") within 60 s
+dist_ready() {
+    local i
+    for ((i = 0; i < 120; i++)); do
+        grep -q 'Created remote object' "$1/engine-a.console" 2>/dev/null \
+            && grep -q 'Created remote object' "$1/engine-b.console" 2>/dev/null && return 0
+        sleep 0.5
+    done
+    return 1
+}
+
+# dist_controller <dir> <port a> <port b> <client.rmi.localport> <stop port from> <stop port to> <loops> <title>:
+# the controller with -R, in the background; DIST_CTL is its job
+dist_controller() {
+    local dir="$1"
+    (
+      cd "$dir" || exit 1
+      export JVM_ARGS="$DIST_JVM_ARGS" HEAP="$DIST_HEAP" WIR_RUNTIME_LOG="$dir/jmeter.log"
+      run_jmeter -n -t "$DIST_PLAN" -R "127.0.0.1:$2,127.0.0.1:$3" -Gthreads=$DIST_THREADS -Gloops="$7" \
+          -l "$dir/results.jtl" -Jserver.rmi.ssl.disable=true -Jclient.rmi.localport="$4" \
+          -Jjmeterengine.nongui.port="$5" -Jjmeterengine.nongui.maxport="$6" \
+          -Jin_test_plan_results_file="$dir/in-test-plan.jtl" \
+          -Jwebinsight.report.output="$dir/listener" -Jwebinsight.report.filename=report.html \
+          -Jwebinsight.report.title="$8" > "$dir/console.log" 2>&1
+    ) &
+    DIST_CTL=$!
+    DIST_JOBS="$DIST_JOBS $!"
+}
+
+# dist_jvms <dir>: the pids of the JVMs the case started (their arguments name its folder), one a line
+dist_jvms() {
+    local mark
+    mark="$(_count_check_path "$1")"
+    jps -m 2>/dev/null | awk -v m="$mark" 'index($0, m) {print $1}'
+}
+
+# dist_kill <pid>: end a JVM at once, as a crash would
+dist_kill() {
+    case "$(uname -s 2>/dev/null)" in
+        MINGW*|MSYS*|CYGWIN*) taskkill //F //PID "$1" > /dev/null 2>&1 ;;
+        *) kill -9 "$1" 2> /dev/null ;;
+    esac
+}
+
+# dist_end <dir>: the case's JVMs end on their own within 30 s, or are ended by their pids; then its jobs
+# are waited for. Status 1 when a JVM of the case is still there after that.
+dist_end() {
+    local dir="$1" i left pid
+    for ((i = 0; i < 60; i++)); do
+        [[ -z "$(dist_jvms "$dir")" ]] && break
+        sleep 0.5
+    done
+    left="$(dist_jvms "$dir")"
+    for pid in $left; do
+        echo "ended by its pid at the case's end: $pid" >> "$dir/ended.txt"
+        dist_kill "$pid"
+    done
+    for pid in $DIST_JOBS; do wait "$pid" 2> /dev/null; done
+    DIST_JOBS=""
+    sleep 1
+    [[ -z "$(dist_jvms "$dir")" ]]
+}
+
+# dist_refer <dir> <name> <report.json> <every row file> <in-test-plan file>: referee_check into <dir>/<name>.referee.txt
+dist_refer() {
+    local dir="$1" name="$2"
+    shift 2
+    referee_check "$(basename "$dir")-$name" "$@" > "$dir/$name.referee.txt" 2>&1
+}
+
+# dist_record <id> <title> <dir>: the checker's lines into checks.tsv, the case's verdict recorded
+dist_record() {
+    local id="$1" title="$2" dir="$3" status="PASS" note="" lines
+    lines="$(WIR_ROBUSTNESS_PLANT="$ROBUST_PLANT" PYTHONIOENCODING=utf-8 "$PYTHON" "$DIST_TOOL" check "$id" "$dir" \
+        "$DIST_THREADS" "$4")"
+    [[ -n "$lines" ]] || lines="$(printf '%s\tchecker\tFAIL\tthe checker printed nothing' "$id")"
+    if [[ -n "${DIST_SETUP_FAIL:-}" ]]; then
+        lines="$(printf '%s\n%s\tsetup\tFAIL\t%s' "$lines" "$id" "$DIST_SETUP_FAIL")"
+    fi
+    printf '%s\n' "$lines" >> "$ROBUST_CHECKS"
+    printf '%s\n' "$lines" | awk -F'\t' '$3 == "FAIL"' | grep -q . && status=FAIL
+    note="$(printf '%s\n' "$lines" | awk -F'\t' '{n[$3]++} END {printf "%d checks: %d pass, %d known, %d fail", NR, n["PASS"], n["KNOWN"], n["FAIL"]}')"
+    [[ $status == FAIL ]] && note="$note; first: $(printf '%s\n' "$lines" | awk -F'\t' '$3 == "FAIL" {print $2 ": " $4; exit}')"
+    record "$id" "$title" "$status" "$note"
+}
+
+DIST_JOBS=""
+
+# -----------------------------------------------------------------------------
+# N26: two healthy engines, 2 threads x 30 loops each. Engine a: ports 45701/45702, engine b: 45711/45712,
+# the controller's listeners from 45720, its stop port in 45730-45739.
+# -----------------------------------------------------------------------------
+echo "[N26] Two engines and a controller ..."
+N26_DIR="$DIST/N26"
+N26_LOOPS=30
+N26_TITLE="N26 distributed runs"
+DIST_SETUP_FAIL=""
+if [[ $DIST_READY -ne 1 ]]; then
+    robust_check N26 setup FAIL "$DIST_WHY"
+    record N26 "Two engines: the totals against both engines' own Aggregate Reports" FAIL "$DIST_WHY"
+else
+    fresh_dir "$N26_DIR"
+    dist_engine "$N26_DIR" a 45701 45702
+    dist_engine "$N26_DIR" b 45711 45712
+    if dist_ready "$N26_DIR"; then
+        dist_controller "$N26_DIR" 45701 45711 45720 45730 45739 "$N26_LOOPS" "$N26_TITLE"
+        wait "$DIST_CTL"
+    else
+        DIST_SETUP_FAIL="an engine did not start listening within 60 s (see $N26_DIR/engine-*.console)"
+    fi
+    dist_end "$N26_DIR" || DIST_SETUP_FAIL="${DIST_SETUP_FAIL:+$DIST_SETUP_FAIL; }a JVM of the case was still running at its end"
+    if PYTHONIOENCODING=utf-8 WIR_ROBUSTNESS_PLANT="$ROBUST_PLANT" "$PYTHON" "$DIST_TOOL" prepare "$N26_DIR" \
+            > "$N26_DIR/prepare.log" 2>&1; then
+        referee_run "$N26_DIR/engine-a.read.csv" "$N26_DIR/ref-a.csv"
+        referee_run "$N26_DIR/engine-b.read.csv" "$N26_DIR/ref-b.csv"
+        referee_run "$N26_DIR/results.jtl" "$N26_DIR/ref-controller.csv"
+        robust_g "$N26_DIR/results.jtl" "$N26_DIR/g" "$N26_TITLE"
+        dist_refer "$N26_DIR" g-vs-engines "$N26_DIR/g/report.json" "$N26_DIR/engines-union.csv" "$N26_DIR/engines-union.csv"
+        dist_refer "$N26_DIR" listener-vs-engines "$N26_DIR/listener/report.json" "$N26_DIR/engines-union.csv" "$N26_DIR/engines-union.csv"
+        dist_refer "$N26_DIR" listener-vs-a "$N26_DIR/listener/report.json" "$N26_DIR/engine-a.read.csv" "$N26_DIR/engine-a.read.csv"
+        dist_refer "$N26_DIR" listener-vs-b "$N26_DIR/listener/report.json" "$N26_DIR/engine-b.read.csv" "$N26_DIR/engine-b.read.csv"
+    else
+        DIST_SETUP_FAIL="${DIST_SETUP_FAIL:+$DIST_SETUP_FAIL; }the engines' files could not be read (see $N26_DIR/prepare.log)"
+    fi
+    dist_record N26 "Two engines: the totals against both engines' own Aggregate Reports" "$N26_DIR" "$N26_LOOPS"
+fi
+
+# -----------------------------------------------------------------------------
+# N27: engine b killed. 2 threads x 60 loops; engine a: ports 45741/45742, engine b: 45751/45752, the
+# controller's listeners from 45760, its stop port in 45770-45779.
+# -----------------------------------------------------------------------------
+echo "[N27] One of two engines killed ..."
+N27_DIR="$DIST/N27"
+N27_LOOPS=60
+N27_TITLE="N27 distributed runs, an engine killed"
+DIST_SETUP_FAIL=""
+if [[ $DIST_READY -ne 1 ]]; then
+    robust_check N27 setup FAIL "$DIST_WHY"
+    record N27 "One of two engines killed mid-run" FAIL "$DIST_WHY"
+else
+    fresh_dir "$N27_DIR"
+    dist_engine "$N27_DIR" a 45741 45742
+    dist_engine "$N27_DIR" b 45751 45752
+    if dist_ready "$N27_DIR"; then
+        dist_controller "$N27_DIR" 45741 45751 45760 45770 45779 "$N27_LOOPS" "$N27_TITLE"
+        # engine b's JVM, killed once it made 150 rows of its own
+        N27_ROWS=0
+        for ((N27_I = 0; N27_I < 600; N27_I++)); do
+            N27_ROWS=$(( $( { wc -l < "$N27_DIR/engine-b.csv"; } 2> /dev/null || echo 1) - 1 ))
+            [[ $N27_ROWS -ge 150 ]] && break
+            sleep 0.1
+        done
+        N27_PID="$(tr -d '\r\n' < "$N27_DIR/engine-b.pid" 2> /dev/null)"
+        if [[ "$ROBUST_PLANT" == no-kill ]]; then
+            echo "not killed: the no-kill plant" > "$N27_DIR/kill.txt"
+        elif [[ $N27_ROWS -ge 150 && -n "$N27_PID" ]]; then
+            dist_kill "$N27_PID"
+            echo "killed at $N27_ROWS own rows (pid $N27_PID)" > "$N27_DIR/kill.txt"
+        else
+            echo "not killed: $N27_ROWS own rows in 60 s, pid '${N27_PID}'" > "$N27_DIR/kill.txt"
+        fi
+        # engine a's own end, then the controller: on its own, after JMeter's Shutdown, or by its pid
+        for ((N27_I = 0; N27_I < 240; N27_I++)); do
+            grep -q 'Finished remote host: 127.0.0.1:45741' "$N27_DIR/jmeter.log" 2> /dev/null && break
+            kill -0 "$DIST_CTL" 2> /dev/null || break
+            sleep 0.5
+        done
+        for ((N27_I = 0; N27_I < 30; N27_I++)); do kill -0 "$DIST_CTL" 2> /dev/null || break; sleep 0.5; done
+        if ! kill -0 "$DIST_CTL" 2> /dev/null; then
+            echo "ended on its own" > "$N27_DIR/controller.txt"
+        else
+            N27_PORT="$(sed -n 's/.*message on port \([0-9][0-9]*\).*/\1/p' "$N27_DIR/console.log" | head -1)"
+            bash "$JMETER_HOME/bin/shutdown.sh" "${N27_PORT:-45770}" > "$N27_DIR/stop-client.log" 2>&1
+            for ((N27_I = 0; N27_I < 60; N27_I++)); do kill -0 "$DIST_CTL" 2> /dev/null || break; sleep 0.5; done
+            if ! kill -0 "$DIST_CTL" 2> /dev/null; then
+                echo "running 15 s after engine a ended; ended by JMeter's Shutdown" > "$N27_DIR/controller.txt"
+            else
+                for N27_P in $(dist_jvms "$N27_DIR"); do dist_kill "$N27_P"; done
+                echo "running 15 s after engine a ended and 30 s after JMeter's Shutdown (port ${N27_PORT:-45770}); ended by its pid" \
+                    > "$N27_DIR/controller.txt"
+            fi
+        fi
+    else
+        DIST_SETUP_FAIL="an engine did not start listening within 60 s (see $N27_DIR/engine-*.console)"
+    fi
+    dist_end "$N27_DIR" || DIST_SETUP_FAIL="${DIST_SETUP_FAIL:+$DIST_SETUP_FAIL; }a JVM of the case was still running at its end"
+    if PYTHONIOENCODING=utf-8 WIR_ROBUSTNESS_PLANT="$ROBUST_PLANT" "$PYTHON" "$DIST_TOOL" prepare "$N27_DIR" \
+            > "$N27_DIR/prepare.log" 2>&1; then
+        if [[ -s "$N27_DIR/results.jtl" && -n "$(tail -c 1 "$N27_DIR/results.jtl")" ]]; then
+            robust_g "$N27_DIR/results.jtl" "$N27_DIR/g-cut" "$N27_TITLE"
+            robust_console "$N27_DIR/g-cut" > "$N27_DIR/g-cut.said.txt"
+        fi
+        robust_g "$N27_DIR/results-whole-rows.jtl" "$N27_DIR/g" "$N27_TITLE"
+        dist_refer "$N27_DIR" g-vs-whole-rows "$N27_DIR/g/report.json" "$N27_DIR/results-whole-rows.jtl" "$N27_DIR/results-whole-rows.jtl"
+        if file_exists "$N27_DIR/listener/report.json"; then
+            dist_refer "$N27_DIR" listener-vs-a "$N27_DIR/listener/report.json" "$N27_DIR/engine-a.read.csv" "$N27_DIR/engine-a.read.csv"
+        fi
+    else
+        DIST_SETUP_FAIL="${DIST_SETUP_FAIL:+$DIST_SETUP_FAIL; }the engines' files could not be read (see $N27_DIR/prepare.log)"
+    fi
+    dist_record N27 "One of two engines killed mid-run" "$N27_DIR" "$N27_LOOPS"
+fi
 
 print_summary "ERROR HANDLING TEST SUMMARY"
 
