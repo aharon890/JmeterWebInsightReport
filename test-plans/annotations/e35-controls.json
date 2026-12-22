@@ -1,0 +1,14 @@
+{
+  "version": "1.0",
+  "testNotes": "E35: the controls fixture (M-WIR-DISPLAY-03). The goldens' plain.jtl with a 10 s ramp-up and one timeline marker of each documented type.",
+  "timelineMarkers": [
+    { "timestamp": 1700000005000, "label": "Caches warm", "type": "info", "description": "info: drawn blue" },
+    { "timestamp": 1700000012000, "label": "GC pause", "type": "warning", "description": "warning: drawn amber" },
+    { "timestamp": 1700000017000, "label": "Disk full", "type": "error", "description": "error: drawn red" },
+    { "timestamp": 1700000022000, "label": "Pager alert", "type": "incident", "description": "incident: drawn red" },
+    { "timestamp": 1700000027000, "label": "Rollout v2", "type": "deployment", "description": "deployment: drawn blue" },
+    { "timestamp": 1700000032000, "label": "Custom event", "type": "custom", "description": "custom: drawn purple" },
+    { "timestamp": 1700000037000, "label": "No type" },
+    { "timestamp": 1700000042000, "label": "Own colour", "type": "warning", "color": "#10b981", "description": "its own colour wins over amber" }
+  ]
+}
