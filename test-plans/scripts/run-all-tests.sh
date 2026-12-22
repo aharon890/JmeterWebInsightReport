@@ -898,6 +898,50 @@ if should_run E34; then
 fi
 
 # -----------------------------------------------------------------------------
+#  E35 — The controls: a ramp-up and one timeline marker of each type (M-WIR-DISPLAY-03)
+#
+#  `-g -o` over the goldens' committed plain.jtl (1200 rows, 3 samplers, 48 s), as
+#  E26 and E34 are, with a report ramp-up of 10 s and an annotations file whose
+#  markers fall inside that file's window: info, warning, error, incident,
+#  deployment, custom, one with no type and one with its own colour. No fixture
+#  had either: E12's and E13's markers are at fixed 2023 times outside their live
+#  runs, and no fixture set webinsight.report.rampup. controls.spec.ts holds the
+#  overlay, the marker lines and the Notes list to that file and to the docs, and
+#  reads the time range, presets, line thickness, pan, chart order and the copy
+#  buttons on it. No row nests, so R07 holds it to JMeter's Aggregate Report over
+#  plain.jtl.
+# -----------------------------------------------------------------------------
+if should_run E35; then
+    E35_DIR="$RESULTS_DIR/E35"
+    e35_status="PASS"; e35_note=""
+    e35_report="$E35_DIR/E35-report.html"
+
+    rm -rf "$E35_DIR"
+    if _report_survived_rm "$e35_report" "$RESULTS_DIR/E35-jmeter.log"; then
+        e35_status="FAIL"; e35_note="could not remove the previous report; not running over it"
+    else
+        echo "[E35] The controls — -g -o over plain.jtl with a ramp-up and timeline markers ..."
+        run_jmeter -g "$TEST_PLANS/goldens/plain.jtl" -o "$E35_DIR" \
+            -Jwebinsight.report.filename=E35-report.html \
+            -Jwebinsight.report.annotations="$TEST_PLANS/annotations/e35-controls.json" \
+            -Jwebinsight.report.rampup=10000 \
+            > "$RESULTS_DIR/E35-jmeter.log" 2>&1
+    fi
+
+    if ! file_exists "$e35_report"; then
+        e35_status="FAIL"; e35_note="$(append_note "$e35_note" "HTML not generated")"
+    fi
+    if log_has_stacktrace "$RESULTS_DIR/E35-jmeter.log"; then
+        e35_status="FAIL"; e35_note="$(append_note "$e35_note" "Stack trace in log")"
+    fi
+
+    [[ "$e35_status" == "PASS" ]] && write_fixture_stamp "$E35_DIR"
+
+    record E35 "The controls, a ramp-up and timeline markers" "$e35_status" "$e35_note"
+    echo "E35,Controls,display,local,plain.jtl,$e35_status,true,true,$e35_note,$(iso_timestamp)" >> "$CSV_REPORT"
+fi
+
+# -----------------------------------------------------------------------------
 #  K1, K2 — a k6 run's report (spec 001, US3; spec 002)
 #
 #  The report of a k6 run, built by the report's own k6 adapter with no JMeter
