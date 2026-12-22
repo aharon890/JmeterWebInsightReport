@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="Distributed runs">
+      <stringProp name="TestPlan.comments">M-WIR-ROBUSTNESS-03: a run on two remote engines and a controller (run-error-tests.sh N26 and N27). JSR223 samplers with fixed sleeps, no plugin beyond JMeter itself. Each engine runs threads x loops iterations of three samplers, and engine a (engine_name=a) a fourth inside an If Controller; POST /distributed/order fails with HTTP 500 and a body on every 4th iteration of each thread. "The engine's own results" is a JSR223 Listener, which JMeter leaves on the engine (it is not Remoteable): it writes every sample the engine made with JMeter's own CSVSaveService to engine_results_file, before anything crosses RMI, and the engine's process id to engine_pid_file. The Simple Data Writer and the Web Insight Report listener run on the controller. Send threads and loops to the engines with -G.</stringProp>
+      <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments">
+        <collectionProp name="Arguments.arguments"/>
+      </elementProp>
+    </TestPlan>
+    <hashTree>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Engines">
+        <stringProp name="ThreadGroup.num_threads">${__P(threads,2)}</stringProp>
+        <stringProp name="ThreadGroup.ramp_time">0</stringProp>
+        <longProp name="ThreadGroup.delay">0</longProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.duration"></stringProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">${__P(loops,30)}</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="GET /distributed/fast" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script">
+Thread.sleep(20)
+SampleResult.setSuccessful(true)
+SampleResult.setResponseCode(&quot;200&quot;)
+SampleResult.setResponseMessage(&quot;OK&quot;)
+SampleResult.setResponseData(&quot;fast answer&quot;, &quot;UTF-8&quot;)
+SampleResult.setDataType(org.apache.jmeter.samplers.SampleResult.TEXT)
+SampleResult.setSentBytes(120)
+SampleResult.setLatency(10)
+SampleResult.setConnectTime(2)
+SampleResult.setURL(new java.net.URL(&quot;http://127.0.0.1/distributed/fast&quot;))
+</stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="GET /distributed/slow" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script">
+Thread.sleep(60)
+SampleResult.setSuccessful(true)
+SampleResult.setResponseCode(&quot;200&quot;)
+SampleResult.setResponseMessage(&quot;OK&quot;)
+SampleResult.setResponseData(&quot;a slower answer&quot;, &quot;UTF-8&quot;)
+SampleResult.setDataType(org.apache.jmeter.samplers.SampleResult.TEXT)
+SampleResult.setSentBytes(140)
+SampleResult.setLatency(30)
+SampleResult.setConnectTime(3)
+SampleResult.setURL(new java.net.URL(&quot;http://127.0.0.1/distributed/slow&quot;))
+</stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="POST /distributed/order" enabled="true">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script">
+Thread.sleep(30)
+def failed = vars.getIteration() % 4 == 0
+SampleResult.setSuccessful(!failed)
+SampleResult.setResponseCode(failed ? &quot;500&quot; : &quot;201&quot;)
+SampleResult.setResponseMessage(failed ? &quot;Internal Server Error&quot; : &quot;Created&quot;)
+SampleResult.setResponseData(failed ? &quot;order failed on engine &quot; + props.get(&quot;engine_name&quot;) + &quot;, iteration &quot; + vars.getIteration() : &quot;order created&quot;, &quot;UTF-8&quot;)
+SampleResult.setDataType(org.apache.jmeter.samplers.SampleResult.TEXT)
+SampleResult.setSentBytes(300)
+SampleResult.setLatency(18)
+SampleResult.setConnectTime(2)
+SampleResult.setURL(new java.net.URL(&quot;http://127.0.0.1/distributed/order&quot;))
+</stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <IfController guiclass="IfControllerPanel" testclass="IfController" testname="On engine a only" enabled="true">
+          <stringProp name="IfController.condition">${__groovy(props.get(&quot;engine_name&quot;) == &quot;a&quot;,)}</stringProp>
+          <boolProp name="IfController.evaluateAll">false</boolProp>
+          <boolProp name="IfController.useExpression">true</boolProp>
+        </IfController>
+        <hashTree>
+          <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="GET /distributed/only-on-engine-a" enabled="true">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="filename"></stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="script">
+Thread.sleep(15)
+SampleResult.setSuccessful(true)
+SampleResult.setResponseCode(&quot;200&quot;)
+SampleResult.setResponseMessage(&quot;OK&quot;)
+SampleResult.setResponseData(&quot;engine a&quot;, &quot;UTF-8&quot;)
+SampleResult.setDataType(org.apache.jmeter.samplers.SampleResult.TEXT)
+SampleResult.setSentBytes(90)
+SampleResult.setLatency(8)
+SampleResult.setConnectTime(1)
+SampleResult.setURL(new java.net.URL(&quot;http://127.0.0.1/distributed/only-on-engine-a&quot;))
+</stringProp>
+          </JSR223Sampler>
+          <hashTree/>
+        </hashTree>
+      </hashTree>
+      <JSR223Listener guiclass="TestBeanGUI" testclass="JSR223Listener" testname="The engine's own results" enabled="true">
+        <stringProp name="TestPlan.comments">Runs on each engine. Writes every sample this engine made, with JMeter's own CSVSaveService and the default save settings, to engine_results_file, and this JVM's process id to engine_pid_file; nothing when the properties are not set (on a controller, or a run with no engines).</stringProp>
+        <stringProp name="scriptLanguage">groovy</stringProp>
+        <stringProp name="parameters"></stringProp>
+        <stringProp name="filename"></stringProp>
+        <stringProp name="cacheKey">true</stringProp>
+        <stringProp name="script">
+import org.apache.jmeter.samplers.SampleSaveConfiguration
+import org.apache.jmeter.save.CSVSaveService
+
+def path = props.getProperty(&quot;engine_results_file&quot;)
+if (!path) return
+def cfg = SampleSaveConfiguration.staticConfig()
+def line = CSVSaveService.resultToDelimitedString(sampleEvent, sampleResult, cfg, cfg.getDelimiter())
+// one lock for every thread of this engine: the properties object is one per JVM
+synchronized (props) {
+    def file = new File(path)
+    if (!file.exists()) {
+        file.parentFile?.mkdirs()
+        file.write(CSVSaveService.printableFieldNamesToString(cfg) + &quot;\n&quot;, &quot;UTF-8&quot;)
+        def pidPath = props.getProperty(&quot;engine_pid_file&quot;)
+        if (pidPath) new File(pidPath).write(String.valueOf(ProcessHandle.current().pid()) + &quot;\n&quot;, &quot;UTF-8&quot;)
+    }
+    file.append(line + &quot;\n&quot;, &quot;UTF-8&quot;)
+}
+</stringProp>
+      </JSR223Listener>
+      <hashTree/>
+      <ResultCollector guiclass="SimpleDataWriter" testclass="ResultCollector" testname="In-test-plan results (no sub-results)" enabled="true">
+        <stringProp name="TestPlan.comments">What a listener in the test plan receives, one row per sample; on a distributed run it runs on the controller. Writes only when the in_test_plan_results_file property names a file.</stringProp>
+        <boolProp name="ResultCollector.error_logging">false</boolProp>
+        <objProp>
+          <name>saveConfig</name>
+          <value class="SampleSaveConfiguration">
+            <time>true</time>
+            <latency>true</latency>
+            <timestamp>true</timestamp>
+            <success>true</success>
+            <label>true</label>
+            <code>true</code>
+            <message>true</message>
+            <threadName>true</threadName>
+            <dataType>true</dataType>
+            <encoding>false</encoding>
+            <assertions>true</assertions>
+            <subresults>false</subresults>
+            <responseData>false</responseData>
+            <samplerData>false</samplerData>
+            <xml>false</xml>
+            <fieldNames>true</fieldNames>
+            <responseHeaders>false</responseHeaders>
+            <requestHeaders>false</requestHeaders>
+            <responseDataOnError>false</responseDataOnError>
+            <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
+            <assertionsResultsToSave>0</assertionsResultsToSave>
+            <bytes>true</bytes>
+            <sentBytes>true</sentBytes>
+            <url>true</url>
+            <threadCounts>true</threadCounts>
+            <idleTime>true</idleTime>
+            <connectTime>true</connectTime>
+          </value>
+        </objProp>
+        <stringProp name="filename">${__P(in_test_plan_results_file,)}</stringProp>
+      </ResultCollector>
+      <hashTree/>
+      <com.jmeterwebinsightreport.report.listener.WebInsightReportListener guiclass="com.jmeterwebinsightreport.report.listener.WebInsightReportListenerGui" testclass="com.jmeterwebinsightreport.report.listener.WebInsightReportListener" testname="Web Insight Report">
+        <boolProp name="ResultCollector.error_logging">false</boolProp>
+        <objProp>
+          <name>saveConfig</name>
+          <value class="SampleSaveConfiguration">
+            <time>true</time>
+            <latency>true</latency>
+            <timestamp>true</timestamp>
+            <success>true</success>
+            <label>true</label>
+            <code>true</code>
+            <message>true</message>
+            <threadName>true</threadName>
+            <dataType>true</dataType>
+            <encoding>false</encoding>
+            <assertions>true</assertions>
+            <subresults>true</subresults>
+            <responseData>false</responseData>
+            <samplerData>false</samplerData>
+            <xml>false</xml>
+            <fieldNames>true</fieldNames>
+            <responseHeaders>false</responseHeaders>
+            <requestHeaders>false</requestHeaders>
+            <responseDataOnError>false</responseDataOnError>
+            <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
+            <assertionsResultsToSave>0</assertionsResultsToSave>
+            <bytes>true</bytes>
+            <sentBytes>true</sentBytes>
+            <url>true</url>
+            <threadCounts>true</threadCounts>
+            <idleTime>true</idleTime>
+            <connectTime>true</connectTime>
+          </value>
+        </objProp>
+      </com.jmeterwebinsightreport.report.listener.WebInsightReportListener>
+      <hashTree/>
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>
