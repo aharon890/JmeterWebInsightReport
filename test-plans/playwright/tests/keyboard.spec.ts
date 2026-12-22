@@ -1,0 +1,333 @@
+import { test, expect, type Page } from '@playwright/test';
+import { MODES, openReport, visibleTabs, showTab, settle, CANDIDATE } from './a11y-lib';
+
+/**
+ * Usable with a keyboard alone (M-WIR-USABILITY-01, check family W24), WCAG 2.1 A and AA:
+ *
+ *   - 2.1.1 and 2.1.2: Tab from the top of each tab the report offers walks every control there and comes back round,
+ *     never held in one place; what a pointer can use there (a pointer cursor, an onclick, a drag handle: the page's
+ *     own sign that a thing is clickable) is reached by the walk, itself or through a control it labels;
+ *   - 2.4.7: every stop shows its focus (an outline drawn, or, where the page draws none, a border that changes), and
+ *     its middle can be seen: no fixed bar and no box's edge hides it;
+ *   - 4.1.2: a control that shows a state shows it to assistive tech too: the open tab, the chosen button of each
+ *     toggle group, the header's two mode toggles; and each header toggle has a name that says what it does.
+ *
+ * Today's gaps are pinned and name their candidate, so the gate stays green and a change shows; each check also runs
+ * on a planted fault and must find it.
+ *
+ * made with love for performance testing
+ */
+
+test.describe.configure({ timeout: 180000 });
+
+const KEY_CANDIDATE = {
+  mouseOnly: CANDIDATE.mouseOnly,
+  drag: CANDIDATE.drag,
+  state: CANDIDATE.state,
+  hiddenFocus: CANDIDATE.hiddenFocus,
+  names: CANDIDATE.selectName,
+};
+
+interface Stop { key: string; desc: string; outline: boolean; borderChanged: boolean; hidden: string | null }
+
+/**
+ * Tabs from the page's top (a click on its empty corner, as a reader puts the caret there) until focus comes back to
+ * the first stop or leaves the page. Each stop is marked in the page (data-w23-stop), so the pointer sweep can ask
+ * whether the walk reached a thing.
+ */
+async function walk(page: Page, max = 900): Promise<{ stops: Stop[]; trapped: string | null; ended: string }> {
+  await page.evaluate(() => document.querySelectorAll('[data-w23-stop]').forEach((e) => e.removeAttribute('data-w23-stop')));
+  // a mark of this walk only: every stop is numbered afresh, so a stop of an earlier walk cannot read as a repeat
+  // from the page's top: a click in its corner, with the page scrolled back up first (a click lower down would
+  // start the walk there)
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.mouse.click(1, 1);
+  await page.mouse.move(1, 1);
+  const stops: Stop[] = [];
+  const seen = new Map<string, number>();
+  let trapped: string | null = null;
+  let ended = 'limit';
+  for (let i = 0; i < max; i++) {
+    await page.keyboard.press('Tab');
+    const s = await page.evaluate((n) => {
+      const a = document.activeElement as HTMLElement | null;
+      if (!a || a === document.body || a === document.documentElement) return null;
+      const again = a.getAttribute('data-w23-stop');
+      if (again !== null) return { key: again, desc: '', outline: true, borderChanged: true, hidden: null };
+      a.setAttribute('data-w23-stop', String(n));
+      const cs = getComputedStyle(a);
+      const outline = cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 1;
+      // where no outline is drawn, the border must change with focus: read it focused, then without the focus styles
+      // (an unfocused copy beside it, same classes and place: blurring the control itself can make the page redraw)
+      let borderChanged = false;
+      if (!outline && a.parentElement) {
+        const focused = cs.borderTopColor + cs.borderBottomColor + cs.boxShadow;
+        const copy = a.cloneNode(false) as HTMLElement;
+        copy.removeAttribute('id');
+        copy.style.visibility = 'hidden';
+        copy.style.position = 'absolute';
+        a.parentElement.insertBefore(copy, a.nextSibling);
+        const c2 = getComputedStyle(copy);
+        const rest = c2.borderTopColor + c2.borderBottomColor + c2.boxShadow;
+        copy.remove();
+        borderChanged = focused !== rest;
+      }
+      // its middle must be this control: not under a fixed bar, not past a box's edge
+      const r = a.getBoundingClientRect();
+      let hidden: string | null = null;
+      if (r.width > 0 && r.height > 0) {
+        const x = Math.min(Math.max(r.left + r.width / 2, 0), innerWidth - 1);
+        const y = Math.min(Math.max(r.top + r.height / 2, 0), innerHeight - 1);
+        const top = document.elementFromPoint(x, y);
+        if (top && top !== a && !a.contains(top) && !(a.tagName === 'LABEL' && a.contains(top))) {
+          hidden = top.tagName.toLowerCase() + (top.id ? '#' + top.id : '') + '.' + String((top as HTMLElement).className || '').split(' ')[0];
+        }
+      }
+      const desc = a.tagName.toLowerCase() + (a.id ? '#' + a.id : '') + '.' + String(a.className || '').split(' ')[0]
+        + ' "' + ((a.getAttribute('aria-label') || a.textContent || (a as HTMLInputElement).placeholder || '').trim().slice(0, 30)) + '"';
+      return { key: String(n), desc, outline, borderChanged, hidden };
+    }, i);
+    if (!s) { ended = 'left the page'; break; }
+    const at = seen.get(s.key);
+    if (at !== undefined) {
+      if (at === 0) { ended = 'came round'; break; }
+      trapped = `${s.desc} came back after ${stops.length - at} stops, not the first stop`;
+      ended = 'trapped';
+      break;
+    }
+    seen.set(s.key, stops.length);
+    stops.push(s);
+  }
+  return { stops, trapped, ended };
+}
+
+/**
+ * What a pointer can use in the header, the tab bar, the filter bar and the open tab, and the walk did not reach:
+ * the thing itself was no stop, no ancestor was (a control's own parts), and it is not a label of a control that was.
+ * A container whose own action differs from its children's (a table row that opens its charts) is not reached
+ * through a button inside it. One entry per unreached thing; its parts are not listed again.
+ */
+async function unreached(page: Page, tab: string): Promise<string[]> {
+  return page.evaluate((t) => {
+    const roots = [document.querySelector('header.report-header'), document.getElementById('tabNav'),
+      document.getElementById('filterBar'), document.getElementById('tab-' + t)];
+    const out: Element[] = [];
+    const reached = (el: Element) => {
+      for (let e: Element | null = el; e; e = e.parentElement) if (e.hasAttribute('data-w23-stop')) return true;
+      if (el.tagName === 'LABEL') {
+        const c = (el as HTMLLabelElement).control;
+        if (c && c.hasAttribute('data-w23-stop')) return true;
+      }
+      return false;
+    };
+    for (const root of roots) {
+      if (!root) continue;
+      for (const el of Array.from(root.querySelectorAll('*'))) {
+        const he = el as HTMLElement;
+        if (he.offsetParent === null) continue;
+        const r = he.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) continue;
+        const cs = getComputedStyle(he);
+        if (cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
+        const own = he.hasAttribute('onclick') || he.getAttribute('draggable') === 'true';
+        const cursor = cs.cursor;
+        const parentCursor = he.parentElement ? getComputedStyle(he.parentElement).cursor : '';
+        const pointer = ['pointer', 'grab', 'move', 'help', 'col-resize'].includes(cursor) && cursor !== parentCursor;
+        if (!own && !pointer) continue;
+        if (reached(he)) continue;
+        if (out.some((o) => o.contains(he))) continue;
+        out.push(he);
+      }
+    }
+    return out.map((e) => {
+      const he = e as HTMLElement;
+      return he.tagName.toLowerCase() + (he.id ? '#' + he.id : '') + '.' + String(he.className || '').split(' ')[0]
+        + (he.hasAttribute('onclick') ? '[onclick]' : '') + (he.getAttribute('draggable') === 'true' ? '[draggable]' : '')
+        + ' ' + getComputedStyle(he).cursor;
+    });
+  }, tab);
+}
+
+/** What a pointer reaches and the keyboard does not, today: each kind names its candidate. */
+const MOUSE_ONLY: Array<{ re: RegExp; candidate: string; what: string }> = [
+  { re: /^label\.(checked)?\s*pointer$|^label\.checked pointer$|^label\. pointer$/, candidate: KEY_CANDIDATE.mouseOnly, what: 'a sampler chip of the filter bar (its checkbox is display:none) and its colour dot' },
+  { re: /^tr\.[\w-]*\[onclick\]/, candidate: KEY_CANDIDATE.mouseOnly, what: 'a Requests row (opens its charts) or an Errors row (opens its details)' },
+  { re: /^span\.info-icon help$/, candidate: KEY_CANDIDATE.mouseOnly, what: 'an ⓘ whose words are a title tooltip' },
+  { re: /^span\.chart-drag-handle grab$/, candidate: KEY_CANDIDATE.drag, what: 'a chart\'s drag handle (chart order)' },
+  { re: /^th\.[\w-]*(\[draggable\])? pointer$|^th\.\S*\[draggable\]/, candidate: KEY_CANDIDATE.drag, what: 'a column header (drag to reorder)' },
+];
+
+function explain(entry: string): string | null {
+  const hit = MOUSE_ONLY.find((m) => m.re.test(entry));
+  return hit ? hit.candidate : null;
+}
+
+/** Where today's walk shows a stop it hides: K2's Requests table, its last column's ⊕ past the table box's edge. */
+const HIDDEN_KNOWN: Array<{ id: string; tab: string; re: RegExp }> = [
+  { id: 'K2', tab: 'samplers', re: /^button\.wir-seed-btn "⊕"$/ },
+];
+
+/** Where no outline is drawn and the border's change is the focus (the search boxes, the Notes textarea). */
+const WALKS: Array<{ id: string; tabs?: string[] }> = [
+  { id: 'E26' },
+  { id: 'E02', tabs: ['samplers', 'errors'] },
+  { id: 'CMP', tabs: ['compare'] },
+  { id: 'K2', tabs: ['samplers', 'tool'] },
+  { id: 'E25', tabs: ['asserts'] },
+];
+
+WALKS.forEach((w, wi) => {
+  test(`[WIR-W24-${String(44 + wi).padStart(3, '0')}] keyboard: Tab walks every ${w.tabs ? w.tabs.join(' and ') + ' tab' : 'tab'} of ${w.id}, comes round, shows each focus, and reaches what a pointer can use, but the pinned ones`, async ({ browser }) => {
+    const { context, page } = await openReport(browser, w.id, MODES[0]);
+    try {
+      const tabs = w.tabs || await visibleTabs(page);
+      const problems: string[] = [];
+      const pinned = new Set<string>();
+      for (const tab of tabs) {
+        await showTab(page, tab);
+        const r = await walk(page);
+        if (r.stops.length < 10) problems.push(`${tab}: only ${r.stops.length} stops`);
+        if (r.ended === 'trapped' || r.ended === 'limit') problems.push(`${tab}: ${r.trapped || 'the walk did not come round in 900 presses'}`);
+        for (const s of r.stops) {
+          if (!s.outline && !s.borderChanged) problems.push(`${tab}: no focus shown on ${s.desc}`);
+          if (s.hidden) {
+            if (HIDDEN_KNOWN.some((h) => h.id === w.id && h.tab === tab && h.re.test(s.desc))) pinned.add(KEY_CANDIDATE.hiddenFocus);
+            else problems.push(`${tab}: ${s.desc} is focused under ${s.hidden}`);
+          }
+        }
+        for (const u of await unreached(page, tab)) {
+          const c = explain(u);
+          if (c) pinned.add(c);
+          else problems.push(`${tab}: a pointer can use ${u}, the keyboard never reaches it`);
+        }
+      }
+      expect(problems).toEqual([]);
+      expect(pinned.has(KEY_CANDIDATE.mouseOnly), `${KEY_CANDIDATE.mouseOnly}: the sampler chips are mouse-only on ${w.id}; if not, read the page again and close the candidate`).toBe(true);
+      if (w.id === 'K2' && tabs.includes('samplers')) expect(pinned.has(KEY_CANDIDATE.hiddenFocus), `${KEY_CANDIDATE.hiddenFocus} pinned on K2`).toBe(true);
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+test('[WIR-W24-049] keyboard: a Requests row\'s charts and an Errors row\'s details open by mouse, and no key opens them (pinned)', async ({ browser }) => {
+  const { context, page } = await openReport(browser, 'E26', MODES[0]);
+  try {
+    await showTab(page, 'samplers');
+    // every stop of the walk inside the first request row: Enter and Space on each never opens its charts
+    const r = await walk(page);
+    const inRow = await page.$$eval('#samplerTable tbody tr[data-sampler] [data-w23-stop]', (es) => es.length);
+    expect(r.stops.length).toBeGreaterThan(10);
+    expect(inRow, 'the walk reaches buttons inside the rows').toBeGreaterThan(0);
+    const rowFocusable = await page.$$eval('#samplerTable tbody tr[onclick]', (rs) => rs.filter((x) => (x as HTMLElement).tabIndex >= 0).length);
+    expect(rowFocusable, `${KEY_CANDIDATE.mouseOnly}: no Requests row takes focus today`).toBe(0);
+    await page.click('#samplerTable tbody tr[onclick] td:nth-child(3)');
+    await expect(page.locator('#samplerTable .sampler-detail-row')).toHaveCount(1);
+    await showTab(page, 'errors');
+    const errFocusable = await page.$$eval('#errorDetailsTable tbody tr[onclick]', (rs) => rs.filter((x) => (x as HTMLElement).tabIndex >= 0).length);
+    expect(errFocusable, `${KEY_CANDIDATE.mouseOnly}: no Errors row takes focus today`).toBe(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test('[WIR-W24-050] keyboard: the time range is set only by dragging on a chart; its two boxes are read-only (pinned)', async ({ browser }) => {
+  const { context, page } = await openReport(browser, 'E26', MODES[0]);
+  try {
+    await showTab(page, 'timeline');
+    const before = await page.inputValue('#timeRangeStart');
+    await page.focus('#timeRangeStart');
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('2023-11-15 00:13:40');
+    await page.keyboard.press('Enter');
+    await settle(page);
+    expect(await page.inputValue('#timeRangeStart'), `${KEY_CANDIDATE.drag}: typing in the time range changes nothing today`).toBe(before);
+    expect(await page.getAttribute('#timeRangeStart', 'readonly')).not.toBeNull();
+  } finally {
+    await context.close();
+  }
+});
+
+/** The open tab, each toggle group's chosen button and the header's mode toggles: their state as assistive tech reads it. */
+async function states(page: Page): Promise<{ tabs: string[]; groups: string[]; header: string[] }> {
+  return page.evaluate(() => {
+    const said = (el: Element) => el.getAttribute('aria-selected') === 'true' || el.getAttribute('aria-current') === 'true'
+      || el.getAttribute('aria-current') === 'page' || el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-checked') === 'true';
+    const tabs = Array.from(document.querySelectorAll('.tab-btn.active')).filter((b) => !said(b)).map((b) => (b as HTMLElement).dataset.tab || '');
+    const groups = Array.from(document.querySelectorAll('#filterBar .filter-btn-group')).map((g) => {
+      const on = g.querySelector('.active');
+      return on && !said(on) ? (g.id || g.className) + ': ' + (on.textContent || '').trim() : '';
+    }).filter(Boolean);
+    const header = ['cbModeToggle', 'darkModeToggle'].map((id) => {
+      const b = document.getElementById(id);
+      return b && !b.hasAttribute('aria-pressed') && !b.hasAttribute('aria-checked') ? id : '';
+    }).filter(Boolean);
+    return { tabs, groups, header };
+  });
+}
+
+test('[WIR-W24-051] state: the open tab, each toggle group\'s choice and the header\'s mode toggles say their state to assistive tech, but the pinned ones', async ({ browser }) => {
+  const { context, page } = await openReport(browser, 'E26', MODES[0]);
+  try {
+    const s = await states(page);
+    // today: none says it (C-0279); pinned as exactly what is there, so a fix of any one shows
+    expect(s.tabs, `${KEY_CANDIDATE.state}: the open tab is shown by colour only`).toEqual(['summary']);
+    expect(s.groups.length, `${KEY_CANDIDATE.state}: every toggle group of the filter bar shows its choice by colour only`).toBeGreaterThanOrEqual(3);
+    expect(s.header, `${KEY_CANDIDATE.state}: the header's mode toggles carry no pressed state`).toEqual(['cbModeToggle', 'darkModeToggle']);
+    // and the header's toggles are named by their icon (C-0270): the name a screen reader reads
+    const names = await page.evaluate(() => ['cbModeToggle', 'darkModeToggle', 'timeModeToggle'].map((id) => {
+      const b = document.getElementById(id) as HTMLElement;
+      return (b.getAttribute('aria-label') || b.textContent || '').trim();
+    }));
+    expect(names, `${KEY_CANDIDATE.names}: the three icon toggles' names are their icons`).toEqual(['\u{1F441}', '\u263E', '\u{1F553}']);
+  } finally {
+    await context.close();
+  }
+});
+
+// ---------------------------------------------------------------- planted faults
+
+test('[WIR-W24-105] planted: the walk finds a focus drawn with no outline, a control taken out of the walk, a trap and a fixed bar over a control', async ({ browser }) => {
+  const { context, page } = await openReport(browser, 'E26', MODES[0]);
+  try {
+    await showTab(page, 'summary');
+    await page.addStyleTag({ content: '.tab-btn:focus-visible { outline: none !important; }' });
+    await page.evaluate(() => {
+      (document.getElementById('filterBarToggle') as HTMLElement).tabIndex = -1;
+      const bar = document.createElement('div');
+      bar.id = 'w23-planted-bar';
+      bar.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:110px;background:#fff;z-index:9999';
+      document.body.appendChild(bar);
+    });
+    const r = await walk(page);
+    expect(r.stops.some((s) => /^button\.tab-btn/.test(s.desc) && !s.outline && !s.borderChanged), 'a tab button with no focus shown').toBe(true);
+    expect(r.stops.some((s) => s.hidden === 'div#w23-planted-bar.'), 'a control under the planted bar').toBe(true);
+    const u = await unreached(page, 'summary');
+    expect(u.some((x) => /^button#filterBarToggle/.test(x)), 'the Filters button the walk no longer reaches').toBe(true);
+    // a trap: Tab from the Palette's first button always comes back to it
+    await page.evaluate(() => {
+      const b = document.querySelector('#paletteToggle .filter-toggle-btn') as HTMLElement;
+      b.addEventListener('keydown', (e) => { if (e.key === 'Tab') { e.preventDefault(); b.focus(); } });
+      document.getElementById('w23-planted-bar')!.remove();
+    });
+    const t = await walk(page);
+    expect(t.ended, `the walk is held on the Palette button (${t.stops.length} stops: ${t.stops.slice(-3).map((s) => s.desc).join(' | ')})`).toBe('trapped');
+  } finally {
+    await context.close();
+  }
+});
+
+test('[WIR-W24-106] planted: the state check finds a tab that says its state once the page says it', async ({ browser }) => {
+  const { context, page } = await openReport(browser, 'E26', MODES[0]);
+  try {
+    await page.evaluate(() => {
+      document.querySelectorAll('.tab-btn').forEach((b) => { b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(b.classList.contains('active'))); });
+      document.getElementById('darkModeToggle')!.setAttribute('aria-pressed', 'false');
+    });
+    const s = await states(page);
+    expect(s.tabs, 'a tab that says it is selected is not listed').toEqual([]);
+    expect(s.header).toEqual(['cbModeToggle']);
+  } finally {
+    await context.close();
+  }
+});
