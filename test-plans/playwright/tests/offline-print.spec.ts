@@ -126,7 +126,12 @@ function markupOf(html: string): { markup: string; styles: string[] } {
     if (html.startsWith('<!--', lt)) { const e = html.indexOf('-->', lt + 4); i = e < 0 ? html.length : e + 3; continue; }
     const m = /^<(script|style)\b[^>]*>/i.exec(html.slice(lt, lt + 400));
     if (m) {
-      const close = html.toLowerCase().indexOf('</' + m[1].toLowerCase(), lt + m[0].length);
+      // found in the text itself, never in a lowercased copy: lowercasing is not one unit for one (İ becomes i and a
+      // combining dot), so a copy's index past a sampler named "İ" lands later in the page (WIR-W22-109)
+      const closing = new RegExp('</' + m[1], 'ig');
+      closing.lastIndex = lt + m[0].length;
+      const found = closing.exec(html);
+      const close = found ? found.index : -1;
       const end = close < 0 ? html.length : close;
       if (m[1].toLowerCase() === 'style') styles.push(html.slice(lt + m[0].length, end));
       out += m[0] + '</' + m[1] + '>';
@@ -140,7 +145,24 @@ function markupOf(html: string): { markup: string; styles: string[] } {
   return { markup: out, styles };
 }
 
-const LOADING_ATTRIBUTES = /\s(src|href|srcset|poster|data|background|action|formaction|xlink:href|ping|manifest|cite|codebase|longdesc)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi;
+const LOADING_ATTRIBUTES = new Set(['src', 'href', 'srcset', 'poster', 'data', 'background', 'action', 'formaction',
+  'xlink:href', 'ping', 'manifest', 'cite', 'codebase', 'longdesc']);
+
+/**
+ * Each attribute of each tag in the markup, as a browser reads them: a tag runs from `<` and a letter to its `>` outside
+ * quotes, and its attributes are read one after another, so neither the text between tags nor the text inside a quoted
+ * value is read as an attribute. A sampler named `<img src=x>` is written `&lt;img src=x&gt;`, as text and in a title,
+ * and loads nothing (WIR-W22-109; the error tier's N21-N25 run holds 120 such names, M-WIR-ROBUSTNESS-02).
+ */
+function attributesOf(markup: string): { name: string; value: string }[] {
+  const out: { name: string; value: string }[] = [];
+  for (const tag of markup.matchAll(/<[a-zA-Z][^\s/>]*((?:"[^"]*"|'[^']*'|[^"'>])*)>/g)) {
+    for (const a of tag[1].matchAll(/([^\s"'>/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g)) {
+      out.push({ name: a[1].toLowerCase(), value: a[2] || '' });
+    }
+  }
+  return out;
+}
 
 /** What in one built report could make it reach outside its own folder. */
 function staticProblems(file: string): string[] {
@@ -148,9 +170,10 @@ function staticProblems(file: string): string[] {
   const name = path.relative(RESULTS, file).replace(/\\/g, '/');
   const problems: string[] = [];
   const { markup, styles: styleBodies } = markupOf(html);
-  for (const m of markup.matchAll(LOADING_ATTRIBUTES)) {
-    const attr = m[1].toLowerCase();
-    const raw = m[2].replace(/^["']|["']$/g, '').trim();
+  const attributes = attributesOf(markup);
+  for (const { name: attr, value } of attributes) {
+    if (!LOADING_ATTRIBUTES.has(attr)) continue;
+    const raw = value.replace(/^["']|["']$/g, '').trim();
     for (const v of attr === 'srcset' ? raw.split(',').map((x) => x.trim().split(/\s+/)[0]) : [raw]) {
       if (!v || v.startsWith('#') || /^(data|blob|javascript|about):/i.test(v)) continue;
       if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(v)) { problems.push(`${name}: ${attr}="${v}" names an address outside the file`); continue; }
@@ -163,7 +186,7 @@ function staticProblems(file: string): string[] {
   if (/<base\b/i.test(markup)) problems.push(`${name}: a <base> element`);
   // styles: the <style> bodies and style attributes
   const styles = styleBodies.join('\n') +
-    [...markup.matchAll(/\sstyle\s*=\s*("[^"]*"|'[^']*')/gi)].map((m) => m[1]).join('\n');
+    attributes.filter((a) => a.name === 'style').map((a) => a.value).join('\n');
   for (const m of styles.matchAll(/url\(\s*(['"]?)([^'")]*)\1\s*\)/gi)) {
     if (!/^data:/i.test(m[2].trim()) && !m[2].trim().startsWith('#')) problems.push(`${name}: CSS url(${m[2]})`);
   }
@@ -705,4 +728,16 @@ test.describe('W22: each check fails on its planted fault', () => {
       expect(d.length, `the check found nothing wrong with planted fault ${f.name}`).toBeGreaterThan(0);
     });
   }
+
+  // The other side of 101-103: markup a report holds as text loads nothing, so the scan must not read it as a tag. A
+  // sampler or a message named `<img src=x>` is written escaped, between tags and inside a quoted value (a title), and
+  // a sampler named "İ" before the scripts must not move where a script ends. The error tier's N21-N25 run carries 120
+  // such names and 61 "İ" (M-WIR-ROBUSTNESS-02): the scan read each name as an address, and report.js as markup.
+  test('[WIR-W22-109] planted on E02: hostile markup as text and in a quoted value, and "İ" before the scripts: the scan finds nothing', async ({}, testInfo) => {
+    const hostile = '&lt;img src=x onerror=&quot;window.__wirPwned=1&quot;&gt; &lt;a href=&quot;javascript:window.__wirPwned=1&quot;&gt;x&lt;/a&gt; &lt;iframe src=&quot;../outside.html&quot;&gt;&lt;/iframe&gt; &lt;div style=&quot;background:url(img.png)&quot;&gt; ' + 'İ'.repeat(100);
+    const file = mutant(getReportPath('E02'), once('</title>', `</title><span title="${hostile}">${hostile}</span>`),
+      testInfo.outputPath('planted'), 'markup-as-text', true);
+    expect(markupOf(fs.readFileSync(file, 'utf8')).markup, 'a script\'s text read as markup').not.toContain('function escapeHtml');
+    expect(staticProblems(file), 'markup written as text read as an address').toEqual([]);
+  });
 });
