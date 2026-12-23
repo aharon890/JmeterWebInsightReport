@@ -29,7 +29,7 @@ const KEY_CANDIDATE = {
   names: CANDIDATE.selectName,
 };
 
-interface Stop { key: string; desc: string; outline: boolean; borderChanged: boolean; hidden: string | null }
+interface Stop { key: string; desc: string; outline: boolean; borderChanged: boolean; hidden: string | null; pastEdge: boolean }
 
 /**
  * Tabs from the page's top (a click on its empty corner, as a reader puts the caret there) until focus comes back to
@@ -84,9 +84,14 @@ async function walk(page: Page, max = 900): Promise<{ stops: Stop[]; trapped: st
           hidden = top.tagName.toLowerCase() + (top.id ? '#' + top.id : '') + '.' + String((top as HTMLElement).className || '').split(' ')[0];
         }
       }
+      // past the right edge of the box it scrolls in: what the known fault below is
+      let pastEdge = false;
+      for (let b = a.parentElement; b; b = b.parentElement) {
+        if (['auto', 'scroll'].includes(getComputedStyle(b).overflowX) && r.left + r.width / 2 > b.getBoundingClientRect().left + b.clientLeft + b.clientWidth) pastEdge = true;
+      }
       const desc = a.tagName.toLowerCase() + (a.id ? '#' + a.id : '') + '.' + String(a.className || '').split(' ')[0]
         + ' "' + ((a.getAttribute('aria-label') || a.textContent || (a as HTMLInputElement).placeholder || '').trim().slice(0, 30)) + '"';
-      return { key: String(n), desc, outline, borderChanged, hidden };
+      return { key: String(n), desc, outline, borderChanged, hidden, pastEdge };
     }, i);
     if (!s) { ended = 'left the page'; break; }
     const at = seen.get(s.key);
@@ -167,8 +172,11 @@ function explain(entry: string): string | null {
  * Where today's walk shows a stop it hides: K2's Requests table, its last column's ⊕ past the table box's edge. Which
  * control sits on that edge follows the width of the system font, so on macOS it is two others, of the same fault.
  */
-const HIDDEN_KNOWN: Array<{ id: string; tab: string; re: RegExp }> = [
+const HIDDEN_KNOWN: Array<{ id: string; tab: string; re: RegExp; onlyPastEdge?: boolean }> = [
   { id: 'K2', tab: 'samplers', re: /^button\.wir-seed-btn "⊕"$/ },
+  // E02 is a live run, so its numbers, and with them its columns, are other ones each time it is built: on 2026-12-23 the
+  // table came out 11 px wider than its box (1177 in 1166). Only where the button lies past the box's edge
+  { id: 'E02', tab: 'samplers', re: /^button\.wir-seed-btn "⊕"$/, onlyPastEdge: true },
   ...(MAC ? [
     { id: 'K2', tab: 'samplers', re: /^button#samplerTable-sort-14\.wir-sort-btn "Apdex"$/ },
     { id: 'E25', tab: 'asserts', re: /^button\.wir-link "Disable"$/ },
@@ -199,7 +207,7 @@ WALKS.forEach((w, wi) => {
         for (const s of r.stops) {
           if (!s.outline && !s.borderChanged) problems.push(`${tab}: no focus shown on ${s.desc}`);
           if (s.hidden) {
-            if (HIDDEN_KNOWN.some((h) => h.id === w.id && h.tab === tab && h.re.test(s.desc))) pinned.add(KEY_CANDIDATE.hiddenFocus);
+            if (HIDDEN_KNOWN.some((h) => h.id === w.id && h.tab === tab && h.re.test(s.desc) && (!h.onlyPastEdge || s.pastEdge))) pinned.add(KEY_CANDIDATE.hiddenFocus);
             else problems.push(`${tab}: ${s.desc} is focused under ${s.hidden}`);
           }
         }

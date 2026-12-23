@@ -29,6 +29,7 @@ const KNOWN = {
     'WIR-W90-010 standalone zip': 'F-320',
     'WIR-W90-011 SLF4J': 'F-320',
     'WIR-W90-011 d3': 'C-9002',
+    'WIR-W90-011 ZRender': 'C-9002',
     'WIR-W90-018 README.md': 'C-9003',
 };
 
@@ -284,6 +285,9 @@ function judge({ out, tag, docker = true, known = KNOWN }) {
         const parts = [
             ['d3', 'the JAR', 'released-jar', 'static/js/echarts.min.js', ['Mike Bostock', 'Redistributions in binary form must reproduce the above copyright notice'],
                 "ECharts 5.5.0's LICENSE, \"Apache ECharts Subcomponents\", and its licenses/LICENSE-d3 (BSD 3-Clause)"],
+            // In the same file, under a licence of its own: its header there has the name and a link, not the conditions
+            ['ZRender', 'the JAR', 'released-jar', 'static/js/echarts.min.js', ['Baidu Inc.', 'Redistributions in binary form must reproduce the above copyright notice'],
+                "ZRender 5.5.0's own LICENSE (BSD 3-Clause), the drawing library inside echarts.min.js"],
             ['SLF4J', 'the standalone zip', 'standalone', 'lib/slf4j-api-1.7.36.jar', ['QOS.ch', 'The above copyright notice and this permission notice shall be'],
                 "SLF4J's licence (MIT)"],
         ];

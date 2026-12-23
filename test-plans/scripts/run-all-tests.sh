@@ -953,6 +953,53 @@ if should_run E35; then
 fi
 
 # -----------------------------------------------------------------------------
+#  E37 — A run across a daylight-saving change (M-WIR-COMPATIBILITY-01)
+#
+#  `-g -o` by a JVM in New York over a four-minute run in whose middle the clocks go
+#  back (2026-11-01 06:00 UTC: 01:59:59 EDT, then 01:00:00 EST), written by
+#  builder-machine.js as C53's is: requests every second, failures and markers on
+#  each side of the change, and server data. Every
+#  other fixture is built in the zone of the machine that runs this, and none crosses
+#  a change, so a page clock that keeps the offset of the run's start passed them
+#  all. clock-change.spec.ts reads the page against wall-clock times written by hand.
+#  No row nests, so R07 holds it to JMeter's Aggregate Report over the file.
+# -----------------------------------------------------------------------------
+if should_run E37; then
+    E37_DIR="$RESULTS_DIR/E37"
+    E37_INPUTS="$RESULTS_DIR/E37-inputs"
+    e37_status="PASS"; e37_note=""
+    e37_report="$E37_DIR/E37-report.html"
+
+    rm -rf "$E37_DIR" "$E37_INPUTS"
+    if _report_survived_rm "$e37_report" "$RESULTS_DIR/E37-jmeter.log"; then
+        e37_status="FAIL"; e37_note="could not remove the previous report; not running over it"
+    elif ! node "$TEST_PLANS/scripts/builder-machine.js" inputs "$E37_INPUTS" clocks-back > "$RESULTS_DIR/E37-jmeter.log" 2>&1; then
+        e37_status="FAIL"; e37_note="builder-machine.js wrote no inputs"
+    else
+        echo "[E37] A run across a daylight-saving change — -g -o in New York's zone ..."
+        JVM_ARGS="${JVM_ARGS:-} -Duser.timezone=America/New_York" \
+        run_jmeter -g "$E37_INPUTS/run.jtl" -o "$E37_DIR" \
+            -Jwebinsight.report.filename=E37-report.html \
+            -Jwebinsight.report.annotations="$E37_INPUTS/annotations.json" \
+            -Jwebinsight.report.serverasserts="$E37_INPUTS/server.json" \
+            -Jwebinsight.report.servermetrics="$E37_INPUTS/server.csv" \
+            >> "$RESULTS_DIR/E37-jmeter.log" 2>&1
+    fi
+
+    if ! file_exists "$e37_report"; then
+        e37_status="FAIL"; e37_note="$(append_note "$e37_note" "HTML not generated")"
+    fi
+    if log_has_stacktrace "$RESULTS_DIR/E37-jmeter.log"; then
+        e37_status="FAIL"; e37_note="$(append_note "$e37_note" "Stack trace in log")"
+    fi
+
+    [[ "$e37_status" == "PASS" ]] && write_fixture_stamp "$E37_DIR"
+
+    record E37 "A run across a daylight-saving change" "$e37_status" "$e37_note"
+    echo "E37,Daylight-saving change,display,local,run.jtl,$e37_status,true,true,$e37_note,$(iso_timestamp)" >> "$CSV_REPORT"
+fi
+
+# -----------------------------------------------------------------------------
 #  K1, K2 — a k6 run's report (spec 001, US3; spec 002)
 #
 #  The report of a k6 run, built by the report's own k6 adapter with no JMeter

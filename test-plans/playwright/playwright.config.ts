@@ -25,6 +25,17 @@ const isCI = !!process.env.CI;
 // snapshots and the screencast again for one failure you are chasing.
 const fullCapture = !!process.env.WIR_FULL_TRACE;
 
+// The browser. Chromium unless WIR_BROWSER names another: every runner, gate and count uses Chromium,
+// and Firefox and WebKit are run by hand or by the test system (M-WIR-COMPATIBILITY-01):
+//   npx playwright install firefox webkit
+//   WIR_BROWSER=firefox npx playwright test
+// A name it does not know is refused, so a misspelt one never passes as a green run of another browser.
+const BROWSERS = ['chromium', 'firefox', 'webkit'] as const;
+const browser = (process.env.WIR_BROWSER || 'chromium') as typeof BROWSERS[number];
+if (!BROWSERS.includes(browser)) {
+  throw new Error(`WIR_BROWSER=${process.env.WIR_BROWSER}: expected one of ${BROWSERS.join(', ')}`);
+}
+
 export default defineConfig({
   testDir: './tests',
   // Refuses to start when the pre-generated reports are missing or older than the
@@ -58,6 +69,6 @@ export default defineConfig({
     video: 'off',
   },
   projects: [
-    { name: 'chromium', use: { browserName: 'chromium' } },
+    { name: browser, use: { browserName: browser } },
   ],
 });

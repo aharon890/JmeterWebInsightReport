@@ -17,6 +17,9 @@ on:
       - 'docs/**'
       - 'examples/**'
       - 'test-plans/run-data/**'
+      - 'test-plans/goldens/**'
+      - 'test-plans/scripts/run-goldens.sh'
+      - 'test-plans/scripts/builder-machine.js'
       - '.github/workflows/cross-os.yml'
   workflow_dispatch:
 
@@ -36,6 +39,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+        # The oldest Java the plugin supports and the newest there is (27, 2026-12): the same commands on both
+        java: ['21', '27']
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
@@ -44,10 +49,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Java 21
+      - name: Set up Java ${{ matrix.java }}
         uses: actions/setup-java@v4
         with:
-          java-version: '21'
+          java-version: ${{ matrix.java }}
           distribution: 'temurin'
           cache: maven
 
@@ -72,6 +77,14 @@ jobs:
           rm -f apache-jmeter-${JMETER_VERSION}/lib/ext/jmeter-web-insight-report-*.jar
           cp jmeter-web-insight-report/target/jmeter-web-insight-report-*.jar apache-jmeter-${JMETER_VERSION}/lib/ext/
           ls apache-jmeter-${JMETER_VERSION}/lib/ext | grep insight
+
+      # Every file the plugin writes, on this system and Java: the 36 golden cases byte for byte, then one run built
+      # under nine languages, in six time zones and across three daylight-saving changes (M-WIR-COMPATIBILITY-01)
+      - name: The golden cases, byte for byte
+        run: JMETER_HOME="$PWD/apache-jmeter-${JMETER_VERSION}" ./test-plans/scripts/run-goldens.sh
+
+      - name: The building machine's language, time zone and clock changes
+        run: JMETER_HOME="$PWD/apache-jmeter-${JMETER_VERSION}" ./test-plans/scripts/run-config-tests.sh --stages C52-C53
 
       - name: Prepare a run folder (the goldens' fixed JTL, annotations and CSV)
         run: |
@@ -175,8 +188,11 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: cross-os-${{ matrix.os }}
+          name: cross-os-${{ matrix.os }}-java${{ matrix.java }}
           path: |
             run/
             ex/
+            test-results/_goldens/
+            test-results/config-tests/*/judge.log
+            test-results/config-tests/*/*/console.txt
           retention-days: 7

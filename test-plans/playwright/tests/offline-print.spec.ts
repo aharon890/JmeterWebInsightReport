@@ -41,6 +41,9 @@ const CANDIDATE_CUT = 'C-0263';
 /** The charts a page break cuts in two today, measured 2026-12-22 (C-0263): the Summary chart's section is not one the
  *  print stylesheet keeps whole, and on E26 the Asserts and Server cards above it push it across the first page's end. */
 const CUT_TODAY: Record<string, string[]> = { E26: ['summary-response-time-chart'] };
+/** E37 has the same two cards, and there the chart passes the page's end by 10 of its 200 points on macOS (2026-12-23), so
+ *  with another system's font it may fit: cut or whole, that one chart. E26 is the one that shows the day it changes. */
+const CUT_BY_THE_FONT: Record<string, string[]> = { E37: ['summary-response-time-chart'] };
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 const RESULTS = path.join(ROOT, 'test-results');
@@ -602,7 +605,7 @@ test.describe('W22: offline and print (M-WIR-DISPLAY-04)', () => {
         const hasBaseline = fs.existsSync(path.join(path.dirname(file), 'baseline.json'));
         expect(pr.hiddenTabsPrinted, `${CANDIDATE_HIDDEN_TAB}: tabs not offered on screen, printed`).toEqual(hasBaseline ? [] : ['compare']);
         // C-0263: a chart a page break cuts in two.
-        expect(pr.cut, `${CANDIDATE_CUT}: ${pr.cutText.join('; ')}`).toEqual(CUT_TODAY[id] || []);
+        expect(pr.cut.filter((c) => !(CUT_BY_THE_FONT[id] || []).includes(c)), `${CANDIDATE_CUT}: ${pr.cutText.join('; ')}`).toEqual(CUT_TODAY[id] || []);
       } finally {
         await o.context.close();
       }
