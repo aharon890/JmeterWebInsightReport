@@ -421,6 +421,9 @@ test.describe('The chart agrees with the table', () => {
     // about a third of a core, on any run with a throughput or error-rate rule, from the
     // moment the Timeline tab was opened.
     await openTimeline(page, 'p95');
+    // The end of the metric switch's own animation is not idling: at 120 frames a second (a Mac's
+    // screen) its last quarter second alone was 28 repaints. The loop never ended.
+    await page.waitForTimeout(1000);
 
     const renders = await page.evaluate(async () => {
       const el = document.getElementById('response-time-chart');

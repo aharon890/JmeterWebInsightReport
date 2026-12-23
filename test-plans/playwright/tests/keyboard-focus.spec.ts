@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { loadClean, switchTab } from './helpers';
+import { loadClean, stepSelect, switchTab } from './helpers';
 
 /**
  * Focus that survives a re-render, and selects that are never rebuilt under the keyboard
@@ -333,7 +333,7 @@ test.describe('SF29: focus stays on the control that was pressed', () => {
     // Renamed: the row is found by the id it was saved under.
     await press(page, ruleRow(page, 'slow-api-p95').locator('.wir-edit-btn'));
     await page.locator('#editorId').click();
-    await page.keyboard.press('Control+A');
+    await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.type('slow-api-p95-renamed');
     await press(page, page.locator('#editorSave'));
     await expect(ruleRow(page, 'slow-api-p95-renamed').locator('.wir-edit-btn')).toBeFocused();
@@ -382,9 +382,9 @@ test.describe('SF30: a focused select is never rebuilt', () => {
 
     // Down to Active connections and back up: every arrow is a change, and none is a pick.
     await metric.focus();
-    await page.keyboard.press('ArrowDown');
+    await stepSelect(page, metric, 1);
     await expect(metric).toHaveValue('connections.active');
-    await page.keyboard.press('ArrowUp');
+    await stepSelect(page, metric, -1);
     await expect(metric).toHaveValue('connections.used.pct');
     await expect(kind, 'browsing the metrics reset the reducer the author chose').toHaveValue('p95');
     await expect(across).toHaveValue('avg');
@@ -395,7 +395,7 @@ test.describe('SF30: a focused select is never rebuilt', () => {
 
     // Up to `up` and leave it there: that is a pick, and it starts from the catalogue (min, min).
     await metric.focus();
-    await page.keyboard.press('ArrowUp');
+    await stepSelect(page, metric, -1);
     await expect(metric).toHaveValue('up');
     await expect(kind).toHaveValue('p95');
     await page.keyboard.press('Tab');
@@ -415,7 +415,7 @@ test.describe('SF30: a focused select is never rebuilt', () => {
     await editOrdersDb(page);
     const metric = page.locator('#serverEditor-metric');
     await metric.focus();
-    await page.keyboard.press('ArrowDown');
+    await stepSelect(page, metric, 1);
     await expect(metric).toHaveValue('connections.active');
     const box = (await page.locator('#serverEditorFoot .wir-btn', { hasText: 'Cancel' }).boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
