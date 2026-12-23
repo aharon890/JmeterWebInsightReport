@@ -27,8 +27,12 @@ const fullCapture = !!process.env.WIR_FULL_TRACE;
 
 // The browser. Chromium unless WIR_BROWSER names another: every runner, gate and count uses Chromium,
 // and Firefox and WebKit are run by hand or by the test system (M-WIR-COMPATIBILITY-01):
-//   npx playwright install firefox webkit
-//   WIR_BROWSER=firefox npx playwright test
+//   node node_modules/playwright-core/cli.js install firefox webkit
+//   WIR_BROWSER=webkit node node_modules/@playwright/test/cli.js test
+// Playwright's Firefox does not start on macOS 27 (2026-12-23, builds 1509 and 1522); there it runs in Playwright's own
+// container, from the repository's folder:
+//   docker run --rm --init --ipc=host -e WIR_BROWSER=firefox -v "$PWD":/wir -w /wir/test-plans/playwright \
+//     mcr.microsoft.com/playwright:v1.58.2-noble node node_modules/@playwright/test/cli.js test
 // A name it does not know is refused, so a misspelt one never passes as a green run of another browser.
 const BROWSERS = ['chromium', 'firefox', 'webkit'] as const;
 const browser = (process.env.WIR_BROWSER || 'chromium') as typeof BROWSERS[number];

@@ -38,6 +38,9 @@ const CANDIDATE_CONTROLS = 'C-0259';
 const CANDIDATE_HIDDEN_TAB = 'C-0260';
 const CANDIDATE_CUT = 'C-0263';
 
+/** Only Chromium writes a PDF from a script; on Firefox and WebKit (WIR_BROWSER) the offline half of this file runs. */
+const NO_PDF = 'page.pdf() is Chromium\'s: nothing is printed in this browser';
+
 /** The charts a page break cuts in two today, measured 2026-12-22 (C-0263): the Summary chart's section is not one the
  *  print stylesheet keeps whole, and on E26 the Asserts and Server cards above it push it across the first page's end. */
 const CUT_TODAY: Record<string, string[]> = { E26: ['summary-response-time-chart'] };
@@ -214,7 +217,10 @@ interface Offline { context: BrowserContext; page: Page; requests: string[]; ref
 
 /** A fresh context with no network: offline, and every request that is not a file beside the report refused and logged. */
 async function openOffline(browser: Browser, file: string): Promise<Offline> {
-  const context = await browser.newContext({ offline: true, viewport: VIEWPORT });
+  // Playwright's WebKit refuses files too when it is offline ("WebKit encountered an internal error"); there the route
+  // below alone refuses, and logs, every address outside the report's folder
+  const offline = browser.browserType().name() !== 'webkit';
+  const context = await browser.newContext({ offline, viewport: VIEWPORT });
   await context.addInitScript(() => { try { localStorage.setItem('wir_darkMode', 'false'); } catch (e) { /* ignore */ } });
   const dir = path.resolve(path.dirname(file));
   const own = (url: string) => { const f = fileOfUrl(url); return !!f && path.dirname(f) === dir; };
@@ -580,13 +586,19 @@ test.describe('W22: offline and print (M-WIR-DISPLAY-04)', () => {
   };
   REQUIRED_FIXTURES.forEach((id) => {
     const checkId = fixtureCheckId(id);
-    test(`[${checkId}] ${id}: opened with the network blocked it draws every chart; printed, every tab is there, no control, no chart cut`, async ({ browser }) => {
+    test(`[${checkId}] ${id}: opened with the network blocked it draws every chart; printed, every tab is there, no control, no chart cut`, async ({ browser, browserName }) => {
       const file = getReportPath(id);
       const o = await openOffline(browser, file);
       try {
         const page = o.page;
         const offered: string[] = await page.$$eval('.tab-btn', (bs) => bs.filter((b) => (b as HTMLElement).offsetParent).map((b) => (b as HTMLElement).dataset.tab!));
         const drawn = await chartsDrawnProblems(page, chartSet(file));
+        if (browserName !== 'chromium') {
+          const offline = requestProblems(o, file).concat(drawn);
+          test.info().annotations.push({ type: 'not printed', description: NO_PDF });
+          expect(offline, show(offline)).toEqual([]);
+          return;
+        }
         const pr = await printProblems(page, offered);
         const hasServerSeries = await page.evaluate(() => !!document.querySelector('#tab-server .wir-row-toggle'));
         const extra = await detailAndServerProblems(page, hasServerSeries);
@@ -612,7 +624,8 @@ test.describe('W22: offline and print (M-WIR-DISPLAY-04)', () => {
     });
   });
 
-  test('[WIR-W22-028] the printed E02 as measured: its controls and their labels in the PDF (C-0259), its squeezed charts (C-0258)', async ({ browser }) => {
+  test('[WIR-W22-028] the printed E02 as measured: its controls and their labels in the PDF (C-0259), its squeezed charts (C-0258)', async ({ browser, browserName }) => {
+    test.skip(browserName !== 'chromium', NO_PDF);
     const file = getReportPath('E02');
     const o = await openOffline(browser, file);
     try {
@@ -640,7 +653,8 @@ test.describe('W22: offline and print (M-WIR-DISPLAY-04)', () => {
       'response-codes-chart', 'response-time-chart', 'scatter-chart', 'summary-response-time-chart', 'throughput-chart']],
     ['031', 'CMP', 'compare', 2, null],
   ] as [string, string, string, number, string[] | null][]) {
-    test(`[WIR-W22-${n}] printed with the ${tab} tab on screen, its charts are whole (${id}); the others are squeezed today (${CANDIDATE_SQUEEZED})`, async ({ browser }) => {
+    test(`[WIR-W22-${n}] printed with the ${tab} tab on screen, its charts are whole (${id}); the others are squeezed today (${CANDIDATE_SQUEEZED})`, async ({ browser, browserName }) => {
+      test.skip(browserName !== 'chromium', NO_PDF);
       const o = await openOffline(browser, getReportPath(id));
       try {
         const offered: string[] = await o.page.$$eval('.tab-btn', (bs) => bs.filter((b) => (b as HTMLElement).offsetParent).map((b) => (b as HTMLElement).dataset.tab!));
@@ -724,7 +738,8 @@ test.describe('W22: each check fails on its planted fault', () => {
       change: once('</title>', '</title><style>@media print { #summary-response-time-chart { height: 2400px !important } }</style>'), run: printRun },
   ];
   for (const f of faults) {
-    test(`[${f.checkId}] planted on ${f.source}: ${f.name}, ${f.what}`, async ({ browser }, testInfo) => {
+    test(`[${f.checkId}] planted on ${f.source}: ${f.name}, ${f.what}`, async ({ browser, browserName }, testInfo) => {
+      test.skip(f.run === printRun && browserName !== 'chromium', NO_PDF);
       const file = mutant(getReportPath(f.source), f.change, testInfo.outputPath('planted'), f.name, f.sidecar !== false);
       const d = await f.run(browser, file);
       testInfo.annotations.push({ type: 'found', description: `${d.length} problems; first: ${d[0] || 'none'}` });

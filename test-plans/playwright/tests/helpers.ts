@@ -86,6 +86,16 @@ export async function expectNoJsErrors(page: Page, action: () => Promise<void>):
 export const MAC = process.platform === 'darwin';
 
 /**
+ * The key that goes to the next control, or the one before. Safari on a Mac passes over buttons and links on a bare Tab
+ * and stops at them on Option+Tab (its setting "Press Tab to highlight each item" swaps the two); measured with
+ * Playwright's WebKit on macOS, 2026-12-23: Tab reached 4 of E26's controls, Option+Tab every one.
+ */
+export async function pressTab(page: Page, back = false): Promise<void> {
+  const option = MAC && page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+' : '';
+  await page.keyboard.press(option + (back ? 'Shift+Tab' : 'Tab'));
+}
+
+/**
  * One step of a closed select from the keyboard, to the next option or the one before. Elsewhere that is an arrow key;
  * on macOS an arrow opens the menu and changes nothing, and a select is stepped by typing ahead: here the shortest start
  * of the neighbour's label that no other option shares. Either way the page gets a change with the focus kept.

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
-import { loadClean, loadDirty, switchTab, expectNoJsErrors } from './helpers';
+import { loadClean, loadDirty, switchTab, expectNoJsErrors, pressTab } from './helpers';
 
 /** The committed file E26 is generated from (run-all-tests.sh, -Jwebinsight.report.annotations). */
 const E26_ANNOTATIONS = path.resolve(__dirname, '..', '..', 'server-metrics', 'e26-server.json');
@@ -901,7 +901,7 @@ test.describe('An unreadable band in the editor: only × releases it (B4)', () =
     // presses it, focus comes back to the box — then a warn band typed, and that band is written.
     await editRow(page, 'lag-p50-warns');
     await page.locator('#serverEditor-warn-value').focus();
-    await page.keyboard.press('Tab');
+    await pressTab(page);
     await expect(page.locator('#serverEditor-warn-remove'), 'Tab from the box did not reach its ×').toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.locator('#serverEditor-warn-carried')).toHaveCount(0);

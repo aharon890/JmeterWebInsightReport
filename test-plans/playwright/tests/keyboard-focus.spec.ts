@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { loadClean, stepSelect, switchTab } from './helpers';
+import { loadClean, stepSelect, switchTab, MAC, pressTab } from './helpers';
 
 /**
  * Focus that survives a re-render, and selects that are never rebuilt under the keyboard
@@ -74,7 +74,7 @@ test.describe('SF29: focus stays on the control that was pressed', () => {
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await expect(toggle).toBeFocused();
     // The next Tab goes on along the row, not back to the top of the tab.
-    await page.keyboard.press('Tab');
+    await pressTab(page);
     await expect(name).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -133,7 +133,7 @@ test.describe('SF29: focus stays on the control that was pressed', () => {
     await expect(undo).toBeFocused();
     await page.clock.runFor(9000);
     await expect(toast).toHaveClass(/visible/);
-    await page.keyboard.press('Tab');
+    await pressTab(page);
     await expect(boardRow(page, next!).locator('.wir-row-toggle')).toBeFocused();
     // Once it has faded it is out of the tab order: an invisible Undo is one key from reverting a
     // delete nobody can see.
@@ -175,7 +175,7 @@ test.describe('SF29: focus stays on the control that was pressed', () => {
     const next = ids[ids.indexOf('moderate-api-p95') + 1];
     await page.keyboard.press('Enter');
     await expect(undo).toBeFocused();
-    await page.keyboard.press('Tab');
+    await pressTab(page);
     await expect(ruleRow(page, next!).locator('.wir-edit-btn')).toBeFocused();
 
     // A status chip, last: it filters the rows the presses above were on.
@@ -255,7 +255,7 @@ test.describe('SF29: focus stays on the control that was pressed', () => {
     await press(page, boardAction(page, ghost, 'Delete'));
     await expect(boardRow(page, ghost)).toHaveCount(0);
     await expect(page.locator('#wirUndoBtn')).toBeFocused();
-    await page.keyboard.press('Tab');
+    await pressTab(page);
     await expect(page.locator('#serverAddComponent')).toBeFocused();
   });
 
@@ -389,7 +389,7 @@ test.describe('SF30: a focused select is never rebuilt', () => {
     await expect(kind, 'browsing the metrics reset the reducer the author chose').toHaveValue('p95');
     await expect(across).toHaveValue('avg');
     // Left on the metric it started from: nothing was picked.
-    await page.keyboard.press('Tab');
+    await pressTab(page);
     await expect(kind).toHaveValue('p95');
     await expect(across).toHaveValue('avg');
 
@@ -398,7 +398,7 @@ test.describe('SF30: a focused select is never rebuilt', () => {
     await stepSelect(page, metric, -1);
     await expect(metric).toHaveValue('up');
     await expect(kind).toHaveValue('p95');
-    await page.keyboard.press('Tab');
+    await pressTab(page);
     await expect(kind).toHaveValue('min');
     await expect(across).toHaveValue('min');
     // A pick from the list (not the keyboard) is a pick at once, as it always was.
@@ -407,7 +407,7 @@ test.describe('SF30: a focused select is never rebuilt', () => {
     await expect(across).toHaveValue('max');
   });
 
-  test('[U] after arrowing the Metric select to another metric, a mouse click on Cancel at human speed still closes the editor', async ({ page }) => {
+  test('[U] after arrowing the Metric select to another metric, a mouse click on Cancel at human speed still closes the editor', async ({ page, browserName }) => {
     // Leaving the select commits the browse on the next task — between the mousedown on Cancel and
     // its mouseup — and the foot was rebuilt around the focused control, which it kept only by id.
     // Cancel had none: it was replaced under the pointer, no click fired, and focus went to the
@@ -418,12 +418,28 @@ test.describe('SF30: a focused select is never rebuilt', () => {
     await stepSelect(page, metric, 1);
     await expect(metric).toHaveValue('connections.active');
     const box = (await page.locator('#serverEditorFoot .wir-btn', { hasText: 'Cancel' }).boundingBox())!;
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.waitForTimeout(100);
-    await page.mouse.up();
+    const click = async () => {
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(100);
+      await page.mouse.up();
+    };
+    await click();
+    // Known, C-9021: Safari on a Mac gives a clicked button no focus, so there Cancel is still replaced under the pointer
+    // and the first click is lost. The day it closes the editor this fails: close the candidate and drop these lines.
+    if (MAC && browserName === 'webkit') {
+      test.info().annotations.push({ type: 'known', description: 'C-9021: the first click on Cancel is lost' });
+      await page.waitForTimeout(400);
+      await expect(page.locator('#serverEditor .wir-slideover'), 'C-9021: the first click on Cancel closes the editor now').toHaveCount(1);
+      await click();
+    }
     await expect(page.locator('#serverEditor .wir-slideover'), 'Cancel did nothing').toHaveCount(0);
-    // Back on the Edit that opened it, not on a × inside a dialog that is gone.
+    // Back on the Edit that opened it, not on a × inside a dialog that is gone. Safari on a Mac gave the Edit no focus when
+    // it was clicked, so there is none to go back to.
+    if (MAC && browserName === 'webkit') {
+      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+      return;
+    }
     expect(await page.evaluate(() => (document.activeElement?.getAttribute('onclick') || '').trim()))
       .toMatch(/^WIR\.serverKpis\.edit\(/);
   });

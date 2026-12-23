@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { MODES, openReport, visibleTabs, showTab, settle, CANDIDATE } from './a11y-lib';
-import { MAC } from './helpers';
+import { MAC, pressTab } from './helpers';
 
 /**
  * Usable with a keyboard alone (M-WIR-USABILITY-01, check family W24), WCAG 2.1 A and AA:
@@ -49,10 +49,16 @@ async function walk(page: Page, max = 900): Promise<{ stops: Stop[]; trapped: st
   let trapped: string | null = null;
   let ended = 'limit';
   for (let i = 0; i < max; i++) {
-    await page.keyboard.press('Tab');
-    const s = await page.evaluate((n) => {
+    await pressTab(page);
+    const s = await page.evaluate(async (n) => {
       const a = document.activeElement as HTMLElement | null;
       if (!a || a === document.body || a === document.documentElement) return null;
+      // WebKit scrolls to the focused control a moment after the key: read it where it comes to rest
+      for (let t = 0; t < 30; t++) {
+        const b = a.getBoundingClientRect();
+        if (b.bottom > 0 && b.top + b.height / 2 < innerHeight) break;
+        await new Promise((r) => requestAnimationFrame(r));
+      }
       const again = a.getAttribute('data-w24-stop');
       if (again !== null) return { key: again, desc: '', outline: true, borderChanged: true, hidden: null };
       a.setAttribute('data-w24-stop', String(n));
@@ -219,7 +225,8 @@ WALKS.forEach((w, wi) => {
       }
       expect(problems).toEqual([]);
       expect(pinned.has(KEY_CANDIDATE.mouseOnly), `${KEY_CANDIDATE.mouseOnly}: the sampler chips are mouse-only on ${w.id}; if not, read the page again and close the candidate`).toBe(true);
-      if (w.id === 'K2' && tabs.includes('samplers')) expect(pinned.has(KEY_CANDIDATE.hiddenFocus), `${KEY_CANDIDATE.hiddenFocus} pinned on K2`).toBe(true);
+      // WebKit scrolls the table's box until the whole button is in sight, so the fault is Chromium's and Firefox's way of scrolling
+      if (w.id === 'K2' && tabs.includes('samplers')) expect(pinned.has(KEY_CANDIDATE.hiddenFocus), `${KEY_CANDIDATE.hiddenFocus} pinned on K2`).toBe(browser.browserType().name() !== 'webkit');
     } finally {
       await context.close();
     }

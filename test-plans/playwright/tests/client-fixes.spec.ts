@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { loadClean, switchTab, expectNoJsErrors } from './helpers';
+import { loadClean, switchTab, expectNoJsErrors, pressTab } from './helpers';
 
 /**
  * Group A of plans/report-design-and-bugs-2026-10.md — the client-side defects the 2026-10-02
@@ -126,7 +126,7 @@ test.describe('Client asserts — Group A fixes', () => {
     expect(await page.evaluate(() => !!document.activeElement?.closest('#assertEditor .wir-slideover')))
       .toBe(true);
 
-    for (let i = 0; i < 40; i++) await page.keyboard.press('Tab');
+    for (let i = 0; i < 40; i++) await pressTab(page);
     expect(await page.evaluate(() => !!document.activeElement?.closest('#assertEditor .wir-slideover')),
       'Tab walked out of the dialog').toBe(true);
 
