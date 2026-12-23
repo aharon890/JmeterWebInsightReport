@@ -2811,13 +2811,14 @@ selftest_jq_idioms() {
 #
 # Four are exempt, each for its own reason: run-sanity.sh is the constant-cycle tier;
 # run-goldens.sh and run-run-data.sh are the regression's R06 and R08, so naming them again would
-# run them twice; and run-release.sh is the tier itself.
+# run them twice; and run-release.sh is the tier itself. A runner may also be the phase of its own
+# that runs alone after the lanes (COST_PHASE: the cost tests, whose limits are times and memory).
 verify_release_tier() {
     local release="$PROJECT_DIR/test-plans/scripts/run-release.sh"
     local skill="$PROJECT_DIR/.claude/skills/_perf_release/SKILL.md"
     [[ -f "$release" ]] || { echo "[TIER] test-plans/scripts/run-release.sh is missing" >&2; return 1; }
     local lanes missing=() f name
-    lanes="$(sed -n '/^LANES=(/,/^)/p' "$release")"
+    lanes="$(sed -n -e '/^LANES=(/,/^)/p' -e '/^COST_PHASE=/p' "$release")"
     for f in "$PROJECT_DIR"/test-plans/scripts/run-*.sh; do
         name="$(basename "$f")"
         case "$name" in
@@ -2827,8 +2828,8 @@ verify_release_tier() {
 ' "$lanes" | grep -qF "$name" || missing+=("$name")
     done
     if [[ ${#missing[@]} -gt 0 ]]; then
-        echo "[TIER] runners that no release lane runs: ${missing[*]}" >&2
-        echo "       Add them to LANES in test-plans/scripts/run-release.sh, or delete the runner." >&2
+        echo "[TIER] runners that no release lane or phase runs: ${missing[*]}" >&2
+        echo "       Add them to LANES in test-plans/scripts/run-release.sh (or make one its COST_PHASE), or delete the runner." >&2
         return 1
     fi
     # Phase 1 runs the regression without its browser tests; phase 2 must run them, or a release
@@ -2843,5 +2844,5 @@ verify_release_tier() {
         echo "[TIER] the release skill does not run test-plans/scripts/run-release.sh" >&2
         return 1
     fi
-    echo "[TIER] every runner is in a release lane"
+    echo "[TIER] every runner is in a release lane or phase"
 }
