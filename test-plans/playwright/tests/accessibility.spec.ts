@@ -150,8 +150,12 @@ async function scan(page: Page, mode: ModeName, where: string, known: Known[] = 
   return out;
 }
 
-/** Which tabs of which fixture are scanned, and which candidates each fixture must show (in the modes named). */
-const SCANS: Array<{ id: string; tabs?: string[]; mustSee: Array<[string, ModeName[]]> }> = [
+/**
+ * Which tabs of which fixture are scanned, and which candidates each fixture must show (in the modes named). A third
+ * element names the element the candidate is drawn on, where the run decides whether the page draws it: the pin then
+ * holds only on a page that draws one.
+ */
+const SCANS: Array<{ id: string; tabs?: string[]; mustSee: Array<[string, ModeName[], string?]> }> = [
   {
     id: 'E26',
     mustSee: [[CANDIDATE.selectName, ALL], [CANDIDATE.blue, LIGHT], [CANDIDATE.statusText, ALL], [CANDIDATE.chips, ALL],
@@ -163,7 +167,11 @@ const SCANS: Array<{ id: string; tabs?: string[]; mustSee: Array<[string, ModeNa
       [CANDIDATE.greyOnTint, LIGHT]],
   },
   { id: 'E25', tabs: ['asserts'], mustSee: [[CANDIDATE.dimmed, ALL], [CANDIDATE.selectName, ALL]] },
-  { id: 'CMP', tabs: ['compare', 'notes'], mustSee: [[CANDIDATE.statusText, ALL], [CANDIDATE.blue, LIGHT]] },
+  // In Dark, Compare writes its deltas in #f87171 and #4ade80 (over 4.5:1), so C-0272 is drawn only on What Changed's
+  // "Regressions" line (#ef4444), which a live CMP draws only when the run regressed against its baseline: a
+  // regeneration on 2026-12-23 drew none, and the pin failed on a page with nothing to report (M-WIR-EXPLORING-01).
+  { id: 'CMP', tabs: ['compare', 'notes'], mustSee: [[CANDIDATE.statusText, LIGHT], [CANDIDATE.statusText, DARK, '.what-changed-regression'],
+    [CANDIDATE.blue, LIGHT]] },
   { id: 'K2', tabs: ['tool', 'timeline'], mustSee: [[CANDIDATE.greyOnTint, ALL], [CANDIDATE.placeholder, DARK]] },
 ];
 
@@ -183,7 +191,8 @@ SCANS.forEach((s, si) => {
           r.seen.forEach((c) => seen.add(c));
         }
         expect(unexplained, 'axe results no candidate explains').toEqual([]);
-        for (const [cand, modes] of s.mustSee) {
+        for (const [cand, modes, onlyWhere] of s.mustSee) {
+          if (onlyWhere && await page.locator(onlyWhere).count() === 0) continue;
           if (modes.includes(mode.name)) {
             expect(seen.has(cand), `${cand} is pinned on ${s.id} in ${mode.name} and axe no longer reports it: read the page again, and close the candidate if the cause is gone`).toBe(true);
           }
