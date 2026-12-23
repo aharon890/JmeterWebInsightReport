@@ -17,6 +17,30 @@ on E19/E20 where the payload load path differs from `file://`).
 
 ---
 
+## 2026-12-23 · a `jmeter -g` report of a short local run (baseline, server CSV, asserts file) and E25 · M-WIR-EXPLORING-01
+
+The workbook test system's exploring mission: a feature tour of a real report, then the 19 patterns of its pattern library
+asked of every tab, in Playwright's Chromium 145 and Firefox 146 (UTC, en-US, Light theme; two readers at UTC+13:45 and
+UTC+5:30 for the locale patterns). The report came from a two-minute run of a tiny local server, built by `jmeter -g` with a
+baseline, a server CSV and an asserts file, under WIR 5.2.1 (e93f5e1). 49 notes; what each suspected defect became is a
+candidate of the test system, which a separate chat retests before anything is filed. The notes that held, or that match a
+finding already filed in the workbook's tracker (F-117, F-173, F-176, F-183, F-189, F-257, F-262, F-277), are in the mission's notes.
+
+| # | Finding | Confidence | Outcome |
+|---|---|---|---|
+| 1 | The Percentiles Comparison chart's y-axis name is cut to "ponse Time (ms)", and the samplers detail charts draw no "(ms)". | verified (both browsers) | **Not automated.** Candidate C-0406; a spec of it would fail today. |
+| 2 | The bytes axes write 1024-unit labels on decimal ticks: ticks 0, 1000, 2000, 3000 read "0 B", "1000 B", "2.0 KB", "2.9 KB". | verified | **Not automated.** Candidate C-0407. |
+| 3 | `jmeter -g -o dir` with an explicit `webinsight.report.output` writes the report into `dir` and says nothing about the property it left unused. | verified | **Not automated.** Candidate C-0408. |
+| 4 | One unmatched rule is reported as "the gate never executed", on the page, in the JSON's `findings` and in jmeter.log; the user-facing word is "Asserts". | verified | **Not automated.** Candidate C-0409. |
+| 5 | An embedded resource's 404 reads "Assertion failed" in the Error Details' Message; the response message that names the resource is nowhere on the page. | verified | **Not automated.** Candidate C-0410. |
+| 6 | Under a draft the Samplers tab's status chips keep the run's counts (FAIL 1, WARN 3, PASS 6) over rows that read 7 PASS and 3 WARN, after a reload too, until a filter button is clicked. The Asserts tab's chips follow the draft. | verified | **Not automated.** Candidate C-0411. |
+| 7 | A pressed status chip whose count falls to 0 is no longer drawn: the Samplers table is empty, with no chip to release, no Clear filters and no message, until a reload. | verified | **Not automated.** Candidate C-0415. |
+| 8 | The Server tab says "Server data never changes the build's exit code", and runs under `server.failonerror` and under `failonassert` with a server FAIL exit 1. | verified | **Not automated.** Candidate C-0412. |
+| 9 | A time zoom to the first 20% leaves 3 of 10 samplers on the Percentiles Comparison chart, at whole-run values; that chart's own slider moves every time chart and the Time Range. | verified | **Not automated.** Candidate C-0413. |
+| 10 | An Errors row writes 3.12% (DecimalFormat, half-even, of 3.125) while its one-row filtered Total and JMeter's dashboard write 3.13%. | verified | **Not automated.** Candidate C-0414. |
+| 11 | A rule deleted on the Asserts tab leaves every surface right: its row, the count line, the chips, the judging row and badge of its sampler and the Download all lose it; the header keeps the run's verdict and the strip says the draft differs. No spec held the surfaces together. | verified | Spec: draft-on-every-surface.spec.ts · [WIR-W31-001], red on planted faults WIR-W31-101 and WIR-W31-102. |
+| 12 | A fail band moved in the editor recounts the Asserts chips and count line at once, re-marks its sampler and reaches the Download, with the header on the run's verdict. | verified | Spec: draft-on-every-surface.spec.ts · [WIR-W31-002], red on planted faults WIR-W31-103 and WIR-W31-104. |
+
 ## 2026-10-27 · petstore F2 and F5 rebuilt with 4.1.15 (not fixtures) · the Server tab after Stage 4 (C5, C6, C2, C4, C1)
 
 The end-of-stage session the staged plan asks for (`plans/server-tab-real-data.md`). It ran in the Chrome extension, on the two
