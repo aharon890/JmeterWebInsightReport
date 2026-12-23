@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { loadClean, switchTab } from './helpers';
+import { loadClean, MAC, switchTab } from './helpers';
 
 /**
  * The server KPI editor (M7).
@@ -1084,7 +1084,7 @@ test.describe('The Metric and Query fields (SF26)', () => {
     await editKpi(page, 'lag-spike');
     const query = page.locator('#serverEditor [data-field="query"]');
     await expect(query).toHaveValue('sum(lag)\nby (pod)');
-    await query.press('Control+End');
+    await query.press(MAC ? 'Meta+ArrowDown' : 'Control+End');
     await page.keyboard.type('x');
     // Only what was just put in is cleaned: the file's own break is its query, as written.
     await expect(query).toHaveValue('sum(lag)\nby (pod)x');

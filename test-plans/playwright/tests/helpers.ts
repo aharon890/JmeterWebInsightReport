@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import * as path from 'path';
 import * as fs from 'fs';
 
@@ -80,4 +80,30 @@ export async function expectNoJsErrors(page: Page, action: () => Promise<void>):
   if (errors.length > 0) {
     throw new Error(`JS errors detected: ${errors.join('; ')}`);
   }
+}
+
+/** macOS: another system font, other editing keys, and an arrow key that opens a closed select's menu. */
+export const MAC = process.platform === 'darwin';
+
+/**
+ * One step of a closed select from the keyboard, to the next option or the one before. Elsewhere that is an arrow key;
+ * on macOS an arrow opens the menu and changes nothing, and a select is stepped by typing ahead: here the shortest start
+ * of the neighbour's label that no other option shares. Either way the page gets a change with the focus kept.
+ */
+export async function stepSelect(page: Page, select: Locator, by: 1 | -1): Promise<void> {
+  if (!MAC) {
+    await page.keyboard.press(by === 1 ? 'ArrowDown' : 'ArrowUp');
+    return;
+  }
+  const typed = await select.evaluate((el, step) => {
+    const labels = Array.from((el as HTMLSelectElement).options).map((o) => o.label.trim().toLowerCase());
+    const to = labels[(el as HTMLSelectElement).selectedIndex + step];
+    for (let n = 1; to && n <= to.length && !/\s/.test(to.slice(0, n)); n++) {
+      if (labels.filter((l) => l.startsWith(to.slice(0, n))).length === 1) return to.slice(0, n);
+    }
+    return null;
+  }, by);
+  if (!typed) throw new Error('no neighbour of this option can be reached by typing ahead');
+  await page.waitForTimeout(1100);   // Chromium's type-ahead ends after a second
+  await page.keyboard.type(typed, { delay: 40 });
 }

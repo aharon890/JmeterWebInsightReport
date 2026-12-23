@@ -2444,6 +2444,10 @@ selftest_report_gate_verdict() {
 #    the guards each of them passed on the old report and stamped it as this JAR's.
 # 3. The opposite: a stub that does write its report gets it stamped, so a fix that simply never
 #    stamps cannot pass.
+# 4. More scenarios than slots: every scenario gives its slot back when it ends. Cases 1 to 3 run with
+#    WIR_JOBS=1, which waits instead of counting markers, so none of them sees a launcher that never
+#    gets a slot back. bash 3.2 (macOS's /bin/bash) did that: R04 hung for good at its fifth
+#    scenario (M-WIR-INSTALL-01, 2026-12-23).
 #
 # Needs the built plugin JAR (require_deployed_plugin), like selftest_goldens_accept, and no JMeter.
 # It runs the real runners with RESULTS_DIR pointed at a scratch directory, and those runners now
@@ -2628,9 +2632,30 @@ STUB
         echo "[SELFTEST] a scenario that wrote its report was not stamped (rc=$rc)" >&2
         { grep -E '\[(PASS|FAIL)\]|ERROR' "$log" || true; } | sed 's/^/    /' >&2; fail=1
     fi
+
+    # --- 4. more scenarios than slots: the launcher gets each slot back ---
+    # The run says it ended by writing its exit code: an ended child can still answer `kill -0`.
+    local pid waited=0
+    rm -f "$tmp/pool.rc"
+    ( trap 'kill $! 2>/dev/null' TERM
+      RESULTS_DIR="$tmp/results" JMETER_HOME="$tmp/home" SKIP_BUILD=1 WIR_JOBS=2 WIR_STUB_REPORT=1 \
+          bash "$PROJECT_DIR/test-plans/scripts/run-all-tests.sh" --suite fixtures --only E05,E06,E07,E08 > "$log" 2>&1 &
+      wait $!; echo $? > "$tmp/pool.rc" ) &
+    pid=$!
+    while [[ ! -s "$tmp/pool.rc" && $waited -lt 60 ]]; do sleep 1; waited=$((waited + 1)); done
+    if [[ ! -s "$tmp/pool.rc" ]]; then
+        echo "[SELFTEST] run-all-tests.sh still waited for a free slot after ${waited} s: 4 stub scenarios, 2 slots, bash $BASH_VERSION" >&2
+        kill "$pid" 2>/dev/null || true; fail=1
+    fi
+    wait "$pid" 2>/dev/null || true
+    rc="$(cat "$tmp/pool.rc" 2>/dev/null || true)"
+    if [[ "$rc" != 0 || "$(grep -c '\[PASS\] E0[5-8]' "$log" || true)" -lt 4 ]]; then
+        echo "[SELFTEST] run-all-tests.sh did not pass 4 stub scenarios over 2 slots (rc=$rc)" >&2
+        { grep -E '\[(PASS|FAIL)\]|ERROR' "$log" || true; } | sed 's/^/    /' >&2; fail=1
+    fi
     rm -rf "$tmp"
     [[ $fail -eq 0 ]] || return 1
-    echo "[SELFTEST] a failed fixture regeneration leaves no report and no stamp behind, and none runs over a report rm left"
+    echo "[SELFTEST] a failed fixture regeneration leaves no report and no stamp behind, none runs over a report rm left, and every scenario gives its slot back"
 )
 
 # The jq idioms a pipeline gates with are kept in ONE file, test-plans/goldens/jq-gate.txt, and

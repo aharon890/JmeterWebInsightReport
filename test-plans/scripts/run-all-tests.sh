@@ -220,16 +220,6 @@ _execute_scenario() {
     local id="$1" name="$2" jmx="$3" extra="$4" anno="$5"
     local dir="$RESULTS_DIR/$id"
 
-    # The marker is written on EVERY exit path, not just the happy one. _await_slot
-    # counts markers to decide when a slot frees up, so a scenario killed by a signal
-    # or an OOM would otherwise never free its slot and the launcher would spin
-    # forever — a runner that hangs is worse than one that fails, because a failure
-    # at least tells you something. The parent judges pass/fail from the report files
-    # on disk, and the directory is emptied before the run below, so a marker from a
-    # dead scenario still produces an honest FAIL: its report is absent, not last
-    # cycle's.
-    trap ': > "$STATUS_DIR/$id.done"' EXIT
-
     # Every scenario starts from an EMPTY directory, as E20, E26, E27 and the family runners
     # already did. It used to remove results.jtl alone, so a scenario whose JMeter rendered
     # nothing left the previous cycle's <id>-report.html and .json in place, validate_results
@@ -296,7 +286,21 @@ run_test() {
     fi
 
     _await_slot
-    _execute_scenario "$id" "$name" "$jmx" "$extra" "$anno" &
+    # The marker is written on EVERY exit path, not just the happy one. _await_slot
+    # counts markers to decide when a slot frees up, so a scenario killed by a signal
+    # or an OOM would otherwise never free its slot and the launcher would spin
+    # forever — a runner that hangs is worse than one that fails, because a failure
+    # at least tells you something. The parent judges pass/fail from the report files
+    # on disk, and the directory is emptied before the run, so a marker from a
+    # dead scenario still produces an honest FAIL: its report is absent, not last
+    # cycle's.
+    #
+    # The trap stands in this subshell, not in _execute_scenario: bash 3.2 (macOS's /bin/bash) never
+    # runs an EXIT trap set by a function that is itself the background job, so no slot ever came
+    # back there and the suite hung at its fifth scenario. The id is written into the trap, which
+    # runs once the function's locals are gone (selftest_failed_regeneration, case 4).
+    ( trap ': > "$STATUS_DIR/'"$id"'.done"' EXIT
+      _execute_scenario "$id" "$name" "$jmx" "$extra" "$anno" ) &
     LAUNCHED=$((LAUNCHED + 1))
 }
 

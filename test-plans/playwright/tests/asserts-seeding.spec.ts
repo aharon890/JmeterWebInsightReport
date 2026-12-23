@@ -662,7 +662,7 @@ test.describe('Generate from run — tuning', () => {
 
     const input = page.locator('#wizardHeadroomInput');
     await input.click();
-    await input.press('Control+a');
+    await input.press('ControlOrMeta+a');
     await input.type('25', { delay: 30 });
 
     await expect(input).toHaveValue('25');

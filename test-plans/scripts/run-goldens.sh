@@ -269,7 +269,7 @@ for case in "${CASES[@]}"; do
         actual="$WORK_DIR/$id.canonical.$ext"
         volatile=()
         [[ "$payload" == *.csv ]] && volatile=(--volatile-collection)
-        "$PY" "$CANON" "$produced" "$actual" "${volatile[@]}" || { echo "[GOLDEN] $id: canonicalise failed" >&2; fail=1; continue; }
+        "$PY" "$CANON" "$produced" "$actual" ${volatile[@]+"${volatile[@]}"} || { echo "[GOLDEN] $id: canonicalise failed" >&2; fail=1; continue; }
 
         if [[ $ACCEPT -eq 1 ]]; then
             cp "$actual" "$expected"

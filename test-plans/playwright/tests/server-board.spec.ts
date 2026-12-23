@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { inZone, loadClean, switchTab } from './helpers';
+import { inZone, loadClean, stepSelect, switchTab } from './helpers';
 
 /**
  * Spec 007: every series as usable as E26 can make it. Its sources and series OK, no coverage floor, and the two
@@ -704,11 +704,11 @@ test.describe('Server tab — Value over time has its own granularity (SF39, SF4
       // A closed select stepped with the arrow keys commits on every press: the select in hand is
       // never rebuilt under them (SF30's rule), so the next press still lands.
       await selects.first().focus();
-      await page.keyboard.press('ArrowUp');
+      await stepSelect(page, selects.first(), -1);
       await expect(selects.first()).toBeFocused();
       await expect(selects.first()).toHaveValue('5000');
       await expect.poll(() => overTime(page, 'lag-spike').then((c) => c && c.points)).toBe(11);
-      await page.keyboard.press('ArrowUp');
+      await stepSelect(page, selects.first(), -1);
       await expect(selects.first()).toBeFocused();
       await expect(selects.first()).toHaveValue('0');
       await expect.poll(() => overTime(page, 'lag-spike').then((c) => c && c.points)).toBe(49);

@@ -123,7 +123,7 @@ test.describe('B3: the Generate wizard is a dialog to the keyboard [E25]', () =>
 
     const input = page.locator('#wizardHeadroomInput');
     await input.focus();
-    await input.press('Control+a');
+    await input.press('ControlOrMeta+a');
     await input.type('35', { delay: 20 });
     await expect(input).toBeFocused();
     await expect(input).toHaveValue('35');
