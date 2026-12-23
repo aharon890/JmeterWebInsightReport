@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { loadClean, switchTab } from './helpers';
+import { loadClean, switchTab, keepMacClipboard } from './helpers';
 
 /* ============================================================
  *  User Flow: Customize Report View for Presentation
@@ -83,6 +83,7 @@ test.describe('Flow: Customize Report for Presentation', () => {
     await switchTab(page, 'summary');
     const copyBtn = page.locator('button:has-text("Copy Summary")');
     await expect(copyBtn).toBeVisible();
+    await keepMacClipboard(page);
     await copyBtn.click();
     await page.waitForTimeout(300);
 

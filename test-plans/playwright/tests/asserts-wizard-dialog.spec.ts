@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { loadClean, switchTab, expectNoJsErrors, MAC, pressTab } from './helpers';
+import { loadClean, switchTab, expectNoJsErrors, pressTab, isMacSafari } from './helpers';
 
 /**
  * B3: the Generate from run… wizard keeps the dialog contract the other four dialogs keep (U4).
@@ -193,7 +193,7 @@ test.describe('a bare Tab stays inside every dialog, in every browser', () => {
     ['+ Add component', 'E27', 'server', 'button[onclick*="ddComponent"]'],
   ];
   for (const [name, id, tab, opener] of DIALOGS) {
-    test(`[WIR-W91-017] ${name}`, async ({ page, browserName }) => {
+    test(`[WIR-W91-017] ${name}`, async ({ page }) => {
       await loadClean(page, id);
       await switchTab(page, tab);
       await page.locator(opener).first().click();
@@ -207,7 +207,7 @@ test.describe('a bare Tab stays inside every dialog, in every browser', () => {
         await page.keyboard.press('Tab');
         if (!await inside()) left = i;
       }
-      if (MAC && browserName === 'webkit') {
+      if (isMacSafari(page)) {
         test.info().annotations.push({ type: 'known', description: `${KNOWN_IN_SAFARI}: Tab leaves at press ${left}` });
         expect(left, `${KNOWN_IN_SAFARI}: Tab left ${name} at press ${left}; if it stays inside now, close the candidate and drop this branch`).toBeGreaterThan(0);
         return;

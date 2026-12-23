@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { loadClean, switchTab } from './helpers';
+import { loadClean, switchTab, expectFocusAfterClick } from './helpers';
 
 /**
  * A declared COMPONENT, as the page answers for it (plans/server-metrics-components.md, C1).
@@ -269,7 +269,7 @@ test.describe('A component edited or removed on its card (SF44)', () => {
     await expect(page.locator('#documentEditor .wir-slideover')).toHaveAttribute('aria-modal', 'true');
     await page.keyboard.press('Escape');
     await expect(text).toHaveCount(0);
-    await expect(button).toBeFocused();
+    await expectFocusAfterClick(page, button);
 
     // Applied from here, the Server tab re-reads the block: a component added in the file is a card.
     await button.click();
@@ -282,7 +282,7 @@ test.describe('A component edited or removed on its card (SF44)', () => {
     await page.click('#docEditorApply');
     await expect(page.locator('.wir-component-card[data-component="payments"]')).toHaveCount(1);
     await expect(page.locator('#serverUnsavedPill')).toHaveText('1 unsaved change');
-    await expect(page.locator('#tab-server #serverEditDocumentBtn')).toBeFocused();
+    await expectFocusAfterClick(page, page.locator('#tab-server #serverEditDocumentBtn'));
   });
 });
 

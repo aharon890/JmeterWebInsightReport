@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { loadClean, loadDirty, switchTab } from './helpers';
+import { loadClean, loadDirty, switchTab, keepMacClipboard } from './helpers';
 
 /* ============================================================
  *  localStorage Persistence (beyond dark mode / palette)
@@ -440,6 +440,7 @@ test.describe('Copy Summary', () => {
     if (permissions.length) await context.grantPermissions(permissions);
 
     await loadClean(page, 'E02');
+    await keepMacClipboard(page);
     const errors: string[] = [];
     page.on('pageerror', e => errors.push(e.message));
 

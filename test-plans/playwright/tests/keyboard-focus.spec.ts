@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { loadClean, stepSelect, switchTab, MAC, pressTab } from './helpers';
+import { loadClean, stepSelect, switchTab, pressTab, isMacSafari } from './helpers';
 
 /**
  * Focus that survives a re-render, and selects that are never rebuilt under the keyboard
@@ -407,7 +407,7 @@ test.describe('SF30: a focused select is never rebuilt', () => {
     await expect(across).toHaveValue('max');
   });
 
-  test('[U] after arrowing the Metric select to another metric, a mouse click on Cancel at human speed still closes the editor', async ({ page, browserName }) => {
+  test('[U] after arrowing the Metric select to another metric, a mouse click on Cancel at human speed still closes the editor', async ({ page }) => {
     // Leaving the select commits the browse on the next task — between the mousedown on Cancel and
     // its mouseup — and the foot was rebuilt around the focused control, which it kept only by id.
     // Cancel had none: it was replaced under the pointer, no click fired, and focus went to the
@@ -427,7 +427,7 @@ test.describe('SF30: a focused select is never rebuilt', () => {
     await click();
     // Known, C-9021: Safari on a Mac gives a clicked button no focus, so there Cancel is still replaced under the pointer
     // and the first click is lost. The day it closes the editor this fails: close the candidate and drop these lines.
-    if (MAC && browserName === 'webkit') {
+    if (isMacSafari(page)) {
       test.info().annotations.push({ type: 'known', description: 'C-9021: the first click on Cancel is lost' });
       await page.waitForTimeout(400);
       await expect(page.locator('#serverEditor .wir-slideover'), 'C-9021: the first click on Cancel closes the editor now').toHaveCount(1);
@@ -436,7 +436,7 @@ test.describe('SF30: a focused select is never rebuilt', () => {
     await expect(page.locator('#serverEditor .wir-slideover'), 'Cancel did nothing').toHaveCount(0);
     // Back on the Edit that opened it, not on a × inside a dialog that is gone. Safari on a Mac gave the Edit no focus when
     // it was clicked, so there is none to go back to.
-    if (MAC && browserName === 'webkit') {
+    if (isMacSafari(page)) {
       expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
       return;
     }
