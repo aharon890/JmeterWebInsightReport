@@ -1,0 +1,274 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="Hostile text">
+      <stringProp name="TestPlan.comments">M-WIR-SECURITY-01 (run-error-tests.sh N28-N32, check family W30). Text a tester does not control, through a real run: reads what test-plans/scripts/hostile-text.py generate wrote into the folder the hostile_dir property names, and the generator's list is the oracle. setUp: a small HTTP server of its own inside this JMeter (the JDK's com.sun.net.httpserver), on 127.0.0.1 and the first free port from hostile_port_from (45800) to hostile_port_to (45819): /ws1/html and /ws1/json answer HTTP 500 with body.html and body.json and a response header carrying a marker, anything else 200. "Hostile": two HTTP samples with a marker in the query string and a request header, one with a Response Assertion whose failure message is a marker; two JSR223 samples under a marker label, one failing with a marker for its code, message, address, headers, body and assertion failure message, one passing. Its thread group's name is a marker too, the one field written here (XML-escaped, so the file stays ASCII). 200 ms between samples. tearDown stops the server. Every marker is harmless: an img with a data: address, a b, an svg, and calls of ws1Mark, which only hostile-text-page.js defines.</stringProp>
+      <boolProp name="TestPlan.functional_mode">false</boolProp>
+      <boolProp name="TestPlan.serialize_threadgroups">true</boolProp>
+      <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments">
+        <collectionProp name="Arguments.arguments"/>
+      </elementProp>
+    </TestPlan>
+    <hashTree>
+      <SetupThreadGroup guiclass="SetupThreadGroupGui" testclass="SetupThreadGroup" testname="Start the hostile server">
+        <stringProp name="ThreadGroup.num_threads">1</stringProp>
+        <intProp name="ThreadGroup.ramp_time">0</intProp>
+        <longProp name="ThreadGroup.duration">0</longProp>
+        <longProp name="ThreadGroup.delay">0</longProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">stoptest</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">1</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </SetupThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Start the hostile server">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">// The generator's files: the strings the samples carry and the server's two answers
+def dir = new File(props.getProperty('hostile_dir'))
+def values = new groovy.json.JsonSlurper().parse(new File(dir, 'values.json'), 'UTF-8')
+byte[] html = new File(dir, 'body.html').bytes
+byte[] json = new File(dir, 'body.json').bytes
+// The server: the first port from hostile_port_from to hostile_port_to that 127.0.0.1 can bind
+int from = (props.getProperty('hostile_port_from') ?: '45800') as int
+int to = (props.getProperty('hostile_port_to') ?: '45819') as int
+def server = null
+int port = 0
+for (int p = from; p &lt;= to &amp;&amp; server == null; p++) {
+    try {
+        server = com.sun.net.httpserver.HttpServer.create(
+            new java.net.InetSocketAddress(java.net.InetAddress.getByName('127.0.0.1'), p), 0)
+        port = p
+    } catch (java.io.IOException e) { /* in use: the next one */ }
+}
+if (server == null) throw new IllegalStateException('no free port from ' + from + ' to ' + to)
+server.createContext('/', { ex -&gt;
+    String path = ex.getRequestURI().getPath()
+    byte[] b = 'ok'.getBytes('UTF-8')
+    String type = 'text/plain'
+    int code = 200
+    if (path == '/ws1/html') { b = html; type = 'text/html; charset=utf-8'; code = 500 }
+    if (path == '/ws1/json') { b = json; type = 'application/json'; code = 500 }
+    ex.getResponseHeaders().add('Content-Type', type)
+    ex.getResponseHeaders().add('X-WS1-Response', values.T08 as String)
+    ex.sendResponseHeaders(code, b.length)
+    ex.getResponseBody().write(b)
+    ex.close()
+} as com.sun.net.httpserver.HttpHandler)
+server.start()
+props.put('hostile_server', server)
+props.setProperty('hostile_port', String.valueOf(port))
+props.put('hostile_values', values)
+log.info('hostile-text: server on 127.0.0.1:' + port)
+SampleResult.setIgnore()
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+      </hashTree>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="ws1-T11 &lt;img src=&quot;data:x&quot; onerror=&quot;ws1Mark('T11')&quot;&gt;&lt;b data-ws1=&quot;T11&quot;&gt;T11&lt;/b&gt; &quot;&gt;&lt;svg data-ws1=&quot;T11-q&quot; onload=&quot;ws1Mark('T11-q')&quot;&gt; ');ws1Mark('T11-j');(' &amp;quot;&amp;#39; [[${7*191}]] __${7*191}__ &lt;/script&gt;&lt;script&gt;ws1Mark('T11-s')&lt;/script&gt; end">
+        <stringProp name="ThreadGroup.num_threads">1</stringProp>
+        <intProp name="ThreadGroup.ramp_time">0</intProp>
+        <longProp name="ThreadGroup.duration">0</longProp>
+        <longProp name="ThreadGroup.delay">0</longProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">${__P(hostile_loops,6)}</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="The hostile strings">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">def v = props.get('hostile_values')
+vars.put('hostileQuery', v.T07 as String)
+vars.put('hostileHeader', v.T09 as String)
+vars.put('hostileAssertion', v.T10 as String)
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223PreProcessor>
+        <hashTree/>
+        <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="A hostile request header">
+          <collectionProp name="HeaderManager.headers">
+            <elementProp name="" elementType="Header">
+              <stringProp name="Header.name">X-WS1-Request</stringProp>
+              <stringProp name="Header.value">${hostileHeader}</stringProp>
+            </elementProp>
+          </collectionProp>
+        </HeaderManager>
+        <hashTree/>
+        <ConstantTimer guiclass="ConstantTimerGui" testclass="ConstantTimer" testname="200 ms between samples">
+          <stringProp name="ConstantTimer.delay">200</stringProp>
+        </ConstantTimer>
+        <hashTree/>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="ws1 html body">
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments" guiclass="HTTPArgumentsPanel" testclass="Arguments">
+            <collectionProp name="Arguments.arguments">
+              <elementProp name="q" elementType="HTTPArgument">
+                <boolProp name="HTTPArgument.always_encode">true</boolProp>
+                <stringProp name="Argument.value">${hostileQuery}</stringProp>
+                <stringProp name="Argument.metadata">=</stringProp>
+                <boolProp name="HTTPArgument.use_equals">true</boolProp>
+                <stringProp name="Argument.name">q</stringProp>
+              </elementProp>
+            </collectionProp>
+          </elementProp>
+          <stringProp name="HTTPSampler.domain">127.0.0.1</stringProp>
+          <stringProp name="HTTPSampler.port">${__P(hostile_port)}</stringProp>
+          <stringProp name="HTTPSampler.protocol">http</stringProp>
+          <stringProp name="HTTPSampler.path">/ws1/html</stringProp>
+          <stringProp name="HTTPSampler.method">GET</stringProp>
+          <stringProp name="HTTPSampler.connect_timeout">5000</stringProp>
+          <stringProp name="HTTPSampler.response_timeout">10000</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">false</boolProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion" testname="The status is 200">
+            <collectionProp name="Asserion.test_strings">
+              <stringProp name="49586">200</stringProp>
+            </collectionProp>
+            <stringProp name="Assertion.custom_message">${hostileAssertion}</stringProp>
+            <stringProp name="Assertion.test_field">Assertion.response_code</stringProp>
+            <boolProp name="Assertion.assume_success">false</boolProp>
+            <intProp name="Assertion.test_type">8</intProp>
+          </ResponseAssertion>
+          <hashTree/>
+        </hashTree>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="ws1 json body">
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments" guiclass="HTTPArgumentsPanel" testclass="Arguments">
+            <collectionProp name="Arguments.arguments">
+              <elementProp name="q" elementType="HTTPArgument">
+                <boolProp name="HTTPArgument.always_encode">true</boolProp>
+                <stringProp name="Argument.value">${hostileQuery}</stringProp>
+                <stringProp name="Argument.metadata">=</stringProp>
+                <boolProp name="HTTPArgument.use_equals">true</boolProp>
+                <stringProp name="Argument.name">q</stringProp>
+              </elementProp>
+            </collectionProp>
+          </elementProp>
+          <stringProp name="HTTPSampler.domain">127.0.0.1</stringProp>
+          <stringProp name="HTTPSampler.port">${__P(hostile_port)}</stringProp>
+          <stringProp name="HTTPSampler.protocol">http</stringProp>
+          <stringProp name="HTTPSampler.path">/ws1/json</stringProp>
+          <stringProp name="HTTPSampler.method">GET</stringProp>
+          <stringProp name="HTTPSampler.connect_timeout">5000</stringProp>
+          <stringProp name="HTTPSampler.response_timeout">10000</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">false</boolProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+        </HTTPSamplerProxy>
+        <hashTree/>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="ws1 hostile sample (fails)">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">// Every field a sample carries, from the generator's list: label, code, message, address, headers, body,
+// an assertion's failure message. The address is the one java.net.URL takes as written.
+def v = props.get('hostile_values')
+SampleResult.setSampleLabel(v.T02 as String)
+SampleResult.setResponseCode(v.T03 as String)
+SampleResult.setResponseMessage(v.T04 as String)
+SampleResult.setURL(new URL('http://127.0.0.1:' + props.getProperty('hostile_port') + '/raw?' + (v.T07 as String)))
+SampleResult.setRequestHeaders('X-WS1-Request: ' + (v.T09 as String))
+SampleResult.setResponseHeaders('HTTP/1.1 500\nX-WS1-Response: ' + (v.T08 as String))
+SampleResult.setContentType('text/html')
+SampleResult.setDataType(org.apache.jmeter.samplers.SampleResult.TEXT)
+SampleResult.setResponseData(v.T05 as String, 'UTF-8')
+SampleResult.setSuccessful(false)
+def ar = new org.apache.jmeter.assertions.AssertionResult('ws1 assertion')
+ar.setFailure(true)
+ar.setFailureMessage(v.T10 as String)
+SampleResult.addAssertionResult(ar)
+Thread.sleep(5)
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="ws1 hostile sample (passes)">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">def v = props.get('hostile_values')
+SampleResult.setSampleLabel(v.T02 as String)
+SampleResult.setResponseCode('200')
+SampleResult.setResponseMessage('OK')
+SampleResult.setSuccessful(true)
+Thread.sleep(3)
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+      </hashTree>
+      <PostThreadGroup guiclass="PostThreadGroupGui" testclass="PostThreadGroup" testname="Stop the hostile server">
+        <stringProp name="ThreadGroup.num_threads">1</stringProp>
+        <intProp name="ThreadGroup.ramp_time">0</intProp>
+        <longProp name="ThreadGroup.duration">0</longProp>
+        <longProp name="ThreadGroup.delay">0</longProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">1</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </PostThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Stop the hostile server">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">def server = props.get('hostile_server')
+if (server != null) { server.stop(0); props.remove('hostile_server') }
+SampleResult.setIgnore()
+</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+      </hashTree>
+      <com.jmeterwebinsightreport.report.listener.WebInsightReportListener guiclass="com.jmeterwebinsightreport.report.listener.WebInsightReportListenerGui" testclass="com.jmeterwebinsightreport.report.listener.WebInsightReportListener" testname="Web Insight Report">
+        <boolProp name="ResultCollector.error_logging">false</boolProp>
+        <objProp>
+          <name>saveConfig</name>
+          <value class="SampleSaveConfiguration">
+            <time>true</time>
+            <latency>true</latency>
+            <timestamp>true</timestamp>
+            <success>true</success>
+            <label>true</label>
+            <code>true</code>
+            <message>true</message>
+            <threadName>true</threadName>
+            <dataType>true</dataType>
+            <encoding>false</encoding>
+            <assertions>true</assertions>
+            <subresults>true</subresults>
+            <responseData>false</responseData>
+            <samplerData>false</samplerData>
+            <xml>false</xml>
+            <fieldNames>true</fieldNames>
+            <responseHeaders>false</responseHeaders>
+            <requestHeaders>false</requestHeaders>
+            <responseDataOnError>false</responseDataOnError>
+            <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
+            <assertionsResultsToSave>0</assertionsResultsToSave>
+            <bytes>true</bytes>
+            <sentBytes>true</sentBytes>
+            <url>true</url>
+            <threadCounts>true</threadCounts>
+            <idleTime>true</idleTime>
+            <connectTime>true</connectTime>
+          </value>
+        </objProp>
+      </com.jmeterwebinsightreport.report.listener.WebInsightReportListener>
+      <hashTree/>
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>

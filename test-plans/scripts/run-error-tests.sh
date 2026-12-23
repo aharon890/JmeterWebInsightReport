@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  Web Insight Report — Error Handling & Negative Scenario Tests
-#  Tests N01-N27: robustness under edge-case and invalid inputs; N10-N20 are results files as users
+#  Tests N01-N32: robustness under edge-case and invalid inputs; N10-N20 are results files as users
 #  save them (each save setting, a cut file, two runs in one file, a stopped JMeter, as a baseline);
 #  N21-N25 are many and odd inputs (500 odd sampler names, 709 errors, bodies at the size limit, a
 #  binary body, rules over more than 200 samplers); N26-N27 are distributed runs (two jmeter-server
-#  engines and a controller on 127.0.0.1, then one engine killed)
+#  engines and a controller on 127.0.0.1, then one engine killed); N28-N32 are hostile text (markup in
+#  every field a JMeter or k6 run carries, a hostile sidecar, the collector's bearer token)
 #
 #  Assumes the plugin is already deployed (run ./scripts/build-and-deploy.sh).
 # =============================================================================
@@ -1562,6 +1563,165 @@ else
     fi
     dist_record N27 "One of two engines killed mid-run" "$N27_DIR" "$N27_LOOPS"
 fi
+
+# =============================================================================
+# N28-N32: hostile text (M-WIR-SECURITY-01, check family W30)
+#
+# Text a tester does not control, through real runs on this machine: test-plans/scripts/hostile-text.py generate
+# writes a marker into every field a run carries, and its list is the oracle. A marker written into the page as
+# markup makes an element (an img with a data: address, a b, an svg) or calls ws1Mark, which only
+# hostile-text-page.js defines and which only writes to the console; nothing in a marker reaches the network.
+# test-plans/hostile-text-test.jmx runs it against a small HTTP server of its own on 127.0.0.1 (45800-45819): the
+# report title (a -q file, so no shell quotes it), a sampler label, a response code and message, an HTML and a JSON
+# response body, the address, a request and a response header, an assertion's failure message and the thread
+# group's name; the annotations add the notes, timeline markers, a client rule, a sampler note and the server side
+# (a component, a server assert's id, description, query and unit), whose points hostile-text.py csv writes over the
+# run's window with an instance label, collected by wir-collect --csv. N28 reads the listener's report, N29 the -g
+# report with the server side and a second -g report compared with the run itself as its baseline, beside a client
+# rule that cannot run (its id, description and unknown metric markers: the broken-rule banner and the findings),
+# N30 the run's own -g report with its chart data in a sidecar (externaldata=true), then that report beside a
+# payload of another run whose id and name are markers (the banner names both as text, no chart is drawn),
+# N32 a k6 run whose request name, group and check are markers (committed under test-plans/hostile-text/k6, recorded
+# by its record.sh in perf hub's k6 image with no network), built by build-report --from k6. Each page is opened in
+# Chromium over file:// (a new context, Light, UTC, every other request blocked), every tab, tooltip, legend, row,
+# search box, editor and wizard (fields typed into, some with the reader's own marker R01) and dialog in turn:
+# nothing may run, no element be made, no markup write carry a marker as markup, no expression be evaluated, and
+# each field the report keeps must be shown as text; the JSON and JUnit hold it
+# unchanged. N31 is the collector's bearer token, a dummy one made by the generator: wir-collect against a
+# stand-in Prometheus (hostile-text.py serve, 127.0.0.1 45880-45899) that ends well, answers 401 with a page that
+# echoes the Authorization header, a JSON error naming it, and a JSON error naming the address its ${secret.NAME}
+# filled; the token must reach the stand-in whole and be in no file the case wrote, and an address with
+# user:password@ or a literal token= must be refused naming the parameter and not its value.
+#
+# WIR_SECURITY_PLANT=<fault> plants a fault, to show the checks red: escape-off (a copy of each page whose escapeHtml
+# returns its input: N28, N29, N30's own sidecar and N32 must fail), banner-markup (a copy whose sidecar banner
+# writes its lines as markup: N30's foreign sidecar must fail) and token-printed (every collector console read with
+# the token once more: N31 must fail).
+# =============================================================================
+echo ""
+echo "[N28-N32] Hostile text ..."
+HOSTILE="$RESULTS_BASE/hostile-text"
+fresh_dir "$HOSTILE"
+HOSTILE_PLAN="$TEST_PLANS/hostile-text-test.jmx"
+HOSTILE_TOOL="$TEST_PLANS/scripts/hostile-text.py"
+HOSTILE_PAGE="$TEST_PLANS/scripts/hostile-text-page.js"
+HOSTILE_K6="$TEST_PLANS/hostile-text/k6"
+HOSTILE_PW="$TEST_PLANS/playwright"
+HOSTILE_PLANT="${WIR_SECURITY_PLANT:-}"
+HOSTILE_GEN="$HOSTILE/gen"
+HOSTILE_READY=$ROBUST_READY
+HOSTILE_WHY="needs Python 3 and javac"
+if [[ $HOSTILE_READY -eq 1 ]] && { ! command -v node > /dev/null 2>&1 || [[ ! -d "$HOSTILE_PW/node_modules/playwright" ]]; }; then
+    HOSTILE_READY=0; HOSTILE_WHY="needs node and test-plans/playwright's npm ci"
+fi
+hostile_tool() { PYTHONIOENCODING=utf-8 WIR_SECURITY_PLANT="$HOSTILE_PLANT" "$PYTHON" "$HOSTILE_TOOL" "$@"; }
+if [[ $HOSTILE_READY -eq 1 ]]; then
+    hostile_tool generate "$HOSTILE_GEN" > "$HOSTILE/generate.log" 2>&1 \
+        || { HOSTILE_READY=0; HOSTILE_WHY="the generator failed (see $HOSTILE/generate.log)"; }
+fi
+# hostile_g <out dir> [-J...]: jmeter -g over the run's file, the title from the generator's -q file
+hostile_g() {
+    local out="$1"
+    shift
+    rm -rf "$out"
+    (
+      export WIR_RUNTIME_LOG="$out.log" JVM_ARGS="-Duser.timezone=UTC"
+      run_jmeter -g "$HOSTILE/results.jtl" -o "$out" -q "$HOSTILE_GEN/hostile.properties" \
+          -Jwebinsight.report.filename=report.html "$@" > "$out.console" 2>&1
+    )
+}
+# hostile_collect <mode> <prometheus url>: wir-collect against the stand-in, the token in its environment only
+hostile_collect() {
+    local mode="$1" url="$2" rc
+    WS1_PROM_TOKEN="$HOSTILE_TOKEN" "$PROJECT_DIR/scripts/wir-collect.sh" --jtl "$HOSTILE/results.jtl" \
+        --annotations "$HOSTILE_GEN/annotations.json" --out "$HOSTILE/prom-$mode.json" --prometheus-url "$url" \
+        --prometheus-token-env WS1_PROM_TOKEN --test-name "$HOSTILE_TITLE" > "$HOSTILE/collect-$mode.console" 2>&1
+    rc=$?
+    echo "$rc" > "$HOSTILE/collect-$mode.rc"
+}
+if [[ $HOSTILE_READY -eq 1 ]]; then
+    (
+      export WIR_RUNTIME_LOG="$HOSTILE/jmeter.log" JVM_ARGS="-Duser.timezone=UTC"
+      run_jmeter -n -t "$HOSTILE_PLAN" -l "$HOSTILE/results.jtl" -q "$HOSTILE_GEN/hostile.properties" \
+          -Jjmeterengine.nongui.port=45850 -Jjmeterengine.nongui.maxport=45869 \
+          -Jhostile_dir="$HOSTILE_GEN" -Jhostile_port_from=45800 -Jhostile_port_to=45819 \
+          -Jwebinsight.report.annotations="$HOSTILE_GEN/annotations.json" -Jwebinsight.report.junit=true \
+          -Jwebinsight.report.output="$HOSTILE/listener" -Jwebinsight.report.filename=report.html > "$HOSTILE/console.log" 2>&1
+    )
+    HOSTILE_TITLE="$(sed -n 's/^webinsight.report.title=//p' "$HOSTILE_GEN/hostile.properties")"
+    if ! file_exists "$HOSTILE/listener/report.html" || ! file_exists "$HOSTILE/results.jtl"; then
+        HOSTILE_READY=0; HOSTILE_WHY="no listener report (see $HOSTILE/console.log)"
+    elif ! hostile_tool csv "$HOSTILE_GEN" "$HOSTILE/results.jtl" > "$HOSTILE/csv.log" 2>&1 \
+            || ! "$PROJECT_DIR/scripts/wir-collect.sh" --jtl "$HOSTILE/results.jtl" --annotations "$HOSTILE_GEN/annotations.json" \
+                --out "$HOSTILE/server-metrics.json" --csv "$HOSTILE_GEN/metrics.csv" --test-name "$HOSTILE_TITLE" \
+                > "$HOSTILE/collect-csv.console" 2>&1; then
+        HOSTILE_READY=0; HOSTILE_WHY="the server side was not collected (see $HOSTILE/csv.log and collect-csv.console)"
+    fi
+fi
+if [[ $HOSTILE_READY -eq 1 ]]; then
+    hostile_g "$HOSTILE/g" -Jwebinsight.report.annotations="$HOSTILE_GEN/annotations.json" \
+        -Jwebinsight.report.servermetrics="$HOSTILE/server-metrics.json" -Jwebinsight.report.junit=true
+    hostile_g "$HOSTILE/compare" -Jwebinsight.report.annotations="$HOSTILE_GEN/annotations-compare.json" \
+        -Jwebinsight.report.baseline="$HOSTILE/results.jtl" -Jwebinsight.report.failonerror=false
+    hostile_g "$HOSTILE/ext" -Jwebinsight.report.annotations="$HOSTILE_GEN/annotations.json" \
+        -Jwebinsight.report.externaldata=true
+    hostile_tool sidecars "$HOSTILE_GEN" "$HOSTILE/ext" "$HOSTILE/sidecars" > "$HOSTILE/sidecars.log" 2>&1
+    HOSTILE_JAR="$(ls "$JMETER_EXT"/jmeter-web-insight-report-*.jar 2> /dev/null | head -1)"
+    java -jar "$HOSTILE_JAR" build-report --from k6 --k6-results "$HOSTILE_K6/results.csv.gz" \
+        --k6-summary "$HOSTILE_K6/summary.json" --out "$HOSTILE/k6" --property "webinsight.report.title=$HOSTILE_TITLE" \
+        --property webinsight.report.filename=report.html > "$HOSTILE/k6.console" 2>&1
+    # The stand-in Prometheus, in the background until its stop file appears
+    HOSTILE_TOKEN="$(cat "$HOSTILE_GEN/token.txt")"
+    hostile_tool serve "$HOSTILE_GEN" 45880 45899 > "$HOSTILE/prometheus.log" 2>&1 &
+    HOSTILE_PROM_PID=$!
+    for ((HOSTILE_I = 0; HOSTILE_I < 40; HOSTILE_I++)); do
+        [[ -s "$HOSTILE_GEN/prometheus.port" ]] && break
+        sleep 0.25
+    done
+    HOSTILE_PORT="$(cat "$HOSTILE_GEN/prometheus.port" 2> /dev/null)"
+    if [[ -n "$HOSTILE_PORT" ]]; then
+        hostile_collect ok "http://127.0.0.1:$HOSTILE_PORT/ok/api/v1"
+        hostile_collect unauthorized "http://127.0.0.1:$HOSTILE_PORT/unauthorized/api/v1"
+        hostile_collect echo "http://127.0.0.1:$HOSTILE_PORT/echo/api/v1"
+        hostile_collect echo-url "http://127.0.0.1:$HOSTILE_PORT/echo-url/api/v1?api_key=\${secret.WS1_PROM_TOKEN}"
+        hostile_collect userinfo "http://ws1user:$HOSTILE_TOKEN@127.0.0.1:$HOSTILE_PORT/ok/api/v1"
+        hostile_collect literal "http://127.0.0.1:$HOSTILE_PORT/ok/api/v1?token=$HOSTILE_TOKEN"
+        hostile_g "$HOSTILE/prom-g" -Jwebinsight.report.annotations="$HOSTILE_GEN/annotations.json" \
+            -Jwebinsight.report.servermetrics="$HOSTILE/prom-ok.json" -Jwebinsight.report.junit=true
+    fi
+    : > "$HOSTILE_GEN/prometheus.stop"
+    wait "$HOSTILE_PROM_PID" 2> /dev/null
+    HOSTILE_TOKEN=""
+    for HOSTILE_SIDE in listener g compare ext k6; do
+        WIR_SECURITY_PLANT="$HOSTILE_PLANT" node "$HOSTILE_PAGE" "$HOSTILE_PW" "$HOSTILE/$HOSTILE_SIDE/report.html" \
+            "$HOSTILE/page-$HOSTILE_SIDE.json" > "$HOSTILE/page-$HOSTILE_SIDE.log" 2>&1
+    done
+    WIR_SECURITY_PLANT="$HOSTILE_PLANT" node "$HOSTILE_PAGE" "$HOSTILE_PW" "$HOSTILE/sidecars/foreign/report.html" \
+        "$HOSTILE/page-foreign.json" > "$HOSTILE/page-foreign.log" 2>&1
+fi
+
+# hostile_case <id> <title>: one case, its checker lines into checks.tsv, its verdict recorded
+hostile_case() {
+    local id="$1" title="$2" status="PASS" note="" lines
+    if [[ $HOSTILE_READY -ne 1 ]]; then
+        robust_check "$id" setup FAIL "$HOSTILE_WHY"
+        record "$id" "$title" FAIL "$HOSTILE_WHY"
+        return
+    fi
+    lines="$(hostile_tool check "$id" "$HOSTILE_GEN" "$HOSTILE")"
+    [[ -n "$lines" ]] || lines="$(printf '%s\tchecker\tFAIL\tthe checker printed nothing' "$id")"
+    printf '%s\n' "$lines" >> "$ROBUST_CHECKS"
+    printf '%s\n' "$lines" | awk -F'\t' '$3 == "FAIL"' | grep -q . && status=FAIL
+    note="$(printf '%s\n' "$lines" | awk -F'\t' '{n[$3]++} END {printf "%d checks: %d pass, %d fail", NR, n["PASS"], n["FAIL"]}')"
+    [[ $status == FAIL ]] && note="$note; first: $(printf '%s\n' "$lines" | awk -F'\t' '$3 == "FAIL" {print $2 ": " $4; exit}')"
+    record "$id" "$title" "$status" "$note"
+}
+
+hostile_case N28 "Hostile text in a JMeter run, the listener's report"
+hostile_case N29 "Hostile text in a JMeter run, the -g reports with a server side and a baseline"
+hostile_case N30 "A report's chart data in a sidecar, its own and another run's, the text hostile"
+hostile_case N31 "The collector's bearer token, never printed or written"
+hostile_case N32 "Hostile text in a k6 run's names, built by build-report"
 
 print_summary "ERROR HANDLING TEST SUMMARY"
 
