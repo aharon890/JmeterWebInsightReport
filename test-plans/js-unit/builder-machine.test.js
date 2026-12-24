@@ -31,6 +31,13 @@ test('two builds of one run, at another moment and in another folder, are the sa
     assert.deepStrictEqual(failures(machine.compareBuilds('x', a, b)), []);
 });
 
+test('a Windows folder is taken out however it is written: with / or \\, and escaped once for JSON', () => {
+    for (const write of [(d) => d.replace(/\\/g, '/'), (d) => d, (d) => d.replace(/\\/g, '\\\\'), (d) => d.replace(/\\/g, '\\/')]) {
+        const at = (dir) => build(page(wall.first, wall.markers, write(dir + '\\out')), undefined, dir);
+        assert.deepStrictEqual(failures(machine.compareBuilds('x', at('D:\\a\\one'), at('D:\\a\\two'))), [], write('D:\\a\\one'));
+    }
+});
+
 test('a decimal comma, another alphabet\'s digit and a thousands separator each fail, naming the place', () => {
     const a = build(page(wall.first, wall.markers));
     for (const wrong of ['1234,50', '\u0661\u0662\u0663\u0664.50', '1\u202f234.50', '1,234.50']) {

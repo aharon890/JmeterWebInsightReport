@@ -180,6 +180,7 @@ function plain(text, caseDir) {
         .split(folder).join('<folder>')
         .split(folder.replace(/\//g, '\\/')).join('<folder>')
         .split(folder.replace(/\//g, '\\\\')).join('<folder>')
+        .split(folder.replace(/\//g, '\\')).join('<folder>')
         .replace(STAMP, 'stamped-<built>')
         .replace(/("generatedAt"\s*:\s*")[^"]*"/g, '$1<built>"')
         .replace(/("collectedAt"\s*:\s*")[^"]*"/g, '$1<collected>"')
