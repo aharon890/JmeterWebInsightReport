@@ -1,6 +1,7 @@
 package com.jmeterwebinsightreport.report.listener;
 
 import com.jmeterwebinsightreport.ConsoleText;
+import com.jmeterwebinsightreport.core.model.ApdexThresholds;
 import com.jmeterwebinsightreport.core.model.ReportData;
 import com.jmeterwebinsightreport.core.rundata.RunSample;
 import com.jmeterwebinsightreport.core.rundata.RunHeader;
@@ -266,15 +267,8 @@ public class WebInsightReportListener extends ResultCollector {
             }
         }
 
-        // Apdex threshold (default 500ms)
-        String apdexStr = getJMeterProperty("webinsight.apdex.threshold");
-        if (apdexStr != null && !apdexStr.isEmpty()) {
-            try {
-                engine.setApdexThreshold(Double.parseDouble(apdexStr));
-            } catch (NumberFormatException e) {
-                log.warn("Invalid webinsight.apdex.threshold: {}", apdexStr);
-            }
-        }
+        // The Apdex's T and F: JMeter's two report properties, and webinsight.apdex.threshold over T
+        engine.setApdexThresholds(ApdexThresholds.of(this::getJMeterProperty, log::warn));
 
         // CLI properties (-J) take precedence over GUI fields
         String title = getJMeterProperty("webinsight.report.title");
@@ -1049,7 +1043,7 @@ public class WebInsightReportListener extends ResultCollector {
                     .rampUpMillis(configuration.getRampUpDurationMillis())
                     .junit(configuration.isGenerateJunitXml())
                     .externalData(configuration.isExternalDataMode(), configuration.getExternalDataThreshold())
-                    .apdexThreshold(getJMeterProperty("webinsight.apdex.threshold"))
+                    .apdexProperties(ApdexThresholds.properties(this::getJMeterProperty))
                     .baseline(baseline == null || baseline.isEmpty() ? null : new File(baseline))
                     .runId(RunIdentity.of(reportData))
                     .endedAt(System.currentTimeMillis())

@@ -606,13 +606,17 @@ change it.
 
 ### Apdex Score
 
-The industry-standard Apdex (Application Performance Index) is computed per sampler and overall:
+Apdex (Application Performance Index) is computed per sampler and overall, as JMeter's HTML report computes it:
 
-**Apdex = (Satisfied + Tolerating/2) / Total**, per sampler, to two decimals; the overall score
+**Apdex = (Satisfied + Tolerating/2) / Total**, per sampler, to three decimals; the overall score
 is the same formula over the whole run's samples, every sample a listener in the test plan received
-- Satisfied: a successful sample with response time <= T
-- Tolerating: a successful sample with response time > T and <= 4T
-- Frustrated: response time > 4T, or a failed sample whatever its time
+- Satisfied: a successful sample with response time <= T, JMeter's *toleration threshold*
+- Tolerating: a successful sample with response time > T and <= F, JMeter's *frustration threshold*
+- Frustrated: response time > F, or a failed sample whatever its time
+- Left out: a transaction with no request inside it (all skipped by an If Controller, say), as JMeter leaves it
+  out. A transaction that never had one reads N/A
+
+F is a setting of its own, as in JMeter, and not 4 x T.
 
 Score from 0 to 1, color-coded:
 - \> 0.94 = Excellent (green)
@@ -621,10 +625,24 @@ Score from 0 to 1, color-coded:
 - \> 0.50 = Poor (orange)
 - <= 0.50 = Unacceptable (red)
 
-**Configuration:** Default T = 500 ms. Override via `-Jwebinsight.apdex.threshold=300` — that is
-the only source; the property is what both ingestion paths consult.
+**Configuration:** the two properties JMeter's HTML report reads, so one setting gives both reports the same scores
+on every way a report is made:
 
-**Display:** Apdex card in Summary tab + Apdex column in Samplers table + `apdex` field in CI/CD JSON.
+| | Property | Default |
+|---|---|---|
+| T | `jmeter.reportgenerator.apdex_satisfied_threshold` | `500` (ms) |
+| F | `jmeter.reportgenerator.apdex_tolerated_threshold` | `1500` (ms) |
+| T, for this report alone | `webinsight.apdex.threshold` | none: JMeter's T |
+
+A value that cannot be used is ignored, with a warning in `jmeter.log` that names it and says which T and F are used:
+- not a number above 0: the next one in line is used (JMeter's T for `webinsight.apdex.threshold`, the default for
+  one of JMeter's)
+- a T above F, which leaves no tolerating band: `webinsight.apdex.threshold` gives way to JMeter's T, and JMeter's own
+  pair to 500 and 1500. For a T above 1500, set F too:
+  `-Jwebinsight.apdex.threshold=2000 -Jjmeter.reportgenerator.apdex_tolerated_threshold=8000`
+
+**Display:** Apdex card in Summary tab, with T and F under the score + Apdex column in Samplers table, whose title
+explains both + `apdex` field in CI/CD JSON.
 
 ---
 
@@ -1506,7 +1524,7 @@ back to their defaults — `failonerror=0` leaves the default `true` in force.
 
 | Property | Default |
 |----------|---------|
-| `webinsight.apdex.threshold` | `500` (ms) |
+| `webinsight.apdex.threshold` | JMeter's T, `500` (ms): see [Apdex Score](#apdex-score) |
 | `webinsight.error.body.maxsize` | `16384` (characters) |
 
 **Comparison thresholds** (set to -1 to disable):
@@ -1562,6 +1580,10 @@ waiting on, so this shows up in `jmeter.log` rather than looking like a hang.
 The summary tiles, the merged percentiles and the Apdex score are computed over **top-level
 samplers**: transaction-controller children are excluded, because their time is already
 counted inside their parent.
+
+That is how JMeter's Aggregate Report counts a transaction with **Generate parent sample** ticked. JMeter's HTML
+report counts the requests inside it as well, so on such a run its Total row, and the Apdex in it, are over more samples than
+this report's. Each sampler's own Apdex is the same in both.
 
 Auto-hidden utility samplers (names starting `JSR223`, `Debug` or `BeanShell`, case-insensitively,
 and JMeter internals starting `__`) are

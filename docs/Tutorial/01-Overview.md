@@ -81,7 +81,7 @@ See [Export & CI/CD](11-Export-Integration.md) for setup details on the `-g -o` 
 | `webinsight.report.title` | `JMeter Web Insight Report` |
 | `webinsight.report.output` | Listener run: normally the working directory (see below). `jmeter -g … -o DIR`: `DIR` |
 | `webinsight.report.filename` | `web-insight-report.html` |
-| `webinsight.apdex.threshold` | `500` (ms) |
+| `webinsight.apdex.threshold` | JMeter's `jmeter.reportgenerator.apdex_satisfied_threshold`, `500` (ms) — see [Apdex Card](02-Summary-Tab.md#apdex-card) |
 | `webinsight.report.junit` | `false` |
 | `webinsight.report.servermetrics` | none — the server data for server asserts: a CSV exported from your monitoring tool, or the payload `wir-collect` wrote. Read by `jmeter -g` and the listener's **Rebuild report with server data** button |
 

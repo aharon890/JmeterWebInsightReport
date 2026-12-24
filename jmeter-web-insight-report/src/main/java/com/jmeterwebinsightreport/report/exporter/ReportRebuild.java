@@ -2,6 +2,7 @@ package com.jmeterwebinsightreport.report.exporter;
 
 import com.jmeterwebinsightreport.ConsoleText;
 import com.jmeterwebinsightreport.WirCollect;
+import com.jmeterwebinsightreport.core.model.ApdexThresholds;
 import com.jmeterwebinsightreport.core.model.ReportData;
 import com.jmeterwebinsightreport.core.rundata.RunHeader;
 import com.jmeterwebinsightreport.core.rundata.RunDataRecorder;
@@ -154,9 +155,8 @@ public final class ReportRebuild {
 
     /**
      * The JTL parsed as the report reads it: under the configured title, which {@code runId} hashes,
-     * with the configured ramp-up excluded, the Apdex threshold from {@code webinsight.apdex.threshold}
-     * (an unreadable one warned about and the parser's default kept), and the JMeter version in the
-     * metadata when there is one to read.
+     * with the configured ramp-up excluded, the Apdex thresholds the properties ask for ({@link
+     * ApdexThresholds#of}), and the JMeter version in the metadata when there is one to read.
      */
     public static ReportData parse(File jtl, ReportConfiguration config, Function<String, String> props)
             throws IOException {
@@ -165,14 +165,7 @@ public final class ReportRebuild {
             parser.setRampUpDurationMillis(config.getRampUpDurationMillis());
         }
 
-        String apdexStr = props.apply("webinsight.apdex.threshold");
-        if (apdexStr != null && !apdexStr.isEmpty()) {
-            try {
-                parser.setApdexThreshold(Double.parseDouble(apdexStr));
-            } catch (NumberFormatException e) {
-                log.warn("Invalid webinsight.apdex.threshold: {}", apdexStr);
-            }
-        }
+        parser.setApdexThresholds(ApdexThresholds.of(props, log::warn));
 
         // The file is read the way JMeter wrote it (B3): sampleresult.timestamp.start=false
         // stamps each row at its end.
@@ -213,7 +206,7 @@ public final class ReportRebuild {
 
     /**
      * Run data parsed as the report reads it (spec 001): through the same engine, with the same ramp-up, Apdex
-     * threshold and error typing a JTL's parse takes from the properties. The title is the run record's test name,
+     * thresholds and error typing a JTL's parse takes from the properties. The title is the run record's test name,
      * which the run's identity hashes, so a {@code webinsight.report.title} that says otherwise is refused rather
      * than given another run's identity. The tool, what it does not measure and its own records go into the data.
      */
@@ -221,7 +214,7 @@ public final class ReportRebuild {
             throws IOException {
         LiveStatisticsEngine engine = new LiveStatisticsEngine();
         engine.setRampUpDurationMillis(Math.max(0, config.getRampUpDurationMillis()));
-        engine.setApdexThreshold(apdexThreshold(props));
+        engine.setApdexThresholds(ApdexThresholds.of(props, log::warn));
         RunDataReader reader = new RunDataReader();
         reader.setFailureMessageTypesErrors(failureMessageTypesErrors(
                 props.apply("jmeter.save.saveservice.assertion_results_failure_message")));
@@ -270,19 +263,6 @@ public final class ReportRebuild {
             config.setRunDataProblem(e.getMessage());
             log.warn("Run data not written: {}", e.getMessage());
         }
-    }
-
-    /** {@code webinsight.apdex.threshold}, or the parser's default; an unreadable one is warned about, as on a JTL. */
-    private static double apdexThreshold(Function<String, String> props) {
-        String apdexStr = props.apply("webinsight.apdex.threshold");
-        if (apdexStr != null && !apdexStr.isEmpty()) {
-            try {
-                return Double.parseDouble(apdexStr);
-            } catch (NumberFormatException e) {
-                log.warn("Invalid webinsight.apdex.threshold: {}", apdexStr);
-            }
-        }
-        return JtlParser.DEFAULT_APDEX_THRESHOLD;
     }
 
     /**

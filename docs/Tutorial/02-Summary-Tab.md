@@ -65,16 +65,21 @@ and a name that also runs inside a transaction counts its runs on its own.
 
 Displays the overall Apdex (Application Performance Index) score:
 
-- **Score range:** 0 to 1, shown with up to two decimals (e.g., `0.9`, `0.85`)
+- **Score range:** 0 to 1, shown with three decimals, as JMeter's HTML report writes it (e.g., `0.900`, `0.948`)
+- **T and F** under the score: the two limits it was counted against, e.g. `T 500 ms, F 1500 ms`. Hover the card
+  for what they are
 - **Color coding:**
   - Excellent (> 0.94) — green
   - Good (0.85–0.94) — blue
   - Fair (0.70–0.85) — amber
   - Poor (0.50–0.70) — orange
   - Unacceptable (≤ 0.50) — red
-- **Threshold T:** `-Jwebinsight.apdex.threshold` (default 500 ms)
+- **Setting them:** they are JMeter's own, the ones its HTML report uses:
+  `-Jjmeter.reportgenerator.apdex_satisfied_threshold` (T, default 500 ms) and
+  `-Jjmeter.reportgenerator.apdex_tolerated_threshold` (F, default 1500 ms). `-Jwebinsight.apdex.threshold` sets T
+  for this report alone. A T above F is ignored, with a warning in `jmeter.log`
 - **Calculation:** `Apdex = (Satisfied + Tolerating/2) / Total` where Satisfied = a successful
-  sample at or under T, Tolerating = a successful sample over T and at or under 4T; a failed sample
+  sample at or under T, Tolerating = a successful sample over T and at or under F; a failed sample
   is frustrated whatever its time
 
 ## Response Time Over Time Chart

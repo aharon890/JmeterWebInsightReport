@@ -76,9 +76,9 @@ public final class GuiRebuild {
         ByteArrayOutputStream captured = new ByteArrayOutputStream();
         PrintStream console = utf8(captured);
         ReportConfiguration config = configuration(request);
-        // The apdex threshold is the run's; every other property is read now, as -g reads it.
-        Function<String, String> rebuildProps = key -> "webinsight.apdex.threshold".equals(key)
-                ? request.apdexThreshold() : props.apply(key);
+        // The Apdex thresholds are the run's; every other property is read now, as -g reads it.
+        Function<String, String> rebuildProps = key -> request.apdexProperties().containsKey(key)
+                ? request.apdexProperties().get(key) : props.apply(key);
         String serverDataRead = describe(request.serverData());
         ReportArtifacts artifacts = null;
         String failure = null;

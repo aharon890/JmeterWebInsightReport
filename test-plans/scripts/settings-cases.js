@@ -8,7 +8,7 @@
  *        columns, csvcolumns, component, env, scrapeinterval, ratewindow) and the ramp-up, through -J on -g, each
  *        over two results files (the goldens' plain.jtl and compare-known-answers/current.jtl): a value that does
  *        what Tutorial 16 says, the default, and a value that is refused or warned about
- *   C50  the other properties a tester sets: externaldata and its threshold, rundata, the Apdex T, the error body
+ *   C50  the other properties a tester sets: externaldata and its threshold, rundata, the Apdex T and F, the error body
  *        size (a listener run), the minimum points, the comparison limits, an unknown name, a -q file of Windows
  *        paths, a switch set to another word, folders with spaces on both paths, the listener and
  *        webinsight.report.servermetrics, JMeter's own result-file properties on both paths, and annotation files
@@ -164,7 +164,7 @@ function same(a, b) {
 const KNOWN = {
     refusal: 'C-0141', // on -g, a refused reader option prints wir-collect's usage text; the four durations name no value
     //                      (the flag in the sentence is by design: Tutorial 16, "The reader options as properties")
-    rampup: 'C-0140',  // a ramp-up or an Apdex T that cannot be used falls back to its default without a word
+    rampup: 'C-0140',  // a ramp-up that cannot be used falls back to its default without a word
     query: 'C-0139',   // the CI/CD JSON's serverAsserts[].query keeps ${env.*} unresolved
     console: 'C-0142', // on -g, a bad value of six properties is warned about only in jmeter.log
 };
@@ -314,15 +314,15 @@ function jmx(file, { loops, bodyChars, fields = {} }) {
 `);
 }
 
-// Apdex as FEATURES "Apdex Score" defines it: satisfied a success within T, tolerating a success within 4T, the
-// rest frustrated; (S + T/2) / N per sampler.
-function apdex(ds, label, t) {
+// Apdex as FEATURES "Apdex Score" defines it, JMeter's own: satisfied a success within T, tolerating a success
+// within F (1500 ms unless given), the rest frustrated; (S + T/2) / N per sampler.
+function apdex(ds, label, t, f = 1500) {
     let n = 0, s = 0, tol = 0;
     for (const x of ds.samples) {
         if (x.label !== label) continue;
         n++;
         if (x.success && x.elapsed <= t) s++;
-        else if (x.success && x.elapsed <= 4 * t) tol++;
+        else if (x.success && x.elapsed <= f) tol++;
     }
     return (s + tol / 2) / n;
 }
@@ -537,13 +537,18 @@ function defineCases(ctx) {
                 expect: [e.exit(0), e.file(NAME + '-run-data.jsonl.gz')] }));
             add(c50('rundata-word' + sfx, [[RD, 'yes']], { ds, row: 'WIR-P-027', property: RD, value: 'yes', control: 'C50-rundata-true' + sfx,
                 expect: [e.exit(0), e.file(NAME + '-run-data.jsonl.gz', false), Object.assign(e.warned(RD), { known: 'F-093' })] }));
-            // Apdex T: each sampler's score by FEATURES' rule at T 100; a T that is no positive number warns and keeps 500.
+            // Apdex: each sampler's score by FEATURES' rule at the T and F given, JMeter's two properties and the
+            // plugin's own over T; a T that is no positive number, or above F, warns and gives way to JMeter's.
             const AP = 'webinsight.apdex.threshold';
-            const apdexAt = (t) => [...new Set(ds.samples.map((x) => x.label))].map((s) =>
-                e.near(s + ' apdex at T ' + t, (r) => (r.json.samplers.find((x) => x.name === s) || {}).apdex, apdex(ds, s, t), 0.005));
+            const JT = 'jmeter.reportgenerator.apdex_satisfied_threshold';
+            const JF = 'jmeter.reportgenerator.apdex_tolerated_threshold';
+            const apdexAt = (t, f = 1500) => [...new Set(ds.samples.map((x) => x.label))].map((s) =>
+                e.near(s + ' apdex at T ' + t + ' and F ' + f, (r) => (r.json.samplers.find((x) => x.name === s) || {}).apdex, apdex(ds, s, t, f), 0.0006));
             add(c50('apdex-given' + sfx, [[AP, '100']], { ds, row: 'WIR-P-028', property: AP, value: '100', control: 'C50-base' + sfx, expect: [e.exit(0)].concat(apdexAt(100)) }));
-            for (const [k, v] of [['zero', '0'], ['negative', '-5'], ['bad', 'fast']]) {
-                add(c50('apdex-' + k + sfx, [[AP, v]], { ds, row: 'WIR-P-028', property: AP, value: v, control: 'C50-apdex-given' + sfx, expect: [e.exit(0)].concat(apdexAt(500), [Object.assign(e.warned(AP), { known: k === 'bad' ? KNOWN.console : KNOWN.rampup })]) }));
+            add(c50('apdex-jmeter' + sfx, [[JT, '300'], [JF, '1200']], { ds, row: 'WIR-P-028', property: JT, value: '300, F 1200', control: 'C50-base' + sfx, expect: [e.exit(0)].concat(apdexAt(300, 1200)) }));
+            add(c50('apdex-over-jmeter' + sfx, [[AP, '250'], [JT, '300'], [JF, '400']], { ds, row: 'WIR-P-028', property: AP, value: '250 over JMeter 300, F 400', control: 'C50-apdex-jmeter' + sfx, expect: [e.exit(0)].concat(apdexAt(250, 400)) }));
+            for (const [k, v] of [['zero', '0'], ['negative', '-5'], ['bad', 'fast'], ['above-tolerated', '2000']]) {
+                add(c50('apdex-' + k + sfx, [[AP, v]], { ds, row: 'WIR-P-028', property: AP, value: v, control: 'C50-apdex-given' + sfx, expect: [e.exit(0)].concat(apdexAt(500), [Object.assign(e.warned(AP), { known: KNOWN.console })]) }));
             }
         }
         // minimum points: documented "not a whole number of 1 or more: warned about and ignored"; above the points the

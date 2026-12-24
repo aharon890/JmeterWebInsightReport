@@ -112,10 +112,10 @@ public final class FormatUtil {
     }
 
     /**
-     * An Apdex score as JMeter's HTML report writes it: three decimals (0.948, 1.000).
+     * An Apdex score as JMeter's HTML report writes it: three decimals (0.948, 1.000). "N/A" when there is none.
      */
     public static String formatApdex(double score) {
-        return APDEX_FORMAT.get().format(score);
+        return Double.isNaN(score) ? "N/A" : APDEX_FORMAT.get().format(score);
     }
 
     /**

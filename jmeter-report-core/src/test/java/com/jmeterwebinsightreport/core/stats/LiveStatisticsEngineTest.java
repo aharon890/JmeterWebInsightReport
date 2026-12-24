@@ -1,6 +1,8 @@
 package com.jmeterwebinsightreport.core.stats;
 
 import com.jmeterwebinsightreport.core.model.*;
+import com.jmeterwebinsightreport.core.rundata.RunSample;
+import com.jmeterwebinsightreport.core.rundata.SampleFeed;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -257,7 +259,7 @@ class LiveStatisticsEngineTest {
         // Review finding (2026-11-05): the whole run was created again when T was set, so a T set after
         // sampling dropped every sample from every whole-run figure while the rows kept theirs
         engine.recordSample("A", 100, true, 10, 1, 1700000000000L, -1, -1);
-        engine.setApdexThreshold(100);
+        engine.setApdexThresholds(new ApdexThresholds(100, 400));
         assertEquals(1, engine.buildReportData("t").getTopLevelSampleCount());
     }
 
@@ -779,14 +781,14 @@ class LiveStatisticsEngineTest {
     }
 
     @Test
-    void apdex_samplesExactlyAtFourTAreTolerating() {
-        // 4T is the tolerating/frustrated boundary, and is inclusive on the same rule.
+    void apdex_samplesExactlyAtFAreTolerating() {
+        // F, 1500 ms, is the tolerating/frustrated boundary, and is inclusive on the same rule.
         long ts = 1700000000000L;
         for (int i = 0; i < 100; i++) {
-            engine.recordSample("at-4T", 2000, true, 10, 10, ts + i, 1, 1);
+            engine.recordSample("at-F", 1500, true, 10, 10, ts + i, 1, 1);
         }
 
-        SamplerStatistics s = findSampler(engine.buildReportData("t"), "at-4T");
+        SamplerStatistics s = findSampler(engine.buildReportData("t"), "at-F");
         assertEquals(0.5, s.getApdexScore(), 0.001, "all tolerating scores 0.5");
     }
 
@@ -802,26 +804,64 @@ class LiveStatisticsEngineTest {
     }
 
     @Test
-    void apdex_justOverFourTIsFrustrated() {
+    void apdex_justOverFIsFrustrated() {
+        // JMeter's F and not 4 x T: 1501 ms is frustrated in JMeter's report, where 4 x 500 took it as tolerating
         long ts = 1700000000000L;
         for (int i = 0; i < 100; i++) {
-            engine.recordSample("just-over-4T", 2001, true, 10, 10, ts + i, 1, 1);
+            engine.recordSample("just-over-F", 1501, true, 10, 10, ts + i, 1, 1);
         }
 
-        SamplerStatistics s = findSampler(engine.buildReportData("t"), "just-over-4T");
+        SamplerStatistics s = findSampler(engine.buildReportData("t"), "just-over-F");
         assertEquals(0.0, s.getApdexScore(), 0.001);
     }
 
     @Test
-    void apdex_honoursACustomThreshold() {
-        engine.setApdexThreshold(1000);
+    void apdex_honoursCustomThresholds() {
+        engine.setApdexThresholds(new ApdexThresholds(1000, 1200));
         long ts = 1700000000000L;
         for (int i = 0; i < 100; i++) {
             engine.recordSample("custom-T", 1000, true, 10, 10, ts + i, 1, 1);
         }
 
-        SamplerStatistics s = findSampler(engine.buildReportData("t"), "custom-T");
-        assertEquals(1.0, s.getApdexScore(), 0.001, "1000 ms is satisfied when T = 1000");
+        engine.recordSample("custom-F", 1200, true, 10, 10, ts, 1, 1);
+        engine.recordSample("custom-F", 1201, true, 10, 10, ts, 1, 1);
+
+        ReportData data = engine.buildReportData("t");
+        assertEquals(1.0, findSampler(data, "custom-T").getApdexScore(), 0.001, "1000 ms is satisfied when T = 1000");
+        assertEquals(0.25, findSampler(data, "custom-F").getApdexScore(), 0.001, "one tolerating, one frustrated");
+    }
+
+    @Test
+    void apdex_leavesOutATransactionWithNothingInsideItAsJMetersReportDoes() {
+        // JMeter's ApdexSummaryConsumer skips a row whose message begins "Number of samples in transaction : 0". The
+        // row is still a sample, as the Aggregate Report counts it: 3 samples, of which the score is over 2
+        long ts = 1700000000000L;
+        String[] messages = {"Number of samples in transaction : 0, number of failing samples : 0",
+                "Number of samples in transaction : 2, number of failing samples : 0",
+                "Number of samples in transaction : 10, number of failing samples : 0"};
+        for (int i = 0; i < messages.length; i++) {
+            RunSample s = new RunSample();
+            s.kind = RunSample.Kind.TRANSACTION;
+            s.name = "Checkout";
+            s.message = messages[i];
+            s.start = ts + i * 1000L;
+            s.elapsed = i == 0 ? 0L : 1000L;
+            s.success = true;
+            SampleFeed.feed(engine, s, null);
+            if (i == 0) {
+                s.name = "Always skipped";
+                SampleFeed.feed(engine, s, null);
+                OverallMetrics none = OverallMetrics.of(engine.buildReportData("t"));
+                assertEquals(2, none.getTotalSamples());
+                assertTrue(Double.isNaN(none.getApdex()), "a run of nothing else has no score");
+            }
+        }
+        ReportData data = engine.buildReportData("t");
+        assertEquals(3, findSampler(data, "Checkout").getSampleCount());
+        assertEquals(0.5, findSampler(data, "Checkout").getApdexScore(), 1e-9, "both of the two that count tolerating");
+        assertTrue(Double.isNaN(findSampler(data, "Always skipped").getApdexScore()), "JMeter gives it no row");
+        assertEquals(4, OverallMetrics.of(data).getTotalSamples());
+        assertEquals(0.5, OverallMetrics.of(data).getApdex(), 1e-9);
     }
 
     @Test
@@ -948,12 +988,12 @@ class LiveStatisticsEngineTest {
     @Test
     void apdex_mixedBucketsScoreProportionally() {
         long ts = 1700000000000L;
-        // 50 satisfied (at T), 50 tolerating (at 4T) → (50 + 25) / 100 = 0.75
+        // 50 satisfied (at T), 50 tolerating (at F) → (50 + 25) / 100 = 0.75
         for (int i = 0; i < 50; i++) {
             engine.recordSample("mixed", 500, true, 10, 10, ts + i, 1, 1);
         }
         for (int i = 50; i < 100; i++) {
-            engine.recordSample("mixed", 2000, true, 10, 10, ts + i, 1, 1);
+            engine.recordSample("mixed", 1500, true, 10, 10, ts + i, 1, 1);
         }
 
         SamplerStatistics s = findSampler(engine.buildReportData("t"), "mixed");
@@ -961,14 +1001,16 @@ class LiveStatisticsEngineTest {
     }
 
     @Test
-    void apdexThreshold_defaultIs500() {
-        assertEquals(500, engine.getApdexThreshold());
+    void apdexThresholds_defaultsAreJMeters() {
+        assertEquals(new ApdexThresholds(500, 1500), engine.getApdexThresholds());
     }
 
     @Test
-    void apdexThreshold_setAndGet() {
-        engine.setApdexThreshold(1000);
-        assertEquals(1000, engine.getApdexThreshold());
+    void apdexThresholds_setAndGet() {
+        engine.setApdexThresholds(new ApdexThresholds(1000, 2500));
+        assertEquals(1000, engine.getApdexThresholds().satisfied());
+        assertEquals(2500, engine.getApdexThresholds().tolerated());
+        assertEquals(2500, engine.buildReportData("t").getApdexToleratedThreshold());
     }
 
     @Test

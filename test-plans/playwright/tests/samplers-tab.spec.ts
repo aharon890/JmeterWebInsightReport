@@ -103,6 +103,14 @@ test.describe('Samplers Tab — Table defaults', () => {
       expect(text!.trim()).toMatch(/^\d/);
     }
   });
+
+  test('Apdex header says on hover what T and F are, and that it sorts', async ({ page }) => {
+    await goSamplers(page);
+    const sortButton = page.locator('#samplerTable thead th[data-col-id="14"] .wir-sort-btn');
+    // the button covers the header, so its title is the one a pointer shows
+    await expect(sortButton).toHaveAttribute('title',
+      /^Satisfied up to 500 ms \(T, .*tolerating up to 1500 ms \(F, [^]*\nSort by Apdex$/);
+  });
 });
 
 // ---------------------------------------------------------------------------
