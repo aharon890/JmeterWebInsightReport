@@ -213,7 +213,7 @@ public final class GuiDriver {
             long seen = buttons.stream().filter(b -> b.getVisibleRect().width == b.getWidth()).count();
             JViewport port = buttons.isEmpty() ? null : (JViewport) SwingUtilities.getAncestorOfClass(JViewport.class, buttons.get(0));
             say("browse", "name", name, "buttons", String.valueOf(buttons.size()), "seen", String.valueOf(seen),
-                    "room", port == null ? "" : String.valueOf(port.getWidth()), "needs", port == null ? "" : String.valueOf(port.getView().getMinimumSize().width),
+                    "room", port == null ? "" : String.valueOf(port.getWidth()), "needs", port == null ? "" : String.valueOf(port.getView().getPreferredSize().width),
                     "window", String.valueOf(SwingUtilities.getWindowAncestor(buttons.isEmpty() ? null : buttons.get(0)).getWidth()));
             return null;
         });

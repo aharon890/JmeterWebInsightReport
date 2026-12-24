@@ -95,6 +95,22 @@ for (const [scenario, count] of [['E38', 29], ['E39', 13], ['E40', 10], ['E41', 
     });
 }
 
+// The panel's line when the file was saved on another day than the run
+const EARLIER_DAY = (line) => line.replace('saved 22:06', 'saved 2026-12-20 22:06').replace('(22:45)', '(2026-12-23 22:45)');
+for (const [language, saved] of [['de', '2026-12-20 22:06'], ['th', '2569-12-20 22:06'], ['ar', '٢٠٢٦-١٢-٢٠ ٢٢:٠٦']]) {
+    test(`E41, ${language}: a server data file saved on an earlier day than the run passes`, () => {
+        const r = run('E41');
+        r.put('language', language);
+        r.see(() => {
+            const p = r.step('panel', 'after the run');
+            p['line under Server data'] = EARLIER_DAY(p['line under Server data']);
+            for (const s of [r.step('dialog', 'rebuilt'), r.step('clipboard', 'copied')]) s.text = DIALOG.replace(/\(saved [^,]*,/, `(saved ${saved},`);
+        });
+        assert.ok(r.step('dialog', 'rebuilt').text.includes(saved));
+        assert.deepStrictEqual(failures(r, 'E41'), []);
+    });
+}
+
 /* scenario, the fault, how it is planted, the check that must see it */
 const FAULTS = [
     ['E38', 'a step that could not be done', (r) => r.see((s) => [...s.slice(0, -1), { step: 'type', error: 'waited 20 s' }, { step: 'end', code: '3' }]), /every step was done/],
@@ -128,6 +144,9 @@ const FAULTS = [
     ['E40', 'a plan that was never saved', (r) => r.put('plan.jmx', fs.readFileSync(path.join(r.dir, 'plan-before.jmx'), 'utf8')), /the plan was saved/],
     ['E41', 'a decimal comma in the GUI run', (r) => r.edit('first-run/gui-report.html', 'yyyy', '1,5y'), /equals the English run/],
     ['E41', 'a size in another alphabet\'s digits', (r) => r.see(() => { r.step('panel', 'after the run')['line under Server data'] = r.step('panel', 'after the run')['line under Server data'].replace('4 KB', '\u0e54 KB'); }), /line under Server data/],
+    ['E41', 'a date beside one of the two times only', (r) => r.see(() => { const p = r.step('panel', 'after the run'); p['line under Server data'] = p['line under Server data'].replace('saved ', 'saved 2026-12-20 '); }), /line under Server data/],
+    ['E41', 'a file of an earlier day said to be after the run', (r) => r.see(() => { const p = r.step('panel', 'after the run'); p['line under Server data'] = EARLIER_DAY(p['line under Server data']).replace('before', 'after'); }), /line under Server data/],
+    ['E41', 'Arabic: the known difference is gone', (r) => r.put('language', 'ar'), /saved time in the dialog/],
     ['E41', 'a Browse button outside the window with the files set', (r) => r.see(() => { r.step('browse', 'listener').seen = '0'; }), /plan whose files are set/],
     ['E41', 'Thai: the known difference is gone', (r) => r.put('language', 'th'), /saved time in the dialog/],
     ['E41', 'a Buddhist year in the dialog', (r) => r.see(() => { for (const s of [r.step('dialog', 'rebuilt'), r.step('clipboard', 'copied')]) s.text = DIALOG.replace('2026-12-23', '2569-12-23'); }), /saved time in the dialog/],

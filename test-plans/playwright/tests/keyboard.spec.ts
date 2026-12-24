@@ -103,6 +103,9 @@ async function walk(page: Page, max = 900): Promise<{ stops: Stop[]; trapped: st
     const at = seen.get(s.key);
     if (at !== undefined) {
       if (at === 0) { ended = 'came round'; break; }
+      // Headless Firefox does not come round: with nothing to go on to it stays on the page's last control, on a plain page of
+      // three buttons too (2026-12-24). A repeat with a control still to come is a trap, as elsewhere.
+      if (at === stops.length - 1 && page.context().browser()?.browserType().name() === 'firefox' && await nothingAfterFocus(page)) { ended = 'the end of the page'; break; }
       trapped = `${s.desc} came back after ${stops.length - at} stops, not the first stop`;
       ended = 'trapped';
       break;
@@ -111,6 +114,16 @@ async function walk(page: Page, max = 900): Promise<{ stops: Stop[]; trapped: st
     stops.push(s);
   }
   return { stops, trapped, ended };
+}
+
+/** No control the Tab key could still reach stands after the focused one. */
+async function nothingAfterFocus(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const a = document.activeElement!;
+    return !Array.from(document.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, summary, [tabindex]')).some((e) =>
+      (a.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) && e.tabIndex >= 0 && !(e as HTMLButtonElement).disabled
+      && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden');
+  });
 }
 
 /**
@@ -225,8 +238,9 @@ WALKS.forEach((w, wi) => {
       }
       expect(problems).toEqual([]);
       expect(pinned.has(KEY_CANDIDATE.mouseOnly), `${KEY_CANDIDATE.mouseOnly}: the sampler chips are mouse-only on ${w.id}; if not, read the page again and close the candidate`).toBe(true);
-      // WebKit scrolls the table's box until the whole button is in sight, so the fault is Chromium's and Firefox's way of scrolling
-      if (w.id === 'K2' && tabs.includes('samplers')) expect(pinned.has(KEY_CANDIDATE.hiddenFocus), `${KEY_CANDIDATE.hiddenFocus} pinned on K2`).toBe(browser.browserType().name() !== 'webkit');
+      // Chromium alone leaves a focused button more than half past the box's edge; WebKit and Firefox scroll it into sight (the three
+      // on one machine's fonts, six window widths, 2026-12-24)
+      if (w.id === 'K2' && tabs.includes('samplers')) expect(pinned.has(KEY_CANDIDATE.hiddenFocus), `${KEY_CANDIDATE.hiddenFocus} pinned on K2`).toBe(browser.browserType().name() === 'chromium');
     } finally {
       await context.close();
     }

@@ -7,7 +7,7 @@
  *        plan run without the GUI, and `jmeter -g` over the same results file, are what the GUI's files must equal
  *   E39  Stop in the middle: the report against the results file and JMeter's own Aggregate Report table
  *   E40  a plan whose fields are expressions, opened and saved with nothing changed: every field as it was
- *   E41  JMeter in German and in Thai: the same files, and a dialog that can be read
+ *   E41  JMeter in German, Thai and Egyptian Arabic: the same files, and a dialog that can be read
  *
  *   node gui-run.js prepare <dir> <scenario>    dir is /results in the container, test-plans/goldens is /goldens
  *   node gui-run.js judge <dir> <scenario>      one line a check, checks.jsonl beside; exit 1 on any failure
@@ -119,7 +119,9 @@ function judge(dir, scenario, goldens) {
         add('Open report is off, and says why, where no browser can be opened', /^Open report off \[This desktop cannot open a browser/m.test(d.buttons || '') && /^Close on/m.test(d.buttons || ''), 'Open report off [This desktop cannot open a browser ...]', (d.buttons || '').replace(/\n/g, ' | '));
         const saved = (/\(saved ([^,]*), /.exec(text) || [])[1];
         const right = /^20\d\d-\d\d-\d\d \d\d:\d\d$/.test(saved || '');
-        if (language === 'th') known('the saved time in the dialog', 'C-9017', right, /^25\d\d-\d\d-\d\d \d\d:\d\d$/.test(saved || ''), '20yy-MM-dd HH:mm', saved);
+        // C-9017: the date in the language's own calendar (Thai) or digits (Arabic)
+        const wrong = { th: /^25\d\d-\d\d-\d\d \d\d:\d\d$/, ar: /^٢٠[٠-٩]{2}-[٠-٩]{2}-[٠-٩]{2} [٠-٩]{2}:[٠-٩]{2}$/ }[language];
+        if (wrong) known('the saved time in the dialog', 'C-9017', right, wrong.test(saved || ''), '20yy-MM-dd HH:mm', saved);
         else add('the saved time in the dialog', right, '20yy-MM-dd HH:mm', saved);
         return d;
     };
@@ -179,8 +181,10 @@ function judge(dir, scenario, goldens) {
     if (scenario === 'E41') {
         artifacts('the GUI run equals the English run without the GUI', 'first-run', 'without-gui');
         const line = (one('panel', 'after the run')['line under Server data'] || '').replace(/<\/?html>/g, '');
-        add('the line under Server data', /^Resolves to \/goldens\/server-metrics\.csv · found, [\d.]+ (bytes|KB|MB) · saved (20\d\d-\d\d-\d\d )?\d\d:\d\d, before this run ended \(\d\d:\d\d\) - the previous run's export\?$/.test(line),
-            'the size and both times in Latin digits, and that the file is older than the run', line);
+        // The two moments carry their dates when the days differ, and neither does on one day (RebuildRequest.time)
+        const day = '20\\d\\d-\\d\\d-\\d\\d ', time = '\\d\\d:\\d\\d', times = (d) => 'saved ' + d + time + ', before this run ended \\(' + d + time + '\\)';
+        add('the line under Server data', new RegExp('^Resolves to /goldens/server-metrics\\.csv · found, [\\d.]+ (bytes|KB|MB) · (' + times('') + '|' + times(day) + ") - the previous run's export\\?$").test(line),
+            'the size and both times in Latin digits, both with their dates or neither, and that the file is older than the run', line);
         const files = one('browse', 'listener');
         add('the Browse buttons of a plan whose files are set are in the window as JMeter opens it', files.buttons === '5' && files.seen === '5', '5 of 5', files.seen + ' of ' + files.buttons);
         dialog(read(dir, 'language') || 'en');

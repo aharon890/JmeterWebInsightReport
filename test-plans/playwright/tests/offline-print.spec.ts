@@ -256,7 +256,10 @@ function requestProblems(o: Offline, file: string): string[] {
     const m = /<script\b[^>]*\ssrc="([^"]+)"[^>]*>/i.exec(markupOf(fs.readFileSync(file, 'utf8')).markup);
     return m ? m[1] : null;
   })();
-  const expected = [path.basename(file)].concat(sidecar ? [sidecar] : []).sort();
+  // Playwright's Firefox reports no request for a file, the page's own included, and every request to another address
+  // (2026-12-24): there the list must be empty, and a data file that did not load shows as charts that did not draw
+  const filesReported = o.context.browser()!.browserType().name() !== 'firefox';
+  const expected = filesReported ? [path.basename(file)].concat(sidecar ? [sidecar] : []).sort() : [];
   if (JSON.stringify(asked) !== JSON.stringify(expected)) p.push(`asked for ${JSON.stringify(asked)}, where its own files are ${JSON.stringify(expected)}`);
   for (const r of o.refused) p.push(`tried to reach ${r} with the network blocked`);
   for (const f of o.failed) p.push(`a request failed: ${f}`);

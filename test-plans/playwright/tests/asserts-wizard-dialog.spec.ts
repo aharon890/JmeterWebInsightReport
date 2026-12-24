@@ -182,37 +182,52 @@ test.describe('B3: the Generate wizard from a gateless run\'s empty state [E02]'
 
 /**
  * Safari's own Tab on a Mac stops at text boxes and lists and passes over buttons (pressTab), so a dialog that wraps only
- * on its last control, a button, lets it out into the page behind (M-WIR-COMPATIBILITY-01).
+ * on its first and last control, both buttons, lets it out into the page behind (M-WIR-COMPATIBILITY-01; all nine dialogs
+ * and Shift+Tab: the retest of C-9020).
  */
-test.describe('a bare Tab stays inside every dialog, in every browser', () => {
+test.describe('a bare Tab and Shift+Tab stay inside every dialog, in every browser', () => {
   const KNOWN_IN_SAFARI = 'C-9020';
-  const DIALOGS: Array<[string, string, string, string]> = [
-    ['the Generate wizard', 'E25', 'asserts', '#generateAssertsBtn'],
-    ['the rule editor', 'E25', 'asserts', '.wir-edit-btn'],
-    ['the server assert editor', 'E27', 'server', '.wir-component-card[data-component="orders-db"] button[onclick*="WIR.serverKpis.edit"]'],
-    ['+ Add component', 'E27', 'server', 'button[onclick*="ddComponent"]'],
+  const click = (selector: string) => async (page: Page) => page.locator(selector).first().click();
+  const DIALOGS: Array<[string, string, string, (page: Page) => Promise<void>]> = [
+    ['Generate from run…', 'E25', 'asserts', click('#generateAssertsBtn')],
+    ['the rule editor', 'E25', 'asserts', click('.wir-edit-btn')],
+    ['Edit document…', 'E25', 'asserts', click('#editDocumentBtn')],
+    ['the server assert editor', 'E27', 'server', click('button[onclick*="WIR.serverKpis.edit("]')],
+    ['+ Add component', 'E27', 'server', click('button[onclick*="WIR.serverKpis.addComponent()"]')],
+    ['Edit component', 'E27', 'server', async (page) => {
+      await click('button[onclick*="componentMenu("]')(page);
+      await click('button[onclick*="editComponent("]')(page);
+    }],
+    ['+ metric, Pick metrics', 'E27', 'server', click('button[onclick*="WIR.serverKpis.addTo("]')],
+    ['+ metric, Set thresholds', 'E27', 'server', async (page) => {
+      await click('button[onclick*="WIR.serverKpis.addTo("]')(page);
+      await click('#serverDialog input[data-wir-dlg^="pick:"]:not(:checked):not([disabled])')(page);
+      await click('#serverPickNext')(page);
+      await expect(page.locator('#serverDialogTitle')).toContainText('thresholds');
+    }],
+    ['Generate, the Server tab\'s review', 'E27', 'server', click('button[onclick*="WIR.serverKpis.reviewSeeds()"]')],
   ];
-  for (const [name, id, tab, opener] of DIALOGS) {
-    test(`[WIR-W91-017] ${name}`, async ({ page }) => {
+  for (const [name, id, tab, open] of DIALOGS) for (const key of ['Tab', 'Shift+Tab']) {
+    test(`[WIR-W91-017] ${name}, ${key}`, async ({ page }) => {
       await loadClean(page, id);
       await switchTab(page, tab);
-      await page.locator(opener).first().click();
+      await open(page);
       const inside = () => page.evaluate(() => {
-        const open = Array.from(document.querySelectorAll('[aria-modal="true"]')).filter((d) => d.getClientRects().length > 0);
-        return open.length === 1 && open[0].contains(document.activeElement);
+        const shown = Array.from(document.querySelectorAll('[aria-modal="true"]')).filter((d) => d.getClientRects().length > 0);
+        return shown.length === 1 && shown[0].contains(document.activeElement);
       });
       expect(await inside(), 'the dialog opened with the focus in it').toBe(true);
       let left = 0;
       for (let i = 1; i <= 60 && !left; i++) {
-        await page.keyboard.press('Tab');
+        await page.keyboard.press(key);
         if (!await inside()) left = i;
       }
       if (isMacSafari(page)) {
-        test.info().annotations.push({ type: 'known', description: `${KNOWN_IN_SAFARI}: Tab leaves at press ${left}` });
-        expect(left, `${KNOWN_IN_SAFARI}: Tab left ${name} at press ${left}; if it stays inside now, close the candidate and drop this branch`).toBeGreaterThan(0);
+        test.info().annotations.push({ type: 'known', description: `${KNOWN_IN_SAFARI}: ${key} leaves at press ${left}` });
+        expect(left, `${KNOWN_IN_SAFARI}: ${key} stays inside ${name} now: close the candidate and drop this branch`).toBeGreaterThan(0);
         return;
       }
-      expect(left, `Tab ${left} walked out of ${name}`).toBe(0);
+      expect(left, `${key} ${left} walked out of ${name}`).toBe(0);
     });
   }
 });

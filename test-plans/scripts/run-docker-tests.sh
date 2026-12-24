@@ -233,6 +233,7 @@ if wanted E38 || wanted E39 || wanted E40 || wanted E41; then
     run_gui_test E40 "GUI: a plan of expressions, opened and saved" "" "" "$ENGLISH"
     run_gui_test E41 "GUI: JMeter in German" first-run.jtl de "-Duser.language=de -Duser.country=DE"
     run_gui_test E41 "GUI: JMeter in Thai" first-run.jtl th "-Duser.language=th -Duser.country=TH"
+    run_gui_test E41 "GUI: JMeter in Arabic" first-run.jtl ar "-Duser.language=ar -Duser.country=EG"
 fi
 
 print_summary "DOCKER TEST SUMMARY"
