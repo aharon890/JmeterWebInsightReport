@@ -32,6 +32,7 @@ Taken off the Prometheus of a test bed, every target of it `up`. `set.json` name
 | Set | What happens in it |
 |---|---|
 | `petstore-containers-restart` | Spring Boot services, PostgreSQL, Kafka, a Linux node and Kubernetes' own metrics while the bed came up; four containers restart in place, so counters start again and Prometheus' `increase()` of one restart is not a whole number |
+| `tails-read-load` | Spring Boot services, PostgreSQL, Kafka with its consumer groups' lag, Redis, a Linux node and Kubernetes' own metrics with one minute of a read plan in the middle; a series that begins with the first request or the first commit has points for part of the window only |
 
 ## What a set holds
 
@@ -49,7 +50,7 @@ A metric with an empty answer stays in the set: WIR must say it is not judged, n
 ## Recording another set
 
 `server-recordings.py record` asks a Prometheus two questions a metric (plain GETs, about two seconds a set) and records
-nothing unless every target of `--jobs` is `up`. Its first lines show the options. Give `http://127.0.0.1:<port>` rather
+nothing unless every target of `--jobs` is `up` and the window is over. Its first lines show the options. Give `http://127.0.0.1:<port>` rather
 than `localhost` on Windows, where each request otherwise waits two seconds for IPv6. Read the files before committing
 them: this repository is public, and label values can name machines and people. To try a set first, put it in a folder of
 its own and name that folder in `WIR_SERVER_RECORDINGS`.

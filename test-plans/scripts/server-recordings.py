@@ -193,6 +193,11 @@ def cmd_record(args):
     start = end - o.length
     if o.length % o.step:
         raise SystemExit('--length must be a whole number of steps')
+    # Asked about a time still to come, Prometheus repeats the newest sample it has: a point nothing measured.
+    now = float(get(o.url + '/query', {'query': 'time()'})['data']['result'][0])
+    if now < end + o.scrape:
+        raise SystemExit('the window ends at %s and Prometheus\' clock says %s: record it %d s after its end - nothing recorded'
+                         % (iso(end * 1000), iso(int(now) * 1000), o.scrape))
     targets = get(o.url + '/targets', {'state': 'active'})['data']['activeTargets']
     for job in [j for j in o.jobs.split(',') if j]:
         mine = [t for t in targets if t['labels'].get('job') == job]
@@ -773,10 +778,14 @@ def cmd_check(args):
     # 2. The two payloads: each series point for point what Prometheus answered, by either route.
     live, replayed = load(os.path.join(work, 'live.json')), load(os.path.join(work, 'replayed.json'))
     for route, payload in (('--prometheus-url', live), ('--recording', replayed)):
-        by_key = {(s.get('component'), s.get('metric')): s for s in payload['series']}
+        # A series is known by its component and its query, so Kafka's total and final lag, one query, are one series.
+        by_key = {(s.get('component'), s.get('resolvedQuery')): s for s in payload['series']}
         same = 0
         for m in metrics:
-            s = by_key.get((m['component'], m['metric']))
+            s = by_key.get((m['component'], m['query']))
+            if s is None:
+                checks.hold('%s: a series for %s/%s' % (route, m['component'], m['metric']), 'one', 'none')
+                continue
             got = sorted([json.dumps(i['labels'], sort_keys=True), points_in(i)] for i in (s or {}).get('instances') or [])
             want = sorted([json.dumps(r['metric'], sort_keys=True), p] for r, p in zip(m['result'], points_of(m['result'])))
             if got == want:
