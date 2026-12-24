@@ -25,6 +25,14 @@ refuses to write a set where the numbers by hand, the documented rule of `rate()
 | `interval-faster` | scraped every 60 s, then every 15 s from minute 5; the targets report `15s`, so the first half holds no rate |
 | `interval-faster-given` | the same samples, collected with `--scrape-interval 60s` |
 
+## Recorded off real exporters
+
+Taken off the Prometheus of a test bed, every target of it `up`. `set.json` names each exporter and its version.
+
+| Set | What happens in it |
+|---|---|
+| `petstore-containers-restart` | Spring Boot services, PostgreSQL, Kafka, a Linux node and Kubernetes' own metrics while the bed came up; four containers restart in place, so counters start again and Prometheus' `increase()` of one restart is not a whole number |
+
 ## What a set holds
 
 - `set.json`: where it came from, Prometheus' version, the window, step, scrape interval and rate window, what the
