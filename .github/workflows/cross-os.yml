@@ -78,13 +78,23 @@ jobs:
           cp jmeter-web-insight-report/target/jmeter-web-insight-report-*.jar apache-jmeter-${JMETER_VERSION}/lib/ext/
           ls apache-jmeter-${JMETER_VERSION}/lib/ext | grep insight
 
+      # The test scripts expect what build-and-deploy.sh leaves, a JMeter whose reportgenerator.properties names the
+      # exporter: a copy of its own, so the steps after them still prove that a -q file alone brings it in
+      - name: A second JMeter for the test scripts, with the exporter registered
+        run: |
+          mkdir -p for-tests
+          cp -R apache-jmeter-${JMETER_VERSION} for-tests/
+          JMETER_HOME="$PWD/for-tests/apache-jmeter-${JMETER_VERSION}" bash -c '. scripts/lib/common.sh && register_cli_exporter'
+          grep webinsight.classname for-tests/apache-jmeter-${JMETER_VERSION}/bin/reportgenerator.properties
+
       # Every file the plugin writes, on this system and Java: the 36 golden cases byte for byte, then one run built
       # under nine languages, in six time zones and across three daylight-saving changes (M-WIR-COMPATIBILITY-01)
       - name: The golden cases, byte for byte
-        run: JMETER_HOME="$PWD/apache-jmeter-${JMETER_VERSION}" ./test-plans/scripts/run-goldens.sh
+        run: JMETER_HOME="$PWD/for-tests/apache-jmeter-${JMETER_VERSION}" ./test-plans/scripts/run-goldens.sh
 
       - name: The building machine's language, time zone and clock changes
-        run: JMETER_HOME="$PWD/apache-jmeter-${JMETER_VERSION}" ./test-plans/scripts/run-config-tests.sh --stages C52-C53
+        if: ${{ !cancelled() }}   # a red golden case does not hide what the languages and zones say
+        run: JMETER_HOME="$PWD/for-tests/apache-jmeter-${JMETER_VERSION}" ./test-plans/scripts/run-config-tests.sh --stages C52-C53
 
       - name: Prepare a run folder (the goldens' fixed JTL, annotations and CSV)
         run: |
