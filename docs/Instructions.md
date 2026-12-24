@@ -244,7 +244,7 @@ mvn test -pl jmeter-report-core -Dtest=JtlParserTest
 | report | ThymeleafReportRendererTest | HTML rendering |
 | report | JunitXmlWriterTest | XML structure, assert failures |
 | report | WebInsightDataExporterTest | -g -o collision check, filename resolution |
-| report | ApdexFollowsJMeterTest | Apdex scores against JMeter's own for one results file (`test-plans/apdex-known-answers`), the T and F settings, and where the page names them |
+| report | ApdexFollowsJMeterTest | Apdex scores against JMeter's own for two results files (`test-plans/apdex-known-answers`), one with parent samples, the T and F settings, and where the page names them |
 | report | WirCollectTest | The `wir-collect` collector end to end over the goldens JTL |
 
 ### `report.js` unit tests

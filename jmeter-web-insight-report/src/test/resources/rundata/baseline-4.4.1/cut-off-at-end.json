@@ -250,8 +250,8 @@
   },
   "wholeRun" : {
     "alsoRunsInside" : [ ],
-    "apdexSampleCount" : 2,
-    "apdexSatisfied" : 2.0,
+    "apdexSampleCount" : 5,
+    "apdexSatisfied" : 5.0,
     "apdexScore" : 1.0,
     "apdexTolerating" : 0.0,
     "childSamplerNames" : null,

@@ -964,6 +964,30 @@ class LiveStatisticsEngineTest {
     }
 
     @Test
+    void apdex_wholeRunCountsWhatRanInsideASampleAndNothingElseOfTheRunDoes() {
+        // JMeter's HTML report counts every row of the results file: a transaction's steps as well as the transaction.
+        // Its Aggregate Report counts the transaction once, and the run's other figures follow that one
+        long ts = 1700000000000L;
+        engine.recordSample("Checkout", 1000, true, 300, 30, ts, ts + 1000, 0, 0, 1, 0, true);
+        recordChild("Cart", 200, true, 100, 10, ts, 0, 0);
+        recordChild("Pay", 9000, false, 200, 20, ts, 0, 0);
+        engine.recordSample("Skipped", 0, true, 0, 0, ts, ts, 0, 0, 1, 0, false, false);   // empty, inside another
+
+        ReportData data = engine.buildReportData("t");
+        SamplerStatistics run = data.getWholeRun();
+        assertEquals(3, run.getApdexSampleCount(), "the transaction, Cart and Pay");
+        assertEquals(0.5, OverallMetrics.of(data).getApdex(), 1e-9, "(1 + 1 / 2 + 0) / 3");
+        assertEquals(1, run.getSampleCount());
+        assertEquals(0, run.getErrorCount());
+        assertEquals(1000, run.getMeanResponseTime(), 1e-9);
+        assertEquals(1000, run.getMinResponseTime(), 1e-9);
+        assertEquals(1000, run.getMaxResponseTime(), 1e-9);
+        assertEquals(300, run.getTotalReceivedBytes(), 1e-9);
+        assertEquals(1000, data.getOverallMedian(), 1e-9);
+        assertEquals(1000, data.getOverallP99(), 1e-9);
+    }
+
+    @Test
     void apdex_wholeRunIsComputedFromTheCountsAndRoundedOnce() {
         // "slow": 3 frustrated, scores 0.000. "mixed": 2 satisfied + 1 frustrated, 0.6667, shown
         // as 0.667. The mean of the shown scores is (0 * 3 + 0.667 * 3) / 6 = 0.3335, which a second

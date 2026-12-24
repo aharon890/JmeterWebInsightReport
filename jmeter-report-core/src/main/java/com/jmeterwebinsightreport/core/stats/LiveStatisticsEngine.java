@@ -110,6 +110,10 @@ public class LiveStatisticsEngine {
      * (tails-conversation-flows, 2026-11: 0 errors where JMeter counted 17), and a transaction holding
      * a request of its own name was counted twice. Created again when the Apdex thresholds are set, which
      * is always before the first sample.
+     *
+     * <p>Its Apdex alone counts the samples inside another one as well. No Aggregate Report has an Apdex:
+     * JMeter's is in its HTML report, over every row of the results file, a transaction's requests beside
+     * the transaction.
      */
     private volatile SamplerAggregator wholeRun = new SamplerAggregator(WHOLE_RUN, apdexThresholds);
 
@@ -162,7 +166,8 @@ public class LiveStatisticsEngine {
     /**
      * @param topLevel whether a listener in the test plan received this sample itself: false for a
      *        sub-result (a parent-sample transaction's request, a nested transaction, a redirect hop),
-     *        which reached it inside its parent. Only top-level samples are the whole run's.
+     *        which reached it inside its parent. Only top-level samples are the whole run's, but for
+     *        its Apdex.
      */
     public void recordSample(String samplerName, long responseTime, boolean isSuccess,
                              long bytesReceived, long bytesSent, long timestamp, long endTime,
@@ -190,6 +195,8 @@ public class LiveStatisticsEngine {
             wholeRun.addSample(responseTime, isSuccess, bytesReceived, bytesSent, timestamp, endTime,
                     connectTime, latency, n, failed, inApdex);
             namesSeenTopLevel.add(samplerName);
+        } else if (inApdex) {
+            wholeRun.addToApdex(responseTime, n, failed);
         }
 
         // Time-series bucketing (1-second granularity). A sample counts in the second it ended, as

@@ -465,7 +465,8 @@ field: `loadValidity.target must be a finite number, not NaN`.
 Apdex scores each sample against two thresholds, **T** and **F**: satisfied at or under T, tolerating at or
 under F, frustrated beyond — and a failed sample is frustrated whatever its time. A sampler's
 score is `(satisfied + tolerating / 2) / samples`, to three decimals; the whole run's is the same
-over the whole run's samples, every sample a listener in the test plan received.
+over every row of the results file, the requests inside a **Generate parent sample** transaction as well as the
+transaction, as JMeter's HTML report counts them.
 
 T and F are JMeter's own, the ones its HTML report uses: `jmeter.reportgenerator.apdex_satisfied_threshold` (500 ms)
 and `jmeter.reportgenerator.apdex_tolerated_threshold` (1500 ms). `-Jwebinsight.apdex.threshold` sets T for this report
@@ -478,6 +479,11 @@ run a rule judges.
 > **From 5.2.1 or earlier:** F was 4 × T, 2000 ms at the default T. It is now JMeter's 1500 ms, so a sampler with
 > successes between 1500 and 2000 ms scores lower than it did, and a rule on its apdex can turn. To keep the old limit,
 > set `-Jjmeter.reportgenerator.apdex_tolerated_threshold=2000` (4 times the T you use).
+>
+> The whole run's Apdex also left out what ran inside a transaction or another request. It now counts it, so on a run
+> with **Generate parent sample** ticked, on a listener's report of requests with redirects or embedded resources, and
+> on a k6 run with groups the overall score moves, up or down, and a whole-run rule on `apdex` can turn. Each sampler's
+> own score does not move for this.
 
 | Score | Reading |
 |---|---|

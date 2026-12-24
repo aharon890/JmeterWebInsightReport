@@ -257,6 +257,13 @@ public class ThymeleafReportRenderer {
             // The limits the scores were counted against, named where a score is read
             context.setVariable("apdexThresholds", reportData.apdexThresholds().inShort());
             context.setVariable("apdexTitle", reportData.apdexThresholds().inWords());
+            // The run's Apdex counts what ran inside another sample, and no other figure beside it does
+            if (reportData.getMetadata() != null
+                    && reportData.getMetadata().getTotalSamples() > overall.getTotalSamples()) {
+                context.setVariable("apdexCountNote", PageWords.forTool(reportData.getMetadata().getToolName())
+                        .get("apdexCountNote")
+                        .replace("{samples}", FormatUtil.formatNumber(overall.getApdexSamples())));
+            }
         }
 
         return context;

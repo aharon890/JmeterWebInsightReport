@@ -1,5 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
-import { loadClean, switchTab, expectNoJsErrors } from './helpers';
+import * as fs from 'fs';
+import { loadClean, switchTab, expectNoJsErrors, getReportPath } from './helpers';
 
 const EXPECTED_HEADERS = [
   'Sampler', 'Samples', 'Errors', 'Error %',
@@ -110,6 +111,30 @@ test.describe('Samplers Tab — Table defaults', () => {
     // the button covers the header, so its title is the one a pointer shows
     await expect(sortButton).toHaveAttribute('title',
       /^Satisfied up to 500 ms \(T, .*tolerating up to 1500 ms \(F, [^]*\nSort by Apdex$/);
+  });
+
+  test('Σ Total: its Apdex is the run\'s whatever is ticked, and says it is over more samples than the row', async ({ page }) => {
+    // E02's transactions generate a parent sample: the run counts each once, and its Apdex the requests inside too
+    await loadClean(page, 'E02');
+    const file = JSON.parse(fs.readFileSync(getReportPath('E02').replace(/\.html$/, '.json'), 'utf8'));
+    const everyRow = file.samplers.reduce((n: number, s: { sampleCount: number }) => n + s.sampleCount, 0);
+    expect(everyRow, 'E02 has requests inside its transactions').toBeGreaterThan(file.totalSamples);
+    const sentence = 'The Apdex also counts the requests inside a transaction or another request, as JMeter\'s HTML report'
+      + ` does: ${everyRow} samples.`;
+    await expect(page.locator('#apdexCountNote')).toHaveText(sentence);
+    await expect(page.locator('#apdexCard')).toHaveAttribute('title', new RegExp(`${sentence.replace(/[.]/g, '\\.')}$`));
+    const score = (await page.locator('#apdexCard .apdex-badge').textContent())!.trim();
+
+    await switchTab(page, 'samplers');
+    await page.locator('#samplerFilterList label[data-sampler-name="σ total"]').click();
+    const badge = page.locator('#samplerTable tr.total-sampler-row .apdex-badge');
+    await expect(badge).toHaveText(score);
+    await expect(badge).toHaveAttribute('title', sentence);
+
+    const others = page.locator('#samplerFilterList label:not([data-sampler-name="σ total"]):visible');
+    await others.first().click();
+    await expect(others.first().locator('input')).not.toBeChecked();
+    await expect(badge, 'one request less ticked, the same run').toHaveText(score);
   });
 });
 

@@ -260,6 +260,10 @@
                    th:text="${words['summaryTransactionNote']}">
                     Each transaction counts once, with its requests inside it, as JMeter's Aggregate Report in the test
                     plan counts them. The Samplers table lists the requests under their transaction.</p>
+                <!-- The one figure below that counts more: JMeter has an Apdex in its HTML report only, over every row.
+                     report.js puts the same sentence on the Σ Total row's Apdex -->
+                <p class="wir-window-note wir-population-note" id="apdexCountNote" th:if="${apdexCountNote != null}"
+                   th:text="${apdexCountNote}">The Apdex also counts the requests inside a transaction.</p>
                 <!-- Extra metric cards row -->
                 <div class="summary-cards" style="margin-top: 16px;" th:if="${avgP95 != null}">
                     <div class="summary-card">
@@ -294,7 +298,8 @@
                         <div class="card-value" th:text="${fmt.rate(totalThroughput)}">0/s</div>
                         <div class="card-label">Throughput</div>
                     </div>
-                    <div class="summary-card" id="apdexCard" th:title="${apdexTitle}">
+                    <div class="summary-card" id="apdexCard"
+                         th:title="${apdexCountNote == null ? apdexTitle : apdexTitle + ' ' + apdexCountNote}">
                         <div class="card-value" th:if="${overallApdex != null}">
                             <span class="apdex-badge" th:text="${fmt.apdex(overallApdex)}"
                                   th:classappend="${fmt.apdexClass(overallApdex)}">0</span>

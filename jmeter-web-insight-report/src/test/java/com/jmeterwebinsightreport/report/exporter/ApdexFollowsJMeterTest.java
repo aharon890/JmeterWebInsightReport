@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jmeterwebinsightreport.core.model.OverallMetrics;
 import com.jmeterwebinsightreport.core.model.ReportData;
 import com.jmeterwebinsightreport.core.model.SamplerStatistics;
+import com.jmeterwebinsightreport.core.stats.LiveStatisticsEngine;
 import com.jmeterwebinsightreport.report.generator.NonZeroExit;
 import com.jmeterwebinsightreport.report.generator.ReportArtifacts;
 import com.jmeterwebinsightreport.report.generator.ReportConfiguration;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -35,17 +37,23 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The Apdex of a run is the one JMeter's HTML report gives for the same results file: its two thresholds, T and F, read
- * from JMeter's own properties, on every way a report is made. The answers in {@code test-plans/apdex-known-answers} are
- * JMeter's, one {@code jmeter -g} a pair of thresholds; nothing here is worked out by this plugin.
+ * from JMeter's own properties, and every row of the file counted, on every way a report is made. The answers in
+ * {@code test-plans/apdex-known-answers} are JMeter's, one {@code jmeter -g} a pair of thresholds; nothing here is
+ * worked out by this plugin.
  */
 class ApdexFollowsJMeterTest {
 
     private static final File KNOWN = new File("../test-plans/apdex-known-answers");
     private static final File RESULTS = new File(KNOWN, "results.jtl");
+    /** A real run with transactions that generate a parent sample, one inside another, and requests with redirects. */
+    private static final File NESTED = new File(KNOWN, "parent-sample-results.jtl");
+    /** How deep each row of a round of {@link #NESTED} sits in its sample: JMeter writes a sample, then what ran in it. */
+    private static final int[] DEPTHS = {0, 1, 1, 0, 0, 0, 0, 1, 1, 2, 3, 2, 1, 0};
     private static final String OVERRIDE = "webinsight.apdex.threshold";
     private static final String JMETER_T = "jmeter.reportgenerator.apdex_satisfied_threshold";
     private static final String JMETER_F = "jmeter.reportgenerator.apdex_tolerated_threshold";
@@ -53,6 +61,7 @@ class ApdexFollowsJMeterTest {
     private static final double THREE_DECIMALS = 0.0005 + 1e-9;
 
     private static JsonNode answers;
+    private static JsonNode nested;
 
     @TempDir
     Path work;
@@ -62,6 +71,7 @@ class ApdexFollowsJMeterTest {
     @BeforeAll
     static void loadTheAnswers() throws IOException {
         answers = new ObjectMapper().readTree(new File(KNOWN, "expected.json")).get("answers");
+        nested = new ObjectMapper().readTree(new File(KNOWN, "parent-sample-expected.json"));
         if (JMeterUtils.getJMeterProperties() == null) {
             File empty = File.createTempFile("wir-test-", ".properties");
             empty.deleteOnExit();
@@ -75,6 +85,10 @@ class ApdexFollowsJMeterTest {
     }
 
     private static JsonNode answer(int t, int f) {
+        return answer(answers, t, f);
+    }
+
+    private static JsonNode answer(JsonNode answers, int t, int f) {
         for (JsonNode a : answers) {
             if (a.get("satisfiedThreshold").asInt() == t && a.get("toleratedThreshold").asInt() == f) {
                 return a;
@@ -85,7 +99,10 @@ class ApdexFollowsJMeterTest {
 
     /** Every score of the report beside JMeter's, the run's and each sampler's. */
     private static void isJMeters(int t, int f, ReportData data, String when) {
-        JsonNode a = answer(t, f);
+        isJMeters(answer(t, f), data, when + ", T " + t + " and F " + f);
+    }
+
+    private static void isJMeters(JsonNode a, ReportData data, String when) {
         StringBuilder differences = new StringBuilder();
         for (SamplerStatistics s : data.getSamplerStatistics()) {
             JsonNode jmeter = a.get("samplers").get(s.getSamplerName());
@@ -100,14 +117,19 @@ class ApdexFollowsJMeterTest {
         if (Math.abs(a.get("total").asDouble() - run) > THREE_DECIMALS) {
             differences.append("\nthe whole run: ").append(run).append(", JMeter's report ").append(a.get("total"));
         }
-        assertEquals(a.get("samplers").size() + 1, data.getSamplerStatistics().size(), when + ": JMeter's, and Voucher");
-        assertEquals("", differences.toString(), when + ", T " + t + " and F " + f);
+        assertEquals(a.get("samplers").size() + 1, data.getSamplerStatistics().size(), when
+                + ": JMeter's, and the transaction that never had a request inside");
+        assertEquals("", differences.toString(), when);
     }
 
     private ReportData parsed() throws IOException {
+        return parsed(RESULTS);
+    }
+
+    private ReportData parsed(File results) throws IOException {
         ReportConfiguration config = new ReportConfiguration();
         config.setReportTitle("Known answers");
-        return ReportRebuild.parse(RESULTS, config, props::get);
+        return ReportRebuild.parse(results, config, props::get);
     }
 
     @Test
@@ -216,52 +238,32 @@ class ApdexFollowsJMeterTest {
 
     @Test
     void runDataIsScoredByTheSameThresholds() throws Exception {
-        // The results file as run data, as webinsight.report.rundata writes it, and a report built from that alone
+        isJMeters(300, 1200, throughRunData(RESULTS), "from run data");
+    }
+
+    /** The results file as run data, as webinsight.report.rundata writes it, and a report built from that alone. */
+    private ReportData throughRunData(File results) throws Exception {
         props.put("webinsight.report.rundata", "true");
         ReportConfiguration first = ReportRebuild.configuration(Files.createDirectories(work.resolve("jtl")).toFile(),
                 props::get);
-        ReportRebuild.parse(RESULTS, first, props::get);
+        ReportRebuild.parse(results, first, props::get);
         File runData = first.getRunDataRecorder().publish(first.getOutputDirectory(), "known.html");
         props.clear();
         props.put(JMETER_T, "300");
         props.put(JMETER_F, "1200");
         ReportConfiguration second = ReportRebuild.configuration(Files.createDirectories(work.resolve("run")).toFile(),
                 props::get);
-        isJMeters(300, 1200, ReportRebuild.parseRunData(runData, second, props::get), "from run data");
+        return ReportRebuild.parseRunData(runData, second, props::get);
     }
 
     @Test
     void theListenerScoresTheRunByTheSameThresholds() throws Exception {
         for (int[] pair : new int[][] {{500, 1500}, {300, 1200}}) {
-            Map<String, String> before = new HashMap<>();
-            String[][] given = {{NonZeroExit.FAIL_ON_ERROR, "false"},
-                    {JMETER_T, String.valueOf(pair[0])}, {JMETER_F, String.valueOf(pair[1])}};
-            for (String[] p : given) {
-                before.put(p[0], JMeterUtils.getProperty(p[0]));
-                JMeterUtils.setProperty(p[0], p[1]);
+            List<SampleResult> samples = new ArrayList<>();
+            for (String[] row : rowsOf(RESULTS)) {
+                samples.add(sampleOf(row));
             }
-            File out = Files.createDirectories(work.resolve("listener-" + pair[0])).toFile();
-            try {
-                WebInsightReportListener listener = new WebInsightReportListener();
-                listener.setProperty(WebInsightReportListener.REPORT_OUTPUT_DIR, out.getPath());
-                listener.testStarted("");
-                for (String line : Files.readAllLines(RESULTS.toPath(), StandardCharsets.UTF_8)) {
-                    if (!line.startsWith("timeStamp")) {
-                        // the comma in a transaction's quoted message is no separator
-                        String[] row = line.split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)");
-                        listener.sampleOccurred(new SampleEvent(sampleOf(row), "Users"));
-                    }
-                }
-                listener.testEnded("");
-            } finally {
-                for (String[] p : given) {
-                    if (before.get(p[0]) == null) {
-                        JMeterUtils.getJMeterProperties().remove(p[0]);
-                    } else {
-                        JMeterUtils.setProperty(p[0], before.get(p[0]));
-                    }
-                }
-            }
+            File out = theListenersReport(samples, pair[0], pair[1]);
             JsonNode json = new ObjectMapper().readTree(new File(out, "web-insight-report.json"));
             JsonNode jmeter = answer(pair[0], pair[1]).get("samplers");
             assertEquals(jmeter.size() + 1, json.get("samplers").size(), "JMeter's, and Voucher");
@@ -277,7 +279,49 @@ class ApdexFollowsJMeterTest {
         }
     }
 
-    /** A row of {@code results.jtl} as the sample it was. */
+    /** The folder of the report the listener writes at the end of a run of {@code samples}. */
+    private File theListenersReport(List<SampleResult> samples, int t, int f, String... more) throws Exception {
+        Map<String, String> given = new HashMap<>(Map.of(NonZeroExit.FAIL_ON_ERROR, "false",
+                JMETER_T, String.valueOf(t), JMETER_F, String.valueOf(f)));
+        for (int i = 0; i < more.length; i += 2) {
+            given.put(more[i], more[i + 1]);
+        }
+        Map<String, String> before = new HashMap<>();
+        given.forEach((name, value) -> {
+            before.put(name, JMeterUtils.getProperty(name));
+            JMeterUtils.setProperty(name, value);
+        });
+        File out = Files.createDirectories(work.resolve("listener-" + t)).toFile();
+        try {
+            WebInsightReportListener listener = new WebInsightReportListener();
+            listener.setProperty(WebInsightReportListener.REPORT_OUTPUT_DIR, out.getPath());
+            listener.testStarted("");
+            samples.forEach(s -> listener.sampleOccurred(new SampleEvent(s, "Users")));
+            listener.testEnded("");
+        } finally {
+            before.forEach((name, value) -> {
+                if (value == null) {
+                    JMeterUtils.getJMeterProperties().remove(name);
+                } else {
+                    JMeterUtils.setProperty(name, value);
+                }
+            });
+        }
+        return out;
+    }
+
+    private static List<String[]> rowsOf(File results) throws IOException {
+        List<String[]> rows = new ArrayList<>();
+        for (String line : Files.readAllLines(results.toPath(), StandardCharsets.UTF_8)) {
+            if (!line.startsWith("timeStamp")) {
+                // the comma in a transaction's quoted message is no separator
+                rows.add(line.split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)"));
+            }
+        }
+        return rows;
+    }
+
+    /** A row of a results file as the sample it was. */
     private static SampleResult sampleOf(String[] row) {
         SampleResult r = SampleResult.createTestSample(Long.parseLong(row[0]),
                 Long.parseLong(row[0]) + Long.parseLong(row[1]));
@@ -287,6 +331,105 @@ class ApdexFollowsJMeterTest {
         r.setThreadName("Users 1-1");
         r.setSuccessful(Boolean.parseBoolean(row[7]));
         return r;
+    }
+
+    // ---- the run's score counts every row ----
+
+    /** The samples of {@link #NESTED} as the listener receives them: what ran inside one is inside it, not after it. */
+    private static List<SampleResult> nestedAsReceived() throws IOException {
+        List<SampleResult> received = new ArrayList<>();
+        SampleResult[] open = new SampleResult[4];
+        int i = 0;
+        for (String[] row : rowsOf(NESTED)) {
+            int depth = DEPTHS[i++ % DEPTHS.length];
+            open[depth] = sampleOf(row);
+            if (depth == 0) {
+                received.add(open[0]);
+            } else {
+                open[depth - 1].storeSubResult(open[depth], false);
+            }
+        }
+        return received;
+    }
+
+    @Test
+    void whatRanInsideASampleCountsInTheRunsScore() throws Exception {
+        for (JsonNode a : nested.get("answers")) {
+            props.put(JMETER_T, a.get("satisfiedThreshold").asText());
+            props.put(JMETER_F, a.get("toleratedThreshold").asText());
+            isJMeters(a, parsed(NESTED), "a results file with parent samples, " + props);
+        }
+        isJMeters(answer(nested.get("answers"), 300, 1200), throughRunData(NESTED), "the same from run data");
+    }
+
+    @Test
+    void onlyTheScoreCountsWhatRanInsideASample() throws Exception {
+        LiveStatisticsEngine engine = new LiveStatisticsEngine();
+        WebInsightReportListener listener = new WebInsightReportListener();
+        Field f = WebInsightReportListener.class.getDeclaredField("statsEngine");
+        f.setAccessible(true);
+        f.set(listener, engine);
+        List<Long> times = new ArrayList<>();
+        for (SampleResult s : nestedAsReceived()) {
+            listener.sampleOccurred(new SampleEvent(s, "Users"));
+            times.add(s.getTime());
+        }
+        OverallMetrics run = OverallMetrics.of(engine.buildReportData("t"));
+
+        JsonNode received = nested.get("received");
+        assertEquals(received.get("samples").asLong(), run.getTotalSamples());
+        assertEquals(received.get("errors").asLong(), run.getTotalErrors());
+        assertEquals(received.get("mean").asLong(), (long) run.getMean(), "JMeter cuts its decimals off");
+        assertEquals(received.get("min").asLong(), run.getMin());
+        assertEquals(received.get("max").asLong(), run.getMax());
+        times.sort(null);
+        assertEquals((times.get(8) + times.get(9)) / 2.0, run.getMedian(), 60, "the median of the 18, not of the 42");
+        assertEquals(1417, run.getP99(), 60, "the slowest of the 18");
+        assertEquals(answer(nested.get("answers"), 500, 1500).get("total").asDouble(), run.getApdex(), THREE_DECIMALS);
+    }
+
+    /** What the listener receives inside a sample, JMeter writes to the results file as rows: one run, one score. */
+    @Test
+    void theListenersReportShowsJMetersScoreWhereverTheRunsScoreIsRead() throws Exception {
+        for (JsonNode a : nested.get("answers")) {
+            int t = a.get("satisfiedThreshold").asInt();
+            Path rules = Files.writeString(work.resolve("rules.json"), "{\"assertions\":[{\"id\":\"run-apdex\","
+                    + "\"target\":{\"scope\":\"overall\"},\"metric\":\"apdex\",\"fail\":{\"lt\":0.5}}]}");
+            File out = theListenersReport(nestedAsReceived(), t, a.get("toleratedThreshold").asInt(),
+                    "webinsight.report.annotations", rules.toString());
+
+            String jmeter = String.format(java.util.Locale.ROOT, "%.3f", a.get("total").asDouble());
+            JsonNode json = new ObjectMapper().readTree(new File(out, "web-insight-report.json"));
+            assertEquals(nested.get("received").get("samples").asLong(), json.get("totalSamples").asLong());
+            JsonNode rule = json.get("assertions").get(0);
+            assertEquals(a.get("total").asDouble(), rule.path("attainment").path("actual").asDouble(), 0.005,
+                    "the assert on the whole run, whose measured value this file writes with two decimals");
+            assertEquals("PASS", rule.get("status").asText(), "over 0.5, which the score without the steps was not");
+            String html = Files.readString(out.toPath().resolve("web-insight-report.html"), StandardCharsets.UTF_8);
+            assertEquals(jmeter, scoreOnTheCard(html), "the Summary tab's card");
+            assertTrue(html.contains("\\\"apdex\\\":" + jmeter + ",\\\"duration\\\"")
+                    || html.contains("\"apdex\":" + jmeter + ",\"duration\""), "the Total row's, in the page's data");
+        }
+    }
+
+    private static String scoreOnTheCard(String html) {
+        String card = html.substring(html.indexOf("id=\"apdexCard\""));
+        int badge = card.indexOf('>', card.indexOf("apdex-badge"));
+        return card.substring(badge + 1, card.indexOf('<', badge));
+    }
+
+    @Test
+    void thePageSaysWhatTheScoreCountsWhereItIsNotWhatTheSamplesCardCounts() throws Exception {
+        String sentence = "The Apdex also counts the requests inside a transaction or another request, as JMeter&#39;s"
+                + " HTML report does: 39 samples.";
+        String html = page(NESTED);
+        String note = html.substring(html.indexOf("id=\"apdexCountNote\""));
+        assertEquals(sentence, note.substring(note.indexOf('>') + 1, note.indexOf("</p>")).trim());
+        String card = html.substring(html.lastIndexOf('<', html.indexOf("id=\"apdexCard\"")));
+        card = card.substring(0, card.indexOf('>'));
+        assertTrue(card.contains("whatever its time. " + sentence), "the card's title: " + card);
+
+        assertFalse(page(RESULTS).contains("id=\"apdexCountNote\""), "nothing ran inside another sample here");
     }
 
     // ---- the page names them ----
@@ -326,8 +469,12 @@ class ApdexFollowsJMeterTest {
     }
 
     private String page() throws Exception {
+        return page(RESULTS);
+    }
+
+    private String page(File results) throws Exception {
         ReportConfiguration config = ReportRebuild.configuration(work.toFile(), props::get);
-        ReportData data = ReportRebuild.parse(RESULTS, config, props::get);
+        ReportData data = ReportRebuild.parse(results, config, props::get);
         ReportArtifacts written = new WebInsightReportGenerator(config).generateReport(data);
         return Files.readString(written.html().toPath(), StandardCharsets.UTF_8);
     }

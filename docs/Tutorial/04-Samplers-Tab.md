@@ -39,6 +39,8 @@ A virtual aggregate row that always appears at the top of the table:
 - **Values:** The whole run, counted per sample as JMeter's Aggregate Report counts its TOTAL:
   every sample a listener in the test plan received, a transaction's requests inside it. Not the sum
   of the rows shown: a name that also ran inside a transaction counts those runs in its own row too
+- **Apdex:** the score of the [Apdex card](02-Summary-Tab.md#apdex-card), whatever is ticked or hidden. It counts the
+  requests inside a transaction too, so it can be over more samples than the row's Samples; hover it for the number
 - **Chart behavior:** When enabled, appears as a dashed line in time-series charts
 
 ### Assert badges on the row

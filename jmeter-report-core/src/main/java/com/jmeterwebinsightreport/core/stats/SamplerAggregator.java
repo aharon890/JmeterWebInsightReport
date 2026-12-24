@@ -98,7 +98,6 @@ class SamplerAggregator {
                                  long connectTime, long latency, long samples, long errors, boolean inApdex) {
         long n = Math.max(1, samples);
         long failed = Math.min(n, Math.max(0, errors));
-        long ok = n - failed;
         long each = responseTime / n;
         double eachExact = (double) responseTime / n;
         sampleCount += n;
@@ -117,15 +116,7 @@ class SamplerAggregator {
         lastSampleEnd = Math.max(lastSampleEnd, endTime);
         responseTimes.add(each, n);
         if (inApdex) {
-            apdexSampleCount += n;
-        }
-        if (inApdex && ok > 0) {
-            successResponseTimes.add(each, ok);
-            if (each <= configuredApdex.satisfied()) {
-                satisfiedCount += ok;
-            } else if (each <= configuredApdex.tolerated()) {
-                toleratingCount += ok;
-            }
+            addToApdex(responseTime, n, failed);
         }
 
         if (connectTime >= 0) {
@@ -135,6 +126,21 @@ class SamplerAggregator {
         if (latency >= 0) {
             sumLatency += latency;
             latencyCount++;
+        }
+    }
+
+    /** Count a result in the Apdex and in nothing else; {@link #addSample} counts it in both. */
+    synchronized void addToApdex(long responseTime, long samples, long errors) {
+        long ok = samples - errors;
+        long each = responseTime / samples;
+        apdexSampleCount += samples;
+        if (ok > 0) {
+            successResponseTimes.add(each, ok);
+            if (each <= configuredApdex.satisfied()) {
+                satisfiedCount += ok;
+            } else if (each <= configuredApdex.tolerated()) {
+                toleratingCount += ok;
+            }
         }
     }
 

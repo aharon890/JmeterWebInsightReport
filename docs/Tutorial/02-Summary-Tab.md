@@ -81,6 +81,10 @@ Displays the overall Apdex (Application Performance Index) score:
 - **Calculation:** `Apdex = (Satisfied + Tolerating/2) / Total` where Satisfied = a successful
   sample at or under T, Tolerating = a successful sample over T and at or under F; a failed sample
   is frustrated whatever its time
+- **What it counts:** every row of the results file, as JMeter's HTML report does. The other cards count a transaction
+  with **Generate parent sample** ticked once, with its requests inside it; the Apdex counts the transaction and each
+  of its requests. On such a run a sentence above the cards says so and gives the number, e.g. *The Apdex also counts
+  the requests inside a transaction or another request, as JMeter's HTML report does: 23 samples.*
 
 ## Response Time Over Time Chart
 

@@ -1548,6 +1548,9 @@ function updateTotalRow() {
             var badge = document.createElement('span');
             badge.className = 'apdex-badge ' + getApdexClass(apdexVal);
             badge.textContent = isNaN(apdexVal) ? 'N/A' : formatApdex(apdexVal);
+            /* Over more samples than this row's Samples cell says, on a run where the Summary tab says so */
+            var countNote = document.getElementById('apdexCountNote');
+            if (countNote) badge.title = countNote.textContent.trim();
             td.appendChild(badge);
         } else {
             td.textContent = val;
