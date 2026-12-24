@@ -15,31 +15,40 @@
 const fs = require('fs');
 
 const xml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// BeanShell, not Groovy: on Java 25 and 27 the Groovy of JMeter 5.6.3 (3.0.20) stops at a script that names a Java class, as
+// this one must ("Unsupported class file major version"), and the thread ends with no sample and exit code 0
 const REPLAY = `
 // timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,bytes,sentBytes,grpThreads,allThreads,URL,Latency,IdleTime,Connect
-def rows = props.get('replay.rows')
-if (rows == null) {
-    rows = new File(props.getProperty('replay.file')).readLines('UTF-8').drop(1).collect { it.split(',', -1) }
-    props.put('replay.rows', rows)
+java.util.List lines() {
+    java.util.List read = (java.util.List) props.get("replay.rows");
+    if (read != null) return read;
+    read = java.nio.file.Files.readAllLines(new java.io.File(props.getProperty("replay.file")).toPath(), java.nio.charset.StandardCharsets.UTF_8);
+    props.put("replay.rows", read);
+    return read;
 }
-long delay = Long.parseLong(props.getProperty('replay.delay', '0'))
-if (delay > 0) Thread.sleep(delay)
-def r = rows[vars.getIteration() - 1]
-def set = { String field, long value -> def f = org.apache.jmeter.samplers.SampleResult.getDeclaredField(field); f.setAccessible(true); f.setLong(prev, value) }
-long start = Long.parseLong(r[0]), elapsed = Long.parseLong(r[1])
-set('startTime', start); set('timeStamp', start); set('endTime', start + elapsed); set('elapsedTime', elapsed)
-prev.setSampleLabel(r[2]); prev.setResponseCode(r[3]); prev.setResponseMessage(r[4]); prev.setThreadName(r[5])
-prev.setDataType(r[6]); prev.setSuccessful(r[7] == 'true'); prev.setBytes(Long.parseLong(r[9])); prev.setSentBytes(Long.parseLong(r[10]))
-prev.setGroupThreads(Integer.parseInt(r[11])); prev.setAllThreads(Integer.parseInt(r[12])); prev.setLatency(Long.parseLong(r[14]))
-if (r[8]) {
-    def failure = new org.apache.jmeter.assertions.AssertionResult('the row')
-    failure.setFailure(true); failure.setFailureMessage(r[8])
-    prev.addAssertionResult(failure)
+long delay = Long.parseLong(props.getProperty("replay.delay", "0"));
+if (delay > 0) Thread.sleep(delay);
+String[] r = ((String) lines().get(vars.getIteration())).split(",", -1);   // line 0 is the header
+void set(String field, long value) {
+    java.lang.reflect.Field f = org.apache.jmeter.samplers.SampleResult.class.getDeclaredField(field);
+    f.setAccessible(true);
+    f.setLong(prev, value);
 }
-prev.setIdleTime(Long.parseLong(r[15])); prev.setConnectTime(Long.parseLong(r[16]))
+long start = Long.parseLong(r[0]);
+long elapsed = Long.parseLong(r[1]);
+set("startTime", start); set("timeStamp", start); set("endTime", start + elapsed); set("elapsedTime", elapsed);
+prev.setSampleLabel(r[2]); prev.setResponseCode(r[3]); prev.setResponseMessage(r[4]); prev.setThreadName(r[5]);
+prev.setDataType(r[6]); prev.setSuccessful(r[7].equals("true")); prev.setBytes(Long.parseLong(r[9])); prev.setSentBytes(Long.parseLong(r[10]));
+prev.setGroupThreads(Integer.parseInt(r[11])); prev.setAllThreads(Integer.parseInt(r[12])); prev.setLatency(Long.parseLong(r[14]));
+if (r[8].length() > 0) {
+    org.apache.jmeter.assertions.AssertionResult failure = new org.apache.jmeter.assertions.AssertionResult("the row");
+    failure.setFailure(true); failure.setFailureMessage(r[8]);
+    prev.addAssertionResult(failure);
+}
+prev.setIdleTime(Long.parseLong(r[15])); prev.setConnectTime(Long.parseLong(r[16]));
 `;
 const script = (tag, name, text) => `<${tag} guiclass="TestBeanGUI" testclass="${tag}" testname="${name}" enabled="true">
-          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="scriptLanguage">beanshell</stringProp>
           <stringProp name="script">${xml(text.trim())}</stringProp>
           <stringProp name="cacheKey">true</stringProp>
           <stringProp name="parameters"></stringProp>
@@ -83,7 +92,7 @@ function plan(fields = {}, rows = 1200) {
         </elementProp>
       </ThreadGroup>
       <hashTree>
-        ${script('JSR223Sampler', 'Row', 'null')}
+        ${script('JSR223Sampler', 'Row', 'null;')}
         <hashTree>
         ${script('JSR223PostProcessor', 'The row as it was recorded', REPLAY)}
         <hashTree/>

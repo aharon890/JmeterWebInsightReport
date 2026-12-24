@@ -20,6 +20,7 @@ on:
       - 'test-plans/goldens/**'
       - 'test-plans/scripts/run-goldens.sh'
       - 'test-plans/scripts/builder-machine.js'
+      - 'test-plans/gui/replay-plan.js'
       - '.github/workflows/cross-os.yml'
   workflow_dispatch:
 

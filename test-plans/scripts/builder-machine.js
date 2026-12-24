@@ -175,12 +175,10 @@ function prepare(dir, stage) {
 /* A file's text without the moment it was built and the folder it was built in: the only two things two builds of one
    run may differ by. */
 function plain(text, caseDir) {
-    const folder = caseDir.replace(/\\/g, '/');
+    // The folder as each program writes it: with / or \, and either escaped once for JSON or a script
+    const steps = caseDir.split(/[\\/]/);
+    for (const between of ['/', '\\/', '\\\\', '\\']) text = text.split(steps.join(between)).join('<folder>');
     return text
-        .split(folder).join('<folder>')
-        .split(folder.replace(/\//g, '\\/')).join('<folder>')
-        .split(folder.replace(/\//g, '\\\\')).join('<folder>')
-        .split(folder.replace(/\//g, '\\')).join('<folder>')
         .replace(STAMP, 'stamped-<built>')
         .replace(/("generatedAt"\s*:\s*")[^"]*"/g, '$1<built>"')
         .replace(/("collectedAt"\s*:\s*")[^"]*"/g, '$1<collected>"')
@@ -287,13 +285,24 @@ const KNOWN = {
         right: (t) => t.replace(/assert-badge-fa\u0131l/g, 'assert-badge-fail').replace(/assert-badge-\u0131nval\u0131d/g, 'assert-badge-invalid'),
         what: 'the FAIL badge has its class', expected: 'assert-badge-fail' },
 };
+/* A page without its styles and scripts, which name every badge's class whether or not a badge is there. */
+function markupOf(html) {
+    let out = '', at = 0;
+    for (;;) {
+        const [from, name] = ['style', 'script'].map((n) => [html.indexOf('<' + n, at), n]).filter(([i]) => i >= 0).sort((a, b) => a[0] - b[0])[0] || [html.length];
+        out += html.slice(at, from);
+        const end = name ? html.indexOf('</' + name + '>', from) : -1;
+        if (end < 0) return out;
+        at = end + name.length + 3;
+    }
+}
 function knownDifference(language, r) {
     const k = KNOWN[language];
     if (!k) return [];
     const found = [];
     for (const n of Object.keys(r.files).filter((x) => k.page.test(x))) {
         const wrong = r.files[n].match(k.wrong) || [];
-        if (!/assert-badge-/.test(r.files[n].replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/g, ''))) continue;   // a page with no badge
+        if (!markupOf(r.files[n]).includes('assert-badge-')) continue;   // a page with no badge
         r.files[n] = k.right(r.files[n]);
         found.push({ id: r.id + ' ' + k.what, known: k.candidate, ok: wrong.length > 0, expected: k.expected,
             actual: wrong.length ? wrong[0] + ' in ' + wrong.length + ' places' : 'the difference is gone: take it out of KNOWN' });

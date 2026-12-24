@@ -93,6 +93,12 @@ test('the known Turkish badge is put aside, only itself, and fails the day it is
     assert.ok(known[0].ok && /^C-\d{4}$/.test(known[0].known));
     assert.deepStrictEqual(failures(machine.compareBuilds('x', english, turkish)), []);
     assert.deepStrictEqual(failures(machine.knownDifference('turkish', turkish)), ['turkish-jmeter the FAIL badge has its class']);
+    // a page that only names the class, in its styles and scripts, has no badge to judge; one with a badge between them has
+    const names = '<style>.assert-badge-fail { }</style>', script = '<script>x = "assert-badge-" + y</script>';
+    const none = Object.assign(build(names + '<p>no rule</p>' + script + '<script>'), { id: 'turkish-jmeter' });
+    assert.deepStrictEqual(machine.knownDifference('turkish', none), []);
+    const between = Object.assign(build(names + '<b class="assert-badge-fa\u0131l"></b>' + script), { id: 'turkish-jmeter' });
+    assert.deepStrictEqual(machine.knownDifference('turkish', between).map((c) => [c.known, c.ok]), [['C-9010', true]]);
     assert.deepStrictEqual(machine.knownDifference('german', turkish), []);
 });
 
