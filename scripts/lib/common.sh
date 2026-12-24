@@ -987,7 +987,7 @@ _several_plugin_jars_sentence() {
 # much JMeter work an automated cycle has to do — every other scenario in
 # run-all-tests.sh validates only "a report was produced" and is manual-tier.
 # Keep in step with REQUIRED_FIXTURES in test-plans/playwright/global-setup.ts.
-FIXTURE_IDS="E02 E05 E06 E07 E08 E09 E10 E11 E12 E19 E25 E26 E27 E28 E29 E31 E33 E34 E35 E36 CMP CMP31 CMPK CMPX CMPH K1 K2"
+FIXTURE_IDS="E02 E05 E06 E07 E08 E09 E10 E11 E12 E19 E25 E26 E27 E28 E29 E31 E33 E34 E35 E36 E37 CMP CMP31 CMPK CMPX CMPH K1 K2"
 
 # Every tracked .sh and git hook must be committed 100755.
 #
@@ -1632,6 +1632,7 @@ run_counts_against_jmeter() {
                     _check E31-rebuilt "$out/E31-rebuilt/E31-rebuilt.json" "$RESULTS_DIR/E31/results.jtl" \
                         "$RESULTS_DIR/E31/in-test-plan.jtl" || fail=1
                 fi ;;
+            E37)         _check_g "$id" "$RESULTS_DIR/E37-inputs/run.jtl" || fail=1 ;;
             E36)
                 # Real HTTP samples (M-WIR-CALCULATIONS-01): a followed redirect's hops and a page's embedded
                 # resources are sub-results, outside a transaction and inside one. The run report as every live

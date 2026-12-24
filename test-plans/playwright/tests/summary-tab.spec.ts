@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { loadClean, switchTab } from './helpers';
+import { loadClean, switchTab, keepMacClipboard } from './helpers';
 
 test.describe('Summary Tab — Cards & Metrics', () => {
   test('primary cards: 4 cards with correct labels and non-zero values', async ({ page }) => {
@@ -142,6 +142,7 @@ test.describe('Summary Tab — Top 5 Slowest', () => {
 
   test('Copy Summary button: exists and click triggers clipboard write', async ({ page }) => {
     await loadClean(page, 'E02');
+    await keepMacClipboard(page);
     const btn = page.locator('button:has-text("Copy Summary")');
     await expect(btn).toBeVisible();
     const errors: string[] = [];

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { MODES, openReport, visibleTabs, showTab, settle, CANDIDATE } from './a11y-lib';
-import { MAC } from './helpers';
+import { MAC, pressTab } from './helpers';
 
 /**
  * Usable with a keyboard alone (M-WIR-USABILITY-01, check family W24), WCAG 2.1 A and AA:
@@ -29,7 +29,7 @@ const KEY_CANDIDATE = {
   names: CANDIDATE.selectName,
 };
 
-interface Stop { key: string; desc: string; outline: boolean; borderChanged: boolean; hidden: string | null }
+interface Stop { key: string; desc: string; outline: boolean; borderChanged: boolean; hidden: string | null; pastEdge: boolean }
 
 /**
  * Tabs from the page's top (a click on its empty corner, as a reader puts the caret there) until focus comes back to
@@ -49,10 +49,16 @@ async function walk(page: Page, max = 900): Promise<{ stops: Stop[]; trapped: st
   let trapped: string | null = null;
   let ended = 'limit';
   for (let i = 0; i < max; i++) {
-    await page.keyboard.press('Tab');
-    const s = await page.evaluate((n) => {
+    await pressTab(page);
+    const s = await page.evaluate(async (n) => {
       const a = document.activeElement as HTMLElement | null;
       if (!a || a === document.body || a === document.documentElement) return null;
+      // WebKit scrolls to the focused control a moment after the key: read it where it comes to rest
+      for (let t = 0; t < 30; t++) {
+        const b = a.getBoundingClientRect();
+        if (b.bottom > 0 && b.top + b.height / 2 < innerHeight) break;
+        await new Promise((r) => requestAnimationFrame(r));
+      }
       const again = a.getAttribute('data-w24-stop');
       if (again !== null) return { key: again, desc: '', outline: true, borderChanged: true, hidden: null };
       a.setAttribute('data-w24-stop', String(n));
@@ -84,14 +90,22 @@ async function walk(page: Page, max = 900): Promise<{ stops: Stop[]; trapped: st
           hidden = top.tagName.toLowerCase() + (top.id ? '#' + top.id : '') + '.' + String((top as HTMLElement).className || '').split(' ')[0];
         }
       }
+      // past the right edge of the box it scrolls in: what the known fault below is
+      let pastEdge = false;
+      for (let b = a.parentElement; b; b = b.parentElement) {
+        if (['auto', 'scroll'].includes(getComputedStyle(b).overflowX) && r.left + r.width / 2 > b.getBoundingClientRect().left + b.clientLeft + b.clientWidth) pastEdge = true;
+      }
       const desc = a.tagName.toLowerCase() + (a.id ? '#' + a.id : '') + '.' + String(a.className || '').split(' ')[0]
         + ' "' + ((a.getAttribute('aria-label') || a.textContent || (a as HTMLInputElement).placeholder || '').trim().slice(0, 30)) + '"';
-      return { key: String(n), desc, outline, borderChanged, hidden };
+      return { key: String(n), desc, outline, borderChanged, hidden, pastEdge };
     }, i);
     if (!s) { ended = 'left the page'; break; }
     const at = seen.get(s.key);
     if (at !== undefined) {
       if (at === 0) { ended = 'came round'; break; }
+      // Headless Firefox does not come round: with nothing to go on to it stays on the page's last control, on a plain page of
+      // three buttons too (2026-12-24). A repeat with a control still to come is a trap, as elsewhere.
+      if (at === stops.length - 1 && page.context().browser()?.browserType().name() === 'firefox' && await nothingAfterFocus(page)) { ended = 'the end of the page'; break; }
       trapped = `${s.desc} came back after ${stops.length - at} stops, not the first stop`;
       ended = 'trapped';
       break;
@@ -100,6 +114,16 @@ async function walk(page: Page, max = 900): Promise<{ stops: Stop[]; trapped: st
     stops.push(s);
   }
   return { stops, trapped, ended };
+}
+
+/** No control the Tab key could still reach stands after the focused one. */
+async function nothingAfterFocus(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const a = document.activeElement!;
+    return !Array.from(document.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, summary, [tabindex]')).some((e) =>
+      (a.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) && e.tabIndex >= 0 && !(e as HTMLButtonElement).disabled
+      && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden');
+  });
 }
 
 /**
@@ -167,8 +191,11 @@ function explain(entry: string): string | null {
  * Where today's walk shows a stop it hides: K2's Requests table, its last column's ⊕ past the table box's edge. Which
  * control sits on that edge follows the width of the system font, so on macOS it is two others, of the same fault.
  */
-const HIDDEN_KNOWN: Array<{ id: string; tab: string; re: RegExp }> = [
+const HIDDEN_KNOWN: Array<{ id: string; tab: string; re: RegExp; onlyPastEdge?: boolean }> = [
   { id: 'K2', tab: 'samplers', re: /^button\.wir-seed-btn "⊕"$/ },
+  // E02 is a live run, so its numbers, and with them its columns, are other ones each time it is built: on 2026-12-23 the
+  // table came out 11 px wider than its box (1177 in 1166). Only where the button lies past the box's edge
+  { id: 'E02', tab: 'samplers', re: /^button\.wir-seed-btn "⊕"$/, onlyPastEdge: true },
   ...(MAC ? [
     { id: 'K2', tab: 'samplers', re: /^button#samplerTable-sort-14\.wir-sort-btn "Apdex"$/ },
     { id: 'E25', tab: 'asserts', re: /^button\.wir-link "Disable"$/ },
@@ -199,7 +226,7 @@ WALKS.forEach((w, wi) => {
         for (const s of r.stops) {
           if (!s.outline && !s.borderChanged) problems.push(`${tab}: no focus shown on ${s.desc}`);
           if (s.hidden) {
-            if (HIDDEN_KNOWN.some((h) => h.id === w.id && h.tab === tab && h.re.test(s.desc))) pinned.add(KEY_CANDIDATE.hiddenFocus);
+            if (HIDDEN_KNOWN.some((h) => h.id === w.id && h.tab === tab && h.re.test(s.desc) && (!h.onlyPastEdge || s.pastEdge))) pinned.add(KEY_CANDIDATE.hiddenFocus);
             else problems.push(`${tab}: ${s.desc} is focused under ${s.hidden}`);
           }
         }
@@ -211,7 +238,9 @@ WALKS.forEach((w, wi) => {
       }
       expect(problems).toEqual([]);
       expect(pinned.has(KEY_CANDIDATE.mouseOnly), `${KEY_CANDIDATE.mouseOnly}: the sampler chips are mouse-only on ${w.id}; if not, read the page again and close the candidate`).toBe(true);
-      if (w.id === 'K2' && tabs.includes('samplers')) expect(pinned.has(KEY_CANDIDATE.hiddenFocus), `${KEY_CANDIDATE.hiddenFocus} pinned on K2`).toBe(true);
+      // Chromium alone leaves a focused button more than half past the box's edge; WebKit and Firefox scroll it into sight (the three
+      // on one machine's fonts, six window widths, 2026-12-24)
+      if (w.id === 'K2' && tabs.includes('samplers')) expect(pinned.has(KEY_CANDIDATE.hiddenFocus), `${KEY_CANDIDATE.hiddenFocus} pinned on K2`).toBe(browser.browserType().name() === 'chromium');
     } finally {
       await context.close();
     }

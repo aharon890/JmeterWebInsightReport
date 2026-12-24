@@ -25,6 +25,21 @@ const isCI = !!process.env.CI;
 // snapshots and the screencast again for one failure you are chasing.
 const fullCapture = !!process.env.WIR_FULL_TRACE;
 
+// The browser. Chromium unless WIR_BROWSER names another: every runner, gate and count uses Chromium,
+// and Firefox and WebKit are run by hand or by the test system (M-WIR-COMPATIBILITY-01):
+//   node node_modules/playwright-core/cli.js install firefox webkit
+//   WIR_BROWSER=webkit node node_modules/@playwright/test/cli.js test
+// Playwright's Firefox does not start on macOS 27 (2026-12-23, builds 1509 and 1522); there it runs in Playwright's own
+// container, from the repository's folder:
+//   docker run --rm --init --ipc=host -e WIR_BROWSER=firefox -v "$PWD":/wir -w /wir/test-plans/playwright \
+//     mcr.microsoft.com/playwright:v1.58.2-noble node node_modules/@playwright/test/cli.js test
+// A name it does not know is refused, so a misspelt one never passes as a green run of another browser.
+const BROWSERS = ['chromium', 'firefox', 'webkit'] as const;
+const browser = (process.env.WIR_BROWSER || 'chromium') as typeof BROWSERS[number];
+if (!BROWSERS.includes(browser)) {
+  throw new Error(`WIR_BROWSER=${process.env.WIR_BROWSER}: expected one of ${BROWSERS.join(', ')}`);
+}
+
 export default defineConfig({
   testDir: './tests',
   // Refuses to start when the pre-generated reports are missing or older than the
@@ -58,6 +73,6 @@ export default defineConfig({
     video: 'off',
   },
   projects: [
-    { name: 'chromium', use: { browserName: 'chromium' } },
+    { name: browser, use: { browserName: browser } },
   ],
 });

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { loadClean, loadDirty, switchTab } from './helpers';
+import { loadClean, loadDirty, switchTab, keepMacClipboard } from './helpers';
 
 /* ============================================================
  *  localStorage Persistence (beyond dark mode / palette)
@@ -434,11 +434,13 @@ test.describe('Report Title Verification', () => {
  * ============================================================ */
 
 test.describe('Copy Summary', () => {
-  test('click Copy Summary triggers clipboard write without error', async ({ context, page }) => {
-    // Grant clipboard permissions
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  test('click Copy Summary triggers clipboard write without error', async ({ context, page, browserName }) => {
+    // Chromium asks for both; WebKit knows the reading one alone, and Firefox neither
+    const permissions = { chromium: ['clipboard-read', 'clipboard-write'], webkit: ['clipboard-read'], firefox: [] }[browserName];
+    if (permissions.length) await context.grantPermissions(permissions);
 
     await loadClean(page, 'E02');
+    await keepMacClipboard(page);
     const errors: string[] = [];
     page.on('pageerror', e => errors.push(e.message));
 

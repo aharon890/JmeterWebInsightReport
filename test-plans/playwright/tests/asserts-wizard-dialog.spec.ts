@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { loadClean, switchTab, expectNoJsErrors } from './helpers';
+import { loadClean, switchTab, expectNoJsErrors, pressTab, isMacSafari } from './helpers';
 
 /**
  * B3: the Generate from run… wizard keeps the dialog contract the other four dialogs keep (U4).
@@ -58,7 +58,7 @@ async function expectModal(page: Page, why: string, tabs = 40) {
   await expect(page.locator('#assertWizardTitle'), why).toHaveText('Generate from this run');
   expect(await focusInWizard(page), `${why}: focus is on ${await focused(page)}, not in the wizard`).toBe(true);
   for (let i = 0; i < tabs; i++) {
-    await page.keyboard.press(i % 7 === 6 ? 'Shift+Tab' : 'Tab');
+    await pressTab(page, i % 7 === 6);
     expect(await focusInWizard(page), `${why}: Tab ${i + 1} walked out of the wizard to ${await focused(page)}`)
       .toBe(true);
   }
@@ -86,9 +86,9 @@ test.describe('B3: the Generate wizard is a dialog to the keyboard [E25]', () =>
     await openWith(page, 'E25', '#generateAssertsBtn');
     await expect(page.locator('#wizardApply')).toBeEnabled();
     await page.focus('#wizardApply');
-    await page.keyboard.press('Tab');
+    await pressTab(page);
     await expect(page.locator(CLOSE), `Tab from Apply went to ${await focused(page)}`).toBeFocused();
-    await page.keyboard.press('Shift+Tab');
+    await pressTab(page, true);
     await expect(page.locator('#wizardApply'), `Shift+Tab from × went to ${await focused(page)}`).toBeFocused();
   });
 
@@ -178,4 +178,56 @@ test.describe('B3: the Generate wizard from a gateless run\'s empty state [E02]'
     await expect(page.locator('#assertsEmpty')).toHaveCount(0);
     await expect(page.locator('#generateAssertsBtn'), `Apply left focus on ${await focused(page)}`).toBeFocused();
   });
+});
+
+/**
+ * Safari's own Tab on a Mac stops at text boxes and lists and passes over buttons (pressTab), so a dialog that wraps only
+ * on its first and last control, both buttons, lets it out into the page behind (M-WIR-COMPATIBILITY-01; all nine dialogs
+ * and Shift+Tab: the retest of C-9020).
+ */
+test.describe('a bare Tab and Shift+Tab stay inside every dialog, in every browser', () => {
+  const KNOWN_IN_SAFARI = 'C-9020';
+  const click = (selector: string) => async (page: Page) => page.locator(selector).first().click();
+  const DIALOGS: Array<[string, string, string, (page: Page) => Promise<void>]> = [
+    ['Generate from run…', 'E25', 'asserts', click('#generateAssertsBtn')],
+    ['the rule editor', 'E25', 'asserts', click('.wir-edit-btn')],
+    ['Edit document…', 'E25', 'asserts', click('#editDocumentBtn')],
+    ['the server assert editor', 'E27', 'server', click('button[onclick*="WIR.serverKpis.edit("]')],
+    ['+ Add component', 'E27', 'server', click('button[onclick*="WIR.serverKpis.addComponent()"]')],
+    ['Edit component', 'E27', 'server', async (page) => {
+      await click('button[onclick*="componentMenu("]')(page);
+      await click('button[onclick*="editComponent("]')(page);
+    }],
+    ['+ metric, Pick metrics', 'E27', 'server', click('button[onclick*="WIR.serverKpis.addTo("]')],
+    ['+ metric, Set thresholds', 'E27', 'server', async (page) => {
+      await click('button[onclick*="WIR.serverKpis.addTo("]')(page);
+      await click('#serverDialog input[data-wir-dlg^="pick:"]:not(:checked):not([disabled])')(page);
+      await click('#serverPickNext')(page);
+      await expect(page.locator('#serverDialogTitle')).toContainText('thresholds');
+    }],
+    ['Generate, the Server tab\'s review', 'E27', 'server', click('button[onclick*="WIR.serverKpis.reviewSeeds()"]')],
+  ];
+  for (const [name, id, tab, open] of DIALOGS) for (const key of ['Tab', 'Shift+Tab']) {
+    test(`[WIR-W91-017] ${name}, ${key}`, async ({ page }) => {
+      await loadClean(page, id);
+      await switchTab(page, tab);
+      await open(page);
+      const inside = () => page.evaluate(() => {
+        const shown = Array.from(document.querySelectorAll('[aria-modal="true"]')).filter((d) => d.getClientRects().length > 0);
+        return shown.length === 1 && shown[0].contains(document.activeElement);
+      });
+      expect(await inside(), 'the dialog opened with the focus in it').toBe(true);
+      let left = 0;
+      for (let i = 1; i <= 60 && !left; i++) {
+        await page.keyboard.press(key);
+        if (!await inside()) left = i;
+      }
+      if (isMacSafari(page)) {
+        test.info().annotations.push({ type: 'known', description: `${KNOWN_IN_SAFARI}: ${key} leaves at press ${left}` });
+        expect(left, `${KNOWN_IN_SAFARI}: ${key} stays inside ${name} now: close the candidate and drop this branch`).toBeGreaterThan(0);
+        return;
+      }
+      expect(left, `${key} ${left} walked out of ${name}`).toBe(0);
+    });
+  }
 });

@@ -260,6 +260,9 @@ async function dragChartAbove(page: Page, container: string, fromId: string, ont
   await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
   await page.mouse.down();
   await page.mouse.move(tb.x + 60, tb.y + 30, { steps: 15 });
+  // a hand moves on a little before it lets go; WebKit takes a drop only where it has seen such a move (dragover)
+  await page.mouse.move(tb.x + 61, tb.y + 30);
+  await page.mouse.move(tb.x + 62, tb.y + 30);
   await page.mouse.up();
   await page.waitForTimeout(300);
 }

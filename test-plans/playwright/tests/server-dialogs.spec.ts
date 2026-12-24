@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { loadClean, switchTab } from './helpers';
+import { loadClean, switchTab, pressTab, expectFocusAfterClick } from './helpers';
 
 /**
  * The Server tab's dialogs and the keyboard (plans/server-tab-followups.md, Batch 5) — against
@@ -61,7 +61,7 @@ async function expectModal(page: Page, why: string, tabs = 30) {
   await expect(dialog, why).toHaveAttribute('aria-labelledby', 'serverDialogTitle');
   expect(await focusInDialog(page), `${why}: focus is not in the dialog`).toBe(true);
   for (let i = 0; i < tabs; i++) {
-    await page.keyboard.press(i % 7 === 6 ? 'Shift+Tab' : 'Tab');
+    await pressTab(page, i % 7 === 6);
     expect(await focusInDialog(page), `${why}: Tab ${i + 1} walked out of the dialog`).toBe(true);
   }
 }
@@ -101,7 +101,8 @@ test.describe('SF28: a server dialog stays the dialog wireDialog wired', () => {
     await expectSamePanelStill(page, 'after typing an id');
     // A click on a type card, and Advanced by the keyboard: the control used keeps its focus.
     await page.locator(`${PANEL} .wir-type-card`, { hasText: 'Kafka' }).click();
-    await expect(page.locator(`${PANEL} .wir-type-card`, { hasText: 'Kafka' })).toBeFocused();
+    await expectFocusAfterClick(page, page.locator(`${PANEL} .wir-type-card`, { hasText: 'Kafka' }));
+    expect(await focusInDialog(page), 'after a click on a type card').toBe(true);
     await page.locator(`${PANEL} .wir-link`, { hasText: 'Advanced' }).focus();
     await page.keyboard.press('Enter');
     await expect(page.locator(`${PANEL} [data-wir-dlg="match"]`)).toBeVisible();
@@ -180,7 +181,8 @@ test.describe('SF28: a server dialog stays the dialog wireDialog wired', () => {
     const after = { list: await scroll(list), body: await scroll(body) };
     expect(after.list.top, 'the list went back to the top').toBe(Math.min(before.list.top, after.list.max));
     expect(after.body.top, 'the body went back to the top').toBe(Math.min(before.body.top, after.body.max));
-    await expect(last).toBeFocused();
+    await expectFocusAfterClick(page, last);
+    expect(await focusInDialog(page), 'after a click on a metric').toBe(true);
     await expect(last).toBeInViewport();
 
     await expectSamePanelStill(page, 'after a metric click');

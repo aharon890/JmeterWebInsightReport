@@ -24,6 +24,9 @@ process.on('exit', () => fs.rmSync(root, { recursive: true, force: true }));
 const TERMS = Array.from({ length: 1200 }, (_, i) => 'word' + i).join(' ') + '\nEND OF TERMS AND CONDITIONS\n';
 const NOTICE = 'A plugin\nCopyright 2026 someone\n\n  Apache ECharts 5.5.0      Apache License 2.0\n  Thymeleaf 3.1.7          Apache License 2.0\n';
 const D3 = 'Copyright 2010-2016 Mike Bostock\n* Redistributions in binary form must reproduce the above copyright notice,\n  this list\n';
+const ZRENDER = 'BSD 3-Clause License\n\nCopyright (c) 2017, Baidu Inc.\n* Redistributions in binary form must reproduce the above copyright notice,\n  this list\n';
+// What the bundled file itself says of ZRender: its name, a copyright line and a link, no conditions
+const ZRENDER_HEADER = '/*!\n* ZRender, a high performance 2d drawing library.\n*\n* Copyright (c) 2013, Baidu Inc.\n* All rights reserved.\n*\n* LICENSE\n* https://github.com/ecomfe/zrender/blob/master/LICENSE.txt\n*/';
 const MIT = 'Copyright (c) 2004-2022 QOS.ch\nThe above copyright notice and this permission notice shall be\nincluded\n';
 const report = extra => JSON.stringify({ generator: { version: VERSION }, ...extra });
 const ASSERTS = { serverAsserts: [{ id: 'app-cpu-max', status: 'PASS' }, { id: 'app-mem-max', status: 'WARN' }, { id: 'db-connections-p95', status: 'FAIL' }] };
@@ -34,7 +37,8 @@ let made = 0;
 function release() {
     const dir = path.join(root, String(++made));
     const put = (name, text) => { const f = path.join(dir, name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
-    const jar = { 'META-INF/LICENSE': TERMS, 'META-INF/NOTICE': NOTICE, 'META-INF/LICENSE-d3': D3, 'static/js/echarts.min.js': 'x.version="5.5.0"',
+    const jar = { 'META-INF/LICENSE': TERMS, 'META-INF/NOTICE': NOTICE, 'META-INF/LICENSE-d3': D3, 'META-INF/LICENSE-zrender': ZRENDER,
+        'static/js/echarts.min.js': 'x.version="5.5.0"' + ZRENDER_HEADER,
         'com/jmeterwebinsightreport/shaded/thymeleaf/A.class': 'class' };
     for (const [name, text] of Object.entries(jar)) { put('released-jar/' + name, text); put('built-jar/' + name, text); }
     const pom = 'META-INF/maven/com.jmeterwebinsightreport/jmeter-report-core/pom.xml';
@@ -116,6 +120,9 @@ const FAULTS = [
     [9, 'LICENSE with one word too many', r => { for (const d of ['released-jar', 'built-jar']) r.edit(d + '/META-INF/LICENSE', 'word500 ', 'word500 the '); }],
     [10, 'a standalone zip without a NOTICE', r => r.drop('standalone/NOTICE')],
     [11, 'no text of the d3 licence in the JAR', r => { for (const d of ['released-jar', 'built-jar']) r.drop(d + '/META-INF/LICENSE-d3'); }],
+    // d3's text and the header inside echarts.min.js stay: neither of them is ZRender's licence (the retest of C-9002)
+    [11, 'no text of the ZRender licence in the JAR', r => { for (const d of ['released-jar', 'built-jar']) r.drop(d + '/META-INF/LICENSE-zrender'); }],
+    [11, 'the ZRender copyright line without its conditions', r => { for (const d of ['released-jar', 'built-jar']) r.put(d + '/META-INF/LICENSE-zrender', 'Copyright (c) 2017, Baidu Inc.'); }],
     [11, 'the SLF4J copyright line without its conditions', r => r.put('standalone/licenses/SLF4J.txt', 'Copyright (c) 2004-2022 QOS.ch')],
     [12, 'a Web Insight Report before the exporter line', r => r.put('runs/before/report/web-insight-report.html', PAGE)],
     [13, 'a -g that failed', r => r.put('runs/after.exit', '1\n')],

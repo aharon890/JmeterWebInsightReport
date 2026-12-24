@@ -26,25 +26,32 @@
       <hashTree>
         <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Start JMeter's HTTP Mirror Server">
           <stringProp name="scriptLanguage">groovy</stringProp>
-          <stringProp name="script">// JMeter's own HTTP Mirror Server, inside this JMeter. The port: mirror_port, or the first port from
-// mirror_port_from to mirror_port_to that nothing listens on (a socket opened on 127.0.0.1 and closed).
-// The sample is ignored: no listener sees it. The server stops in the tearDown thread group.
+          <stringProp name="script">// JMeter's own HTTP mirror, inside this JMeter, on the loopback address only. The port: mirror_port, or the first port
+// from mirror_port_from to mirror_port_to that nothing listens on. JMeter's HttpMirrorServer cannot be told an address
+// and listens on every interface (F-420), so the plan opens the socket and gives each connection to the server's own
+// HttpMirrorThread, as HttpMirrorServer does. js-unit/loopback-only.test.js keeps it so.
+// The sample is ignored: no listener sees it. The mirror stops in the tearDown thread group.
 int port = (props.getProperty('mirror_port') ?: '0') as int
-if (port == 0) {
-    int from = (props.getProperty('mirror_port_from') ?: '45000') as int
-    int to = (props.getProperty('mirror_port_to') ?: '46999') as int
-    for (int p = from; p &lt;= to &amp;&amp; port == 0; p++) {
-        try {
-            def s = new java.net.ServerSocket(p, 1, java.net.InetAddress.getByName('127.0.0.1'))
-            s.close()
-            port = p
-        } catch (Exception e) { /* in use: the next one */ }
-    }
-    if (port == 0) throw new IllegalStateException('no free port from ' + from + ' to ' + to)
+int from = port ?: ((props.getProperty('mirror_port_from') ?: '45000') as int)
+int to = port ?: ((props.getProperty('mirror_port_to') ?: '46999') as int)
+java.net.ServerSocket server = null
+for (int p = from; p &lt;= to &amp;&amp; server == null; p++) {
+    try {
+        server = new java.net.ServerSocket(p, 50, java.net.InetAddress.getByName('127.0.0.1'))
+        port = p
+    } catch (java.net.BindException e) { /* in use: the next one */ }
 }
-def server = new org.apache.jmeter.protocol.http.control.HttpMirrorServer(port)
-server.setDaemon(true)
-server.start()
+if (server == null) throw new IllegalStateException('no free port from ' + from + ' to ' + to)
+def accept = new Thread({
+    while (!server.isClosed()) {
+        try {
+            def connection = server.accept()
+            new Thread(new org.apache.jmeter.protocol.http.control.HttpMirrorThread(connection)).start()
+        } catch (java.net.SocketException e) { /* closed: the test is over */ }
+    }
+} as Runnable, 'http-mirror-on-loopback')
+accept.setDaemon(true)
+accept.start()
 // Up when it answers a request: a bare connection closed unsent makes it log an ERROR (an invalid request)
 boolean up = false
 for (int k = 0; k &lt; 100 &amp;&amp; !up; k++) {
@@ -56,10 +63,10 @@ for (int k = 0; k &lt; 100 &amp;&amp; !up; k++) {
         up = true
     } catch (Exception e) { Thread.sleep(50) }
 }
-if (!up) throw new IllegalStateException('the mirror server did not start on port ' + port + ': ' + server.getException())
+if (!up) throw new IllegalStateException('the mirror did not answer on 127.0.0.1:' + port)
 props.setProperty('mirror_port', String.valueOf(port))
 props.put('mirror_server', server)
-log.info('E36: JMeter HTTP Mirror Server on 127.0.0.1:' + port)
+log.info('E36: JMeter HTTP mirror on 127.0.0.1:' + port + ', bound to ' + server.getInetAddress())
 SampleResult.setIgnore()
 </stringProp>
           <stringProp name="cacheKey">true</stringProp>
@@ -344,7 +351,7 @@ SampleResult.setIgnore()
         <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Stop JMeter's HTTP Mirror Server">
           <stringProp name="scriptLanguage">groovy</stringProp>
           <stringProp name="script">def server = props.get('mirror_server')
-if (server != null) { server.stopServer(); props.remove('mirror_server') }
+if (server != null) { server.close(); props.remove('mirror_server') }
 SampleResult.setIgnore()
 </stringProp>
           <stringProp name="cacheKey">true</stringProp>

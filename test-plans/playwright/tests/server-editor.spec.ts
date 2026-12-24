@@ -1060,9 +1060,12 @@ test.describe('The Metric and Query fields (SF26)', () => {
     // Nor does any other way in (SF26 review): text inserted with a line break in it — a paste, a
     // drop, a soft keyboard — loses the break, a run of them becoming one space, and an insertion
     // of nothing but breaks is dropped. The one-line input it replaced could not hold one either.
-    await page.keyboard.insertText('\n\n+ 0');
+    // In one go, as a paste is: Playwright's WebKit types a text of several lines in pieces, with an event between them.
+    const insert = (text: string) => page.context().browser()?.browserType().name() === 'webkit'
+      ? page.evaluate((t) => document.execCommand('insertText', false, t), text) : page.keyboard.insertText(text);
+    await insert('\n\n+ 0');
     await expect(query).toHaveValue(long + ' + 0');
-    await page.keyboard.insertText('\n');
+    await insert('\n');
     await expect(query).toHaveValue(long + ' + 0');
     await page.click('#serverEditorSave');
     const written = await page.evaluate(() => JSON.parse((window as any).WIR.document.text())

@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -84,6 +85,35 @@ export async function expectNoJsErrors(page: Page, action: () => Promise<void>):
 
 /** macOS: another system font, other editing keys, and an arrow key that opens a closed select's menu. */
 export const MAC = process.platform === 'darwin';
+
+/** WebKit on a Mac: Safari's engine with Safari's habits (Playwright's WebKit elsewhere has the other systems'). */
+export const isMacSafari = (page: Page): boolean => MAC && page.context().browser()?.browserType().name() === 'webkit';
+
+/**
+ * The key that goes to the next control, or the one before. Safari on a Mac passes over buttons and links on a bare Tab
+ * and stops at them on Option+Tab (its setting "Press Tab to highlight each item" swaps the two); measured with
+ * Playwright's WebKit on macOS, 2026-12-23: Tab reached 4 of E26's controls, Option+Tab every one.
+ */
+export async function pressTab(page: Page, back = false): Promise<void> {
+  await page.keyboard.press((isMacSafari(page) ? 'Alt+' : '') + (back ? 'Shift+Tab' : 'Tab'));
+}
+
+/** A button clicked by mouse keeps the focus; in Safari on a Mac it never took it, so there the focus is not on it. */
+export async function expectFocusAfterClick(page: Page, button: Locator): Promise<void> {
+  if (isMacSafari(page)) await expect(button).not.toBeFocused();
+  else await expect(button).toBeFocused();
+}
+
+/**
+ * Before a test presses a Copy button without a stand-in of its own: Playwright's WebKit on macOS writes to the Mac's
+ * own clipboard (its Chromium does not), over whatever the person at that Mac had copied. There the page gets a clipboard
+ * that keeps nothing.
+ */
+export async function keepMacClipboard(page: Page): Promise<void> {
+  if (!isMacSafari(page)) return;
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true,
+    value: { write: async () => {}, writeText: async () => {}, readText: async () => '' } }));
+}
 
 /**
  * One step of a closed select from the keyboard, to the next option or the one before. Elsewhere that is an arrow key;

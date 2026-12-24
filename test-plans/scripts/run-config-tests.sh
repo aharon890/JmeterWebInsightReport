@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Configuration & Runtime Scenario Tests (C01-C51)
+#  Configuration & Runtime Scenario Tests (C01-C53)
 #  Defaults, paths, JUnit XML, Apdex, ramp-up, timestamp filenames, output logging
 #
 #  C01-C16 are the original configuration cases. C17-C31 cover output paths: every
 #  one corresponds to a finding that was reproduced against a real JMeter run and was
 #  invisible to this suite. C30 asserts the logging that makes the rest assertable. C49-C51 are the
-#  settings in a real JMeter, case by case (settings-cases.js; see the block above print_summary).
+#  settings in a real JMeter, case by case (settings-cases.js), and C52-C53 the language, the time zone and a
+#  daylight-saving change of the machine that builds the report (builder-machine.js): see their blocks at the end.
 #
 #  Assumes the plugin is already deployed (run ./scripts/build-and-deploy.sh).
 #
 #  --stages C01-C23: run only the stages numbered in that range (C17b is 17). The
 #  stages write their own folders, so two ranges can run at once: run-release.sh
 #  runs C01-C23 beside C24-C48, halving the longest runner it has, C49 in a lane of its own
-#  and C50-C51 after the two runners of its shortest lane. Keep C01-C11 in one range: C02-C04
+#  and C50-C53 after the two runners of its shortest lane. Keep C01-C11 in one range: C02-C04
 #  and C11 read C01's report, C06 reads C05's.
 # =============================================================================
 set -uo pipefail
@@ -2848,6 +2849,102 @@ if stage_on C50; then
 fi
 if stage_on C51; then
     settings_stage C51 "Settings: the exporter line and PowerShell's -J split"
+fi
+
+# -----------------------------------------------------------------------------
+# C52-C53: the machine that builds the report (M-WIR-COMPATIBILITY-01). FEATURES.md, "Numbers and times: the same for
+#      every reader": a JVM in another language never changes a digit, and every time is in the building machine's
+#      zone. builder-machine.js writes the inputs and the list of cases, each case runs with its own language and zone
+#      flags, BUILDER_JOBS at a time (default WIR_JOBS, else 4), and the same script compares every file they wrote.
+#        C52  one run under nine languages (a decimal comma, three alphabets of digits, a dotless i, two calendars),
+#             on jmeter -g, build-report, the collector and print-asserts: every file the one built in US English
+#        C53  the same run in six time zones, and three runs that cross a daylight-saving change, against wall-clock
+#             times written by hand
+# -----------------------------------------------------------------------------
+builder_run_case() {   # <stage dir> <case> <command> <language flags> <zone> <input>
+    local dir="$1" case="$2" command="$3" zone="$5" in="$1/inputs/$6" cdir="$1/$2" k6="$TEST_PLANS/run-data/K1"
+    local flags=()
+    # The flags hold no space inside one, so the split at spaces is the point
+    # shellcheck disable=SC2206
+    flags=($4 "-Duser.timezone=$zone")
+    mkdir -p "$cdir/out"
+    (
+        cd "$cdir" || exit 1
+        case "$command" in
+            jmeter)
+                # As a tester sets them: JMETER_LANGUAGE replaces the launcher's English, JVM_ARGS holds the zone
+                export JMETER_LANGUAGE="$4" JVM_ARGS="${JVM_ARGS:-} -Duser.timezone=$zone"
+                local name="web-insight-report.html"
+                # The languages write ${timestamp} into the file's name too (the zones keep the default name)
+                [[ "$BUILDER_STAGE" != "C52" ]] || name='stamped-${timestamp}.html'
+                WIR_RUNTIME_LOG="$cdir/runtime.log" run_jmeter -g "$in/run.jtl" -o out \
+                    -Jwebinsight.report.filename="$name" -Jwebinsight.report.baseline="$in/baseline.jtl" \
+                    -Jwebinsight.report.annotations="$in/annotations.json" -Jwebinsight.report.serverasserts="$in/server.json" \
+                    -Jwebinsight.report.servermetrics="$in/server.csv" -Jwebinsight.report.junit=true \
+                    -Jwebinsight.report.rundata=true ;;
+            client)
+                export JMETER_LANGUAGE="$4" JVM_ARGS="${JVM_ARGS:-} -Duser.timezone=$zone"
+                WIR_RUNTIME_LOG="$cdir/runtime.log" run_jmeter -g "$in/run.jtl" -o out \
+                    -Jwebinsight.report.baseline="$in/baseline.jtl" -Jwebinsight.report.annotations="$in/annotations.json" ;;
+            listener)
+                # The same rows as live samples (gui/replay-plan.js)
+                export JMETER_LANGUAGE="$4" JVM_ARGS="${JVM_ARGS:-} -Duser.timezone=$zone"
+                WIR_RUNTIME_LOG="$cdir/runtime.log" run_jmeter -n -t "$in/replay.jmx" -l results.jtl -Jreplay.file="$in/run.jtl" \
+                    -Jjmeterengine.nongui.port=0 -Jwebinsight.report.output="$cdir/out" \
+                    -Jwebinsight.report.baseline="$in/baseline.jtl" -Jwebinsight.report.annotations="$in/annotations.json" ;;
+            build-report)
+                java "${flags[@]}" -jar "$BUILDER_JAR" build-report --from k6 --k6-results "$k6/results.csv.gz" \
+                    --k6-summary "$k6/summary.json" --annotations "$in/k6-annotations.json" \
+                    --write-run-data --out out --property webinsight.report.junit=true ;;
+            collect)
+                java "${flags[@]}" -jar "$BUILDER_JAR" --jtl "$in/run.jtl" --annotations "$in/server.json" \
+                    --csv "$in/server.csv" --out out/payload.json ;;
+            print-asserts)
+                java "${flags[@]}" -jar "$BUILDER_JAR" print-asserts --annotations "$in/annotations.json" \
+                    --serverasserts "$in/server.json" > out/asserts.json ;;
+        esac
+    ) < /dev/null > "$cdir/console.txt" 2>&1
+    echo "$?" > "$cdir/rc"
+}
+
+builder_stage() {   # <stage id> <title>
+    local id="$1" title="$2" dir="$RESULTS/$1" jobs="${BUILDER_JOBS:-${WIR_JOBS:-4}}" case command language zone input n=0
+    BUILDER_STAGE="$id"
+    BUILDER_JAR="$(ls "$JMETER_EXT"/jmeter-web-insight-report-*.jar 2>/dev/null | head -1)"
+    echo "[$id] $title..."
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    if ! command -v node >/dev/null 2>&1; then
+        record "$id" "$title" FAIL "node is not on PATH -- the cases are written and judged with node"
+        return 0
+    fi
+    if ! node "$TEST_PLANS/scripts/builder-machine.js" prepare "$dir" "$id" > "$dir/prepare.log" 2>&1; then
+        record "$id" "$title" FAIL "the cases were not written: $(tail -1 "$dir/prepare.log")"
+        return 0
+    fi
+    while IFS=$'\t' read -r case command language zone input; do
+        [[ -n "$case" ]] || continue
+        builder_run_case "$dir" "$case" "$command" "$language" "$zone" "$input" &
+        n=$((n + 1))
+        (( n % jobs == 0 )) && wait
+    done < "$dir/cases.tsv"
+    wait
+    node "$TEST_PLANS/scripts/builder-machine.js" judge "$dir" "$id" > "$dir/judge.log" 2>&1
+    grep -v "^\[$id\] PASS " "$dir/judge.log" | cut -c1-300 | sed 's/^/    /'
+    local summary
+    summary="$(tail -1 "$dir/judge.log")"
+    if grep -q "^\[$id\] [0-9]* checks: .*, 0 fail$" "$dir/judge.log"; then
+        record "$id" "$title" PASS "${summary#\[$id\] } -- see $dir/judge.log"
+    else
+        record "$id" "$title" FAIL "${summary#\[$id\] } -- see $dir/judge.log"
+    fi
+}
+
+if stage_on C52; then
+    builder_stage C52 "The building machine's language changes no file"
+fi
+if stage_on C53; then
+    builder_stage C53 "The building machine's time zone, and a daylight-saving change"
 fi
 
 print_summary "CONFIGURATION TEST SUMMARY"

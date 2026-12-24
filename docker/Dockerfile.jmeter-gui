@@ -1,0 +1,17 @@
+# The test image of run-docker-tests.sh with a virtual display, for the GUI scenarios (E38 to E41): JMeter's window
+# opens inside the container, never on the screen of the machine that runs the tests.
+ARG BASE_IMAGE=jmeter-webinsight-test:5.6.3
+FROM ${BASE_IMAGE}
+
+USER root
+# Xvfb is the display; openbox gives windows the focus, without which no key reaches a field; the libraries are what
+# Java's desktop classes load (the base image is a server JRE's), and DejaVu is a font to draw with.
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends xvfb xauth openbox fontconfig fonts-dejavu-core \
+        libxext6 libxrender1 libxtst6 libxi6 libxrandr2 libfreetype6; \
+    rm -rf /var/lib/apt/lists/*
+USER jmeter
+
+# -nolisten tcp: the display is reachable from inside the container alone
+ENTRYPOINT ["bash", "-c", "Xvfb :99 -screen 0 1600x1000x24 -nolisten tcp >/tmp/xvfb.log 2>&1 & export DISPLAY=:99; for i in $(seq 1 50); do [ -e /tmp/.X11-unix/X99 ] && break; sleep 0.1; done; openbox >/tmp/openbox.log 2>&1 & exec jmeter \"$@\"", "gui"]
