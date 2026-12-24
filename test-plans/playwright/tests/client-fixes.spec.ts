@@ -193,7 +193,9 @@ test.describe('Client asserts — Group A fixes', () => {
   test('U9a: the ASSERTS badge opens the Asserts tab', async ({ page }) => {
     await loadClean(page, 'E25');
     const chip = page.locator('.wir-asserts-chip');
-    await expect(chip).toHaveText(/ASSERTS (FAIL|WARNING|PASS)/);
+    // slow-api-p95 fails above 2 ms, so this report's verdict is FAIL on any machine.
+    await expect(chip).toHaveText('ASSERTS FAIL');
+    await expect(chip).toHaveClass(/badge-fail/);
     expect(await chip.evaluate((el) => el.tagName)).toBe('BUTTON');
     await chip.click();
     await expect(page.locator('.tab-btn[data-tab="asserts"]')).toHaveClass(/active/);

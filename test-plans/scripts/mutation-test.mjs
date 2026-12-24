@@ -20,7 +20,8 @@
 //   page      StrykerJS over functions of report.js, named here and found by name, so a function that was renamed or
 //             moved fails the run instead of leaving it. Each js-unit test is first run once under V8's coverage; a
 //             change is then judged by the tests that run its function, the quick ones first, and a function no test runs
-//             is "not reached". Works on a copy of the files the tests read, with its two helpers written beside it.
+//             is "not reached". Works on a copy of the files the tests read, with its two helpers written beside it and
+//             the one speed limit among those tests lifted.
 //
 // --dry-run counts the changes and tests none of them (java: PIT still runs its tests once, on the unchanged code; page:
 // each js-unit test once, and an upper bound of the work: every test of a change's function, as if all survived).
@@ -278,6 +279,18 @@ function pageFunctions(requireTool, source, wanted) {
   }).sort((a, b) => a.from - b.from);
 }
 
+/* A test that judges its own elapsed time fails on the prepared script, which is slower, and would call a slower change
+   noticed. Its limit is lifted in the copy; a clock reading of another shape stops the run, to be looked at here. */
+function liftTimeLimits(dir) {
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js'))) {
+    const file = path.join(dir, f), text = fs.readFileSync(file, 'utf8');
+    if (!/\b(Date\.now|performance\.now|process\.hrtime)\b/.test(text)) continue;
+    const lifted = text.replace(/assert\.ok\(elapsed < \d+,/g, 'assert.ok(elapsed >= 0,');
+    if (lifted === text) fail(`${f} reads the clock in a way this tool does not know: see liftTimeLimits`);
+    fs.writeFileSync(file, lifted);
+  }
+}
+
 /* Which js-unit tests run each function, the quick ones first: V8's own coverage of one run of each test. */
 function testsOf(project, functions) {
   const t0 = Date.now(), dir = path.join(project, 'test-plans', 'js-unit'), cov = path.join(project, 'coverage-of-one-test');
@@ -383,6 +396,7 @@ function pageMutation(o) {
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   for (const f of PAGE_FILES) fs.cpSync(path.join(ROOT, f), path.join(project, f), { recursive: true });
+  liftTimeLimits(path.join(project, 'test-plans', 'js-unit'));
   fs.writeFileSync(path.join(project, 'package.json'), JSON.stringify({ name: 'page-under-test', private: true, version: '1.0.0' }) + '\n');
   const functions = pageFunctions(requireTool, fs.readFileSync(path.join(project, REPORT_JS), 'utf8'), wanted);
   const tests = testsOf(project, functions), functionOfChange = path.join(project, 'function-of-change.json');
