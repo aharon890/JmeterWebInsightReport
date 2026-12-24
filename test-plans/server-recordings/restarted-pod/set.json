@@ -1,0 +1,62 @@
+{
+ "origin": "hand-made: a pod replaced at minute 5 (last scraped at 4:30, stale at 4:45, the new one at another address first scraped at 5:30), and a container killed for its memory and restarted in place at 5:00",
+ "prometheus": "3.12.0",
+ "flags": [],
+ "targets": [
+  {
+   "job": "hand-made",
+   "health": "up",
+   "scrapeInterval": "15s"
+  }
+ ],
+ "byHand": {
+  "api/requests.rate avg": [
+   1.875,
+   "the new pod: 0.75, 1.25 and 1.75 while its first minute fills, then 15 steps at 2.0: 33.75 / 18; the old pod is higher, 41.25 / 21, and the catalogue folds a request rate by min"
+  ],
+  "api/latency.mean max": [
+   100.0,
+   "every request 100 ms on both pods"
+  ],
+  "pods/restarts max": [
+   1.0,
+   "the counter from 0 to 1, stretched to no earlier than where it was 0"
+  ],
+  "pods/restarts.oom max": [
+   1.0,
+   "the same restart, its last reason OOMKilled"
+  ],
+  "pods/memory.limit.used.pct max": [
+   95.703125,
+   "the worker at 285 s: 100 MiB and 39 scrapes of 10 MiB more, of 512 MiB"
+  ]
+ },
+ "figures": {
+  "api/requests.rate": {
+   "instances": 2,
+   "points": 39,
+   "expected": 41,
+   "gap": [
+    300,
+    345
+   ]
+  }
+ },
+ "rateWindow": "1m",
+ "window": {
+  "start": 1700000040,
+  "end": 1700000640
+ },
+ "step": 15,
+ "scrape": 15,
+ "components": {
+  "api": {
+   "type": "http-service",
+   "match": "set=\"restarted-pod\",app=\"api\""
+  },
+  "pods": {
+   "type": "kubernetes-pod",
+   "match": "set=\"restarted-pod\""
+  }
+ }
+}

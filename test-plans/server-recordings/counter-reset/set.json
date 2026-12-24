@@ -1,0 +1,56 @@
+{
+ "origin": "hand-made: 2 requests a second scraped every 15 s; at minute 5 the process restarts at the same address and its counter reads 12",
+ "prometheus": "3.12.0",
+ "flags": [],
+ "targets": [
+  {
+   "job": "hand-made",
+   "health": "up",
+   "scrapeInterval": "15s"
+  }
+ ],
+ "byHand": {
+  "api/requests.rate avg": [
+   1.9634146341463414,
+   "37 steps at 2.0; 1.6 three times (72 in 45 s: the 60 before the reset and the 12 after it); 1.7 once (90 stretched from 45 s to 51 s, where the counter was 0, in 60 s): 80.5 / 41"
+  ],
+  "api/requests.rate min": [
+   1.6,
+   "72 in 45 s"
+  ],
+  "api/requests.rate max": [
+   2.0,
+   "90 in 45 s"
+  ],
+  "api/latency.mean max": [
+   100.0,
+   "every request 100 ms, before and after"
+  ],
+  "api/latency.p95 max": [
+   190.0,
+   "half under 100 ms, all under 200 ms: 100 + 100 x 0.45 / 0.5"
+  ],
+  "api/errors.5xx.pct max": [
+   0.0,
+   "no 5xx series: 0 x the request rate"
+  ]
+ },
+ "figures": {},
+ "rateWindow": "1m",
+ "window": {
+  "start": 1700000040,
+  "end": 1700000640
+ },
+ "step": 15,
+ "scrape": 15,
+ "components": {
+  "api": {
+   "type": "http-service",
+   "match": "set=\"counter-reset\",app=\"api\""
+  },
+  "api-jvm": {
+   "type": "jvm",
+   "match": "set=\"counter-reset\",app=\"api\""
+  }
+ }
+}

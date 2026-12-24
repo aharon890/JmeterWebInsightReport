@@ -42,7 +42,8 @@ esac
 # minutes on their own, run as two halves. The settings in a real JMeter (C49-C51, M-WIR-SETTINGS-01; 2026-12-21,
 # alone: C49 5¼ minutes, C50 3¾, C51 ¼) add a tenth lane for C49 and run C50-C51 after the shortest lane's two
 # runners (5⅓ minutes on 2026-12-19). C52-C53, the building machine's language and zone, follow them there (half a
-# minute on the MacBook, 2026-12-23). Phase 1 used 54-77% of the CPU with eight lanes.
+# minute on the MacBook, 2026-12-23), then C54-C55, the server metrics against Prometheus' own answers and the
+# collector's connection (1¼ minutes on a Windows PC, 2026-12-24). Phase 1 used 54-77% of the CPU with eight lanes.
 # verify_release_tier holds this list to the runners in test-plans/scripts.
 LANES=(
     "run-regression.sh --no-browser-tests"
@@ -53,7 +54,7 @@ LANES=(
     "run-family-e-tests.sh|run-error-tests.sh"
     "run-title-junit-tests.sh|run-family-ij-extra-tests.sh"
     "run-docker-tests.sh|run-family-fh-tests.sh"
-    "run-all-tests.sh --suite release|run-family-cd-tests.sh|run-config-tests.sh --stages C50-C53"
+    "run-all-tests.sh --suite release|run-family-cd-tests.sh|run-config-tests.sh --stages C50-C55"
     "run-config-tests.sh --stages C49-C49"
 )
 
