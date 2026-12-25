@@ -27,7 +27,8 @@
 // each js-unit test once, and an upper bound of the work: every test of a change's function, as if all survived).
 // Writes <out>/<part>[-<scope>]/result.json (scores, and every change no test noticed, with its line) and survivors.md
 // (the same as a table to read), beside the tool's own report. Exit 0 when the tool ran (a score is a figure, not a
-// verdict), 1 when a tool failed, 2 on a wrong argument.
+// verdict), 1 when a tool failed, 2 on a wrong argument. A change stopped by a time limit counts as noticed and is also
+// counted on its own: on a busy machine a limit can stop a change that only ran slowly.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -244,11 +245,13 @@ function javaMutation(o) {
   const text = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n)).replace(/&amp;/g, '&');
   const tag = (m, t) => { const x = new RegExp(`<${t}>([\\s\\S]*?)</${t}>`).exec(m); return x ? text(x[1]) : null; };
   const status = { KILLED: 'noticed', TIMED_OUT: 'noticed', MEMORY_ERROR: 'noticed', RUN_ERROR: 'noticed', SURVIVED: 'survived', NO_COVERAGE: 'not reached' };
+  const stopped = { TIMED_OUT: 'a time limit', MEMORY_ERROR: 'out of memory', RUN_ERROR: 'the JVM ended' };
+  const said = (m) => /status='([A-Z_]+)'/.exec(m[1])[1];
   const changes = [...xml.matchAll(/<mutation ([^>]*)>([\s\S]*?)<\/mutation>/g)].map((m) => ({
-    state: status[/status='([A-Z_]+)'/.exec(m[1])[1]] || 'not run', where: tag(m[2], 'mutatedClass').replace(BASE + '.', ''),
+    state: status[said(m)] || 'not run', where: tag(m[2], 'mutatedClass').replace(BASE + '.', ''),
     group: tag(m[2], 'mutatedClass').replace(BASE + '.', '').replace(/\$.*$/, ''), method: text(tag(m[2], 'mutatedMethod')),
     line: Number(tag(m[2], 'lineNumber')), kind: (tag(m[2], 'mutator') || '').replace(/^.*\./, '').replace(/Mutator$/, ''),
-    what: tag(m[2], 'description'), by: (tag(m[2], 'killingTest') || '').replace(/^.*\[class:([^\]]+)\].*?\[(?:method|test-template):([^\]]+)\].*$/, '$1.$2') }));
+    what: tag(m[2], 'description'), by: stopped[said(m)] || (tag(m[2], 'killingTest') || '').replace(/^.*\[class:([^\]]+)\].*?\[(?:method|test-template):([^\]]+)\].*$/, '$1.$2') }));
   summarise(o, dir, `PIT ${PIT_VERSION}, mutators DEFAULTS`, changes);
 }
 
@@ -439,7 +442,7 @@ function pageMutation(o) {
     const reached = tests[f.name].length > 0;
     return { state: m.status === 'Survived' && !reached ? 'not reached' : status[m.status] || 'not run', where: f.name, group: f.name.split('.')[0], method: f.name.split('.')[1], line: m.location.start.line,
       kind: m.mutatorName, what: `${original(m.location)} -> ${m.replacement}`.replace(/\s+/g, ' ').slice(0, 200),
-      by: (/FAILED in (\S+)/.exec(m.statusReason || '') || [])[1] || (m.status === 'Timeout' ? 'Stryker\'s time limit' : '') };
+      by: m.status === 'Timeout' || /\(never ended\)/.test(m.statusReason || '') ? 'a time limit' : (/FAILED in (\S+)/.exec(m.statusReason || '') || [])[1] || '' };
   });
   summarise(o, dir, `StrykerJS ${STRYKER_VERSION}, no string changes`, changes);
 }
@@ -451,7 +454,7 @@ function summarise(o, dir, tool, changes) {
   const score = (list) => {
     const n = (s) => list.filter((c) => c.state === s).length;
     return { changes: list.length, noticed: n('noticed'), survived: n('survived'), notReached: n('not reached'), notRun: n('not run'),
-      scorePct: o.dryRun ? null : pct(n('noticed'), list.length) };
+      byTimeLimit: list.filter((c) => c.by === 'a time limit').length, scorePct: o.dryRun ? null : pct(n('noticed'), list.length) };
   };
   const by = (key) => Object.fromEntries([...new Set(changes.map((c) => c[key]))].sort().map((k) => [k, score(changes.filter((c) => c[key] === k))]));
   const left = changes.filter((c) => c.state === 'survived' || c.state === 'not reached')
@@ -459,13 +462,14 @@ function summarise(o, dir, tool, changes) {
   const noticedBy = {};
   for (const c of changes.filter((x) => x.state === 'noticed')) noticedBy[c.by || '?'] = (noticedBy[c.by || '?'] || 0) + 1;
   fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify({ tool, scope: o.scope || o.classes, threads: o.threads, all: score(changes),
-    groups: by('group'), functions: o.part === 'page' ? by('where') : undefined, noticedBy, left }, null, 2) + '\n');
+    groups: by('group'), functions: o.part === 'page' ? by('where') : undefined, noticedBy,
+    stoppedByTimeLimit: changes.filter((c) => c.by === 'a time limit'), left }, null, 2) + '\n');
   const cell = (s) => String(s).replace(/\|/g, '\\|');
   fs.writeFileSync(path.join(dir, 'survivors.md'), ['| Where | Line | Method | Kind | State | What changed |', '|---|---|---|---|---|---|',
     ...left.map((c) => `| ${cell(c.group)} | ${c.line} | ${cell(c.method)} | ${c.kind} | ${c.state} | \`${cell(c.what)}\` |`)].join('\n') + '\n');
   if (o.dryRun) console.log(`  dry run: ${changes.length} changes to test, none tested`);
   else for (const [g, s] of [...Object.entries(by('group')), ['all', score(changes)]])
-    console.log(`  ${g}: ${s.noticed} of ${s.changes} noticed (${s.scorePct} %), ${s.survived} survived, ${s.notReached} not reached${s.notRun ? `, ${s.notRun} not run` : ''}`);
+    console.log(`  ${g}: ${s.noticed} of ${s.changes} noticed (${s.scorePct} %), ${s.survived} survived, ${s.notReached} not reached${s.byTimeLimit ? `, ${s.byTimeLimit} of the noticed by a time limit` : ''}${s.notRun ? `, ${s.notRun} not run` : ''}`);
   console.log(`  written: ${shown(dir)}`);
 }
 
