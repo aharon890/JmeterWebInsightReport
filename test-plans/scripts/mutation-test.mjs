@@ -397,6 +397,9 @@ function pageMutation(o) {
   const project = path.join(tool, 'project-' + o.scope);
   fs.rmSync(project, { recursive: true, force: true });
   fs.rmSync(dir, { recursive: true, force: true });
+  // Gone when the tool ends, however it ends: it holds the report's template, and offline-print.spec.ts (WIR-W22-001) reads
+  // every page under test-results/ as a report that was built.
+  process.on('exit', () => fs.rmSync(project, { recursive: true, force: true, maxRetries: 5 }));
   fs.mkdirSync(dir, { recursive: true });
   for (const f of PAGE_FILES) fs.cpSync(path.join(ROOT, f), path.join(project, f), { recursive: true });
   liftTimeLimits(path.join(project, 'test-plans', 'js-unit'));
