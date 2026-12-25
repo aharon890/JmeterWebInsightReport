@@ -254,6 +254,16 @@ public class ThymeleafReportRenderer {
             if (overall.getTotalSamples() > 0) {
                 context.setVariable("overallApdex", overall.getApdex());
             }
+            // The limits the scores were counted against, named where a score is read
+            context.setVariable("apdexThresholds", reportData.apdexThresholds().inShort());
+            context.setVariable("apdexTitle", reportData.apdexThresholds().inWords());
+            // The run's Apdex counts what ran inside another sample, and no other figure beside it does
+            if (reportData.getMetadata() != null
+                    && reportData.getMetadata().getTotalSamples() > overall.getTotalSamples()) {
+                context.setVariable("apdexCountNote", PageWords.forTool(reportData.getMetadata().getToolName())
+                        .get("apdexCountNote")
+                        .replace("{samples}", FormatUtil.formatNumber(overall.getApdexSamples())));
+            }
         }
 
         return context;
@@ -331,6 +341,12 @@ public class ThymeleafReportRenderer {
         /** An Apdex score as JMeter's HTML report writes it: 0.948. */
         public String apdex(double score) {
             return FormatUtil.formatApdex(score);
+        }
+
+        /** The score's rating, as the badge's class; none without a score. The page's twin: getApdexClass. */
+        public String apdexClass(double score) {
+            return Double.isNaN(score) ? "" : score > 0.94 ? "apdex-excellent" : score > 0.85 ? "apdex-good"
+                    : score > 0.70 ? "apdex-fair" : score > 0.50 ? "apdex-poor" : "apdex-unacceptable";
         }
     }
 }

@@ -97,8 +97,8 @@ Two things to know when reading a citation:
 | 4.5 | PASS (all inside the bands) | [x] | E10 |
 | 4.6 | WARN (value in the warn band) | [x] | GateOutputTest |
 | 4.7 | FAIL (value in the fail band) | [x] | E11 |
-| 4.8 | Apdex default threshold (500ms) | [x] | LiveStatisticsEngineTest |
-| 4.9 | Apdex custom threshold via `-Jwebinsight.apdex.threshold=300` | [x] | C12 |
+| 4.8 | Apdex default thresholds (T 500 ms, F 1500 ms), as JMeter's HTML report scores the same file, a transaction's requests counted in the run's score | [x] | LiveStatisticsEngineTest, ApdexFollowsJMeterTest, Playwright samplers-tab |
+| 4.9 | Apdex thresholds set: JMeter's two properties, `-Jwebinsight.apdex.threshold` over T, and values that cannot be used | [x] | ApdexFollowsJMeterTest, C12, C50 |
 | 4.10 | Apdex score in JSON output | [x] | CiCdJsonSerializerTest |
 | 4.11 | Apdex score in samplers table | [x] | Playwright asserts-apdex |
 | 4.12 | Apdex color coding (excellent/good/fair/poor/unacceptable) | [x] | Playwright summary-tab |

@@ -1,5 +1,6 @@
 {
   "apdexThreshold" : 500.0,
+  "apdexToleratedThreshold" : 1500.0,
   "errorRecords" : [ {
     "errorClass" : "protocol",
     "errorClassLabel" : "HTTP failure",
@@ -404,6 +405,7 @@
   "requestSampleCount" : 1200,
   "samplerStatistics" : [ {
     "alsoRunsInside" : [ ],
+    "apdexSampleCount" : 400,
     "apdexSatisfied" : 400.0,
     "apdexScore" : 1.0,
     "apdexTolerating" : 0.0,
@@ -431,6 +433,7 @@
     "transactionController" : false
   }, {
     "alsoRunsInside" : [ ],
+    "apdexSampleCount" : 400,
     "apdexSatisfied" : 391.0,
     "apdexScore" : 0.979,
     "apdexTolerating" : 1.0,
@@ -458,6 +461,7 @@
     "transactionController" : false
   }, {
     "alsoRunsInside" : [ ],
+    "apdexSampleCount" : 400,
     "apdexSatisfied" : 310.0,
     "apdexScore" : 0.866,
     "apdexTolerating" : 73.0,
@@ -4235,6 +4239,7 @@
   "transactionHierarchy" : { },
   "wholeRun" : {
     "alsoRunsInside" : [ ],
+    "apdexSampleCount" : 1200,
     "apdexSatisfied" : 1101.0,
     "apdexScore" : 0.948,
     "apdexTolerating" : 74.0,

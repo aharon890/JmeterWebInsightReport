@@ -465,6 +465,13 @@ label.checked .sampler-checkbox-box {
     letter-spacing: 0.05em;
 }
 
+/* What a card's figure was counted against (the Apdex's T and F), written as it is */
+.card-note {
+    font-size: 0.75rem;
+    color: var(--color-text-secondary);
+    margin-top: 4px;
+}
+
 /* Statistics Table */
 .table-wrapper {
     overflow-x: auto;

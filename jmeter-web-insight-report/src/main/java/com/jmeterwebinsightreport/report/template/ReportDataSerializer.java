@@ -318,7 +318,7 @@ public class ReportDataSerializer {
         // add up the rows' own rates.
         overall.put("receivedBytesPerSec", round2(m.getReceivedBytesPerSec()));
         overall.put("sentBytesPerSec", round2(m.getSentBytesPerSec()));
-        overall.put("apdex", m.getApdex());
+        overall.put("apdex", valueOrAbsent(m.getApdex()));
         overall.put("duration", round2(m.getDurationSeconds()));
         overall.put("maxThreads", m.getMaxThreads());
         exact(exact, "mean", m.getMean());
@@ -629,7 +629,7 @@ public class ReportDataSerializer {
                 s.put("meanLatency", round2OrAbsent(stat.getMeanLatency()));
                 exact(exact, "meanConnectTime", stat.getMeanConnectTime());
                 exact(exact, "meanLatency", stat.getMeanLatency());
-                s.put("apdex", stat.getApdexScore());
+                s.put("apdex", valueOrAbsent(stat.getApdexScore()));
                 if (!exact.isEmpty()) {
                     s.put("exact", exact);
                 }
@@ -660,10 +660,11 @@ public class ReportDataSerializer {
             chartData.put("overall", overallMapOf(OverallMetrics.of(reportData)));
         }
 
-        // The T every Apdex score on this page was computed against. An apdex rule asserts this
+        // The T and F every Apdex score on this page was computed against. An apdex rule asserts this
         // configuration as much as it asserts the score — "apdex fell below 0.8" means nothing
         // without it — so the report shows it next to any such rule, and cannot until it is here.
         chartData.put("apdexThreshold", reportData.getApdexThreshold());
+        chartData.put("apdexToleratedThreshold", reportData.getApdexToleratedThreshold());
 
         // Per-sampler time-series for individual chart lines
         chartData.put("perSamplerSeries", buildPerSamplerSeries(timeSeries, toolRunMeasures(reportData)));
@@ -944,5 +945,10 @@ public class ReportDataSerializer {
      */
     private static Double round2OrAbsent(double value) {
         return Double.isNaN(value) ? null : round2(value);
+    }
+
+    /** The value as it is, or null when there is none: an Apdex is rounded where it is computed. */
+    static Double valueOrAbsent(double value) {
+        return Double.isNaN(value) ? null : value;
     }
 }

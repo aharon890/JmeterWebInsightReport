@@ -260,6 +260,10 @@
                    th:text="${words['summaryTransactionNote']}">
                     Each transaction counts once, with its requests inside it, as JMeter's Aggregate Report in the test
                     plan counts them. The Samplers table lists the requests under their transaction.</p>
+                <!-- The one figure below that counts more: JMeter has an Apdex in its HTML report only, over every row.
+                     report.js puts the same sentence on the Σ Total row's Apdex -->
+                <p class="wir-window-note wir-population-note" id="apdexCountNote" th:if="${apdexCountNote != null}"
+                   th:text="${apdexCountNote}">The Apdex also counts the requests inside a transaction.</p>
                 <!-- Extra metric cards row -->
                 <div class="summary-cards" style="margin-top: 16px;" th:if="${avgP95 != null}">
                     <div class="summary-card">
@@ -294,13 +298,15 @@
                         <div class="card-value" th:text="${fmt.rate(totalThroughput)}">0/s</div>
                         <div class="card-label">Throughput</div>
                     </div>
-                    <div class="summary-card" id="apdexCard">
+                    <div class="summary-card" id="apdexCard"
+                         th:title="${apdexCountNote == null ? apdexTitle : apdexTitle + ' ' + apdexCountNote}">
                         <div class="card-value" th:if="${overallApdex != null}">
                             <span class="apdex-badge" th:text="${fmt.apdex(overallApdex)}"
-                                  th:classappend="${overallApdex > 0.94} ? 'apdex-excellent' : (${overallApdex > 0.85} ? 'apdex-good' : (${overallApdex > 0.70} ? 'apdex-fair' : (${overallApdex > 0.50} ? 'apdex-poor' : 'apdex-unacceptable')))">0</span>
+                                  th:classappend="${fmt.apdexClass(overallApdex)}">0</span>
                         </div>
                         <div class="card-value" th:unless="${overallApdex != null}">N/A</div>
                         <div class="card-label">Apdex Score</div>
+                        <div class="card-note" th:if="${apdexThresholds != null}" th:text="${apdexThresholds}">T 500 ms, F 1500 ms</div>
                     </div>
                 </div>
             </section>
@@ -498,7 +504,7 @@
                                 <th draggable="true" data-col-id="11">Throughput</th>
                                 <th draggable="true" data-col-id="12">Recv KB/s</th>
                                 <th draggable="true" data-col-id="13">Sent KB/s</th>
-                                <th draggable="true" data-col-id="14">Apdex</th>
+                                <th draggable="true" data-col-id="14" th:title="${apdexTitle}">Apdex</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -537,7 +543,7 @@
                                 <td th:text="${notMeasured.contains('sentBytes')} ? ${words['notMeasured']} : ${fmt.twoDecimals(stat.sentBytesPerSec / 1024.0)}">0</td>
                                 <td><span class="apdex-badge"
                                           th:text="${fmt.apdex(stat.apdexScore)}"
-                                          th:classappend="${stat.apdexScore > 0.94} ? 'apdex-excellent' : (${stat.apdexScore > 0.85} ? 'apdex-good' : (${stat.apdexScore > 0.70} ? 'apdex-fair' : (${stat.apdexScore > 0.50} ? 'apdex-poor' : 'apdex-unacceptable')))">0</span></td>
+                                          th:classappend="${fmt.apdexClass(stat.apdexScore)}">0</span></td>
                             </tr>
                         </tbody>
                     </table>

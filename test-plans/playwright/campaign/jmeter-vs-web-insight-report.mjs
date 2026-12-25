@@ -426,9 +426,12 @@ function parseQuotedCsvRecord(text) {
 }
 const countQuotes = s => { let n = 0; for (let i = s.indexOf('"'); i >= 0; i = s.indexOf('"', i + 1)) n++; return n; };
 
+// The Apdex's F a page's scores were counted against: its own, or 4T in a report made before it read JMeter's.
+const apdexToleratedOf = data => data.apdexToleratedThreshold ?? 4 * (data.apdexThreshold ?? 500);
+
 // One pass over results.jtl. Keeps only what the checks need (per-label per-second elapsed lists for the percentile
 // charts, the error cross table, the first 500 failures), so a 1.2 M-row file stays well within memory.
-export async function readResultsFile(file, { startIsTimestamp, apdexThreshold }) {
+export async function readResultsFile(file, { startIsTimestamp, apdexThreshold, apdexToleratedThreshold }) {
   const r = {
     rows: 0, malformedRows: 0, transactionControllerRows: 0, emptyTransactionControllerRows: 0, failedRows: 0, failedRowsWithoutTransactionControllers: 0,
     firstStart: Infinity, lastEnd: -Infinity, maxThreads: -Infinity, threadColumn: null, columns: [], missingColumns: [],
@@ -472,7 +475,7 @@ export async function readResultsFile(file, { startIsTimestamp, apdexThreshold }
     if (r.threadColumn) { const t = Number(f[ix[r.threadColumn]]); if (t > r.maxThreads) r.maxThreads = t; }
     if (!isEmptyTransactionController) {
       r.apdex.total++;
-      if (success) { if (elapsed <= apdexThreshold) r.apdex.satisfied++; else if (elapsed <= 4 * apdexThreshold) r.apdex.tolerated++; }
+      if (success) { if (elapsed <= apdexThreshold) r.apdex.satisfied++; else if (elapsed <= apdexToleratedThreshold) r.apdex.tolerated++; }
       const secondStart = start - (((start % 1000) + 1000) % 1000), secondEnd = end - (((end % 1000) + 1000) % 1000);
       pushElapsed(r.elapsedByLabelSecondStart, label, secondStart, elapsed);
       pushElapsed(r.elapsedByLabelSecondEnd, label, secondEnd, elapsed);
@@ -628,9 +631,9 @@ function compareSummary(ctx, src) {
   check({ source: S, section, item: 'P99, whole run', wirExact: ex('p99'), wirShown: shown['P99, whole run'], jmeterExact: total[10], jmeterShown: toFixedOrBlank(total[10], 2), kind: 'ms', reference: 'JMeter Statistics: Total, 99th pct', note: percentileNote });
   check({ source: S, section, item: 'Throughput', wirExact: overall.throughput, wirShown: shown.Throughput, jmeterExact: total[11], jmeterShown: tileTexts.throughput, kind: tileKinds.throughput, reference: 'JMeter Statistics: Total, Transactions/s', note: tcNote });
   const apdexTotal = jmeter.apdex?.overall?.data ?? [];
-  const thresholds = apdexTotal.length ? `JMeter thresholds ${apdexTotal[1]} / ${apdexTotal[2]} ms, Web Insight Report T = ${W.apdexThreshold} ms (tolerated to ${4 * W.apdexThreshold} ms)${apdexTotal[1] !== W.apdexThreshold || apdexTotal[2] !== 4 * W.apdexThreshold ? ': NOT the same thresholds' : ''}.` : '';
+  const thresholds = apdexTotal.length ? `JMeter thresholds ${apdexTotal[1]} / ${apdexTotal[2]} ms, Web Insight Report ${W.apdexThreshold} / ${apdexToleratedOf(W)} ms${apdexTotal[1] !== W.apdexThreshold || apdexTotal[2] !== apdexToleratedOf(W) ? ': NOT the same thresholds' : ''}.` : '';
   const rawApdex = jtl && jtl.apdex.total ? (jtl.apdex.satisfied + jtl.apdex.tolerated / 2) / jtl.apdex.total : null;
-  check({ source: S, section, item: 'Apdex', wirExact: overall.apdex, wirShown: shown['Apdex Score'], jmeterExact: apdexTotal[0], jmeterShown: toFixedOrBlank(apdexTotal[0], 3), kind: 'apdex', reference: 'JMeter APDEX: Total', note: `${thresholds} The Web Insight Report's overall Apdex is a count-weighted mean of per-sampler scores already rounded to 2 decimals.${rawApdex !== null ? ` results.jtl (satisfied + tolerated/2) / all rows = ${formatPlain(rawApdex)}.` : ''}` });
+  check({ source: S, section, item: 'Apdex', wirExact: overall.apdex, wirShown: shown['Apdex Score'], jmeterExact: apdexTotal[0], jmeterShown: toFixedOrBlank(apdexTotal[0], 3), kind: 'apdex', reference: 'JMeter APDEX: Total', note: `${thresholds} Both count every row of the results file but an empty transaction.${rawApdex !== null ? ` results.jtl (satisfied + tolerated/2) / all rows = ${formatPlain(rawApdex)}.` : ''}` });
   check({ source: S, section, item: 'Max Threads', wirExact: overall.maxThreads, wirShown: shown['Max Threads'], jmeterExact: jtl?.maxThreads ?? null, jmeterShown: jtl?.maxThreads != null ? `${jtl.maxThreads} (results.jtl)` : '', kind: 'count', reference: `results.jtl: max ${jtl?.threadColumn ?? 'allThreads'}`, noCounterpart: true, note: jtl && !jtl.threadColumn ? 'results.jtl has no allThreads or grpThreads column.' : '' });
 
   // Top 5 Slowest Samplers (by P95): the page's list vs the 5 highest 95th pct in JMeter's Statistics, same order.
@@ -1168,9 +1171,9 @@ async function main() {
   const graphs1s = readJmeterGraphs(LAYOUT.dirs[JMETER_1S_DIR]);
   const graphs1sByStart = readJmeterGraphs(LAYOUT.dirs[JMETER_1S_BY_START_DIR]);
   const jtlFile = path.join(caseDir, 'results.jtl');
-  const apdexThreshold = usable[0].data.apdexThreshold ?? 500;
+  const apdexThreshold = usable[0].data.apdexThreshold ?? 500, apdexToleratedThreshold = apdexToleratedOf(usable[0].data);
   let jtl = null, jtlError = null;
-  if (fs.existsSync(jtlFile)) { try { jtl = await readResultsFile(jtlFile, { startIsTimestamp, apdexThreshold }); } catch (e) { jtlError = String(e.message || e); } } else jtlError = 'results.jtl not found';
+  if (fs.existsSync(jtlFile)) { try { jtl = await readResultsFile(jtlFile, { startIsTimestamp, apdexThreshold, apdexToleratedThreshold }); } catch (e) { jtlError = String(e.message || e); } } else jtlError = 'results.jtl not found';
   const percentilesByStart = jtl ? perSecondPercentiles(jtl.elapsedByLabelSecondStart) : null;
   const percentilesByEnd = jtl ? perSecondPercentiles(jtl.elapsedByLabelSecondEnd) : null;
   if (jtl) { jtl.elapsedByLabelSecondStart = null; jtl.elapsedByLabelSecondEnd = null; }

@@ -536,6 +536,11 @@ figure reads it: the tiles, the CI/CD JSON, JUnit, `RunIdentity`, the overall as
 and one name can run on its own and inside a transaction: summing the rows that were no child left
 every sample of such a name out (tails-conversation-flows, 2026-11: 0 errors where JMeter counted 17).
 R07 holds every fixture to JMeter's own count.
+**The Apdex is the one exception**: JMeter's Aggregate Report has none, so it follows JMeter's HTML report, which
+scores every row of the results file. `OverallMetrics.getApdex()` is over `getApdexSamples()`: the samples inside
+another one too (a parent sample's requests, redirects, embedded resources), a transaction with nothing inside it
+left out. Its two limits are JMeter's as well (`ApdexThresholds`: T and F). `ApdexFollowsJMeterTest` holds both to
+JMeter's own answers in `test-plans/apdex-known-answers/`.
 
 ### Numbers and times: the same page for every reader
 
