@@ -1,10 +1,10 @@
 /**
  * The page's small number functions that only a browser test ran: bytes, elapsed time on an axis, the response time axis'
  * unit, the largest value of a chart, the elapsed pairs of the Compare charts, the change in percent behind a REGRESSION,
- * the Top 5 CSV's figures, a seeded floor, both sides of a compared row and how its change is written and coloured,
- * the parts of a response time, a figure as the Samplers table writes it. Mutation testing (test-plans/scripts/mutation-test.mjs) found that a change of
- * any of them went unnoticed here. Expected values: the definitions (1 KB is 1,024 bytes, a minute 60 seconds) and hand
- * arithmetic, on both sides of every limit.
+ * the Top 5 CSV's figures, a seeded floor, both sides of a compared row and how its change is written and coloured, the
+ * parts of a response time, a figure as the Samplers table writes it, the labels of a time axis. Mutation testing
+ * (test-plans/scripts/mutation-test.mjs) found that a change of any of them went unnoticed here. Expected values: the
+ * definitions (1 KB is 1,024 bytes, a minute 60 seconds) and hand arithmetic, on both sides of every limit.
  */
 'use strict';
 
@@ -229,6 +229,48 @@ test('the breakdown of a response: connect, then latency without it, then the re
     for (const nothing of [{}, { a: { responseTime: [9] } }, { a: { connectTime: [null], latency: [null], responseTime: [9] } }]) {
         same(split(nothing, ['a'], 1), [false, [null], [null], [null], [0], [0], [0]]);
     }
+});
+
+/** The page of a run whose first and last points are at these moments, its report built in this zone. */
+const during = (from, to, zone) => {
+    const scope = loadReportScope();
+    scope.globalChartData = { timestamps: from === to ? [Date.parse(from)] : [Date.parse(from), Date.parse(to)], reportTimeZone: zone || 'UTC' };
+    return scope;
+};
+
+test('a clock label carries the date when the run crosses midnight in the zone of the report, and only then', () => {
+    const at = (scope, moment) => scope.formatClock(Date.parse(moment), 20000);
+    assert.strictEqual(at(during('2026-01-31T23:59:50Z', '2026-02-01T00:00:10Z'), '2026-02-01T00:00:10Z'), '02/01 00:00:10');
+    assert.strictEqual(at(during('2026-01-31T23:59:50Z', '2026-02-01T00:00:10Z'), '2026-01-31T23:59:50Z'), '01/31 23:59:50');
+    assert.strictEqual(at(during('2026-01-31T00:00:00Z', '2026-01-31T23:59:59Z'), '2026-01-31T23:59:59Z'), '23:59:59');
+    // New York is five hours behind in winter: its midnight is 05:00 UTC, and UTC's is an evening like any other there.
+    assert.strictEqual(at(during('2026-02-01T04:59:50Z', '2026-02-01T05:00:10Z', 'America/New_York'), '2026-02-01T05:00:10Z'), '02/01 00:00:10');
+    assert.strictEqual(at(during('2026-01-31T23:59:50Z', '2026-02-01T00:00:10Z', 'America/New_York'), '2026-02-01T00:00:10Z'), '19:00:10');
+    assert.strictEqual(at(during('2026-02-01T00:00:10Z', '2026-02-01T00:00:10Z'), '2026-02-01T00:00:10Z'), '00:00:10', 'one point crosses nothing');
+    const day = during('2026-01-31T10:00:00Z', '2026-01-31T10:05:00Z');
+    assert.strictEqual(day.formatClock(Date.parse('2026-01-31T10:01:02Z'), 119999), '10:01:02');
+    assert.strictEqual(day.formatClock(Date.parse('2026-01-31T10:01:02Z'), 120000), '10:01', 'no seconds from two minutes in view');
+});
+
+test('a small chart counts seconds up to two minutes, minutes up to two hours, and shows the clock above', () => {
+    const label = (length, after) => {
+        const start = Date.parse('2026-01-31T10:00:00Z');
+        return during('2026-01-31T10:00:00Z', new Date(start + length).toISOString()).formatMiniTimeAxis(start + after);
+    };
+    assert.deepStrictEqual([0, 400, 59600, 120000].map((ms) => label(120000, ms)), ['0s', '0s', '60s', '120s']);
+    assert.strictEqual(label(120000, -5000), '0s', 'before the start is the start');
+    assert.deepStrictEqual([0, 59600, 119600, 605000].map((ms) => label(121000, ms)), ['0:00', '1:00', '2:00', '10:05']);
+    assert.strictEqual(label(7200000, 7200000), '120:00');
+    assert.strictEqual(label(7201000, 3600000), '11:00');
+    assert.strictEqual(during('2026-01-31T10:00:00Z', '2026-01-31T10:00:00Z').formatMiniTimeAxis(Date.parse('2026-01-31T10:00:07Z')), '10:00:07', 'one point has no length to count in');
+});
+
+test('a server chart in elapsed time counts from the start of the run, over the span of its own axis', () => {
+    const scope = during('2026-01-31T10:00:00Z', '2026-01-31T12:00:00Z');
+    const after = (span, ms) => scope.timeAxisFormatterOver(span)(Date.parse('2026-01-31T10:00:00Z') + ms);
+    assert.strictEqual(after(60000, 65000), '10:01:05');
+    scope.timeDisplayMode = 'timer';
+    assert.deepStrictEqual([after(60000, 65000), after(3600000, 65000), after(3600000, 3660000)], ['1:05', '1m', '1:01']);
 });
 
 test('a rate is per second, per minute under one a second and per hour under one a minute, as JMeter writes it', () => {
