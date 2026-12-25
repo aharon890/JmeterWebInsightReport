@@ -193,6 +193,12 @@ class ServerJudgeEdgesTest {
         assertEquals(none, ServerKpiEvaluator.rankedInstances(null, p, null, MAX, Across.MAX));
         assertEquals(none, ServerKpiEvaluator.rankedInstances(null, p, only(p), null, Across.MAX));
         assertEquals(none, ServerKpiEvaluator.rankedInstances(null, p, only(p), offStep, Across.MAX));
+        // Not even where two points happen to lie that far apart: 2.5 s is no whole number of 1 s steps.
+        List<ServerMetricsPayload.Point> uneven = points(0, 1000, 1, 2, 3);
+        uneven.add(new ServerMetricsPayload.Point(2500, 4));
+        ServerMetricsPayload enough = payload(1000, null, uneven);
+        assertEquals(none, ServerKpiEvaluator.rankedInstances(null, enough, only(enough), offStep, Across.MAX));
+        assertEquals(none, ServerKpiEvaluator.decidingInstances(null, enough, only(enough), offStep, Across.MAX));
         // An average has no level to hold for a time: no number, so no instance it could have come from.
         Reducer noLevel = Reducer.of(Reducer.Kind.AVG).over(Reducer.Over.sustainedFor(1000));
         assertEquals(none, ServerKpiEvaluator.rankedInstances(null, p, only(p), noLevel, Across.MAX));
@@ -237,6 +243,20 @@ class ServerJudgeEdgesTest {
         assertEquals(4000, ServerKpiEvaluator.measuredSpacing(only(payload(1000, null, doubled)), all), "three at one moment");
     }
 
+    @Test
+    void anInstanceWithNoPointInTheJudgedTimeIsNotRankedWhateverTheReducer() {
+        // The first instance has points before the run's window only: it measured nothing of the run.
+        ServerMetricsPayload p = payload(1000, window(10_000, 12_000, null), points(0, 1000, 7, 7), points(10_000, 1000, 3, 4, 5));
+        for (Reducer reducer : new Reducer[] {MAX, MIN, Reducer.of(Reducer.Kind.AVG), Reducer.of(Reducer.Kind.LAST), Reducer.of(Reducer.Kind.SLOPE)}) {
+            for (Across across : new Across[] {Across.MAX, Across.MIN, Across.AVG}) {
+                assertEquals(Collections.singletonList(1), ServerKpiEvaluator.rankedInstances(null, p, only(p), reducer, across),
+                        reducer.key() + " " + across);
+                assertEquals(Collections.singletonList(1), ServerKpiEvaluator.decidingInstances(null, p, only(p), reducer, across),
+                        reducer.key() + " " + across);
+            }
+        }
+    }
+
     // ---- a load condition -------------------------------------------------------------------------------
 
     private static ServerKpi underLoad(String sampler) {
@@ -262,6 +282,11 @@ class ServerJudgeEdgesTest {
         assertEquals(NotJudged.LOAD_NOT_ACHIEVED, unread.notJudged());
         assertNull(unread.pointsJudged(), "a status this version does not know is not read");
         assertTrue(judge(underLoad("renamed"), p, run).notJudgedDetail().contains("requiresLoad was not judged - it "));
+        AssertionRule noSuchMetric = AssertionRule.builder(AssertionTarget.overall(), "cpu").id("load")
+                .fail(Predicate.of(Predicate.Op.LT, 10)).build();
+        String why = judge(kpi(MAX).load(new LoadCondition("requiresLoad", noSuchMetric, Predicate.of(Predicate.Op.GTE, 10))).build(), p, run)
+                .notJudgedDetail();
+        assertTrue(why.contains(": ") && why.contains("cpu"), "a condition that could not be judged says what was wrong with it, not only that: " + why);
     }
 
     // ---- why a series has no points ------------------------------------------------------------------------
