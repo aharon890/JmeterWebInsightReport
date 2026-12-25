@@ -654,13 +654,18 @@ test('R3-13: the one-pass sustainedFor agrees with the rescan on random irregula
     }
 });
 
-test('R3-13: one `max sustainedFor 5m` over 20 pods x 3600 points judges in well under 200 ms', () => {
+test('R3-13: one `max sustainedFor 5m` over 20 pods x 3600 points reads each value a few times, never once a window', () => {
     // The page runs the mirror on every render. Rescanning the window from every point made this
-    // one assert cost ~2.4 s per evaluate — seconds per click on a soak run's board.
+    // one assert cost ~2.4 s per evaluate — seconds per click on a soak run's board. Counted in reads, not in
+    // milliseconds: a rescan reads every value 300 times, on a busy PC as on an idle one.
+    let reads = 0;
     const instances = [];
     for (let p = 0; p < 20; p++) {
         const points = [];
-        for (let i = 0; i < 3600; i++) points.push([i * 1000, 50 + ((i * 7 + p * 13) % 40)]);
+        for (let i = 0; i < 3600; i++) {
+            const value = 50 + ((i * 7 + p * 13) % 40);
+            points.push(Object.defineProperty([i * 1000, 0], 1, { get: () => { reads++; return value; } }));
+        }
         instances.push({ labels: { pod: 'p' + p }, points });
     }
     const payload = {
@@ -672,12 +677,9 @@ test('R3-13: one `max sustainedFor 5m` over 20 pods x 3600 points judges in well
         id: 'lag-held', component: 'c', query: 'lag',
         reduce: { kind: 'max', over: { sustainedFor: '5m' } }, fail: { gt: 1000 } }] });
     const config = SK.configFromDocument({});
-    SK.evaluate(kpis, config, payload, []);                      // warm the JIT
-    const t0 = Date.now();
     const result = SK.evaluate(kpis, config, payload, [])[0];
-    const elapsed = Date.now() - t0;
     assert.strictEqual(result.status, 'PASS');
-    assert.ok(elapsed < 200, `took ${elapsed} ms`);
+    assert.ok(reads >= 20 * 3600 && reads < 20 * 20 * 3600, `${reads / (20 * 3600)} reads of each value`);
 });
 
 /* ---- the time axis: its own span, never the Timeline's zoom (C4, the 4.1.33 review) ------- */
@@ -739,7 +741,7 @@ test('the judged window starts at the end of the ramp-up when that is left out, 
 test('sustainedFor over a series with a value that is no number is the definition\'s answer', () => {
     // The one pass cannot order NaN, so the page rescans such a series window by window.
     const NONE = NaN;
-    for (const values of [[5, 7, NONE, 9, 8, 6, 9], [NONE, 4, 4, 5], [9, 8, 7, NONE], [NONE, NONE, NONE, NONE]]) {
+    for (const values of [[5, 7, NONE, 9, 8, 6, 9], [NONE, 4, 4, 5], [9, 8, 7, NONE], [NONE, NONE, NONE, NONE], [NONE, 9, 9, 9, 1], [NONE, 1, 1, 1, 9]]) {
         const points = values.map((v, i) => [i * 1000, v]);
         for (const d of [2000, 3000]) for (const high of [true, false]) {
             const want = sustainedReference(points, d, 1000, high), got = SK._sustained(points, d, 1000, high);
