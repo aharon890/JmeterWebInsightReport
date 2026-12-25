@@ -139,6 +139,9 @@ Three built-in palettes available via toggle buttons:
 - **Okabe-Ito** — colorblind-friendly palette (deuteranopia/protanopia safe)
 - **High Contrast** — maximum visual separation
 
+Charts draw a palette for the theme that is on: a colour under 3:1 on the chart's card is swapped for a darker shade of
+its hue in light mode and a lighter one in dark mode. The swatches keep the palette as published.
+
 ### Per-Sampler Color Override
 Click the **color dot** next to any sampler name in the filter bar to open a color picker:
 - Grid of swatches from all palettes
@@ -1394,8 +1397,8 @@ The release tier holds the 8-hour, 10-sampler build and the listener's overhead 
 Toggle via the crescent/sun icon in the header. Full dark theme for all components:
 - Charts reinitialize with ECharts dark theme, drawn on the card's own background
 - A palette colour under 3:1 on the dark card is swapped for a lighter one of its hue (High Contrast
-  and Okabe-Ito); assert lines, drag-handle borders and the Server tab's band labels keep 3:1 and
-  4.5:1 in both themes
+  and Okabe-Ito), as one under 3:1 on the light card is for a darker one; assert lines, drag-handle
+  borders and the Server tab's band labels keep 3:1 and 4.5:1 in both themes
 - All UI elements, tables, cards, badges, detail panels adapt
 - Assert badges and per-cell verdict markers use dark-appropriate colors, and the cell markers
   carry a glyph as well as a colour so they survive the colourblind palettes and print

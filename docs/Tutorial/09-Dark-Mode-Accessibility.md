@@ -15,7 +15,7 @@ Toggle via the **moon/sun icon** (☾/☀) in the header.
 | **Cards** | White cards → dark slate cards (#1e293b) |
 | **Tables** | White rows → dark rows with subtle borders |
 | **Charts** | Light theme → ECharts dark theme, drawn on the card's own background (the chart paints none) |
-| **Chart palettes** | A palette colour that would sit under 3:1 on the dark card is swapped for a lighter one of its hue (High Contrast's blue, purple, crimson, olive, dark green and maroon; Okabe-Ito's blue and black). The palette you picked is unchanged in light mode |
+| **Chart palettes** | A palette colour that would sit under 3:1 on the dark card is swapped for a lighter one of its hue (High Contrast's blue, purple, crimson, olive, dark green and maroon; Okabe-Ito's blue and black). Light mode swaps the other way round: see [Color Palettes](#color-palettes) |
 | **Assert lines and handles** | Warn and fail lines, their drag handles and the Server tab's band labels take dark-theme colours that keep 3:1 (lines, borders) and 4.5:1 (labels) on the dark chart |
 | **Badges** | Standard colors → dark-appropriate tones |
 | **Buttons** | Light bg → dark bg with light text |
@@ -89,6 +89,18 @@ Chart line colors are controlled separately from semantic colors:
 | **High Contrast** | Presentations, printed reports |
 
 Palette selection is in the filter bar, not the header. See [Filter Bar](08-Filter-Bar.md) for details.
+
+Every line and bar keeps at least 3:1 against the chart's card, in both themes. A colour that would be paler than that
+on the light card is drawn in a darker shade of its hue: Default's green, gold, light blue, orange and pink; Okabe-Ito's
+orange, sky blue, yellow and grey; High Contrast's orange and cyan. So are the colours a chart fixes itself (Max Active
+Threads, the response codes, the percentile bars, the timing parts). The shades keep the colours of one chart as far
+apart as the published palette does, for a red-green colour-blind reader too. The colour picker's swatches show the
+palette as published, and a colour you pick yourself is drawn as you picked it.
+
+## Switched off, and still readable
+
+What is switched off or set back is drawn in one grey, never faded: an unticked sampler chip, a disabled assert with its
+buttons, and the small ×, ⊕, ☰ and CSV buttons. It reads at 4.5:1 or more in all four modes.
 
 ## Recommendations
 

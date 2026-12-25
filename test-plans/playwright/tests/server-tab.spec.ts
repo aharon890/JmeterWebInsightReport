@@ -1173,7 +1173,7 @@ test.describe('Server tab — charts that agree with the board (M7c E)', () => {
     // in ECharts' default #5470c6/#91cc75 at width 2 beside Timeline charts in okabe-ito at 4.
     await openChart(page, 'cpu-headroom');
     const c = (await chartOf(page, 'cpu-headroom'))!;
-    const palette = await page.evaluate(() => (window as any).PALETTES['okabe-ito']);
+    const palette = await page.evaluate(() => (window as any).WIR.chartStyle.paletteFor('okabe-ito', false));
     expect(c.series[0].color).toBe(palette[0]);
     expect(c.series[1].color).toBe(palette[1]);
     expect(c.visual).toBe(palette[0]);

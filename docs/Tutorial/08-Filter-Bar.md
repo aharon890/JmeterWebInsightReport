@@ -35,7 +35,7 @@ Three built-in color palettes for chart lines:
 | **Okabe-Ito** | Colorblind-friendly (deuteranopia/protanopia safe) | No |
 | **High Contrast** | Maximum visual separation between series | No |
 
-**Behavior:** Click a button → all chart lines update to the new palette colors. Sampler color dots in the filter bar also update, and any per-sampler colour override is cleared. Persists in localStorage.
+**Behavior:** Click a button → all chart lines update to the new palette colors. Sampler color dots in the filter bar also update, and any per-sampler colour override is cleared. A colour too pale for the theme that is on is drawn in a darker (light mode) or lighter (dark mode) shade of it: see [Color Palettes](09-Dark-Mode-Accessibility.md#color-palettes). Persists in localStorage.
 
 ![Palette Toggle](images/06c-palette-toggle.png)
 

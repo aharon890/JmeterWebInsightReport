@@ -368,7 +368,8 @@ async function thicknessDiffs(page: Page, file: string, tabs: string[], fixed: s
   return d;
 }
 
-const OKABE_ITO = ['#E69F00', '#56B4E9', '#009E73', '#F0E442', '#0072B2', '#D55E00', '#CC79A7']; // Okabe and Ito, 2008
+/* Okabe and Ito, 2008, as a light chart draws it: their orange, sky blue and yellow in a darker shade of the same hue */
+const OKABE_ITO = ['#8E5A01', '#30789F', '#009E73', '#9B932D', '#0072B2', '#D55E00', '#CC79A7'];
 const samplerLines = (c: Chart) => c.series.filter((s) => isLine(s));
 
 /** Presets: save five choices, Default, load them back, delete; and the samplers a preset selects. */

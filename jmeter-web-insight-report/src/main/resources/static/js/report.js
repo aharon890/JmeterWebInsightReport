@@ -447,8 +447,8 @@ var PALETTES = {
    behind a Server-tab card, #1e293b behind a report section — is swapped for a lighter one of its
    hue while dark mode is on: high-contrast's blue, purple, crimson, olive, dark green and maroon
    (1.70, 2.03, 2.62, 2.41, 1.27 and 1.43:1 on #1e293b), and Okabe-Ito's blue and black (2.82 and
-   1.44). PALETTES stays what the reader picked, what the swatches show and what light mode draws;
-   every colour of the default palette already passes. */
+   1.44). PALETTES stays what the reader picked and what the swatches show; every colour of the
+   default palette already passes. */
 var DARK_PALETTES = {
     'okabe-ito': ['#E69F00', '#56B4E9', '#009E73', '#F0E442', '#2b8fd6',
                   '#D55E00', '#CC79A7', '#999999', '#e0e0e0', '#6699CC'],
@@ -456,16 +456,45 @@ var DARK_PALETTES = {
                       '#00CCCC', '#ff4d94', '#a6a600', '#6fcf6f', '#ff7070']
 };
 
-/* A palette as a chart draws it: the dark variant on a dark chart. Pure. */
+/* The other way round, on a light chart: a colour under 3:1 on the white card, WCAG's floor for a
+   line or a bar, and the darker shade of its hue drawn there instead. One table for the palettes'
+   colours and for the ones a chart fixes itself, since they share some. A shade is chosen so that no
+   two colours of one chart come nearer to each other than the published ones are, for a deuteranope
+   and a protanope too (js-unit/chart-style.test.js holds both rules). */
+var LIGHT_SHADES = {
+    /* the default palette */
+    '#91cc75': '#488f42', '#fac858': '#b48a1f', '#73c0de': '#439bad', '#fc8452': '#d05d28', '#ea7ccc': '#b74d9c',
+    /* Okabe-Ito */
+    '#e69f00': '#8e5a01', '#56b4e9': '#30789f', '#f0e442': '#9b932d', '#999999': '#909090',
+    /* high contrast */
+    '#ff8800': '#d27c47', '#00cccc': '#1ba0a0',
+    /* fixed for one chart: error codes, a sampler's own charts, markers */
+    '#f59e0b': '#c38120', '#f97316': '#bf4601', '#14b8a6': '#04a29a', '#06b6d4': '#039ecb', '#eab308': '#b0870d',
+    '#22c55e': '#10a64c', '#94a3b8': '#606982'
+};
+
+/* A colour that is fixed whatever the palette, as a chart of this theme draws it. A colour the reader
+   or a file chose never comes through here: it is drawn as chosen. Pure when given `dark`. */
+function themeColor(color, dark) {
+    if (dark === undefined) dark = isDarkTheme();
+    return (!dark && LIGHT_SHADES[String(color).toLowerCase()]) || color;
+}
+
+var LIGHT_PALETTES = {};
+Object.keys(PALETTES).forEach(function (name) {
+    LIGHT_PALETTES[name] = PALETTES[name].map(function (c) { return themeColor(c, false); });
+});
+
+/* A palette as a chart draws it: the dark variant on a dark chart, the light one on a light chart. Pure. */
 function paletteFor(name, dark) {
-    return (dark && DARK_PALETTES[name]) || PALETTES[name] || PALETTES['default'];
+    return (dark ? DARK_PALETTES[name] || PALETTES[name] : LIGHT_PALETTES[name]) || paletteFor('default', dark);
 }
 
 var currentPalette = 'default';
 var CHART_COLORS = PALETTES['default'];
 
-/* The colours a chart draws its series in now: the chosen palette, in its dark variant while dark
-   mode is on. CHART_COLORS stays the chosen palette itself. */
+/* The colours a chart draws its series in now: the chosen palette, in the variant of the theme that
+   is on. CHART_COLORS stays the chosen palette itself. */
 function chartColors() {
     return CHART_COLORS === PALETTES[currentPalette] ? paletteFor(currentPalette, isDarkTheme()) : CHART_COLORS;
 }
@@ -508,7 +537,7 @@ function serverInstanceColor(component, name, idx) {
 
 /* The swatch an instance's line is, with no colour of its own: the tab's line colour in the first
    slot, else the palette's colour for its place — the palette as the swatches show it, as
-   paletteSlotColor is for a sampler, never its dark variant (SF37). */
+   paletteSlotColor is for a sampler, never a theme's variant of it (SF37). */
 function serverSlotSwatch(idx) {
     return (idx % CHART_COLORS.length === 0 && customColors[SERVER_LINE_COLOR_KEY]) || paletteSlotColor(idx);
 }
@@ -1199,9 +1228,9 @@ function closeOnClickElsewhere(popup, dotEl) {
     }, 10);
 }
 
-/* The colour a sampler's slot has in the palette the reader picked — what the swatches show. In
-   dark mode a palette is drawn in its dark variant (chartColors), so the drawn colour is not a
-   swatch at all, and no swatch was ever marked as the current one. */
+/* The colour a sampler's slot has in the palette the reader picked — what the swatches show. A chart
+   draws the palette in its theme's variant (chartColors), so the drawn colour need not be a swatch
+   at all, and in dark mode no swatch was ever marked as the current one. */
 function paletteSlotColor(idx) {
     return CHART_COLORS[idx % CHART_COLORS.length];
 }
@@ -1942,8 +1971,8 @@ function initSummaryResponseTimeChart(data) {
             data: zipTimeSeries(data.timestamps, data.activeThreads, aggOptsForMetric('max')),
             smooth: true,
             symbol: 'none',
-            lineStyle: { width: 1, type: 'dashed', color: '#91cc75' },
-            itemStyle: { color: '#91cc75' }
+            lineStyle: { width: 1, type: 'dashed', color: themeColor('#91cc75') },
+            itemStyle: { color: themeColor('#91cc75') }
         });
     }
 
@@ -2001,8 +2030,8 @@ function initResponseTimeChart(data) {
             data: zipTimeSeries(data.timestamps, data.activeThreads, aggOptsForMetric('max')),
             smooth: true,
             symbol: 'none',
-            lineStyle: { width: 1, type: 'dashed', color: '#91cc75' },
-            itemStyle: { color: '#91cc75' }
+            lineStyle: { width: 1, type: 'dashed', color: themeColor('#91cc75') },
+            itemStyle: { color: themeColor('#91cc75') }
         });
     }
 
@@ -2483,7 +2512,7 @@ function initConnectLatencyChart(data) {
         smooth: true,
         symbol: 'none',
         lineStyle: { width: 1 },
-        itemStyle: { color: '#fac858' }
+        itemStyle: { color: themeColor('#fac858') }
     });
     series.push({
         name: 'Processing (Response)',
@@ -2494,7 +2523,7 @@ function initConnectLatencyChart(data) {
         smooth: true,
         symbol: 'none',
         lineStyle: { width: 1 },
-        itemStyle: { color: '#91cc75' }
+        itemStyle: { color: themeColor('#91cc75') }
     });
 
     injectRampUpMarkArea(series, data);
@@ -2540,9 +2569,9 @@ function initResponseCodesChart(data) {
 
     var series = [];
     codes.forEach(function (code, idx) {
-        var color = ERROR_CODE_COLORS[code] || chartColors()[idx % CHART_COLORS.length];
-        if (code.charAt(0) === '2') color = '#91cc75';
-        if (code.charAt(0) === '3') color = '#73c0de';
+        var color = getErrorCodeColor(code, idx);
+        if (code.charAt(0) === '2') color = themeColor('#91cc75');
+        if (code.charAt(0) === '3') color = themeColor('#73c0de');
 
         series.push({
             name: code,
@@ -2628,7 +2657,7 @@ function initPercentileBarChart(data) {
             name: m.label,
             type: 'bar',
             data: visibleSamplers.map(function (s) { return s[m.field] || 0; }),
-            itemStyle: { color: m.color },
+            itemStyle: { color: themeColor(m.color) },
             barMaxWidth: 30
         };
     });
@@ -2749,7 +2778,8 @@ function getTimelineMarkLines(data) {
     };
 
     var lines = data.timelineMarkers.map(function (m) {
-        var color = m.color || markerColors[m.type] || '#94a3b8';
+        /* a marker's own colour, from the annotations file, is drawn as written */
+        var color = m.color || themeColor(markerColors[m.type] || '#94a3b8');
         return {
             xAxis: m.timestamp,
             label: {
@@ -3125,7 +3155,7 @@ var ERROR_CODE_COLORS = {
 };
 
 function getErrorCodeColor(code, fallbackIdx) {
-    return ERROR_CODE_COLORS[code] || chartColors()[fallbackIdx % CHART_COLORS.length];
+    return ERROR_CODE_COLORS[code] ? themeColor(ERROR_CODE_COLORS[code]) : chartColors()[fallbackIdx % CHART_COLORS.length];
 }
 
 function initErrorByTypeChart(data) {
@@ -4771,9 +4801,9 @@ function renderDetailTimeSeries(samplerName, containerId, def) {
             smooth: true,
             symbol: 'none',
             lineStyle: { width: lineThickness },
-            itemStyle: { color: m.color || (def.useSamplerColor ? getColorForSampler(samplerName, sIdx) : undefined) }
+            itemStyle: { color: m.color ? themeColor(m.color) : (def.useSamplerColor ? getColorForSampler(samplerName, sIdx) : undefined) }
         };
-        if (def.areaOpacity) s.areaStyle = { opacity: def.areaOpacity, color: m.color || undefined };
+        if (def.areaOpacity) s.areaStyle = { opacity: def.areaOpacity, color: m.color ? themeColor(m.color) : undefined };
         series.push(s);
     });
 
@@ -7882,6 +7912,7 @@ WIR.chartStyle = {
     paletteFor: paletteFor,
     palettes: PALETTES,
     darkPalettes: DARK_PALETTES,
+    themeColor: themeColor,
     layoutHandles: layoutHandles,
     labelTextWidth: labelTextWidth,
     layoutChartLabels: layoutChartLabels,
@@ -17397,7 +17428,7 @@ WIR.asserts = (function () {
         return {
             value: value,
             text: 'run aggregate ' + formatActual(value, unitFor(metric), bands),
-            color: token('--color-success', '#22c55e')
+            color: themeColor(token('--color-success', '#22c55e'))
         };
     }
 
