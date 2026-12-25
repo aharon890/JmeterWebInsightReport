@@ -140,6 +140,12 @@ public final class NonZeroExit {
         arrange(flag, ReportArtifacts.describe(cause));
     }
 
+    /** {@link #arrange(String, String)} for a FAIL, whose verdict line is written only once the exit stands. */
+    public static void arrange(String flag, ReportArtifacts judged) {
+        ARRANGED_FOR.compareAndSet(null, flag);
+        arrange(flag, judged.verdictLine());
+    }
+
     /** The flag that makes a configuration error fatal. Defaults to true. */
     public static final String FAIL_ON_ERROR = "webinsight.report.failonerror";
 

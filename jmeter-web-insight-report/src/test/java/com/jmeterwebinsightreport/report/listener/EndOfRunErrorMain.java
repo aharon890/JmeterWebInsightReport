@@ -17,6 +17,7 @@ import org.apache.jorphan.collections.ListedHashTree;
 
 import java.io.File;
 import java.lang.reflect.Field;
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -25,8 +26,9 @@ import java.util.List;
  * built: {@link EndOfRunErrorTest} starts it and reads what it says and its exit code. JMeter's engine matters here:
  * it keeps an Error that leaves a listener's {@code testEnded}, so nothing logs it and the JVM ends with 0.
  *
- * <p>Arguments: the output folder, then {@code missing-class} or {@code out-of-memory}, then any property as
- * {@code name=value}.
+ * <p>Arguments: the output folder, then what goes wrong, then any property as {@code name=value}. {@code missing-class}
+ * and {@code out-of-memory} strike before the run is judged, the same words with {@code -after-the-verdict} when the
+ * page's data is written, and {@code nothing} leaves the listener as it is.
  */
 public final class EndOfRunErrorMain {
 
@@ -54,7 +56,8 @@ public final class EndOfRunErrorMain {
         threads.setName("Thread Group");
         threads.setNumThreads(1);
         threads.setSamplerController(loop);
-        FailingReport report = new FailingReport("out-of-memory".equals(args[1]));
+        WebInsightReportListener report = "nothing".equals(args[1])
+                ? new WebInsightReportListener() : new FailingReport(args[1]);
         report.setProperty(WebInsightReportListener.REPORT_OUTPUT_DIR, args[0]);
 
         HashTree tree = new ListedHashTree();
@@ -70,10 +73,10 @@ public final class EndOfRunErrorMain {
     /** The report's listener, with an engine that cannot hand over the run's numbers. */
     public static final class FailingReport extends WebInsightReportListener {
         private static final long serialVersionUID = 1L;
-        private final boolean outOfMemory;
+        private final String what;
 
-        public FailingReport(boolean outOfMemory) {
-            this.outOfMemory = outOfMemory;
+        public FailingReport(String what) {
+            this.what = what;
         }
 
         @Override
@@ -82,26 +85,51 @@ public final class EndOfRunErrorMain {
             try {
                 Field engine = WebInsightReportListener.class.getDeclaredField("statsEngine");
                 engine.setAccessible(true);
-                engine.set(this, outOfMemory ? new FillsTheHeap() : new MissesAClass());
+                engine.set(this, new Fails(what.startsWith("out-of-memory"), what.endsWith("-after-the-verdict")));
             } catch (ReflectiveOperationException e) {
                 throw new AssertionError("the listener has no statsEngine field", e);
             }
         }
     }
 
-    private static final class MissesAClass extends LiveStatisticsEngine {
-        @Override
-        public ReportData buildReportData(String testName) {
-            throw new NoClassDefFoundError("com/example/TheRenderer");
-        }
-    }
-
-    /** Takes the heap to its last kilobyte before it gives up. What it holds itself is the run's collected numbers. */
-    private static final class FillsTheHeap extends LiveStatisticsEngine {
+    /** What it holds itself is the run's collected numbers: the listener can let them go. */
+    private static final class Fails extends LiveStatisticsEngine {
         private final byte[] collected = new byte[2 << 20];
+        private final boolean outOfMemory;
+        private final boolean afterTheVerdict;
+
+        Fails(boolean outOfMemory, boolean afterTheVerdict) {
+            this.outOfMemory = outOfMemory;
+            this.afterTheVerdict = afterTheVerdict;
+        }
 
         @Override
         public ReportData buildReportData(String testName) {
+            if (!afterTheVerdict) {
+                fail();
+            }
+            ReportData data = super.buildReportData(testName);
+            // Read when the page's data is written, and by nothing before it: the run is judged by then.
+            data.setHiddenSamplers(new AbstractList<String>() {
+                @Override
+                public String get(int index) {
+                    throw new IndexOutOfBoundsException();
+                }
+
+                @Override
+                public int size() {
+                    fail();
+                    return 0;
+                }
+            });
+            return data;
+        }
+
+        /** A class that is not there, or a heap taken to its last kilobyte before it gives up. */
+        private void fail() {
+            if (!outOfMemory) {
+                throw new NoClassDefFoundError("com/example/TheRenderer");
+            }
             int size = 1 << 20;
             while (true) {
                 try {

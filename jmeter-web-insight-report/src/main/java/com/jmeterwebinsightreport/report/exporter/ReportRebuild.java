@@ -427,6 +427,9 @@ public final class ReportRebuild {
      * the temporary payload the collection wrote, if it wrote one, is deleted - whether or not the
      * generation got that far.
      *
+     * <p>A run that was judged and whose report then failed has its verdict line written to {@code out} before what
+     * was thrown goes on to the caller, which fails the build for it.
+     *
      * <p>The same emitters as the listener, from the same strings, so the ingestion paths cannot
      * drift apart in what they report. One line to the log (the generator's intent line already
      * itemises every artifact), the block to {@code out}.
@@ -437,13 +440,16 @@ public final class ReportRebuild {
     public static ReportArtifacts generateAndAnnounce(ReportConfiguration config, ReportData data,
                                                       String jtlForNext, PrintStream out, Consumer<String> log)
             throws IOException {
+        WebInsightReportGenerator generator = new WebInsightReportGenerator(config);
+        boolean announced = false;
         try {
-            ReportArtifacts artifacts = new WebInsightReportGenerator(config).generateReport(data);
+            ReportArtifacts artifacts = generator.generateReport(data);
             publishRunData(config, artifacts, out);
             if (log != null) {
                 log.accept(artifacts.successMarker());
             }
             out.println(ConsoleText.line(artifacts.consoleSummary()));
+            announced = true;
             out.println(ConsoleText.line(artifacts.successMarker()));
             String next = artifacts.nextStepsLine(jtlForNext);
             if (next != null) {
@@ -453,6 +459,15 @@ public final class ReportRebuild {
                 }
             }
             return artifacts;
+        } catch (Throwable thrown) {
+            try {
+                if (!announced && generator.judged() != null) {
+                    out.println(ConsoleText.line(generator.judged().verdictLine()));
+                }
+            } catch (Error noMemory) {
+                // What was thrown first says more.
+            }
+            throw thrown;
         } finally {
             deleteCollectedPayload(config);
             RunDataRecorder unpublished = config.getRunDataRecorder();

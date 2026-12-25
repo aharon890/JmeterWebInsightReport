@@ -23,6 +23,9 @@ class EndOfRunErrorTest {
 
     private static final String FAILED = "WEB-INSIGHT-REPORT: FAILED ";
     private static final String EXITING = "WEB-INSIGHT-REPORT: exiting 1 because webinsight.report.failonerror=true";
+    private static final String EXITING_ON_ASSERT =
+            "WEB-INSIGHT-REPORT: exiting 1 because webinsight.report.failonassert=true";
+    private static final String VERDICT = "Asserts: FAIL - 1 declared, 1 failed";
 
     @TempDir
     Path dir;
@@ -53,6 +56,24 @@ class EndOfRunErrorTest {
         return Files.readAllLines(said.toPath(), StandardCharsets.UTF_8);
     }
 
+    /** The same run with one assert it breaches, a build that stops on a FAIL, and no exit for the report's own failure. */
+    private List<String> judgedRun(String heap, String what, String... more) throws Exception {
+        Path annotations = Files.writeString(dir.resolve("annotations.json"), "{\"assertions\": [{\"id\": \"breached\","
+                + " \"target\": {\"scope\": \"overall\"}, \"metric\": \"errorRate\", \"fail\": {\"lt\": 50}}]}");
+        List<String> arguments = new ArrayList<>(Arrays.asList(what, "webinsight.report.annotations=" + annotations,
+                "webinsight.report.failonerror=false", "webinsight.report.failonassert=true"));
+        arguments.addAll(Arrays.asList(more));
+        return run(heap, arguments.toArray(new String[0]));
+    }
+
+    private void theVerdictStands(List<String> said) {
+        assertEquals(1, count(said, VERDICT), "the verdict, once: " + said);
+        assertEquals(1, count(said, FAILED), "and what became of the report: " + said);
+        assertTrue(said.contains(EndOfRunErrorMain.LATER_LISTENER), "the listeners after it ended too: " + said);
+        assertEquals(1, count(said, EXITING_ON_ASSERT), "the exit names the flag that asked for it: " + said);
+        assertEquals(1, exit, "an assert said FAIL and the build went on: " + said);
+    }
+
     private static long count(List<String> said, String start) {
         return said.stream().filter(line -> line.startsWith(start)).count();
     }
@@ -76,6 +97,49 @@ class EndOfRunErrorTest {
         assertEquals(1, count(said, FAILED), "said all the same: " + said);
         assertTrue(said.contains(EndOfRunErrorMain.LATER_LISTENER), said.toString());
         assertEquals(0, count(said, "WEB-INSIGHT-REPORT: exiting"), said.toString());
+        assertEquals(0, exit, said.toString());
+    }
+
+    /** Chart data that cannot be put in place publishes nothing: the run was judged all the same. */
+    @Test
+    void aFailStillFailsTheBuildWhenTheReportCannotBePublished() throws Exception {
+        Files.createDirectories(dir.resolve("report/web-insight-data.js/keep"));
+        theVerdictStands(judgedRun("256m", "nothing", "webinsight.report.externaldata=true"));
+    }
+
+    @Test
+    void aFailStillFailsTheBuildWhenThePageCannotBeBuilt() throws Exception {
+        theVerdictStands(judgedRun("256m", "missing-class-after-the-verdict"));
+    }
+
+    @Test
+    void aFailStillFailsTheBuildWhenThePageRunsOutOfMemory() throws Exception {
+        theVerdictStands(judgedRun("64m", "out-of-memory-after-the-verdict"));
+    }
+
+    /** What the run was told to be stopped by beside its verdict: a server check that never ran. */
+    @Test
+    void aServerCheckThatNeverRanStillFailsTheBuildThatAskedForIt() throws Exception {
+        Files.createDirectories(dir.resolve("report/web-insight-data.js/keep"));
+        Path annotations = Files.writeString(dir.resolve("server.json"), "{\"serverMetrics\": {\"components\": {\"db\":"
+                + " {\"type\": \"postgres\"}}, \"asserts\": [{\"id\": \"typo\", \"component\": \"db\","
+                + " \"metric\": \"no-such-metric\", \"fail\": {\"gt\": 0}}]}}");
+        List<String> said = run("256m", "nothing", "webinsight.report.externaldata=true",
+                "webinsight.report.annotations=" + annotations, "webinsight.report.failonerror=false",
+                "webinsight.report.server.failonerror=true");
+
+        assertEquals(1, count(said, "WEB-INSIGHT-REPORT: CONFIG ERROR - "), said.toString());
+        assertEquals(1, count(said, FAILED), said.toString());
+        assertEquals(1, exit, said.toString());
+    }
+
+    /** An error before the run is judged leaves no verdict to honour: failonerror=false decides alone, as before. */
+    @Test
+    void anErrorBeforeTheVerdictLeavesNoneToHonour() throws Exception {
+        List<String> said = judgedRun("256m", "missing-class");
+
+        assertEquals(0, count(said, "Asserts: "), said.toString());
+        assertEquals(1, count(said, FAILED), said.toString());
         assertEquals(0, exit, said.toString());
     }
 

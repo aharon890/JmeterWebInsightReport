@@ -112,12 +112,21 @@ public class WebInsightReportGenerator {
     private final ThymeleafReportRenderer renderer;
     private final ReportDataSerializer serializer;
     private final AnnotationLoader annotationLoader;
+    private ReportArtifacts judged;
 
     public WebInsightReportGenerator(ReportConfiguration configuration) {
         this.configuration = configuration;
         this.renderer = new ThymeleafReportRenderer();
         this.serializer = new ReportDataSerializer();
         this.annotationLoader = new AnnotationLoader();
+    }
+
+    /**
+     * The verdict of the last {@link #generateReport}, also when it threw after the run was judged: a report that
+     * could not be drawn or published takes nothing back from what its asserts said. Null when it failed before that.
+     */
+    public ReportArtifacts judged() {
+        return judged;
     }
 
     /**
@@ -128,6 +137,7 @@ public class WebInsightReportGenerator {
      * @throws IOException if writing the report itself fails
      */
     public ReportArtifacts generateReport(ReportData reportData) throws IOException {
+        judged = null;
         // 0. Resolve every path BEFORE doing any work, and say so.
         //
         // This used to happen at step 7, after ~1.3 MB of HTML had been rendered and after
@@ -277,6 +287,7 @@ public class WebInsightReportGenerator {
         // So the verdict reaches stdout. Until this line the only channels carrying it were a
         // log4j2 config with no Console appender and the HTML itself.
         artifacts.recordGate(evaluation.gate());
+        judged = artifacts;
         // What the FILE got wrong, so the ingestion paths can fail the run on it. Both numbers
         // already exist; nothing new is computed. A gate that could not be built is a
         // configuration error, which is what failonerror has always covered — it is not a

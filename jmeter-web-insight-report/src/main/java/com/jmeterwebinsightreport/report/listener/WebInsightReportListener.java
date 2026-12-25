@@ -666,6 +666,8 @@ public class WebInsightReportListener extends ResultCollector {
         log.info("Web Insight Report Listener: test ended, generating report");
         NonZeroExit.prepare();
 
+        WebInsightReportGenerator generator = null;
+        boolean announced = false;
         try {
             // Same check as the exporter's: a setting under a name nothing reads is said, and the
             // PowerShell -J split is a config error like any other.
@@ -732,7 +734,7 @@ public class WebInsightReportListener extends ResultCollector {
                 }
             }
 
-            WebInsightReportGenerator generator = new WebInsightReportGenerator(configuration);
+            generator = new WebInsightReportGenerator(configuration);
             ReportArtifacts artifacts = generator.generateReport(reportData);
             publishRunData(artifacts);
 
@@ -741,6 +743,7 @@ public class WebInsightReportListener extends ResultCollector {
             // same test. It runs later in this same JVM, so a property survives.
             publishResolved(artifacts);
             announce(artifacts);
+            announced = true;
             publishLastRun(reportData, artifacts);
 
             // A1: an incomplete set is a failed run too.
@@ -759,43 +762,7 @@ public class WebInsightReportListener extends ResultCollector {
             // the marker CI is told to grep for a broken gate definition was the one withheld,
             // on exactly the runs going worst. The exporter path has said both since M3; this
             // one had not, so one flag meant two things depending on how the report was made.
-            if (artifacts.hasReportableConfigProblem()) {
-                // A gate that could not be BUILT from the file, which is not a verdict about
-                // the system under test — it is the plugin saying it could not do what it was
-                // told, exactly like an unwritable output directory above.
-                //
-                // A metric name that does not exist means the gate is not running while its
-                // author believes it is, and that is how a quality gate dies. It stays out of
-                // failonassert deliberately: that flag is for a verdict you might want a build
-                // to stop on, and is off by default because the verdict is yours to act on.
-                // This is not a verdict.
-                // The marker is printed whether or not the flag is on, matching the exporter
-                // path and the precedent C19 sets for artifact failures: failonerror=false buys
-                // back the EXIT CODE and nothing else. Silencing the marker too would make the
-                // opt-out mean "and never tell me", which is not what anyone opts into.
-                // Two sides, two flags: the client's problems are fatal under failonerror, the
-                // server's only under webinsight.report.server.failonerror (default off) — server
-                // data is a bonus on the client report. failTheRun is guarded so every branch can
-                // run and still arrange at most one non-zero exit.
-                String client = artifacts.clientConfigMarker();
-                if (client != null) {
-                    System.err.println(ConsoleText.line(client));
-                    if (failOnError()) {
-                        failTheRun(NonZeroExit.FAIL_ON_ERROR,
-                                new IllegalStateException(artifacts.clientConfigProblemReason()));
-                    }
-                }
-                boolean serverFatal = ExitPolicy.failOnServerError(
-                        getJMeterProperty(NonZeroExit.FAIL_ON_SERVER_ERROR), log::warn);
-                String server = artifacts.serverConfigMarker(serverFatal);
-                if (server != null) {
-                    System.err.println(ConsoleText.line(server));
-                    if (serverFatal) {
-                        failTheRun(NonZeroExit.FAIL_ON_SERVER_ERROR,
-                                new IllegalStateException(artifacts.serverConfigProblemReason()));
-                    }
-                }
-            }
+            sayConfigProblems(artifacts);
 
             // The verdict, only if asked. Default OFF, and it stays off.
             //
@@ -810,7 +777,49 @@ public class WebInsightReportListener extends ResultCollector {
         } catch (Throwable e) {
             // Every Throwable: an Error that leaves testEnded is kept by JMeter's engine, which logs nothing, tells
             // no later listener that the test ended (the Summariser's last line goes with them) and exits 0.
-            reportFailed(e);
+            reportFailed(e, generator == null ? null : generator.judged(), announced);
+        }
+    }
+
+    /** A gate that could not be built from what the file declared: said, and fatal by its side's own flag. */
+    private void sayConfigProblems(ReportArtifacts artifacts) {
+        if (!artifacts.hasReportableConfigProblem()) {
+            return;
+        }
+        // A gate that could not be BUILT from the file, which is not a verdict about
+        // the system under test — it is the plugin saying it could not do what it was
+        // told, exactly like an unwritable output directory above.
+        //
+        // A metric name that does not exist means the gate is not running while its
+        // author believes it is, and that is how a quality gate dies. It stays out of
+        // failonassert deliberately: that flag is for a verdict you might want a build
+        // to stop on, and is off by default because the verdict is yours to act on.
+        // This is not a verdict.
+        // The marker is printed whether or not the flag is on, matching the exporter
+        // path and the precedent C19 sets for artifact failures: failonerror=false buys
+        // back the EXIT CODE and nothing else. Silencing the marker too would make the
+        // opt-out mean "and never tell me", which is not what anyone opts into.
+        // Two sides, two flags: the client's problems are fatal under failonerror, the
+        // server's only under webinsight.report.server.failonerror (default off) — server
+        // data is a bonus on the client report. failTheRun is guarded so every branch can
+        // run and still arrange at most one non-zero exit.
+        String client = artifacts.clientConfigMarker();
+        if (client != null) {
+            System.err.println(ConsoleText.line(client));
+            if (failOnError()) {
+                failTheRun(NonZeroExit.FAIL_ON_ERROR,
+                        new IllegalStateException(artifacts.clientConfigProblemReason()));
+            }
+        }
+        boolean serverFatal = ExitPolicy.failOnServerError(
+                getJMeterProperty(NonZeroExit.FAIL_ON_SERVER_ERROR), log::warn);
+        String server = artifacts.serverConfigMarker(serverFatal);
+        if (server != null) {
+            System.err.println(ConsoleText.line(server));
+            if (serverFatal) {
+                failTheRun(NonZeroExit.FAIL_ON_SERVER_ERROR,
+                        new IllegalStateException(artifacts.serverConfigProblemReason()));
+            }
         }
     }
 
@@ -821,8 +830,14 @@ public class WebInsightReportListener extends ResultCollector {
      * collected goes first: nothing can use it now, and with the failed build's own garbage it is most of what this
      * listener holds. Then the exit, which {@link NonZeroExit#prepare} made ready, then the two lines. Each is
      * tried on its own, and nothing leaves here: an Error that did would cost the later listeners their end.
+     *
+     * <p>A run that was judged before its report failed keeps its verdict, whatever became of the files: a FAIL still
+     * stops a build under {@code failonassert}, with {@code failonerror=false} as without it.
+     *
+     * @param judged    the run's verdict, or null when the report failed before there was one
+     * @param announced whether the console already has it
      */
-    private void reportFailed(Throwable cause) {
+    private void reportFailed(Throwable cause, ReportArtifacts judged, boolean announced) {
         statsEngine = null;
         try {
             if (failOnError()) {
@@ -830,6 +845,21 @@ public class WebInsightReportListener extends ResultCollector {
             }
         } catch (Error e) {
             // The exit is arranged before the line that announces it: only that line is lost.
+        }
+        if (judged != null) {
+            try {
+                failOnAssertIfAsked(judged);
+            } catch (Error e) {
+                // Arranged before its line, as above.
+            }
+            try {
+                if (!announced) {
+                    System.out.println(ConsoleText.line(judged.verdictLine()));
+                    sayConfigProblems(judged);
+                }
+            } catch (Error e) {
+                // The report's own line and the exit code are still to come.
+            }
         }
         // The stack has always gone to jmeter.log; what was missing was any usable
         // statement on the channel a non-GUI run actually shows. e.getMessage() alone was
@@ -937,9 +967,9 @@ public class WebInsightReportListener extends ResultCollector {
         if (!failOnAssert()) {
             return;
         }
+        // The exit first: with no heap left, the two log lines may not be written.
+        NonZeroExit.arrange(NonZeroExit.FAIL_ON_ASSERT, artifacts);
         log.error("webinsight.report.failonassert=true and a gate said FAIL \u2014 this run will exit 1");
-        failTheRun(NonZeroExit.FAIL_ON_ASSERT,
-                new IllegalStateException(artifacts.verdictLine()));
     }
 
     /**
