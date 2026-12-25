@@ -23035,6 +23035,27 @@ WIR.serverKpis = (function () {
         return query === null || query === undefined ? query : String(query).split('${rateWindow}').join(runRateWindow);
     }
 
+    /** RateWindow.parseMillis: the milliseconds of a Prometheus duration, or null when the text is not one. */
+    function rateWindowMillis(text) {
+        var m = /^(?:(\d+)y)?(?:(\d+)w)?(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?(?:(\d+)ms)?$/.exec(text);
+        if (!m) return null;
+        return [31536000000, 604800000, 86400000, 3600000, 60000, 1000, 1].reduce(function (sum, unit, i) {
+            return sum + (m[i + 1] ? Number(m[i + 1]) * unit : 0);
+        }, 0) || null;
+    }
+
+    /**
+     * RateWindow.fillPerMinute: a catalogue query that counts per minute. increase() is the growth over its whole
+     * window, so each is divided back to a minute, increase(x[4m]) * 60 / 240; a one-minute window needs nothing.
+     */
+    function fillPerMinute(query) {
+        var millis = rateWindowMillis(runRateWindow);
+        var end = '[${rateWindow}])';
+        var perMinute = millis === null || millis === 60000 ? ''
+            : millis % 1000 === 0 ? ' * 60 / ' + millis / 1000 : ' * 60000 / ' + millis;
+        return fillRateWindow(String(query).split(end).join(end + perMinute));
+    }
+
     /** CatalogueMetric.expandMatch: the two match slots, removed when there is no match. */
     function expandMatch(template, match) {
         var m = match === null || match === undefined || javaTrim(match) === '' ? null : javaTrim(match);
@@ -23050,7 +23071,8 @@ WIR.serverKpis = (function () {
     function catalogueIdentity(type, metric, match) {
         if (metric.queries && typeof metric.queries.prometheus === 'string') {
             /* The window first, then the match: CatalogueMetric.query's order. */
-            return expandMatch(fillRateWindow(metric.queries.prometheus), match);
+            var template = metric.queries.prometheus;
+            return expandMatch(metric.unit === '/min' ? fillPerMinute(template) : fillRateWindow(template), match);
         }
         var m = match === null || match === undefined || javaTrim(match) === '' ? null : javaTrim(match);
         return type.key + ':' + metric.name + (m === null ? '' : '{' + m + '}');

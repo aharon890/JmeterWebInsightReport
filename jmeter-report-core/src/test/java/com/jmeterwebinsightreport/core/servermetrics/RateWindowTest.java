@@ -107,6 +107,24 @@ class RateWindowTest {
         assertNull(RateWindow.parse(null));
     }
 
+    /** A count over the window, brought to one minute: whole seconds, or milliseconds when the window has a part of one. */
+    @Test
+    void aCountOverTheWindowIsBroughtToOneMinute() {
+        String count = "sum(increase(a{b=\"c\"}[${rateWindow}]) and on (d) e) or sum(increase(f[${rateWindow}]))";
+        assertEquals("sum(increase(a{b=\"c\"}[4m]) * 60 / 240 and on (d) e) or sum(increase(f[4m]) * 60 / 240)",
+                RateWindow.forScrapeInterval(60_000).fillPerMinute(count));
+        assertEquals("increase(a[90s]) * 60 / 90", RateWindow.of(90_000).fillPerMinute("increase(a[${rateWindow}])"));
+        assertEquals("increase(a[1m30s]) * 60 / 90", RateWindow.parse("1m30s").fillPerMinute("increase(a[${rateWindow}])"));
+        assertEquals("increase(a[1332ms]) * 60000 / 1332",
+                RateWindow.forScrapeInterval(333).fillPerMinute("increase(a[${rateWindow}])"));
+    }
+
+    @Test
+    void aOneMinuteWindowIsPerMinuteAlreadyHoweverItIsWritten() {
+        assertEquals("increase(a[1m])", RateWindow.DEFAULT.fillPerMinute("increase(a[${rateWindow}])"));
+        assertEquals("increase(a[60s])", RateWindow.parse("60s").fillPerMinute("increase(a[${rateWindow}])"));
+    }
+
     @Test
     void fillReplacesEveryPlaceholderAndLeavesEverythingElse() {
         RateWindow w = RateWindow.forScrapeInterval(60_000);

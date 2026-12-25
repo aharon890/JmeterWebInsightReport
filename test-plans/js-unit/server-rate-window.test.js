@@ -109,6 +109,30 @@ test('a payload collected at 60 s fills every catalogue query and an own query w
     assert.strictEqual(identityOn(SK, 'host-linux', 'cpu.busy.pct', null).indexOf('[4m]') > 0, true);
 });
 
+test('a count per minute is per minute at every window, as Java writes it', () => {
+    const catalogue = loadCatalogue();
+    const counts = [];
+    for (const key of catalogue.order) {
+        for (const metric of catalogue.types[key].metrics) {
+            if (metric.queries && /increase\(/.test(metric.queries.prometheus || '')) counts.push([key, metric.name]);
+        }
+    }
+    assert.strictEqual(counts.length, 23);
+    const atWindow = (today, w, by) => today.replace(/(increase\([^()]*\[)1m\]\)/g, '$1' + w + '])' + by).split('[1m]').join('[' + w + ']');
+    for (const [w, by] of [['4m', ' * 60 / 240'], ['20s', ' * 60 / 20'], ['315s', ' * 60 / 315'], ['1m30s', ' * 60 / 90'],
+        ['1h', ' * 60 / 3600'], ['1332ms', ' * 60000 / 1332'], ['60s', '']]) {
+        const SK = page(w).serverKpis;
+        for (const [type, name] of counts) {
+            SNAPSHOT.matches.forEach((match, i) => {
+                assert.strictEqual(identityOn(SK, type, name, match), atWindow(SNAPSHOT.identities[type + '.' + name][i], w, by),
+                    type + '.' + name + ' at ' + w);
+            });
+        }
+    }
+    assert.strictEqual(identityOn(page('4m').serverKpis, 'jvm', 'gc.pauses.rate', null),
+        'sum by (instance) (increase(jvm_gc_pause_seconds_count[4m]) * 60 / 240)');
+});
+
 test('the editor shows and saves an own query as written, the placeholder kept', () => {
     const W = page('4m');
     W.serverKpis.edit(W.serverKpis._keyOf('reqs'));
