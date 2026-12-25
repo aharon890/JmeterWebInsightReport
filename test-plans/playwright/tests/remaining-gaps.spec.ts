@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { loadClean, switchTab } from './helpers';
 
 // =============================================================================
@@ -150,6 +151,23 @@ test.describe('Compare Tab -- Threshold Controls', () => {
 //  Group 2: Error Details -- JSON Response Body Formatting (E02 report)
 // =============================================================================
 
+/** Opens the first error of E02 whose response body is JSON: its viewer, and the body as the run recorded it. */
+async function openJsonBody(page: Page) {
+  await loadClean(page, 'E02');
+  await switchTab(page, 'errors');
+  const record = await page.evaluate(() => {
+    const records: any[] = (window as any).globalChartData.errorRecords;
+    const isJson = (text: string) => { try { return typeof JSON.parse(text) === 'object'; } catch { return false; } };
+    const index = records.findIndex((r) => r.body && isJson(r.body));
+    return { index, body: index < 0 ? '' : records[index].body as string };
+  });
+  expect(record.index, 'E02 records an error with a JSON body').toBeGreaterThanOrEqual(0);
+  await page.locator(`#errorDetailsTable tbody tr.error-row-main[data-error-idx="${record.index}"]`).click();
+  const panel = page.locator('#errorDetailsTable tr.error-detail-row .response-body-panel');
+  await expect(panel).toBeVisible();
+  return { panel, pre: panel.locator('pre.response-body-content'), body: record.body };
+}
+
 test.describe('Error Details -- Response Body Formatting', () => {
 
   test('[R] Errors tab has Error Details table with clickable rows', async ({ page }) => {
@@ -187,45 +205,11 @@ test.describe('Error Details -- Response Body Formatting', () => {
   });
 
   test('[R] expanded error detail contains JSON with formatting/syntax highlighting', async ({ page }) => {
-    await loadClean(page, 'E02');
-    await switchTab(page, 'errors');
-
-    // Click first row to expand
-    const firstRow = page.locator('#errorDetailsTable tbody tr.error-row-main').first();
-    await firstRow.click();
-    await page.waitForTimeout(400);
-
-    const detailRow = page.locator('#errorDetailsTable tbody tr.error-detail-row').first();
-    await expect(detailRow).toBeVisible();
-
-    // Check for response body panel
-    const bodyPanel = detailRow.locator('.response-body-panel');
-    if (await bodyPanel.count() > 0) {
-      // The response body content should be in a <pre> element
-      const pre = bodyPanel.locator('pre.response-body-content');
-      await expect(pre).toBeVisible();
-
-      // Check that JSON is pretty-printed (has indentation with newlines)
-      const bodyHtml = await pre.innerHTML();
-      // formatAndHighlightBody does JSON.stringify(parsed, null, 2), producing newlines
-      expect(bodyHtml).toContain('\n');
-
-      // Check for syntax highlighting spans (json-key, json-string, etc.)
-      const hasHighlighting = await pre.evaluate((el) => {
-        return el.querySelectorAll('.json-key, .json-string, .json-number, .json-bool').length > 0;
-      });
-      expect(hasHighlighting).toBe(true);
-    } else {
-      // If this specific row has no body, find one that does
-      // (E02 records have body field, so at least some should)
-      const hasAnyBody = await page.evaluate(() => {
-        // @ts-ignore
-        const records = globalChartData?.errorRecords;
-        if (!records) return false;
-        return records.some((r: any) => r.body || r.responseBody);
-      });
-      expect(hasAnyBody).toBe(true);
-    }
+    const { pre, body } = await openJsonBody(page);
+    // Pretty-printed as JSON is, and every name in it marked as one
+    expect(await pre.textContent()).toBe(JSON.stringify(JSON.parse(body), null, 2));
+    expect(await pre.locator('.json-key').allTextContents()).toEqual(Object.keys(JSON.parse(body)).map((k) => JSON.stringify(k)));
+    expect(await pre.locator('.json-string').count()).toBeGreaterThan(0);
   });
 
   test('[R] expanded error detail shows URL field when available', async ({ page }) => {
@@ -285,64 +269,22 @@ test.describe('Error Details -- Response Body Formatting', () => {
   });
 
   test('response body viewer has Copy, Wrap, Raw buttons', async ({ page }) => {
-    await loadClean(page, 'E02');
-    await switchTab(page, 'errors');
-
-    // Click first row to expand
-    const firstRow = page.locator('#errorDetailsTable tbody tr.error-row-main').first();
-    await firstRow.click();
-    await page.waitForTimeout(400);
-
-    const detailRow = page.locator('#errorDetailsTable tbody tr.error-detail-row').first();
-    const bodyPanel = detailRow.locator('.response-body-panel');
-
-    if (await bodyPanel.count() > 0) {
-      const copyBtn = bodyPanel.locator('button', { hasText: 'Copy' });
-      const wrapBtn = bodyPanel.locator('button', { hasText: 'Wrap' });
-      const rawBtn = bodyPanel.locator('button', { hasText: 'Raw' });
-
-      await expect(copyBtn).toBeVisible();
-      await expect(wrapBtn).toBeVisible();
-      await expect(rawBtn).toBeVisible();
-    }
+    const { panel } = await openJsonBody(page);
+    await expect(panel.locator('button')).toHaveText(['Copy', 'Wrap', 'Raw']);
+    for (const button of await panel.locator('button').all()) await expect(button).toBeVisible();
   });
 
   test('Raw toggle switches between formatted and raw body without JS errors', async ({ page }) => {
-    await loadClean(page, 'E02');
-    await switchTab(page, 'errors');
-
     const errors: string[] = [];
     page.on('pageerror', e => errors.push(e.message));
-
-    // Expand first row
-    const firstRow = page.locator('#errorDetailsTable tbody tr.error-row-main').first();
-    await firstRow.click();
-    await page.waitForTimeout(400);
-
-    const detailRow = page.locator('#errorDetailsTable tbody tr.error-detail-row').first();
-    const bodyPanel = detailRow.locator('.response-body-panel');
-
-    if (await bodyPanel.count() > 0) {
-      const rawBtn = bodyPanel.locator('button', { hasText: 'Raw' });
-      const pre = bodyPanel.locator('pre.response-body-content');
-
-      // Get formatted content
-      const formattedHtml = await pre.innerHTML();
-
-      // Click Raw to toggle
-      await rawBtn.click();
-      await page.waitForTimeout(200);
-
-      // Content should change (raw vs formatted differ for JSON)
-      const rawHtml = await pre.innerHTML();
-      // At minimum no crash
-      expect(rawHtml.length).toBeGreaterThan(0);
-
-      // Toggle back
-      await rawBtn.click();
-      await page.waitForTimeout(200);
-    }
-
+    const { panel, pre, body } = await openJsonBody(page);
+    const formatted = JSON.stringify(JSON.parse(body), null, 2);
+    expect(formatted).not.toBe(body);
+    await expect.poll(() => pre.textContent()).toBe(formatted);
+    await panel.locator('button', { hasText: 'Raw' }).click();
+    await expect.poll(() => pre.textContent()).toBe(body);
+    await panel.locator('button', { hasText: 'Raw' }).click();
+    await expect.poll(() => pre.textContent()).toBe(formatted);
     expect(errors).toEqual([]);
   });
 });

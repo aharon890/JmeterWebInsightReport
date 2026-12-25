@@ -268,6 +268,8 @@ test.describe('Sampler Filter CRUD', () => {
     // (checkboxes are display:none, so we verify via label class)
     const regularLabels = container.locator('label:not([data-sampler-name="\u03c3 total"])');
     const regCount = await regularLabels.count();
+    // One label is the Total's: a filter that lost it left nothing for the check below, and passed
+    expect(regCount).toBe(count - 1);
     for (let i = 0; i < regCount; i++) {
       const label = regularLabels.nth(i);
       await expect(label).toHaveClass(/checked/);
@@ -275,9 +277,8 @@ test.describe('Sampler Filter CRUD', () => {
 
     // Total label should NOT have the 'checked' class
     const totalLabel = container.locator('label[data-sampler-name="\u03c3 total"]');
-    if (await totalLabel.count() > 0) {
-      await expect(totalLabel).not.toHaveClass(/checked/);
-    }
+    await expect(totalLabel).toHaveCount(1);
+    await expect(totalLabel).not.toHaveClass(/checked/);
   });
 
   test('[D] Click "None": all unchecked', async ({ page }) => {

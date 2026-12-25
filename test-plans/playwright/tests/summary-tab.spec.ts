@@ -84,14 +84,19 @@ test.describe('Summary Tab — Response Time Chart', () => {
 
   test('fullscreen: click → chart expands, click again → restores', async ({ page }) => {
     await loadClean(page, 'E02');
-    const section = page.locator('#summary-response-time-chart').locator('..');
-    const btn = section.locator('.chart-fullscreen-btn');
+    const chart = page.locator('#summary-response-time-chart');
+    const btn = chart.locator('..').locator('.chart-fullscreen-btn');
+    const height = async () => (await chart.boundingBox())!.height;
+    const before = await height();
+    const window = page.viewportSize()!.height;
+    expect(before).toBeLessThan(window - 100);
     await btn.click();
-    // After click, section or its parent should have a fullscreen-related class
-    await page.waitForTimeout(300);
-    // Click again to exit
+    await expect(btn).toHaveText('Exit Fullscreen');
+    // The window's height less the 60 px its heading keeps
+    await expect.poll(height).toBeCloseTo(window - 60, 0);
     await btn.click();
-    await page.waitForTimeout(300);
+    await expect(btn).toHaveText('Fullscreen');
+    await expect.poll(height).toBeCloseTo(before, 0);
   });
 
   test('chart legend: click sampler name toggles series visibility', async ({ page }) => {
