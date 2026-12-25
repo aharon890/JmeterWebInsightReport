@@ -310,6 +310,7 @@ test('the worst match: the highest severity, then the furthest past its own band
         assert.strictEqual(worst(up, { status: 'PASS', actual: none, sampler: 'none' }, m('PASS', 1)), 'PASS 1', 'a measured value beats ' + none);
         assert.strictEqual(worst(up, m('PASS', 1), { status: 'PASS', actual: none, sampler: 'none' }), 'PASS 1');
         assert.strictEqual(worst(down, m('PASS', 11), { status: 'PASS', actual: none, sampler: 'none' }), 'PASS 11');
+        assert.strictEqual(worst(down, { status: 'PASS', actual: none, sampler: 'none' }, m('PASS', 11)), 'PASS 11');
     }
     const first = { status: 'FAIL', actual: 7, sampler: 'first' }, second = { status: 'FAIL', actual: 7, sampler: 'second' };
     assert.strictEqual(worst(up, first, second), 'first');
@@ -430,6 +431,13 @@ test('a capped series is held to the floor and the minimum by the build\'s own c
 test('a capped series with no count of the build\'s keeps the build\'s verdict, whatever the floor and the minimum', () => {
     const r = row(cappedPage({ collection: { coverageFloor: 0.9 }, page: { serverMinimumPoints: 40 } }));
     same([r.status, r.live, r.actual, r.instances], ['PASS', false, 300, 21]);
+});
+
+test('a capped series with no count of the build\'s still stands down for its load and refuses a time no step spans', () => {
+    let r = row(cappedPage({ kpi: { requiresLoad: { target: { scope: 'overall' }, gte: 5 } }, page: { overall: { totalSamples: 10, throughput: 2 } } }));
+    same([r.notJudged, r.live, r.coverage, r.instances], ['LOAD_NOT_ACHIEVED', true, null, 21]);
+    r = row(cappedPage({ kpi: over('max', { sustainedFor: '2500ms' }) }));
+    same([r.notJudged, r.live, r.coverage], ['INVALID_RULE', true, null]);
 });
 
 test('the build\'s count answers for the window it judged and for no other', () => {
