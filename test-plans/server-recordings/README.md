@@ -43,7 +43,8 @@ Taken off the Prometheus of a test bed, every target of it `up`. `set.json` name
   `max`, `min`, `avg`, `last`, `slope` (per minute) and `sustained` (60 s) over the window, folded across the instances
   as the catalogue folds them, the count of points and instances, and `interpolated95`.
 
-A percentile is the one number the check takes itself, by nearest rank over Prometheus' points, as Tutorial 16 states it.
+A percentile is the one number the check takes itself, over Prometheus' points: the one JMeter's Aggregate Report takes, as
+Tutorial 16 states it.
 `interpolated95` is `quantile_over_time`'s, which interpolates between two points: recorded beside it, not compared.
 
 A metric with an empty answer stays in the set: WIR must say it is not judged, never a number.
