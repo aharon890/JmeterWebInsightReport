@@ -2,14 +2,14 @@
  * The page's small number functions that only a browser test ran: bytes, elapsed time on an axis, the response time axis'
  * unit, the largest value of a chart, the elapsed pairs of the Compare charts, the change in percent behind a REGRESSION,
  * the Top 5 CSV's figures, a seeded floor, both sides of a compared row and how its change is written and coloured,
- * the parts of a response time. Mutation testing (test-plans/scripts/mutation-test.mjs) found that a change of
+ * the parts of a response time, a figure as the Samplers table writes it. Mutation testing (test-plans/scripts/mutation-test.mjs) found that a change of
  * any of them went unnoticed here. Expected values: the definitions (1 KB is 1,024 bytes, a minute 60 seconds) and hand
  * arithmetic, on both sides of every limit.
  */
 'use strict';
 
 const assert = require('assert');
-const { loadReportScope } = require('./harness');
+const { loadReportJs, loadReportScope } = require('./harness');
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -229,6 +229,29 @@ test('the breakdown of a response: connect, then latency without it, then the re
     for (const nothing of [{}, { a: { responseTime: [9] } }, { a: { connectTime: [null], latency: [null], responseTime: [9] } }]) {
         same(split(nothing, ['a'], 1), [false, [null], [null], [null], [0], [0], [0]]);
     }
+});
+
+test('a figure of the Samplers table is written as java.text.DecimalFormat writes it', () => {
+    // Every text is what DecimalFormat itself wrote on JDK 21 (patterns "#0", "#0.0", "#0.00", "#0.000" and "#.0", Locale.US):
+    // half goes to the even digit, and a half is only a half when the double is exactly one (2.675 and 1.005 lie below it).
+    const { decimalFormat } = loadReportJs().javaText;
+    const texts = (decimals, pairs, leadingZero) => {
+        for (const [value, text] of pairs) assert.strictEqual(decimalFormat(value, decimals, leadingZero), text, value + ' at ' + decimals);
+    };
+    texts(0, [[0, '0'], [0.5, '0'], [1.5, '2'], [2.5, '2'], [3.5, '4'], [-1.5, '-2'], [-2.5, '-2'], [2.675, '3'], [0.95, '1'], [99.5, '100'],
+        [1234.5678, '1235'], [1e20, '100000000000000000000'], [-12.345, '-12']]);
+    texts(1, [[0, '0.0'], [0.5, '0.5'], [0.125, '0.1'], [0.375, '0.4'], [0.05, '0.1'], [0.15, '0.1'], [0.25, '0.2'], [0.95, '0.9'], [9.95, '9.9'],
+        [9.995, '10.0'], [99.5, '99.5'], [-12.345, '-12.3'], [0.04, '0.0']]);
+    texts(2, [[0, '0.00'], [0.125, '0.12'], [0.375, '0.38'], [0.135, '0.14'], [2.675, '2.67'], [1.005, '1.00'], [0.995, '0.99'], [9.995, '9.99'],
+        [1234.5678, '1234.57'], [-12.345, '-12.35'], [0.04, '0.04']]);
+    texts(3, [[0.0949, '0.095'], [0.0010000001, '0.001'], [-0.001, '-0.001'], [1234.5678, '1234.568'], [1.005, '1.005']]);
+    // JMeter's rate column drops the zero before the point, and no other digit.
+    texts(1, [[0, '.0'], [0.5, '.5'], [0.95, '.9'], [1.5, '1.5'], [9.995, '10.0'], [-12.345, '-12.3']], false);
+    for (const decimals of [0, 2]) {
+        texts(decimals, [[NaN, 'NaN'], [Infinity, '\u221E'], [-Infinity, '-\u221E']]);
+    }
+    // The one difference, on purpose: a negative that rounds to nothing has no sign here ("-0.00" there). No figure of the table is negative.
+    texts(2, [[-0.001, '0.00'], [-0, '0.00']]);
 });
 
 // ---------------------------------------------------------------------------
