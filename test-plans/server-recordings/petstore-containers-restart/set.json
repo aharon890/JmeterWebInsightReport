@@ -1,0 +1,131 @@
+{
+ "origin": "petstore_ms on kind while the bed came up, no load test: four app containers restart in place at the start of the window",
+ "prometheus": "3.1.0",
+ "exporters": {
+  "postgres": "postgres_exporter v0.20.1",
+  "kafka": "Kafka 4.2.0 on Strimzi 1.3.1: its Kafka exporter and JMX rules",
+  "host-linux": "node-exporter v1.8.2",
+  "jvm": "Micrometer (Spring Boot)",
+  "http-service": "Micrometer (Spring Boot)",
+  "kubernetes-pod": "cAdvisor of the kubelet, kube-state-metrics v2.13.0"
+ },
+ "targets": [
+  {
+   "job": "cadvisor",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "kube-state-metrics",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "node-exporter",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "petstorems-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "petstorems-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "petstorems-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "petstorems-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "petstorems-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "petstorems-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "petstorems-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "petstorems-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "petstorems-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "petstorems-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "prometheus",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "strimzi-kafka",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "strimzi-kafka",
+   "health": "up",
+   "scrapeInterval": "15s"
+  }
+ ],
+ "rateWindow": "1m",
+ "window": {
+  "start": 1798142160,
+  "end": 1798142790
+ },
+ "step": 15,
+ "scrape": 15,
+ "components": {
+  "catalog-api": {
+   "type": "http-service",
+   "match": "app=\"catalog\",uri!~\"/actuator/.*\""
+  },
+  "catalog-jvm": {
+   "type": "jvm",
+   "match": "app=\"catalog\""
+  },
+  "app-pods": {
+   "type": "kubernetes-pod",
+   "match": "namespace=\"petstorems\",container=~\"gateway|catalog|identity|orders|i18n\""
+  },
+  "host": {
+   "type": "host-linux",
+   "match": "job=\"node-exporter\""
+  },
+  "kafka-cluster": {
+   "type": "kafka",
+   "match": "strimzi_io_cluster=\"petstorems\""
+  },
+  "kafka-lag": {
+   "type": "kafka",
+   "match": "consumergroup=\"catalog\""
+  },
+  "catalog-db": {
+   "type": "postgres",
+   "match": "app=\"catalog-pg\""
+  }
+ }
+}

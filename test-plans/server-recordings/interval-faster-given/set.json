@@ -1,0 +1,46 @@
+{
+ "origin": "the same samples as interval-faster, collected with --scrape-interval 60s, the interval the run began with",
+ "prometheus": "3.12.0",
+ "flags": [
+  "--scrape-interval",
+  "60s"
+ ],
+ "targets": [
+  {
+   "job": "hand-made",
+   "health": "up",
+   "scrapeInterval": "15s"
+  }
+ ],
+ "byHand": {
+  "api/requests.rate avg": [
+   1.8882575757575757,
+   "eight steps at 2.0; 1.625, 1.5833 and 1.5625 in the three 4-minute windows that hold both spacings, which Prometheus stretches by half the mean spacing only"
+  ]
+ },
+ "figures": {
+  "api/requests.rate": {
+   "instances": 1,
+   "points": 11,
+   "expected": 11,
+   "gap": null
+  }
+ },
+ "rateWindow": "4m",
+ "window": {
+  "start": 1700000040,
+  "end": 1700000640
+ },
+ "step": 60,
+ "scrape": 60,
+ "components": {
+  "api": {
+   "type": "http-service",
+   "match": "set=\"interval-faster-given\",app=\"api\""
+  },
+  "api-jvm": {
+   "type": "jvm",
+   "match": "set=\"interval-faster-given\",app=\"api\""
+  }
+ }
+}

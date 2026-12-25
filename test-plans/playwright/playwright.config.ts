@@ -33,8 +33,10 @@ const fullCapture = !!process.env.WIR_FULL_TRACE;
 // container, from the repository's folder:
 //   docker run --rm --init --ipc=host -e WIR_BROWSER=firefox -v "$PWD":/wir -w /wir/test-plans/playwright \
 //     mcr.microsoft.com/playwright:v1.58.2-noble node node_modules/@playwright/test/cli.js test
+// WIR_BROWSER=chrome or msedge runs the Google Chrome or Microsoft Edge installed on this computer, without a window
+// and with a new, empty profile (the Windows PC, 2026-12-25).
 // A name it does not know is refused, so a misspelt one never passes as a green run of another browser.
-const BROWSERS = ['chromium', 'firefox', 'webkit'] as const;
+const BROWSERS = ['chromium', 'firefox', 'webkit', 'chrome', 'msedge'] as const;
 const browser = (process.env.WIR_BROWSER || 'chromium') as typeof BROWSERS[number];
 if (!BROWSERS.includes(browser)) {
   throw new Error(`WIR_BROWSER=${process.env.WIR_BROWSER}: expected one of ${BROWSERS.join(', ')}`);
@@ -73,6 +75,6 @@ export default defineConfig({
     video: 'off',
   },
   projects: [
-    { name: browser, use: { browserName: browser } },
+    { name: browser, use: browser === 'chrome' || browser === 'msedge' ? { browserName: 'chromium', channel: browser } : { browserName: browser } },
   ],
 });

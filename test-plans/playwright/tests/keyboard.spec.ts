@@ -334,7 +334,9 @@ test('[WIR-W24-105] planted: the walk finds a focus drawn with no outline, a con
       const bar = document.createElement('div');
       bar.id = 'w24-planted-bar';
       bar.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:110px;background:#fff;z-index:9999';
-      document.body.appendChild(bar);
+      // first in the page: the walk begins with a click on this bar, and from the page's end an installed Chrome or Edge
+      // tabs out to the browser's own controls (Playwright's Chromium comes round), so the walk would see no control
+      document.body.prepend(bar);
     });
     const r = await walk(page);
     expect(r.stops.some((s) => /^button\.tab-btn/.test(s.desc) && !s.outline && !s.borderChanged), 'a tab button with no focus shown').toBe(true);

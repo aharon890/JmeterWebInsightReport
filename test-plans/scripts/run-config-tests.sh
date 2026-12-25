@@ -1,20 +1,22 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Configuration & Runtime Scenario Tests (C01-C53)
+#  Configuration & Runtime Scenario Tests (C01-C55)
 #  Defaults, paths, JUnit XML, Apdex, ramp-up, timestamp filenames, output logging
 #
 #  C01-C16 are the original configuration cases. C17-C31 cover output paths: every
 #  one corresponds to a finding that was reproduced against a real JMeter run and was
 #  invisible to this suite. C30 asserts the logging that makes the rest assertable. C49-C51 are the
 #  settings in a real JMeter, case by case (settings-cases.js), and C52-C53 the language, the time zone and a
-#  daylight-saving change of the machine that builds the report (builder-machine.js): see their blocks at the end.
+#  daylight-saving change of the machine that builds the report (builder-machine.js), C54 the server metrics held to
+#  Prometheus' own answers (server-recordings.py) and C55 the collector's connection (collector-connection.py): see
+#  their blocks at the end.
 #
 #  Assumes the plugin is already deployed (run ./scripts/build-and-deploy.sh).
 #
 #  --stages C01-C23: run only the stages numbered in that range (C17b is 17). The
 #  stages write their own folders, so two ranges can run at once: run-release.sh
 #  runs C01-C23 beside C24-C48, halving the longest runner it has, C49 in a lane of its own
-#  and C50-C53 after the two runners of its shortest lane. Keep C01-C11 in one range: C02-C04
+#  and C50-C55 after the two runners of its shortest lane. Keep C01-C11 in one range: C02-C04
 #  and C11 read C01's report, C06 reads C05's.
 # =============================================================================
 set -uo pipefail
@@ -2945,6 +2947,100 @@ if stage_on C52; then
 fi
 if stage_on C53; then
     builder_stage C53 "The building machine's time zone, and a daylight-saving change"
+fi
+
+# -----------------------------------------------------------------------------
+# C54: the server side held to Prometheus' own answers (M-WIR-ROBUSTNESS-04). test-plans/server-recordings/ holds what a
+#      real Prometheus answered to every catalogue query of a component type over one window, and Prometheus' own
+#      numbers over that window; its README says how each set was made. Each set is collected twice, from a stand-in that
+#      answers only the questions the set holds (--prometheus-url) and from its files (--recording), and reported by
+#      jmeter -g with one assert a metric and reducer. server-recordings.py judges: the questions asked, both payloads
+#      point for point, every number, its verdict, and the points, coverage, instances and hole it stands on.
+#      WIR_SERVER_PLANT plants a fault in the stand-in: the stage must go red. WIR_SERVER_RECORDINGS names another folder
+#      of sets, to try a new recording before it is committed.
+# -----------------------------------------------------------------------------
+recorded_set() {   # <set> <port> -- one set through both routes and the report, into $C54_DIR/<set>
+    local name="$1" port="$2" set="$C54_SETS_DIR/$1" work="$C54_DIR/$1" flags recording_flags
+    "$PYTHON" "$TEST_PLANS/scripts/server-recordings.py" prepare "$set" "$work" || return 1
+    read -r -a flags < "$work/flags.txt"
+    read -r -a recording_flags < "$work/recording-flags.txt"
+    "$PROJECT_DIR/scripts/wir-collect.sh" --jtl "$work/run.jtl" --annotations "$work/annotations.json" --no-wait \
+        --out "$work/live.json" --prometheus-url "http://127.0.0.1:$port/$name/api/v1" ${flags[@]+"${flags[@]}"} \
+        > "$work/live.txt" 2>&1 || { echo "$name: wir-collect --prometheus-url exited $?"; return 1; }
+    "$PROJECT_DIR/scripts/wir-collect.sh" --jtl "$work/run.jtl" --annotations "$work/annotations.json" --no-wait \
+        --out "$work/replayed.json" --recording "$work/recording" "${recording_flags[@]}" \
+        > "$work/replayed.txt" 2>&1 || { echo "$name: wir-collect --recording exited $?"; return 1; }
+    WIR_RUNTIME_LOG="$work/jmeter.log" run_jmeter -g "$work/run.jtl" -o "$work/report" \
+        -Jwebinsight.report.annotations="$work/annotations.json" \
+        -Jwebinsight.report.servermetrics="$work/live.json" > "$work/report.txt" 2>&1 \
+        || { echo "$name: jmeter -g exited $?"; return 1; }
+    PYTHONIOENCODING=utf-8 "$PYTHON" "$TEST_PLANS/scripts/server-recordings.py" check "$set" "$work" "$C54_DIR/requests.jsonl"
+}
+
+if stage_on C54; then
+echo "[C54] Server metrics held to Prometheus' own answers..."
+C54_DIR="$RESULTS/C54"
+C54_SETS_DIR="${WIR_SERVER_RECORDINGS:-$TEST_PLANS/server-recordings}"
+rm -rf "$C54_DIR"; mkdir -p "$C54_DIR"
+if ! require_python; then
+    record C54 "Server metrics held to Prometheus' own answers" FAIL "needs Python 3"
+else
+    "$PYTHON" "$TEST_PLANS/scripts/server-recordings.py" serve "$C54_SETS_DIR" "$C54_DIR" 48200 48299 \
+        > "$C54_DIR/stand-in.txt" 2>&1 &
+    C54_PID=$!
+    for _ in $(seq 1 100); do [[ -s "$C54_DIR/port" ]] && break; sleep 0.1; done
+    C54_PORT="$(cat "$C54_DIR/port" 2>/dev/null)"
+    C54_SETS=0
+    C54_RUNNING=()
+    for C54_SET in "$C54_SETS_DIR"/*/set.json; do
+        C54_SET="$(basename "$(dirname "$C54_SET")")"
+        recorded_set "$C54_SET" "$C54_PORT" > "$C54_DIR/$C54_SET.txt" 2>&1 &
+        C54_RUNNING+=("$!")
+        C54_SETS=$((C54_SETS + 1))
+        # By their ids: a bare wait would wait for the stand-in too
+        if (( C54_SETS % ${WIR_JOBS:-4} == 0 )); then wait "${C54_RUNNING[@]}"; C54_RUNNING=(); fi
+    done
+    (( ${#C54_RUNNING[@]} == 0 )) || wait "${C54_RUNNING[@]}"
+    touch "$C54_DIR/stop"
+    wait "$C54_PID"
+    C54_CHECKS="$(cat "$C54_DIR"/*.txt | grep -cE $'\t(PASS|FAIL)\t')"
+    C54_FAILS="$(cat "$C54_DIR"/*.txt | grep -cE $'\tFAIL\t')"
+    C54_GREEN="$(grep -lE ': [0-9]+ checks, [0-9]+ pass, 0 fail$' "$C54_DIR"/*.txt | wc -l | tr -d ' ')"
+    for C54_SET in "$C54_DIR"/*.txt; do
+        # What failed in it, or its last line when it stopped before its checks
+        if grep -qE $'\t(PASS|FAIL)\t' "$C54_SET"; then grep -E $'\tFAIL\t' "$C54_SET" | head -8; else tail -1 "$C54_SET"; fi \
+            | cut -c1-300 | sed 's/^/    /'
+    done
+    if (( C54_SETS > 0 && C54_GREEN == C54_SETS )); then
+        record C54 "Server metrics held to Prometheus' own answers" PASS "$C54_SETS sets, $C54_CHECKS checks, 0 fail -- see $C54_DIR"
+    else
+        record C54 "Server metrics held to Prometheus' own answers" FAIL "$C54_GREEN of $C54_SETS sets green, $C54_FAILS of $C54_CHECKS checks fail -- see $C54_DIR"
+    fi
+fi
+fi
+
+# -----------------------------------------------------------------------------
+# C55: how wir-collect reaches a Prometheus (M-WIR-ROBUSTNESS-04): a certificate it must refuse and a trust store, a proxy
+#      with and without a tunnel, the token's variable unset or empty and refused for one series, redirects. Its cases,
+#      where each expected value comes from, and WIR_CONNECTION_PLANT's faults are in collector-connection.py.
+# -----------------------------------------------------------------------------
+if stage_on C55; then
+echo "[C55] The collector's connection: TLS, proxy, redirect, token..."
+C55_LOG="$RESULTS/C55.txt"
+C55_JAR="$(ls "$JMETER_EXT"/jmeter-web-insight-report-*.jar 2>/dev/null | head -1)"
+if ! require_python || ! command -v keytool >/dev/null 2>&1 || ! command -v openssl >/dev/null 2>&1; then
+    record C55 "The collector's connection: TLS, proxy, redirect, token" FAIL "needs Python 3, keytool (the JDK) and openssl"
+else
+    PYTHONIOENCODING=utf-8 "$PYTHON" "$TEST_PLANS/scripts/collector-connection.py" "$RESULTS/C55" "$C55_JAR" > "$C55_LOG" 2>&1
+    C55_RC=$?
+    if grep -q $'\tFAIL\t' "$C55_LOG"; then grep $'\tFAIL\t' "$C55_LOG" | cut -c1-300 | sed 's/^/    /'; fi
+    C55_SUMMARY="$(tail -1 "$C55_LOG" | cut -c1-200)"
+    if [[ $C55_RC == 0 && "$C55_SUMMARY" == *" checks, "*" pass, 0 fail" ]]; then
+        record C55 "The collector's connection: TLS, proxy, redirect, token" PASS "${C55_SUMMARY#connection: } -- see $C55_LOG"
+    else
+        record C55 "The collector's connection: TLS, proxy, redirect, token" FAIL "${C55_SUMMARY#connection: } -- see $C55_LOG"
+    fi
+fi
 fi
 
 print_summary "CONFIGURATION TEST SUMMARY"
