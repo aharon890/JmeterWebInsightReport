@@ -970,10 +970,9 @@
             // stricter reading of it. The check used to require `chartData.runId` to be present
             // before comparing, which meant the one payload that cannot prove it belongs here —
             // an UNIDENTIFIED one — was the one payload that walked through. That is reachable
-            // without contriving anything: this run's payload rename can fail while the HTML's
-            // succeeds (ArtifactPublication.publish treats only the HTML as critical), leaving
-            // a NEW page beside an OLD web-insight-data.js; and a payload written by a plugin
-            // from before run identity existed has no id at all. Both drew twelve charts from
+            // without contriving anything: a page copied without its data file into a folder that
+            // holds another run's is a NEW page beside an OLD web-insight-data.js; and a payload
+            // written by a plugin from before run identity existed has no id at all. Both drew twelve charts from
             // another run under this run's headings, silently. Every payload this plugin writes
             // carries an id — ReportDataSerializer puts it first in the map — so demanding one
             // costs nothing a correct set can pay.

@@ -455,6 +455,12 @@ public final class ReportRebuild {
             return artifacts;
         } finally {
             deleteCollectedPayload(config);
+            RunDataRecorder unpublished = config.getRunDataRecorder();
+            if (unpublished != null) {
+                // The report it was recorded for was not written
+                config.setRunDataRecorder(null);
+                unpublished.discard();
+            }
         }
     }
 

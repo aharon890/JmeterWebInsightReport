@@ -405,9 +405,10 @@ public class WebInsightReportGenerator {
      * WRITTEN about a file that then failed to publish, and that is a known and documented
      * inaccuracy in one file, but the console summary and the exit code must not repeat it.
      *
-     * <p>The report itself is the exception that propagates. Everything else is recorded and
-     * survivable — a run with no JUnit XML is a diminished run, a run with no HTML is a failed
-     * one.
+     * <p>The report itself is the exception that propagates: the HTML, and the chart data it loads
+     * when that is a file of its own. Everything else is recorded and survivable — a run with no
+     * JUnit XML is a diminished run, a run with no HTML, or with an HTML that has nothing to draw,
+     * is a failed one.
      */
     private static void publishOrRecord(ArtifactPublication publication, ReportArtifacts artifacts,
                                         File outputDir) throws IOException {
@@ -426,8 +427,9 @@ public class WebInsightReportGenerator {
                         artifacts.outputDirectory().getPath());
             }
             // Nothing may outlive the report: a CI/CD JSON beside an HTML that never
-            // landed is a summary of a file that does not exist.
-            failures = publication.publish(artifacts.html());
+            // landed is a summary of a file that does not exist, and an HTML beside chart data
+            // that never landed is a page with no charts over a report that had them.
+            failures = publication.publish(artifacts.html(), artifacts.file(ReportArtifacts.Kind.DATA));
         }
 
         IOException reportFailure = null;
@@ -447,6 +449,11 @@ public class WebInsightReportGenerator {
                     ReportArtifacts.describe(failure.cause()), failure.cause());
             if (kind == ReportArtifacts.Kind.HTML) {
                 reportFailure = failure.cause();
+            } else if (kind == ReportArtifacts.Kind.DATA) {
+                // Staged first, so moved first: when it fails, nothing else has been touched.
+                reportFailure = new IOException("the chart data " + ReportArtifacts.describe(failure.cause())
+                        + " - nothing of this run was published, and an earlier report there is as it was",
+                        failure.cause());
             }
         }
         if (reportFailure != null) {

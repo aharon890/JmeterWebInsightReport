@@ -174,6 +174,34 @@ class ArtifactPublicationTest {
         assertEquals(0, strayTempFiles(), "and the abandoned staging files are cleaned up");
     }
 
+    /**
+     * A page whose chart data is a file of its own is no report without it: the data is staged first, so when it
+     * cannot be published nothing else is, and the earlier set in the directory is whole.
+     */
+    @Test
+    void nothingIsPublishedOnceTheChartDataHasFailed() throws IOException {
+        File data = file("data.js");
+        File html = file("report.html");
+        File json = file("report.json");
+        Files.writeString(html.toPath(), "earlier page");
+        Files.writeString(json.toPath(), "earlier summary");
+        assertTrue(new File(data, "keep").mkdirs(), "a folder that is not empty where the chart data goes");
+
+        List<ArtifactPublication.Failure> failures;
+        try (ArtifactPublication publication = new ArtifactPublication()) {
+            publication.stage(data, "window.__WIR_DATA__ = {}");
+            publication.stage(html, "new page");
+            publication.stage(json, "new summary");
+            failures = publication.publish(html, data);
+        }
+
+        assertEquals(1, failures.size(), "it stopped at the chart data rather than carrying on");
+        assertEquals(data, failures.get(0).target());
+        assertEquals("earlier page", Files.readString(html.toPath()));
+        assertEquals("earlier summary", Files.readString(json.toPath()));
+        assertEquals(0, strayTempFiles(), "and the abandoned staging files are cleaned up");
+    }
+
     @Test
     void closingAfterAFullPublishIsHarmless() throws IOException {
         File html = file("report.html");
