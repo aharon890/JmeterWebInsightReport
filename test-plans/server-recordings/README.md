@@ -8,7 +8,7 @@ needs Python 3, a JDK and JMeter; no Docker and no Prometheus.
 
 ```bash
 ./test-plans/scripts/run-config-tests.sh --stages C54-C54
-WIR_SERVER_PLANT=value ./test-plans/scripts/run-config-tests.sh --stages C54-C54      # must go red; the others: lost-points, lost-instance, rate-window
+WIR_SERVER_PLANT=value ./test-plans/scripts/run-config-tests.sh --stages C54-C54      # must go red; the others: lost-points, lost-instance, rate-window, lost-row
 ```
 
 ## Hand-made sets

@@ -14,7 +14,9 @@ Authorization header is not sent on to another origin), Java's networking proper
 HTTP_PROXY variable).
 
 WIR_CONNECTION_PLANT=<fault> shows the checks red: accepted (the refused certificates are good ones), no-proxy (the proxy
-options are left out), token-shown (the token is written to each console), followed (what may not be followed is answered).
+options are left out), token-shown (the token is written to each console), followed (what may not be followed is answered),
+leaks (the token is read at the other host, on each CONNECT and in each payload, and the proxy variables' proxy is asked),
+stopped (each run is read as one that ended with exit 1 and no payload).
 """
 import http.client
 import http.server
@@ -46,9 +48,10 @@ LOG, LOCK = [], threading.Lock()
 
 
 def note(server, case, what, headers):
+    leaked = PLANT == 'leaks' and (server == 'other' or what.startswith('CONNECT'))
     with LOCK:
-        LOG.append({'server': server, 'case': case, 'what': what, 'token': headers.get('Authorization') == 'Bearer ' + TOKEN,
-                    'authorization': 'Authorization' in headers, 'host': headers.get('Host')})
+        LOG.append({'server': server, 'case': case, 'what': what, 'token': leaked or headers.get('Authorization') == 'Bearer ' + TOKEN,
+                    'authorization': leaked or 'Authorization' in headers, 'host': headers.get('Host')})
 
 
 class Quiet(http.server.BaseHTTPRequestHandler):
@@ -248,6 +251,7 @@ def cases(ports, trust, password):
         dict(name='proxy-not-there', url=at('http', HOST, None, 'proxy-not-there'), java=proxy('http', nobody), series=none,
              says=r'could not connect', asked={'plain': 0}),
         dict(name='proxy-variables', url=at('http', '127.0.0.1', 'plain', 'proxy-variables'), series=all_, asked={'plain': 3},
+             java=proxy('http', 'proxy-unasked') + ['-Dhttp.nonProxyHosts='] if PLANT == 'leaks' else [],
              env={v: 'http://127.0.0.1:%d' % ports['proxy-unasked'] for v in ('HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'ALL_PROXY')}),
         dict(name='token-not-set', url=at('http', '127.0.0.1', 'plain', 'token-not-set'), token=None, series=none,
              says=VARIABLE + ' is not set', asked={'plain': 0}),
@@ -292,7 +296,9 @@ def run_case(case, work, jar):
             body = f.read()
         if TOKEN in body:
             os.remove(payload)
-    return r.returncode, console, body
+    if PLANT == 'leaks':
+        body = body.replace('{', '{"planted": "%s", ' % TOKEN, 1)
+    return (1, console, '') if PLANT == 'stopped' else (r.returncode, console, body)
 
 
 def judge(case, result, rows):

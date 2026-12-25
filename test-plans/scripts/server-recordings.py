@@ -27,7 +27,8 @@ Prometheus, replayed by a stand-in that answers only the questions it holds, so 
 
 WIR_SERVER_PLANT=<fault> shows the checks red: value (the stand-in moves one point of every answer), lost-points (it
 leaves out three points in a row), lost-instance (it leaves out the last instance), rate-window (its targets report
-twice the scrape interval, so WIR asks for another rate window than the recording's).
+twice the scrape interval, so WIR asks for another rate window than the recording's), lost-row (the check reads the
+payload without its first series and the report's JSON without its first assert).
 
 Prometheus' own numbers: <across>(<reduce>_over_time((((Q) > -Inf) < +Inf)[<window>:<step>])) at the window's end. The
 comparison drops NaN and infinity, which WIR does not judge. The window starts on a whole step, so the subquery reads
@@ -777,6 +778,9 @@ def cmd_check(args):
 
     # 2. The two payloads: each series point for point what Prometheus answered, by either route.
     live, replayed = load(os.path.join(work, 'live.json')), load(os.path.join(work, 'replayed.json'))
+    lost_row = os.environ.get('WIR_SERVER_PLANT') == 'lost-row'
+    if lost_row:
+        del live['series'][0]
     for route, payload in (('--prometheus-url', live), ('--recording', replayed)):
         # A series is known by its component and its query, so Kafka's total and final lag, one query, are one series.
         by_key = {(s.get('component'), s.get('resolvedQuery')): s for s in payload['series']}
@@ -798,6 +802,8 @@ def cmd_check(args):
     json_rows = {a['id']: a for a in load(os.path.join(work, 'report', 'web-insight-report.json'))['serverAsserts']}
     page_rows = {a['id']: a for a in page_data(os.path.join(work, 'report', 'web-insight-report.html'))['serverKpis']}
     asserts = asserts_of(metrics, header)
+    if lost_row:
+        del json_rows[asserts[0][0]['id']]
     checks.hold('server asserts in the JSON', len(asserts), len(json_rows))
     for a, kind, value, m in asserts:
         key = a['id']
@@ -831,7 +837,9 @@ def cmd_check(args):
         page = page_rows.get(metric.replace('/', '--') + '--' + kind)
         checks.number('by hand: ' + key, value, page and page['actual'], note=why)
     for metric, want in header.get('figures', {}).items():
-        row = json_rows[metric.replace('/', '--')]
+        row = json_rows.get(metric.replace('/', '--'))
+        if row is None:
+            continue                                        # said above: a row in the JSON and on the page
         gap = want['gap'] and {'from': iso(start + want['gap'][0] * 1000), 'to': iso(start + want['gap'][1] * 1000)}
         checks.hold('by hand: what %s stands on' % metric,
                     [want['instances'], want['points'], round(want['points'] / want['expected'], 4), gap],
