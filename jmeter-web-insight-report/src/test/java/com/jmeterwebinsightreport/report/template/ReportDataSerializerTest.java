@@ -1060,6 +1060,20 @@ class ReportDataSerializerTest {
         assertEquals(300, removed.get("baseSamples").asLong());
     }
 
+    @Test
+    void aComparedRowNamesTheFiguresThatCrossedAThreshold() throws Exception {
+        ReportData baseline = createFullReportData();
+        ReportData current = createFullReportData();
+        com.jmeterwebinsightreport.core.model.SamplerStatistics worse = current.getSamplerStatistics().get(0);
+        worse.setPercentile95(worse.getPercentile95() * 0.5);        // faster
+        worse.setErrorRate(worse.getErrorRate() + 6.7);              // and failing more often
+        JsonNode diffs = comparedChartData(baseline, current).get("comparisonDiffs");
+        assertTrue(diffs.get(0).path("regression").asBoolean());
+        assertEquals("[\"errorRate\"]", diffs.get(0).path("crossed").toString());
+        assertFalse(diffs.get(1).path("regression").asBoolean(true));
+        assertEquals("[]", diffs.get(1).path("crossed").toString());
+    }
+
     // --- Spec 004: the payload names the pair's tools ---
 
     private JsonNode comparedChartData(ReportData baseline, ReportData current) throws Exception {

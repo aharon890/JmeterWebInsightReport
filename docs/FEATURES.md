@@ -929,8 +929,9 @@ Regression detection thresholds are configurable. Default: P95 increase >10% or 
 Auto-generated summary in the **Notes tab** when baseline comparison exists. Shows:
 - Overall: the two runs' Σ Total rows, the baseline's and this run's, each counted per sample over its
   whole run and written as that run's own Samplers Σ Total row
-- List of regressed samplers (with % change)
-- List of improved samplers (with % change)
+- List of regressed samplers, each with the change that made it one ("+6.7 points Error %"): every figure that
+  crossed its threshold, by the Compare tab's own verdict
+- List of improved samplers: P95 down by more than 5 %, and no threshold crossed. A sampler is in one list, never both
 - New samplers not in baseline
 
 Updates live when regression thresholds are adjusted via the Compare tab controls.

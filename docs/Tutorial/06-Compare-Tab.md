@@ -209,9 +209,12 @@ Auto-generated in the **Notes tab** when baseline comparison exists:
   columns: each written as that run's own Samplers Σ Total row is, as a JMeter user reads two
   Aggregate Reports' TOTAL rows side by side. Each run's whole run is counted per sample, never
   added up from the rows.
-- Regressed samplers with their P95 % change (the top three, then "…and N more"); a removed
-  sampler is listed as "(removed)"
-- Improved samplers — P95 down by more than 5 % — likewise
+- Regressed samplers, the same ones the Compare table marks REGRESSION, each with the change that made it one:
+  every figure that crossed its threshold, the error rate in points and the others in percent
+  (`Login (+6.7 points Error %, +12.0% Mean)`). Three are named, the largest P95 change first, then "…and N more";
+  a removed sampler is listed as "(removed)"
+- Improved samplers — P95 down by more than 5 % and no threshold crossed — likewise, with their P95 change. A
+  sampler that got faster but failed more often is a regression, and only that
 - New samplers not in baseline
 
 Rebuilt each time you press **Apply** on the Compare tab's threshold controls.

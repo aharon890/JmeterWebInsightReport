@@ -77,6 +77,13 @@ public class ComparisonResult {
     /** What the whole-run comparison is called, as the CI/CD JSON calls the whole run. */
     public static final String WHOLE_RUN = "Whole run";
 
+    /** The five figures a threshold judges, as the page's rows name them ({@link SamplerDiff#getCrossed}). */
+    public static final String ERROR_RATE = "errorRate";
+    public static final String MEAN = "mean";
+    public static final String P95 = "p95";
+    public static final String P99 = "p99";
+    public static final String THROUGHPUT = "throughput";
+
     public ReportData getBaseline() { return baseline; }
     public ReportData getCurrent() { return current; }
     public List<SamplerDiff> getSamplerDiffs() { return samplerDiffs; }
@@ -140,6 +147,8 @@ public class ComparisonResult {
         private final Double deltaErrorRate;
         private final Double deltaThroughput;
         private final boolean regression;
+        /** The figures that crossed their threshold: what made a regression one. */
+        private final List<String> crossed;
         private final boolean isNew;
         /** Present in the baseline but gone from the current run. */
         private final boolean removed;
@@ -166,37 +175,38 @@ public class ComparisonResult {
                 this.deltaThroughput = current.getThroughput() - baseline.getThroughput();
 
                 // Check each enabled threshold for regression
-                boolean regressed = false;
+                List<String> over = new ArrayList<>();
 
                 if (thresholds.isEnabled(thresholds.getP95PctChangeThreshold())) {
                     double p95PctChange = baseline.getPercentile95() > 0
                             ? (deltaP95 / baseline.getPercentile95()) * 100.0
                             : (deltaP95 > 0 ? 100.0 : 0);
-                    if (p95PctChange > thresholds.getP95PctChangeThreshold()) regressed = true;
+                    if (p95PctChange > thresholds.getP95PctChangeThreshold()) over.add(P95);
                 }
                 if (thresholds.isEnabled(thresholds.getErrorRateChangeThreshold())) {
                     double errorIncrease = deltaErrorRate != null ? deltaErrorRate : 0;
-                    if (errorIncrease > thresholds.getErrorRateChangeThreshold()) regressed = true;
+                    if (errorIncrease > thresholds.getErrorRateChangeThreshold()) over.add(ERROR_RATE);
                 }
                 if (thresholds.isEnabled(thresholds.getMeanPctChangeThreshold())) {
                     double meanPctChange = baseline.getMeanResponseTime() > 0
                             ? (deltaMean / baseline.getMeanResponseTime()) * 100.0
                             : (deltaMean > 0 ? 100.0 : 0);
-                    if (meanPctChange > thresholds.getMeanPctChangeThreshold()) regressed = true;
+                    if (meanPctChange > thresholds.getMeanPctChangeThreshold()) over.add(MEAN);
                 }
                 if (thresholds.isEnabled(thresholds.getP99PctChangeThreshold())) {
                     double p99PctChange = baseline.getPercentile99() > 0
                             ? (deltaP99 / baseline.getPercentile99()) * 100.0
                             : (deltaP99 > 0 ? 100.0 : 0);
-                    if (p99PctChange > thresholds.getP99PctChangeThreshold()) regressed = true;
+                    if (p99PctChange > thresholds.getP99PctChangeThreshold()) over.add(P99);
                 }
                 if (thresholds.isEnabled(thresholds.getThroughputPctChangeThreshold())) {
                     double tpPctChange = baseline.getThroughput() > 0
                             ? ((baseline.getThroughput() - current.getThroughput()) / baseline.getThroughput()) * 100.0
                             : 0;
-                    if (tpPctChange > thresholds.getThroughputPctChangeThreshold()) regressed = true;
+                    if (tpPctChange > thresholds.getThroughputPctChangeThreshold()) over.add(THROUGHPUT);
                 }
-                this.regression = judged && regressed;
+                this.crossed = judged ? over : new ArrayList<>();
+                this.regression = !this.crossed.isEmpty();
             } else {
                 // New (no baseline) or removed (no current): no deltas to compute. A removed
                 // sampler counts as a regression — an endpoint that stopped being exercised
@@ -206,6 +216,7 @@ public class ComparisonResult {
                 this.deltaP99 = null;
                 this.deltaErrorRate = null;
                 this.deltaThroughput = null;
+                this.crossed = new ArrayList<>();
                 this.regression = judged && (current == null);
             }
         }
@@ -219,6 +230,9 @@ public class ComparisonResult {
         public Double getDeltaErrorRate() { return deltaErrorRate; }
         public Double getDeltaThroughput() { return deltaThroughput; }
         public boolean isRegression() { return regression; }
+        /** The figures that crossed their threshold ({@link #ERROR_RATE} and the four beside it): empty for a row that
+         *  is no regression, and for a removed sampler, which is one without a figure. */
+        public List<String> getCrossed() { return Collections.unmodifiableList(crossed); }
         public boolean isNew() { return isNew; }
         public boolean isRemoved() { return removed; }
 

@@ -7282,36 +7282,38 @@ function applyComparisonThresholds() {
     var judged = globalChartData.comparisonDiffs.slice();
     if (globalChartData.comparisonTotal) judged.push(globalChartData.comparisonTotal);
     judged.forEach(function (diff) {
+        diff.crossed = [];
         if (diff.isNew) { diff.regression = false; return; }
         /* Java counts a removed sampler as a regression whatever the thresholds say: an endpoint
            that stopped being exercised is the change a gate should catch. It carries no deltas,
            so every check below skipped it and Apply cleared the flag. */
         if (diff.removed) { diff.regression = true; return; }
 
-        var regressed = false;
+        /* the figures that crossed their threshold, as Java names them: What Changed says which */
+        var crossed = diff.crossed;
 
         var p95Pct = comparisonPctIncrease(diff.currP95, diff.deltaP95);
         if (p95Th >= 0 && p95Pct != null) {
-            if (p95Pct > p95Th) regressed = true;
+            if (p95Pct > p95Th) crossed.push('p95');
         }
         if (errTh >= 0 && diff.deltaErrorRate != null) {
-            if (diff.deltaErrorRate > errTh) regressed = true;
+            if (diff.deltaErrorRate > errTh) crossed.push('errorRate');
         }
         var meanPct = comparisonPctIncrease(diff.currMean, diff.deltaMean);
         if (meanTh >= 0 && meanPct != null) {
-            if (meanPct > meanTh) regressed = true;
+            if (meanPct > meanTh) crossed.push('mean');
         }
         var p99Pct = comparisonPctIncrease(diff.currP99, diff.deltaP99);
         if (p99Th >= 0 && p99Pct != null) {
-            if (p99Pct > p99Th) regressed = true;
+            if (p99Pct > p99Th) crossed.push('p99');
         }
         if (tpTh >= 0 && diff.deltaThroughput != null && diff.currThroughput != null) {
             var baseTp = diff.currThroughput - diff.deltaThroughput;
             var tpPct = baseTp > 0 ? ((baseTp - diff.currThroughput) / baseTp) * 100.0 : 0;
-            if (tpPct > tpTh) regressed = true;
+            if (tpPct > tpTh) crossed.push('throughput');
         }
 
-        diff.regression = regressed;
+        diff.regression = crossed.length > 0;
     });
 
     /* Re-render comparison table and What Changed summary */
@@ -7564,6 +7566,44 @@ function whatChangedRequestText(d) {
     });
 }
 
+/**
+ * What made a compared row a regression, as What Changed names it: every figure that crossed its threshold, in the
+ * Compare table's column order, the error rate in points and the others in percent of the baseline
+ * ("+6.7 points Error %, +12.0% Mean"). The change is read as Apply judges it (comparisonPctIncrease), so a rise from
+ * a baseline of 0 is +100%.
+ */
+function regressionFigures(diff) {
+    var crossed = diff.crossed || [];
+    var signed = function (v) { return (v > 0 ? '+' : '') + v.toFixed(1); };
+    var change = {
+        errorRate: function () { return signed(diff.deltaErrorRate) + ' points Error %'; },
+        mean: function () { return signed(comparisonPctIncrease(diff.currMean, diff.deltaMean)) + '% Mean'; },
+        p95: function () { return signed(comparisonPctIncrease(diff.currP95, diff.deltaP95)) + '% P95'; },
+        p99: function () { return signed(comparisonPctIncrease(diff.currP99, diff.deltaP99)) + '% P99'; },
+        throughput: function () { return signed(comparisonPctIncrease(diff.currThroughput, diff.deltaThroughput)) + '% Throughput'; }
+    };
+    return Object.keys(change).filter(function (m) { return crossed.indexOf(m) !== -1; })
+        .map(function (m) { return change[m](); }).join(', ');
+}
+
+/**
+ * What Changed's three lists. Pure. A request is in one list at most: the Compare tab's verdict decides, so one that got
+ * faster and crossed another threshold is worse, never both (it was named in both lists, its fall in P95 quoted
+ * as what made it worse). Worst P95 change first, and the best first among the better.
+ */
+function whatChangedLists(diffs) {
+    var p95 = function (d) { return comparisonPctIncrease(d.currP95, d.deltaP95) || 0; };
+    var lists = { regressions: [], improvements: [], newSamplers: [] };
+    diffs.forEach(function (diff) {
+        if (diff.isNew) lists.newSamplers.push(diff);
+        else if (diff.regression) lists.regressions.push(diff);
+        else if (diff.p95PctChange != null && diff.p95PctChange < -5) lists.improvements.push(diff);
+    });
+    lists.regressions.sort(function (a, b) { return p95(b) - p95(a); });
+    lists.improvements.sort(function (a, b) { return p95(a) - p95(b); });
+    return lists;
+}
+
 function initWhatChanged(data) {
     var section = document.getElementById('whatChangedSection');
     var contentDiv = document.getElementById('whatChangedContent');
@@ -7572,34 +7612,10 @@ function initWhatChanged(data) {
 
     var diffs = data.comparisonDiffs;
 
-    /* Categorize samplers */
-    var regressions = [];
-    var improvements = [];
-    var newSamplers = [];
-
-    diffs.forEach(function (diff) {
-        if (diff.isNew) {
-            newSamplers.push(diff);
-            return;
-        }
-        if (diff.regression) {
-            regressions.push(diff);
-        }
-        if (diff.p95PctChange != null && diff.p95PctChange < -5) {
-            improvements.push(diff);
-        }
-    });
-
-    /* Sort regressions: highest p95PctChange first */
-    regressions.sort(function (a, b) {
-        return (b.p95PctChange || 0) - (a.p95PctChange || 0);
-    });
-
-    /* Sort improvements: most negative p95PctChange first (biggest improvement) */
-    improvements.sort(function (a, b) {
-        return (a.p95PctChange || 0) - (b.p95PctChange || 0);
-    });
-
+    var lists = whatChangedLists(diffs);
+    var regressions = lists.regressions;
+    var improvements = lists.improvements;
+    var newSamplers = lists.newSamplers;
 
     /* Truncate sampler name if too long */
     function truncateName(name, maxLen) {
@@ -7669,7 +7685,7 @@ function initWhatChanged(data) {
         var regNames = topReg.map(function (d) {
             /* A removed sampler has no P95 change to quote; it read "name ( P95)". */
             if (d.removed) return escapeHtml(truncateName(d.name)) + ' (removed)';
-            return escapeHtml(truncateName(d.name)) + ' (' + fmtPct(d.p95PctChange) + ' P95)';
+            return escapeHtml(truncateName(d.name)) + ' (' + regressionFigures(d) + ')';
         });
         html += regNames.join(', ');
         if (regressions.length > 3) html += ', \u2026and ' + (regressions.length - 3) + ' more';
