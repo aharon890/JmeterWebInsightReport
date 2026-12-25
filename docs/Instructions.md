@@ -769,18 +769,20 @@ nothing and demands that `--accept` refuse it.
 
 ## Run Everything
 
-The release tier, every runner below, in two phases (about 15 minutes on a 24-thread PC when the
-fixtures are current, where one after another took about 75):
+The release tier, every runner below, in three phases (about 15 minutes on a 24-thread PC when the
+fixtures are current, where one after another took about 75, and 3 more for the cost tests):
 
 ```bash
 ./test-plans/scripts/run-release.sh
 ```
 
-It builds and deploys once, runs every runner except the browser tests in nine lanes at the same
-time, then the browser tests alone (they use most of the CPU on their own, and time out beside
-the other runners). It writes each runner's log to `test-results/release/<runner>.log` and prints
-one line per runner with its count and time, and each phase's time. It exits with the number of
-failed runners. Only one release run at a time: a second one refuses while the first is running.
+It builds and deploys once, runs every runner except the browser tests and the cost tests in nine
+lanes at the same time, then the browser tests alone (they use most of the CPU on their own, and
+time out beside the other runners), then the cost tests alone (`run-cost-tests.sh`, about 3
+minutes: they time a build, a page and the listener, so they run with nothing beside them). It
+writes each runner's log to `test-results/release/<runner>.log` and prints one line per runner
+with its count and time, and each phase's time. It exits with the number of failed runners. Only
+one release run at a time: a second one refuses while the first is running.
 
 To run all tests in sequence, one runner at a time:
 
@@ -817,6 +819,9 @@ CMP_ID=CMP31 ./test-plans/scripts/generate-cmp-fixture.sh
 ./test-plans/scripts/run-family-fh-tests.sh     # F/H: external-data mode, negative and edge inputs
 ./test-plans/scripts/run-family-g-tests.sh      # G: Docker containers sharing one host mount
 ./test-plans/scripts/run-family-ij-extra-tests.sh  # I/J: title and JUnit rows on the -g and both-paths runs
+
+# 9. Long and heavy runs (L01-L07), alone: build time and heap, sizes, time to the first chart, the listener's overhead
+./test-plans/scripts/run-cost-tests.sh
 ```
 
 The config, error, title/JUnit and family runners do not build or deploy: they run against the
