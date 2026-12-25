@@ -23949,13 +23949,21 @@ WIR.serverKpis = (function () {
         return best;
     }
 
-    /** Nearest-rank: ceil(p/100 * n), clamped to [1, n]. Divide FIRST, as Java does. */
-    function nearestRank(values, percentile) {
+    /** The rank-th smallest value, counted from 1 and clamped to the values there are; NaN when none. */
+    function valueAt(values, rank) {
         if (!values.length) return NaN;
-        var sorted = values.slice().sort(ascending);
-        var rank = Math.ceil(percentile / 100.0 * sorted.length);
-        rank = Math.max(1, Math.min(sorted.length, rank));
-        return sorted[rank - 1];
+        return values.slice().sort(ascending)[Math.max(1, Math.min(values.length, rank)) - 1];
+    }
+
+    /** ResponseTimeDistribution.rank, JMeter's Aggregate Report's: round(n * p), p a 32-bit float as there. */
+    function percentileOf(values, percentile) {
+        var fraction = Math.fround(Math.fround(percentile) / 100);
+        return valueAt(values, fraction >= 1 ? values.length : Math.round(values.length * fraction));
+    }
+
+    /** A breach budget's level: ceil(p/100 * n), so no larger a share is set aside. Divide FIRST, as Java does. */
+    function nearestRank(values, percentile) {
+        return valueAt(values, Math.ceil(percentile / 100.0 * values.length));
     }
 
     /**
@@ -24068,7 +24076,7 @@ WIR.serverKpis = (function () {
                 points.forEach(function (p) { sum += p[1]; });
                 return fifteenDigits(sum / points.length);
             case 'last': return points[points.length - 1][1];
-            case 'p': return nearestRank(points.map(function (p) { return p[1]; }), reducer.percentile);
+            case 'p': return percentileOf(points.map(function (p) { return p[1]; }), reducer.percentile);
             case 'slope': return slopePerMinute(points);
             default: return NaN;
         }
