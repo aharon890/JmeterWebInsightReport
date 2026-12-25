@@ -119,7 +119,8 @@ hole. To see such a stretch, ask for the samples themselves (`count_over_time(he
 **`--recording DIR`** replays recorded Prometheus `query_range` responses, one file per query,
 named by the first 16 hex characters of the SHA-256 of the resolved query text:
 `<digest>.json`, where the digest is `printf '%s' 'up' | sha256sum | cut -c1-16`. A missing file
-reads as `EMPTY`, an unreadable one as `FAILED`. Use it for offline replay and for repeatable
+reads as `EMPTY`, an unreadable one as `FAILED`, and so does a count per minute that only an earlier version's
+recording holds ([The rate window](#the-rate-window)). Use it for offline replay and for repeatable
 tests.
 
 **`--csv FILE`** reads an export from anything that is not Prometheus. The format:
@@ -672,23 +673,37 @@ and it is filled the same way.
 
 **Counts per minute.** The catalogue's metrics in `/min` (restarts, deadlocks, GC pauses, evicted keys, slow queries)
 count what happened in the window and divide it back to one minute: `increase(x[4m]) * 60 / 240` at a 1 m scrape
-interval, plain `increase(x[1m])` at 15 s. So a steady count reads the same at every scrape interval and `--step`. A
-single event or a short burst does not, because the number is an average over the window:
+interval, plain `increase(x[1m])` at 15 s. They never count over less than a minute: where the window is shorter, at 5
+or 10 s, they are asked over `[1m]` too, and the rates keep their short window. The highest value each reads, measured
+on Prometheus 3.12:
 
-| One restart, scraped every | Rate window | Reads |
-|---|---|---|
-| 5 s | `[20s]` | 3 /min |
-| 15 s | `[1m]` | 1 /min |
-| 30 s | `[2m]` | 0.5 /min |
-| 1 m | `[4m]` | 0.25 /min |
+| Scraped every | Counted over | A steady 1 a minute | A steady 6 a minute | 5 events in one burst | One event |
+|---|---|---|---|---|---|
+| 5 s | `[1m]` | 1.09 | 6.55 | 5.45 | 1.09 |
+| 10 s | `[1m]` | 1.20 | 6.00 | 6.00 | 1.20 |
+| 15 s | `[1m]` | 1.33 | 6.67 | 6.67 | 1.33 |
+| 30 s | `[2m]` | 1.33 | 6.00 | 3.33 | 0.67 |
+| 1 m | `[4m]` | 1.00 | 6.00 | 1.67 | 0.33 |
 
-A limit of "more than 0" (`"gt": 0`, the safe default of `restarts`, `oom.kills`, `deadlocks` and the like) is right at
-every one of them. For a limit on a burst, scrape every 15 s, or at 5 or 10 s give `--rate-window 1m`, which counts over a
-whole minute, as at 15 s. An assert's own query is sent as written: for a count per minute in it write `60 * rate(x[${rateWindow}])`.
+- **A steady count reads about its own rate**, up to a third above it: the scrapes inside a window span a little less
+  than the window, and Prometheus stretches the count to its edges.
+- **A single event or a short burst is averaged over the window**, so it reads lower the wider the window is, and a wide
+  `--step` widens it too. For a limit on a burst, scrape every 15 s or faster. The first restart a counter ever sees
+  reads 1, 0.5 and 0.25 where the table says 1.09 to 1.33, 0.67 and 0.33: Prometheus stretches no count below zero.
+- **A limit of "more than 0"** (`"gt": 0`, the safe default of `restarts`, `oom.kills`, `deadlocks` and the like) is right
+  at every one of them.
+- **An event before the run can count.** The first judged point looks back over its whole window, so at a minute's
+  window an event up to a minute before the run started is in it, at 5 and 10 s as at 15 s.
 
-A `server-metrics.json` that version 5.2.1 or an earlier one collected at another window than `[1m]` holds these counts
-undivided. A newer report does not judge them (`NOT JUDGED`, "no series was collected"): run `wir-collect` again. One
-collected at 15 s reads as before.
+An assert's own query is sent as written: for a count per minute in it write `60 * rate(x[${rateWindow}])`.
+
+Version 5.2.1 and the earlier ones asked for these counts undivided, over the rate window itself. What they collected or
+recorded at another window than `[1m]` (at 15 s it is `[1m]`, and reads as before) is not judged by a newer version:
+
+- **A `server-metrics.json`** reads `NOT JUDGED`, "the payload has restarts under another query": run `wir-collect` again.
+- **A recording (`--recording DIR`)** is found by its query's text. An assert on such a count reads `NOT JUDGED`, "only an
+  earlier version's recording of restarts is there", and never as no data, so `"whenNoData": "pass"` does not pass it:
+  record the query again.
 
 Against `--prometheus-url`, `wir-collect` asks Prometheus for its active targets (`GET /api/v1/targets`,
 with the range queries' token) and takes the scrape interval most of them report: Prometheus's global

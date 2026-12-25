@@ -1001,7 +1001,9 @@ or one step and one scrape when that is wider (spec 010, `RateWindow.forScrapeAn
 or takes `--scrape-interval`/`--rate-window`, and the payload's `rateWindow`, written only when it is not `1m`, is what the
 mapper and the page fill the same slot with, in a catalogue query and in an assert's own query alike. A catalogue metric in
 `/min` is an `increase()` over that window, so filling it also divides it back to a minute (`RateWindow.fillPerMinute`, the
-page's `fillPerMinute`: `increase(x[4m]) * 60 / 240`). At one minute nothing is added: that text names the series in every
+page's `fillPerMinute`: `increase(x[4m]) * 60 / 240`), and a window under a minute is not used for it: the count is
+asked over `[1m]`, because Prometheus stretches a count to its window's edges and a short window multiplies that (a burst
+of 5 read 20 a minute at a 5 s scrape). At one minute nothing is added: that text names the series in every
 saved payload, and tools that fill the jar's catalogue themselves know the three slots only, so a fourth would break them. A
 new `/min` metric needs nothing but its `increase(x[${rateWindow}])` (`CatalogueTest` holds it). Where the metrics come from is **never** in the
 file (C8): the annotations file says *what* is expected of *which component*, the collector's
@@ -1543,7 +1545,9 @@ is not this JVM's: such a file is removed only once it is past the six-hour grac
 (`AtomicFileWriter.isStaleStaging`). `ArtifactPublication` collects the set and
 `publish()` moves them, payload before the HTML that loads it. Both are critical: when either cannot be
 moved, nothing after it is, and the run FAILED — a payload that fails is the first file moved, so an
-earlier report in the folder stays whole (F07). The set is **not** atomic — no
+earlier report in the folder stays whole (F07); a payload moved before an HTML that fails is put back from
+the copy kept until then, or deleted when there was none, and `Failure.leftBehind()` says when even that
+failed. The set is **not** atomic — no
 filesystem replaces N files at once — so `PublishLock` (a `FileChannel.lock` on
 `<outputDir>/.web-insight-publish.lock`, plus a `ReentrantLock` per path because `FileLock` is
 held by the JVM, not the thread) closes it in practice, and `RunIdentity` covers the residue.
@@ -1596,7 +1600,8 @@ The listener's end of the test catches every **Throwable**, not `Exception`: JMe
 `Error` thrown from `testEnded` without a word, skips every later listener's end and exits 0, and the
 likeliest one is a full heap. So `reportFailed` works with almost none — it drops the collected data first,
 arms an exit whose hook `NonZeroExit.prepare` registered before the build began, then prints and logs, each
-on its own. Keep that order (`EndOfRunErrorTest`, N33).
+on its own. Keep that order (`EndOfRunErrorTest`, N33). A run judged before the report failed keeps its verdict:
+`WebInsightReportGenerator.judged()` has it, and `reportFailed` prints it and honours `failonassert`.
 
 `ReportArtifacts.hasConfigProblem()` is deliberately *not* folded into `anyFailed()`: that one
 means "a planned artifact failed" and builds `incompleteReason()` from artifact names. Both

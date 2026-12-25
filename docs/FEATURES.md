@@ -707,8 +707,8 @@ when the two disagree.
   `[1m]` at 15 s, `[4m]` at 1 m, at the interval most of Prometheus's targets report or as given by
   `--scrape-interval` or `--rate-window`, and filled the same way in an assert's own
   query; the payload records it as `rateWindow` when it is not `1m`, and the report and the page fill from it. The
-  catalogue's counts in `/min` (restarts, deadlocks, GC pauses) are per minute at every window:
-  `increase(x[4m]) * 60 / 240`. `--env NAME`
+  catalogue's counts in `/min` (restarts, deadlocks, GC pauses) are divided back to one minute,
+  `increase(x[4m]) * 60 / 240`, and never taken over less than one. `--env NAME`
   picks the `serverMetrics.environments` entry `${env.*}` placeholders are resolved from (default:
   the file's `defaultEnv`), `--max-wait` sets how long a source may take to settle (default `10m`),
   and `--no-wait` takes what the sources hold now. Connection details are never in the file.
@@ -1137,8 +1137,8 @@ depend on it:
 
 - an incomplete artifact set — the report written but its `.json` or `.xml` missing — and, on a
   listener run, a total failure to produce anything, whatever stopped it: a folder that cannot be
-  written, a chart data file that cannot be put in place (nothing of the run is published then, and
-  an earlier report in the folder stays whole), a JMeter that ran out of memory building the
+  written, a page or a chart data file that cannot be put in place (nothing of the run is published
+  then, and an earlier report in the folder stays whole), a JMeter that ran out of memory building the
   report, a missing class;
 - **a gate that could not be built from what the file declared** — a rule naming an unknown
   metric, an unreadable target, no bands at all, or an annotations file that would not load;
@@ -1152,7 +1152,8 @@ opt-out buys back the exit code and nothing else — every marker still prints. 
 because JMeter itself fails the report-generation step.
 
 It does **not** cover the verdict. A FAIL gate is a working gate returning an answer, and exits 0
-unless `failonassert` asks otherwise. The line is between "the plugin did not check what you
+unless `failonassert` asks otherwise, also when the report then could not be drawn or published: a
+listener run that was judged prints its verdict line and honours the flag. The line is between "the plugin did not check what you
 asked" and "the plugin checked, and here is the answer".
 
 | What happened | Exit, by default | The flag that changes it |
@@ -1311,9 +1312,11 @@ For very large tests (data exceeding ~10MB), the report automatically switches t
   from the run itself — stand. The page then offers **no Download** of `report-annotations.json`:
   it never received the annotations, and a file saved from it would replace yours with an empty
   one. Drafts are kept per run (by the page's own run id), never under a shared key.
-- The page and its chart data are published together or not at all: when the `.js` file cannot be put
-  in place, nothing of the run is published, an earlier report in the folder stays whole, and the run
-  says `WEB-INSIGHT-REPORT: FAILED` with the file and the reason
+- The page and its chart data are published together or not at all: when either cannot be put in place,
+  nothing of the run is published, an earlier report in the folder stays whole (its chart data is put
+  back when it is the page that cannot be replaced), and the run says `WEB-INSIGHT-REPORT: FAILED` with
+  the file and the reason. Two cases are not covered: JMeter killed between the two moves, and a file
+  that cannot be put back either, which the line then names with where the earlier one is
 - This keeps the HTML file lightweight while preserving all interactivity
 - Configurable via `-Jwebinsight.report.externaldata=true` (force) and
   `-Jwebinsight.report.externaldata.threshold=<chars>` (auto-switch point, default

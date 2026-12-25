@@ -1231,8 +1231,8 @@ The console prints one clause per server component after the client verdict, for
   Against a live Prometheus `wir-collect` reads the interval most of its targets report and makes it the default
   `--step` too. Write
   `${rateWindow}` in an assert's own query for the same ([The rate window](16-Server-Reference.md#the-rate-window)).
-  A metric in `/min` is a count per minute whatever the window: a steady count reads the same at every scrape interval,
-  a single event is averaged over the window.
+  A metric in `/min` is a count per minute whatever the window, taken over a minute at least: a steady count reads about
+  its own rate at every scrape interval, a single event is averaged over the window.
 - **`slope` is per minute.** A least-squares fit over the judged window, in units per minute, so
   `"fail": {"gt": 1048576}` on a bytes series means "growing faster than 1 MiB a minute". Every
   surface writes it per minute: `fail > 1048576 B/min` on the board and in JUnit.

@@ -849,7 +849,7 @@ public class WebInsightReportListener extends ResultCollector {
         if (judged != null) {
             try {
                 failOnAssertIfAsked(judged);
-            } catch (Error e) {
+            } catch (RuntimeException | Error e) {
                 // Arranged before its line, as above.
             }
             try {
@@ -857,7 +857,7 @@ public class WebInsightReportListener extends ResultCollector {
                     System.out.println(ConsoleText.line(judged.verdictLine()));
                     sayConfigProblems(judged);
                 }
-            } catch (Error e) {
+            } catch (RuntimeException | Error e) {
                 // The report's own line and the exit code are still to come.
             }
         }

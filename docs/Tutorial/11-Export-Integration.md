@@ -705,7 +705,7 @@ reading `jmeter.log`, which by default has no Console appender at all:
 |---|---|---|
 | `WEB-INSIGHT-REPORT: OK <path>` | stdout | the report was published |
 | `WEB-INSIGHT-REPORT: INCOMPLETE - <reason>` | stderr | the report exists, a sibling does not; the reason names the artifact and why |
-| `WEB-INSIGHT-REPORT: FAILED <reason>` | stderr | no report was published; the reason names what stopped it, and an earlier report in the folder is as it was. `JMeter ran out of memory (Java heap space)` comes with the heap setting to raise, `JVM_ARGS=-Xmx4g`. The line under it names the exception class |
+| `WEB-INSIGHT-REPORT: FAILED <reason>` | stderr | no report was published; the reason names what stopped it, and an earlier report in the folder is as it was, unless the reason says otherwise. A run that was judged before that still prints its verdict line, and a listener run still honours `failonassert`. `JMeter ran out of memory (Java heap space)` comes with the heap setting to raise, `JVM_ARGS=-Xmx4g`. The line under it names the exception class |
 | `WEB-INSIGHT-REPORT: CONFIG ERROR - <reason>` | stderr | the artifacts are all there, but the gate is not the one your file declared; the reason says how many checks never ran and why. Printed for the client side, and for the server side under `webinsight.report.server.failonerror=true`; it always means the run exits non-zero (unless `failonerror=false`) |
 | `WEB-INSIGHT-REPORT: NEXT - <what to do>` | stdout | enabled server asserts are declared and no server data was given to this report: the window to export, the component/metric names, and the command that adds it |
 | `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - <reason>` | stderr | server checks the file asked for never ran — a failed collection, coverage under the floor, a server assert that cannot run, a refused payload. The report and the client verdict are complete and the exit code is unchanged |
@@ -1090,9 +1090,12 @@ For very large tests (chart data above the threshold, 10 MB by default):
   the header) say **UNAVAILABLE** and why, the header keeps the verdicts the
   run was judged by, and the page offers no Download of `report-annotations.json` — a file saved
   from a page that never received the annotations would replace yours with an empty one.
-- The page and its `.js` file are published together or not at all. When the `.js` file cannot be put in
-  place, nothing of the run is published, the earlier report in the folder stays whole, and the run ends
-  with `WEB-INSIGHT-REPORT: FAILED` and the file's path (exit 1 by default).
+- The page and its `.js` file are published together or not at all. When either cannot be put in place,
+  nothing of the run is published, the earlier report in the folder stays whole, and the run ends
+  with `WEB-INSIGHT-REPORT: FAILED` and the file's path (exit 1 by default). When it is the page that
+  cannot be replaced, the earlier `.js` file is put back. Two cases are not covered: JMeter killed between
+  the two moves, and a file that cannot be put back either, which the line then names with where the
+  earlier one is.
 - HTML file stays lightweight while preserving all interactivity
 - Controlled by two real properties:
 
