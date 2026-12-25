@@ -41,10 +41,12 @@ public final class ArtifactPublication implements AutoCloseable {
     public static final class Failure {
         private final File target;
         private final IOException cause;
+        private final String leftBehind;
 
-        Failure(File target, IOException cause) {
+        Failure(File target, IOException cause, String leftBehind) {
             this.target = target;
             this.cause = cause;
+            this.leftBehind = leftBehind;
         }
 
         public File target() {
@@ -53,6 +55,14 @@ public final class ArtifactPublication implements AutoCloseable {
 
         public IOException cause() {
             return cause;
+        }
+
+        /**
+         * For a critical artifact: what of the abandoned set could not be taken back out of the directory, in words;
+         * null when the directory is as it was.
+         */
+        public String leftBehind() {
+            return leftBehind;
         }
     }
 
@@ -66,7 +76,32 @@ public final class ArtifactPublication implements AutoCloseable {
         }
     }
 
+    /** A file already replaced, and the copy of what was there; {@code earlier} is null when nothing was. */
+    private static final class Replaced {
+        private final Path target;
+        private final Path earlier;
+
+        Replaced(Path target, Path earlier) {
+            this.target = target;
+            this.earlier = earlier;
+        }
+    }
+
+    /** {@link AtomicFileWriter#publish}, or a test's own that fails where a file system rarely does. */
+    interface Mover {
+        void move(Path staged, Path target) throws IOException;
+    }
+
     private final List<Staged> staged = new ArrayList<>(4);
+    private final Mover mover;
+
+    public ArtifactPublication() {
+        this(AtomicFileWriter::publish);
+    }
+
+    ArtifactPublication(Mover mover) {
+        this.mover = mover;
+    }
 
     /**
      * Write the content to a staging file beside its target, and stop.
@@ -125,37 +160,118 @@ public final class ArtifactPublication implements AutoCloseable {
      * the JSON published happily behind it. Anything not reached stays staged, so {@link #close}
      * removes it and the directory is left as it was.
      *
-     * <p>A large report is two files, the page and its chart data, and is no report without either. The
-     * chart data is staged first, so when it cannot be published nothing has been, and the earlier
-     * report in the directory is whole.
+     * <p>A large report is two files, the page and its chart data, and is no report without either. So
+     * while a critical artifact is still to come, each file that is replaced is copied first, and put back
+     * when that one cannot be published: the earlier report in the directory is whole again, and a file
+     * that was not there before is gone again. A copy, not a rename of the earlier file: whatever stops
+     * the replacement, a read-only file or a folder at its name, must go on stopping it.
+     *
+     * <p>Two things this cannot promise. A process killed between the two renames leaves the new chart
+     * data beside the earlier page, and a file that cannot be put back stays as it is, which
+     * {@link Failure#leftBehind()} says.
      *
      * @param critical the artifacts nothing may outlive; one that was never staged is ignored
      */
     public List<Failure> publish(File... critical) {
         List<File> stopAt = Arrays.asList(critical);
+        int criticalToCome = 0;
+        for (Staged s : staged) {
+            criticalToCome += stopAt.contains(s.target) ? 1 : 0;
+        }
         List<Failure> failures = new ArrayList<>(0);
-        for (Staged s : new ArrayList<>(staged)) {
-            try {
-                AtomicFileWriter.publish(s.staging, s.target.toPath());
-                staged.remove(s);
-            } catch (IOException e) {
-                // Name the TARGET, not the staging file.
-                //
-                // The NIO file exceptions carry the path they failed on, which for a move is the
-                // SOURCE — so a failure to publish reported itself as
-                // "access denied: .web-insight-report.json.26572-f3daf593.tmp", naming an
-                // internal temp file the operator has never heard of and cannot act on, while
-                // the thing that was wrong was the destination. Measured, on a run where a
-                // directory sat at the .json's path.
-                failures.add(new Failure(s.target, new IOException(
-                        "could not be moved into place: " + s.target.getAbsolutePath()
-                                + " (" + reason(e) + ")", e)));
-                if (stopAt.contains(s.target)) {
-                    break;
+        List<Replaced> replaced = new ArrayList<>(1);
+        try {
+            for (Staged s : new ArrayList<>(staged)) {
+                boolean isCritical = stopAt.contains(s.target);
+                criticalToCome -= isCritical ? 1 : 0;
+                Path target = s.target.toPath();
+                Path earlier = null;
+                try {
+                    earlier = criticalToCome > 0 ? copyOf(s.target) : null;
+                    mover.move(s.staging, target);
+                    staged.remove(s);
+                    if (criticalToCome > 0) {
+                        replaced.add(new Replaced(target, earlier));
+                    } else {
+                        // The report is complete: nothing after this takes it back
+                        for (Replaced r : replaced) {
+                            delete(r.earlier);
+                        }
+                        replaced.clear();
+                    }
+                } catch (IOException e) {
+                    delete(earlier);
+                    // Name the TARGET, not the staging file.
+                    //
+                    // The NIO file exceptions carry the path they failed on, which for a move is the
+                    // SOURCE — so a failure to publish reported itself as
+                    // "access denied: .web-insight-report.json.26572-f3daf593.tmp", naming an
+                    // internal temp file the operator has never heard of and cannot act on, while
+                    // the thing that was wrong was the destination. Measured, on a run where a
+                    // directory sat at the .json's path.
+                    failures.add(new Failure(s.target, new IOException(
+                            "could not be moved into place: " + s.target.getAbsolutePath()
+                                    + " (" + reason(e) + ")", e), isCritical ? putBack(replaced) : null));
+                    if (isCritical) {
+                        break;
+                    }
                 }
             }
+        } finally {
+            // Anything still here was replaced before an Error, which leaves no failure to return
+            putBack(replaced);
         }
         return failures.isEmpty() ? Collections.emptyList() : failures;
+    }
+
+    /** A copy of the file at {@code target}, beside it and as old as it is; null when no file is there. */
+    private static Path copyOf(File target) throws IOException {
+        if (!target.isFile()) {
+            return null;
+        }
+        Path copy = AtomicFileWriter.stagingSibling(target);
+        try {
+            Files.copy(target.toPath(), copy);
+            Files.setLastModifiedTime(copy, Files.getLastModifiedTime(target.toPath()));
+            return copy;
+        } catch (IOException e) {
+            delete(copy);
+            throw e;
+        }
+    }
+
+    /** Undoes what was replaced, and forgets it. Null when all of it is undone, else what is not, in words. */
+    private String putBack(List<Replaced> replaced) {
+        StringBuilder left = new StringBuilder();
+        for (Replaced r : replaced) {
+            try {
+                if (r.earlier != null) {
+                    mover.move(r.earlier, r.target);
+                } else {
+                    Files.deleteIfExists(r.target);
+                }
+            } catch (IOException e) {
+                left.append(left.length() == 0 ? "" : "; ").append(r.target.toAbsolutePath())
+                        .append(" is this run's and could not be ")
+                        .append(r.earlier == null ? "taken away again"
+                                : "put back: the earlier one is in " + r.earlier.toAbsolutePath())
+                        .append(" (").append(reason(e)).append(")");
+            }
+        }
+        replaced.clear();
+        return left.length() == 0 ? null : left.toString();
+    }
+
+    private static void delete(Path file) {
+        try {
+            if (file != null) {
+                // The copy of a read-only file is read-only too, and Windows deletes none
+                file.toFile().setWritable(true);
+                Files.deleteIfExists(file);
+            }
+        } catch (IOException ignored) {
+            // Best effort; the sweep will collect it once this process is gone.
+        }
     }
 
     /**
@@ -192,11 +308,7 @@ public final class ArtifactPublication implements AutoCloseable {
     @Override
     public void close() {
         for (Staged s : staged) {
-            try {
-                Files.deleteIfExists(s.staging);
-            } catch (IOException ignored) {
-                // Best effort; the sweep will collect it once this process is gone.
-            }
+            delete(s.staging);
         }
         staged.clear();
     }

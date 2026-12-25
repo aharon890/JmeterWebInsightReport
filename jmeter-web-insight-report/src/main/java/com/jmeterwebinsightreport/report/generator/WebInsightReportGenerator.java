@@ -458,13 +458,11 @@ public class WebInsightReportGenerator {
                     kind != null ? kind.description() : "artifact",
                     failure.target().getAbsolutePath(),
                     ReportArtifacts.describe(failure.cause()), failure.cause());
-            if (kind == ReportArtifacts.Kind.HTML) {
-                reportFailure = failure.cause();
-            } else if (kind == ReportArtifacts.Kind.DATA) {
-                // Staged first, so moved first: when it fails, nothing else has been touched.
-                reportFailure = new IOException("the chart data " + ReportArtifacts.describe(failure.cause())
-                        + " - nothing of this run was published, and an earlier report there is as it was",
-                        failure.cause());
+            if (kind == ReportArtifacts.Kind.HTML || kind == ReportArtifacts.Kind.DATA) {
+                reportFailure = new IOException((kind == ReportArtifacts.Kind.DATA ? "the chart data " : "the page ")
+                        + ReportArtifacts.describe(failure.cause()) + " - " + (failure.leftBehind() == null
+                        ? "nothing of this run was published, and an earlier report there is as it was"
+                        : failure.leftBehind()), failure.cause());
             }
         }
         if (reportFailure != null) {

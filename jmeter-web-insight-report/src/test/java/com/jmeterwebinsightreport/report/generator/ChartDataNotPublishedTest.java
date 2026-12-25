@@ -8,8 +8,11 @@ import com.jmeterwebinsightreport.core.rundata.RunHeader;
 import com.jmeterwebinsightreport.core.stats.LiveStatisticsEngine;
 import com.jmeterwebinsightreport.report.exporter.ReportRebuild;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -96,6 +99,56 @@ class ChartDataNotPublishedTest {
         assertTrue(said.getMessage().contains("nothing of this run was published"), said.getMessage());
         String line = ReportArtifacts.failureLine(said);
         assertTrue(line.startsWith("WEB-INSIGHT-REPORT: FAILED "), line);
+    }
+
+    /** The other way round: the chart data could be replaced and the page cannot. */
+    @Test
+    void aPageThatCannotBePutInPlaceLeavesTheEarlierChartData() throws IOException {
+        generate("EARLIER", 1_700_000_000_000L);
+        Path html = dir.resolve("web-insight-report.html");
+        Map<String, String> earlier = files();
+        Files.delete(html);
+        Files.createDirectory(html);
+        Files.createFile(html.resolve("keep"));
+        earlier.remove("web-insight-report.html");
+
+        IOException said = assertThrows(IOException.class, () -> generate("NEW", 1_700_000_900_000L));
+
+        assertEquals(earlier, files(), "the earlier report's files, byte for byte, and nothing of the new run");
+        assertTrue(said.getMessage().contains(html.toString()), "names the file: " + said.getMessage());
+        assertTrue(said.getMessage().contains("nothing of this run was published"), said.getMessage());
+    }
+
+    /** Windows replaces no file that is read-only; elsewhere the folder's own permission decides. */
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void aReadOnlyPageLeavesTheWholeEarlierReport() throws IOException {
+        generate("EARLIER", 1_700_000_000_000L);
+        Map<String, String> earlier = files();
+        File html = dir.resolve("web-insight-report.html").toFile();
+        assertTrue(html.setReadOnly());
+        try {
+            assertThrows(IOException.class, () -> generate("NEW", 1_700_000_900_000L));
+            assertEquals(earlier, files());
+        } finally {
+            assertTrue(html.setWritable(true));
+        }
+    }
+
+    /** jmeter -g, build-report and the panel's Rebuild fail on the exception; what the run was judged is said first. */
+    @Test
+    void theVerdictOfARunThatPublishedNothingIsSaid() throws Exception {
+        Files.createDirectory(dir.resolve("web-insight-data.js"));
+        Files.createFile(dir.resolve("web-insight-data.js").resolve("keep"));
+        ReportConfiguration config = config("NEW");
+        config.setAnnotationsFile(Files.writeString(dir.resolve("asserts.json"), "{\"assertions\": [{\"id\": \"breached\","
+                + " \"target\": {\"scope\": \"overall\"}, \"metric\": \"errorRate\", \"fail\": {\"lt\": 50}}]}").toFile());
+        ByteArrayOutputStream said = new ByteArrayOutputStream();
+
+        assertThrows(IOException.class, () -> ReportRebuild.generateAndAnnounce(config,
+                run("NEW", 1_700_000_900_000L), null, new PrintStream(said, true), null));
+
+        assertEquals("Asserts: FAIL - 1 declared, 1 failed", said.toString().trim());
     }
 
     /** The run data is recorded in the temporary folder, with every response body in it: it must not stay there. */
