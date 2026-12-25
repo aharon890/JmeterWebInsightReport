@@ -56,6 +56,14 @@ function refusal(json, instances) {
 
 const over = (kind, tolerance) => ({ reduce: { kind, over: tolerance } });
 
+test('an average over its limit by the fifteenth digit fails, and by the sixteenth it does not', () => {
+    // 0.300000000000001 and 0.3000000000000001 against 0.3: the first is a difference, the second is the noise of a sum.
+    for (const [second, status] of [[0.300000000000002, 'FAIL'], [0.3000000000000002, 'PASS']]) {
+        assert.strictEqual(judge({ kpi: { reduce: { kind: 'avg' }, fail: { gt: 0.3 } }, instances: [at([0, 0.3], [1, second])] }).status, status);
+        assert.strictEqual(judge({ kpi: { across: 'avg', fail: { gt: 0.3 } }, instances: [at([0, 0.3]), at([0, second])] }).status, status, 'of two instances');
+    }
+});
+
 /* ---- which points are judged ------------------------------------------------------------------ */
 
 test('a point on either edge of the window is judged and one outside is not', () => {

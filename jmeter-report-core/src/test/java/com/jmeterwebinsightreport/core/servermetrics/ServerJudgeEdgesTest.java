@@ -244,6 +244,20 @@ class ServerJudgeEdgesTest {
     }
 
     @Test
+    void anAverageOverItsLimitByTheFifteenthDigitFailsAndByTheSixteenthDoesNot() {
+        // The averages are 0.300000000000001 and 0.3000000000000001: over 0.3 in the 15th digit, and in the 16th, which is noise.
+        Reducer avg = Reducer.of(Reducer.Kind.AVG);
+        Predicate limit = Predicate.of(Predicate.Op.GT, 0.3);
+        double over = 0.300000000000002, noise = 0.3000000000000002;
+        assertEquals(AssertionStatus.FAIL, judge(kpi(avg).fail(limit).build(), payload(1000, null, points(0, 1000, 0.3, over)), null).status());
+        assertEquals(AssertionStatus.PASS, judge(kpi(avg).fail(limit).build(), payload(1000, null, points(0, 1000, 0.3, noise)), null).status());
+        assertEquals(AssertionStatus.FAIL, judge(kpi(MAX).across(Across.AVG).fail(limit).build(),
+                payload(1000, null, points(0, 1000, 0.3), points(0, 1000, over)), null).status(), "the average of two instances");
+        assertEquals(AssertionStatus.PASS, judge(kpi(MAX).across(Across.AVG).fail(limit).build(),
+                payload(1000, null, points(0, 1000, 0.3), points(0, 1000, noise)), null).status(), "the average of two instances");
+    }
+
+    @Test
     void anInstanceWithNoPointInTheJudgedTimeIsNotRankedWhateverTheReducer() {
         // The first instance has points before the run's window only: it measured nothing of the run.
         ServerMetricsPayload p = payload(1000, window(10_000, 12_000, null), points(0, 1000, 7, 7), points(10_000, 1000, 3, 4, 5));
