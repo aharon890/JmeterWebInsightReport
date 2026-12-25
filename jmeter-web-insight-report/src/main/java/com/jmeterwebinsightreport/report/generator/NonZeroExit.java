@@ -108,6 +108,14 @@ public final class NonZeroExit {
     }
 
     /**
+     * The exit alone, before a word is said: one reference is set, so a JVM with a full heap can still do it. It
+     * needs {@link #prepare} to have run; {@link #arrange} then says why, if there is memory to say it with.
+     */
+    public static void stand(String flag) {
+        ARRANGED_FOR.compareAndSet(null, flag);
+    }
+
+    /**
      * Makes this JVM exit with status 1 when it ends, from a shutdown hook that halts it.
      *
      * @param flag the property that asked for this, e.g. {@code webinsight.report.failonassert}.
@@ -124,7 +132,7 @@ public final class NonZeroExit {
         // shutdown prints "exiting 1 because …" twice and the second hook races a halted JVM.
         CALLS.incrementAndGet();
         // The exit before the log line: a log line that cannot be written must not cost the exit code.
-        ARRANGED_FOR.compareAndSet(null, flag);
+        stand(flag);
         boolean hooked = hooked();
         log.error("{}=true — this run will exit 1: {}", flag, reason);
         if (!hooked) {
@@ -136,13 +144,13 @@ public final class NonZeroExit {
 
     /** {@link #arrange(String, String)} with {@code cause} in words, which are found only once the exit stands. */
     public static void arrange(String flag, Throwable cause) {
-        ARRANGED_FOR.compareAndSet(null, flag);
+        stand(flag);
         arrange(flag, ReportArtifacts.describe(cause));
     }
 
     /** {@link #arrange(String, String)} for a FAIL, whose verdict line is written only once the exit stands. */
     public static void arrange(String flag, ReportArtifacts judged) {
-        ARRANGED_FOR.compareAndSet(null, flag);
+        stand(flag);
         arrange(flag, judged.verdictLine());
     }
 

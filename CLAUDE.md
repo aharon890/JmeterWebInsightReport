@@ -1605,7 +1605,8 @@ The listener's end of the test catches every **Throwable**, not `Exception`: JMe
 `Error` thrown from `testEnded` without a word, skips every later listener's end and exits 0, and the
 likeliest one is a full heap. So `reportFailed` works with almost none — it drops the collected data first,
 arms an exit whose hook `NonZeroExit.prepare` registered before the build began, then prints and logs, each
-on its own. Keep that order (`EndOfRunErrorTest`, N33). A run judged before the report failed keeps its verdict:
+on its own. The exit flags are read before the build too, and 1 MB is set aside for the lines (`IfTheHeapIsFull`): reading
+a property in a full heap can fail by itself, and such a run ended with 0. Keep that order (`EndOfRunErrorTest`, N33). A run judged before the report failed keeps its verdict:
 `WebInsightReportGenerator.judged()` has it, and `reportFailed` prints it and honours `failonassert`.
 
 `ReportArtifacts.hasConfigProblem()` is deliberately *not* folded into `anyFailed()`: that one
