@@ -1336,6 +1336,45 @@ For very large tests (data exceeding ~10MB), the report automatically switches t
   `-Jwebinsight.report.externaldata.threshold=<chars>` (auto-switch point, default
   10000000; values ≤ 0 are rejected with a warning and the default kept)
 
+### Long and heavy runs, measured
+
+Measured on 2026-12-23 (the test mission M-WIR-COST-01) with files written by
+`test-plans/scripts/generate-large-jtl.py` (seed 42, 50 threads, 3 % errors), each built with
+`jmeter -g <file> -o <dir>` in JMeter 5.6.3 on Temurin 21, on a 24-thread Windows PC. "Heap after GC"
+is the most heap the JVM still held after a collection (`-Xlog:gc`). JMeter's own dashboard is the
+same file through a JMeter with no WIR. "Opens" is Chromium (Playwright's), over `file://`.
+
+The chart data grows with the seconds that have samples times the samplers, and hardly with the rows:
+3,000,000 rows over 8 hours make about the same sidecar as 1,000,000.
+
+| Run (rows) | JMeter's own dashboard, heap after GC | WIR, automatic mode | WIR, `externaldata=true` | Sidecar | Opens |
+|---|---|---|---|---|---|
+| 8 h, 10 samplers (1,000,000) | 135 MB | builds at 1 GB (451 MB after GC, 21.7 s) | builds at 1 GB | 30.7 MB | first chart 0.7 s |
+| 8 h, 10 samplers (3,000,000) | 192 MB | builds at 1 GB (544 MB, 58.0 s) | | 32.0 MB | 0.7 s |
+| 24 h, 10 samplers (1,000,000) | | builds at 1 GB (913 MB) | builds at 1 GB (903 MB) | 88.4 MB | 1.5 s |
+| 24 h, 10 samplers (3,000,000) | 224 MB | out of memory at 1 GB; builds at 2 GB (1,177 MB) | builds at 1 GB, the heap full | 91.5 MB | 1.5 s |
+| 8 h, 100 samplers (1,000,000) | 271 MB | out of memory at 1 GB; builds at 2 GB (1,833 MB) | builds at 1 GB, the heap full | 247.5 MB | 3.7 s |
+| 48 h, 10 samplers (6,000,000) | 378 MB | out of memory at 1 and 2 GB; builds at 4 GB (2,344 MB, 123 s) | out of memory at 1 GB | 182.7 MB | 2.6 s |
+| 8 h, 200 samplers (1,000,000) | | | builds at 4 GB | 487.2 MB | draws |
+| 8 h, 250 samplers (1,000,000) | | | builds at 4 GB | 607.0 MB | no chart: the page says it could not load `web-insight-data.js` |
+| 8 h, 500 samplers (1,000,000) | 813 MB | out of memory at 1, 2, 4 and 6 GB | builds at 4 GB (2,673 MB) | 1,205.8 MB | the page crashes |
+| 48 h, 100 samplers (6,000,000) | 904 MB | out of memory at 1, 2, 4 and 6 GB | builds at 6 GB, the heap full | 1,481.2 MB | no chart in 300 s |
+
+JMeter's default heap is `-Xms1g -Xmx1g` (`bin/jmeter`, `bin/jmeter.bat`); set more with the `HEAP`
+environment variable, for example `HEAP="-Xms1g -Xmx4g -XX:MaxMetaspaceSize=256m" jmeter -g ...`.
+WIR's part of a build, against JMeter's own dashboard on the same file, was 0.13 to 0.33 of it for 10
+to 100 samplers and 0.58 for 500.
+
+The listener builds the same report at the test's end, in the JVM that ran the test: an 8-hour,
+100-sampler run replayed through it built at 4 GB and not at 2 GB, an 8-hour, 10-sampler run at 1 GB.
+While the test runs, at 200 samples a second (10 threads, 30 s) the listener changed nothing JMeter's
+summariser counts (5,970 to 5,973 samples and a mean of 20 ms, with it and without it) and added 1.4 s
+of CPU and about 0.5 s at the test's end; one thread with no wait kept 0.81 to 0.93 of its throughput
+with it (under a microsecond a sample).
+
+The release tier holds the 8-hour, 10-sampler build and the listener's overhead to these figures:
+`test-plans/scripts/run-cost-tests.sh` (L01-L07), phase 3 of `run-release.sh`.
+
 ---
 
 ## Dark Mode
