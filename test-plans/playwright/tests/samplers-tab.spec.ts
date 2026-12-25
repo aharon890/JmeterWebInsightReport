@@ -122,7 +122,8 @@ test.describe('Samplers Tab — Table defaults', () => {
     const sentence = 'The Apdex also counts the requests inside a transaction or another request, as JMeter\'s HTML report'
       + ` does: ${everyRow} samples.`;
     await expect(page.locator('#apdexCountNote')).toHaveText(sentence);
-    await expect(page.locator('#apdexCard')).toHaveAttribute('title', new RegExp(`${sentence.replace(/[.]/g, '\\.')}$`));
+    const cardTitle = (await page.locator('#apdexCard').getAttribute('title'))!;
+    expect(cardTitle.endsWith(sentence), cardTitle).toBe(true);
     const score = (await page.locator('#apdexCard .apdex-badge').textContent())!.trim();
 
     await switchTab(page, 'samplers');
