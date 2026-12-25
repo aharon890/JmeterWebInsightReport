@@ -32,6 +32,7 @@ Taken off the Prometheus of a test bed, every target of it `up`. `set.json` name
 | Set | What happens in it |
 |---|---|
 | `petstore-containers-restart` | Spring Boot services, PostgreSQL, Kafka, a Linux node and Kubernetes' own metrics while the bed came up; four containers restart in place, so counters start again and Prometheus' `increase()` of one restart is not a whole number |
+| `petstore-pod-replaced` | the same bed with one request every two seconds: the catalog pod is deleted at minute 5 and another starts at another address 33 s later. The gateway in front answers 500 meanwhile (up to 66 % of a minute's requests), and the service itself counts none |
 | `tails-read-load` | Spring Boot services, PostgreSQL, Kafka with its consumer groups' lag, Redis, a Linux node and Kubernetes' own metrics with one minute of a read plan in the middle; a series that begins with the first request or the first commit has points for part of the window only |
 
 ## What a set holds
