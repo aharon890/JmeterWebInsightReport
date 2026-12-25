@@ -328,7 +328,8 @@ query, and the payload still keeps their series apart by component.
 
 **The rate window.** A query that takes a rate reads `[${rateWindow}]`, filled with four scrape intervals, or
 one step and one scrape when that is wider: `[1m]` at 15 s, `[4m]` at 1 m. `wir-collect` reads the interval from Prometheus, or takes `--scrape-interval`
-or `--rate-window` ([The rate window](16-Server-Reference.md#the-rate-window)).
+or `--rate-window` ([The rate window](16-Server-Reference.md#the-rate-window)). A metric in `/min` counts events over that
+window and is divided back to one minute, so it reads per minute at every scrape interval.
 
 ## A JVM on another library, and a host metric the type lacks: custom queries
 

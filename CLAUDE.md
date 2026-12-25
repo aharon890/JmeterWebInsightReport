@@ -999,7 +999,11 @@ or one step and one scrape when that is wider (spec 010, `RateWindow.forScrapeAn
 `wir-collect` reads the interval most of Prometheus's `/api/v1/targets` report, a tie to the slower and the slower ones named
 (also its default `--step`, coarser only to fit 11,000 steps: `PrometheusSource.smallestStepFor`)
 or takes `--scrape-interval`/`--rate-window`, and the payload's `rateWindow`, written only when it is not `1m`, is what the
-mapper and the page fill the same slot with, in a catalogue query and in an assert's own query alike. Where the metrics come from is **never** in the
+mapper and the page fill the same slot with, in a catalogue query and in an assert's own query alike. A catalogue metric in
+`/min` is an `increase()` over that window, so filling it also divides it back to a minute (`RateWindow.fillPerMinute`, the
+page's `fillPerMinute`: `increase(x[4m]) * 60 / 240`). At one minute nothing is added: that text names the series in every
+saved payload, and tools that fill the jar's catalogue themselves know the three slots only, so a fourth would break them. A
+new `/min` metric needs nothing but its `increase(x[${rateWindow}])` (`CatalogueTest` holds it). Where the metrics come from is **never** in the
 file (C8): the annotations file says *what* is expected of *which component*, the collector's
 command line says where to fetch it, and a report reads only the payload the collector wrote.
 Step 3 needs both properties. `-g -o` demands an empty output directory, so there is nothing to

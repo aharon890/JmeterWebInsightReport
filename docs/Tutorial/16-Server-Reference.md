@@ -662,13 +662,29 @@ time,component,metric,instance,value
 
 Every catalogue query that takes a rate reads `[${rateWindow}]`, and the collector fills it as Grafana's
 `$__rate_interval` does: four scrape intervals, or one step and one scrape interval when that is wider. That is
-`[1m]` at Prometheus's default 15 s, `[2m]` at 30 s, `[4m]` at 1 m, and `[315s]` at 15 s under `--step 5m`, so no
+`[1m]` at 15 s, `[2m]` at 30 s, `[4m]` at 1 m (Prometheus's own default), and `[315s]` at 15 s under `--step 5m`, so no
 stretch between the first and the last judged point falls between two points' windows. The two ends are not the run's
 alone: the first judged point's window reaches back before the run starts, so it counts traffic from just before it,
 and the stretch after the last point is in no judged point. A short run is judged mostly on its first windows, and
 other traffic on the same service in that minute moves its number. A shorter window holds fewer than two scrapes, and `rate()`
 then returns nothing. Write `${rateWindow}` in an assert's own query (`sum(rate(http_requests_total[${rateWindow}]))`)
 and it is filled the same way.
+
+**Counts per minute.** The catalogue's metrics in `/min` (restarts, deadlocks, GC pauses, evicted keys, slow queries)
+count what happened in the window and divide it back to one minute: `increase(x[4m]) * 60 / 240` at a 1 m scrape
+interval, plain `increase(x[1m])` at 15 s. So a steady count reads the same at every scrape interval and `--step`. A
+single event or a short burst does not, because the number is an average over the window:
+
+| One restart, scraped every | Rate window | Reads |
+|---|---|---|
+| 5 s | `[20s]` | 3 /min |
+| 15 s | `[1m]` | 1 /min |
+| 30 s | `[2m]` | 0.5 /min |
+| 1 m | `[4m]` | 0.25 /min |
+
+A limit of "more than 0" (`"gt": 0`, the safe default of `restarts`, `oom.kills`, `deadlocks` and the like) is right at
+every one of them. For a limit on a burst, scrape every 15 s, or at 5 or 10 s give `--rate-window 1m`, which counts over a
+whole minute, as at 15 s. An assert's own query is sent as written: for a count per minute in it write `60 * rate(x[${rateWindow}])`.
 
 Against `--prometheus-url`, `wir-collect` asks Prometheus for its active targets (`GET /api/v1/targets`,
 with the range queries' token) and takes the scrape interval most of them report: Prometheus's global
@@ -875,8 +891,8 @@ no declared environment is a configuration error.
 | `metric` | A catalogue metric of the component's type. Supplies the query, `unit`, `reduce` and `across` | one of `metric` or `query` |
 | `query` | PromQL (or a CSV `metric` text), with `${env.*}` / `${run.*}`. Required on a `custom` component. Read trimmed of surrounding spaces, tabs and newlines, as every other text field is; an invisible character at either end (a no-break or zero-width space, a bidi or tag character, a C1 control) is not trimmed and raises a warning, because nothing will match it. One that an `${env.*}` value brings is invisible to the file's checks, so `wir-collect` prints the warning for the query it resolved | one of `metric` or `query` |
 | `unit` | The series' unit: what the collected values are in, written beside the numbers. Converts nothing. A verdict's number is written in it with `/min` added for a `slope` (`B/min`, or `/min` with no unit), wherever a verdict's number is written: the board, the Summary card, the Per instance panel, the picker, Set thresholds, the Generate review, the editor and JUnit; the CI/CD JSON keeps it as declared. So a slope's `unit` is `B`, never `B/min`, which would read `B/min/min` | the catalogue's, for a `metric` |
-| `reduce.kind` | `max`, `min`, `avg`, `last`, `pN` (0 < N < 100, e.g. `p95`, `p99.9`), by nearest rank: the smallest point at or above N% of the judged points, as JMeter's Aggregate Report and WIR's client side take a percentile. JMeter's HTML dashboard and Prometheus's `quantile_over_time` interpolate between two points, so a Grafana panel of the same series can read a little differently, `slope` (least squares, **per minute**) | the catalogue's for a `metric`; otherwise required |
-| `reduce.over` | `max` and `min` only, one of: `{"sustainedFor": "30s"}`, the highest (lowest) level held for at least that long; `{"breachBudget": 0.02}`, the level exceeded at most that fraction of the time | — |
+| `reduce.kind` | `max`, `min`, `avg`, `last`, `pN` (0 < N < 100, e.g. `p95`, `p99.9`), `slope` (least squares, **per minute**). A percentile is the point JMeter's Aggregate Report would take, as WIR's response times do: the one at rank N% x the number of judged points, rounded (the 29th smallest of 31 for `p95`), so it is always a value the series had. JMeter's HTML dashboard and Prometheus's `quantile_over_time` interpolate between two points, so a Grafana panel of the same series can read a little differently | the catalogue's for a `metric`; otherwise required |
+| `reduce.over` | `max` and `min` only, one of: `{"sustainedFor": "30s"}`, the highest (lowest) level held for at least that long; `{"breachBudget": 0.02}`, the level exceeded at most that fraction of the time. Not the same as a percentile: a budget of `0.05` never sets aside more than 5% of the points, where `p95` rounds and can leave out one more | — |
 | `across` | How instances fold into one number: `max` (the worst instance when higher is worse), `min` (the worst when lower is worse) or `avg` | the catalogue's for a `metric` (`min` on most metrics where lower is worse, such as `up` or a hit ratio, else `max`); otherwise `max` |
 | `whenNoData` | What no data means for this assert: `notJudged`, `pass` or `fail`. It reads only no data (`NO_MATCH`: nothing in the data answers for the assert; `NO_VALUE`: no point, or no complete window, in the judged time). `pass` and `fail` are a verdict with no number, and the row and JUnit say `no data, read as PASS (whenNoData: pass): …`. A failed source, a broken rule, a coverage floor, a minimum of points, a load not reached and `DISABLED` are never read through it. For an assert where no data is the good answer, such as "the rejected-orders counter stays at zero" on an exporter that publishes nothing until the first one. Written in the file only: the editor has no control for it, and every Save keeps it | `notJudged` |
 | `warn`, `fail` | One operator each, `gt`, `gte`, `lt` or `lte`, and a literal number. `fail` is tested first | at least one |

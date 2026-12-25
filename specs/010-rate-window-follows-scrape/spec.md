@@ -34,6 +34,9 @@ same, and fills it in from what Prometheus itself reports.
 2. **The value.** 4 x the scrape interval (Grafana's rule), written as a Prometheus duration in the largest whole unit
    of ms, s, m, h, d: 60 s is `1m`, 40 s `40s`, 120 s `2m`, 4 h `4h`, 90 s `90s`. A given window wins over the scrape
    interval.
+   **Changed 2026-12-25:** 23 of the 100 windows are not in a `rate()` but in an `increase()`, whose number grows with
+   its window, under labels that say "per minute". Filling such a query (a metric in `/min`) also divides it back to one
+   minute: `increase(x[4m]) * 60 / 240` (`RateWindow.fillPerMinute`, and the page's). At `1m` its text is unchanged.
 3. **Where it comes from.** Never the asserts file (where the data comes from is not in the file, C8):
    - `wir-collect --scrape-interval DURATION` and `--rate-window DURATION`; a bad duration is refused with a sentence,
      as `--step` is. `--help` lists both.

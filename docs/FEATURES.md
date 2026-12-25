@@ -706,7 +706,9 @@ when the two disagree.
   `[${rateWindow}]`, four scrape intervals or one step and one scrape when that is wider (Grafana's `$__rate_interval`):
   `[1m]` at 15 s, `[4m]` at 1 m, at the interval most of Prometheus's targets report or as given by
   `--scrape-interval` or `--rate-window`, and filled the same way in an assert's own
-  query; the payload records it as `rateWindow` when it is not `1m`, and the report and the page fill from it. `--env NAME`
+  query; the payload records it as `rateWindow` when it is not `1m`, and the report and the page fill from it. The
+  catalogue's counts in `/min` (restarts, deadlocks, GC pauses) are per minute at every window:
+  `increase(x[4m]) * 60 / 240`. `--env NAME`
   picks the `serverMetrics.environments` entry `${env.*}` placeholders are resolved from (default:
   the file's `defaultEnv`), `--max-wait` sets how long a source may take to settle (default `10m`),
   and `--no-wait` takes what the sources hold now. Connection details are never in the file.
@@ -722,7 +724,8 @@ when the two disagree.
   `reduce` or `across` the assert writes overrides the catalogue's — or its own `query`, the
   escape hatch and the only way on a `custom` component. Both, or neither, is `INVALID_RULE`.
 - **Reducing a series to one number.** `reduce.kind` is `max`, `min`, `avg`, `last`, `pN`
-  (0 < N < 100, e.g. `p95`, `p99.9`) or `slope` (least squares, in units per minute); a `reduce`
+  (0 < N < 100, e.g. `p95`, `p99.9`; the point JMeter's Aggregate Report would take, as for the response
+  times) or `slope` (least squares, in units per minute); a `reduce`
   written on an assert replaces the catalogue's whole, so it always names `kind`. On `max` and
   `min`, `reduce.over` takes one of `sustainedFor` (the highest, or lowest, level held for at least
   that long: `30s`) or `breachBudget` (the level exceeded at most that fraction of the window:
