@@ -1,7 +1,8 @@
 /**
  * The page's small number functions that only a browser test ran: bytes, elapsed time on an axis, the response time axis'
  * unit, the largest value of a chart, the elapsed pairs of the Compare charts, the change in percent behind a REGRESSION,
- * the Top 5 CSV's figures, a seeded floor, both sides of a compared row and how its change is written and coloured. Mutation testing (test-plans/scripts/mutation-test.mjs) found that a change of
+ * the Top 5 CSV's figures, a seeded floor, both sides of a compared row and how its change is written and coloured,
+ * the parts of a response time. Mutation testing (test-plans/scripts/mutation-test.mjs) found that a change of
  * any of them went unnoticed here. Expected values: the definitions (1 KB is 1,024 bytes, a minute 60 seconds) and hand
  * arithmetic, on both sides of every limit.
  */
@@ -202,6 +203,32 @@ test('the word of a compared row, and none of a verdict where two tools are comp
     const two = words();
     same(two.slice(2), [null, null], 'nothing is judged');
     assert.ok(two[0] && two[1] && two[0] !== 'REMOVED' && two[1] !== 'NEW' && two[0] !== two[1], two.join());
+});
+
+test('the breakdown of a response: connect, then latency without it, then the rest, each sampler by its samples of that second', () => {
+    const { connectLatencyBreakdown } = loadReportScope();
+    const split = (perSampler, names, n) => {
+        const r = connectLatencyBreakdown(perSampler, names, n);
+        const at = (l) => l.map((v) => (v === null ? null : Number(v.toFixed(6))));
+        return [r.hasData, at(r.connect), at(r.latency), at(r.processing), r.connectWeights, r.latencyWeights, r.processingWeights];
+    };
+    // Second 1: 1 sample of a and 3 of b. Second 2: a clock that gives a latency under the connect, or an elapsed under the latency, counts
+    // as nothing left, never as less than nothing; b recorded no connect and no count. Second 3: a response time alone has no parts.
+    const two = {
+        a: { connectTime: [10, 4, null], latency: [30, 2, null], responseTime: [100, 50, 70], samples: [1, 2, 5] },
+        b: { connectTime: [20, null, null], latency: [60, 10, null], elapsed: [80, 5, null], samples: [3, null, null] }
+    };
+    same(split(two, ['a', 'b', 'not drawn'], 3), [true,
+        [17.5, 4, null], [35, 3.333333, null], [32.5, 32, null],
+        [4, 2, 0], [4, 3, 0], [4, 3, 0]]);
+    same(split(two, ['b'], 1), [true, [20], [40], [20], [3], [3], [3]], 'a sampler that is hidden is left out');
+    // A file without one of the columns, and a second with no samples counted.
+    same(split({ a: { connectTime: [7], responseTime: [9], samples: [0] } }, ['a'], 1), [true, [7], [null], [null], [1], [0], [0]]);
+    same(split({ a: { latency: [7], responseTime: [9] } }, ['a'], 1), [true, [null], [7], [2], [0], [1], [1]]);
+    same(split({ a: { latency: [0], connectTime: [0] } }, ['a'], 1), [true, [0], [0], [null], [1], [1], [0]]);
+    for (const nothing of [{}, { a: { responseTime: [9] } }, { a: { connectTime: [null], latency: [null], responseTime: [9] } }]) {
+        same(split(nothing, ['a'], 1), [false, [null], [null], [null], [0], [0], [0]]);
+    }
 });
 
 // ---------------------------------------------------------------------------
