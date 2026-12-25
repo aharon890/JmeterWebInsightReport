@@ -68,6 +68,15 @@ test.describe('Summary Tab — Cards & Metrics', () => {
     const cardHtml = await apdexCard.innerHTML();
     expect(cardHtml).toMatch(/apdex-(excellent|good|fair|poor|unacceptable)/);
   });
+
+  test('Apdex card names the T and F the scores were counted against', async ({ page }) => {
+    // E02 sets neither property, so they are JMeter's defaults: F is 1500, not 4 x T
+    await loadClean(page, 'E02');
+    const apdexCard = page.locator('#apdexCard');
+    await expect(apdexCard.locator('.card-note')).toBeVisible();
+    await expect(apdexCard.locator('.card-note')).toHaveText('T 500 ms, F 1500 ms');
+    await expect(apdexCard).toHaveAttribute('title', /^Satisfied up to 500 ms \(T, .*tolerating up to 1500 ms \(F, /);
+  });
 });
 
 test.describe('Summary Tab — Response Time Chart', () => {

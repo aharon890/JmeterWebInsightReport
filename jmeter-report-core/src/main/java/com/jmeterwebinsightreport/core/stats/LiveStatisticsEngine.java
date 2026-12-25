@@ -28,6 +28,12 @@ public class LiveStatisticsEngine {
     public static boolean isTransactionRow(String responseMessage) {
         return responseMessage != null && responseMessage.startsWith(TRANSACTION_MESSAGE);
     }
+
+    /** True for a Transaction Controller's result with no sample inside it (every one skipped by an If Controller,
+     *  say), as JMeter's HTML report finds one ({@code Sample.isEmptyController}): it has no part in the Apdex. */
+    public static boolean isEmptyTransactionRow(String responseMessage) {
+        return responseMessage != null && responseMessage.startsWith(TRANSACTION_MESSAGE + " : 0");
+    }
     private static final int DEFAULT_MAX_BODY_LENGTH = 16384; // 16KB
     private static final int MAX_HEADERS_LENGTH = 2048;
     private int maxResponseBodyLength = DEFAULT_MAX_BODY_LENGTH;
@@ -89,7 +95,7 @@ public class LiveStatisticsEngine {
     private final AtomicLong lastSampleEnd = new AtomicLong(Long.MIN_VALUE);
 
     private long rampUpDurationMillis;
-    private double apdexThreshold = 500;
+    private ApdexThresholds apdexThresholds = ApdexThresholds.DEFAULT;
 
     /** The whole run's row's name. It is no sampler's: the row is the run's, never in the table. */
     public static final String WHOLE_RUN = "Whole run";
@@ -102,10 +108,14 @@ public class LiveStatisticsEngine {
      * transaction in one run, and the transaction hierarchy is a relation between names. Leaving the
      * child names out of the totals left every one of their samples out, the standalone ones too
      * (tails-conversation-flows, 2026-11: 0 errors where JMeter counted 17), and a transaction holding
-     * a request of its own name was counted twice. Created again when the Apdex T is set, which is
-     * always before the first sample.
+     * a request of its own name was counted twice. Created again when the Apdex thresholds are set, which
+     * is always before the first sample.
+     *
+     * <p>Its Apdex alone counts the samples inside another one as well. No Aggregate Report has an Apdex:
+     * JMeter's is in its HTML report, over every row of the results file, a transaction's requests beside
+     * the transaction.
      */
-    private volatile SamplerAggregator wholeRun = new SamplerAggregator(WHOLE_RUN, apdexThreshold);
+    private volatile SamplerAggregator wholeRun = new SamplerAggregator(WHOLE_RUN, apdexThresholds);
 
     /**
      * Record a single sample result (backward-compatible overload).
@@ -156,23 +166,37 @@ public class LiveStatisticsEngine {
     /**
      * @param topLevel whether a listener in the test plan received this sample itself: false for a
      *        sub-result (a parent-sample transaction's request, a nested transaction, a redirect hop),
-     *        which reached it inside its parent. Only top-level samples are the whole run's.
+     *        which reached it inside its parent. Only top-level samples are the whole run's, but for
+     *        its Apdex.
      */
     public void recordSample(String samplerName, long responseTime, boolean isSuccess,
                              long bytesReceived, long bytesSent, long timestamp, long endTime,
                              long connectTime, long latency, long samples, long errors, boolean topLevel) {
+        recordSample(samplerName, responseTime, isSuccess, bytesReceived, bytesSent, timestamp, endTime,
+                connectTime, latency, samples, errors, topLevel, true);
+    }
+
+    /**
+     * @param inApdex whether the Apdex counts it: all but an empty transaction ({@link #isEmptyTransactionRow})
+     */
+    public void recordSample(String samplerName, long responseTime, boolean isSuccess,
+                             long bytesReceived, long bytesSent, long timestamp, long endTime,
+                             long connectTime, long latency, long samples, long errors, boolean topLevel,
+                             boolean inApdex) {
         long n = Math.max(1, samples);
         long failed = Math.min(n, Math.max(0, errors));
         // Per-sampler aggregation
-        // The aggregator counts Apdex buckets as samples arrive, so it needs the threshold now.
-        // setApdexThreshold is always called during setup, before any sample is recorded.
-        aggregators.computeIfAbsent(samplerName, k -> new SamplerAggregator(k, apdexThreshold))
+        // The aggregator counts Apdex buckets as samples arrive, so it needs the thresholds now.
+        // setApdexThresholds is always called during setup, before any sample is recorded.
+        aggregators.computeIfAbsent(samplerName, k -> new SamplerAggregator(k, apdexThresholds))
                 .addSample(responseTime, isSuccess, bytesReceived, bytesSent, timestamp, endTime,
-                        connectTime, latency, n, failed);
+                        connectTime, latency, n, failed, inApdex);
         if (topLevel) {
             wholeRun.addSample(responseTime, isSuccess, bytesReceived, bytesSent, timestamp, endTime,
-                    connectTime, latency, n, failed);
+                    connectTime, latency, n, failed, inApdex);
             namesSeenTopLevel.add(samplerName);
+        } else if (inApdex) {
+            wholeRun.addToApdex(responseTime, n, failed);
         }
 
         // Time-series bucketing (1-second granularity). A sample counts in the second it ended, as
@@ -422,27 +446,27 @@ public class LiveStatisticsEngine {
         return maxResponseBodyLength;
     }
 
-    public void setApdexThreshold(double apdexThreshold) {
-        this.apdexThreshold = apdexThreshold;
-        // Every caller sets T before the first sample. One that did not would drop the samples already
-        // in the whole run from every whole-run figure while the rows kept theirs; the rows keep the T
+    public void setApdexThresholds(ApdexThresholds apdexThresholds) {
+        this.apdexThresholds = apdexThresholds;
+        // Every caller sets them before the first sample. One that did not would drop the samples already
+        // in the whole run from every whole-run figure while the rows kept theirs; the rows keep the ones
         // they were made with, and so does the whole run once it has a sample.
         if (totalSamples.get() == 0) {
-            this.wholeRun = new SamplerAggregator(WHOLE_RUN, apdexThreshold);
+            this.wholeRun = new SamplerAggregator(WHOLE_RUN, apdexThresholds);
         }
     }
 
-    public double getApdexThreshold() {
-        return apdexThreshold;
+    public ApdexThresholds getApdexThresholds() {
+        return apdexThresholds;
     }
 
     /**
      * Get current statistics snapshot for all samplers.
      */
     public List<SamplerStatistics> getStatisticsSnapshot() {
-        final double threshold = this.apdexThreshold;
+        final ApdexThresholds thresholds = this.apdexThresholds;
         return aggregators.values().stream()
-                .map(agg -> agg.toStatistics(threshold))
+                .map(agg -> agg.toStatistics(thresholds))
                 .sorted(Comparator.comparing(SamplerStatistics::getSamplerName))
                 .collect(Collectors.toList());
     }
@@ -521,14 +545,14 @@ public class LiveStatisticsEngine {
         metadata.setRampUpDurationMillis(rampUpDurationMillis);
         data.setMetadata(metadata);
 
-        // The T every Apdex score in this data was computed against. An apdex assertion
-        // asserts this configuration as much as it asserts the score, so the number has to
+        // The T and F every Apdex score in this data was computed against. An apdex assertion
+        // asserts this configuration as much as it asserts the score, so the numbers have to
         // travel with the data rather than stay behind in the engine.
-        data.setApdexThreshold(apdexThreshold);
+        data.setApdexThresholds(apdexThresholds);
 
         // Sampler statistics, and the whole run's own row
         data.setSamplerStatistics(getStatisticsSnapshot());
-        data.setWholeRun(wholeRun.toStatistics(apdexThreshold));
+        data.setWholeRun(wholeRun.toStatistics(apdexThresholds));
 
         // Time series
         data.setTimeSeries(getTimeSeries());
@@ -789,7 +813,7 @@ public class LiveStatisticsEngine {
      */
     public void reset() {
         aggregators.clear();
-        wholeRun = new SamplerAggregator(WHOLE_RUN, apdexThreshold);
+        wholeRun = new SamplerAggregator(WHOLE_RUN, apdexThresholds);
         timeBuckets.clear();
         synchronized (errorRecords) {
             errorRecords.clear();

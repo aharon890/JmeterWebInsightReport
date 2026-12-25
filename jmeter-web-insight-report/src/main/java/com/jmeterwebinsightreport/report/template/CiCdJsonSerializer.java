@@ -225,7 +225,7 @@ public class CiCdJsonSerializer {
                 s.put("p99", round2(stat.getPercentile99()));
                 s.put("errorRate", round2(stat.getErrorRate()));
                 s.put("throughput", rateOf(stat.getThroughput()));
-                s.put("apdex", stat.getApdexScore());
+                s.put("apdex", ReportDataSerializer.valueOrAbsent(stat.getApdexScore()));
                 if (assertResults != null && assertResults.containsKey(stat.getSamplerName())) {
                     s.put("assertStatus",
                             assertResults.get(stat.getSamplerName()).getOverallStatus().name());

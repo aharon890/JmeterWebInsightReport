@@ -26,7 +26,7 @@ java -jar jmeter-web-insight-report-<version>.jar build-report --from k6 \
 | `--annotations FILE` | The test's asserts (else `report-annotations.json` in `--out`, as on `jmeter -g`) |
 | `--servermetrics FILE` | Server data: a payload `wir-collect` wrote, or a CSV read in-process |
 | `--baseline FILE` | The Compare tab's baseline: a JMeter results file, or run data of any tool |
-| `--property KEY=VALUE` | Any `webinsight.*` setting; repeatable; wins over `--properties` |
+| `--property KEY=VALUE` | Any `webinsight.*` setting, or one of JMeter's two [Apdex thresholds](02-Summary-Tab.md#apdex-card); repeatable; wins over `--properties` |
 | `--properties FILE` | A properties file of `webinsight.*` settings |
 
 The outputs and the exit codes are those of `jmeter -g`:

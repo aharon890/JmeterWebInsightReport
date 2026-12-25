@@ -1,0 +1,90 @@
+{
+  "about": [
+    "results.jtl by hand: a row on each side of each limit, failures, a transaction without \"Generate parent sample\", and transactions with nothing inside them (Gift wrap once, Voucher always).",
+    "The answers are JMeter 5.6.3's own: the APDEX table of the HTML report (content/js/dashboard.js) that",
+    "  jmeter -g results.jtl -o <folder> -Jjmeter.reportgenerator.apdex_satisfied_threshold=<T> -Jjmeter.reportgenerator.apdex_tolerated_threshold=<F>",
+    "wrote, one run a pair of thresholds. JMeter gives Voucher no row. Never copy a number of this plugin into this file."
+  ],
+  "answers": [
+    {
+      "satisfiedThreshold": 500,
+      "toleratedThreshold": 1500,
+      "total": 0.5161290322580645,
+      "samplers": {
+        "GET fast": 1,
+        "GET at the limits": 0.375,
+        "GET slow": 0,
+        "POST order": 0.3333333333333333,
+        "Checkout cart": 0.8333333333333334,
+        "Checkout pay": 0.6666666666666666,
+        "Checkout": 0.5,
+        "Gift wrap choose": 0.5,
+        "Gift wrap": 0.5
+      }
+    },
+    {
+      "satisfiedThreshold": 300,
+      "toleratedThreshold": 1200,
+      "total": 0.3709677419354839,
+      "samplers": {
+        "GET fast": 0.8,
+        "GET at the limits": 0.1875,
+        "GET slow": 0,
+        "POST order": 0.3333333333333333,
+        "Checkout cart": 0.6666666666666666,
+        "Checkout pay": 0.5,
+        "Checkout": 0.16666666666666666,
+        "Gift wrap choose": 0.5,
+        "Gift wrap": 0.5
+      }
+    },
+    {
+      "satisfiedThreshold": 1000,
+      "toleratedThreshold": 1500,
+      "total": 0.5967741935483871,
+      "samplers": {
+        "GET fast": 1,
+        "GET at the limits": 0.4375,
+        "GET slow": 0,
+        "POST order": 0.3333333333333333,
+        "Checkout cart": 1,
+        "Checkout pay": 0.8333333333333334,
+        "Checkout": 0.5,
+        "Gift wrap choose": 1,
+        "Gift wrap": 1
+      }
+    },
+    {
+      "satisfiedThreshold": 1500,
+      "toleratedThreshold": 1500,
+      "total": 0.6774193548387096,
+      "samplers": {
+        "GET fast": 1,
+        "GET at the limits": 0.625,
+        "GET slow": 0,
+        "POST order": 0.3333333333333333,
+        "Checkout cart": 1,
+        "Checkout pay": 1,
+        "Checkout": 0.6666666666666666,
+        "Gift wrap choose": 1,
+        "Gift wrap": 1
+      }
+    },
+    {
+      "satisfiedThreshold": 2000,
+      "toleratedThreshold": 8000,
+      "total": 0.9193548387096774,
+      "samplers": {
+        "GET fast": 1,
+        "GET at the limits": 0.9375,
+        "GET slow": 1,
+        "POST order": 0.3333333333333333,
+        "Checkout cart": 1,
+        "Checkout pay": 1,
+        "Checkout": 1,
+        "Gift wrap choose": 1,
+        "Gift wrap": 1
+      }
+    }
+  ]
+}

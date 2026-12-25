@@ -409,8 +409,9 @@ function layoutChartLabels(rect, obstacles, labels) {
     });
 }
 
-/* Apdex CSS class helper: returns the badge class name for a given apdex score */
+/* Apdex CSS class helper: returns the badge class name for a given apdex score, none without one */
 function getApdexClass(score) {
+    if (score == null || isNaN(score)) return '';
     if (score > 0.94) return 'apdex-excellent';
     if (score > 0.85) return 'apdex-good';
     if (score > 0.70) return 'apdex-fair';
@@ -1546,7 +1547,10 @@ function updateTotalRow() {
             var apdexVal = parseFloat(val.replace('__apdex__', ''));
             var badge = document.createElement('span');
             badge.className = 'apdex-badge ' + getApdexClass(apdexVal);
-            badge.textContent = isNaN(apdexVal) ? '0' : formatApdex(apdexVal);
+            badge.textContent = isNaN(apdexVal) ? 'N/A' : formatApdex(apdexVal);
+            /* Over more samples than this row's Samples cell says, on a run where the Summary tab says so */
+            var countNote = document.getElementById('apdexCountNote');
+            if (countNote) badge.title = countNote.textContent.trim();
             td.appendChild(badge);
         } else {
             td.textContent = val;
@@ -8818,7 +8822,8 @@ WIR.table = (function () {
             btn.type = 'button';
             btn.className = 'wir-sort-btn';
             btn.id = id + '-sort-' + col;
-            btn.title = 'Sort by ' + c.label;
+            /* The button covers the header, so the header's own title (what the column is) would never show */
+            btn.title = (th.title ? th.title + '\n' : '') + 'Sort by ' + c.label;
             /* the header's content moves into the button; a column-resize handle stays the header's own */
             Array.prototype.slice.call(th.childNodes).forEach(function (n) {
                 if (!(n.classList && n.classList.contains('col-resize-handle'))) btn.appendChild(n);

@@ -1,5 +1,6 @@
 package com.jmeterwebinsightreport.report.listener.rebuild;
 
+import com.jmeterwebinsightreport.core.model.ApdexThresholds;
 import org.apache.jmeter.util.JMeterUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.ZoneOffset;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.UnaryOperator;
@@ -61,6 +63,9 @@ class RebuildRequestTest {
         return f.getPath().replace(File.separatorChar, '/');
     }
 
+    /** What the run read: T set, F not. The rebuild takes neither from the session's properties. */
+    private static final Map<String, String> RUN_APDEX = Collections.singletonMap(ApdexThresholds.PROPERTY, "750");
+
     private RebuildRequest.Panel panel(String results, String serverData) {
         return new RebuildRequest.Panel("Panel title", "panel.html", "", "", results, serverData, false);
     }
@@ -68,7 +73,7 @@ class RebuildRequestTest {
     private LastRun.Builder run() {
         return LastRun.builder().jtl(jtl).outputDirectory(outputDir).htmlFilename("checkout-20261023-140500.html")
                 .title("Checkout").rampUpMillis(5000).junit(true).externalData(false, 10_000_000L)
-                .apdexThreshold("750").runId("0123456789abcdef").endedAt(csv.lastModified() - 60_000L);
+                .apdexProperties(ApdexThresholds.properties(RUN_APDEX::get)).runId("0123456789abcdef").endedAt(csv.lastModified() - 60_000L);
     }
 
     private RebuildRequest resolve(RebuildRequest.Panel panel, LastRun last, boolean running) {
@@ -89,7 +94,7 @@ class RebuildRequestTest {
         assertEquals(outputDir, r.outputDirectory());
         assertEquals(5000, r.rampUpMillis());
         assertTrue(r.junit());
-        assertEquals("750", r.apdexThreshold());
+        assertEquals(ApdexThresholds.properties(RUN_APDEX::get), r.apdexProperties(), "the run's, set or not");
         assertFalse(r.warnings().contains(RebuildRequest.NO_RUN));
         assertTrue(r.warnings().contains(RebuildRequest.NO_BODIES), "R5: said whenever the run's report is replaced");
     }

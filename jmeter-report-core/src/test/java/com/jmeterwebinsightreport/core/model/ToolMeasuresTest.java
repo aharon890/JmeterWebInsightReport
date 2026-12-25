@@ -3,7 +3,6 @@ package com.jmeterwebinsightreport.core.model;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jmeterwebinsightreport.core.adapter.k6.K6Results;
-import com.jmeterwebinsightreport.core.parser.JtlParser;
 import com.jmeterwebinsightreport.core.rundata.RunDataReader;
 import com.jmeterwebinsightreport.core.rundata.RunSample;
 import com.jmeterwebinsightreport.core.rundata.ToolRecords;
@@ -208,7 +207,6 @@ class ToolMeasuresTest {
         File runData = tmp.resolve(id + "-run-data.jsonl.gz").toFile();
         K6Results.toRunData(new File(dir, "results.csv.gz"), new File(dir, "summary.json"), id, runData);
         LiveStatisticsEngine engine = new LiveStatisticsEngine();
-        engine.setApdexThreshold(JtlParser.DEFAULT_APDEX_THRESHOLD);
         return new RunDataReader().read(runData, engine).measures;
     }
 

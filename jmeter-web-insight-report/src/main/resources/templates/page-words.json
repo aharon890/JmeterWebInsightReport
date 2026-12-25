@@ -91,6 +91,11 @@
       "k6": "Each group pass counts once, with its requests inside it: its time is the sum of its requests' times. Numbers follow JMeter's Aggregate Report rules. The Requests table lists the requests under their group.",
       "other": "Each transaction counts once, with its requests inside it. Numbers follow JMeter's Aggregate Report rules. The Requests table lists the requests under their transaction."
     },
+    "apdexCountNote": {
+      "jmeter": "The Apdex also counts the requests inside a transaction or another request, as JMeter's HTML report does: {samples} samples.",
+      "k6": "The Apdex also counts the requests inside a group: {samples} samples.",
+      "other": "The Apdex also counts the requests inside a transaction or another request: {samples} samples."
+    },
     "meanTitle": {
       "jmeter": "The mean response time, rounded to the nearest ms. JMeter's Aggregate Report shows the same mean with its decimals cut off (4.86 ms reads 4), its HTML report with two decimals (4.86).",
       "k6": "The mean response time, rounded to the nearest ms. Numbers follow JMeter's Aggregate Report rules.",

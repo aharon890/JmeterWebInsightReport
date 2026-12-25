@@ -1,5 +1,6 @@
 package com.jmeterwebinsightreport.core.parser;
 
+import com.jmeterwebinsightreport.core.model.ApdexThresholds;
 import com.jmeterwebinsightreport.core.model.ReportData;
 import com.jmeterwebinsightreport.core.rundata.RunSample;
 import com.jmeterwebinsightreport.core.rundata.SampleFeed;
@@ -43,9 +44,7 @@ public class JtlParser {
     private static final int MAX_REPORTED_ERRORS = 3;
 
     private long rampUpDurationMillis;
-    /** The Apdex T when none is configured, ms. */
-    public static final double DEFAULT_APDEX_THRESHOLD = 500;
-    private double apdexThreshold = DEFAULT_APDEX_THRESHOLD;
+    private ApdexThresholds apdexThresholds = ApdexThresholds.DEFAULT;
     /** {@code sampleresult.timestamp.start}: whether the file's timeStamp is when a sample started
      *  (JMeter's shipped setting) or when it ended. JMeter itself reads the file with this setting
      *  ({@code SampleResult.stampAndTime}: start = timeStamp - elapsed when false); reading every
@@ -63,8 +62,8 @@ public class JtlParser {
         this.rampUpDurationMillis = rampUpDurationMillis;
     }
 
-    public void setApdexThreshold(double apdexThreshold) {
-        this.apdexThreshold = apdexThreshold;
+    public void setApdexThresholds(ApdexThresholds apdexThresholds) {
+        this.apdexThresholds = apdexThresholds;
     }
 
     public void setFailureMessageTypesErrors(boolean failureMessageTypesErrors) {
@@ -99,7 +98,7 @@ public class JtlParser {
     /** {@link #parse(File, String)} into a given engine — the seam a test hands a failing one. */
     ReportData parse(File jtlFile, String testName, LiveStatisticsEngine engine) throws IOException {
         engine.setRampUpDurationMillis(rampUpDurationMillis);
-        engine.setApdexThreshold(apdexThreshold);
+        engine.setApdexThresholds(apdexThresholds);
 
         long recordsParsed = 0;
         long recordsSkipped = 0;
