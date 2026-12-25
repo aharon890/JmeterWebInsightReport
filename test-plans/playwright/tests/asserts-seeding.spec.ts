@@ -256,11 +256,34 @@ test.describe('Adoption from a report with no gate [E02]', () => {
     // (The null-status case is a different path; asserts-tab.spec.ts covers it.)
     await loadClean(page, 'E02');
     await switchTab(page, 'samplers');
-    await page.locator('#samplerTable tbody tr[data-sampler] .wir-seed-btn[data-seed-metric="p95"]')
-      .first().click();
+    const seed = page.locator('#samplerTable tbody tr[data-sampler] .wir-seed-btn[data-seed-metric="p95"]').first();
+    // The run's own p95, a whole number of milliseconds, read off the cell the ⊕ is in.
+    const p95 = await seed.evaluate((b) => Number.parseInt(b.closest('td')!.textContent!, 10));
+    expect(p95).toBeGreaterThan(2);
+    await seed.click();
     await page.click('#editorSave');
 
-    await expect(page.locator('#assertsVerdict')).toHaveText(/PASS|WARN|FAIL/);
+    // Seeded above this run, so it passes...
+    const verdict = page.locator('#assertsVerdict');
+    const rule = JSON.parse(await page.evaluate(() => (window as any).WIR.asserts._documentText())).assertions[0];
+    expect(rule.warn.gt).toBeGreaterThan(p95);
+    expect(rule.fail.gt).toBeGreaterThan(rule.warn.gt);
+    await expect(verdict).toHaveText('PASS');
+    await expect(verdict).toHaveClass(/wir-chip-pass/);
+
+    // ...and the same rule with a band under the run's p95 warns, then fails: the verdict is worked out, not a word.
+    const band = async (warn: number, fail: number) => {
+      await page.locator(`tr[data-rule-id="${rule.id}"] .wir-edit-btn`).click();
+      await page.fill('#editorwarnValue', String(warn));
+      await page.fill('#editorfailValue', String(fail));
+      await page.click('#editorSave');
+    };
+    await band(p95 - 1, p95 + 1);
+    await expect(verdict).toHaveText('WARN');
+    await expect(verdict).toHaveClass(/wir-chip-warn/);
+    await band(p95 - 2, p95 - 1);
+    await expect(verdict).toHaveText('FAIL');
+    await expect(verdict).toHaveClass(/wir-chip-fail/);
   });
 });
 

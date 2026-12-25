@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { loadClean, switchTab } from './helpers';
 
 /**
@@ -216,6 +217,13 @@ test.describe('Assert threshold lines on charts [E12 — blanket rules in annota
   });
 });
 
+/** Each sampler's row with every badge it carries: a word somewhere in the table's HTML says nothing about whose it is. */
+function samplerBadges(page: Page): Promise<string[]> {
+  return page.evaluate(() => Array.from(document.querySelectorAll('#samplerTable tbody tr[data-sampler]')).map((row) =>
+    row.getAttribute('data-sampler') + ': ' + Array.from(row.querySelectorAll('.assert-badge-mini'))
+      .map((b) => b.textContent!.trim() + ' ' + b.className.replace('assert-badge-mini', '').trim()).join(', ')));
+}
+
 test.describe('Assert badges across tabs [E11]', () => {
   test('[R] Header badge: ASSERTS FAIL', async ({ page }) => {
     await loadClean(page, 'E11');
@@ -235,9 +243,9 @@ test.describe('Assert badges across tabs [E11]', () => {
   test('[R] Samplers table has FAIL badges on failing samplers', async ({ page }) => {
     await loadClean(page, 'E11');
     await switchTab(page, 'samplers');
-    const table = page.locator('#tab-samplers table');
-    const tableHtml = await table.innerHTML();
-    expect(tableHtml).toMatch(/FAIL/i);
+    // The strict bands (mean over 30 ms, p95 over 50 ms) fail all three samplers of the plan, each on its own row.
+    expect(await samplerBadges(page)).toEqual([
+      'Fast API: FAIL assert-badge-fail', 'Moderate API: FAIL assert-badge-fail', 'Slow API: FAIL assert-badge-fail']);
   });
 
   test('[R] Passing report: header badge green, samplers PASS [E10]', async ({ page }) => {
@@ -246,8 +254,8 @@ test.describe('Assert badges across tabs [E11]', () => {
     await expect(badge).toContainText('ASSERTS PASS');
     await expect(badge).toHaveClass(/badge-pass/);
     await switchTab(page, 'samplers');
-    const tableHtml = await page.locator('#tab-samplers table').innerHTML();
-    expect(tableHtml).toMatch(/PASS/i);
+    expect(await samplerBadges(page)).toEqual([
+      'Fast API: PASS assert-badge-pass', 'Moderate API: PASS assert-badge-pass', 'Slow API: PASS assert-badge-pass']);
   });
 });
 

@@ -1,34 +1,47 @@
 import { test, expect } from '@playwright/test';
-import { loadClean, switchTab } from './helpers';
+import type { Locator, Page } from '@playwright/test';
+import { inZone, loadClean, switchTab } from './helpers';
 import * as fs from 'fs';
-import * as path from 'path';
+// The repo's one CSV reader (RFC 4180: quoted commas, quotes and line breaks, nothing trimmed).
+const { parseCsv } = require('../../scripts/chart-oracle.js');
 
 /**
- * CSV Export Tests
- * Verifies that CSV downloads contain ALL data — hidden rows, hidden columns,
- * filtered samplers all included in the export.
+ * What a downloaded CSV holds: the rows and columns on screen (FR-066), every cell read back as the CSV rules read it
+ * and held to the run's own data in the page, never only counted.
  *
  * Uses Playwright's download event to capture the CSV file content.
  */
 
 /** Click a CSV button and return the downloaded file content as string */
-async function downloadCsv(page: any, buttonLocator: any): Promise<string> {
+async function downloadCsv(page: Page, buttonLocator: Locator): Promise<string> {
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     buttonLocator.click(),
   ]);
-  const filePath = await download.path();
-  const content = fs.readFileSync(filePath!, 'utf-8');
-  return content;
+  return fs.readFileSync((await download.path())!, 'utf-8');
 }
 
-/** Parse CSV content into rows of cells (handles BOM) */
-function parseCsv(content: string): string[][] {
-  // Remove BOM if present
-  const clean = content.replace(/^\uFEFF/, '');
-  return clean.trim().split('\n').map(line =>
-    line.split(',').map(cell => cell.replace(/^"|"$/g, '').trim())
-  );
+/** The file as one record a row, by column name. Every row must have the header's number of cells. */
+function readTable(content: string): { header: string[]; rows: Record<string, string>[] } {
+  const [header, ...lines] = parseCsv(content) as string[][];
+  lines.forEach((cells, i) => expect(cells.length, `cells of row ${i + 1}: ${cells.join(' | ')}`).toBe(header.length));
+  return { header, rows: lines.map((cells) => Object.fromEntries(cells.map((c, i) => [header[i], c]))) };
+}
+
+/** The page's own data, the run as Java wrote it into the report. */
+const dataOf = (page: Page, field: string): Promise<any> =>
+  page.evaluate((f) => (window as any).globalChartData[f], field);
+
+/** A cell written with so many decimals and a unit is this value, within the half of its last digit it can hold. */
+function expectFigure(cell: string, value: number, decimals: number, unit: string, where: string): void {
+  expect(cell, where).toMatch(new RegExp('^-?\\d+' + (decimals ? `\\.\\d{${decimals}}` : '') + unit.replace('/', '\\/') + '$'));
+  expect(Math.abs(Number.parseFloat(cell) - value), `${where}: ${cell} for ${value}`).toBeLessThanOrEqual(0.5 * 10 ** -decimals + 1e-6);
+}
+
+/** Throughput is written a second, or a minute or an hour where a second is too few: JMeter's rule. */
+function expectRate(cell: string, perSecond: number, where: string): void {
+  const [unit, seconds] = cell.endsWith('/s') ? ['/s', 1] : cell.endsWith('/min') ? ['/min', 60] : ['/h', 3600];
+  expectFigure(cell, perSecond * (seconds as number), 1, unit as string, where);
 }
 
 test.describe('CSV Export — Sampler Statistics Table', () => {
@@ -39,77 +52,63 @@ test.describe('CSV Export — Sampler Statistics Table', () => {
     await expect(csvBtn).toBeVisible();
   });
 
-  test('[C/R] Download CSV and verify header row has all 14 columns', async ({ page }) => {
+  test('[C/R] every sampler is in the file, each with its own figures under all 15 columns', async ({ page }) => {
     await loadClean(page, 'E02');
     await switchTab(page, 'samplers');
-    const csvBtn = page.locator('#samplerTable-csv');
-    const content = await downloadCsv(page, csvBtn);
-    const rows = parseCsv(content);
-    const header = rows[0];
+    const { header, rows } = readTable(await downloadCsv(page, page.locator('#samplerTable-csv')));
+    expect(header).toEqual(['Sampler', 'Samples', 'Errors', 'Error %', 'Mean (ms)', 'Median (ms)', 'P90 (ms)', 'P95 (ms)',
+      'P99 (ms)', 'Min (ms)', 'Max (ms)', 'Throughput', 'Recv KB/s', 'Sent KB/s', 'Apdex']);
 
-    // Should have all columns regardless of visibility
-    expect(header.length).toBeGreaterThanOrEqual(13); // At least Sampler through Recv KB/s
-    expect(header.some(h => h.includes('Sampler'))).toBe(true);
-    expect(header.some(h => h.includes('Samples'))).toBe(true);
-    expect(header.some(h => h.includes('P95'))).toBe(true);
-    expect(header.some(h => h.includes('Throughput'))).toBe(true);
-  });
-
-  test('[C/R] CSV has data rows for ALL samplers (not just visible)', async ({ page }) => {
-    await loadClean(page, 'E02');
-    await switchTab(page, 'samplers');
-
-    // Count total sampler rows in table (visible)
-    const visibleRows = await page.locator('#tab-samplers table tbody tr').count();
-
-    const csvBtn = page.locator('#samplerTable-csv');
-    const content = await downloadCsv(page, csvBtn);
-    const rows = parseCsv(content);
-    const dataRows = rows.slice(1); // skip header
-
-    // CSV should have at least as many rows as visible (usually more with hidden/Total)
-    expect(dataRows.length).toBeGreaterThanOrEqual(1);
+    const samplers: any[] = await dataOf(page, 'samplers');
+    expect(samplers.length).toBeGreaterThan(1);
+    expect(rows.map((r) => r['Sampler']).sort()).toEqual(samplers.map((s) => s.name).sort());
+    for (const s of samplers) {
+      const row = rows.find((r) => r['Sampler'] === s.name)!;
+      expect([row['Samples'], row['Errors']], s.name).toEqual([String(s.count), String(s.errorCount)]);
+      expectFigure(row['Error %'], (100 * s.errorCount) / s.count, 2, '%', s.name + ' Error %');
+      expectFigure(row['Mean (ms)'], s.exact?.mean ?? s.mean, 0, '', s.name + ' Mean');
+      const whole: [string, number][] = [['Median (ms)', s.median], ['P90 (ms)', s.p90], ['P95 (ms)', s.p95],
+        ['P99 (ms)', s.p99], ['Min (ms)', s.min], ['Max (ms)', s.max]];
+      for (const [column, value] of whole) expectFigure(row[column], value, 0, '', `${s.name} ${column}`);
+      expectRate(row['Throughput'], s.throughput, s.name + ' Throughput');
+      expectFigure(row['Recv KB/s'], (s.exact?.receivedBytesPerSec ?? s.receivedBytesPerSec) / 1024, 2, '', s.name + ' Recv KB/s');
+      expectFigure(row['Sent KB/s'], (s.exact?.sentBytesPerSec ?? s.sentBytesPerSec) / 1024, 2, '', s.name + ' Sent KB/s');
+      expectFigure(row['Apdex'], s.apdex, 3, '', s.name + ' Apdex');
+    }
   });
 
   test('[C/R] a column hidden with Columns is left out of the CSV (FR-066)', async ({ page }) => {
     await loadClean(page, 'E02');
     await switchTab(page, 'samplers');
+    const csvBtn = page.locator('#samplerTable-csv');
+    const all = readTable(await downloadCsv(page, csvBtn));
 
     // Hide Min (column id 9) as the Columns menu does
     await page.evaluate(() => (window as any).setSamplerHiddenColumns({ 9: true }));
     await page.waitForTimeout(200);
 
-    // Verify Min column is visually hidden in table
-    const minVisible = await page.evaluate(() => {
-      const headers = document.querySelectorAll('#tab-samplers table thead th');
-      return Array.from(headers).some(th => th.textContent?.includes('Min') && (th as HTMLElement).style.display !== 'none');
-    });
-    // The file holds the columns on screen: no Min
-    const csvBtn = page.locator('#samplerTable-csv');
-    const content = await downloadCsv(page, csvBtn);
-    const rows = parseCsv(content);
-    const header = rows[0];
-    expect(header.some(h => h.includes('Min'))).toBe(false);
-    expect(header.some(h => h.includes('Max'))).toBe(true);
+    // The file holds the columns on screen: no Min, and every other cell under its own heading still
+    const without = readTable(await downloadCsv(page, csvBtn));
+    expect(without.header).toEqual(all.header.filter((h) => h !== 'Min (ms)'));
+    expect(without.rows).toEqual(all.rows.map(({ 'Min (ms)': _min, ...rest }) => rest));
   });
 
   test('[C/R] a row hidden with × is left out of the CSV (FR-066)', async ({ page }) => {
     await loadClean(page, 'E02');
     await switchTab(page, 'samplers');
-
-    // Count rows before hiding
-    const csvBtnBefore = page.locator('#samplerTable-csv');
-    const contentBefore = await downloadCsv(page, csvBtnBefore);
-    const rowsBefore = parseCsv(contentBefore).slice(1).length;
+    const csvBtn = page.locator('#samplerTable-csv');
+    const before = readTable(await downloadCsv(page, csvBtn)).rows;
 
     // Hide first data row via X button
-    await page.locator('#samplerTable tbody tr[data-sampler]:visible .wir-row-hide').first().click({ force: true });
+    const row = page.locator('#samplerTable tbody tr[data-sampler]:visible').first();
+    const name = await row.getAttribute('data-sampler');
+    await row.locator('.wir-row-hide').click({ force: true });
     await page.waitForTimeout(200);
 
-    // The file holds the rows on screen: one fewer
-    const contentAfter = await downloadCsv(page, csvBtnBefore);
-    const rowsAfter = parseCsv(contentAfter).slice(1).length;
-    expect(rowsAfter).toBe(rowsBefore - 1);
+    // The file holds the rows on screen: that one gone, the others as they were
+    const after = readTable(await downloadCsv(page, csvBtn)).rows;
+    expect(after.length).toBe(before.length - 1);
+    expect(after).toEqual(before.filter((r) => r['Sampler'] !== name));
   });
 
   test('[C/R] a request unticked in the filter bar is left out of the CSV (FR-066, FR-067)', async ({ page }) => {
@@ -117,8 +116,7 @@ test.describe('CSV Export — Sampler Statistics Table', () => {
     await switchTab(page, 'samplers');
 
     const csvBtn = page.locator('#samplerTable-csv');
-    const contentBefore = await downloadCsv(page, csvBtn);
-    const rowsBefore = parseCsv(contentBefore).slice(1).length;
+    const before = readTable(await downloadCsv(page, csvBtn)).rows;
 
     // Untick the first request (the first label is the Σ Total, the whole run's own)
     const name = (await page.locator('#samplerTable tbody tr[data-sampler]:not(.transaction-child):not(.transaction-parent)')
@@ -126,71 +124,133 @@ test.describe('CSV Export — Sampler Statistics Table', () => {
     await page.locator(`#samplerFilterList label[data-sampler-name="${name.toLowerCase()}"] .sampler-name`).click();
     await page.waitForTimeout(400);
 
-    const contentAfter = await downloadCsv(page, csvBtn);
-    expect(parseCsv(contentAfter).slice(1).length).toBe(rowsBefore - 1);
-    expect(contentAfter).not.toContain(`"${name}"`);
-  });
-
-  test('[R] CSV data values are non-empty (not all zeros)', async ({ page }) => {
-    await loadClean(page, 'E02');
-    await switchTab(page, 'samplers');
-    const csvBtn = page.locator('#samplerTable-csv');
-    const content = await downloadCsv(page, csvBtn);
-    const rows = parseCsv(content);
-    // Check first data row has non-zero Samples value (column index 1)
-    const samplesIdx = rows[0].findIndex(h => h.includes('Samples'));
-    if (samplesIdx >= 0 && rows.length > 1) {
-      const value = parseInt(rows[1][samplesIdx]);
-      expect(value).toBeGreaterThan(0);
-    }
+    const after = readTable(await downloadCsv(page, csvBtn)).rows;
+    expect(after.length).toBe(before.length - 1);
+    expect(after).toEqual(before.filter((r) => r['Sampler'] !== name));
   });
 });
 
 test.describe('CSV Export — Top 5 Slowest', () => {
-  test('[C/R] Top 5 CSV has rank, name, p95, mean columns', async ({ page }) => {
+  test('[C/R] Top 5 CSV holds the five highest P95s, highest first, with their figures', async ({ page }) => {
     await loadClean(page, 'E02');
-    const csvBtn = page.locator('#tab-summary .table-csv-btn').first();
-    if (await csvBtn.count() === 0) return; // No Top 5 section
-    const content = await downloadCsv(page, csvBtn);
-    const rows = parseCsv(content);
-    expect(rows.length).toBeGreaterThanOrEqual(2); // header + at least 1 row
-    const header = rows[0].map(h => h.toLowerCase());
-    expect(header.some(h => h.includes('sampler') || h.includes('name'))).toBe(true);
+    // In this run the five highest means are the five highest P95s, in the same order: the fastest sampler is given a mean
+    // above them all, so that a list by mean is another list.
+    await page.evaluate(() => {
+      const samplers = (window as any).globalChartData.samplers;
+      samplers.reduce((a: any, b: any) => (b.p95 < a.p95 ? b : a)).mean = 100000;
+    });
+    const { header, rows } = readTable(await downloadCsv(page, page.locator('#tab-summary .table-csv-btn').first()));
+    expect(header).toEqual(['Rank', 'Sampler', 'P95 (ms)', 'Mean (ms)', 'P99 (ms)', 'Samples', 'Error %']);
+    const samplers: any[] = await dataOf(page, 'samplers');
+    expect(rows.map((r) => r['Rank'])).toEqual(['1', '2', '3', '4', '5']);
+    expect(rows.map((r) => Number(r['P95 (ms)']))).toEqual(samplers.map((s) => s.p95).sort((a, b) => b - a).slice(0, 5));
+    for (const row of rows) {
+      const s = samplers.find((x) => x.name === row['Sampler']);
+      expectFigure(row['P95 (ms)'], s.p95, 2, '', s.name + ' P95');
+      expectFigure(row['Mean (ms)'], s.mean, 2, '', s.name + ' Mean');
+      expectFigure(row['P99 (ms)'], s.p99, 2, '', s.name + ' P99');
+      expect(row['Samples'], s.name).toBe(String(s.count));
+      expectFigure(row['Error %'], (100 * s.errorCount) / s.count, 2, '', s.name + ' Error %');
+    }
   });
 });
 
-test.describe('CSV Export — Error Summary', () => {
-  test('[C/R] Error Summary CSV has sampler, code, count columns', async ({ page }) => {
+test.describe('CSV Export — the Errors tab', () => {
+  test('[C/R] Error Details CSV holds every error record, cell for cell', async ({ page }) => {
     await loadClean(page, 'E02');
     await switchTab(page, 'errors');
-    await page.waitForTimeout(300);
-    // the table toolkit's CSV (spec 002): the rows and columns shown
-    const content = await downloadCsv(page, page.locator('#errorSummaryTable-csv'));
-    const rows = parseCsv(content);
-    expect(rows.length).toBeGreaterThanOrEqual(2);
+    const { header, rows } = readTable(await downloadCsv(page, page.locator('#errorDetailsTable-csv')));
+    expect(header).toEqual(['Time', 'Sampler', 'Code', 'Class', 'Message', 'Thread']);
+    const records: any[] = await dataOf(page, 'errorRecords');
+    const zone: string = await dataOf(page, 'reportTimeZone');
+    expect(records.length).toBeGreaterThan(1);
+    expect(rows).toEqual(records.map((r) => ({
+      Time: inZone(r.timestamp, zone).slice(11) + '.' + String(r.timestamp % 1000).padStart(3, '0'),
+      Sampler: r.sampler, Code: r.code, Class: r.errorClassLabel,
+      // a failed 2xx's "OK" says nothing: the type of error stands there (E1)
+      Message: r.messageMeaningless ? r.errorType : r.message, Thread: r.thread,
+    })));
   });
-});
 
-test.describe('CSV Export — Error Details', () => {
-  test('[C/R] Error Details CSV has timestamp, sampler, code, message columns', async ({ page }) => {
+  test('[C/R] Error Summary CSV counts the error records by sampler, code and type', async ({ page }) => {
     await loadClean(page, 'E02');
     await switchTab(page, 'errors');
-    await page.waitForTimeout(300);
-    const content = await downloadCsv(page, page.locator('#errorDetailsTable-csv'));
-    const rows = parseCsv(content);
-    expect(rows.length).toBeGreaterThanOrEqual(2);
-    expect(rows[0]).toEqual(['Time', 'Sampler', 'Code', 'Class', 'Message', 'Thread']);
+    const { header, rows } = readTable(await downloadCsv(page, page.locator('#errorSummaryTable-csv')));
+    expect(header).toEqual(['Sampler', 'Response Code', 'Type of error', 'Class', 'Count', '% of Errors', '% of All Samples']);
+    // Counted here from the records, which hold every error of this run
+    expect(await dataOf(page, 'errorRecordsTruncated')).toBeFalsy();
+    const records: any[] = await dataOf(page, 'errorRecords');
+    const requests: number = await dataOf(page, 'requestSampleCount');
+    const groups = new Map<string, number>();
+    for (const r of records) {
+      const key = JSON.stringify([r.sampler, r.code, r.errorType, r.errorClassLabel]);
+      groups.set(key, (groups.get(key) || 0) + 1);
+    }
+    const said = rows.map((r) => [JSON.stringify([r['Sampler'], r['Response Code'], r['Type of error'], r['Class']]), Number(r['Count'])]);
+    expect(Object.fromEntries(said)).toEqual(Object.fromEntries(groups));
+    expect(rows.length).toBe(groups.size);
+    for (const r of rows) {
+      const n = Number(r['Count']), where = `${r['Sampler']} ${r['Response Code']}`;
+      expectFigure(r['% of Errors'], (100 * n) / records.length, 2, '%', where + ' % of Errors');
+      expectFigure(r['% of All Samples'], (100 * n) / requests, 2, '%', where + ' % of All Samples');
+    }
+  });
+
+  /* Text with the characters the CSV rules are about, put into a row as the results file would bring it. */
+  async function errorDetailsWith(page: Page, sampler: string, message: string): Promise<Record<string, string>[]> {
+    await loadClean(page, 'E02');
+    await switchTab(page, 'errors');
+    await page.locator('#errorDetailsTable tbody tr.error-row-main').first().evaluate((row, [name, said]) => {
+      row.setAttribute('data-sampler', name);
+      (row as HTMLTableRowElement).cells[1].textContent = name;
+      (row as HTMLTableRowElement).cells[4].textContent = said;
+    }, [sampler, message]);
+    return readTable(await downloadCsv(page, page.locator('#errorDetailsTable-csv'))).rows;
+  }
+
+  test('[C/R] a comma, a quote mark and a line break inside a cell come back as they were', async ({ page }) => {
+    const sampler = 'GET /search?q=a,b;"c" \'d\'', message = 'line one, "quoted"\nline two\n""';
+    const rows = await errorDetailsWith(page, sampler, message);
+    expect(rows.length).toBe((await dataOf(page, 'errorRecords')).length);
+    expect([rows[0]['Sampler'], rows[0]['Message']]).toEqual([sampler, message]);
+  });
+
+  test('[C/R] spaces at the ends of a name and a message come back as they were', async ({ page }) => {
+    // F-387, open: the error tables' CSV trims each cell. Expected to fail until that is repaired; then drop this line.
+    test.fail();
+    const rows = await errorDetailsWith(page, ' GET /spaced ', ' spaced out  ');
+    expect([rows[0]['Sampler'], rows[0]['Message']]).toEqual([' GET /spaced ', ' spaced out  ']);
   });
 });
 
 test.describe('CSV Export — Comparison Table', () => {
-  test('[C/R] Comparison CSV has sampler rows with delta values [CMP]', async ({ page }) => {
+  test('[C/R] Comparison CSV holds this run\'s figures and the verdict of every sampler of both runs [CMP]', async ({ page }) => {
     await loadClean(page, 'CMP');
     await switchTab(page, 'compare');
     await page.waitForTimeout(300);
-    const content = await downloadCsv(page, page.locator('#comparisonTable-csv'));
-    const rows = parseCsv(content);
-    expect(rows.length).toBeGreaterThanOrEqual(2);
+    const { header, rows } = readTable(await downloadCsv(page, page.locator('#comparisonTable-csv')));
+    expect(header).toEqual(['Sampler', 'Status', 'Samples', 'Errors', 'Error %', 'Mean (ms)', 'Median (ms)', 'P90 (ms)',
+      'P95 (ms)', 'P99 (ms)', 'Min (ms)', 'Max (ms)', 'Throughput', 'Recv KB/s']);
+    const samplers: any[] = await dataOf(page, 'samplers');
+    const diffs: any[] = await dataOf(page, 'comparisonDiffs');
+    // CMP compares one plan with itself, so both runs have every sampler
+    expect(rows.map((r) => r['Sampler']).sort()).toEqual(samplers.map((s) => s.name).sort());
+    for (const s of samplers) {
+      const row = rows.find((r) => r['Sampler'] === s.name)!;
+      const d = diffs.find((x) => x.name === s.name);
+      expect(row['Status'], s.name).toBe(d.regression ? 'REGRESSION' : 'OK');
+      // The change against the baseline, a small number beside the figure on screen, is not in the cell
+      expect([row['Samples'], row['Errors']], s.name).toEqual([String(s.count), String(s.errorCount)]);
+      expectFigure(row['Error %'], (100 * s.errorCount) / s.count, 2, '%', s.name + ' Error %');
+      // Mean, throughput and KB/s from the two-decimal figures this table is given, which can read one unit off the
+      // run's own (F-173, open): compare-known-answers.spec.ts holds that difference, this test the file.
+      expectFigure(row['Mean (ms)'], d.currMean, 0, '', s.name + ' Mean');
+      const whole: [string, number][] = [['Median (ms)', s.median], ['P90 (ms)', s.p90], ['P95 (ms)', s.p95],
+        ['P99 (ms)', s.p99], ['Min (ms)', s.min], ['Max (ms)', s.max]];
+      for (const [column, value] of whole) expectFigure(row[column], value, 0, '', `${s.name} ${column}`);
+      expectRate(row['Throughput'], d.currThroughput, s.name + ' Throughput');
+      expectFigure(row['Recv KB/s'], d.currRecvKBs, 2, '', s.name + ' Recv KB/s');
+    }
   });
 });
 

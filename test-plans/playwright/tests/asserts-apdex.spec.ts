@@ -1,5 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { loadClean, switchTab } from './helpers';
+import { inZone, loadClean, switchTab } from './helpers';
+import * as fs from 'fs';
+import * as path from 'path';
+
+/** What E12 was given: its notes and markers, as the tester wrote them. */
+const ANNOTATIONS = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'annotations', 'full-annotations.json'), 'utf8'));
 
 /* ============================================================
  *  ASSERTS PASS [E10]
@@ -189,56 +194,35 @@ test.describe('Notes Tab — Annotations (E12)', () => {
     await expect(textarea).toBeVisible();
   });
 
-  test('Notes tab: timeline annotations rendered when present', async ({ page }) => {
+  test('Notes tab: every timeline annotation of the file is a row, with its time, type, label and text', async ({ page }) => {
     await loadClean(page, 'E12');
     await switchTab(page, 'notes');
-
-    // Check for timeline markers section
-    const markersSection = page.locator('.timeline-markers-list');
-    if (await markersSection.count() > 0) {
-      const markerRows = markersSection.locator('.timeline-marker-row');
-      expect(await markerRows.count()).toBeGreaterThan(0);
-
-      // Each marker row has time, type badge, and label
-      const firstMarker = markerRows.first();
-      await expect(firstMarker.locator('.timeline-marker-time')).toBeVisible();
-      await expect(firstMarker.locator('.timeline-marker-type-badge')).toBeVisible();
-      await expect(firstMarker.locator('.timeline-marker-label')).toBeVisible();
-    }
+    const zone: string = await page.evaluate(() => (window as any).globalChartData.reportTimeZone);
+    expect(ANNOTATIONS.timelineMarkers.length).toBe(3);
+    const rows = await page.locator('.timeline-markers-list .timeline-marker-row').evaluateAll((all) => all.map((row) =>
+      ['time', 'type-badge', 'label', 'desc'].map((part) => row.querySelector('.timeline-marker-' + part)!.textContent)));
+    expect(rows).toEqual(ANNOTATIONS.timelineMarkers.map((m: any) =>
+      [inZone(m.timestamp, zone).slice(11), m.type, m.label, m.description]));
   });
 
-  test('Sampler notes: info icons visible on annotated samplers in Samplers tab', async ({ page }) => {
+  test('Sampler notes: each annotated sampler, and no other, has an icon with its note', async ({ page }) => {
     await loadClean(page, 'E12');
     await switchTab(page, 'samplers');
-
-    // Check for sampler note icons (the 'i' icon next to annotated sampler names)
-    const noteIcons = page.locator('#samplerTable .sampler-note-icon');
-    expect(await noteIcons.count()).toBeGreaterThan(0);
-
-    // Verify the icon is visible and has a title (tooltip text)
-    const firstIcon = noteIcons.first();
-    await expect(firstIcon).toBeVisible();
-    const title = await firstIcon.getAttribute('title');
-    expect(title).toBeTruthy();
-    expect(title!.length).toBeGreaterThan(0);
+    const icons = page.locator('#samplerTable .sampler-note-icon');
+    await expect(icons.first()).toBeVisible();
+    const notes = await icons.evaluateAll((all) => Object.fromEntries(all.map((i) =>
+      [i.closest('tr')!.getAttribute('data-sampler'), i.getAttribute('title')])));
+    expect(notes).toEqual(ANNOTATIONS.samplerNotes);
   });
 
   test('Sampler note icon click toggles expanded class', async ({ page }) => {
     await loadClean(page, 'E12');
     await switchTab(page, 'samplers');
-
-    const noteIcons = page.locator('#samplerTable .sampler-note-icon');
-    if (await noteIcons.count() > 0) {
-      const icon = noteIcons.first();
-      await expect(icon).not.toHaveClass(/expanded/);
-
-      await icon.click();
-      await page.waitForTimeout(200);
-      await expect(icon).toHaveClass(/expanded/);
-
-      await icon.click();
-      await page.waitForTimeout(200);
-      await expect(icon).not.toHaveClass(/expanded/);
-    }
+    const icon = page.locator('#samplerTable .sampler-note-icon').first();
+    await expect(icon).not.toHaveClass(/expanded/);
+    await icon.click();
+    await expect(icon).toHaveClass(/expanded/);
+    await icon.click();
+    await expect(icon).not.toHaveClass(/expanded/);
   });
 });

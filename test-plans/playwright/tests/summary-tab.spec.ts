@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import * as fs from 'fs';
+import * as path from 'path';
 import { loadClean, switchTab, keepMacClipboard } from './helpers';
 
 test.describe('Summary Tab — Cards & Metrics', () => {
@@ -82,14 +84,19 @@ test.describe('Summary Tab — Response Time Chart', () => {
 
   test('fullscreen: click → chart expands, click again → restores', async ({ page }) => {
     await loadClean(page, 'E02');
-    const section = page.locator('#summary-response-time-chart').locator('..');
-    const btn = section.locator('.chart-fullscreen-btn');
+    const chart = page.locator('#summary-response-time-chart');
+    const btn = chart.locator('..').locator('.chart-fullscreen-btn');
+    const height = async () => (await chart.boundingBox())!.height;
+    const before = await height();
+    const window = page.viewportSize()!.height;
+    expect(before).toBeLessThan(window - 100);
     await btn.click();
-    // After click, section or its parent should have a fullscreen-related class
-    await page.waitForTimeout(300);
-    // Click again to exit
+    await expect(btn).toHaveText('Exit Fullscreen');
+    // The window's height less the 60 px its heading keeps
+    await expect.poll(height).toBeCloseTo(window - 60, 0);
     await btn.click();
-    await page.waitForTimeout(300);
+    await expect(btn).toHaveText('Fullscreen');
+    await expect.poll(height).toBeCloseTo(before, 0);
   });
 
   test('chart legend: click sampler name toggles series visibility', async ({ page }) => {
@@ -173,12 +180,19 @@ test.describe('Summary Tab — Assert Badges on Cards', () => {
 });
 
 test.describe('Summary Tab — Engineer Notes', () => {
-  test('annotations report shows notes section on summary', async ({ page }) => {
+  test('the notes are on the Notes tab, word for word as the annotations file has them, and not on the Summary', async ({ page }) => {
+    const file = path.join(__dirname, '..', '..', 'annotations', 'full-annotations.json');
+    const notes: string = JSON.parse(fs.readFileSync(file, 'utf8')).testNotes;
     await loadClean(page, 'E12');
-    // Look for notes/markdown content in summary tab
-    const summaryPanel = page.locator('#tab-summary');
-    const notesSections = summaryPanel.locator('.engineer-notes, .report-section:has(h2:has-text("Notes")), .report-section:has(h2:has-text("notes"))');
-    // At least the summary should contain some annotation-driven content
+    const firstLine = notes.split('\n')[0].replace(/^#+ /, '');
+    expect(firstLine).toBe('Load Test — E-Commerce API');
+    await expect(page.locator('#tab-summary')).toBeVisible();
+    await expect(page.locator('#tab-summary')).not.toContainText(firstLine);
+    await expect(page.locator('#tab-summary h2', { hasText: 'Notes' })).toHaveCount(0);
+    await switchTab(page, 'notes');
+    await expect(page.locator('#notesTextarea')).toHaveValue(notes);
+    await page.locator('#tab-notes button', { hasText: 'Preview' }).click();
+    await expect(page.locator('#notesPreview h2')).toHaveText(firstLine);
   });
 });
 

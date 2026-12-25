@@ -67,17 +67,17 @@ test.describe('Compare Tab — Charts', () => {
     await loadCompareReport(page);
     await switchTab(page, 'compare');
     const hideBtn = page.locator('#tab-compare .chart-hide-btn').first();
+    const chart = page.locator('#compare-rt-chart');
+    const restore = page.locator('#showHiddenCompareChartsBtn');
     await expect(hideBtn).toHaveText('Hide');
-    // Hide
+    await expect(restore).toBeHidden();
     await hideBtn.click();
-    await expect(hideBtn).toHaveText('Show');
-    // Find "Show Hidden" button and restore
-    const showAllBtn = page.locator('#tab-compare').locator('button:has-text("Show")').filter({ hasText: 'Hidden' });
-    if (await showAllBtn.count() > 0) {
-      await showAllBtn.first().click();
-      await page.waitForTimeout(300);
-      await expect(hideBtn).toHaveText('Hide');
-    }
+    await expect(chart).toBeHidden();
+    await expect(restore).toHaveText('Show 1 Hidden Chart');
+    await restore.click();
+    await expect(chart).toBeVisible();
+    await expect(hideBtn).toHaveText('Hide');
+    await expect(restore).toBeHidden();
   });
 });
 
@@ -157,49 +157,52 @@ test.describe('Compare Tab — Comparison Table', () => {
   test('[U] Table search filter works', async ({ page }) => {
     await loadCompareReport(page);
     await switchTab(page, 'compare');
-    const searchInput = page.locator('#tab-compare input[type="text"]').first();
-    if (await searchInput.count() > 0) {
-      const rowsBefore = await page.locator('#tab-compare table tbody tr:visible').count();
-      await searchInput.fill('api');
-      await page.waitForTimeout(200);
-      const rowsAfter = await page.locator('#tab-compare table tbody tr:visible').count();
-      // Either filtered or all match — no crash
-      await searchInput.fill('');
-      await page.waitForTimeout(200);
-    }
+    const names = () => page.locator('#comparisonTable tbody tr[data-key]:visible').evaluateAll((rows) =>
+      rows.map((r) => r.getAttribute('data-key')!));
+    const all = await names();
+    const kept = all.filter((n) => n.toLowerCase().includes('catalog'));
+    expect(kept.length).toBeGreaterThan(0);
+    expect(kept.length).toBeLessThan(all.length);
+    const search = page.locator('#comparisonTable-search');
+    await search.fill('Catalog');
+    await expect.poll(names).toEqual(kept);
+    await search.fill('');
+    await expect.poll(names).toEqual(all);
   });
 
   test('[R] CSV download button exists and clickable', async ({ page }) => {
     await loadCompareReport(page);
     await switchTab(page, 'compare');
-    const csvBtn = page.locator('#comparisonTable-csv');
-    if (await csvBtn.count() > 0) {
-      const errors: string[] = [];
-      page.on('pageerror', e => errors.push(e.message));
-      await csvBtn.first().click();
-      await page.waitForTimeout(300);
-      expect(errors).toEqual([]);
-    }
+    // What the file holds: csv-export.spec.ts
+    const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#comparisonTable-csv').click()]);
+    expect(download.suggestedFilename()).toBe('comparison.csv');
   });
 });
 
 test.describe('Compare Tab — No JS errors through interactions', () => {
-  test('switching metric toggle does not crash compare charts', async ({ page }) => {
+  test('switching metric toggle redraws the compare chart with that metric, without errors', async ({ page }) => {
     await loadCompareReport(page);
     await switchTab(page, 'compare');
     const errors: string[] = [];
     page.on('pageerror', e => errors.push(e.message));
-    // Switch to P95
-    const p95Btn = page.locator('#percentileToggle .filter-toggle-btn[data-metric="p95"]');
-    if (await p95Btn.count() > 0) {
-      await p95Btn.click();
-      await page.waitForTimeout(500);
-    }
-    // Switch back to Mean
-    const meanBtn = page.locator('#percentileToggle .filter-toggle-btn[data-metric="responseTime"]');
-    if (await meanBtn.count() > 0) {
-      await meanBtn.click();
-      await page.waitForTimeout(500);
+    // Every sampler's line of this run: what the chart holds, and that metric in the run's own data
+    const lines = (metric: string) => page.evaluate((m) => {
+      const w = window as any;
+      const values = (list: any[]) => list.filter((v) => v !== null && v !== undefined);
+      const drawn: Record<string, number[]> = {}, given: Record<string, number[]> = {};
+      w.echarts.getInstanceByDom(document.getElementById('compare-rt-chart')).getOption().series
+        .filter((s: any) => / \(Current\)$/.test(s.name))
+        .forEach((s: any) => { drawn[s.name.replace(/ \(Current\)$/, '')] = values(s.data.map((d: any) => d[1])); });
+      Object.keys(drawn).forEach((name) => { given[name] = values(w.globalChartData.perSamplerSeries[name][m]); });
+      return { drawn, given };
+    }, metric);
+    for (const metric of ['p95', 'responseTime']) {
+      const button = page.locator(`#percentileToggle .filter-toggle-btn[data-metric="${metric}"]`);
+      await button.click();
+      await expect(button).toHaveClass(/active/);
+      const { drawn, given } = await lines(metric);
+      expect(Object.keys(drawn).length).toBeGreaterThan(1);
+      expect(drawn, metric).toEqual(given);
     }
     expect(errors).toEqual([]);
   });

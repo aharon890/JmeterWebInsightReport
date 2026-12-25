@@ -1,5 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { loadClean, loadDirty, switchTab, expectNoJsErrors } from './helpers';
+const { parseCsv } = require('../../scripts/chart-oracle.js');
 
 // ---------------------------------------------------------------------------
 // Error Details — Group by (spec 002, stage 5)
@@ -108,8 +109,11 @@ test.describe('Error Details — Group by [E02]', () => {
       w.downloadCsvFile = real;
       return captured;
     });
-    const kept = await page.evaluate(() => (window as any).globalChartData.errorRecords.length);
-    expect(csv.trim().split('\n').length).toBe(kept + 1);
+    const kept: string[] = await page.evaluate(() => (window as any).globalChartData.errorRecords
+      .map((r: any) => [r.sampler, r.code, r.messageMeaningless ? r.errorType : r.message, r.thread].join(' | ')));
+    // Read as CSV is defined, not by counting line breaks: a message may hold one.
+    const rows: string[][] = parseCsv(csv).slice(1);
+    expect(rows.map((r) => [r[1], r[2], r[4], r[5]].join(' | ')).sort()).toEqual(kept.sort());
   });
 
   test('grouped, the page draws with no error in dark and colourblind mode', async ({ page }) => {
