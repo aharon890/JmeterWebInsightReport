@@ -174,7 +174,7 @@ Run them before a release:
 ```bash
 ./test-plans/scripts/run-all-tests.sh      # E01-E13, E15, E19, E20, E22, E24-E29, E31
 ./test-plans/scripts/run-config-tests.sh   # C01-C48 plus C17b, C19 records once
-./test-plans/scripts/run-error-tests.sh    # N01-N09
+./test-plans/scripts/run-error-tests.sh    # N01-N33
 ./test-plans/scripts/run-docker-tests.sh   # E16, E17
 ```
 
@@ -1537,7 +1537,9 @@ inside one PID namespace: two containers sharing a bind mount were both pid 296-
 swept the other's *live* staging files. The sweep never asks about the pid in a name whose owner
 is not this JVM's: such a file is removed only once it is past the six-hour grace below
 (`AtomicFileWriter.isStaleStaging`). `ArtifactPublication` collects the set and
-`publish()` moves them, payload before the HTML that loads it. The set is **not** atomic — no
+`publish()` moves them, payload before the HTML that loads it. Both are critical: when either cannot be
+moved, nothing after it is, and the run FAILED — a payload that fails is the first file moved, so an
+earlier report in the folder stays whole (F07). The set is **not** atomic — no
 filesystem replaces N files at once — so `PublishLock` (a `FileChannel.lock` on
 `<outputDir>/.web-insight-publish.lock`, plus a `ReentrantLock` per path because `FileLock` is
 held by the JVM, not the thread) closes it in practice, and `RunIdentity` covers the residue.
@@ -1585,6 +1587,12 @@ process non-zero, because the file asked for a check that never ran. A gate that
 **FAILED** exits 0 — that is a working gate returning an answer, and `failonassert` is how you
 ask for it to be fatal. **C33 run 4 is the only thing holding that line**; without it this
 change degrades into "anything red fails the build", which is not what was agreed.
+
+The listener's end of the test catches every **Throwable**, not `Exception`: JMeter's engine keeps an
+`Error` thrown from `testEnded` without a word, skips every later listener's end and exits 0, and the
+likeliest one is a full heap. So `reportFailed` works with almost none — it drops the collected data first,
+arms an exit whose hook `NonZeroExit.prepare` registered before the build began, then prints and logs, each
+on its own. Keep that order (`EndOfRunErrorTest`, N33).
 
 `ReportArtifacts.hasConfigProblem()` is deliberately *not* folded into `anyFailed()`: that one
 means "a planned artifact failed" and builds `incompleteReason()` from artifact names. Both

@@ -1133,7 +1133,10 @@ depend on it:
 `failonerror` covers everything the plugin was told to do and could not:
 
 - an incomplete artifact set — the report written but its `.json` or `.xml` missing — and, on a
-  listener run, a total failure to produce anything;
+  listener run, a total failure to produce anything, whatever stopped it: a folder that cannot be
+  written, a chart data file that cannot be put in place (nothing of the run is published then, and
+  an earlier report in the folder stays whole), a JMeter that ran out of memory building the
+  report, a missing class;
 - **a gate that could not be built from what the file declared** — a rule naming an unknown
   metric, an unreadable target, no bands at all, or an annotations file that would not load;
 - on the server side, **a server assert that could not run** (`INVALID_RULE` — a defect in the
@@ -1176,7 +1179,7 @@ Six greppable markers, one line each:
 |---|---|---|
 | `WEB-INSIGHT-REPORT: OK <path>` | stdout | the report was published |
 | `WEB-INSIGHT-REPORT: INCOMPLETE - <reason>` | stderr | the report exists, a sibling does not; the reason names the artifact |
-| `WEB-INSIGHT-REPORT: FAILED <reason>` | stderr | nothing usable was produced; the exception class is named |
+| `WEB-INSIGHT-REPORT: FAILED <reason>` | stderr | no report was published; the reason names what stopped it (an out of memory with the heap setting to raise), the line under it the exception class |
 | `WEB-INSIGHT-REPORT: CONFIG ERROR - <reason>` | stderr | every artifact is there, but the client gate is not the one the file declared (or, under `webinsight.report.server.failonerror=true`, a server check never ran); always an exit 1 unless `failonerror=false` |
 | `WEB-INSIGHT-REPORT: NEXT - <what to do>` | stdout | enabled server asserts are declared and no server data was given: the window to export, the names, the command that adds it. The Server tab shows the same, with a CSV template, and the CI/CD JSON carries `window` and `serverData` |
 | `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - <reason>` | stderr | server checks the file asked for never ran (a failed collection, coverage under the floor, a server assert that cannot run, a refused payload). The report and the client verdict are complete; the exit code is unchanged unless `webinsight.report.server.failonerror=true`, which prints this as `CONFIG ERROR` instead |
@@ -1305,6 +1308,9 @@ For very large tests (data exceeding ~10MB), the report automatically switches t
   from the run itself — stand. The page then offers **no Download** of `report-annotations.json`:
   it never received the annotations, and a file saved from it would replace yours with an empty
   one. Drafts are kept per run (by the page's own run id), never under a shared key.
+- The page and its chart data are published together or not at all: when the `.js` file cannot be put
+  in place, nothing of the run is published, an earlier report in the folder stays whole, and the run
+  says `WEB-INSIGHT-REPORT: FAILED` with the file and the reason
 - This keeps the HTML file lightweight while preserving all interactivity
 - Configurable via `-Jwebinsight.report.externaldata=true` (force) and
   `-Jwebinsight.report.externaldata.threshold=<chars>` (auto-switch point, default
