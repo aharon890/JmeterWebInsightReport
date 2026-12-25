@@ -92,7 +92,7 @@ On a k6 run's k6 tab it shows its Samplers row only: the chart controls and time
 
 - **Sampler checkboxes** — toggle each sampler on/off; affects the charts and the tables on every tab (spec 002)
 - **All / None** — quick toggle buttons
-- **Deselected samplers** appear dimmed (45% opacity) with hidden checkmark
+- **Deselected samplers** show an empty box and a grey name, still readable (4.5:1 or more)
 - **Auto-hide utility samplers** — JSR223, Debug, BeanShell, and JMeter internal samplers (\_\_*) are unchecked by default
 - **Auto-hide 0-request samplers** — samplers with no requests are unchecked by default
 - **Sampler name truncation** — long names truncated with ellipsis + hover tooltip in filter bar

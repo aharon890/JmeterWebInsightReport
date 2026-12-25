@@ -9,6 +9,10 @@
     --color-surface: #ffffff;
     --color-text: #1e293b;
     --color-text-secondary: #64748b;
+    /* What is switched off or set back (an unticked chip, a disabled rule and its buttons, the small
+       x, plus and drag buttons): a colour, never an opacity, so it reads at 4.5:1 or more on every
+       ground it sits on, a hovered row's included (4.97:1 on #f1f5f9, 5.44:1 on white). */
+    --color-text-off: #5b6b80;
     --color-border: #e2e8f0;
     --color-bg-hover: #f1f5f9;
     --color-bg-accent: #eef2ff;
@@ -293,8 +297,13 @@ label.checked .sampler-checkbox-box {
     max-width: 200px;
 }
 
+/* Off is a grey name beside an empty box, and still a name to read: the chip is what ticks it again */
 .filter-sampler-list label:not(.checked) {
-    opacity: 0.45;
+    color: var(--color-text-off);
+}
+
+.filter-sampler-list label:not(.checked) .sampler-checkbox-box {
+    border-color: var(--color-text-off);
 }
 
 /* Metric toggle button group */
@@ -750,16 +759,15 @@ sup.delta-neutral { color: var(--color-text-secondary); }
     border-radius: 4px;
     padding: 4px 6px;
     cursor: pointer;
-    opacity: 0.45;
-    transition: opacity 0.2s, background 0.2s, border-color 0.2s;
-    color: var(--color-text-secondary);
+    transition: color 0.2s, background 0.2s, border-color 0.2s;
+    color: var(--color-text-off);
     display: inline-flex;
     align-items: center;
     justify-content: center;
 }
 
 .table-csv-btn:hover {
-    opacity: 1;
+    color: var(--color-text);
     background: var(--color-bg-hover, rgba(0, 0, 0, 0.05));
     border-color: var(--color-border);
 }
@@ -768,10 +776,6 @@ sup.delta-neutral { color: var(--color-text-secondary); }
     width: 16px;
     height: 16px;
     fill: currentColor;
-}
-
-.dark-mode .table-csv-btn {
-    color: var(--color-text-secondary);
 }
 
 .dark-mode .table-csv-btn:hover {
@@ -1317,6 +1321,10 @@ tr.sampler-expanded .sampler-expand-icon {
     background: var(--color-bg);
 }
 
+#cbModeToggle {
+    color: var(--color-text-off);
+}
+
 #cbModeToggle.cb-active {
     background: var(--color-primary);
     color: #fff;
@@ -1363,16 +1371,15 @@ tr.sampler-expanded .sampler-expand-icon {
 
 .chart-drag-handle {
     cursor: grab;
-    color: var(--color-text-secondary);
+    color: var(--color-text-off);
     font-size: 1rem;
     user-select: none;
     padding: 2px 4px;
-    opacity: 0.5;
-    transition: opacity 0.15s;
+    transition: color 0.15s;
 }
 
 .chart-drag-handle:hover {
-    opacity: 1;
+    color: var(--color-text);
 }
 
 .chart-hide-btn,
@@ -1414,6 +1421,7 @@ body.dark-mode {
     --color-surface: #111827;
     --color-text: #e2e8f0;
     --color-text-secondary: #94a3b8;
+    --color-text-off: #a3b1c4;
     --color-border: #374151;
     --color-primary: #60a5fa;
     --color-bg-hover: #334155;
@@ -2182,8 +2190,16 @@ body.dark-mode .wir-undo-btn {
 
 .wir-rule-row:hover { background: var(--color-bg-row-hover); }
 
-/* A parked rule is still worth reading — dimmed, not hidden. */
-.wir-row-disabled { opacity: 0.55; }
+/* A parked rule is still worth reading, and its Edit, Enable and Delete still work: greyed, not hidden,
+   and never faded. Its DISABLED chip keeps the neutral badge's own colours. */
+.wir-row-disabled td,
+.wir-row-disabled .wir-rule-desc,
+.wir-row-disabled .wir-muted,
+.wir-row-disabled .wir-kind,
+.wir-row-disabled .wir-row-hide,
+.wir-row-disabled .wir-link { color: var(--color-text-off); }
+.wir-row-disabled .wir-row-hide:hover,
+.wir-row-disabled .wir-link:hover { color: var(--color-text); }
 
 .wir-num { text-align: right; white-space: nowrap; }
 
@@ -2617,23 +2633,21 @@ body.dark-mode .wir-preview { background: var(--color-bg-deep); }
 
 /* --- seeding ------------------------------------------------------------- */
 
-/* Nearly invisible until wanted: a column of bright glyphs would compete with the
-   numbers, which are the point of the table. */
+/* Set back until wanted, by its size and its grey, so a column of glyphs does not compete with the
+   numbers, which are the point of the table; it was at 18% opacity, 1.24:1, which few could see. */
 .wir-seed-btn {
     font-family: inherit;
-    font-size: 0.9rem;
+    font-size: 0.65rem;
     line-height: 1;
     padding: 0 0 0 5px;
     border: none;
     background: none;
-    color: var(--color-text-secondary);
-    opacity: 0.18;
+    color: var(--color-text-off);
     cursor: pointer;
 }
 
 .wir-seed-btn:hover,
 .wir-seed-btn:focus {
-    opacity: 1;
     color: var(--color-primary);
 }
 
@@ -2649,9 +2663,11 @@ body.dark-mode .wir-preview { background: var(--color-bg-deep); }
 
 #samplerTable tbody td[data-assert-cell] .wir-seed-btn {
     position: absolute;
-    right: 3px;
+    right: 2px;
     top: 50%;
     transform: translateY(-50%);
+    width: 16px;    /* a click area wider and taller than the small glyph */
+    height: 18px;
     padding: 0;
 }
 
@@ -2779,9 +2795,9 @@ body.dark-mode .wir-preview { background: var(--color-bg-deep); }
 .wir-wz-table tbody tr:hover { background: var(--color-bg-row-hover); }
 .wir-wz-none { text-align: center; padding: 16px; }
 
-/* Unticked dims the NUMBERS, never the checkbox: excluded is a choice the reader made
-   and can unmake, and a dimmed control reads as one they cannot. */
-.wir-wz-off td:not(:first-child) { opacity: 0.5; }
+/* Unticked greys the NAME and the NUMBERS, never the checkbox: excluded is a choice the reader made
+   and can unmake, and a greyed control reads as one they cannot. */
+.wir-wz-off td:not(:first-child) { color: var(--color-text-off); }
 
 .wir-wz-name span[title] {
     display: inline-block;
@@ -2830,8 +2846,9 @@ body.dark-mode .wir-preview { background: var(--color-bg-deep); }
     cursor: pointer;
 }
 
-.wir-wz-fam-metrics label.wir-wz-dim { opacity: 0.62; }
 .wir-wz-unit { color: var(--color-text-secondary); font-size: 0.78rem; }
+.wir-wz-fam-metrics label.wir-wz-dim,
+.wir-wz-dim .wir-wz-unit { color: var(--color-text-off); }
 
 .wir-wz-tunes { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
 
@@ -3142,14 +3159,13 @@ body.dark-mode .wir-table-columns-menu { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.
     margin-left: 6px;
     padding: 0 4px;
     font: inherit;
-    color: var(--color-text-secondary);
+    color: var(--color-text-off);
     background: none;
     border: 0;
     cursor: pointer;
-    opacity: 0.55;
 }
 
-.wir-row-hide:hover, .wir-row-hide:focus-visible { opacity: 1; color: var(--color-text); }
+.wir-row-hide:hover, .wir-row-hide:focus-visible { color: var(--color-text); }
 
 /* A transaction's ▸ on the Requests table: it opens and closes the rows inside it, never the row's chart panel */
 .wir-tree-toggle {
@@ -3284,7 +3300,6 @@ body.dark-mode .wir-table-columns-menu { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.
     margin: 4px 0 10px;
     font-size: 13px;
     color: var(--badge-fail-text);
-    opacity: 0.85;
 }
 
 .wir-broken-row {
@@ -3416,7 +3431,7 @@ body.dark-mode .wir-table-columns-menu { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.
 }
 
 .cmp-regression { color: var(--badge-fail-text); }
-.cmp-removed    { color: var(--badge-fail-text); opacity: 0.75; }
+.cmp-removed    { color: var(--badge-fail-text); opacity: 0.9; }   /* set back from REGRESSION, and 4.7:1 or more in every mode */
 .cmp-new        { color: var(--color-primary); }
 .cmp-ok         { color: var(--badge-pass-text); }
 
@@ -3424,7 +3439,7 @@ body.dark-mode .wir-table-columns-menu { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.
    verdict never reads as an assert's */
 .wir-chip-regression, .wir-chip-removed, .wir-chip-new, .wir-chip-ok { background: transparent; border: 1px solid currentColor; }
 .wir-chip-regression { color: var(--badge-fail-text); }
-.wir-chip-removed    { color: var(--badge-fail-text); opacity: 0.75; }
+.wir-chip-removed    { color: var(--badge-fail-text); opacity: 0.9; }
 .wir-chip-new        { color: var(--color-primary); }
 .wir-chip-ok         { color: var(--badge-pass-text); }
 

@@ -77,7 +77,7 @@ and high-contrast palettes precisely because hue is not a channel this audience 
 
 ### Asserting a number you are looking at
 
-Every metric cell — all thirteen columns after Sampler — has a faint **⊕** at its right edge, in the
+Every metric cell — all thirteen columns after Sampler — has a small grey **⊕** at its right edge, in the
 cell's padding, so it never widens a column or covers a number. Click it and the
 Asserts tab opens with the assert editor targeting that sampler and metric, bands already seeded
 from the observed value: fail at +20 % rounded to a number a person would pick, warn at 80 % of

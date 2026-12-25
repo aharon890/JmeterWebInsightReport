@@ -1635,8 +1635,6 @@ function applyThemeFromStorage() {
             /* The template says "(off)"; a restored mode must not keep saying so. */
             cbBtn.title = 'Colorblind mode (on)';
         }
-        var cbIcon = document.getElementById('cbModeIcon');
-        if (cbIcon) cbIcon.style.opacity = '1';
     }
 }
 
@@ -4146,8 +4144,6 @@ function toggleColorblindMode() {
         btn.classList.toggle('cb-active', active);
         btn.title = active ? 'Colorblind mode (on)' : 'Colorblind mode (off)';
     }
-    var icon = document.getElementById('cbModeIcon');
-    if (icon) icon.style.opacity = active ? '1' : '0.4';
     refreshAllCharts();
 }
 

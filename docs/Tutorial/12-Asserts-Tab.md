@@ -199,7 +199,7 @@ A target that did select samplers, none of which recorded a sample, says that in
 
 That one is a thread group that never started, or a run that stopped early, not a typo.
 
-**A parked rule is dimmed, not hidden.** `"enabled": false` keeps a rule in the file without
+**A parked rule is greyed, not hidden.** `"enabled": false` keeps a rule in the file without
 evaluating it, and you should still be able to see it is there.
 
 **NOT JUDGED and DISABLED never look like a pass.** They take a neutral grey, because they are
@@ -464,7 +464,7 @@ Two guarantees, both covered by tests:
 
 ## Seeding a rule from a number
 
-In the **Samplers** tab, every assertable metric cell has a faint ⊕. Click it and the editor
+In the **Samplers** tab, every assertable metric cell has a small grey ⊕. Click it and the editor
 opens targeting that sampler and metric, with bands already seeded from the observed value:
 
 - **fail** = observed + 20 %, rounded to a number a person would have chosen — 1925 ms seeds

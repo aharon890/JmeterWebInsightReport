@@ -54,7 +54,7 @@ Swaps all semantic colors from green/red to blue/orange:
 
 - **Default:** OFF
 - **Toggle:** Click icon → body gets `cb-mode` CSS class
-- **Icon opacity:** 0.4 (off) → 1.0 (on), and the button fills with the primary colour while on
+- **Icon:** a grey eye while off; the button fills with the primary colour while on
 - **Title attribute:** Updates to "Colorblind mode (on)" / "(off)", and reads "(on)" when the mode
   is restored after a reload
 - **Persistence:** Saved to localStorage; survives page reload
