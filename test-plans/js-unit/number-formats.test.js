@@ -231,6 +231,15 @@ test('the breakdown of a response: connect, then latency without it, then the re
     }
 });
 
+test('a rate is per second, per minute under one a second and per hour under one a minute, as JMeter writes it', () => {
+    const { formatRate } = loadReportScope();
+    const minute = 1 / 60, hour = minute / 60;
+    for (const [perSecond, text] of [[34.2, '34.2/s'], [1, '1.0/s'], [0.999, '59.9/min'], [20.7 * minute, '20.7/min'], [minute, '1.0/min'],
+        [43 * hour, '43.0/hour'], [59.94 * hour, '59.9/hour'], [hour, '1.0/hour'], [0.36 * hour, '.4/hour'], [0, '.0/hour']]) {
+        assert.strictEqual(formatRate(perSecond), text, perSecond + ' a second');
+    }
+});
+
 test('a figure of the Samplers table is written as java.text.DecimalFormat writes it', () => {
     // Every text is what DecimalFormat itself wrote on JDK 21 (patterns "#0", "#0.0", "#0.00", "#0.000" and "#.0", Locale.US):
     // half goes to the even digit, and a half is only a half when the double is exactly one (2.675 and 1.005 lie below it).

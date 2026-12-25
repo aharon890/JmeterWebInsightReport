@@ -127,6 +127,21 @@ test('REV-10: a coarser rung keeps the spike of a max assert and the dip of a mi
     assert.deepStrictEqual(plain(SK._aggregateServerPoints(pts, 10000, 'avg', 0)), [[0, 4], [10000, 5]]);
 });
 
+test('the grid of a coarser rung starts where the chart starts, and at the first point where no start is given', () => {
+    const late = [[1200, 1], [1600, 3], [5200, 5]];
+    // From 500 on, by the second: 1200 lies in 500-1499, 1600 in 1500-2499, 5200 in 4500-5499; the first empty one is 2500.
+    assert.deepStrictEqual(plain(SK._aggregateServerPoints(late, 1000, 'max', 500)), [[500, 1], [1500, 3], [2500, null], [4500, 5]]);
+    for (const none of [undefined, null]) {
+        assert.deepStrictEqual(plain(SK._aggregateServerPoints(late, 1000, 'max', none)), [[1200, 3], [2200, null], [5200, 5]], String(none));
+    }
+    assert.deepStrictEqual(plain(SK._aggregateServerPoints([[0, 1], [5000, 2]], 1000, 'max', 0)), [[0, 1], [1000, null], [5000, 2]], 'two points are enough for a gap');
+    for (const nothing of [[], null, undefined]) {
+        assert.deepStrictEqual(plain(SK._aggregateServerPoints(nothing, 1000, 'max', 0)), [], 'no point, no line');
+        assert.deepStrictEqual(plain(SK._aggregateServerPoints(nothing, 1000, 'max')), [], 'no point, no line');
+    }
+    assert.deepStrictEqual(plain(SK._aggregateServerPoints([[700, 4]], 1000, 'max')), [[700, 4]]);
+});
+
 test('R3-11: a series at its own cadence is not broken, and a coarse step is not a gap', () => {
     const regular = [[0, 1], [15000, 2], [30000, 3], [45000, 4]];
     assert.deepStrictEqual(plain(SK._aggregateServerPoints(regular, 0, 'avg', 0, 15000)), regular);
