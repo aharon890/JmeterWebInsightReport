@@ -125,6 +125,10 @@ test('REV-10: a coarser rung keeps the spike of a max assert and the dip of a mi
     assert.deepStrictEqual(plain(SK._aggregateServerPoints(pts, 10000, 'max', 0)), [[0, 9], [10000, 5]]);
     assert.deepStrictEqual(plain(SK._aggregateServerPoints(pts, 10000, 'min', 0)), [[0, 1], [10000, 5]]);
     assert.deepStrictEqual(plain(SK._aggregateServerPoints(pts, 10000, 'avg', 0)), [[0, 4], [10000, 5]]);
+    // The dip is not the bucket's first point, nor its last: the lowest is searched for, not met.
+    const dip = [[0, 4], [1000, 7], [2000, 2], [3000, 6], [10000, 5]];
+    assert.deepStrictEqual(plain(SK._aggregateServerPoints(dip, 10000, 'min', 0)), [[0, 2], [10000, 5]]);
+    assert.deepStrictEqual(plain(SK._aggregateServerPoints(dip, 10000, 'max', 0)), [[0, 7], [10000, 5]]);
 });
 
 test('the grid of a coarser rung starts where the chart starts, and at the first point where no start is given', () => {
