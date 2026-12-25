@@ -664,21 +664,22 @@ public class WebInsightReportListener extends ResultCollector {
     /** The report, once the last host has ended. */
     private void reportAtEnd() {
         log.info("Web Insight Report Listener: test ended, generating report");
-
-        // Same check as the exporter's: a setting under a name nothing reads is said, and the
-        // PowerShell -J split is a config error like any other.
-        String propertyError = PropertyCheck.emit(
-                PropertyCheck.check(JMeterUtils.getJMeterProperties()), log::warn);
-        if (propertyError != null && failOnError()) {
-            failTheRun(NonZeroExit.FAIL_ON_ERROR, new IllegalStateException(propertyError));
-        }
-
-        if (statsEngine == null) {
-            log.warn("Statistics engine is null, skipping report generation");
-            return;
-        }
+        NonZeroExit.prepare();
 
         try {
+            // Same check as the exporter's: a setting under a name nothing reads is said, and the
+            // PowerShell -J split is a config error like any other.
+            String propertyError = PropertyCheck.emit(
+                    PropertyCheck.check(JMeterUtils.getJMeterProperties()), log::warn);
+            if (propertyError != null && failOnError()) {
+                failTheRun(NonZeroExit.FAIL_ON_ERROR, new IllegalStateException(propertyError));
+            }
+
+            if (statsEngine == null) {
+                log.warn("Statistics engine is null, skipping report generation");
+                return;
+            }
+
             String title = configuration.getReportTitle();
             ReportData reportData = statsEngine.buildReportData(title);
 
@@ -806,18 +807,53 @@ public class WebInsightReportListener extends ResultCollector {
             // real number can fail a build, which is the whole shape of the model.
             failOnAssertIfAsked(artifacts);
 
-        } catch (Exception e) {
-            // The stack has always gone to jmeter.log; what was missing was any usable
-            // statement on the channel a non-GUI run actually shows. e.getMessage() alone was
-            // worse than nothing here — for the NIO file exceptions it is just a path, and in
-            // the output-directory-is-a-file case the path it names is the report, not the
-            // directory that is actually wrong.
-            log.error("Failed to generate Web Insight Report: {}", ReportArtifacts.describe(e), e);
-            System.err.println(ConsoleText.line(ReportArtifacts.failureLine(e)));
+        } catch (Throwable e) {
+            // Every Throwable: an Error that leaves testEnded is kept by JMeter's engine, which logs nothing, tells
+            // no later listener that the test ended (the Summariser's last line goes with them) and exits 0.
+            reportFailed(e);
+        }
+    }
 
+    /**
+     * The report failed: fail the run, and say so on the console and in the log.
+     *
+     * <p>The likeliest Error is that the heap is full, so this must work with almost none left. What the run
+     * collected goes first: nothing can use it now, and with the failed build's own garbage it is most of what this
+     * listener holds. Then the exit, which {@link NonZeroExit#prepare} made ready, then the two lines. Each is
+     * tried on its own, and nothing leaves here: an Error that did would cost the later listeners their end.
+     */
+    private void reportFailed(Throwable cause) {
+        statsEngine = null;
+        try {
             if (failOnError()) {
-                failTheRun(NonZeroExit.FAIL_ON_ERROR, e);
+                failTheRun(NonZeroExit.FAIL_ON_ERROR, cause);
             }
+        } catch (Error e) {
+            // The exit is arranged before the line that announces it: only that line is lost.
+        }
+        // The stack has always gone to jmeter.log; what was missing was any usable
+        // statement on the channel a non-GUI run actually shows. e.getMessage() alone was
+        // worse than nothing here — for the NIO file exceptions it is just a path, and in
+        // the output-directory-is-a-file case the path it names is the report, not the
+        // directory that is actually wrong.
+        try {
+            System.err.println(ConsoleText.line(ReportArtifacts.failureLine(cause)));
+        } catch (Error e) {
+            // The exit's own line, from the shutdown hook, is still to come.
+        }
+        try {
+            log.error("Failed to generate Web Insight Report: {}", ReportArtifacts.describe(cause), cause);
+        } catch (Error e) {
+            // No memory for the log either: the console's line and the exit code stand.
+        }
+        try {
+            RunDataRecorder recorder = runDataRecorder;
+            runDataRecorder = null;
+            if (recorder != null) {
+                recorder.discard();
+            }
+        } catch (Error e) {
+            // The run data stays in the temporary folder.
         }
     }
 
@@ -927,8 +963,8 @@ public class WebInsightReportListener extends ResultCollector {
      * JMeter's own shutdown has completed, and {@code halt} from inside one sets the process
      * status even though JMeter itself exits 0.
      */
-    private void failTheRun(String flag, Exception cause) {
-        NonZeroExit.arrange(flag, ReportArtifacts.describe(cause));
+    private void failTheRun(String flag, Throwable cause) {
+        NonZeroExit.arrange(flag, cause);
     }
 
     /** @see WebInsightDataExporter#RESOLVED_FILENAME_PROPERTY */

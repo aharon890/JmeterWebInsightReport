@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Arranges a non-zero process status without throwing.
@@ -18,7 +19,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * com.jmeterwebinsightreport.report.listener.WebInsightReportListener@4392fbe0</pre>
  *
  * <p>...and the process still exits 0, so throwing produces a warning in a log file nobody
- * reads and changes nothing.
+ * reads and changes nothing. An Error does worse: JMeter's engine keeps it without a word, and
+ * the listeners after this one never hear that the test ended.
  *
  * <p>The exporter <em>does</em> have a choice: an {@code ExportException} propagates and JMeter
  * exits 1 on its own. It is still the wrong one for a <em>configuration</em> error. JMeter
@@ -48,10 +50,13 @@ public final class NonZeroExit {
     private static final Logger log = LoggerFactory.getLogger(NonZeroExit.class);
 
     /** One shutdown hook per JVM, however many reasons it is given. */
-    private static final AtomicBoolean ARRANGED = new AtomicBoolean(false);
+    private static final AtomicBoolean HOOKED = new AtomicBoolean(false);
+
+    /** The flag the exit is arranged for, the first one asked; null while nothing has gone wrong. */
+    private static final AtomicReference<String> ARRANGED_FOR = new AtomicReference<>();
 
     /**
-     * Every call, counted - not only the first, which {@link #ARRANGED} already records. A test of a
+     * Every call, counted - not only the first, which {@link #ARRANGED_FOR} already records. A test of a
      * path that must never arrange an exit (the listener panel's Rebuild button: in a GUI session it
      * would hang a {@code halt(1)} on the user's JMeter) compares this before and after; the boolean
      * cannot answer that once any earlier test in the same JVM has arranged one.
@@ -67,7 +72,43 @@ public final class NonZeroExit {
     }
 
     /**
-     * Registers a shutdown hook that halts the JVM with status 1.
+     * Registers the hook ahead of the work that may fail. It does nothing until {@link #arrange} is called, and
+     * arranging then needs no memory: a listener whose report ran out of heap has none to build a thread with.
+     */
+    public static void prepare() {
+        hooked();
+    }
+
+    /** Whether the hook is registered; false when the JVM is already shutting down and takes no more. */
+    private static boolean hooked() {
+        if (!HOOKED.compareAndSet(false, true)) {
+            return true;
+        }
+        try {
+            Runtime.getRuntime().addShutdownHook(new Thread(NonZeroExit::exitIfArranged, "webinsight-nonzero-exit"));
+            return true;
+        } catch (IllegalStateException alreadyShuttingDown) {
+            HOOKED.set(false);
+            return false;
+        }
+    }
+
+    private static void exitIfArranged() {
+        String flag = ARRANGED_FOR.get();
+        if (flag == null) {
+            return;
+        }
+        try {
+            System.err.println(ConsoleText.line("WEB-INSIGHT-REPORT: exiting 1 because " + flag + "=true"));
+            System.err.flush();
+        } finally {
+            // Whatever became of the line: a JVM with no heap left cannot build it, and still has to exit 1.
+            Runtime.getRuntime().halt(1);
+        }
+    }
+
+    /**
+     * Makes this JVM exit with status 1 when it ends, from a shutdown hook that halts it.
      *
      * @param flag the property that asked for this, e.g. {@code webinsight.report.failonassert}.
      *        Named rather than assumed: two different flags arrange this exit, and the message
@@ -82,21 +123,21 @@ public final class NonZeroExit {
         // independently, which is the point; what must not double is the exit itself, or the
         // shutdown prints "exiting 1 because …" twice and the second hook races a halted JVM.
         CALLS.incrementAndGet();
+        // The exit before the log line: a log line that cannot be written must not cost the exit code.
+        ARRANGED_FOR.compareAndSet(null, flag);
+        boolean hooked = hooked();
         log.error("{}=true — this run will exit 1: {}", flag, reason);
-        if (!ARRANGED.compareAndSet(false, true)) {
-            return;
-        }
-        try {
-            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-                System.err.println(ConsoleText.line("WEB-INSIGHT-REPORT: exiting 1 because " + flag + "=true"));
-                System.err.flush();
-                Runtime.getRuntime().halt(1);
-            }, "webinsight-nonzero-exit"));
-        } catch (IllegalStateException alreadyShuttingDown) {
+        if (!hooked) {
             // Too late to register a hook. Nothing useful left to do; the marker has already
             // been printed, which is the part CI can actually key on.
             log.error("Could not arrange a non-zero exit: shutdown is already in progress");
         }
+    }
+
+    /** {@link #arrange(String, String)} with {@code cause} in words, which are found only once the exit stands. */
+    public static void arrange(String flag, Throwable cause) {
+        ARRANGED_FOR.compareAndSet(null, flag);
+        arrange(flag, ReportArtifacts.describe(cause));
     }
 
     /** The flag that makes a configuration error fatal. Defaults to true. */
