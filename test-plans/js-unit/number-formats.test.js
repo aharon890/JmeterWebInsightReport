@@ -1,7 +1,7 @@
 /**
  * The page's small number functions that only a browser test ran: bytes, elapsed time on an axis, the response time axis'
  * unit, the largest value of a chart, the elapsed pairs of the Compare charts, the change in percent behind a REGRESSION,
- * the Top 5 CSV's figures, a seeded floor. Mutation testing (test-plans/scripts/mutation-test.mjs) found that a change of
+ * the Top 5 CSV's figures, a seeded floor, both sides of a compared row and how its change is written and coloured. Mutation testing (test-plans/scripts/mutation-test.mjs) found that a change of
  * any of them went unnoticed here. Expected values: the definitions (1 KB is 1,024 bytes, a minute 60 seconds) and hand
  * arithmetic, on both sides of every limit.
  */
@@ -127,6 +127,81 @@ test('an Apdex has three decimals', () => {
     const { formatApdex } = loadReportScope();
     assert.strictEqual(formatApdex(1), '1.000');
     assert.strictEqual(formatApdex(0.8765), '0.876');
+});
+
+test('a compared row: both sides as the Samplers table writes them, the error share out of that side\'s own samples', () => {
+    const scope = loadReportScope();
+    const row = {
+        baseSamples: 200, baseErrors: 5, baseMean: 10.4, baseMedian: 9, baseP90: 20.5, baseP95: 30, baseP99: 40, baseMin: 1, baseMax: 50,
+        baseThroughput: 2, baseRecvKBs: 1.234,
+        currSamples: 400, currErrors: 1, currMean: 11, currMedian: 12, currP90: 13, currP95: 14, currP99: 15, currMin: 2, currMax: 16,
+        currThroughput: 0.5, currRecvKBs: 0
+    };
+    const text = (figures) => Object.values(figures).join(' | ');
+    assert.strictEqual(text(scope.comparisonBaseFigures(row)), '200 | 5 | 2.50% | 10 | 9 | 21 | 30 | 40 | 1 | 50 | 2.0/s | 1.23');
+    assert.strictEqual(text(scope.comparisonFigures(row)), '400 | 1 | 0.25% | 11 | 12 | 13 | 14 | 15 | 2 | 16 | 30.0/min | 0.00');
+    const none = { baseSamples: 0, currSamples: 0 };
+    assert.deepStrictEqual([scope.comparisonBaseFigures(none), scope.comparisonFigures(none)].map((x) => [x.samples, x.errors, x.errorPct, x.throughput, x.recv]),
+        [['0', '0', '0.00%', '—', '—'], ['—', '0', '0.00%', '—', '—']]);
+    same(scope.comparisonFigures(Object.assign({ removed: true }, row)), {}, 'this run did not have it');
+    same(scope.comparisonBaseFigures(Object.assign({ isNew: true }, row)), {}, 'the baseline did not have it');
+});
+
+test('the whole run in the comparison: each side from its own run, and the rows added up only where a run has no whole-run figures', () => {
+    const scope = loadReportScope();
+    const whole = { totalSamples: 3, totalErrors: 1, min: 1, max: 9, mean: 5.4, median: 5, p90: 8, p95: 8, p99: 9, throughput: 1.5, receivedBytesPerSec: 2048 };
+    const text = (figures) => Object.values(figures).join(' | ');
+    scope.globalChartData = { samplers: [], overall: Object.assign({}, whole, { totalSamples: 4, totalErrors: 1 }) };
+    assert.strictEqual(text(scope.comparisonBaseFigures({ total: true, baselineOverall: whole })), '3 | 1 | 33.33% | 5 | 5 | 8 | 8 | 9 | 1 | 9 | 1.5/s | 2.00');
+    assert.strictEqual(text(scope.comparisonFigures({ total: true })), '4 | 1 | 25.00% | 5 | 5 | 8 | 8 | 9 | 1 | 9 | 1.5/s | 2.00');
+
+    const rows = [
+        { name: 'a', sampleCount: 100, errorRate: 2, min: 5, max: 7 }, { name: 'b', count: 300, errorCount: 4, min: 3, max: 90 },
+        { name: 'child', count: 1000, errorCount: 1000, min: 0, max: 9999 }, { name: 'nothing' }];
+    for (const missing of ['totalSamples', 'totalErrors', 'min', 'max']) {
+        const overall = Object.assign({}, whole);
+        delete overall[missing];
+        const f = scope.totalRowFigures({ overall, samplers: rows }, (name) => name === 'child');
+        same([f.samples, f.errors, f.min, f.max, f.errorPct], [400, 6, 3, 90, 1.5], 'no ' + missing);
+    }
+    const nothing = scope.totalRowFigures({}, () => false);
+    same([nothing.samples, nothing.errors, nothing.min, nothing.max, nothing.errorPct, nothing.receivedKBs, nothing.sentKBs], [0, 0, 0, 0, 0, null, null]);
+});
+
+test('a change beside a figure is signed, in the unit a reader reads, and nothing where nothing changed', () => {
+    const { deltaText, pairRateDelta } = loadReportScope();
+    for (const [val, suffix, text] of [
+        [0, ' ms', ''], [null, ' ms', ''], [undefined, '%', ''],
+        [12.4, ' ms', '+12'], [-12.4, ' ms', '-12'], [999, ' ms', '+999'], [1000, ' ms', '+1.0s'], [-1500, ' ms', '-1.5s'], [59940, ' ms', '+59.9s'],
+        [60000, ' ms', '+1m0s'], [119600, ' ms', '+2m0s'], [-90000, ' ms', '-1m30s'],
+        [3, '', '+3'], [-3, '', '-3'], [2.5, '%', '+2.5%'], [-0.5, '%', '-0.5%']]) {
+        assert.strictEqual(deltaText(val, suffix), text, val + suffix);
+    }
+    // In the unit of the larger of the two rates: a second from 1/s, a minute from 1/min, an hour below that.
+    for (const [change, base, curr, text] of [
+        [0, 1, 1, '0'], [0.5, 1, 1.5, '+0.5/s'], [-0.5, 1, 0.5, '-0.5/s'], [1 / 60, 0, 1 / 60, '+1.0/min'], [-0.25, 0.75, 0.5, '-15.0/min'],
+        [0.01, 0, 0.01, '+36.0/hour'], [-2, 2, null, '-2.0/s'], [2, null, 2, '+2.0/s']]) {
+        assert.strictEqual(pairRateDelta(change, base, curr), text, base + ' to ' + curr);
+    }
+});
+
+test('a change is red where it is worse: up for a time, down for a rate, neither for a count', () => {
+    const { inlineDelta } = loadReportScope();
+    const colour = (val, invert) => (/class="delta-(\w+)">text</.exec(inlineDelta(val, 'text', invert)) || [])[1];
+    same([colour(1), colour(-1)], ['bad', 'good']);
+    same([colour(1, true), colour(-1, true)], ['good', 'bad']);
+    same([colour(1, 'neutral'), colour(-1, 'neutral')], ['neutral', 'neutral']);
+    same([inlineDelta(0, 'text'), inlineDelta(null, 'text')], ['', '']);
+});
+
+test('the word of a compared row, and none of a verdict where two tools are compared', () => {
+    const scope = loadReportScope();
+    const words = () => [{ removed: true }, { isNew: true }, { regression: true }, {}].map((d) => scope.comparisonStatus(d));
+    same(words(), ['REMOVED', 'NEW', 'REGRESSION', 'OK']);
+    scope.globalChartData = { samplers: [], hasComparison: true, sameTool: false };
+    const two = words();
+    same(two.slice(2), [null, null], 'nothing is judged');
+    assert.ok(two[0] && two[1] && two[0] !== 'REMOVED' && two[1] !== 'NEW' && two[0] !== two[1], two.join());
 });
 
 // ---------------------------------------------------------------------------
