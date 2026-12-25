@@ -334,6 +334,17 @@ test('a loadValidity number that is not finite is refused under the name the fil
     assert.strictEqual(why({ target: 100, fail: { tolerance: 0.1 } }), null);
 });
 
+test('starting limits: an error rate has room for a few errors, an Apdex stays under 1, a floor stays above 0', () => {
+    const seed = (...of) => JSON.stringify(A._seedBands(...of));
+    const bands = (op, warn, fail) => JSON.stringify({ warn: warn === null ? null : { op, value: warn }, fail: { op, value: fail } });
+    assert.strictEqual(seed('errorRate', 0), bands('gt', 0.4, 0.5), 'no error at all: half a percent, and 80 % of it');
+    assert.strictEqual(seed('errorRate', 0.1), bands('gt', 0.4, 0.5));
+    assert.strictEqual(seed('apdex', 0.9), bands('lt', 0.76, 0.72), '20 % below, and 16 %');
+    assert.strictEqual(seed('apdex', 1, 0, 0.8), bands('lt', null, 0.99), 'a perfect score leaves room for no warning');
+    assert.strictEqual(seed('throughput', 100, 1, 0.8), bands('lt', 20, 1), 'a floor of zero could never fail: 1 % of the run');
+    assert.strictEqual(seed('throughput', 100, 0.2, 1), bands('lt', 84, 80), 'a warning on the limit itself moves a fifth of the way to the run');
+});
+
 // ---------------------------------------------------------------------------
 
 let failed = 0;
