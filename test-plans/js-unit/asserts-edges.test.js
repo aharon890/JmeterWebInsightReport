@@ -199,7 +199,11 @@ test('the worst match is the furthest past its limit, whatever comes first, and 
         assert.strictEqual(worst(op, [150, null, undefined]), 150, op + ', none last');
         assert.strictEqual(worst(op, [undefined, 150]), 150, op);
     }
-    for (const op of ['lt', 'lte']) assert.strictEqual(worst(op, [50, 20, 30]), 20, op);
+    for (const op of ['lt', 'lte']) {
+        assert.strictEqual(worst(op, [50, 20, 30]), 20, op);
+        assert.strictEqual(worst(op, [50, null, undefined]), 50, op + ', none last');
+        assert.strictEqual(worst(op, [null, 50]), 50, op + ', none first');
+    }
     // A match that was not judged is no match, whatever it holds.
     const mixed = judged('FAIL', { op: 'gt', value: 100 }, [900, 150]);
     mixed.results[0].status = 'NOT_JUDGED';
@@ -267,6 +271,38 @@ test('a sampler and each of its numbers carry the worst verdict of all the rules
     }
 });
 
+test('the title of a cell names the rule that decides it: the worst, and the first of equals', () => {
+    const title = (limits) => {
+        const list = limits.map(([id, gt]) => ({ id, target: { sampler: 'A' }, metric: 'p95', fail: { gt } }));
+        const data = run([sampler('A')]);
+        const result = A.evaluate(list.map((r, i) => A._ruleFromJson(r, i)), data);
+        return loadReportPage(Object.assign({
+            runId: 'title-of-a-cell', annotationsDocument: { assertions: list }, assertions: plain(result.rules), gate: plain(result.gate)
+        }, data)).asserts._cellTitle('A', 'p95');
+    };
+    assert.ok(title([['held', 900], ['broken', 150]]).includes(' · broken · '), title([['held', 900], ['broken', 150]]));
+    assert.ok(title([['broken', 150], ['held', 900]]).includes(' · broken · '));
+    assert.ok(title([['first', 150], ['second', 100]]).includes(' · first · '));
+});
+
+// ---------------------------------------------------------------------------
+// what a rule may say
+// ---------------------------------------------------------------------------
+
+test('a selector with no equals sign, or a half of one, is no metric', () => {
+    for (const metric of ['errorRate:codes', 'errorRate:code5', 'errorCount:classy', 'errorRate:=5', 'errorRate:code=', 'errorRate:']) {
+        assert.strictEqual(A._canonicalMetric(metric), null, metric);
+        same(judge({ id: 'r', target: { scope: 'overall' }, metric, fail: { gt: 1 } }, run([])).notJudged, 'INVALID_RULE', metric);
+    }
+});
+
+test('a limit is a number, or a number written as text, and nothing else', () => {
+    const band = (gt) => { const problems = []; return [plain(A._bandFromJson({ gt }, 'fail', problems)), problems.length]; };
+    same(band(5), [{ op: 'gt', value: 5 }, 0]);
+    same(band('5'), [{ op: 'gt', value: 5 }, 0]);
+    for (const other of [[5], ['5'], true, false, null, {}, 'five', '']) same(band(other), [null, 1], JSON.stringify(other));
+});
+
 // ---------------------------------------------------------------------------
 // the retired loadValidity block
 // ---------------------------------------------------------------------------
@@ -277,6 +313,7 @@ test('a loadValidity block becomes one rule, only when it declares one and none 
     const one = migrate({ target: 100, fail });
     same([one.length, one[0].id, one[0].fail.lt, one[0].warn === undefined], [1, 'load:throughput', 90, true]);
     same(migrate({ target: '100', warn: {}, metric: null })[0].warn, { lt: 100 }, 'no tolerance is none');
+    for (const metric of [null, undefined, '', ' ']) same(migrate({ target: 100, fail, metric })[0].id, 'load:throughput', String(metric));
     for (const nothing of [null, 'x', [], {}, { target: 100 }, { target: 100, fail: null, warn: null }, { target: 100, fail: 'x', warn: 5 },
         { target: 0, fail }, { target: -1, fail }, { fail }, { target: ' ', fail }, { target: null, fail }]) {
         same(migrate(nothing), [], JSON.stringify(nothing));
