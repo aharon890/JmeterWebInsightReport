@@ -23046,10 +23046,12 @@ WIR.serverKpis = (function () {
 
     /**
      * RateWindow.fillPerMinute: a catalogue query that counts per minute. increase() is the growth over its whole
-     * window, so each is divided back to a minute, increase(x[4m]) * 60 / 240; a one-minute window needs nothing.
+     * window, so each is divided back to a minute, increase(x[4m]) * 60 / 240; a one-minute window needs nothing,
+     * and a shorter one is not used: the count is taken over 1m.
      */
     function fillPerMinute(query) {
         var millis = rateWindowMillis(runRateWindow);
+        if (millis !== null && millis < 60000) return String(query).split('${rateWindow}').join('1m');
         var end = '[${rateWindow}])';
         var perMinute = millis === null || millis === 60000 ? ''
             : millis % 1000 === 0 ? ' * 60 / ' + millis / 1000 : ' * 60000 / ' + millis;

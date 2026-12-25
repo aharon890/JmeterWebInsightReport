@@ -119,8 +119,8 @@ test('a count per minute is per minute at every window, as Java writes it', () =
     }
     assert.strictEqual(counts.length, 23);
     const atWindow = (today, w, by) => today.replace(/(increase\([^()]*\[)1m\]\)/g, '$1' + w + '])' + by).split('[1m]').join('[' + w + ']');
-    for (const [w, by] of [['4m', ' * 60 / 240'], ['20s', ' * 60 / 20'], ['315s', ' * 60 / 315'], ['1m30s', ' * 60 / 90'],
-        ['1h', ' * 60 / 3600'], ['1332ms', ' * 60000 / 1332'], ['60s', '']]) {
+    for (const [w, by] of [['4m', ' * 60 / 240'], ['315s', ' * 60 / 315'], ['1m30s', ' * 60 / 90'],
+        ['1h', ' * 60 / 3600'], ['60500ms', ' * 60000 / 60500'], ['60s', '']]) {
         const SK = page(w).serverKpis;
         for (const [type, name] of counts) {
             SNAPSHOT.matches.forEach((match, i) => {
@@ -131,6 +131,17 @@ test('a count per minute is per minute at every window, as Java writes it', () =
     }
     assert.strictEqual(identityOn(page('4m').serverKpis, 'jvm', 'gc.pauses.rate', null),
         'sum by (instance) (increase(jvm_gc_pause_seconds_count[4m]) * 60 / 240)');
+});
+
+test('under a one-minute window a count is taken over the whole minute, and a rate keeps the window', () => {
+    for (const w of ['20s', '40s', '1332ms', '59s']) {
+        const SK = page(w).serverKpis;
+        assert.strictEqual(identityOn(SK, 'jvm', 'gc.pauses.rate', null),
+            'sum by (instance) (increase(jvm_gc_pause_seconds_count[1m]))', w);
+        SNAPSHOT.matches.forEach((match, i) => assert.strictEqual(identityOn(SK, 'postgres', 'deadlocks', match),
+            SNAPSHOT.identities['postgres.deadlocks'][i], w));
+        assert.ok(identityOn(SK, 'host-linux', 'cpu.busy.pct', null).indexOf('[' + w + ']') > 0, w);
+    }
 });
 
 test('the editor shows and saves an own query as written, the placeholder kept', () => {

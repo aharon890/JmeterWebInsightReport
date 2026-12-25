@@ -319,7 +319,7 @@ class CatalogueTest {
      * {@code increase()} is the growth over its window, whatever the window: a counter that grows by 4 a minute reads
      * 16 over the four minutes of a 60 s scrape. Every metric that counts this way says it is per minute, so each
      * query divides its count back to one, and at the one-minute window, where there is nothing to divide, it is the
-     * text it always was (the snapshot test above).
+     * text it always was (the snapshot test above). Under a minute it counts over the whole minute all the same.
      */
     @Test
     void everyCountPerMinuteIsPerMinuteAtEveryWindow() {
@@ -338,7 +338,7 @@ class CatalogueTest {
                 counts.add(name);
                 assertEquals("/min", m.unit(), name + " counts over the window, so it has to say per minute");
                 int increases = template.split("increase\\(", -1).length - 1;
-                assertEquals(increases, m.identity("a=\"b\"", at5s).split("\\[20s]\\) \\* 60 / 20", -1).length - 1, name);
+                assertEquals(m.identity("a=\"b\""), m.identity("a=\"b\"", at5s), name);
                 assertEquals(increases, m.identity(null, coarse).split("\\[315s]\\) \\* 60 / 315", -1).length - 1, name);
             }
         }

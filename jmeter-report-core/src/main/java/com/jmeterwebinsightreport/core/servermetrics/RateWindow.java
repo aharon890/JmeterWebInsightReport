@@ -129,9 +129,14 @@ public final class RateWindow {
      * 240}. A one-minute window, the default, is per minute already and gets nothing added, so its query is the text
      * every payload holds. Not {@code 60 * rate()}, which is the same number but for the last digit: a count exactly
      * on its limit could then land above it.
+     *
+     * <p>A window under a minute is not used: the count is taken over {@code 1m}. Prometheus stretches a count to the
+     * edges of its window, by up to a scrape interval at each, and a short window multiplies that: at a 5 s scrape
+     * five events in one burst read 20 a minute over {@code [20s]}, and 5.5 over {@code [1m]}.
      */
     public String fillPerMinute(String query) {
-        return query == null ? null : fill(query.replace(COUNT_END, COUNT_END + perMinute()));
+        if (query == null) return null;
+        return millis < MINUTE_MILLIS ? DEFAULT.fill(query) : fill(query.replace(COUNT_END, COUNT_END + perMinute()));
     }
 
     private String perMinute() {

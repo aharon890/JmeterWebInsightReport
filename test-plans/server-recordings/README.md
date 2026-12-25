@@ -24,6 +24,7 @@ refuses to write a set where the numbers by hand, the documented rule of `rate()
 | `interval-slower` | scraped every 15 s, then every 60 s from minute 5; the targets report `1m` at the end |
 | `interval-faster` | scraped every 60 s, then every 15 s from minute 5; the targets report `15s`, so the first half holds no rate |
 | `interval-faster-given` | the same samples, collected with `--scrape-interval 60s` |
+| `interval-short` | scraped every 5 s: a rate reads 20 s, a count per minute the whole minute |
 
 ## Recorded off real exporters
 

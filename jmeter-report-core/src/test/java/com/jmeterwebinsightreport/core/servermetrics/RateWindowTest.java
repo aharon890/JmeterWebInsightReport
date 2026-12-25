@@ -115,8 +115,22 @@ class RateWindowTest {
                 RateWindow.forScrapeInterval(60_000).fillPerMinute(count));
         assertEquals("increase(a[90s]) * 60 / 90", RateWindow.of(90_000).fillPerMinute("increase(a[${rateWindow}])"));
         assertEquals("increase(a[1m30s]) * 60 / 90", RateWindow.parse("1m30s").fillPerMinute("increase(a[${rateWindow}])"));
-        assertEquals("increase(a[1332ms]) * 60000 / 1332",
-                RateWindow.forScrapeInterval(333).fillPerMinute("increase(a[${rateWindow}])"));
+        assertEquals("increase(a[60500ms]) * 60000 / 60500",
+                RateWindow.of(60_500).fillPerMinute("increase(a[${rateWindow}])"));
+    }
+
+    /**
+     * Prometheus stretches a count to the edges of its window, by up to a scrape interval at each: over the 20 s of a
+     * 5 s scrape one event reads 1.33, and three times that as a minute. A count is taken over a whole minute at least.
+     */
+    @Test
+    void aCountIsNeverTakenOverLessThanAMinuteAndARateKeepsItsWindow() {
+        for (RateWindow w : new RateWindow[] {RateWindow.forScrapeInterval(5_000), RateWindow.forScrapeInterval(10_000),
+                RateWindow.forScrapeInterval(333), RateWindow.parse("59s")}) {
+            assertEquals("sum(increase(a{b=\"c\"}[1m]) and on (d) e) or sum(increase(f[1m]))", w.fillPerMinute(
+                    "sum(increase(a{b=\"c\"}[${rateWindow}]) and on (d) e) or sum(increase(f[${rateWindow}]))"), w.text());
+            assertEquals("rate(a[" + w.text() + "])", w.fill("rate(a[${rateWindow}])"));
+        }
     }
 
     @Test

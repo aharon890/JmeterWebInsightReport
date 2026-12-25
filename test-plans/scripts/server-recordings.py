@@ -97,7 +97,9 @@ def seconds_of(window):
 
 def fill(template, match, window, unit=''):
     match = (match or '').strip()
-    if unit == '/min' and seconds_of(window) != 60:
+    if unit == '/min' and seconds_of(window) < 60:
+        window = '1m'    # a count is taken over a whole minute at least
+    elif unit == '/min' and seconds_of(window) > 60:
         # increase() is the growth over the whole window: a count per minute is that, times 60 over its seconds
         template = template.replace('[${rateWindow}])', '[${rateWindow}]) * 60 / %d' % seconds_of(window))
     return (template.replace('${rateWindow}', window)
@@ -431,7 +433,7 @@ def hand_sets():
         'figures': {'api/requests.rate': {'instances': 2, 'points': 39, 'expected': 41, 'gap': [300, 345]}},
     })
 
-    # The scrape interval changed at minute 5. Prometheus' targets report only today's.
+    # Other scrape intervals than 15 s; in the first three it changed at minute 5. Prometheus' targets report only today's.
     def interval(name, times, scrape, targets, origin, by_hand, figures, flags=None):
         s = Series()
         labels = {'set': name, 'app': 'api', 'instance': '10.1.0.1:8080'}
@@ -443,13 +445,13 @@ def hand_sets():
         pauses = [(t, 500 + (t + 300) // 15) for t in times]
         s.add('jvm_gc_pause_seconds_count', dict(labels, action='end of minor GC'), pauses)
         window = max(4 * scrape, 2 * scrape)
-        by_hand = dict(by_hand, **{'api-jvm/gc.pauses.rate max': [4.0, 'one pause every 15 s is 4 a minute, at any window']})
+        by_hand = dict({'api-jvm/gc.pauses.rate max': [4.0, 'one pause every 15 s is 4 a minute']}, **by_hand)
         out.append({
             'name': name, 'scrape': scrape, 'targets': targets, 'series': s, 'origin': origin, 'flags': flags or [],
             'components': [('api', 'http-service', 'set="%s",app="api"' % name), ('api-jvm', 'jvm', 'set="%s",app="api"' % name)],
             'byHand': by_hand, 'figures': figures,
             'rules': {'api/requests.rate avg': mean(rates(count, window, scrape)),
-                      'api-jvm/gc.pauses.rate avg': 60 * mean(rates(pauses, window, scrape))},
+                      'api-jvm/gc.pauses.rate avg': 60 * mean(rates(pauses, max(window, 60), scrape))},
         })
 
     faster = every(-300, 300, 60) + every(315, 600, 15)
@@ -470,6 +472,12 @@ def hand_sets():
                                        'both spacings, which Prometheus stretches by half the mean spacing only']},
              {'api/requests.rate': {'instances': 1, 'points': 11, 'expected': 11, 'gap': None}},
              ['--scrape-interval', '60s'])
+    interval('interval-short', every(-300, 600, 5), 5, ['5s'],
+             'hand-made: scraped every 5 s, so a rate reads 20 s and a count a whole minute',
+             {'api/requests.rate avg': [2.0, 'steady, so every 20-second window reads 2.0'],
+              'api-jvm/gc.pauses.rate max': [4 * 60 / 55.0, 'at most 4 of the pauses, one every 15 s, lie between the first and '
+                                             'the last of a minute\'s 12 scrapes, 55 s apart; Prometheus stretches them to 60 s']},
+             {'api/requests.rate': {'instances': 1, 'points': 121, 'expected': 121, 'gap': None}})
     return out
 
 
