@@ -24580,6 +24580,13 @@ WIR.serverKpis = (function () {
         return null;
     }
 
+    /** Whether a series of this catalogue metric is in the payload, whatever its query (ServerMetricsPayload.holdsMetric). */
+    function holdsMetric(payload, source, metric, component) {
+        return !!metric && ((payload && payload.series) || []).some(function (s) {
+            return s.metric === metric && s.source === source && sameComponent(s, component);
+        });
+    }
+
     function sameComponent(series, component) {
         return series.component === undefined || series.component === null
             || component === undefined || component === null || series.component === component;
@@ -24740,8 +24747,11 @@ WIR.serverKpis = (function () {
         }
         if (!series) {
             return notJudged(kpi, 'INVALID_RULE', 'no series was collected for query '
-                + kpi.query + ' - the payload was collected against a file that did not declare '
-                + 'this server assert; re-run wir-collect');
+                + kpi.query + ' - ' + (holdsMetric(payload, kpi.source, kpi.metric, kpi.gate)
+                ? 'the payload has ' + kpi.metric + ' under another query, asked by another version of the '
+                + 'report or for another match; re-run wir-collect'
+                : 'the payload was collected against a file that did not declare '
+                + 'this server assert; re-run wir-collect'));
         }
 
         var coverage = series.coverage === null || series.coverage === undefined ? NaN : series.coverage;

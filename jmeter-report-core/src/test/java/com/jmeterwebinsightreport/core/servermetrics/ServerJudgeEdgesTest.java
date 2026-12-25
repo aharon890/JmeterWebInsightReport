@@ -155,6 +155,25 @@ class ServerJudgeEdgesTest {
         assertEquals(1, ServerKpiEvaluator.judgedActual(null, p, only(p), MIN, Across.MAX), 0);
     }
 
+    /** server-judge-edges.test.js holds the page to the same words. */
+    @Test
+    void aMetricCollectedUnderAnotherQueryIsNotBlamedOnTheFile() {
+        ServerMetricsPayload p = payload(1000, null, points(0, 1000, 1, 1));
+        only(p).setMetric("deadlocks");
+        ServerKpi.Builder asked = ServerKpi.builder(ServerSource.COLLECTION_ID, "new").id("k").gate("c").reducer(MAX)
+                .fail(Predicate.of(Predicate.Op.GT, 0));
+        for (Object[] c : new Object[][] {
+                {"deadlocks", "the payload has deadlocks under another query, asked by another version of the report or"
+                        + " for another match; re-run wir-collect"},
+                {null, "the payload was collected against a file that did not declare this server assert; re-run wir-collect"},
+                {"commits", "the payload was collected against a file that did not declare this server assert; re-run wir-collect"}}) {
+            KpiResult r = new ServerKpiEvaluator().evaluate(
+                    ServerMetricsConfig.builder().kpi(asked.metric((String) c[0]).build()).build(), p, null).get(0);
+            assertEquals(NotJudged.INVALID_RULE, r.notJudged());
+            assertEquals("no series was collected for query new - " + c[1], r.notJudgedDetail());
+        }
+    }
+
     // ---- which points are judged ---------------------------------------------------------------------
 
     @Test

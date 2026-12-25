@@ -157,8 +157,11 @@ public final class ServerKpiEvaluator {
         if (series == null) {
             // No source in the sentence: a collection has one (C8), so naming it says nothing.
             return KpiResult.notJudged(kpi, NotJudged.INVALID_RULE, "no series was collected for query "
-                    + kpi.query() + " - the payload was collected against a file that did not declare "
-                    + "this server assert; re-run wir-collect");
+                    + kpi.query() + " - " + (payload.holdsMetric(kpi.source(), kpi.metric(), kpi.gate())
+                    ? "the payload has " + kpi.metric() + " under another query, asked by another version of the "
+                    + "report or for another match; re-run wir-collect"
+                    : "the payload was collected against a file that did not declare "
+                    + "this server assert; re-run wir-collect"));
         }
         double coverage = series.getCoverage() == null ? Double.NaN : series.getCoverage();
         int instances = instancesInWindow(series, window);

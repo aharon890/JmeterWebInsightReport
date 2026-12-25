@@ -285,6 +285,22 @@ test('a not-judged row says the number it measured only where a window of its to
     assert.strictEqual(measured({ sustainedFor: '2500ms' }, { stepMillis: 0 }), 7, 'no step to be a whole number of');
 });
 
+test('a metric collected under another query is not blamed on the file', () => {
+    /* ServerJudgeEdgesTest holds the build to the same words. */
+    const config = SK.configFromDocument({ collection: {} });
+    const asked = SK.kpisFromDocument({ components: { c: { type: 'postgres' } },
+        asserts: [{ component: 'c', metric: 'deadlocks', fail: { gt: 0 } }] })[0];
+    const why = (metric, component) => SK.evaluate([asked], config,
+        payload({ instances: [each(1, 0, 1)], series: { metric, component } }), { samplers: [], overall: {} })[0].notJudgedDetail;
+    const start = 'no series was collected for query ' + asked.query + ' - ';
+    const undeclared = start + 'the payload was collected against a file that did not declare this server assert; re-run wir-collect';
+    assert.strictEqual(why('deadlocks', 'c'), start + 'the payload has deadlocks under another query, asked by another'
+        + ' version of the report or for another match; re-run wir-collect');
+    assert.strictEqual(why('commits', 'c'), undeclared);
+    assert.strictEqual(why('deadlocks', 'other'), undeclared);
+    assert.strictEqual(why(undefined, 'c'), undeclared);
+});
+
 test('a series the collector could not deliver keeps the coverage it reported, and none is not counted', () => {
     const covered = (series) => judge({ series });
     let r = covered({ status: 'FAILED', error: 'timed out', coverage: 0.25 });
