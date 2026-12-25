@@ -467,7 +467,7 @@ function summarise(o, dir, tool, changes) {
   fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify({ tool, scope: o.scope || o.classes, threads: o.threads, all: score(changes),
     groups: by('group'), functions: o.part === 'page' ? by('where') : undefined, noticedBy,
     stoppedByTimeLimit: changes.filter((c) => c.by === 'a time limit'), left }, null, 2) + '\n');
-  const cell = (s) => String(s).replace(/\|/g, '\\|');
+  const cell = (s) => String(s).replace(/[\\|]/g, '\\$&'); // a backslash too, or the text \| would end its cell
   fs.writeFileSync(path.join(dir, 'survivors.md'), ['| Where | Line | Method | Kind | State | What changed |', '|---|---|---|---|---|---|',
     ...left.map((c) => `| ${cell(c.group)} | ${c.line} | ${cell(c.method)} | ${c.kind} | ${c.state} | \`${cell(c.what)}\` |`)].join('\n') + '\n');
   if (o.dryRun) console.log(`  dry run: ${changes.length} changes to test, none tested`);
