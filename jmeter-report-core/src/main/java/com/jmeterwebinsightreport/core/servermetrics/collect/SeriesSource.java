@@ -114,18 +114,19 @@ public interface SeriesSource {
         private final ToolName toolName;
         private final boolean toolDeclaresNone;
         private final String writtenKey;
+        private final String earlierQuery;
 
         public Request(String resolvedQuery, String component, String metricKey) {
             this(resolvedQuery, component, metricKey, false);
         }
 
         public Request(String resolvedQuery, String component, String metricKey, boolean oneShot) {
-            this(resolvedQuery, component, metricKey, oneShot, null, null, null, null, false, null);
+            this(resolvedQuery, component, metricKey, oneShot, null, null, null, null, false, null, null);
         }
 
         private Request(String resolvedQuery, String component, String metricKey, boolean oneShot,
                         String neutralFor, String tool, String catalogueMetric, ToolName toolName,
-                        boolean toolDeclaresNone, String writtenKey) {
+                        boolean toolDeclaresNone, String writtenKey, String earlierQuery) {
             this.resolvedQuery = resolvedQuery;
             this.component = component;
             this.metricKey = metricKey;
@@ -136,6 +137,7 @@ public interface SeriesSource {
             this.toolName = toolName;
             this.toolDeclaresNone = toolDeclaresNone;
             this.writtenKey = writtenKey;
+            this.earlierQuery = earlierQuery;
         }
 
         /**
@@ -146,7 +148,7 @@ public interface SeriesSource {
          */
         public Request asNeutral(String catalogueMetric) {
             return new Request(resolvedQuery, component, metricKey, oneShot, catalogueMetric, tool,
-                    this.catalogueMetric, toolName, toolDeclaresNone, writtenKey);
+                    this.catalogueMetric, toolName, toolDeclaresNone, writtenKey, earlierQuery);
         }
 
         /**
@@ -159,7 +161,7 @@ public interface SeriesSource {
          */
         public Request fromTool(String tool, CatalogueMetric metric) {
             return new Request(resolvedQuery, component, metricKey, oneShot, neutralFor, tool,
-                    metric.qualifiedName(), metric.name(tool), metric.declaresNone(tool), writtenKey);
+                    metric.qualifiedName(), metric.name(tool), metric.declaresNone(tool), writtenKey, earlierQuery);
         }
 
         /**
@@ -171,8 +173,23 @@ public interface SeriesSource {
          */
         public Request alsoWrittenAs(String written) {
             return new Request(resolvedQuery, component, metricKey, oneShot, neutralFor, tool, catalogueMetric,
-                    toolName, toolDeclaresNone, written);
+                    toolName, toolDeclaresNone, written, earlierQuery);
         }
+
+        /**
+         * This request, for a metric an earlier version asked for in another text
+         * ({@link CatalogueMetric#earlierIdentity}). A recording that holds only that text's answer is not one of
+         * {@link #resolvedQuery()}, and not "nothing recorded" either. Every other source ignores it.
+         *
+         * @param earlier that text, resolved; null for none
+         */
+        public Request recordedEarlierAs(String earlier) {
+            return new Request(resolvedQuery, component, metricKey, oneShot, neutralFor, tool, catalogueMetric,
+                    toolName, toolDeclaresNone, writtenKey, earlier);
+        }
+
+        /** The text of {@link #recordedEarlierAs}, or null. */
+        public String earlierQuery() { return earlierQuery; }
 
         /** The query as the file writes it, when it differs from {@link #metricKey()}; null otherwise. */
         public String writtenKey() { return writtenKey; }

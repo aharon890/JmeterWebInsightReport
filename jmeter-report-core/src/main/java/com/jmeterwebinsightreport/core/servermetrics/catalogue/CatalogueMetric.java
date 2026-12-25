@@ -190,6 +190,18 @@ public final class CatalogueMetric {
     }
 
     /**
+     * The prometheus query versions up to 5.2.1 asked for this metric under {@code window}, when it is another one
+     * than {@link #identity(String, RateWindow)}: they did not divide a count by its window. Null for every other
+     * metric, and at one minute, where the two are the same. A recording made by one of them holds its answer under
+     * that text.
+     */
+    public String earlierIdentity(String match, RateWindow window) {
+        String template = queries.get(Catalogue.PROMETHEUS);
+        String earlier = template == null ? null : expandMatch(RateWindow.fill(window, template), match);
+        return earlier == null || earlier.equals(identity(match, window)) ? null : earlier;
+    }
+
+    /**
      * True when the metric has no prometheus query, so its {@link #identity} is the neutral one.
      * Prometheus and a {@code --recording} fetch by query and have nothing to send for it; a CSV
      * finds its rows by component and metric, and answers it like any other.
