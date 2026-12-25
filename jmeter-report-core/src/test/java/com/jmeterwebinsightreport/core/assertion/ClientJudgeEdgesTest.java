@@ -182,6 +182,10 @@ class ClientJudgeEdgesTest {
     @Test
     void aSelectorOnAnUnknownMetricIsNoMetricAndTheReasonNamesTheWrongHalf() {
         assertNull(MetricRef.parse("cpu:class=protocol"));
+        for (String countsNoErrors : new String[] {"mean", "throughput", "sampleCount", "p95"}) {
+            assertNull(MetricRef.parse(countsNoErrors + ":class=protocol"), countsNoErrors);
+            assertTrue(MetricRef.problemWith(countsNoErrors + ":code=5*").startsWith("'" + countsNoErrors + "' does not take a selector"));
+        }
         assertTrue(MetricRef.problemWith("cpu:class=protocol").startsWith("'cpu' is not a metric"));
         assertTrue(MetricRef.problemWith(":class=protocol").startsWith("'' is not a metric"));
         assertTrue(MetricRef.problemWith("errorRate:=protocol").startsWith("a selector must be written key=value"));

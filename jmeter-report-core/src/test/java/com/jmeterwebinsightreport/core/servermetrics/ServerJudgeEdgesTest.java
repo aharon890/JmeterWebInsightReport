@@ -193,6 +193,10 @@ class ServerJudgeEdgesTest {
         assertEquals(none, ServerKpiEvaluator.rankedInstances(null, p, null, MAX, Across.MAX));
         assertEquals(none, ServerKpiEvaluator.rankedInstances(null, p, only(p), null, Across.MAX));
         assertEquals(none, ServerKpiEvaluator.rankedInstances(null, p, only(p), offStep, Across.MAX));
+        // An average has no level to hold for a time: no number, so no instance it could have come from.
+        Reducer noLevel = Reducer.of(Reducer.Kind.AVG).over(Reducer.Over.sustainedFor(1000));
+        assertEquals(none, ServerKpiEvaluator.rankedInstances(null, p, only(p), noLevel, Across.MAX));
+        assertEquals(none, ServerKpiEvaluator.decidingInstances(null, p, only(p), noLevel, Across.MAX));
         assertEquals(none, ServerKpiEvaluator.decidingInstances(null, p, only(p), offStep, Across.MAX));
         assertEquals(0, new ServerKpiEvaluator().evaluate(null, p, null).size());
         assertEquals(0, new ServerKpiEvaluator().evaluate(config, null, null).size());
