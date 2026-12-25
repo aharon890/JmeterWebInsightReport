@@ -711,6 +711,43 @@ test('a Server time axis takes its tick floor and its labels from its own span, 
     }
 });
 
+/* ---- the window the KPIs were judged over ---------------------------------------------------- */
+
+test('the judged window starts at the end of the ramp-up when that is left out, and at the run\'s start otherwise', () => {
+    // ServerKpiEvaluator.judgedWindow's reading of the same payload; the board prints these two times.
+    const S = SK._state, was = { metrics: S.metrics, excludeRampUp: S.excludeRampUp };
+    const judged = (window, excludeRampUp) => {
+        S.metrics = window === undefined ? null : { window };
+        S.excludeRampUp = excludeRampUp;
+        const w = SK._judgedWindow();
+        return w && [w.start, w.end, w.trimmed];
+    };
+    try {
+        assert.strictEqual(judged(undefined, true), null, 'no payload');
+        assert.strictEqual(judged(null, true), null, 'a payload with no window');
+        assert.strictEqual(judged({ start: null, end: 9000 }, true), null, 'a window with no start');
+        assert.strictEqual(judged({ end: 9000 }, true), null);
+        assert.deepStrictEqual(judged({ start: 0, end: 9000, rampUpEnd: 3000 }, true), [3000, 9000, true]);
+        assert.deepStrictEqual(judged({ start: 0, end: 9000, rampUpEnd: 3000 }, false), [0, 9000, false]);
+        assert.deepStrictEqual(judged({ start: 1000, end: 9000, rampUpEnd: 1000 }, true), [1000, 9000, false], 'no ramp-up');
+        assert.deepStrictEqual(judged({ start: 1000, end: 9000, rampUpEnd: 500 }, true), [1000, 9000, false], 'a ramp-up before the window');
+        assert.deepStrictEqual(judged({ start: 1000, end: 9000, rampUpEnd: null }, true), [1000, 9000, false]);
+        assert.deepStrictEqual(judged({ start: 1000, end: 9000 }, true), [1000, 9000, false]);
+    } finally { Object.assign(S, was); }
+});
+
+test('sustainedFor over a series with a value that is no number is the definition\'s answer', () => {
+    // The one pass cannot order NaN, so the page rescans such a series window by window.
+    const NONE = NaN;
+    for (const values of [[5, 7, NONE, 9, 8, 6, 9], [NONE, 4, 4, 5], [9, 8, 7, NONE], [NONE, NONE, NONE, NONE]]) {
+        const points = values.map((v, i) => [i * 1000, v]);
+        for (const d of [2000, 3000]) for (const high of [true, false]) {
+            const want = sustainedReference(points, d, 1000, high), got = SK._sustained(points, d, 1000, high);
+            assert.ok(Object.is(want, got), `${values} held ${d}, ${high ? 'max' : 'min'}: want ${want}, got ${got}`);
+        }
+    }
+});
+
 // ---------------------------------------------------------------------------
 
 let failed = 0;

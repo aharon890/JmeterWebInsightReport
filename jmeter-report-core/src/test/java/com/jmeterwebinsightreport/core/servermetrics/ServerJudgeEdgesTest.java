@@ -1,0 +1,403 @@
+package com.jmeterwebinsightreport.core.servermetrics;
+
+import com.jmeterwebinsightreport.core.assertion.AssertionRule;
+import com.jmeterwebinsightreport.core.assertion.AssertionStatus;
+import com.jmeterwebinsightreport.core.assertion.AssertionTarget;
+import com.jmeterwebinsightreport.core.assertion.NotJudged;
+import com.jmeterwebinsightreport.core.assertion.Predicate;
+import com.jmeterwebinsightreport.core.model.ReportData;
+import com.jmeterwebinsightreport.core.model.SamplerStatistics;
+import com.jmeterwebinsightreport.core.servermetrics.collect.Coverage;
+import com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The edges of the server judge that no other test held: each case here was a change of the code that every test let
+ * pass (mutation testing, {@code test-plans/scripts/mutation-test.mjs java --scope judges}). Expected values are worked
+ * out by hand from the documented rules.
+ */
+class ServerJudgeEdgesTest {
+
+    private static final Reducer MAX = Reducer.of(Reducer.Kind.MAX);
+    private static final Reducer MIN = Reducer.of(Reducer.Kind.MIN);
+
+    /** One instance's points: a value a step, from {@code from}. */
+    private static List<ServerMetricsPayload.Point> points(long from, long step, double... values) {
+        List<ServerMetricsPayload.Point> out = new ArrayList<>();
+        for (int i = 0; i < values.length; i++) {
+            out.add(new ServerMetricsPayload.Point(from + i * step, values[i]));
+        }
+        return out;
+    }
+
+    /** A payload of one series "q" with these instances, its source collected at {@code step}. */
+    @SafeVarargs
+    private static ServerMetricsPayload payload(long step, ServerMetricsPayload.Window window,
+                                                List<ServerMetricsPayload.Point>... instances) {
+        ServerMetricsPayload p = new ServerMetricsPayload();
+        p.setWindow(window);
+        ServerMetricsPayload.SourceRecord source = new ServerMetricsPayload.SourceRecord();
+        source.setId(ServerSource.COLLECTION_ID);
+        source.setType("prometheus");
+        source.setStatus("OK");
+        source.setStepMillis(step);
+        p.getSources().add(source);
+        ServerMetricsPayload.SeriesRecord s = new ServerMetricsPayload.SeriesRecord();
+        s.setSource(ServerSource.COLLECTION_ID);
+        s.setQuery("q");
+        s.setResolvedQuery("q");
+        s.setStatus("OK");
+        for (List<ServerMetricsPayload.Point> points : instances) {
+            ServerMetricsPayload.InstanceRecord instance = new ServerMetricsPayload.InstanceRecord();
+            instance.setLabels(Collections.singletonMap("instance", "i-" + s.getInstances().size()));
+            instance.setPoints(points);
+            s.getInstances().add(instance);
+        }
+        p.setSeries(new ArrayList<>(Collections.singletonList(s)));
+        return p;
+    }
+
+    private static ServerMetricsPayload.Window window(long start, long end, Long rampUpEnd) {
+        return new ServerMetricsPayload.Window(start, end, rampUpEnd);
+    }
+
+    private static ServerMetricsPayload.SeriesRecord only(ServerMetricsPayload p) {
+        return p.getSeries().get(0);
+    }
+
+    private static ServerKpi.Builder kpi(Reducer reducer) {
+        return ServerKpi.builder(ServerSource.COLLECTION_ID, "q").id("k").gate("server").reducer(reducer)
+                .fail(Predicate.of(Predicate.Op.GT, 1000));
+    }
+
+    private static KpiResult judge(ServerKpi kpi, ServerMetricsPayload p, ReportData run) {
+        ServerMetricsConfig config = ServerMetricsConfig.builder().kpi(kpi).build();
+        return new ServerKpiEvaluator().evaluate(config, p, run).get(0);
+    }
+
+    // ---- the number ---------------------------------------------------------------------------------
+
+    @Test
+    void aBreachBudgetSetsAsideThatShareOfTheWorstPointsInEitherDirection() {
+        ServerMetricsPayload p = payload(1000, null, points(0, 1000, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10));
+        // 30 % of 10 points may be worse: the 7th smallest for a maximum, the 3rd smallest for a minimum (nearest rank)
+        assertEquals(7, ServerKpiEvaluator.judgedActual(null, p, only(p), MAX.over(Reducer.Over.breachBudget(0.3)), Across.MAX), 0);
+        assertEquals(3, ServerKpiEvaluator.judgedActual(null, p, only(p), MIN.over(Reducer.Over.breachBudget(0.3)), Across.MIN), 0);
+        assertEquals(10, ServerKpiEvaluator.judgedActual(null, p, only(p), MAX.over(Reducer.Over.breachBudget(0)), Across.MAX), 0);
+        assertEquals(1, ServerKpiEvaluator.judgedActual(null, p, only(p), MAX.over(Reducer.Over.breachBudget(1)), Across.MAX), 0);
+        assertThrows(IllegalArgumentException.class, () -> Reducer.Over.breachBudget(-0.01));
+        assertThrows(IllegalArgumentException.class, () -> Reducer.Over.breachBudget(1.01));
+    }
+
+    @Test
+    void noPointsIsNoNumberAndTwoPointsAreASlope() {
+        assertTrue(Double.isNaN(ServerKpiEvaluator.nearestRank(new ArrayList<>(), 95)));
+        assertTrue(Double.isNaN(ServerKpiEvaluator.slopePerMinute(points(0, 1000, 5))), "one point has no slope");
+        assertTrue(Double.isNaN(ServerKpiEvaluator.slopePerMinute(points(0, 0, 5, 7))), "two values at one moment");
+        assertEquals(120, ServerKpiEvaluator.slopePerMinute(points(0, 1000, 5, 7)), 1e-9, "2 a second");
+    }
+
+    @Test
+    void anInfiniteValueIsNoNumberForThePage() {
+        ServerMetricsPayload p = payload(1000, null, points(0, 1000, 1, Double.POSITIVE_INFINITY));
+        assertNull(ServerKpiEvaluator.judgedActual(null, p, only(p), MAX, Across.MAX));
+        assertEquals(1, ServerKpiEvaluator.judgedActual(null, p, only(p), MIN, Across.MAX), 0);
+    }
+
+    // ---- which points are judged ---------------------------------------------------------------------
+
+    @Test
+    void theRampUpIsLeftOutOfEveryReadingUnlessTheFileKeepsIt() {
+        // Instance 0 is high in the ramp-up only, instance 1 after it.
+        ServerMetricsPayload p = payload(1000, window(0, 4000, 2000L),
+                points(0, 1000, 90, 90, 1, 2, 1), points(0, 1000, 5, 5, 5, 50, 5));
+        ServerMetricsPayload.SeriesRecord s = only(p);
+        ServerMetricsConfig drop = ServerMetricsConfig.builder().excludeRampUp(true).build();
+        ServerMetricsConfig keep = ServerMetricsConfig.builder().excludeRampUp(false).build();
+        for (ServerMetricsConfig config : new ServerMetricsConfig[] {null, drop}) {
+            assertEquals(3, ServerKpiEvaluator.judgedFigures(config, p, s).points(), "times, not points: two instances at one time count once");
+            assertEquals(50, ServerKpiEvaluator.judgedActual(config, p, s, MAX, Across.MAX), 0);
+            assertEquals(Collections.singletonList(1), ServerKpiEvaluator.decidingInstances(config, p, s, MAX, Across.MAX));
+            assertEquals(Arrays.asList(1, 0), ServerKpiEvaluator.rankedInstances(config, p, s, MAX, Across.MAX));
+        }
+        assertEquals(5, ServerKpiEvaluator.judgedFigures(keep, p, s).points());
+        assertEquals(90, ServerKpiEvaluator.judgedActual(keep, p, s, MAX, Across.MAX), 0);
+        assertEquals(Collections.singletonList(0), ServerKpiEvaluator.decidingInstances(keep, p, s, MAX, Across.MAX));
+        assertEquals(Arrays.asList(0, 1), ServerKpiEvaluator.rankedInstances(keep, p, s, MAX, Across.MAX));
+    }
+
+    @Test
+    void aPayloadThatNamesNoWindowIsJudgedOverAllItsPoints() {
+        ServerMetricsPayload p = payload(1000, null, points(0, 1000, 1, 1200, 3));
+        assertEquals(1200, ServerKpiEvaluator.judgedActual(null, p, only(p), MAX, Across.MAX), 0);
+        assertEquals(AssertionStatus.FAIL, judge(kpi(MAX).build(), p, null).status());
+    }
+
+    // ---- the instance a number came from ---------------------------------------------------------------
+
+    @Test
+    void theFirstOfEqualInstancesDecidesAndNoAcrossIsTheHighest() {
+        ServerMetricsPayload p = payload(1000, null, points(0, 1000, 3, 4), points(0, 1000, 9, 9), points(0, 1000, 9, 9),
+                points(0, 1000, 3, 4));
+        ServerMetricsPayload.SeriesRecord s = only(p);
+        assertEquals(Collections.singletonList(1), ServerKpiEvaluator.decidingInstances(null, p, s, MAX, Across.MAX));
+        assertEquals(Collections.singletonList(0), ServerKpiEvaluator.decidingInstances(null, p, s, MAX, Across.MIN));
+        assertEquals(Arrays.asList(1, 0), ServerKpiEvaluator.decidingInstances(null, p, s, MAX, Across.AVG));
+        assertEquals(Collections.singletonList(1), ServerKpiEvaluator.decidingInstances(null, p, s, MAX, null));
+        assertEquals(Arrays.asList(1, 2, 0, 3), ServerKpiEvaluator.rankedInstances(null, p, s, MAX, null));
+        assertEquals(9, ServerKpiEvaluator.judgedActual(null, p, s, MAX, null), 0);
+    }
+
+    @Test
+    void anInstanceTooShortForTheToleranceDecidesNothing() {
+        // 3 s of instance 0 cannot hold a level for 4 s; instance 1 holds 5 for that long.
+        ServerMetricsPayload p = payload(1000, null, points(0, 1000, 99, 99, 99), points(0, 1000, 5, 6, 7, 8, 9));
+        Reducer held = MAX.over(Reducer.Over.sustainedFor(4000));
+        assertEquals(Collections.singletonList(1), ServerKpiEvaluator.decidingInstances(null, p, only(p), held, Across.MAX));
+        assertEquals(Collections.singletonList(1), ServerKpiEvaluator.rankedInstances(null, p, only(p), held, Across.MAX));
+        assertEquals(5, ServerKpiEvaluator.judgedActual(null, p, only(p), held, Across.MAX), 0);
+    }
+
+    @Test
+    void withNothingToReadNoInstanceIsNamed() {
+        ServerMetricsPayload p = payload(1000, null, points(0, 1000, 1, 2));
+        ServerMetricsConfig config = ServerMetricsConfig.none();
+        ServerKpiEvaluator evaluator = new ServerKpiEvaluator();
+        ServerKpi good = kpi(MAX).build(), elsewhere = ServerKpi.builder(ServerSource.COLLECTION_ID, "other").id("o").gate("server")
+                .reducer(MAX).build();
+        assertEquals(Collections.singletonList(0), evaluator.decidingInstances(good, config, p));
+        assertEquals(Collections.singletonList(0), evaluator.rankedInstances(good, config, p));
+        List<Integer> none = Collections.emptyList();
+        for (ServerKpi kpi : new ServerKpi[] {null, elsewhere, kpi(null).build()}) {
+            assertEquals(none, evaluator.decidingInstances(kpi, config, p));
+            assertEquals(none, evaluator.rankedInstances(kpi, config, p));
+        }
+        assertEquals(none, evaluator.decidingInstances(good, null, p));
+        assertEquals(none, evaluator.decidingInstances(good, config, null));
+        assertEquals(none, evaluator.rankedInstances(good, null, p));
+        assertEquals(none, evaluator.rankedInstances(good, config, null));
+        Reducer offStep = MAX.over(Reducer.Over.sustainedFor(2500));
+        assertEquals(none, ServerKpiEvaluator.rankedInstances(null, null, only(p), MAX, Across.MAX));
+        assertEquals(none, ServerKpiEvaluator.rankedInstances(null, p, null, MAX, Across.MAX));
+        assertEquals(none, ServerKpiEvaluator.rankedInstances(null, p, only(p), null, Across.MAX));
+        assertEquals(none, ServerKpiEvaluator.rankedInstances(null, p, only(p), offStep, Across.MAX));
+        assertEquals(none, ServerKpiEvaluator.decidingInstances(null, p, only(p), offStep, Across.MAX));
+        assertEquals(0, new ServerKpiEvaluator().evaluate(null, p, null).size());
+        assertEquals(0, new ServerKpiEvaluator().evaluate(config, null, null).size());
+    }
+
+    // ---- a tolerance and the spacing of the data --------------------------------------------------------
+
+    @Test
+    void dataTooShortForTheToleranceIsNoValueAndTheAssertIsNotBlamed() {
+        // Collected at 1 s, the data has a point every 5 s: 30 s is six of those, but there are only 10 s of data.
+        ServerKpi held = kpi(MAX.over(Reducer.Over.sustainedFor(30_000))).build();
+        KpiResult tooShort = judge(held, payload(1000, null, points(0, 5000, 1, 2, 3)), null);
+        assertEquals(NotJudged.NO_VALUE, tooShort.notJudged(), tooShort.notJudgedDetail());
+        // One point has no spacing to blame either.
+        KpiResult one = judge(held, payload(1000, null, points(0, 5000, 1)), null);
+        assertEquals(NotJudged.NO_VALUE, one.notJudged(), one.notJudgedDetail());
+        // 12 s is no whole number of 5 s: that is the assert's fault, and it says so.
+        KpiResult offSpacing = judge(kpi(MAX.over(Reducer.Over.sustainedFor(12_000))).build(),
+                payload(1000, null, points(0, 5000, 1, 2, 3, 4, 5, 6)), null);
+        assertEquals(NotJudged.INVALID_RULE, offSpacing.notJudged());
+        assertTrue(offSpacing.notJudgedDetail().contains("measured 5s spacing"), offSpacing.notJudgedDetail());
+    }
+
+    @Test
+    void aSourceThatGivesNoStepIsJudgedByItsPoints() {
+        ServerMetricsPayload p = payload(0, null, points(0, 1000, 5, 6, 7, 8, 9));
+        Reducer held = MAX.over(Reducer.Over.sustainedFor(4000));
+        assertEquals(5, ServerKpiEvaluator.judgedActual(null, p, only(p), held, Across.MAX), 0);
+    }
+
+    @Test
+    void theSpacingIsTheMostCommonGapTheSmallerOfATieAndNeverNone() {
+        long[] all = {Long.MIN_VALUE, Long.MAX_VALUE};
+        ServerMetricsPayload tie = payload(1000, null, points(0, 1000, 1, 2), points(0, 5000, 1, 2));
+        assertEquals(1000, ServerKpiEvaluator.measuredSpacing(only(tie), all));
+        List<ServerMetricsPayload.Point> doubled = points(0, 0, 1, 2, 3);
+        doubled.add(new ServerMetricsPayload.Point(4000, 4));
+        assertEquals(4000, ServerKpiEvaluator.measuredSpacing(only(payload(1000, null, doubled)), all), "three at one moment");
+    }
+
+    // ---- a load condition -------------------------------------------------------------------------------
+
+    private static ServerKpi underLoad(String sampler) {
+        AssertionRule rule = AssertionRule.builder(AssertionTarget.sampler(sampler), "throughput").id("load")
+                .fail(Predicate.of(Predicate.Op.LT, 10)).build();
+        return kpi(MAX).load(new LoadCondition("requiresLoad", rule, Predicate.of(Predicate.Op.GTE, 10))).build();
+    }
+
+    @Test
+    void aSeriesWhoseStatusIsUnknownGivesNoNumberBesideAMissedLoad() {
+        SamplerStatistics slow = new SamplerStatistics();
+        slow.setSamplerName("GET /");
+        slow.setSampleCount(10);
+        slow.setThroughput(4);
+        ReportData run = new ReportData();
+        run.setSamplerStatistics(new ArrayList<>(Collections.singletonList(slow)));
+        ServerMetricsPayload p = payload(1000, null, points(0, 1000, 1, 2));
+        KpiResult read = judge(underLoad("GET /"), p, run);
+        assertEquals(NotJudged.LOAD_NOT_ACHIEVED, read.notJudged());
+        assertEquals(2, read.pointsJudged(), "what the series measured is said beside the load");
+        only(p).setStatus("FROM_THE_FUTURE");
+        KpiResult unread = judge(underLoad("GET /"), p, run);
+        assertEquals(NotJudged.LOAD_NOT_ACHIEVED, unread.notJudged());
+        assertNull(unread.pointsJudged(), "a status this version does not know is not read");
+        assertTrue(judge(underLoad("renamed"), p, run).notJudgedDetail().contains("requiresLoad was not judged - it "));
+    }
+
+    // ---- why a series has no points ------------------------------------------------------------------------
+
+    @Test
+    void aSeriesWithNoPointsSaysWhatIsKnownOfWhy() {
+        ServerMetricsPayload p = payload(1000, null);
+        only(p).setStatus("FAILED");
+        ServerKpi kpi = kpi(MAX).build();
+        assertEquals("the payload marks it FAILED and records no reason", judge(kpi, p, null).notJudgedDetail());
+        p.getSources().get(0).setError("401 from the source");
+        assertEquals("401 from the source", judge(kpi, p, null).notJudgedDetail());
+        only(p).setError("one bad row");
+        assertEquals("one bad row", judge(kpi, p, null).notJudgedDetail());
+        p.getSources().clear();
+        only(p).setError(null);
+        assertEquals("the payload marks it FAILED and records no reason", judge(kpi, p, null).notJudgedDetail());
+
+        ServerMetricsPayload csv = payload(1000, null);
+        only(csv).setStatus("EMPTY");
+        assertEquals("the query matched no series", judge(kpi, csv, null).notJudgedDetail());
+        csv.getSources().get(0).setType("csv");
+        assertEquals("the query matched no series", judge(kpi, csv, null).notJudgedDetail(), "a custom query has no component");
+        only(csv).setComponent("server");
+        only(csv).setMetric("connections.used.pct");
+        assertEquals("no row of the CSV names component server, metric connections.used.pct", judge(kpi, csv, null).notJudgedDetail());
+        only(csv).setMetric(null);
+        assertEquals("no row of the CSV names component server, metric q", judge(kpi, csv, null).notJudgedDetail());
+    }
+
+    // ---- what an assert is told -----------------------------------------------------------------------------
+
+    @Test
+    void bandsThatCanNeverFireAreNamedAtTheirVeryEdge() {
+        Predicate.Op[][] covered = {{Predicate.Op.GT, Predicate.Op.GT}, {Predicate.Op.GTE, Predicate.Op.GTE},
+                {Predicate.Op.GT, Predicate.Op.GTE}, {Predicate.Op.GTE, Predicate.Op.GT},
+                {Predicate.Op.LT, Predicate.Op.LT}, {Predicate.Op.LTE, Predicate.Op.LTE}};
+        for (Predicate.Op[] ops : covered) {
+            assertEquals(Collections.singletonList(KpiUsability.Reason.WARN_COVERED_BY_FAIL), reasons(
+                    kpi(MAX).warn(Predicate.of(ops[0], 500)).fail(Predicate.of(ops[1], 500))), ops[0] + " beside " + ops[1]);
+        }
+        List<KpiUsability.Reason> none = Collections.emptyList();
+        assertEquals(none, reasons(kpi(MAX).warn(Predicate.of(Predicate.Op.GTE, 500)).fail(Predicate.of(Predicate.Op.LTE, 500))));
+        assertEquals(none, reasons(kpi(MAX).warn(Predicate.of(Predicate.Op.LTE, 500)).fail(Predicate.of(Predicate.Op.GTE, 500))));
+        assertEquals(none, reasons(kpi(MAX).warn(Predicate.of(Predicate.Op.LT, 600)).fail(Predicate.of(Predicate.Op.LT, 500))));
+        List<KpiUsability.Reason> negative = Collections.singletonList(KpiUsability.Reason.BAND_NEGATIVE_ONLY);
+        assertEquals(negative, reasons(kpi(MAX).fail(Predicate.of(Predicate.Op.LT, 0))), "below 0");
+        assertEquals(none, reasons(kpi(MAX).fail(Predicate.of(Predicate.Op.LTE, 0))), "at 0 it can fire");
+        assertEquals(negative, reasons(kpi(MAX).fail(Predicate.of(Predicate.Op.LTE, -1))));
+    }
+
+    private static List<KpiUsability.Reason> reasons(ServerKpi.Builder kpi) {
+        List<KpiUsability.Reason> out = new ArrayList<>();
+        for (KpiUsability u : KpiUsability.check(kpi.build())) {
+            out.add(u.reason());
+        }
+        return out;
+    }
+
+    @Test
+    void anAbsentNameIsSaidToBeAbsentNotQuoted() {
+        for (String absent : new String[] {null, " ", "(none)"}) {
+            assertTrue(KpiUsability.undeclaredComponent(absent, "orders-db").reasonText().startsWith("names no component"));
+        }
+        assertTrue(KpiUsability.undeclaredComponent("orders", "orders-db").reasonText().startsWith("component 'orders' is not declared"));
+        assertTrue(KpiUsability.unknownReducer(null).reasonText().startsWith("reduce.kind is missing"));
+        assertTrue(KpiUsability.unknownReducer(" ").reasonText().startsWith("reduce.kind is missing"));
+        assertNull(KpiUsability.withoutInvisibleEnds(null));
+    }
+
+    // ---- durations, windows, names --------------------------------------------------------------------------
+
+    @Test
+    void aDurationIsWrittenInItsLargestExactUnit() {
+        assertEquals("1s", Durations.format(1000));
+        assertEquals("1.1s", Durations.format(1100));
+        assertEquals("900ms", Durations.format(900));
+        assertEquals("1050ms", Durations.format(1050));
+        assertEquals("NaN", Durations.percent(Double.NaN));
+        assertEquals("7", Durations.percent(0.07));
+    }
+
+    @Test
+    void aRateWindowIsFourScrapesOrAStepAndAScrape() {
+        assertEquals("1m", RateWindow.forScrapeAndStep(15_000, 15_000).text());
+        assertEquals("1m", RateWindow.forScrapeAndStep(15_000, 45_000).text(), "both are 60 s");
+        assertEquals("75s", RateWindow.forScrapeAndStep(15_000, 60_000).text());
+        for (String no : new String[] {null, "", "x", "0s", "1.5m", "99999999999999999999s"}) {
+            assertNull(RateWindow.parseMillis(no), String.valueOf(no));
+        }
+        assertEquals(RateWindow.parse("4m"), RateWindow.of(240_000));
+        assertEquals(RateWindow.parse("4m").hashCode(), RateWindow.of(240_000).hashCode());
+        assertNotEquals(RateWindow.parse("4m"), RateWindow.of(60_000));
+        assertEquals("4m", RateWindow.of(240_000).toString());
+    }
+
+    @Test
+    void whatIsNotGivenIsReadAsAbsent() {
+        assertNull(ServerGate.component("db", null, "postgres", null).match());
+        assertNull(ServerGate.component("db", null, "postgres", "  ").match());
+        assertEquals("db", ServerGate.of(" db ", null).label());
+        assertThrows(IllegalArgumentException.class, () -> ServerGate.of(null, "x"));
+        assertThrows(IllegalArgumentException.class, () -> ServerGate.of(" ", "x"));
+        assertNull(ServerSource.Type.fromKey(null));
+        assertEquals(ServerSource.Type.CSV, ServerSource.Type.fromKey(" CSV "));
+        assertNull(ServerSource.CsvLayout.fromKey(null));
+        assertNull(ServerSource.authProblem(null));
+        assertNull(ServerSource.authProblem(Collections.<String, String>emptyMap()));
+        assertNull(WhenNoData.fromKey(null));
+    }
+
+    @Test
+    void anAssertWithNoNameIsNamedAfterWhatItJudges() {
+        String source = ServerSource.COLLECTION_ID;
+        assertEquals("orders-db-connections-used-pct",
+                ServerKpi.builder(source, "q").gate("orders-db").metric("connections.used.pct").build().id());
+        assertEquals("component-connections-used-pct", ServerKpi.builder(source, "q").metric("connections.used.pct").build().id());
+        assertEquals("metrics-up", ServerKpi.builder(source, "up").build().id());
+        assertEquals("source-up", ServerKpi.builder(null, "up").build().id());
+        assertEquals("metrics-query", ServerKpi.builder(source, null).build().id());
+        assertEquals("metrics-x", ServerKpi.builder(source, "{}").build().id());
+        assertEquals("metrics-abcdefghijabcdefghijabcdefghijabcdefghij",
+                ServerKpi.builder(source, "abcdefghijabcdefghijabcdefghijabcdefghijklm").build().id(), "40 letters of the query");
+    }
+
+    @Test
+    void theOneSourceOfACollectionTakesNoUndeclaredComponentAlong() {
+        ServerSource source = ServerSource.prometheus(ServerSource.COLLECTION_ID, "http://localhost:9090", 1000, 0, null);
+        ServerMetricsConfig undeclared = ServerMetricsConfig.builder().kpi(kpi(MAX).build()).build();
+        ServerMetricsConfig declared = ServerMetricsConfig.builder().gatesDeclared()
+                .gate(ServerGate.component("db", null, "postgres", null)).kpi(kpi(MAX).gate("db").build()).build();
+        assertEquals(undeclared.gates().keySet(), undeclared.withSource(source).gates().keySet());
+        assertEquals(declared.gates().keySet(), declared.withSource(source).gates().keySet());
+        assertFalse(declared.withSource(source).gates().containsKey(ServerGate.DEFAULT_ID));
+    }
+
+    @Test
+    void figuresAreKeptWhenNoneAreGiven() {
+        KpiResult r = KpiResult.of(kpi(MAX).build(), AssertionStatus.PASS, 1, null, 1, 1);
+        Coverage.Figures none = null;
+        assertEquals(r, r.withFigures(none));
+    }
+}
