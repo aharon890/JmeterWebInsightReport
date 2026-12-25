@@ -64,7 +64,7 @@ class Quiet(http.server.BaseHTTPRequestHandler):
         data = body if isinstance(body, bytes) else json.dumps(body).encode('utf-8')
         self.send_response(code)
         for k, v in headers:
-            self.send_header(k, v)
+            self.send_header(k, v.replace('\r', '').replace('\n', ''))     # a redirect repeats the path it was asked for
         self.send_header('Content-Length', str(len(data)))
         self.end_headers()
         self.wfile.write(data)
