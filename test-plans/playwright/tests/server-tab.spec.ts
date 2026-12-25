@@ -324,12 +324,13 @@ test.describe('Server tab — the board', () => {
     await expect(board).not.toContainText('"kpis" is not a serverMetrics key');
   });
 
-  test('[R] the tab is the 8th, after Asserts and before Notes', async ({ page }) => {
+  test('[R] the tab sits between Asserts and Notes', async ({ page }) => {
     await loadClean(page, 'E26');
-    const order = await page.evaluate(() =>
-      Array.from(document.querySelectorAll('.tab-btn')).map((b) => b.getAttribute('data-tab')));
-    expect(order.indexOf('server')).toBeGreaterThan(order.indexOf('asserts'));
-    expect(order.indexOf('server')).toBeLessThan(order.indexOf('notes'));
+    // The whole row of tabs: an order read with indexOf passed with the Asserts tab gone (-1 is before everything).
+    // Compare is there and hidden, as this run has no baseline.
+    const tabs = await page.evaluate(() => Array.from(document.querySelectorAll('.tab-btn'))
+      .map((b) => b.getAttribute('data-tab') + ((b as HTMLElement).offsetParent ? '' : ' (hidden)')));
+    expect(tabs).toEqual(['summary', 'timeline', 'samplers', 'errors', 'compare (hidden)', 'asserts', 'server', 'notes']);
   });
 
   test('[R] one badge per component, named by its description, and none says observe', async ({ page }) => {
@@ -395,29 +396,22 @@ test.describe('Server tab — the board', () => {
     await switchTab(page, 'server');
 
     // One card per component (design §3); the order is worst first inside each card.
-    const byCard = await page.evaluate(() => {
-      const out: Record<string, string[]> = {};
-      document.querySelectorAll('.wir-component-card').forEach((card) => {
-        out[card.getAttribute('data-component') || ''] = Array.from(card.querySelectorAll('tbody tr.wir-kpi-row'))
-          .map((r) => (r.querySelector('.wir-chip') as HTMLElement).textContent!.trim());
-      });
-      return out;
-    });
-    expect(Object.keys(byCard)).toEqual(['kafka', 'db']);
-    const kafka = byCard.kafka;
-    const db = byCard.db;
-    expect(kafka[0]).toBe('FAIL');
-    expect(db[0]).toBe('WARN');
+    const byCard = await page.evaluate(() => Array.from(document.querySelectorAll('.wir-component-card')).map((card) => ({
+      component: card.getAttribute('data-component'),
+      rows: Array.from(card.querySelectorAll('tbody tr.wir-kpi-row')).map((r) =>
+        r.querySelector('.wir-kpi-name')!.textContent!.trim() + ': ' + r.querySelector('.wir-chip')!.textContent!.trim())
+    })));
+    // Every row by name, each with the verdict e26-server.json was written to give it (its descriptions say which).
     // NOT JUDGED sorts above PASS: a check the file asked for decided nothing, which is more interesting
     // than one that passed (spec 011: an INVALID rule, a failed source, no data and a skip all read NOT JUDGED).
-    for (const card of [kafka, db]) {
-      expect(card.indexOf('NOT JUDGED')).toBeGreaterThanOrEqual(0);
-      expect(card.lastIndexOf('NOT JUDGED')).toBeLessThan(card.indexOf('PASS'));
-    }
-    // ...and the one the tester switched off sinks below PASS.
-    expect(kafka.indexOf('PASS')).toBeLessThan(kafka.indexOf('DISABLED'));
-    const statuses = kafka.concat(db);
-    for (const retired of ['ERROR', 'SKIPPED', 'NO DATA']) expect(statuses).not.toContain(retired);
+    // The one the tester switched off sinks below PASS, and rows of one verdict are in the order of their names.
+    expect(byCard).toEqual([
+      { component: 'kafka', rows: ['lag-spike: FAIL', 'needs-load: NOT JUDGED', 'cpu-headroom: PASS', 'parked: DISABLED'] },
+      { component: 'db', rows: ['lag-p50-warns: WARN', 'nothing-recorded: NOT JUDGED', 'source-never-answered: NOT JUDGED',
+        'sparse-coverage: NOT JUDGED', 'typo-reducer: NOT JUDGED', 'cpu-load-met: PASS', 'lag-sustained: PASS',
+        'many-instances: PASS'] }
+    ]);
+    const statuses = byCard.flatMap((card) => card.rows.map((r) => r.replace(/^.*: /, '')));
 
     // Every unjudged KPI explains itself in the evaluator's own words.
     const reasons = await page.evaluate(() =>

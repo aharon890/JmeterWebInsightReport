@@ -1,0 +1,43 @@
+{
+ "origin": "hand-made: scraped every 15 s, then every 60 s from minute 5; the targets report 1m at the end",
+ "prometheus": "3.12.0",
+ "flags": [],
+ "targets": [
+  {
+   "job": "hand-made",
+   "health": "up",
+   "scrapeInterval": "1m"
+  }
+ ],
+ "byHand": {
+  "api/requests.rate avg": [
+   2.0,
+   "every 4-minute window reaches both its edges, so each step reads 2.0"
+  ]
+ },
+ "figures": {
+  "api/requests.rate": {
+   "instances": 1,
+   "points": 11,
+   "expected": 11,
+   "gap": null
+  }
+ },
+ "rateWindow": "4m",
+ "window": {
+  "start": 1700000040,
+  "end": 1700000640
+ },
+ "step": 60,
+ "scrape": 60,
+ "components": {
+  "api": {
+   "type": "http-service",
+   "match": "set=\"interval-slower\",app=\"api\""
+  },
+  "api-jvm": {
+   "type": "jvm",
+   "match": "set=\"interval-slower\",app=\"api\""
+  }
+ }
+}

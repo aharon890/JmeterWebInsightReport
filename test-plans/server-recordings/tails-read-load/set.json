@@ -1,0 +1,156 @@
+{
+ "origin": "tails on kind, light load: one minute of its read plan in the middle of the window, stopped by hand",
+ "prometheus": "3.15.1",
+ "exporters": {
+  "postgres": "postgres_exporter v0.20.1",
+  "kafka": "Kafka 4.2.0 on Strimzi 1.3.1: its Kafka exporter and JMX rules",
+  "host-linux": "node-exporter v1.12.1",
+  "jvm": "Micrometer (Spring Boot)",
+  "http-service": "Micrometer (Spring Boot)",
+  "kubernetes-pod": "cAdvisor of the kubelet, kube-state-metrics v2.20.0",
+  "redis": "redis_exporter v1.96.0"
+ },
+ "targets": [
+  {
+   "job": "cadvisor",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "kube-state-metrics",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "node-exporter",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "prometheus",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "strimzi-kafka",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "strimzi-kafka",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "tails-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "tails-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "tails-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "tails-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "tails-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "tails-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "tails-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "tails-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "tails-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "tails-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "tails-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "tails-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "tails-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  },
+  {
+   "job": "tails-pods",
+   "health": "up",
+   "scrapeInterval": "15s"
+  }
+ ],
+ "rateWindow": "1m",
+ "window": {
+  "start": 1798143930,
+  "end": 1798144560
+ },
+ "step": 15,
+ "scrape": 15,
+ "components": {
+  "messages-api": {
+   "type": "http-service",
+   "match": "namespace=\"tails-dev\",app=\"tails-messages\",uri!~\"/actuator/.*\""
+  },
+  "messages-jvm": {
+   "type": "jvm",
+   "match": "namespace=\"tails-dev\",app=\"tails-messages\""
+  },
+  "app-pods": {
+   "type": "kubernetes-pod",
+   "match": "namespace=\"tails-dev\",container=~\"tails-(gateway|identity|conversations|messages|realtime|attachments|reporting)\""
+  },
+  "host": {
+   "type": "host-linux",
+   "match": "job=\"node-exporter\""
+  },
+  "kafka-cluster": {
+   "type": "kafka",
+   "match": "strimzi_io_cluster=\"tails\""
+  },
+  "fanout-lag": {
+   "type": "kafka",
+   "match": "consumergroup=~\"tails-fanout-.*\""
+  },
+  "messages-db": {
+   "type": "postgres",
+   "match": "namespace=\"tails-dev\",app=\"tails-messages-pg\""
+  },
+  "redis": {
+   "type": "redis",
+   "match": "namespace=\"tails-dev\",app=\"tails-redis\""
+  }
+ }
+}

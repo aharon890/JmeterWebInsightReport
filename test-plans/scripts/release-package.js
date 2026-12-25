@@ -25,12 +25,12 @@ const path = require('path');
 /** Failures already written up: check id + unit -> what names it. Remove the entry with the fix. */
 const KNOWN = {
     'WIR-W90-008 NOTICE': 'F-320',
-    'WIR-W90-009 LICENSE': 'C-9001',
+    'WIR-W90-009 LICENSE': 'F-614',
     'WIR-W90-010 standalone zip': 'F-320',
     'WIR-W90-011 SLF4J': 'F-320',
-    'WIR-W90-011 d3': 'C-9002',
-    'WIR-W90-011 ZRender': 'C-9002',
-    'WIR-W90-018 README.md': 'C-9003',
+    'WIR-W90-011 d3': 'F-615',
+    'WIR-W90-011 ZRender': 'F-615',
+    'WIR-W90-018 README.md': 'F-616',
 };
 
 // ---------------------------------------------------------------- pure functions

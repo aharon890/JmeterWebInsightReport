@@ -187,22 +187,25 @@ test.describe('Server tab — the component board', () => {
     // never one worked out from the twenty the page holds (spec 007: the floor is applied when judging).
     await loadClean(page, 'E26');
     await switchTab(page, 'server');
-    const said = await page.evaluate(() => {
+    // The window starts at plain.jtl's first sample, 1700000000026: 2023-11-14T22:13:20.026Z. The planted hole is its
+    // first 20 seconds, so the sentence is written out here, not worked out from the page.
+    const start = 1700000000026;
+    const windowStart = await page.evaluate((from) => {
       const W = window as any;
       const d = JSON.parse(JSON.stringify(W.chartData));
       const k = d.serverKpis.find((x: any) => x.id === 'many-instances');
       const s = d.serverMetrics.series.find((x: any) => x.query === k.query);
-      const start = d.serverMetrics.window.start;
-      s.judgedFigures = { points: 2, expected: 61, spacingMillis: 1000, firstPoint: start + 20000,
-        lastPoint: start + 21000, gapFrom: start, gapTo: start + 20000 };
+      s.judgedFigures = { points: 2, expected: 61, spacingMillis: 1000, firstPoint: from + 20000,
+        lastPoint: from + 21000, gapFrom: from, gapTo: from + 20000 };
       W.WIR.serverKpis.init(d);
-      return new Date(d.serverMetrics.window.start - d.serverMetrics.window.start % 1000).toISOString().replace('.000Z', 'Z');
-    });
+      return d.serverMetrics.window.start;
+    }, start);
+    expect(windowStart).toBe(start);
     // The reason is the row under the assert's (tr.wir-reason-row), not the assert's own row.
     const reason = page.locator('tr.wir-kpi-row', { has: page.locator('.wir-kpi-name:text-is("many-instances")') })
       .locator('xpath=following-sibling::tr[1]');
     await expect(reason).toHaveClass(/wir-reason-row/);
-    await expect(reason).toContainText('no point between ' + said);
+    await expect(reason).toContainText('no point between 2023-11-14T22:13:20Z and 2023-11-14T22:13:40Z (20 s)');
   });
 
   test('[R] Expand all rows opens every row, and a second click closes them', async ({ page }) => {

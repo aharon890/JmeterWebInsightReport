@@ -125,6 +125,25 @@ test('REV-10: a coarser rung keeps the spike of a max assert and the dip of a mi
     assert.deepStrictEqual(plain(SK._aggregateServerPoints(pts, 10000, 'max', 0)), [[0, 9], [10000, 5]]);
     assert.deepStrictEqual(plain(SK._aggregateServerPoints(pts, 10000, 'min', 0)), [[0, 1], [10000, 5]]);
     assert.deepStrictEqual(plain(SK._aggregateServerPoints(pts, 10000, 'avg', 0)), [[0, 4], [10000, 5]]);
+    // The dip is not the bucket's first point, nor its last: the lowest is searched for, not met.
+    const dip = [[0, 4], [1000, 7], [2000, 2], [3000, 6], [10000, 5]];
+    assert.deepStrictEqual(plain(SK._aggregateServerPoints(dip, 10000, 'min', 0)), [[0, 2], [10000, 5]]);
+    assert.deepStrictEqual(plain(SK._aggregateServerPoints(dip, 10000, 'max', 0)), [[0, 7], [10000, 5]]);
+});
+
+test('the grid of a coarser rung starts where the chart starts, and at the first point where no start is given', () => {
+    const late = [[1200, 1], [1600, 3], [5200, 5]];
+    // From 500 on, by the second: 1200 lies in 500-1499, 1600 in 1500-2499, 5200 in 4500-5499; the first empty one is 2500.
+    assert.deepStrictEqual(plain(SK._aggregateServerPoints(late, 1000, 'max', 500)), [[500, 1], [1500, 3], [2500, null], [4500, 5]]);
+    for (const none of [undefined, null]) {
+        assert.deepStrictEqual(plain(SK._aggregateServerPoints(late, 1000, 'max', none)), [[1200, 3], [2200, null], [5200, 5]], String(none));
+    }
+    assert.deepStrictEqual(plain(SK._aggregateServerPoints([[0, 1], [5000, 2]], 1000, 'max', 0)), [[0, 1], [1000, null], [5000, 2]], 'two points are enough for a gap');
+    for (const nothing of [[], null, undefined]) {
+        assert.deepStrictEqual(plain(SK._aggregateServerPoints(nothing, 1000, 'max', 0)), [], 'no point, no line');
+        assert.deepStrictEqual(plain(SK._aggregateServerPoints(nothing, 1000, 'max')), [], 'no point, no line');
+    }
+    assert.deepStrictEqual(plain(SK._aggregateServerPoints([[700, 4]], 1000, 'max')), [[700, 4]]);
 });
 
 test('R3-11: a series at its own cadence is not broken, and a coarse step is not a gap', () => {
@@ -654,13 +673,18 @@ test('R3-13: the one-pass sustainedFor agrees with the rescan on random irregula
     }
 });
 
-test('R3-13: one `max sustainedFor 5m` over 20 pods x 3600 points judges in well under 200 ms', () => {
+test('R3-13: one `max sustainedFor 5m` over 20 pods x 3600 points reads each value a few times, never once a window', () => {
     // The page runs the mirror on every render. Rescanning the window from every point made this
-    // one assert cost ~2.4 s per evaluate — seconds per click on a soak run's board.
+    // one assert cost ~2.4 s per evaluate — seconds per click on a soak run's board. Counted in reads, not in
+    // milliseconds: a rescan reads every value 300 times, on a busy PC as on an idle one.
+    let reads = 0;
     const instances = [];
     for (let p = 0; p < 20; p++) {
         const points = [];
-        for (let i = 0; i < 3600; i++) points.push([i * 1000, 50 + ((i * 7 + p * 13) % 40)]);
+        for (let i = 0; i < 3600; i++) {
+            const value = 50 + ((i * 7 + p * 13) % 40);
+            points.push(Object.defineProperty([i * 1000, 0], 1, { get: () => { reads++; return value; } }));
+        }
         instances.push({ labels: { pod: 'p' + p }, points });
     }
     const payload = {
@@ -672,12 +696,9 @@ test('R3-13: one `max sustainedFor 5m` over 20 pods x 3600 points judges in well
         id: 'lag-held', component: 'c', query: 'lag',
         reduce: { kind: 'max', over: { sustainedFor: '5m' } }, fail: { gt: 1000 } }] });
     const config = SK.configFromDocument({});
-    SK.evaluate(kpis, config, payload, []);                      // warm the JIT
-    const t0 = Date.now();
     const result = SK.evaluate(kpis, config, payload, [])[0];
-    const elapsed = Date.now() - t0;
     assert.strictEqual(result.status, 'PASS');
-    assert.ok(elapsed < 200, `took ${elapsed} ms`);
+    assert.ok(reads >= 20 * 3600 && reads < 20 * 20 * 3600, `${reads / (20 * 3600)} reads of each value`);
 });
 
 /* ---- the time axis: its own span, never the Timeline's zoom (C4, the 4.1.33 review) ------- */
@@ -708,6 +729,43 @@ test('a Server time axis takes its tick floor and its labels from its own span, 
         const point = axisOf({}, 0, {});
         assert.strictEqual(point.minInterval, undefined);
         assert.strictEqual(point.axisLabel.formatter(at), '15:48:30', 'one point, visible ' + visible);
+    }
+});
+
+/* ---- the window the KPIs were judged over ---------------------------------------------------- */
+
+test('the judged window starts at the end of the ramp-up when that is left out, and at the run\'s start otherwise', () => {
+    // ServerKpiEvaluator.judgedWindow's reading of the same payload; the board prints these two times.
+    const S = SK._state, was = { metrics: S.metrics, excludeRampUp: S.excludeRampUp };
+    const judged = (window, excludeRampUp) => {
+        S.metrics = window === undefined ? null : { window };
+        S.excludeRampUp = excludeRampUp;
+        const w = SK._judgedWindow();
+        return w && [w.start, w.end, w.trimmed];
+    };
+    try {
+        assert.strictEqual(judged(undefined, true), null, 'no payload');
+        assert.strictEqual(judged(null, true), null, 'a payload with no window');
+        assert.strictEqual(judged({ start: null, end: 9000 }, true), null, 'a window with no start');
+        assert.strictEqual(judged({ end: 9000 }, true), null);
+        assert.deepStrictEqual(judged({ start: 0, end: 9000, rampUpEnd: 3000 }, true), [3000, 9000, true]);
+        assert.deepStrictEqual(judged({ start: 0, end: 9000, rampUpEnd: 3000 }, false), [0, 9000, false]);
+        assert.deepStrictEqual(judged({ start: 1000, end: 9000, rampUpEnd: 1000 }, true), [1000, 9000, false], 'no ramp-up');
+        assert.deepStrictEqual(judged({ start: 1000, end: 9000, rampUpEnd: 500 }, true), [1000, 9000, false], 'a ramp-up before the window');
+        assert.deepStrictEqual(judged({ start: 1000, end: 9000, rampUpEnd: null }, true), [1000, 9000, false]);
+        assert.deepStrictEqual(judged({ start: 1000, end: 9000 }, true), [1000, 9000, false]);
+    } finally { Object.assign(S, was); }
+});
+
+test('sustainedFor over a series with a value that is no number is the definition\'s answer', () => {
+    // The one pass cannot order NaN, so the page rescans such a series window by window.
+    const NONE = NaN;
+    for (const values of [[5, 7, NONE, 9, 8, 6, 9], [NONE, 4, 4, 5], [9, 8, 7, NONE], [NONE, NONE, NONE, NONE], [NONE, 9, 9, 9, 1], [NONE, 1, 1, 1, 9]]) {
+        const points = values.map((v, i) => [i * 1000, v]);
+        for (const d of [2000, 3000]) for (const high of [true, false]) {
+            const want = sustainedReference(points, d, 1000, high), got = SK._sustained(points, d, 1000, high);
+            assert.ok(Object.is(want, got), `${values} held ${d}, ${high ? 'max' : 'min'}: want ${want}, got ${got}`);
+        }
     }
 });
 

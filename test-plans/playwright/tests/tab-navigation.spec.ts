@@ -62,12 +62,11 @@ test.describe('Tab Navigation — Filters Dropdown', () => {
   test('[C/D] click Filters opens/closes dropdown menu', async ({ page }) => {
     await loadClean(page, 'E02');
     const menu = page.locator('#filterBarMenu');
+    await expect(menu).toBeHidden();
     await page.click('#filterBarToggle');
-    await page.waitForTimeout(200);
-    // Menu should be visible or have display style
-    // Click again to close
+    await expect(menu).toBeVisible();
     await page.click('#filterBarToggle');
-    await page.waitForTimeout(200);
+    await expect(menu).toBeHidden();
   });
 
   test('[D] uncheck Row 1 (Palette/Line/Metric) → row hidden', async ({ page }) => {
