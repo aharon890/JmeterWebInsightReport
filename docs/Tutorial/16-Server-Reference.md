@@ -686,6 +686,10 @@ A limit of "more than 0" (`"gt": 0`, the safe default of `restarts`, `oom.kills`
 every one of them. For a limit on a burst, scrape every 15 s, or at 5 or 10 s give `--rate-window 1m`, which counts over a
 whole minute, as at 15 s. An assert's own query is sent as written: for a count per minute in it write `60 * rate(x[${rateWindow}])`.
 
+A `server-metrics.json` that version 5.2.1 or an earlier one collected at another window than `[1m]` holds these counts
+undivided. A newer report does not judge them (`NOT JUDGED`, "no series was collected"): run `wir-collect` again. One
+collected at 15 s reads as before.
+
 Against `--prometheus-url`, `wir-collect` asks Prometheus for its active targets (`GET /api/v1/targets`,
 with the range queries' token) and takes the scrape interval most of them report: Prometheus's global
 `scrape_interval`, wherever a job does not set its own. A tie goes to the slower one. A target slower than that is
