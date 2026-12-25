@@ -1658,6 +1658,10 @@ surviving a real JMeter process, which a unit test cannot see.
 
 ## Conventions
 
+**No link in a committed file that a stranger cannot open.** This repository is public: a private design page, a
+chat, or an issue or file of a private repository is described in words ("mock-ups shown to the owner on a private
+page"), never linked. `test-plans/js-unit/private-links.test.js` refuses the two kinds that have happened or could.
+
 **Version lives in one place** — `<revision>` in the parent `pom.xml`. Both module poms
 use `${revision}` in their `<parent>` block and the shell scripts parse that property.
 Never hardcode a version in a module pom. The flatten plugin rewrites the placeholder in
