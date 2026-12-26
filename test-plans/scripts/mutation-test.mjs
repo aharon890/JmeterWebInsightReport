@@ -71,7 +71,7 @@ const PAGE_SCOPES = {
         'makeReportClock', 'formatTime', 'formatTimeRangeFull', 'testSpansMidnight', 'formatElapsed', 'formatClock',
         'formatTimeAxis', 'timeAxisFormatterOver', 'formatMiniTimeAxis', 'formatChartValue', 'formatResponseTime',
         'getResponseTimeUnit', 'makeResponseTimeAxisFormatter', 'formatBytes', 'comparisonFigures', 'comparisonBaseFigures',
-        'comparisonStatus', 'pairRateDelta', 'comparisonPctIncrease', 'zipElapsed', 'deltaText', 'inlineDelta', 'fmtNum',
+        'comparisonStatus', 'pairRateDelta', 'comparisonCrossed', 'regressionFigures', 'zipElapsed', 'deltaText', 'inlineDelta', 'fmtNum',
         'pad'].map((f) => 'page.' + f),
       ...['decimalsFor', 'formatValue', 'formatActual', 'niceUp', 'niceDown', 'seedBands', 'round2', 'onGrain', 'budgetLabel']
         .map((f) => 'asserts.' + f),
@@ -90,7 +90,7 @@ const PAGE_SCOPES = {
   },
   'server-judge': {
     functions: ['readExcludeRampUp', 'judgedWindow', 'parseMillis', 'javaNumber', 'formatDuration', 'percentText',
-      'parseReducerKind', 'readReducer', 'readBand', 'readLoad', 'flagValue', 'ascending', 'extreme', 'nearestRank',
+      'parseReducerKind', 'readReducer', 'readBand', 'readLoad', 'flagValue', 'ascending', 'extreme', 'valueAt', 'percentileOf', 'nearestRank',
       'sustained', 'sustainedByScan', 'slopePerMinute', 'reduceOne', 'inWindow', 'reduceAcross', 'javaMeasured', 'worstJudged',
       'loadBlocks', 'notJudged', 'breaches', 'judge', 'readThroughWhenNoData', 'withFigures', 'pooledSpacingCounts',
       'readableSpacing', 'rowSpacing', 'timesInside', 'figuresOf', 'dataFigures', 'figureCoverage', 'belowTheFloor',

@@ -273,7 +273,7 @@ class WebInsightDataExporterTest {
             if (rampUp > 0) {
                 parser.setRampUpDurationMillis(rampUp);
             }
-            parser.setApdexThreshold(250);
+            parser.setApdexThresholds(new com.jmeterwebinsightreport.core.model.ApdexThresholds(250, 1500));
             ReportData parsed = parser.parse(jtl, config.getReportTitle());
             new WebInsightDataExporter().collectServerCsvIfGiven(config, jtl, parsed);
             assertNull(config.getServerDataProblem());

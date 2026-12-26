@@ -222,7 +222,7 @@ test.describe('Client asserts — Group A fixes', () => {
 
   test('B10: the whole-run percentile cards do not call themselves averages', async ({ page }) => {
     await loadClean(page, 'E25');
-    await expect(page.locator('.summary-card .card-label', { hasText: 'P95, whole run' })).toHaveCount(1);
+    await expect(page.locator('.summary-card .card-label', { hasText: '95% Line, whole run' })).toHaveCount(1);
     await expect(page.locator('.summary-card .card-label', { hasText: /Avg P9/ })).toHaveCount(0);
   });
 });

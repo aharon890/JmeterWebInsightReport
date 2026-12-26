@@ -4,8 +4,8 @@
 of the same `results.jtl`. It comes from the accuracy campaign in `petstore_ms/tmp/wir-metrics-verification/`, owner
 decision D1: JMeter's HTML report is the one reference for the Summary, Samplers, Errors and Timeline tabs.
 
-- **Live results:** https://claude.ai/artifact/2iMrivbZqEB5vuMGM9fApV (every case, every difference, filters, CSV).
-- **Plan and method:** https://claude.ai/artifact/WQbdE4jw8YxLxehcUpspoq.
+- **Live results:** a private page of the owner's (every case, every difference, filters, CSV); the tables below are what it showed.
+- **Plan and method:** a private page of the owner's; the sections below say what was compared and how.
 - **In every petstore plan build:** the "JMeter vs Web Insight Report" link (petstore PR #74).
 - **Generated** 2026-10-29 from the campaign's results by `tools/findings-to-plans-md.mjs`. Regenerate it rather than editing the tables.
 

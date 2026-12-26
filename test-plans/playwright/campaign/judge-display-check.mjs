@@ -184,7 +184,7 @@ ownCheck('WIR-W20-021', 'chartData.responseCodes (Response Codes Over Time): res
   [code, fromWir(codes[code]), fromJmeter(graphs?.codesPerSecond, code.trim() ? code : 'EMPTY_RES_CODE')])
   .concat((graphs?.codesPerSecond?.series || []).filter(s => !(s.label in codes) && !(s.label === 'EMPTY_RES_CODE' && '' in codes)).map(s => [s.label + ' (only in JMeter)', new Map(), fromJmeter(graphs.codesPerSecond, s.label)])));
 const totals = chartData.totalSeries || {};
-ownCheck('WIR-W20-022', 'chartData.totalSeries.receivedBytes (Bytes Throughput Over Time, Σ Total (Recv))', [['Σ Total (Recv)', fromWir(totals.receivedBytes), fromJmeter(graphs?.bytesThroughputOverTime, 'Bytes received per second')]]);
+ownCheck('WIR-W20-022', 'chartData.totalSeries.receivedBytes (Bytes Throughput Over Time, Σ Total (Received))', [['Σ Total (Received)', fromWir(totals.receivedBytes), fromJmeter(graphs?.bytesThroughputOverTime, 'Bytes received per second')]]);
 ownCheck('WIR-W20-023', 'chartData.totalSeries.sentBytes (Bytes Throughput Over Time, Σ Total (Sent))', [['Σ Total (Sent)', fromWir(totals.sentBytes), fromJmeter(graphs?.bytesThroughputOverTime, 'Bytes sent per second')]]);
 const ps = chartData.perSamplerSeries || {};
 ownCheck('WIR-W20-024', 'chartData.perSamplerSeries[*].samples (the weights of every mean): samples per second, per sampler', Object.keys(ps).map(l =>

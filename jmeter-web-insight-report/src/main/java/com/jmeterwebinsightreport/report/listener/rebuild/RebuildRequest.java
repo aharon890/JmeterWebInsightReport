@@ -1,5 +1,7 @@
 package com.jmeterwebinsightreport.report.listener.rebuild;
 
+import com.jmeterwebinsightreport.core.model.ApdexThresholds;
+
 import java.io.File;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -10,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 
@@ -110,7 +113,7 @@ public final class RebuildRequest {
     private final boolean junit;
     private final boolean externalData;
     private final String externalDataThreshold;
-    private final String apdexThreshold;
+    private final Map<String, String> apdexProperties;
     private final File baseline;
     private final File annotations;
     private final File serverAsserts;
@@ -131,7 +134,7 @@ public final class RebuildRequest {
         this.junit = b.junit;
         this.externalData = b.externalData;
         this.externalDataThreshold = b.externalDataThreshold;
-        this.apdexThreshold = b.apdexThreshold;
+        this.apdexProperties = b.apdexProperties;
         this.baseline = b.baseline;
         this.annotations = b.annotations;
         this.serverAsserts = b.serverAsserts;
@@ -199,7 +202,7 @@ public final class RebuildRequest {
         b.junit = run.junit();
         b.externalData = run.externalData();
         b.externalDataThreshold = String.valueOf(run.externalDataThreshold());
-        b.apdexThreshold = run.apdexThreshold();
+        b.apdexProperties = run.apdexProperties();
         b.baseline = run.baseline();
         if (run.jtl() != null) {
             b.jtl = run.jtl();
@@ -221,7 +224,7 @@ public final class RebuildRequest {
         b.junit = parseBoolean(props.apply("webinsight.report.junit"), panel.junit);
         b.externalData = parseBoolean(props.apply("webinsight.report.externaldata"), false);
         b.externalDataThreshold = props.apply("webinsight.report.externaldata.threshold");
-        b.apdexThreshold = props.apply("webinsight.apdex.threshold");
+        b.apdexProperties = ApdexThresholds.properties(props);
         String baseline = props.apply("webinsight.report.baseline");
         b.baseline = isBlank(baseline) ? null : new File(baseline.trim());
         String rampUp = props.apply("webinsight.report.rampup");
@@ -549,8 +552,9 @@ public final class RebuildRequest {
         return externalDataThreshold;
     }
 
-    public String apdexThreshold() {
-        return apdexThreshold;
+    /** The Apdex's properties the rebuild reads: the run's, or with no run in this session today's. */
+    public Map<String, String> apdexProperties() {
+        return apdexProperties;
     }
 
     public File baseline() {
@@ -586,7 +590,7 @@ public final class RebuildRequest {
         boolean junit;
         boolean externalData;
         String externalDataThreshold;
-        String apdexThreshold;
+        Map<String, String> apdexProperties = Collections.emptyMap();
         File baseline;
         File annotations;
         File serverAsserts;

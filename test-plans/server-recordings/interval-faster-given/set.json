@@ -13,6 +13,10 @@
   }
  ],
  "byHand": {
+  "api-jvm/gc.pauses.rate max": [
+   4.0,
+   "one pause every 15 s is 4 a minute"
+  ],
   "api/requests.rate avg": [
    1.8882575757575757,
    "eight steps at 2.0; 1.625, 1.5833 and 1.5625 in the three 4-minute windows that hold both spacings, which Prometheus stretches by half the mean spacing only"

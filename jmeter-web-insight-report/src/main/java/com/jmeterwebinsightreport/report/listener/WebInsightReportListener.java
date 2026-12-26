@@ -1,6 +1,7 @@
 package com.jmeterwebinsightreport.report.listener;
 
 import com.jmeterwebinsightreport.ConsoleText;
+import com.jmeterwebinsightreport.core.model.ApdexThresholds;
 import com.jmeterwebinsightreport.core.model.ReportData;
 import com.jmeterwebinsightreport.core.rundata.RunSample;
 import com.jmeterwebinsightreport.core.rundata.RunHeader;
@@ -266,15 +267,8 @@ public class WebInsightReportListener extends ResultCollector {
             }
         }
 
-        // Apdex threshold (default 500ms)
-        String apdexStr = getJMeterProperty("webinsight.apdex.threshold");
-        if (apdexStr != null && !apdexStr.isEmpty()) {
-            try {
-                engine.setApdexThreshold(Double.parseDouble(apdexStr));
-            } catch (NumberFormatException e) {
-                log.warn("Invalid webinsight.apdex.threshold: {}", apdexStr);
-            }
-        }
+        // The Apdex's T and F: JMeter's two report properties, and webinsight.apdex.threshold over T
+        engine.setApdexThresholds(ApdexThresholds.of(WebInsightReportListener::getJMeterProperty, log::warn));
 
         // CLI properties (-J) take precedence over GUI fields
         String title = getJMeterProperty("webinsight.report.title");
@@ -476,7 +470,7 @@ public class WebInsightReportListener extends ResultCollector {
         }
     }
 
-    private String getJMeterProperty(String name) {
+    private static String getJMeterProperty(String name) {
         try {
             return JMeterUtils.getProperty(name);
         } catch (Exception e) {
@@ -501,7 +495,7 @@ public class WebInsightReportListener extends ResultCollector {
     private volatile RunDataRecorder runDataRecorder;
 
     private RunDataRecorder openRunDataRecorder(ReportConfiguration config, LiveStatisticsEngine engine) {
-        if (!ReportConfiguration.writesRunData(this::getJMeterProperty)) {
+        if (!ReportConfiguration.writesRunData(WebInsightReportListener::getJMeterProperty)) {
             return null;
         }
         try {
@@ -665,20 +659,26 @@ public class WebInsightReportListener extends ResultCollector {
     private void reportAtEnd() {
         log.info("Web Insight Report Listener: test ended, generating report");
 
-        // Same check as the exporter's: a setting under a name nothing reads is said, and the
-        // PowerShell -J split is a config error like any other.
-        String propertyError = PropertyCheck.emit(
-                PropertyCheck.check(JMeterUtils.getJMeterProperties()), log::warn);
-        if (propertyError != null && failOnError()) {
-            failTheRun(NonZeroExit.FAIL_ON_ERROR, new IllegalStateException(propertyError));
-        }
-
-        if (statsEngine == null) {
-            log.warn("Statistics engine is null, skipping report generation");
-            return;
-        }
-
+        IfTheHeapIsFull ready = null;
+        WebInsightReportGenerator generator = null;
+        boolean announced = false;
         try {
+            NonZeroExit.prepare();
+            ready = new IfTheHeapIsFull();
+
+            // Same check as the exporter's: a setting under a name nothing reads is said, and the
+            // PowerShell -J split is a config error like any other.
+            String propertyError = PropertyCheck.emit(
+                    PropertyCheck.check(JMeterUtils.getJMeterProperties()), log::warn);
+            if (propertyError != null && failOnError()) {
+                failTheRun(NonZeroExit.FAIL_ON_ERROR, new IllegalStateException(propertyError));
+            }
+
+            if (statsEngine == null) {
+                log.warn("Statistics engine is null, skipping report generation");
+                return;
+            }
+
             String title = configuration.getReportTitle();
             ReportData reportData = statsEngine.buildReportData(title);
 
@@ -731,7 +731,7 @@ public class WebInsightReportListener extends ResultCollector {
                 }
             }
 
-            WebInsightReportGenerator generator = new WebInsightReportGenerator(configuration);
+            generator = new WebInsightReportGenerator(configuration);
             ReportArtifacts artifacts = generator.generateReport(reportData);
             publishRunData(artifacts);
 
@@ -740,6 +740,7 @@ public class WebInsightReportListener extends ResultCollector {
             // same test. It runs later in this same JVM, so a property survives.
             publishResolved(artifacts);
             announce(artifacts);
+            announced = true;
             publishLastRun(reportData, artifacts);
 
             // A1: an incomplete set is a failed run too.
@@ -758,43 +759,7 @@ public class WebInsightReportListener extends ResultCollector {
             // the marker CI is told to grep for a broken gate definition was the one withheld,
             // on exactly the runs going worst. The exporter path has said both since M3; this
             // one had not, so one flag meant two things depending on how the report was made.
-            if (artifacts.hasReportableConfigProblem()) {
-                // A gate that could not be BUILT from the file, which is not a verdict about
-                // the system under test — it is the plugin saying it could not do what it was
-                // told, exactly like an unwritable output directory above.
-                //
-                // A metric name that does not exist means the gate is not running while its
-                // author believes it is, and that is how a quality gate dies. It stays out of
-                // failonassert deliberately: that flag is for a verdict you might want a build
-                // to stop on, and is off by default because the verdict is yours to act on.
-                // This is not a verdict.
-                // The marker is printed whether or not the flag is on, matching the exporter
-                // path and the precedent C19 sets for artifact failures: failonerror=false buys
-                // back the EXIT CODE and nothing else. Silencing the marker too would make the
-                // opt-out mean "and never tell me", which is not what anyone opts into.
-                // Two sides, two flags: the client's problems are fatal under failonerror, the
-                // server's only under webinsight.report.server.failonerror (default off) — server
-                // data is a bonus on the client report. failTheRun is guarded so every branch can
-                // run and still arrange at most one non-zero exit.
-                String client = artifacts.clientConfigMarker();
-                if (client != null) {
-                    System.err.println(ConsoleText.line(client));
-                    if (failOnError()) {
-                        failTheRun(NonZeroExit.FAIL_ON_ERROR,
-                                new IllegalStateException(artifacts.clientConfigProblemReason()));
-                    }
-                }
-                boolean serverFatal = ExitPolicy.failOnServerError(
-                        getJMeterProperty(NonZeroExit.FAIL_ON_SERVER_ERROR), log::warn);
-                String server = artifacts.serverConfigMarker(serverFatal);
-                if (server != null) {
-                    System.err.println(ConsoleText.line(server));
-                    if (serverFatal) {
-                        failTheRun(NonZeroExit.FAIL_ON_SERVER_ERROR,
-                                new IllegalStateException(artifacts.serverConfigProblemReason()));
-                    }
-                }
-            }
+            sayConfigProblems(artifacts);
 
             // The verdict, only if asked. Default OFF, and it stays off.
             //
@@ -806,18 +771,156 @@ public class WebInsightReportListener extends ResultCollector {
             // real number can fail a build, which is the whole shape of the model.
             failOnAssertIfAsked(artifacts);
 
-        } catch (Exception e) {
-            // The stack has always gone to jmeter.log; what was missing was any usable
-            // statement on the channel a non-GUI run actually shows. e.getMessage() alone was
-            // worse than nothing here — for the NIO file exceptions it is just a path, and in
-            // the output-directory-is-a-file case the path it names is the report, not the
-            // directory that is actually wrong.
-            log.error("Failed to generate Web Insight Report: {}", ReportArtifacts.describe(e), e);
-            System.err.println(ConsoleText.line(ReportArtifacts.failureLine(e)));
+        } catch (Throwable e) {
+            // Every Throwable: an Error that leaves testEnded is kept by JMeter's engine, which logs nothing, tells
+            // no later listener that the test ended (the Summariser's last line goes with them) and exits 0.
+            reportFailed(e, generator == null ? null : generator.judged(), announced, ready);
+        }
+    }
 
-            if (failOnError()) {
-                failTheRun(NonZeroExit.FAIL_ON_ERROR, e);
+    /**
+     * What a failed report needs when the heap is full, made while there still is memory: which failures fail the
+     * run, and a little heap for the lines that say so. Reading a property then can fail by itself (the first use of
+     * a class or of a method reference needs memory too), and the run that lost its report ended with 0.
+     */
+    private static final class IfTheHeapIsFull {
+        private final boolean failOnError =
+                ExitPolicy.failOnError(getJMeterProperty(NonZeroExit.FAIL_ON_ERROR), null);
+        private final boolean failOnAssert =
+                ExitPolicy.failOnAssert(getJMeterProperty(NonZeroExit.FAIL_ON_ASSERT), null);
+        private final boolean failOnServerError =
+                ExitPolicy.failOnServerError(getJMeterProperty(NonZeroExit.FAIL_ON_SERVER_ERROR), null);
+        private byte[] reserve = new byte[1 << 20];
+
+        /** The exit first, which needs no memory; then the reserve is free for the lines. */
+        void use(ReportArtifacts judged) {
+            if (failOnError) {
+                NonZeroExit.stand(NonZeroExit.FAIL_ON_ERROR);
             }
+            reserve = null;
+            if (judged == null) {
+                return;
+            }
+            if (failOnAssert && judged.anyGateFailsBuild()) {
+                NonZeroExit.stand(NonZeroExit.FAIL_ON_ASSERT);
+            }
+            if (failOnServerError && judged.hasServerConfigProblem()) {
+                NonZeroExit.stand(NonZeroExit.FAIL_ON_SERVER_ERROR);
+            }
+        }
+    }
+
+    /** A gate that could not be built from what the file declared: said, and fatal by its side's own flag. */
+    private void sayConfigProblems(ReportArtifacts artifacts) {
+        if (!artifacts.hasReportableConfigProblem()) {
+            return;
+        }
+        // A gate that could not be BUILT from the file, which is not a verdict about
+        // the system under test — it is the plugin saying it could not do what it was
+        // told, exactly like an unwritable output directory above.
+        //
+        // A metric name that does not exist means the gate is not running while its
+        // author believes it is, and that is how a quality gate dies. It stays out of
+        // failonassert deliberately: that flag is for a verdict you might want a build
+        // to stop on, and is off by default because the verdict is yours to act on.
+        // This is not a verdict.
+        // The marker is printed whether or not the flag is on, matching the exporter
+        // path and the precedent C19 sets for artifact failures: failonerror=false buys
+        // back the EXIT CODE and nothing else. Silencing the marker too would make the
+        // opt-out mean "and never tell me", which is not what anyone opts into.
+        // Two sides, two flags: the client's problems are fatal under failonerror, the
+        // server's only under webinsight.report.server.failonerror (default off) — server
+        // data is a bonus on the client report. failTheRun is guarded so every branch can
+        // run and still arrange at most one non-zero exit.
+        String client = artifacts.clientConfigMarker();
+        if (client != null) {
+            System.err.println(ConsoleText.line(client));
+            if (failOnError()) {
+                failTheRun(NonZeroExit.FAIL_ON_ERROR,
+                        new IllegalStateException(artifacts.clientConfigProblemReason()));
+            }
+        }
+        boolean serverFatal = ExitPolicy.failOnServerError(
+                getJMeterProperty(NonZeroExit.FAIL_ON_SERVER_ERROR), log::warn);
+        String server = artifacts.serverConfigMarker(serverFatal);
+        if (server != null) {
+            System.err.println(ConsoleText.line(server));
+            if (serverFatal) {
+                failTheRun(NonZeroExit.FAIL_ON_SERVER_ERROR,
+                        new IllegalStateException(artifacts.serverConfigProblemReason()));
+            }
+        }
+    }
+
+    /**
+     * The report failed: fail the run, and say so on the console and in the log.
+     *
+     * <p>The likeliest Error is that the heap is full, so this must work with almost none left. What the run
+     * collected goes first: nothing can use it now, and with the failed build's own garbage it is most of what this
+     * listener holds. Then the exit, which {@link IfTheHeapIsFull} made ready, then the two lines. Each is
+     * tried on its own, and nothing leaves here: an Error that did would cost the later listeners their end.
+     *
+     * <p>A run that was judged before its report failed keeps its verdict, whatever became of the files: a FAIL still
+     * stops a build under {@code failonassert}, with {@code failonerror=false} as without it.
+     *
+     * @param judged    the run's verdict, or null when the report failed before there was one
+     * @param announced whether the console already has it
+     * @param ready     what was set aside for a full heap, or null when even that could not be made
+     */
+    private void reportFailed(Throwable cause, ReportArtifacts judged, boolean announced, IfTheHeapIsFull ready) {
+        statsEngine = null;
+        try {
+            if (ready != null) {
+                ready.use(judged);
+            }
+        } catch (RuntimeException | Error e) {
+            // The run's own failure stands by now; the verdict's flags are asked again below.
+        }
+        try {
+            if (failOnError()) {
+                failTheRun(NonZeroExit.FAIL_ON_ERROR, cause);
+            }
+        } catch (Error e) {
+            // The exit is arranged before the line that announces it: only that line is lost.
+        }
+        if (judged != null) {
+            try {
+                failOnAssertIfAsked(judged);
+            } catch (RuntimeException | Error e) {
+                // Arranged before its line, as above.
+            }
+            try {
+                if (!announced) {
+                    System.out.println(ConsoleText.line(judged.verdictLine()));
+                    sayConfigProblems(judged);
+                }
+            } catch (RuntimeException | Error e) {
+                // The report's own line and the exit code are still to come.
+            }
+        }
+        // The stack has always gone to jmeter.log; what was missing was any usable
+        // statement on the channel a non-GUI run actually shows. e.getMessage() alone was
+        // worse than nothing here — for the NIO file exceptions it is just a path, and in
+        // the output-directory-is-a-file case the path it names is the report, not the
+        // directory that is actually wrong.
+        try {
+            System.err.println(ConsoleText.line(ReportArtifacts.failureLine(cause)));
+        } catch (Error e) {
+            // The exit's own line, from the shutdown hook, is still to come.
+        }
+        try {
+            log.error("Failed to generate Web Insight Report: {}", ReportArtifacts.describe(cause), cause);
+        } catch (Error e) {
+            // No memory for the log either: the console's line and the exit code stand.
+        }
+        try {
+            RunDataRecorder recorder = runDataRecorder;
+            runDataRecorder = null;
+            if (recorder != null) {
+                recorder.discard();
+            }
+        } catch (Error e) {
+            // The run data stays in the temporary folder.
         }
     }
 
@@ -901,9 +1004,9 @@ public class WebInsightReportListener extends ResultCollector {
         if (!failOnAssert()) {
             return;
         }
+        // The exit first: with no heap left, the two log lines may not be written.
+        NonZeroExit.arrange(NonZeroExit.FAIL_ON_ASSERT, artifacts);
         log.error("webinsight.report.failonassert=true and a gate said FAIL \u2014 this run will exit 1");
-        failTheRun(NonZeroExit.FAIL_ON_ASSERT,
-                new IllegalStateException(artifacts.verdictLine()));
     }
 
     /**
@@ -927,8 +1030,8 @@ public class WebInsightReportListener extends ResultCollector {
      * JMeter's own shutdown has completed, and {@code halt} from inside one sets the process
      * status even though JMeter itself exits 0.
      */
-    private void failTheRun(String flag, Exception cause) {
-        NonZeroExit.arrange(flag, ReportArtifacts.describe(cause));
+    private void failTheRun(String flag, Throwable cause) {
+        NonZeroExit.arrange(flag, cause);
     }
 
     /** @see WebInsightDataExporter#RESOLVED_FILENAME_PROPERTY */
@@ -1049,7 +1152,7 @@ public class WebInsightReportListener extends ResultCollector {
                     .rampUpMillis(configuration.getRampUpDurationMillis())
                     .junit(configuration.isGenerateJunitXml())
                     .externalData(configuration.isExternalDataMode(), configuration.getExternalDataThreshold())
-                    .apdexThreshold(getJMeterProperty("webinsight.apdex.threshold"))
+                    .apdexProperties(ApdexThresholds.properties(WebInsightReportListener::getJMeterProperty))
                     .baseline(baseline == null || baseline.isEmpty() ? null : new File(baseline))
                     .runId(RunIdentity.of(reportData))
                     .endedAt(System.currentTimeMillis())

@@ -1,0 +1,56 @@
+{
+  "about": [
+    "parent-sample-results.jtl is one real JMeter 5.6.3 run, three rounds of one user, with every sample JMeter writes inside another one: Checkout and the transaction in it, Pay, generate a parent sample, Home and Authorize hold redirects (-0, -1), and Gift wrap is a transaction with nothing inside it. Cart runs both on its own and inside Checkout.",
+    "The answers are JMeter 5.6.3's own: the APDEX table of the HTML report (content/js/dashboard.js) that",
+    "  jmeter -g parent-sample-results.jtl -o <folder> -Jjmeter.reportgenerator.apdex_satisfied_threshold=<T> -Jjmeter.reportgenerator.apdex_tolerated_threshold=<F>",
+    "wrote, one run a pair of thresholds. JMeter gives Gift wrap no row.",
+    "received is what a listener in the test plan received in that run, a transaction or a request once with what ran inside it: the summary line of JMeter's console, with summariser.ignore_transaction_controller_sample_result=false. Never copy a number of this plugin into this file."
+  ],
+  "received": {
+    "samples": 18,
+    "errors": 6,
+    "mean": 458,
+    "min": 0,
+    "max": 1417
+  },
+  "answers": [
+    {
+      "satisfiedThreshold": 500,
+      "toleratedThreshold": 1500,
+      "total": 0.6025641025641025,
+      "samplers": {
+        "Home": 0.8333333333333334,
+        "Home-0": 1,
+        "Home-1": 1,
+        "Search": 0.5,
+        "Cart": 1,
+        "Login": 0,
+        "Checkout": 0,
+        "Pay": 0,
+        "Authorize": 0.5,
+        "Authorize-0": 1,
+        "Confirm": 0,
+        "Receipt": 1
+      }
+    },
+    {
+      "satisfiedThreshold": 300,
+      "toleratedThreshold": 1200,
+      "total": 0.5256410256410257,
+      "samplers": {
+        "Home": 0.8333333333333334,
+        "Home-0": 1,
+        "Home-1": 1,
+        "Search": 0.5,
+        "Cart": 0.75,
+        "Login": 0,
+        "Checkout": 0,
+        "Pay": 0,
+        "Authorize": 0.5,
+        "Authorize-0": 0.5,
+        "Confirm": 0,
+        "Receipt": 1
+      }
+    }
+  ]
+}

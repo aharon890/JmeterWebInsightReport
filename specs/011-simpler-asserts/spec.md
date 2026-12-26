@@ -6,7 +6,7 @@
 
 **Status**: spec, plan and tasks written 2026-12-12; analyze applied the same day (the count line names disabled,
 G19, and three behaviour changes listed below). The decisions are the owner's, taken on the workbook's before/after page
-(`tmp/simpler-asserts/plan.md` in the jPlugins workbook, mock-ups at https://claude.ai/artifact/VUwPDgM1G8S7BpCxUMmXky,
+(`tmp/simpler-asserts/plan.md` in the jPlugins workbook, mock-ups shown to the owner on a private page,
 boards 1, 6, 7 and 8). The owner said "yes" to building this spec the same day. perf hub's half is its spec 027, built
 after this one and pinned to the release this spec makes.
 

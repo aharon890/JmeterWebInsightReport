@@ -19,7 +19,7 @@ The filter bar has 3 rows, each independently collapsible:
 
 **Toggle visibility:** Click **"Filters ▾"** in the tab navigation → dropdown with 3 checkboxes (*Palette / Line / Metric*, *Time Range / Presets*, *Samplers*). Uncheck a row to hide it. Hiding a row does NOT reset its settings — all filters remain active.
 
-**Persistence:** Row visibility state saved to localStorage.
+**Persistence:** the rows shown are remembered in localStorage, for every report opened in the browser.
 
 ![Filter Menu Expanded](images/06b-filter-menu-expanded.png)
 
@@ -35,7 +35,7 @@ Three built-in color palettes for chart lines:
 | **Okabe-Ito** | Colorblind-friendly (deuteranopia/protanopia safe) | No |
 | **High Contrast** | Maximum visual separation between series | No |
 
-**Behavior:** Click a button → all chart lines update to the new palette colors. Sampler color dots in the filter bar also update, and any per-sampler colour override is cleared. Persists in localStorage.
+**Behavior:** Click a button → all chart lines update to the new palette colors. Sampler color dots in the filter bar also update, and any per-sampler colour override is cleared. A colour too pale for the theme that is on is drawn in a darker (light mode) or lighter (dark mode) shade of it: see [Color Palettes](09-Dark-Mode-Accessibility.md#color-palettes). Remembered for every report opened in the browser.
 
 ![Palette Toggle](images/06c-palette-toggle.png)
 
@@ -47,13 +47,13 @@ Three built-in color palettes for chart lines:
 | **Medium** | 2px | Yes |
 | **Thick** | 3px | No |
 
-**Behavior:** Click a button → all chart line widths update. Persists in localStorage.
+**Behavior:** Click a button → all chart line widths update. Remembered for every report opened in the browser.
 
 ### Metric Toggle
 
 | Option | Data Shown | Default |
 |--------|------------|---------|
-| **Mean** | Average response time | Yes |
+| **Average** | Average response time | Yes |
 | **P50** | 50th percentile (median) | No |
 | **P90** | 90th percentile | No |
 | **P95** | 95th percentile | No |
@@ -122,10 +122,13 @@ Save and restore complete filter configurations:
 |--------|----------|
 | **Save** | Asks for a name, then saves: sampler visibility, metric, palette, line thickness, the Samplers table's hidden columns |
 | **Load** | Select from dropdown → all saved settings restored |
-| **Delete** | Select preset → click Del → removed |
-| **Default** | Always-present option that restores what a preset saves to its defaults: every regular sampler checked (Σ Total, utility samplers and samplers with no samples unchecked), Mean, the Default palette (custom sampler colours cleared), Medium lines, and every Samplers table column shown. Granularity, chart zoom, the Timer/Clock mode and which filter rows are shown are left as they are |
+| **Delete** | Select preset → click Delete → removed |
+| **Default** | Always-present option that restores what a preset saves to its defaults: every regular sampler checked (Σ Total, utility samplers and samplers with no samples unchecked), Average, the Default palette (custom sampler colours cleared), Medium lines, and every Samplers table column shown. Granularity, chart zoom, the Timer/Clock mode and which filter rows are shown are left as they are |
 
-Presets are stored in localStorage under the key `wir_filterPresets`.
+A preset names this run's samplers and columns, so it is kept with this report, in this browser: another report has its own
+list, and a rebuild of the same run has the same one. Up to 5.2.1 the presets were one list for every report (localStorage
+key `wir_filterPresets`); a newer report does not take that list over, and a report made by 5.2.1 or earlier still shows it.
+See [What a browser remembers](../FEATURES.md#what-a-browser-remembers).
 
 ## Row 3: Samplers
 
@@ -179,7 +182,7 @@ Presets are stored in localStorage under the key `wir_filterPresets`.
   - Grid of swatches from all palettes, the current colour marked
   - Native `<input type="color">` (**Custom...**) for any other colour
 - **Select a color** → dot updates, chart line color updates
-- **Persistence:** Custom colors saved to localStorage; choosing a palette clears them
+- **Persistence:** Custom colors are remembered for this report, in this browser; choosing a palette clears them
 - The Server tab opens the same picker from its **Line colour** dot, for the first line of every
   server chart (see [Server tab](13-Server-Tab.md#the-header-and-filters)), and from the dot on each
   entry of a chart's legend, for that instance; choosing a palette clears those too

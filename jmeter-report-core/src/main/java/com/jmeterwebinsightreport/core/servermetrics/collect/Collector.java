@@ -221,7 +221,7 @@ public final class Collector {
                 if (reader == null) {
                     throw new CollectionException("no reader for source type " + source.type());
                 }
-                SeriesSource.Request request = assertRequest(config, kpi, resolvedText, source);
+                SeriesSource.Request request = assertRequest(config, kpi, resolvedText, source, scope);
                 SeriesSource.Answer answer = reader.collect(source, request, run.window());
                 if (answer.failed()) {
                     // The reader quotes the URL it used and the body it got; neither may carry a
@@ -349,7 +349,7 @@ public final class Collector {
             }
             String resolvedText = resolvedText(kpi, q);
             if (seen.add(kpi.gate() + "\u0000" + resolvedText)) {
-                requests.add(assertRequest(config, kpi, resolvedText, source));
+                requests.add(assertRequest(config, kpi, resolvedText, source, scope));
             }
         }
         return requests;
@@ -425,7 +425,7 @@ public final class Collector {
 
     /** How an assert's series is asked of {@code source}. */
     private SeriesSource.Request assertRequest(ServerMetricsConfig config, ServerKpi kpi, String resolvedText,
-                                               ServerSource source) {
+                                               ServerSource source, Interpolation.Scope scope) {
         // A catalogue metric's rows are named by the metric; a custom assert's by its
         // query, which is the series' identity on every backend (§8b).
         String metricKey = kpi.metric() != null ? kpi.metric() : resolvedText;
@@ -445,11 +445,16 @@ public final class Collector {
         // A file exported from another tool (--from): the catalogue's name for the metric in
         // that tool's export, which only a catalogue metric has. A custom query is read as
         // it always was.
-        CatalogueMetric named = source.fromTool() == null ? null : catalogueMetricOf(config, kpi);
-        if (named != null) {
-            request = request.fromTool(source.fromTool(), named);
+        CatalogueMetric metric = catalogueMetricOf(config, kpi);
+        if (metric == null) {
+            return request;
         }
-        return request;
+        String earlier = metric.earlierIdentity(config.gate(kpi.gate()).match(), config.rateWindow());
+        if (earlier != null) {
+            request = request.recordedEarlierAs(
+                    Interpolation.resolve(earlier, scope, Interpolation.Site.QUERY).text().trim());
+        }
+        return source.fromTool() == null ? request : request.fromTool(source.fromTool(), metric);
     }
 
     /** How a component's catalogue metric is asked of {@code source} (D1): once, never settled. */

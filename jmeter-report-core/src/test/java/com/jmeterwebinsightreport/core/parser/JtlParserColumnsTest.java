@@ -1,5 +1,6 @@
 package com.jmeterwebinsightreport.core.parser;
 
+import com.jmeterwebinsightreport.core.model.ApdexThresholds;
 import com.jmeterwebinsightreport.core.model.ErrorSummary;
 import com.jmeterwebinsightreport.core.model.ReportData;
 import com.jmeterwebinsightreport.core.rundata.RunSample;
@@ -130,14 +131,17 @@ class JtlParserColumnsTest {
     }
 
     @Test
-    void theRampUpAndTheApdexLimitOfTheReportReachIt() throws IOException {
+    void theRampUpAndTheApdexLimitsOfTheReportReachIt() throws IOException {
         JtlParser parser = new JtlParser();
         parser.setRampUpDurationMillis(12000);
-        parser.setApdexThreshold(100);
-        ReportData data = parser.parse(write("timeStamp,elapsed,label,responseCode,success", "1000,100,a,200,true", "2000,101,a,200,true"), "t");
+        parser.setApdexThresholds(new ApdexThresholds(100, 400));
+        ReportData data = parser.parse(write("timeStamp,elapsed,label,responseCode,success", "1000,100,a,200,true", "2000,101,a,200,true",
+                "3000,400,a,200,true", "4000,401,a,200,true"), "t");
         assertEquals(12000, data.getMetadata().getRampUpDurationMillis());
         assertEquals(100, data.getApdexThreshold(), 0);
-        assertEquals(0.75, data.getSamplerStatistics().get(0).getApdexScore(), 0, "100 ms satisfies, 101 ms is tolerated: (1 + 0.5) / 2");
+        assertEquals(400, data.getApdexToleratedThreshold(), 0);
+        assertEquals(0.5, data.getSamplerStatistics().get(0).getApdexScore(), 0,
+                "100 ms satisfies, 101 and 400 ms are tolerated, 401 ms counts nothing: (1 + 0.5 + 0.5 + 0) / 4");
     }
 
     @Test

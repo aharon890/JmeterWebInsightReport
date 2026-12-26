@@ -807,11 +807,28 @@ public final class ReportArtifacts {
         if (cause instanceof InvalidPathException) {
             return "invalid path: " + cause.getMessage();
         }
+        if (cause instanceof OutOfMemoryError) {
+            return outOfMemory(cause.getMessage());
+        }
+        if (cause instanceof NoClassDefFoundError) {
+            // The message is the class's name and nothing else
+            return "missing class: " + cause.getMessage();
+        }
         String message = cause.getMessage();
         if (message == null || message.trim().isEmpty()) {
             return cause.getClass().getSimpleName();
         }
         return message;
+    }
+
+    /**
+     * The JVM's own words for what ran out, and for the heap - the one an operator can raise from the command line -
+     * how. "Java heap space" on its own says neither who ran out nor what to do.
+     */
+    private static String outOfMemory(String what) {
+        String ran = "JMeter ran out of memory (" + what + ")";
+        return what != null && (what.startsWith("Java heap") || what.startsWith("GC overhead"))
+                ? ran + " - give it more heap, for example JVM_ARGS=-Xmx4g" : ran;
     }
 
     private static Throwable rootCause(Throwable cause) {

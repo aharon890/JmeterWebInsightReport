@@ -55,7 +55,6 @@ class RunDataRoundTripTest {
 
             LiveStatisticsEngine engine = new LiveStatisticsEngine();
             engine.setRampUpDurationMillis(0);
-            engine.setApdexThreshold(500);
             RunDataReader.Result read = new RunDataReader().read(runData, engine);
             ReportData fromRunData = engine.buildReportData(read.header.testName);
 

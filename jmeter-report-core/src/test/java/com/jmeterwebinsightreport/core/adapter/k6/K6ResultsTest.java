@@ -45,7 +45,6 @@ class K6ResultsTest {
         r.conversion = K6Results.toRunData(new File(dir, "results.csv.gz"),
                 summary ? new File(dir, "summary.json") : null, id, runData);
         LiveStatisticsEngine engine = new LiveStatisticsEngine();
-        engine.setApdexThreshold(JtlParser.DEFAULT_APDEX_THRESHOLD);
         r.result = new RunDataReader().read(runData, engine);
         r.data = engine.buildReportData(id);
         return r;

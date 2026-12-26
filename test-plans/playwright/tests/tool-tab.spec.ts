@@ -216,8 +216,8 @@ test.describe('The tool\'s tab: k6\'s own measures [K1]', () => {
   test('bytes per request read "not measured", not 0 (FR-008)', async ({ page }) => {
     await switchTab(page, 'samplers');
     const heads = await page.$$eval('#samplerTable thead th', (ths) => ths.map((t) => (t as HTMLElement).innerText.trim()));
-    const recv = heads.indexOf('Recv KB/s');
-    const sent = heads.indexOf('Sent KB/s');
+    const recv = heads.indexOf('Received KB/sec');
+    const sent = heads.indexOf('Sent KB/sec');
     expect(recv).toBeGreaterThan(0);
     const cells = await page.$$eval('#samplerTable tbody tr[data-sampler]', (trs, [a, b]) => trs.map((tr) => {
       const td = tr.querySelectorAll('td');

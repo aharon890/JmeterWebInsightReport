@@ -26,6 +26,9 @@ import java.util.List;
  * Data assembled without that row falls back to the top-level samplers. This is the same
  * population the header tiles use, so a percentage "of all samples" means the same thing
  * everywhere on the page.
+ *
+ * <p>The Apdex alone counts the samples inside another one as well ({@link #getApdexSamples()}), as
+ * JMeter's HTML report does: the whole run's own row carries those counts.
  */
 public final class OverallMetrics {
 
@@ -41,6 +44,7 @@ public final class OverallMetrics {
     private final double receivedBytesPerSec;
     private final double sentBytesPerSec;
     private final double apdex;
+    private final long apdexSamples;
     private final double durationSeconds;
     private final int maxThreads;
     private final PercentileSource percentiles;
@@ -51,7 +55,7 @@ public final class OverallMetrics {
     private OverallMetrics(long totalSamples, long totalErrors, double errorRate, double mean,
                            double median, double p90, double p95, double p99, double throughput,
                            double receivedBytesPerSec, double sentBytesPerSec,
-                           double apdex, double durationSeconds, int maxThreads,
+                           double apdex, long apdexSamples, double durationSeconds, int maxThreads,
                            PercentileSource percentiles, double min, double max) {
         this.totalSamples = totalSamples;
         this.totalErrors = totalErrors;
@@ -65,6 +69,7 @@ public final class OverallMetrics {
         this.receivedBytesPerSec = receivedBytesPerSec;
         this.sentBytesPerSec = sentBytesPerSec;
         this.apdex = apdex;
+        this.apdexSamples = apdexSamples;
         this.durationSeconds = durationSeconds;
         this.maxThreads = maxThreads;
         this.percentiles = percentiles;
@@ -95,6 +100,7 @@ public final class OverallMetrics {
         double weightedApdex = 0;
         double satisfied = 0;
         double tolerating = 0;
+        long apdexSamples = 0;
         boolean apdexCounted = true;
         double min = Double.POSITIVE_INFINITY;
         double max = 0;
@@ -107,6 +113,7 @@ public final class OverallMetrics {
             errors += s.getErrorCount();
             weightedResponseTime += s.getMeanResponseTime() * s.getSampleCount();
             weightedApdex += s.getApdexScore() * s.getSampleCount();
+            apdexSamples += s.getApdexSampleCount();
             if (Double.isNaN(s.getApdexSatisfied()) || Double.isNaN(s.getApdexTolerating())) {
                 apdexCounted = false;
             } else {
@@ -117,9 +124,11 @@ public final class OverallMetrics {
         // From the counts, rounded once (B4). The count-weighted mean of the per-sampler scores
         // rounds every score to 2 dp first, so the whole run was rounded twice; it stays only
         // for statistics assembled without their counts.
+        // NaN, no score, for a run of transactions with nothing inside them alone.
         double apdex = samples <= 0 ? 0
-                : apdexCounted ? (satisfied + tolerating / 2.0) / samples
-                : weightedApdex / samples;
+                : !apdexCounted ? weightedApdex / samples
+                : apdexSamples == 0 ? Double.NaN
+                : (satisfied + tolerating / 2.0) / apdexSamples;
 
         TestMetadata meta = data.getMetadata();
         double durationSeconds = meta != null ? meta.getDurationMillis() / 1000.0 : 0;
@@ -173,7 +182,8 @@ public final class OverallMetrics {
                 throughput, receivedBytesPerSec, sentBytesPerSec,
                 // Rounded to 3 dp like the per-sampler scores beside it, once: JMeter's HTML report
                 // writes an Apdex with three decimals (toFixed(3))
-                Math.round(apdex * 1000.0) / 1000.0,
+                Double.isNaN(apdex) ? apdex : Math.round(apdex * 1000.0) / 1000.0,
+                apdexSamples,
                 durationSeconds,
                 meta != null ? meta.getTotalThreads() : 0,
                 data.overallPercentileSource(),
@@ -242,6 +252,8 @@ public final class OverallMetrics {
     public double getReceivedBytesPerSec() { return receivedBytesPerSec; }
     public double getSentBytesPerSec() { return sentBytesPerSec; }
     public double getApdex() { return apdex; }
+    /** The samples {@link #getApdex()} is over: what ran inside another sample too, and no empty transaction. */
+    public long getApdexSamples() { return apdexSamples; }
     public double getDurationSeconds() { return durationSeconds; }
     public int getMaxThreads() { return maxThreads; }
     public double getMin() { return min; }

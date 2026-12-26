@@ -41,7 +41,7 @@ public final class SampleFeed {
                 s.start, s.endTime(),
                 s.connect != null ? s.connect : -1,
                 s.latency != null ? s.latency : -1,
-                samples, errors, topLevel);
+                samples, errors, topLevel, !LiveStatisticsEngine.isEmptyTransactionRow(s.message));
         if (s.threads != null) {
             engine.updateActiveThreads(s.threads, endOfElapsed);
         }

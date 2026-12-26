@@ -138,7 +138,7 @@ Both are means, as `mean` is. They matter because `elapsed` cannot see them: a c
 regression is the signature of a TLS, DNS or connection-pool problem while the total response
 time barely moves.
 
-The two byte rates are named in **kilobytes**, matching the `Recv KB/s` column they sit under in
+The two byte rates are named in **kilobytes**, matching the `Received KB/sec` column they sit under in
 the samplers table. What a rule judges is the number the report shows — otherwise the ⊕ beside
 that cell would seed a threshold three orders of magnitude off.
 
@@ -462,15 +462,29 @@ field: `loadValidity.target must be a finite number, not NaN`.
 
 ## Apdex
 
-Apdex scores each sample against a threshold **T**: satisfied at or under T, tolerating at or
-under 4×T, frustrated beyond — and a failed sample is frustrated whatever its time. A sampler's
-score is `(satisfied + tolerating / 2) / samples`, to two decimals; the whole run's is the same
-over the whole run's samples, every sample a listener in the test plan received. The report's T defaults to 500 ms and is set
-with `-Jwebinsight.apdex.threshold`.
+Apdex scores each sample against two thresholds, **T** and **F**: satisfied at or under T, tolerating at or
+under F, frustrated beyond — and a failed sample is frustrated whatever its time. A sampler's
+score is `(satisfied + tolerating / 2) / samples`, to three decimals; the whole run's is the same
+over every row of the results file, the requests inside a **Generate parent sample** transaction as well as the
+transaction, as JMeter's HTML report counts them.
+
+T and F are JMeter's own, the ones its HTML report uses: `jmeter.reportgenerator.apdex_satisfied_threshold` (500 ms)
+and `jmeter.reportgenerator.apdex_tolerated_threshold` (1500 ms). `-Jwebinsight.apdex.threshold` sets T for this report
+alone; one above F is ignored, with a warning in `jmeter.log`. Every sampler is scored by this one pair: limits for single
+samplers (JMeter's `jmeter.reportgenerator.apdex_per_transaction`) are not read.
 
 An apdex assertion therefore asserts that configuration as much as the score — "apdex fell below
-0.8" means nothing without knowing T. The report does not print T, so keep it the same for every
+0.8" means nothing without knowing T and F. The Apdex card on the Summary tab names both, so keep them the same for every
 run a rule judges.
+
+> **From 5.2.1 or earlier:** F was 4 × T, 2000 ms at the default T. It is now JMeter's 1500 ms, so a sampler with
+> successes between 1500 and 2000 ms scores lower than it did, and a rule on its apdex can turn. To keep the old limit,
+> set `-Jjmeter.reportgenerator.apdex_tolerated_threshold=2000` (4 times the T you use).
+>
+> The whole run's Apdex also left out what ran inside a transaction or another request. It now counts it, so on a run
+> with **Generate parent sample** ticked, on a listener's report of requests with redirects or embedded resources, and
+> on a k6 run with groups the overall score moves, up or down, and a whole-run rule on `apdex` can turn. Each sampler's
+> own score does not move for this.
 
 | Score | Reading |
 |---|---|

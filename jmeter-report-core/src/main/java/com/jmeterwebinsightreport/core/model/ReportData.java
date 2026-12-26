@@ -38,9 +38,9 @@ public class ReportData {
     private double overallP90;
     private double overallP95;
     private double overallP99;
-    /** The Apdex T the scores in {@link #samplerStatistics} were computed against. Carried with
+    /** The Apdex T and F the scores in {@link #samplerStatistics} were computed against. Carried with
      *  the data because an apdex assertion asserts this configuration as much as the score. */
-    private double apdexThreshold = 500;
+    private ApdexThresholds apdexThresholds = ApdexThresholds.DEFAULT;
     /** The whole run as one row: every sample a listener in the test plan received, and only those,
      *  as JMeter's Aggregate Report feeds its TOTAL row. Null on data assembled without it; the
      *  whole-run figures then fall back to adding up the top-level rows. */
@@ -89,8 +89,11 @@ public class ReportData {
     public SamplerStatistics getWholeRun() { return wholeRun; }
     public void setWholeRun(SamplerStatistics wholeRun) { this.wholeRun = wholeRun; }
 
-    public double getApdexThreshold() { return apdexThreshold; }
-    public void setApdexThreshold(double apdexThreshold) { this.apdexThreshold = apdexThreshold; }
+    /** The pair the scores were counted against. No {@code get}: its two numbers are the data, below. */
+    public ApdexThresholds apdexThresholds() { return apdexThresholds; }
+    public void setApdexThresholds(ApdexThresholds apdexThresholds) { this.apdexThresholds = apdexThresholds; }
+    public double getApdexThreshold() { return apdexThresholds.satisfied(); }
+    public double getApdexToleratedThreshold() { return apdexThresholds.tolerated(); }
 
     /**
      * The whole run's samples: every sample a listener in the test plan received, a transaction's

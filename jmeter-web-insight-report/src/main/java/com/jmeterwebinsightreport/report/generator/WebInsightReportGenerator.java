@@ -112,12 +112,21 @@ public class WebInsightReportGenerator {
     private final ThymeleafReportRenderer renderer;
     private final ReportDataSerializer serializer;
     private final AnnotationLoader annotationLoader;
+    private ReportArtifacts judged;
 
     public WebInsightReportGenerator(ReportConfiguration configuration) {
         this.configuration = configuration;
         this.renderer = new ThymeleafReportRenderer();
         this.serializer = new ReportDataSerializer();
         this.annotationLoader = new AnnotationLoader();
+    }
+
+    /**
+     * The verdict of the last {@link #generateReport}, also when it threw after the run was judged: a report that
+     * could not be drawn or published takes nothing back from what its asserts said. Null when it failed before that.
+     */
+    public ReportArtifacts judged() {
+        return judged;
     }
 
     /**
@@ -128,6 +137,7 @@ public class WebInsightReportGenerator {
      * @throws IOException if writing the report itself fails
      */
     public ReportArtifacts generateReport(ReportData reportData) throws IOException {
+        judged = null;
         // 0. Resolve every path BEFORE doing any work, and say so.
         //
         // This used to happen at step 7, after ~1.3 MB of HTML had been rendered and after
@@ -277,6 +287,7 @@ public class WebInsightReportGenerator {
         // So the verdict reaches stdout. Until this line the only channels carrying it were a
         // log4j2 config with no Console appender and the HTML itself.
         artifacts.recordGate(evaluation.gate());
+        judged = artifacts;
         // What the FILE got wrong, so the ingestion paths can fail the run on it. Both numbers
         // already exist; nothing new is computed. A gate that could not be built is a
         // configuration error, which is what failonerror has always covered — it is not a
@@ -405,9 +416,10 @@ public class WebInsightReportGenerator {
      * WRITTEN about a file that then failed to publish, and that is a known and documented
      * inaccuracy in one file, but the console summary and the exit code must not repeat it.
      *
-     * <p>The report itself is the exception that propagates. Everything else is recorded and
-     * survivable — a run with no JUnit XML is a diminished run, a run with no HTML is a failed
-     * one.
+     * <p>The report itself is the exception that propagates: the HTML, and the chart data it loads
+     * when that is a file of its own. Everything else is recorded and survivable — a run with no
+     * JUnit XML is a diminished run, a run with no HTML, or with an HTML that has nothing to draw,
+     * is a failed one.
      */
     private static void publishOrRecord(ArtifactPublication publication, ReportArtifacts artifacts,
                                         File outputDir) throws IOException {
@@ -426,8 +438,9 @@ public class WebInsightReportGenerator {
                         artifacts.outputDirectory().getPath());
             }
             // Nothing may outlive the report: a CI/CD JSON beside an HTML that never
-            // landed is a summary of a file that does not exist.
-            failures = publication.publish(artifacts.html());
+            // landed is a summary of a file that does not exist, and an HTML beside chart data
+            // that never landed is a page with no charts over a report that had them.
+            failures = publication.publish(artifacts.html(), artifacts.file(ReportArtifacts.Kind.DATA));
         }
 
         IOException reportFailure = null;
@@ -445,8 +458,11 @@ public class WebInsightReportGenerator {
                     kind != null ? kind.description() : "artifact",
                     failure.target().getAbsolutePath(),
                     ReportArtifacts.describe(failure.cause()), failure.cause());
-            if (kind == ReportArtifacts.Kind.HTML) {
-                reportFailure = failure.cause();
+            if (kind == ReportArtifacts.Kind.HTML || kind == ReportArtifacts.Kind.DATA) {
+                reportFailure = new IOException((kind == ReportArtifacts.Kind.DATA ? "the chart data " : "the page ")
+                        + ReportArtifacts.describe(failure.cause()) + " - " + (failure.leftBehind() == null
+                        ? "nothing of this run was published, and an earlier report there is as it was"
+                        : failure.leftBehind()), failure.cause());
             }
         }
         if (reportFailure != null) {

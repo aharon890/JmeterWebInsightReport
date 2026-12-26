@@ -1,0 +1,47 @@
+{
+ "origin": "hand-made: scraped every 5 s, so a rate reads 20 s and a count a whole minute",
+ "prometheus": "3.12.0",
+ "flags": [],
+ "targets": [
+  {
+   "job": "hand-made",
+   "health": "up",
+   "scrapeInterval": "5s"
+  }
+ ],
+ "byHand": {
+  "api-jvm/gc.pauses.rate max": [
+   4.363636363636363,
+   "at most 4 of the pauses, one every 15 s, lie between the first and the last of a minute's 12 scrapes, 55 s apart; Prometheus stretches them to 60 s"
+  ],
+  "api/requests.rate avg": [
+   2.0,
+   "steady, so every 20-second window reads 2.0"
+  ]
+ },
+ "figures": {
+  "api/requests.rate": {
+   "instances": 1,
+   "points": 121,
+   "expected": 121,
+   "gap": null
+  }
+ },
+ "rateWindow": "20s",
+ "window": {
+  "start": 1700000040,
+  "end": 1700000640
+ },
+ "step": 5,
+ "scrape": 5,
+ "components": {
+  "api": {
+   "type": "http-service",
+   "match": "set=\"interval-short\",app=\"api\""
+  },
+  "api-jvm": {
+   "type": "jvm",
+   "match": "set=\"interval-short\",app=\"api\""
+  }
+ }
+}

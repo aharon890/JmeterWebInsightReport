@@ -1,5 +1,6 @@
 {
   "apdexThreshold" : 500.0,
+  "apdexToleratedThreshold" : 1500.0,
   "errorRecords" : [ ],
   "errorRecordsTruncated" : false,
   "errorSummaries" : [ ],
@@ -22,6 +23,7 @@
   "requestSampleCount" : 30,
   "samplerStatistics" : [ {
     "alsoRunsInside" : [ ],
+    "apdexSampleCount" : 10,
     "apdexSatisfied" : 10.0,
     "apdexScore" : 1.0,
     "apdexTolerating" : 0.0,
@@ -49,6 +51,7 @@
     "transactionController" : false
   }, {
     "alsoRunsInside" : [ ],
+    "apdexSampleCount" : 10,
     "apdexSatisfied" : 10.0,
     "apdexScore" : 1.0,
     "apdexTolerating" : 0.0,
@@ -76,6 +79,7 @@
     "transactionController" : false
   }, {
     "alsoRunsInside" : [ ],
+    "apdexSampleCount" : 10,
     "apdexSatisfied" : 10.0,
     "apdexScore" : 1.0,
     "apdexTolerating" : 0.0,
@@ -488,6 +492,7 @@
   "transactionHierarchy" : { },
   "wholeRun" : {
     "alsoRunsInside" : [ ],
+    "apdexSampleCount" : 30,
     "apdexSatisfied" : 30.0,
     "apdexScore" : 1.0,
     "apdexTolerating" : 0.0,

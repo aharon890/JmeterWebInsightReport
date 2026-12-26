@@ -133,8 +133,11 @@ function loadReportJs(globalChartData, options) {
  * `WIR` — for the few top-level helpers that are logic over objects a caller hands in, never the
  * document: the sampler table's companion-row walk takes rows and a tbody. The document is the
  * refusing stub above, so a helper that does reach for the DOM still fails here, by name.
+ *
+ * `options.storage` is the browser's store, for a test of what a report remembers; null when absent, as in a browser
+ * that keeps nothing.
  */
-function loadReportScope() {
+function loadReportScope(options) {
     const sandbox = {
         window: { WIR_WORDS: pageWords() },
         document: stubDocument(),
@@ -142,7 +145,7 @@ function loadReportScope() {
         console,
         setTimeout,
         clearTimeout,
-        localStorage: null,
+        localStorage: (options && options.storage) || null,
         echarts: undefined
     };
     sandbox.globalThis = sandbox;

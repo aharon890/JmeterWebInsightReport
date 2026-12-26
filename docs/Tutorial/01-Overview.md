@@ -81,7 +81,7 @@ See [Export & CI/CD](11-Export-Integration.md) for setup details on the `-g -o` 
 | `webinsight.report.title` | `JMeter Web Insight Report` |
 | `webinsight.report.output` | Listener run: normally the working directory (see below). `jmeter -g … -o DIR`: `DIR` |
 | `webinsight.report.filename` | `web-insight-report.html` |
-| `webinsight.apdex.threshold` | `500` (ms) |
+| `webinsight.apdex.threshold` | JMeter's `jmeter.reportgenerator.apdex_satisfied_threshold`, `500` (ms) — see [Apdex Card](02-Summary-Tab.md#apdex-card) |
 | `webinsight.report.junit` | `false` |
 | `webinsight.report.servermetrics` | none — the server data for server asserts: a CSV exported from your monitoring tool, or the payload `wir-collect` wrote. Read by `jmeter -g` and the listener's **Rebuild report with server data** button |
 
@@ -163,13 +163,14 @@ A **"Filters ▾"** dropdown next to the tabs controls which filter bar rows are
 
 A persistent bar below the tabs with 3 collapsible rows:
 
-- **Row 1:** Palette (Default/Okabe-Ito/High Contrast), Line thickness (Thin/Medium/Thick), Metric (Mean/P50/P90/P95/P99/Max), Granularity (1s to 10min)
+- **Row 1:** Palette (Default/Okabe-Ito/High Contrast), Line thickness (Thin/Medium/Thick), Metric (Average/P50/P90/P95/P99/Max), Granularity (1s to 10min)
 - **Row 2:** Time range display (wall-clock/elapsed toggle), Presets (save/load/delete)
 - **Row 3:** Sampler checkboxes (select/deselect individual samplers, All/None buttons, color dots)
 
 The filter settings apply to the charts and the tables on every tab; the bar is hidden on the Server tab,
-whose charts it does not affect. Palette, line thickness, custom colours and row visibility persist in
-browser localStorage; save a preset to keep the rest.
+whose charts it does not affect. Palette, line thickness and row visibility are remembered for every report opened in
+the browser; custom colours and presets for the report they were made in
+([What a browser remembers](../FEATURES.md#what-a-browser-remembers)). Save a preset to keep the rest.
 
 ## Output Files
 

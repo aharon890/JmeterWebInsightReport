@@ -93,9 +93,9 @@ Groups errors by **sampler + type of error** with aggregate counts.
 | **Response Code** | HTTP status code (e.g., 500, 404) |
 | **Type of error** | As JMeter's HTML report words it: `500/Internal Server Error`, or a failed assertion's message |
 | **Class** | Where the failure was decided — see [Error classes](#error-classes-where-a-failure-was-decided) |
-| **Count** | Number of occurrences |
-| **% of Errors** | Percentage of total errors |
-| **% of All Samples** | Percentage of all requests |
+| **Number of errors** | Number of occurrences |
+| **% in errors** | Percentage of total errors |
+| **% in all samples** | Percentage of all requests |
 
 The tab counts **failed requests**, as JMeter's HTML report's Errors table does: every sample but a
 Transaction Controller's own result, transaction children included. A transaction fails because a
@@ -106,11 +106,11 @@ inside them, so on a run with transactions the two differ, and the tab says so a
 The asserts' `errorRate:code=` and `errorRate:class=` still count a failed transaction, as the
 Error Rate card does.
 
-**The Total row is the sum of the rows shown.** Its Count adds up the Count column above it, and
+**The Total row is the sum of the rows shown.** Its Number of errors adds up the column above it, and
 its two percentages are that count's share of every error and of every sample — the same two
 numbers each row divides by. Each row's percentage is rounded to two decimals and the Total's is
 worked out from the count, so a percentage column can add up to a hundredth or two more or less
-than the Total says: the rows' % of Errors can add up to 100.01% above a Total of 100.00%.
+than the Total says: the rows' % in errors can add up to 100.01% above a Total of 100.00%.
 
 A row the search or an X hides is not in the Total, and the Total changes as soon as one of those
 does: it reads **100.00%** of errors only when every row is counted, and when some are not, its
@@ -147,10 +147,10 @@ count every error.
 |--------|-------------|
 | **Time** | Time of the error (`HH:mm:ss.SSS`) |
 | **Sampler** | Request label |
-| **Code** | HTTP response code |
+| **Response Code** | HTTP response code |
 | **Class** | Where the failure was decided — see [Error classes](#error-classes-where-a-failure-was-decided) |
-| **Message** | Response message text; for a failed 2xx, the type of error (the assertion's message) |
-| **Thread** | JMeter thread name |
+| **Response Message** | Response message text; for a failed 2xx, the type of error (the assertion's message) |
+| **Thread Name** | JMeter thread name |
 
 ### Expandable Error Rows
 

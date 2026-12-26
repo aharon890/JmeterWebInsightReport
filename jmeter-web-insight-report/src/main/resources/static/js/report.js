@@ -409,8 +409,9 @@ function layoutChartLabels(rect, obstacles, labels) {
     });
 }
 
-/* Apdex CSS class helper: returns the badge class name for a given apdex score */
+/* Apdex CSS class helper: returns the badge class name for a given apdex score, none without one */
 function getApdexClass(score) {
+    if (score == null || isNaN(score)) return '';
     if (score > 0.94) return 'apdex-excellent';
     if (score > 0.85) return 'apdex-good';
     if (score > 0.70) return 'apdex-fair';
@@ -446,8 +447,8 @@ var PALETTES = {
    behind a Server-tab card, #1e293b behind a report section — is swapped for a lighter one of its
    hue while dark mode is on: high-contrast's blue, purple, crimson, olive, dark green and maroon
    (1.70, 2.03, 2.62, 2.41, 1.27 and 1.43:1 on #1e293b), and Okabe-Ito's blue and black (2.82 and
-   1.44). PALETTES stays what the reader picked, what the swatches show and what light mode draws;
-   every colour of the default palette already passes. */
+   1.44). PALETTES stays what the reader picked and what the swatches show; every colour of the
+   default palette already passes. */
 var DARK_PALETTES = {
     'okabe-ito': ['#E69F00', '#56B4E9', '#009E73', '#F0E442', '#2b8fd6',
                   '#D55E00', '#CC79A7', '#999999', '#e0e0e0', '#6699CC'],
@@ -455,16 +456,45 @@ var DARK_PALETTES = {
                       '#00CCCC', '#ff4d94', '#a6a600', '#6fcf6f', '#ff7070']
 };
 
-/* A palette as a chart draws it: the dark variant on a dark chart. Pure. */
+/* The other way round, on a light chart: a colour under 3:1 on the white card, WCAG's floor for a
+   line or a bar, and the darker shade of its hue drawn there instead. One table for the palettes'
+   colours and for the ones a chart fixes itself, since they share some. A shade is chosen so that no
+   two colours of one chart come nearer to each other than the published ones are, for a deuteranope
+   and a protanope too (js-unit/chart-style.test.js holds both rules). */
+var LIGHT_SHADES = {
+    /* the default palette */
+    '#91cc75': '#488f42', '#fac858': '#b48a1f', '#73c0de': '#439bad', '#fc8452': '#d05d28', '#ea7ccc': '#b74d9c',
+    /* Okabe-Ito */
+    '#e69f00': '#8e5a01', '#56b4e9': '#30789f', '#f0e442': '#9b932d', '#999999': '#909090',
+    /* high contrast */
+    '#ff8800': '#d27c47', '#00cccc': '#1ba0a0',
+    /* fixed for one chart: error codes, a sampler's own charts, markers */
+    '#f59e0b': '#c38120', '#f97316': '#bf4601', '#14b8a6': '#04a29a', '#06b6d4': '#039ecb', '#eab308': '#b0870d',
+    '#22c55e': '#10a64c', '#94a3b8': '#606982'
+};
+
+/* A colour that is fixed whatever the palette, as a chart of this theme draws it. A colour the reader
+   or a file chose never comes through here: it is drawn as chosen. Pure when given `dark`. */
+function themeColor(color, dark) {
+    if (dark === undefined) dark = isDarkTheme();
+    return (!dark && LIGHT_SHADES[String(color).toLowerCase()]) || color;
+}
+
+var LIGHT_PALETTES = {};
+Object.keys(PALETTES).forEach(function (name) {
+    LIGHT_PALETTES[name] = PALETTES[name].map(function (c) { return themeColor(c, false); });
+});
+
+/* A palette as a chart draws it: the dark variant on a dark chart, the light one on a light chart. Pure. */
 function paletteFor(name, dark) {
-    return (dark && DARK_PALETTES[name]) || PALETTES[name] || PALETTES['default'];
+    return (dark ? DARK_PALETTES[name] || PALETTES[name] : LIGHT_PALETTES[name]) || paletteFor('default', dark);
 }
 
 var currentPalette = 'default';
 var CHART_COLORS = PALETTES['default'];
 
-/* The colours a chart draws its series in now: the chosen palette, in its dark variant while dark
-   mode is on. CHART_COLORS stays the chosen palette itself. */
+/* The colours a chart draws its series in now: the chosen palette, in the variant of the theme that
+   is on. CHART_COLORS stays the chosen palette itself. */
 function chartColors() {
     return CHART_COLORS === PALETTES[currentPalette] ? paletteFor(currentPalette, isDarkTheme()) : CHART_COLORS;
 }
@@ -507,7 +537,7 @@ function serverInstanceColor(component, name, idx) {
 
 /* The swatch an instance's line is, with no colour of its own: the tab's line colour in the first
    slot, else the palette's colour for its place — the palette as the swatches show it, as
-   paletteSlotColor is for a sampler, never its dark variant (SF37). */
+   paletteSlotColor is for a sampler, never a theme's variant of it (SF37). */
 function serverSlotSwatch(idx) {
     return (idx % CHART_COLORS.length === 0 && customColors[SERVER_LINE_COLOR_KEY]) || paletteSlotColor(idx);
 }
@@ -518,14 +548,27 @@ var samplerVisibility = {};
 /* Current selected metric for response time charts */
 var currentMetric = 'responseTime';
 
-/* localStorage keys */
+/* localStorage keys of the reader's own preferences: one for every report in the browser, so they travel to the next one,
+   as do wir_darkMode, wir_colorblindMode and wir_showTransactionChildren. What this run's samplers or columns shaped is
+   kept for this report alone, in WIR.reportMemory. */
 var LS_PALETTE = 'wir_palette';
-var LS_CUSTOM_COLORS = 'wir_customColors';
 var LS_LINE_THICKNESS = 'wir_lineThickness';
-var LS_PRESETS = 'wir_filterPresets';
-var LS_COL_ORDER = 'wir_columnOrder';
 var LS_FILTER_ROWS = 'wir_filterRowsState';
-var LS_COL_WIDTHS = 'wir_columnWidths';
+
+/* What the page calls each figure: the word JMeter's Aggregate Report uses, with the unit in brackets where the word names
+   none. The one copy for the code: the CSV downloads and Columns menus, the Compare table, What Changed, Generate from run
+   and the ⊕ beside a number read it. The template writes the same words in its headings, and
+   js-unit/column-names.test.js holds the two together and to JMeter's own. */
+var FIGURE_NAMES = {
+    samples: '# Samples', errors: 'Errors', errorPct: 'Error %', mean: 'Average (ms)', median: 'Median (ms)',
+    p90: '90% Line (ms)', p95: '95% Line (ms)', p99: '99% Line (ms)', min: 'Min (ms)', max: 'Max (ms)',
+    throughput: 'Throughput', recv: 'Received KB/sec', sent: 'Sent KB/sec', apdex: 'Apdex'
+};
+
+/* A figure's name in a sentence or beside a number that carries its own unit: "95% Line", never "95% Line (ms)". */
+function figureWord(id) {
+    return FIGURE_NAMES[id].replace(' (ms)', '');
+}
 
 /* Column order for drag-and-drop reorder */
 var columnOrder = null; // null means default order
@@ -537,24 +580,27 @@ function loadSettings() {
             currentPalette = p;
             CHART_COLORS = PALETTES[p];
         }
-        var cc = localStorage.getItem(LS_CUSTOM_COLORS);
-        if (cc) customColors = JSON.parse(cc);
+        customColors = WIR.reportMemory.read('customColors') || {};
         var lt = localStorage.getItem(LS_LINE_THICKNESS);
         if (lt) lineThickness = parseInt(lt, 10) || 2;
-        var co = localStorage.getItem(LS_COL_ORDER);
-        if (co) columnOrder = JSON.parse(co);
+        columnOrder = WIR.reportMemory.read('columnOrder');
         var tc = localStorage.getItem('wir_showTransactionChildren');
         if (tc === 'true') showTransactionChildren = true;
     } catch (e) { /* ignore */ }
 }
 
-function saveSettings() {
-    try {
-        localStorage.setItem(LS_PALETTE, currentPalette);
-        localStorage.setItem(LS_CUSTOM_COLORS, JSON.stringify(customColors));
-        localStorage.setItem(LS_LINE_THICKNESS, String(lineThickness));
-        if (columnOrder) localStorage.setItem(LS_COL_ORDER, JSON.stringify(columnOrder));
-    } catch (e) { /* ignore */ }
+/* A choice writes its own key and no other: with two reports open, what this page holds of the rest may be older than what
+   the reader has since chosen in the other one. */
+function savePalette() {
+    try { localStorage.setItem(LS_PALETTE, currentPalette); } catch (e) { /* ignore */ }
+}
+
+function saveLineThickness() {
+    try { localStorage.setItem(LS_LINE_THICKNESS, String(lineThickness)); } catch (e) { /* ignore */ }
+}
+
+function saveCustomColors() {
+    WIR.reportMemory.write('customColors', customColors);
 }
 
 function getColorForSampler(name, idx) {
@@ -1198,9 +1244,9 @@ function closeOnClickElsewhere(popup, dotEl) {
     }, 10);
 }
 
-/* The colour a sampler's slot has in the palette the reader picked — what the swatches show. In
-   dark mode a palette is drawn in its dark variant (chartColors), so the drawn colour is not a
-   swatch at all, and no swatch was ever marked as the current one. */
+/* The colour a sampler's slot has in the palette the reader picked — what the swatches show. A chart
+   draws the palette in its theme's variant (chartColors), so the drawn colour need not be a swatch
+   at all, and in dark mode no swatch was ever marked as the current one. */
 function paletteSlotColor(idx) {
     return CHART_COLORS[idx % CHART_COLORS.length];
 }
@@ -1218,7 +1264,7 @@ function applyCustomColor(samplerName, color, dotEl, popup) {
     customColors[samplerName] = color;
     dotEl.style.background = color;
     popup.classList.remove('open');
-    saveSettings();
+    saveCustomColors();
     refreshAllCharts();
 }
 
@@ -1240,7 +1286,8 @@ function initPaletteToggle() {
             currentPalette = btn.getAttribute('data-palette');
             CHART_COLORS = PALETTES[currentPalette] || PALETTES['default'];
             customColors = {}; // Reset custom colors on palette change
-            saveSettings();
+            savePalette();
+            saveCustomColors();
             // Rebuild filter bar dots with new colors
             if (globalChartData) initFilterBar(globalChartData);
             refreshAllCharts();
@@ -1264,7 +1311,7 @@ function initLineThicknessToggle() {
             buttons.forEach(function (b) { b.classList.remove('active'); });
             btn.classList.add('active');
             lineThickness = parseInt(btn.getAttribute('data-thickness'), 10) || 2;
-            saveSettings();
+            saveLineThickness();
             refreshAllCharts();
         });
     });
@@ -1465,7 +1512,7 @@ function twoDecimalsText(v) {
     return WIR.javaText.decimalFormat(v == null || isNaN(v) ? 0 : v, 2);
 }
 
-/* A whole run's figures (totalRowFigures) as the Samplers Σ Total row writes them, Samples to Sent KB/s,
+/* A whole run's figures (totalRowFigures) as the Samplers Σ Total row writes them, # Samples to Sent KB/sec,
    each cell as the rows below it are, never in the reader's language (it took the browser's: a German
    reader saw 7.225 and 218,56 above rows reading 2766 and 219). The Compare tab's Σ Total row and the
    Notes tab's What Changed rows write a whole run through this too, so it reads the same wherever it is
@@ -1546,7 +1593,10 @@ function updateTotalRow() {
             var apdexVal = parseFloat(val.replace('__apdex__', ''));
             var badge = document.createElement('span');
             badge.className = 'apdex-badge ' + getApdexClass(apdexVal);
-            badge.textContent = isNaN(apdexVal) ? '0' : formatApdex(apdexVal);
+            badge.textContent = isNaN(apdexVal) ? 'N/A' : formatApdex(apdexVal);
+            /* Over more samples than this row's Samples cell says, on a run where the Summary tab says so */
+            var countNote = document.getElementById('apdexCountNote');
+            if (countNote) badge.title = countNote.textContent.trim();
             td.appendChild(badge);
         } else {
             td.textContent = val;
@@ -1602,8 +1652,6 @@ function applyThemeFromStorage() {
             /* The template says "(off)"; a restored mode must not keep saying so. */
             cbBtn.title = 'Colorblind mode (on)';
         }
-        var cbIcon = document.getElementById('cbModeIcon');
-        if (cbIcon) cbIcon.style.opacity = '1';
     }
 }
 
@@ -1659,7 +1707,7 @@ function initCharts(data) {
     // Initialize time range display
     initTimeRangeSelector(data);
 
-    // Populate filter presets from localStorage
+    // Populate the filter presets saved for this report
     populatePresetSelect();
 
     // The quality gate: the Summary strip and the Asserts tab.
@@ -1767,8 +1815,8 @@ function buildPerSamplerSeries(data, metric, overrideMetric) {
 }
 
 function getMetricLabel() {
-    var labels = { responseTime: 'Mean', p50: 'P50', p90: 'P90', p95: 'P95', p99: 'P99', max: 'Max' };
-    return labels[currentMetric] || 'Mean';
+    var labels = { responseTime: figureWord('mean'), p50: 'P50', p90: 'P90', p95: 'P95', p99: 'P99', max: 'Max' };
+    return labels[currentMetric] || labels.responseTime;
 }
 
 /* ============================================================
@@ -1938,8 +1986,8 @@ function initSummaryResponseTimeChart(data) {
             data: zipTimeSeries(data.timestamps, data.activeThreads, aggOptsForMetric('max')),
             smooth: true,
             symbol: 'none',
-            lineStyle: { width: 1, type: 'dashed', color: '#91cc75' },
-            itemStyle: { color: '#91cc75' }
+            lineStyle: { width: 1, type: 'dashed', color: themeColor('#91cc75') },
+            itemStyle: { color: themeColor('#91cc75') }
         });
     }
 
@@ -1997,8 +2045,8 @@ function initResponseTimeChart(data) {
             data: zipTimeSeries(data.timestamps, data.activeThreads, aggOptsForMetric('max')),
             smooth: true,
             symbol: 'none',
-            lineStyle: { width: 1, type: 'dashed', color: '#91cc75' },
-            itemStyle: { color: '#91cc75' }
+            lineStyle: { width: 1, type: 'dashed', color: themeColor('#91cc75') },
+            itemStyle: { color: themeColor('#91cc75') }
         });
     }
 
@@ -2272,7 +2320,7 @@ function initBytesThroughputChart(data) {
         var recvData = perSampler[name].receivedBytes;
         if (recvData) {
             series.push({
-                name: name + ' (Recv)',
+                name: name + ' (Received)',
                 type: 'line',
                 data: zipTimeSeries(data.timestamps, recvData, aggOptsForMetric('receivedBytes')),
                 smooth: true,
@@ -2302,7 +2350,7 @@ function initBytesThroughputChart(data) {
         var totalRecv = totalSeriesFor(data, 'receivedBytes');
         var totalSent = totalSeriesFor(data, 'sentBytes');
         var hasRecv = !!totalRecv, hasSent = !!totalSent;
-        if (hasRecv) series.push({ name: TOTAL_SAMPLER_NAME + ' (Recv)', type: 'line', data: zipTimeSeries(data.timestamps, totalRecv, aggOptsForMetric('receivedBytes')), smooth: true, symbol: 'none', lineStyle: { width: lineThickness + 1, type: 'dashed' }, itemStyle: { color: getTotalColor() }, z: 10 });
+        if (hasRecv) series.push({ name: TOTAL_SAMPLER_NAME + ' (Received)', type: 'line', data: zipTimeSeries(data.timestamps, totalRecv, aggOptsForMetric('receivedBytes')), smooth: true, symbol: 'none', lineStyle: { width: lineThickness + 1, type: 'dashed' }, itemStyle: { color: getTotalColor() }, z: 10 });
         if (hasSent) series.push({ name: TOTAL_SAMPLER_NAME + ' (Sent)', type: 'line', data: zipTimeSeries(data.timestamps, totalSent, aggOptsForMetric('sentBytes')), smooth: true, symbol: 'none', lineStyle: { width: lineThickness + 1, type: 'dashed', opacity: 0.6 }, itemStyle: { color: getTotalColor() }, z: 10 });
     }
 
@@ -2479,7 +2527,7 @@ function initConnectLatencyChart(data) {
         smooth: true,
         symbol: 'none',
         lineStyle: { width: 1 },
-        itemStyle: { color: '#fac858' }
+        itemStyle: { color: themeColor('#fac858') }
     });
     series.push({
         name: 'Processing (Response)',
@@ -2490,7 +2538,7 @@ function initConnectLatencyChart(data) {
         smooth: true,
         symbol: 'none',
         lineStyle: { width: 1 },
-        itemStyle: { color: '#91cc75' }
+        itemStyle: { color: themeColor('#91cc75') }
     });
 
     injectRampUpMarkArea(series, data);
@@ -2536,9 +2584,9 @@ function initResponseCodesChart(data) {
 
     var series = [];
     codes.forEach(function (code, idx) {
-        var color = ERROR_CODE_COLORS[code] || chartColors()[idx % CHART_COLORS.length];
-        if (code.charAt(0) === '2') color = '#91cc75';
-        if (code.charAt(0) === '3') color = '#73c0de';
+        var color = getErrorCodeColor(code, idx);
+        if (code.charAt(0) === '2') color = themeColor('#91cc75');
+        if (code.charAt(0) === '3') color = themeColor('#73c0de');
 
         series.push({
             name: code,
@@ -2624,7 +2672,7 @@ function initPercentileBarChart(data) {
             name: m.label,
             type: 'bar',
             data: visibleSamplers.map(function (s) { return s[m.field] || 0; }),
-            itemStyle: { color: m.color },
+            itemStyle: { color: themeColor(m.color) },
             barMaxWidth: 30
         };
     });
@@ -2745,7 +2793,8 @@ function getTimelineMarkLines(data) {
     };
 
     var lines = data.timelineMarkers.map(function (m) {
-        var color = m.color || markerColors[m.type] || '#94a3b8';
+        /* a marker's own colour, from the annotations file, is drawn as written */
+        var color = m.color || themeColor(markerColors[m.type] || '#94a3b8');
         return {
             xAxis: m.timestamp,
             label: {
@@ -3043,10 +3092,10 @@ function initErrorBreakdownCharts(data) {
  * their headers now, as decorateErrorTable finds Class. The error tables cannot be reordered, so
  * a header's place is fixed for the life of the page.
  *
- * Which rows: the ones shown — not those the search or a × hides. Each row's % of Errors divides by
- * every failed request and its % of All Samples by every request (a transaction's own result left
+ * Which rows: the ones shown — not those the search or a × hides. Each row's % in errors divides by
+ * every failed request and its % in all samples by every request (a transaction's own result left
  * out of both, as JMeter's HTML report leaves it out, E3); the Total divides its count by the same
- * two. So its Count is the sum of the Count column above it, its percentages are that count's exact
+ * two. So its Number of errors is the sum of that column above it, its percentages are that count's exact
  * share of each — the sum of their column up to each row's own rounding to two decimals — and it
  * says 100.00% of errors only when every row is in it. A Total of every row would sit under rows
  * that add up to less whenever one is hidden, with nothing on screen to say why. So when not every
@@ -3098,8 +3147,8 @@ function buildErrorSummaryTotalRow() {
         if (c === labelCol) {
             td.textContent = shown.length === rows.length
                 ? 'Total' : 'Total (' + shown.length + ' of ' + rows.length + ' rows)';
-            td.title = 'The sum of the rows shown: % of Errors is their share of all '
-                + errors + ' errors, % of All Samples their share of all '
+            td.title = 'The sum of the rows shown: % in errors is their share of all '
+                + errors + ' errors, % in all samples their share of all '
                 + samples + ' samples. Rows the search, a closed group or a × hides '
                 + 'are not in it.';
         }
@@ -3121,7 +3170,7 @@ var ERROR_CODE_COLORS = {
 };
 
 function getErrorCodeColor(code, fallbackIdx) {
-    return ERROR_CODE_COLORS[code] || chartColors()[fallbackIdx % CHART_COLORS.length];
+    return ERROR_CODE_COLORS[code] ? themeColor(ERROR_CODE_COLORS[code]) : chartColors()[fallbackIdx % CHART_COLORS.length];
 }
 
 function initErrorByTypeChart(data) {
@@ -3949,12 +3998,12 @@ function updateHiddenErrorChartsBtn() {
 var draggedChart = null;
 
 function initChartDragDrop() {
-    initChartDragDropForContainer('timelineChartContainer', 'wir_chartLayout');
-    initChartDragDropForContainer('compareChartContainer', 'wir_compareChartLayout');
-    initChartDragDropForContainer('errorChartContainer', 'wir_errorChartLayout');
+    initChartDragDropForContainer('timelineChartContainer', 'chartLayout');
+    initChartDragDropForContainer('compareChartContainer', 'compareChartLayout');
+    initChartDragDropForContainer('errorChartContainer', 'errorChartLayout');
 }
 
-function initChartDragDropForContainer(containerId, storageKey) {
+function initChartDragDropForContainer(containerId, layoutName) {
     var container = document.getElementById(containerId);
     if (!container) return;
 
@@ -4024,18 +4073,18 @@ function initChartDragDropForContainer(containerId, storageKey) {
             container.insertBefore(draggedChart, target.nextSibling);
         }
 
-        saveChartLayoutFor(container, storageKey);
+        saveChartLayoutFor(container, layoutName);
         /* Resize all charts after reorder */
         setTimeout(function () { chartInstances.forEach(function (c) { c.resize(); }); }, 100);
     });
 }
 
-/* Persist chart order & visibility to localStorage */
+/* Chart order and visibility, remembered for this report */
 function saveChartLayout() {
-    saveChartLayoutFor(document.getElementById('timelineChartContainer'), 'wir_chartLayout');
+    saveChartLayoutFor(document.getElementById('timelineChartContainer'), 'chartLayout');
 }
 
-function saveChartLayoutFor(container, storageKey) {
+function saveChartLayoutFor(container, layoutName) {
     if (!container) return;
     var sections = container.querySelectorAll('.timeline-chart-section');
     var layout = [];
@@ -4045,20 +4094,19 @@ function saveChartLayoutFor(container, storageKey) {
             hidden: s.classList.contains('chart-hidden')
         });
     });
-    try { localStorage.setItem(storageKey, JSON.stringify(layout)); } catch (e) { /* ignore */ }
+    WIR.reportMemory.write(layoutName, layout);
 }
 
 function restoreChartLayout() {
-    restoreChartLayoutFor('timelineChartContainer', 'wir_chartLayout');
-    restoreChartLayoutFor('compareChartContainer', 'wir_compareChartLayout');
-    restoreChartLayoutFor('errorChartContainer', 'wir_errorChartLayout');
+    restoreChartLayoutFor('timelineChartContainer', 'chartLayout');
+    restoreChartLayoutFor('compareChartContainer', 'compareChartLayout');
+    restoreChartLayoutFor('errorChartContainer', 'errorChartLayout');
 }
 
-function restoreChartLayoutFor(containerId, storageKey) {
+function restoreChartLayoutFor(containerId, layoutName) {
     try {
-        var raw = localStorage.getItem(storageKey);
-        if (!raw) return;
-        var layout = JSON.parse(raw);
+        var layout = WIR.reportMemory.read(layoutName);
+        if (!layout) return;
         var container = document.getElementById(containerId);
         if (!container) return;
 
@@ -4112,8 +4160,6 @@ function toggleColorblindMode() {
         btn.classList.toggle('cb-active', active);
         btn.title = active ? 'Colorblind mode (on)' : 'Colorblind mode (off)';
     }
-    var icon = document.getElementById('cbModeIcon');
-    if (icon) icon.style.opacity = active ? '1' : '0.4';
     refreshAllCharts();
 }
 
@@ -4163,9 +4209,9 @@ function initSamplerTable(data) {
             return typeof v === 'number' && isFinite(v) ? v : null;
         };
     };
-    var column = function (id, label, field) {
+    var column = function (id, named, field) {
         /* ascending first, as the table always sorted and JMeter's dashboard sorts */
-        return { id: String(id), label: label, value: figure(field),
+        return { id: String(id), label: FIGURE_NAMES[named], value: figure(field),
             text: function (tr) { return cellText(tr, String(id)); } };
     };
     var verdict = function (tr) {
@@ -4190,12 +4236,12 @@ function initSamplerTable(data) {
         key: name,
         companions: samplerCompanionRows,
         columns: [{ id: '0', label: W('Sampler'), value: name, text: name },
-            column(1, 'Samples', 'count'), column(2, 'Errors', 'errorCount'), column(3, 'Error %', 'errorRate'),
-            column(4, 'Mean (ms)', 'mean'), column(5, 'Median (ms)', 'median'), column(6, 'P90 (ms)', 'p90'),
-            column(7, 'P95 (ms)', 'p95'), column(8, 'P99 (ms)', 'p99'), column(9, 'Min (ms)', 'min'),
-            column(10, 'Max (ms)', 'max'), column(11, 'Throughput', 'throughput'),
-            column(12, 'Recv KB/s', 'receivedBytesPerSec'), column(13, 'Sent KB/s', 'sentBytesPerSec'),
-            column(14, 'Apdex', 'apdex')],
+            column(1, 'samples', 'count'), column(2, 'errors', 'errorCount'), column(3, 'errorPct', 'errorRate'),
+            column(4, 'mean', 'mean'), column(5, 'median', 'median'), column(6, 'p90', 'p90'),
+            column(7, 'p95', 'p95'), column(8, 'p99', 'p99'), column(9, 'min', 'min'),
+            column(10, 'max', 'max'), column(11, 'throughput', 'throughput'),
+            column(12, 'recv', 'receivedBytesPerSec'), column(13, 'sent', 'sentBytesPerSec'),
+            column(14, 'apdex', 'apdex')],
         search: function (tr) { return samplerRowText(tr); },
         status: verdict,
         statusOrder: ['FAIL', 'WARN', 'PASS'],
@@ -4387,7 +4433,7 @@ function toggleTransactionChildrenVisibility(on) {
 var DETAIL_CHART_TYPES = [
     { key: 'histogram', label: 'Response Time Distribution' },
     { key: 'responseTime', label: 'Response Time Over Time' },
-    { key: 'bytes', label: 'Bytes (Recv / Sent)' },
+    { key: 'bytes', label: 'Bytes (Received / Sent)' },
     { key: 'throughput', label: 'Throughput Over Time' },
     { key: 'errorRate', label: 'Error Rate Over Time' },
     { key: 'connectLatency', label: 'Connect Time & Latency' },
@@ -4435,25 +4481,19 @@ function toolDurationLimits(samplerName) {
         return { y: th.limit, text: (tool.name || 'Tool') + ' threshold: ' + th.expression };
     });
 }
-var LS_DETAIL_CHARTS = 'wir_detailCharts';
 
 function getDetailChartConfig() {
-    try {
-        var stored = localStorage.getItem(LS_DETAIL_CHARTS);
-        if (stored) {
-            var parsed = JSON.parse(stored);
-            if (Array.isArray(parsed) && parsed.length >= 1 && parsed.length <= 4) return parsed;
-        }
-    } catch (e) { /* ignore */ }
+    var kept = WIR.reportMemory.read('detailCharts');
+    if (Array.isArray(kept) && kept.length >= 1 && kept.length <= 4) return kept;
     return (hasTimingParts() ? DEFAULT_TOOL_DETAIL_CHARTS : DEFAULT_DETAIL_CHARTS).slice();
 }
 
 function saveDetailChartConfig(keys) {
-    try { localStorage.setItem(LS_DETAIL_CHARTS, JSON.stringify(keys)); } catch (e) { /* ignore */ }
+    WIR.reportMemory.write('detailCharts', keys);
 }
 
 function readCurrentDetailConfig() {
-    /* Read config from the first open detail row, or fall back to localStorage/defaults */
+    /* Read config from the first open detail row, or fall back to what this report remembers, or the defaults */
     var firstGrid = document.querySelector('.detail-chart-grid');
     if (firstGrid) {
         var slots = firstGrid.querySelectorAll('.detail-chart-slot');
@@ -4553,7 +4593,7 @@ function disposeSlotChart(slot) {
     if (container) disposeChartIn(container);
 }
 
-/* Apply a change globally: update all open detail rows and save to localStorage */
+/* Apply a change globally: update all open detail rows and remember it for this report */
 function syncDetailSlotChange(slotIndex, newKey) {
     var config = readCurrentDetailConfig();
     config[slotIndex] = newKey;
@@ -4767,9 +4807,9 @@ function renderDetailTimeSeries(samplerName, containerId, def) {
             smooth: true,
             symbol: 'none',
             lineStyle: { width: lineThickness },
-            itemStyle: { color: m.color || (def.useSamplerColor ? getColorForSampler(samplerName, sIdx) : undefined) }
+            itemStyle: { color: m.color ? themeColor(m.color) : (def.useSamplerColor ? getColorForSampler(samplerName, sIdx) : undefined) }
         };
-        if (def.areaOpacity) s.areaStyle = { opacity: def.areaOpacity, color: m.color || undefined };
+        if (def.areaOpacity) s.areaStyle = { opacity: def.areaOpacity, color: m.color ? themeColor(m.color) : undefined };
         series.push(s);
     });
 
@@ -5087,8 +5127,8 @@ function initErrorTables() {
                     tr.getAttribute('data-error-type')].join(' ');
             },
             columns: [textColumn('sampler', W('Sampler'), { hideable: false }), textColumn('code', 'Response Code'),
-                textColumn('type', 'Type of error'), textColumn('class', 'Class'), numberColumn('count', 'Count'),
-                numberColumn('pctErrors', '% of Errors'), numberColumn('pctSamples', '% of All Samples')],
+                textColumn('type', 'Type of error'), textColumn('class', 'Class'), numberColumn('count', 'Number of errors'),
+                numberColumn('pctErrors', '% in errors'), numberColumn('pctSamples', '% in all samples')],
             search: function (tr) { return tr.textContent; },
             nameOf: function (tr) { return tr.getAttribute('data-sampler'); },
             groupings: {
@@ -5120,8 +5160,8 @@ function initErrorTables() {
                 return out;
             },
             columns: [textColumn('time', 'Time', { value: function (tr) { return Number(tr.getAttribute('data-time')); } }),
-                textColumn('sampler', W('Sampler')), textColumn('code', 'Code'), textColumn('class', 'Class'),
-                textColumn('message', 'Message'), textColumn('thread', W('Thread'))],
+                textColumn('sampler', W('Sampler')), textColumn('code', 'Response Code'), textColumn('class', 'Class'),
+                textColumn('message', 'Response Message'), textColumn('thread', W('Thread'))],
             search: function (tr) { return tr.textContent; },
             nameOf: function (tr) { return tr.getAttribute('data-sampler'); },
             groupings: {
@@ -5254,14 +5294,11 @@ var CMP_VALUE = {
 };
 
 function comparisonColumns() {
-    var labels = { samples: 'Samples', errors: 'Errors', errorPct: 'Error %', mean: 'Mean (ms)', median: 'Median (ms)',
-        p90: 'P90 (ms)', p95: 'P95 (ms)', p99: 'P99 (ms)', min: 'Min (ms)', max: 'Max (ms)', throughput: 'Throughput',
-        recv: 'Recv KB/s' };
     return [{ id: 'name', label: W('Sampler'), hideable: false, value: function (d) { return d.name; }, text: function (d) { return d.name; } },
         { id: 'status', label: 'Status', value: function (d) { return comparisonStatus(d); },
             text: function (d) { return comparisonStatus(d) || ''; } }]
         .concat(CMP_FIGURES.map(function (c) {
-            return { id: c, label: labels[c], firstDir: 'desc',
+            return { id: c, label: FIGURE_NAMES[c], firstDir: 'desc',
                 value: function (d) {
                     if (d.removed) return null;
                     if (c === 'recv' && isNotMeasured('bytes')) return null;
@@ -5506,18 +5543,13 @@ function jsArg(s) {
  *  Filter Presets (save/load/delete)
  * ============================================================ */
 
+/* A preset names this run's samplers and columns, so it is this report's. */
 function getPresets() {
-    try {
-        var raw = localStorage.getItem(LS_PRESETS);
-        if (raw) return JSON.parse(raw);
-    } catch (e) { /* ignore */ }
-    return {};
+    return WIR.reportMemory.read('filterPresets') || {};
 }
 
 function setPresets(presets) {
-    try {
-        localStorage.setItem(LS_PRESETS, JSON.stringify(presets));
-    } catch (e) { /* ignore */ }
+    WIR.reportMemory.write('filterPresets', presets);
 }
 
 function populatePresetSelect() {
@@ -5608,7 +5640,9 @@ function resetToDefaults() {
     /* Reset column visibility */
     setSamplerHiddenColumns({});
 
-    saveSettings();
+    savePalette();
+    saveLineThickness();
+    saveCustomColors();
     if (globalChartData) initFilterBar(globalChartData);
     refreshAllCharts();
 }
@@ -5643,6 +5677,7 @@ function loadFilterPreset(name) {
     if (preset.currentPalette && PALETTES[preset.currentPalette]) {
         currentPalette = preset.currentPalette;
         CHART_COLORS = PALETTES[currentPalette];
+        savePalette();
         var palToggle = document.getElementById('paletteToggle');
         if (palToggle) {
             palToggle.querySelectorAll('.filter-toggle-btn').forEach(function (btn) {
@@ -5654,6 +5689,7 @@ function loadFilterPreset(name) {
     /* Apply line thickness */
     if (preset.lineThickness) {
         lineThickness = preset.lineThickness;
+        saveLineThickness();
         var ltToggle = document.getElementById('lineThicknessToggle');
         if (ltToggle) {
             ltToggle.querySelectorAll('.filter-toggle-btn').forEach(function (btn) {
@@ -5666,8 +5702,6 @@ function loadFilterPreset(name) {
     if (preset.hiddenColumns) {
         setSamplerHiddenColumns(preset.hiddenColumns);
     }
-
-    saveSettings();
 
     /* Rebuild filter bar and refresh charts */
     if (globalChartData) initFilterBar(globalChartData);
@@ -5747,8 +5781,8 @@ function copySummaryAsHtml() {
         var value = card.querySelector('.card-value');
         var label = card.querySelector('.card-label');
         if (value && label) {
-            /* The P95/P99 labels carry the gate's mini badge, which its own title calls "not a
-               verdict on this whole-run figure"; copied as text it read "P95, whole run FAIL". The
+            /* The 95% and 99% Line labels carry the gate's mini badge, which its own title calls "not a
+               verdict on this whole-run figure"; copied as text it read "95% Line, whole run FAIL". The
                copy is the numbers only — Copy Verdict is the verdict. */
             var bare = label.cloneNode(true);
             bare.querySelectorAll('.assert-badge-mini').forEach(function (b) { b.remove(); });
@@ -5763,7 +5797,7 @@ function copySummaryAsHtml() {
     var top5Html = '';
     if (top5Rows.length > 0) {
         top5Html = '<h3>Top 5 Slowest ' + W('Samplers') + '</h3><table border="1" cellpadding="4" cellspacing="0" style="border-collapse:collapse;">' +
-            '<tr><th>#</th><th>' + W('Sampler') + '</th><th>P95</th><th>Mean</th></tr>';
+            '<tr><th>#</th><th>' + W('Sampler') + '</th><th>' + figureWord('p95') + '</th><th>' + figureWord('mean') + '</th></tr>';
         top5Rows.forEach(function (row) {
             var rank = row.querySelector('.top-sampler-rank');
             var name = row.querySelector('.top-sampler-name');
@@ -6827,11 +6861,13 @@ function endColumnResize() {
     document.removeEventListener('mousemove', onColumnResizeMove);
     document.removeEventListener('mouseup', endColumnResize);
 
-    /* Restore reorder-drag on the next tick, after the click event that ends
-     * this drag has been and gone. */
-    if (st.wasDraggable) {
-        setTimeout(function () { st.th.setAttribute('draggable', 'true'); }, 0);
-    }
+    /* Restore reorder-drag, and sorting, on the next tick, after the click event that ends this drag has been and gone:
+     * at the smallest width the pointer has left the divider, and that click is the header cell's. */
+    st.th.wirResizing = true;
+    setTimeout(function () {
+        st.th.wirResizing = false;
+        if (st.wasDraggable) st.th.setAttribute('draggable', 'true');
+    }, 0);
 
     saveColumnWidths(st.table.id);
     updateResetWidthsBtn(st.table.id);
@@ -6949,13 +6985,8 @@ function measureCellContent(cell) {
 }
 
 function readColWidthStore() {
-    try {
-        var raw = localStorage.getItem(LS_COL_WIDTHS);
-        var parsed = raw ? JSON.parse(raw) : null;
-        return (parsed && typeof parsed === 'object') ? parsed : {};
-    } catch (e) {
-        return {};
-    }
+    var kept = WIR.reportMemory.read('columnWidths');
+    return (kept && typeof kept === 'object') ? kept : {};
 }
 
 function saveColumnWidths(tableId) {
@@ -6970,7 +7001,7 @@ function saveColumnWidths(tableId) {
     }
     var all = readColWidthStore();
     all[tableId] = map;
-    try { localStorage.setItem(LS_COL_WIDTHS, JSON.stringify(all)); } catch (e) { /* ignore */ }
+    WIR.reportMemory.write('columnWidths', all);
 }
 
 function restoreColumnWidths(tableId) {
@@ -7011,7 +7042,7 @@ function resetColumnWidths(tableId) {
 
     var all = readColWidthStore();
     delete all[tableId];
-    try { localStorage.setItem(LS_COL_WIDTHS, JSON.stringify(all)); } catch (e) { /* ignore */ }
+    WIR.reportMemory.write('columnWidths', all);
     updateResetWidthsBtn(tableId);
 }
 
@@ -7031,19 +7062,18 @@ var dragSrcColIdx = null;
 var dragSrcTableId = null;
 
 function initColumnDragDrop() {
-    initColumnDragDropForTable('samplerTable', 'wir_columnOrder');
-    initColumnDragDropForTable('comparisonTable', 'wir_compareColumnOrder');
+    initColumnDragDropForTable('samplerTable', 'columnOrder');
+    initColumnDragDropForTable('comparisonTable', 'compareColumnOrder');
 }
 
-function initColumnDragDropForTable(tableId, storageKey) {
+function initColumnDragDropForTable(tableId, orderName) {
     var table = document.getElementById(tableId);
     if (!table || !table.tHead) return;
 
     /* Tag columns with stable logical ids BEFORE any reorder so sorting stays correct (C16). */
     tagColumnIds(table);
 
-    var savedOrder = null;
-    try { var co = localStorage.getItem(storageKey); if (co) savedOrder = JSON.parse(co); } catch (e) { /* ignore */ }
+    var savedOrder = WIR.reportMemory.read(orderName);
 
     var headers = table.tHead.rows[0].cells;
     for (var i = 0; i < headers.length; i++) {
@@ -7082,7 +7112,7 @@ function initColumnDragDropForTable(tableId, storageKey) {
                 var fromIdx = dragSrcColIdx;
                 var toIdx = th.cellIndex;
                 if (fromIdx === null || fromIdx === toIdx) return;
-                reorderColumns(table, fromIdx, toIdx, storageKey);
+                reorderColumns(table, fromIdx, toIdx, orderName);
             });
 
             th.addEventListener('dragend', function () {
@@ -7097,7 +7127,7 @@ function initColumnDragDropForTable(tableId, storageKey) {
     }
 }
 
-function reorderColumns(table, fromIdx, toIdx, storageKey) {
+function reorderColumns(table, fromIdx, toIdx, orderName) {
     /* Reorder header */
     var headerRow = table.tHead.rows[0];
     moveCell(headerRow, fromIdx, toIdx);
@@ -7115,11 +7145,8 @@ function reorderColumns(table, fromIdx, toIdx, storageKey) {
     var order = [];
     for (var c = 0; c < headerRow.cells.length; c++) order.push(c);
     // Reconstruct from saved or build fresh
-    var sKey = storageKey || LS_COL_ORDER;
-    try {
-        var saved = localStorage.getItem(sKey);
-        if (saved) order = JSON.parse(saved);
-    } catch (e) { /* ignore */ }
+    var kept = orderName || 'columnOrder';
+    order = WIR.reportMemory.read(kept) || order;
     if (order.length !== headerRow.cells.length) {
         order = [];
         for (var cc = 0; cc < headerRow.cells.length; cc++) order.push(cc);
@@ -7127,8 +7154,8 @@ function reorderColumns(table, fromIdx, toIdx, storageKey) {
     var item = order.splice(fromIdx, 1)[0];
     order.splice(toIdx, 0, item);
 
-    if (sKey === LS_COL_ORDER) columnOrder = order;
-    try { localStorage.setItem(sKey, JSON.stringify(order)); } catch (e) { /* ignore */ }
+    if (kept === 'columnOrder') columnOrder = order;
+    WIR.reportMemory.write(kept, order);
 }
 
 function moveCell(row, fromIdx, toIdx) {
@@ -7226,62 +7253,39 @@ function initComparisonTab(data) {
 }
 
 /**
- * A response-time change in percent of the baseline, by ComparisonResult.SamplerDiff's rule: a
- * baseline of 0 followed by any increase is +100%. The payload's p95PctChange/meanPctChange read 0
- * in that case (getP95PctChange guards the division), so Apply re-derives the change from the
- * current value and the delta — otherwise Apply with the run's own thresholds turned REGRESSION
- * into OK.
+ * The figures that cross their limit, as ComparisonResult.SamplerDiff judges them: `change` is a row's own, exact and
+ * worked out by Java (the figures the page shows are rounded, and Apply with the run's own limits then took the mark
+ * off a row whose error rate rose 2.004 points against a limit of 2); a limit below 0, or none, judges nothing.
  */
-function comparisonPctIncrease(curr, delta) {
-    if (curr == null || delta == null) return null;
-    var base = curr - delta;
-    return base > 0 ? (delta / base) * 100.0 : (delta > 0 ? 100.0 : 0);
+function comparisonCrossed(change, limits) {
+    return ['p95', 'errorRate', 'mean', 'p99', 'throughput'].filter(function (figure) {
+        if (!change || change[figure] == null || !(limits[figure] >= 0)) return false;
+        return (figure === 'throughput' ? -change[figure] : change[figure]) > limits[figure];
+    });
 }
 
 function applyComparisonThresholds() {
     /* a pair of two tools is never judged (spec 004, FR-004) */
     if (!globalChartData || !globalChartData.comparisonDiffs || comparisonTwoTools()) return;
 
-    var p95Th = parseFloat(document.getElementById('thP95').value);
-    var errTh = parseFloat(document.getElementById('thErrorRate').value);
-    var meanTh = parseFloat(document.getElementById('thMean').value);
-    var p99Th = parseFloat(document.getElementById('thP99').value);
-    var tpTh = parseFloat(document.getElementById('thThroughput').value);
+    var limit = function (id) { return parseFloat(document.getElementById(id).value); };
+    var limits = { p95: limit('thP95'), errorRate: limit('thErrorRate'), mean: limit('thMean'), p99: limit('thP99'),
+        throughput: limit('thThroughput') };
 
     /* Re-evaluate regression flags client-side: every row, and the Σ Total row by the same rule */
     var judged = globalChartData.comparisonDiffs.slice();
     if (globalChartData.comparisonTotal) judged.push(globalChartData.comparisonTotal);
     judged.forEach(function (diff) {
+        diff.crossed = [];
         if (diff.isNew) { diff.regression = false; return; }
         /* Java counts a removed sampler as a regression whatever the thresholds say: an endpoint
            that stopped being exercised is the change a gate should catch. It carries no deltas,
            so every check below skipped it and Apply cleared the flag. */
         if (diff.removed) { diff.regression = true; return; }
 
-        var regressed = false;
-
-        var p95Pct = comparisonPctIncrease(diff.currP95, diff.deltaP95);
-        if (p95Th >= 0 && p95Pct != null) {
-            if (p95Pct > p95Th) regressed = true;
-        }
-        if (errTh >= 0 && diff.deltaErrorRate != null) {
-            if (diff.deltaErrorRate > errTh) regressed = true;
-        }
-        var meanPct = comparisonPctIncrease(diff.currMean, diff.deltaMean);
-        if (meanTh >= 0 && meanPct != null) {
-            if (meanPct > meanTh) regressed = true;
-        }
-        var p99Pct = comparisonPctIncrease(diff.currP99, diff.deltaP99);
-        if (p99Th >= 0 && p99Pct != null) {
-            if (p99Pct > p99Th) regressed = true;
-        }
-        if (tpTh >= 0 && diff.deltaThroughput != null && diff.currThroughput != null) {
-            var baseTp = diff.currThroughput - diff.deltaThroughput;
-            var tpPct = baseTp > 0 ? ((baseTp - diff.currThroughput) / baseTp) * 100.0 : 0;
-            if (tpPct > tpTh) regressed = true;
-        }
-
-        diff.regression = regressed;
+        /* the figures that crossed their threshold, as Java names them: What Changed says which */
+        diff.crossed = comparisonCrossed(diff.change, limits);
+        diff.regression = diff.crossed.length > 0;
     });
 
     /* Re-render comparison table and What Changed summary */
@@ -7534,6 +7538,44 @@ function whatChangedRequestText(d) {
     });
 }
 
+/**
+ * What made a compared row a regression, as What Changed names it: every figure that crossed its threshold, in the
+ * Compare table's column order, the error rate in points and the others in percent of the baseline
+ * ("+6.7 points Error %, +12.0% Average, +10.1% on the 95% Line"). The changes are the exact ones it is judged by
+ * (comparisonCrossed): from the page's rounded figures, half of a very low throughput read as "0.0%".
+ */
+function regressionFigures(diff) {
+    var crossed = diff.crossed || [], by = diff.change || {};
+    var signed = function (v) { return (v > 0 ? '+' : '') + v.toFixed(1); };
+    var change = {
+        errorRate: function () { return signed(by.errorRate) + ' points ' + figureWord('errorPct'); },
+        mean: function () { return signed(by.mean) + '% ' + figureWord('mean'); },
+        p95: function () { return signed(by.p95) + '% on the ' + figureWord('p95'); },
+        p99: function () { return signed(by.p99) + '% on the ' + figureWord('p99'); },
+        throughput: function () { return signed(by.throughput) + '% ' + figureWord('throughput'); }
+    };
+    return Object.keys(change).filter(function (m) { return crossed.indexOf(m) !== -1; })
+        .map(function (m) { return change[m](); }).join(', ');
+}
+
+/**
+ * What Changed's three lists. Pure. A request is in one list at most: the Compare tab's verdict decides, so one that got
+ * faster and crossed another threshold is worse, never both (it was named in both lists, its fall in P95 quoted
+ * as what made it worse). Worst P95 change first, and the best first among the better.
+ */
+function whatChangedLists(diffs) {
+    var p95 = function (d) { return (d.change && d.change.p95) || 0; };
+    var lists = { regressions: [], improvements: [], newSamplers: [] };
+    diffs.forEach(function (diff) {
+        if (diff.isNew) lists.newSamplers.push(diff);
+        else if (diff.regression) lists.regressions.push(diff);
+        else if (diff.p95PctChange != null && diff.p95PctChange < -5) lists.improvements.push(diff);
+    });
+    lists.regressions.sort(function (a, b) { return p95(b) - p95(a); });
+    lists.improvements.sort(function (a, b) { return p95(a) - p95(b); });
+    return lists;
+}
+
 function initWhatChanged(data) {
     var section = document.getElementById('whatChangedSection');
     var contentDiv = document.getElementById('whatChangedContent');
@@ -7542,34 +7584,10 @@ function initWhatChanged(data) {
 
     var diffs = data.comparisonDiffs;
 
-    /* Categorize samplers */
-    var regressions = [];
-    var improvements = [];
-    var newSamplers = [];
-
-    diffs.forEach(function (diff) {
-        if (diff.isNew) {
-            newSamplers.push(diff);
-            return;
-        }
-        if (diff.regression) {
-            regressions.push(diff);
-        }
-        if (diff.p95PctChange != null && diff.p95PctChange < -5) {
-            improvements.push(diff);
-        }
-    });
-
-    /* Sort regressions: highest p95PctChange first */
-    regressions.sort(function (a, b) {
-        return (b.p95PctChange || 0) - (a.p95PctChange || 0);
-    });
-
-    /* Sort improvements: most negative p95PctChange first (biggest improvement) */
-    improvements.sort(function (a, b) {
-        return (a.p95PctChange || 0) - (b.p95PctChange || 0);
-    });
-
+    var lists = whatChangedLists(diffs);
+    var regressions = lists.regressions;
+    var improvements = lists.improvements;
+    var newSamplers = lists.newSamplers;
 
     /* Truncate sampler name if too long */
     function truncateName(name, maxLen) {
@@ -7597,8 +7615,7 @@ function initWhatChanged(data) {
     var total = data.comparisonTotal;
     var twoTools = comparisonTwoTools(data);
     if (total && total.baselineOverall) {
-        var heads = ['', 'Samples', 'Errors', 'Error %', 'Mean (ms)', 'Median (ms)', 'P90 (ms)', 'P95 (ms)',
-            'P99 (ms)', 'Min (ms)', 'Max (ms)', 'Throughput', 'Recv KB/s'];
+        var heads = [''].concat(CMP_FIGURES.map(function (c) { return FIGURE_NAMES[c]; }));
         /* each run's whole run with its own tool's "not measured": the baseline's tool may not be this run's (spec 004) */
         var runRow = function (run, label, figures, notMeasured) {
             return '<tr data-run="' + run + '"><td>' + escapeHtml(label) + '</td>' +
@@ -7639,7 +7656,7 @@ function initWhatChanged(data) {
         var regNames = topReg.map(function (d) {
             /* A removed sampler has no P95 change to quote; it read "name ( P95)". */
             if (d.removed) return escapeHtml(truncateName(d.name)) + ' (removed)';
-            return escapeHtml(truncateName(d.name)) + ' (' + fmtPct(d.p95PctChange) + ' P95)';
+            return escapeHtml(truncateName(d.name)) + ' (' + regressionFigures(d) + ')';
         });
         html += regNames.join(', ');
         if (regressions.length > 3) html += ', \u2026and ' + (regressions.length - 3) + ' more';
@@ -7652,7 +7669,7 @@ function initWhatChanged(data) {
         html += '<span class="status-badge badge-pass" style="font-size:0.65rem;padding:2px 8px;margin-right:6px;">Improvements (' + improvements.length + ')</span>';
         var topImp = improvements.slice(0, 3);
         var impNames = topImp.map(function (d) {
-            return escapeHtml(truncateName(d.name)) + ' (' + fmtPct(d.p95PctChange) + ' P95)';
+            return escapeHtml(truncateName(d.name)) + ' (' + fmtPct(d.p95PctChange) + ' on the ' + figureWord('p95') + ')';
         });
         html += impNames.join(', ');
         if (improvements.length > 3) html += ', \u2026and ' + (improvements.length - 3) + ' more';
@@ -7808,7 +7825,7 @@ function exportTop5SlowestCsv() {
     if (!globalChartData || !globalChartData.samplers) return;
     var sorted = globalChartData.samplers.slice().sort(function (a, b) { return (b.p95 || 0) - (a.p95 || 0); });
     var top5 = sorted.slice(0, 5);
-    var headers = ['Rank', W('Sampler'), 'P95 (ms)', 'Mean (ms)', 'P99 (ms)', 'Samples', 'Error %'];
+    var headers = ['Rank', W('Sampler')].concat(['p95', 'mean', 'p99', 'samples', 'errorPct'].map(function (c) { return FIGURE_NAMES[c]; }));
     var rows = top5.map(function (s, i) {
         return [i + 1, s.name, fmtNum(s.p95, 2), fmtNum(s.mean, 2), fmtNum(s.p99, 2),
             s.count, fmtNum(s.errorRate, 2)];
@@ -7878,6 +7895,7 @@ WIR.chartStyle = {
     paletteFor: paletteFor,
     palettes: PALETTES,
     darkPalettes: DARK_PALETTES,
+    themeColor: themeColor,
     layoutHandles: layoutHandles,
     labelTextWidth: labelTextWidth,
     layoutChartLabels: layoutChartLabels,
@@ -8078,6 +8096,82 @@ WIR.status = (function () {
         chipsHtml: chipsHtml
     };
 }());
+
+/* ============================================================
+ *  WIR.reportMemory — what this browser remembers for this report alone
+ *
+ *  A reader's own preferences (the theme, the palette, colour-blind mode, the line thickness, which filter rows are shown,
+ *  the transaction switch) are one key for every report, and travel to the next one. What this run's samplers or columns
+ *  shaped stays here, in one record per run, wir_view_<runId>: each table's view under the table's id (WIR.table), and
+ *  under `choices` the custom colours, the filter presets, the chart layouts, the charts a Requests row opens, the column
+ *  orders and the column widths. Two reports of one run (the interim one and its rebuild) share it.
+ *
+ *  Until 5.2.1 those nine were one key each for every report (wir_customColors, wir_filterPresets, ...). They are neither
+ *  read, since nothing says which report they were made in, nor deleted, since a report of that age still reads them.
+ *  With no run id, or where the browser refuses its store, this module remembers nothing and throws nothing.
+ * ============================================================ */
+WIR.reportMemory = (function () {
+    var KEY_PREFIX = 'wir_view_';
+    var CHOICES = 'choices';   // no table is called that
+
+    function storeKey() {
+        var id = (typeof globalChartData !== 'undefined' && globalChartData && globalChartData.runId)
+            || (typeof pageRunId === 'string' && pageRunId) || null;
+        return id ? KEY_PREFIX + id : null;
+    }
+
+    function isRecord(value) {
+        return !!value && typeof value === 'object' && !Array.isArray(value);
+    }
+
+    /* What is kept under the key; empty when that is nothing, or no record (half written, or another's). The next choice
+       then writes over it: left as it is, this report would forget every choice from then on. */
+    function recordAt(key) {
+        try {
+            var kept = JSON.parse(localStorage.getItem(key));
+            return isRecord(kept) ? kept : {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function entry(name) {
+        var key = storeKey();
+        var record = key ? recordAt(key) : {};
+        return record[name] !== undefined ? record[name] : null;
+    }
+
+    function setEntry(name, value) {
+        var key = storeKey();
+        if (!key) return;
+        var record = recordAt(key);
+        record[name] = value;
+        try {
+            localStorage.setItem(key, JSON.stringify(record));
+        } catch (e) { /* the page works; it is only not remembered */ }
+    }
+
+    function choices() {
+        var kept = entry(CHOICES);
+        return isRecord(kept) ? kept : {};
+    }
+
+    return {
+        /* A table's own view, under its id. */
+        readView: entry,
+        writeView: setEntry,
+        /* One of the choices above, by name; null when this report has none. */
+        read: function (name) {
+            var kept = choices();
+            return kept[name] !== undefined ? kept[name] : null;
+        },
+        write: function (name, value) {
+            var kept = choices();
+            kept[name] = value;
+            setEntry(CHOICES, kept);
+        }
+    };
+})();
 
 /* ============================================================
  *  WIR.table — one table experience for every tab (spec 002, US6, FR-060 to FR-068).
@@ -8364,7 +8458,7 @@ WIR.table = (function () {
      * register(id, spec) gives a table its state. The reader's view — sort, Group by, open groups,
      * hidden rows, hidden columns and the table's own choices (`extra`, such as the k6 timings'
      * statistic) — is remembered for this report in this browser, one record per report under
-     * wir_view_<runId> (FR-068), inside a try: a page with no storage works without its memory. The
+     * wir_view_<runId> (FR-068, WIR.reportMemory): where nothing is kept, a table opens as built. The
      * search text and the chips are not remembered, as the Asserts tab never remembered its filters:
      * a report reopened next week to "Showing 4 of 15" reads as a bug, not as a filter left on.
      *
@@ -8372,43 +8466,19 @@ WIR.table = (function () {
      * change the table's own spec.render(what) draws it again: 'query' for a keystroke in the search
      * box (a table may redraw only its body, keeping the caret), anything else for the rest.
      */
-    var VIEW_KEY_PREFIX = 'wir_view_';
     var tables = Object.create(null);
 
-    function viewStoreKey() {
-        var id = (typeof globalChartData !== 'undefined' && globalChartData && globalChartData.runId)
-            || (typeof pageRunId === 'string' && pageRunId) || null;
-        return id ? VIEW_KEY_PREFIX + id : null;
-    }
-
-    function savedViews() {
-        var key = viewStoreKey();
-        if (!key) return {};
-        try {
-            var all = JSON.parse(localStorage.getItem(key) || '{}');
-            return all && typeof all === 'object' ? all : {};
-        } catch (e) {
-            return {};
-        }
-    }
-
     function remember(t) {
-        var key = viewStoreKey();
-        if (!key) return;
-        try {
-            var all = savedViews();
-            var s = t.state;
-            all[t.id] = { sort: s.sort, group: s.group, open: s.open, hidden: s.hidden, hiddenCols: s.hiddenCols,
-                extra: s.extra };
-            localStorage.setItem(key, JSON.stringify(all));
-        } catch (e) { /* the view works; it is only not remembered */ }
+        var s = t.state;
+        WIR.reportMemory.writeView(t.id, { sort: s.sort, group: s.group, open: s.open, hidden: s.hidden,
+            hiddenCols: s.hiddenCols, extra: s.extra });
     }
 
     function register(id, spec) {
         var s = { q: '', statuses: [], group: spec.defaultGroup || '', sort: spec.defaultSort || null,
             hidden: [], hiddenCols: (spec.defaultHiddenColumns || []).slice(), open: {}, unfold: {},
             extra: {} };
-        var saved = savedViews()[id];
+        var saved = WIR.reportMemory.readView(id);
         if (saved && typeof saved === 'object') {
             if (saved.sort && columnOf(spec, saved.sort.col)) {
                 s.sort = { col: saved.sort.col, dir: saved.sort.dir === 'desc' ? 'desc' : 'asc' };
@@ -8818,7 +8888,8 @@ WIR.table = (function () {
             btn.type = 'button';
             btn.className = 'wir-sort-btn';
             btn.id = id + '-sort-' + col;
-            btn.title = 'Sort by ' + c.label;
+            /* Over the button the header's own title (what the column is) would not show */
+            btn.title = (th.title ? th.title + '\n' : '') + 'Sort by ' + c.label;
             /* the header's content moves into the button; a column-resize handle stays the header's own */
             Array.prototype.slice.call(th.childNodes).forEach(function (n) {
                 if (!(n.classList && n.classList.contains('col-resize-handle'))) btn.appendChild(n);
@@ -8828,7 +8899,10 @@ WIR.table = (function () {
             glyph.setAttribute('aria-hidden', 'true');
             btn.appendChild(glyph);
             th.insertBefore(btn, th.firstChild);
-            btn.addEventListener('click', function () { sortBy(id, col); });
+            /* A one-line heading beside a two-line one is only as tall as its text, and the rest of its cell sorts too, as
+               the pointer over it says. The cell listens, not the button drawn over all of it (an ::after): with that,
+               Firefox started no drag of a column by its heading at all. The resize edge stops its own clicks. */
+            th.addEventListener('click', function () { if (!th.wirResizing) sortBy(id, col); });
         });
     }
 
@@ -16048,30 +16122,16 @@ WIR.asserts = (function () {
 
     /* ---------------------------------------------------------------- table cells */
 
-    /* Header text to metric name. Anything absent — Recv KB/s — has no assertable
-       counterpart and gets no button rather than a button that cannot work. */
-    var COLUMN_METRICS = {
-        'Samples': 'sampleCount',
-        'Errors': 'errorCount',
-        'Error %': 'errorRate',
-        'Mean (ms)': 'mean',
-        /* p50, not "median": that is the canonical name MetricRef resolves both spellings
-           to, and the one the editor's metric list offers. Seeding "median" left the form
-           with a metric its own dropdown did not contain. */
-        'Median (ms)': 'p50',
-        'P90 (ms)': 'p90',
-        'P95 (ms)': 'p95',
-        'P99 (ms)': 'p99',
-        'Min (ms)': 'min',
-        'Max (ms)': 'max',
-        'Throughput': 'throughput',
-        /* Now assertable, and named in the unit the column is headed with rather than the bytes
-           the payload carries — see MetricRef.Unit.KILOBYTES_PER_SECOND. This column used to be
-           the documented example of "no assertable counterpart, so no button that cannot work". */
-        'Recv KB/s': 'receivedKbPerSec',
-        'Sent KB/s': 'sentKbPerSec',
-        'Apdex': 'apdex'
-    };
+    /* Header text to metric name. A column absent here gets no button rather than a button that cannot work.
+       median is p50, not "median": that is the canonical name MetricRef resolves both spellings to, and the one
+       the editor's metric list offers. Seeding "median" left the form with a metric its own dropdown did not
+       contain. The byte rates are named in the unit their column is headed with rather than the bytes the payload
+       carries (MetricRef.Unit.KILOBYTES_PER_SECOND). */
+    var COLUMN_METRICS = {};
+    [['samples', 'sampleCount'], ['errors', 'errorCount'], ['errorPct', 'errorRate'], ['mean', 'mean'],
+        ['median', 'p50'], ['p90', 'p90'], ['p95', 'p95'], ['p99', 'p99'], ['min', 'min'], ['max', 'max'],
+        ['throughput', 'throughput'], ['recv', 'receivedKbPerSec'], ['sent', 'sentKbPerSec'], ['apdex', 'apdex']
+    ].forEach(function (c) { COLUMN_METRICS[FIGURE_NAMES[c[0]]] = c[1]; });
 
     /**
      * Put a ⊕ on every assertable metric cell of the samplers table.
@@ -16789,9 +16849,10 @@ WIR.asserts = (function () {
         }).join('');
 
         return '<table class="wir-wz-table" id="wizardSamplerTable">' +
-            '<thead><tr><th></th><th>' + W('Sampler') + '</th><th class="wir-num">Samples</th>' +
-            '<th class="wir-num">Err %</th><th class="wir-num">p95</th>' +
-            '<th class="wir-num">Thr</th></tr></thead><tbody>' +
+            '<thead><tr><th></th><th>' + W('Sampler') + '</th>' +
+            ['samples', 'errorPct', 'p95', 'throughput'].map(function (c) {
+                return '<th class="wir-num">' + figureWord(c) + '</th>';
+            }).join('') + '</tr></thead><tbody>' +
             (rows || '<tr><td colspan="6" class="wir-muted wir-wz-none">' +
                 'No ' + W('sampler') + ' matches that filter.</td></tr>') +
             '</tbody></table>';
@@ -16885,7 +16946,7 @@ WIR.asserts = (function () {
             '</span></div>' +
             '<div class="wir-wz-box" id="wizardMetrics">' + groups + '</div>' +
             '<p class="wir-hint">Every metric the gate can evaluate for a ' + W('sampler') + '. Direction is ' +
-            'inferred: throughput, received KB/s and apdex seed as <em>fail below</em>, ' +
+            'inferred: throughput, received KB/sec and apdex seed as <em>fail below</em>, ' +
             'everything else as ' +
             '<em>fail above</em>.</p>' +
             '</div>';
@@ -17392,7 +17453,7 @@ WIR.asserts = (function () {
         return {
             value: value,
             text: 'run aggregate ' + formatActual(value, unitFor(metric), bands),
-            color: token('--color-success', '#22c55e')
+            color: themeColor(token('--color-success', '#22c55e'))
         };
     }
 
@@ -18141,6 +18202,8 @@ WIR.asserts = (function () {
         /* The key of the first row whose rule is judged under `id` — for specs, which name rules
            by id while every row handler takes a row key (rowKeys). Null when none is. */
         _keyOf: keyOfId,
+        /* Which metric a Requests column asserts, by its heading: what js-unit holds to the template's headings. */
+        _columnMetrics: COLUMN_METRICS,
         /* The table body the tab draws, as markup: what js-unit reads each row's key and handlers
            from, with no DOM. */
         _rulesBody: function () { return rulesBody(); },
@@ -23035,6 +23098,29 @@ WIR.serverKpis = (function () {
         return query === null || query === undefined ? query : String(query).split('${rateWindow}').join(runRateWindow);
     }
 
+    /** RateWindow.parseMillis: the milliseconds of a Prometheus duration, or null when the text is not one. */
+    function rateWindowMillis(text) {
+        var m = /^(?:(\d+)y)?(?:(\d+)w)?(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?(?:(\d+)ms)?$/.exec(text);
+        if (!m) return null;
+        return [31536000000, 604800000, 86400000, 3600000, 60000, 1000, 1].reduce(function (sum, unit, i) {
+            return sum + (m[i + 1] ? Number(m[i + 1]) * unit : 0);
+        }, 0) || null;
+    }
+
+    /**
+     * RateWindow.fillPerMinute: a catalogue query that counts per minute. increase() is the growth over its whole
+     * window, so each is divided back to a minute, increase(x[4m]) * 60 / 240; a one-minute window needs nothing,
+     * and a shorter one is not used: the count is taken over 1m.
+     */
+    function fillPerMinute(query) {
+        var millis = rateWindowMillis(runRateWindow);
+        if (millis !== null && millis < 60000) return String(query).split('${rateWindow}').join('1m');
+        var end = '[${rateWindow}])';
+        var perMinute = millis === null || millis === 60000 ? ''
+            : millis % 1000 === 0 ? ' * 60 / ' + millis / 1000 : ' * 60000 / ' + millis;
+        return fillRateWindow(String(query).split(end).join(end + perMinute));
+    }
+
     /** CatalogueMetric.expandMatch: the two match slots, removed when there is no match. */
     function expandMatch(template, match) {
         var m = match === null || match === undefined || javaTrim(match) === '' ? null : javaTrim(match);
@@ -23050,7 +23136,8 @@ WIR.serverKpis = (function () {
     function catalogueIdentity(type, metric, match) {
         if (metric.queries && typeof metric.queries.prometheus === 'string') {
             /* The window first, then the match: CatalogueMetric.query's order. */
-            return expandMatch(fillRateWindow(metric.queries.prometheus), match);
+            var template = metric.queries.prometheus;
+            return expandMatch(metric.unit === '/min' ? fillPerMinute(template) : fillRateWindow(template), match);
         }
         var m = match === null || match === undefined || javaTrim(match) === '' ? null : javaTrim(match);
         return type.key + ':' + metric.name + (m === null ? '' : '{' + m + '}');
@@ -23927,13 +24014,21 @@ WIR.serverKpis = (function () {
         return best;
     }
 
-    /** Nearest-rank: ceil(p/100 * n), clamped to [1, n]. Divide FIRST, as Java does. */
-    function nearestRank(values, percentile) {
+    /** The rank-th smallest value, counted from 1 and clamped to the values there are; NaN when none. */
+    function valueAt(values, rank) {
         if (!values.length) return NaN;
-        var sorted = values.slice().sort(ascending);
-        var rank = Math.ceil(percentile / 100.0 * sorted.length);
-        rank = Math.max(1, Math.min(sorted.length, rank));
-        return sorted[rank - 1];
+        return values.slice().sort(ascending)[Math.max(1, Math.min(values.length, rank)) - 1];
+    }
+
+    /** ResponseTimeDistribution.rank, JMeter's Aggregate Report's: round(n * p), p a 32-bit float as there. */
+    function percentileOf(values, percentile) {
+        var fraction = Math.fround(Math.fround(percentile) / 100);
+        return valueAt(values, fraction >= 1 ? values.length : Math.round(values.length * fraction));
+    }
+
+    /** A breach budget's level: ceil(p/100 * n), so no larger a share is set aside. Divide FIRST, as Java does. */
+    function nearestRank(values, percentile) {
+        return valueAt(values, Math.ceil(percentile / 100.0 * values.length));
     }
 
     /**
@@ -24046,7 +24141,7 @@ WIR.serverKpis = (function () {
                 points.forEach(function (p) { sum += p[1]; });
                 return fifteenDigits(sum / points.length);
             case 'last': return points[points.length - 1][1];
-            case 'p': return nearestRank(points.map(function (p) { return p[1]; }), reducer.percentile);
+            case 'p': return percentileOf(points.map(function (p) { return p[1]; }), reducer.percentile);
             case 'slope': return slopePerMinute(points);
             default: return NaN;
         }
@@ -24548,6 +24643,13 @@ WIR.serverKpis = (function () {
         return null;
     }
 
+    /** Whether a series of this catalogue metric is in the payload, whatever its query (ServerMetricsPayload.holdsMetric). */
+    function holdsMetric(payload, source, metric, component) {
+        return !!metric && ((payload && payload.series) || []).some(function (s) {
+            return s.metric === metric && s.source === source && sameComponent(s, component);
+        });
+    }
+
     function sameComponent(series, component) {
         return series.component === undefined || series.component === null
             || component === undefined || component === null || series.component === component;
@@ -24708,8 +24810,11 @@ WIR.serverKpis = (function () {
         }
         if (!series) {
             return notJudged(kpi, 'INVALID_RULE', 'no series was collected for query '
-                + kpi.query + ' - the payload was collected against a file that did not declare '
-                + 'this server assert; re-run wir-collect');
+                + kpi.query + ' - ' + (holdsMetric(payload, kpi.source, kpi.metric, kpi.gate)
+                ? 'the payload has ' + kpi.metric + ' under another query, asked by another version of the '
+                + 'report or for another match; re-run wir-collect'
+                : 'the payload was collected against a file that did not declare '
+                + 'this server assert; re-run wir-collect'));
         }
 
         var coverage = series.coverage === null || series.coverage === undefined ? NaN : series.coverage;

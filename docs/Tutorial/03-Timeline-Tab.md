@@ -58,7 +58,7 @@ Every chart has these controls in its header:
 
 | Control | Location | Behavior |
 |---------|----------|----------|
-| **Drag handle** (☰) | Left of title | Drag to reorder charts; order saved to localStorage |
+| **Drag handle** (☰) | Left of title | Drag to reorder charts; the order is remembered for this report |
 | **Hide** | Right of title | Removes the whole chart section; **Show N Hidden Charts** brings it back |
 | **Fullscreen** | Right of title | Expands chart to full viewport; click again to exit |
 | **PNG export** | Chart toolbox (top-right) | Downloads chart as PNG image |
@@ -71,7 +71,7 @@ Every chart has these controls in its header:
 1. Click **Hide** on any chart → the chart is removed from the page
 2. A **"Show N Hidden Charts"** button appears in the toolbar above the charts
 3. Click it → every hidden chart comes back
-4. Hidden chart state and chart order are saved to localStorage
+4. Hidden charts and the chart order are remembered for this report, in this browser
 
 ## Chart Interactions (ECharts)
 
@@ -98,7 +98,7 @@ The Response Time, Throughput and Error Rate charts add two more:
 Every enabled rule judging the charted metric draws its bands as dashed lines — fail in the error
 colour, warn in the warn colour — each labelled with the rule id, which band it is, and the limit.
 On the Response Time chart the charted metric is the one the filter bar's **Metric** toggle picks
-(Mean shows `mean` rules, P95 shows `p95` rules). The strictest fail line is emphasised and the
+(Average shows `mean` rules, P95 shows `p95` rules). The strictest fail line is emphasised and the
 other fail lines dimmed — five identical lines would suggest five independent limits when only one
 can ever be the binding one. Warn lines are never emphasised.
 
@@ -157,7 +157,7 @@ Reveals patterns line charts miss:
 
 ![Metric Toggle](images/06d-metric-toggle.png)
 
-Changing the **Metric** toggle in the filter bar (Mean/P50/P90/P95/P99/Max) affects:
+Changing the **Metric** toggle in the filter bar (Average/P50/P90/P95/P99/Max) affects:
 - Chart 1 (Response Time Over Time) — switches the metric displayed, and which rules draw their
   lines on it
 - Summary tab chart — same metric applied

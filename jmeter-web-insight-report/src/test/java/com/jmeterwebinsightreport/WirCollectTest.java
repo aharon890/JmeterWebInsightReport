@@ -7,6 +7,9 @@ import com.jmeterwebinsightreport.core.parser.JtlParser;
 import com.jmeterwebinsightreport.core.servermetrics.collect.FileSource;
 import com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload;
 import com.jmeterwebinsightreport.core.util.RunIdentity;
+import com.jmeterwebinsightreport.report.exporter.ReportRebuild;
+import com.jmeterwebinsightreport.report.generator.ReportArtifacts;
+import com.jmeterwebinsightreport.report.generator.ReportConfiguration;
 import com.jmeterwebinsightreport.report.servermetrics.ServerMetricsPayloadLoader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -1924,6 +1927,57 @@ class WirCollectTest {
                 recordings), plain.outStream(), plain.errStream(), Collections.<String, String>emptyMap()));
         assertTrue(plain.out().contains("wir-collect: EMPTY bus/rate(x[1m])"), plain.out());
         assertFalse(plain.out().contains("rate window"), "nothing given, nothing to say off Prometheus: " + plain.out());
+    }
+
+    private static final String DEADLOCKS = "sum by (instance) (increase(pg_stat_database_deadlocks{env=\"EU\"}";
+
+    /** Collects one assert on deadlocks, for which no data is a PASS, from what is recorded; the report's verdict line. */
+    private String deadlocksJudgedFrom(String recordedQuery, String value, String scrape, Streams said) throws Exception {
+        ReportData run = new JtlParser().parse(PLAIN_JTL, WirCollect.DEFAULT_TEST_NAME);
+        long start = run.getMetadata().getStartTime().toEpochMilli() / 1000;
+        long end = run.getMetadata().getEndTime().toEpochMilli() / 1000;
+        Path work = Files.createTempDirectory(dir, "deadlocks");
+        Path recordings = Files.createDirectories(work.resolve("rec"));
+        Files.writeString(recordings.resolve(FileSource.filenameFor(recordedQuery)),
+                matrix(start - 1, 1, (int) (end - start) + 3).replaceAll("\"1\\d\\d\"]", '"' + value + "\"]"));
+        Path file = Files.writeString(work.resolve("annotations.json"), "{\"serverMetrics\":{\"environments\":{\"EU\":"
+                + "{}},\"defaultEnv\":\"EU\",\"components\":{\"db\":{\"type\":\"postgres\","
+                + "\"match\":\"env=\\\"${env.name}\\\"\"}},\"asserts\":[{\"id\":\"dl\",\"component\":\"db\","
+                + "\"metric\":\"deadlocks\",\"whenNoData\":\"pass\",\"fail\":{\"gt\":0}}]}}");
+        Path payload = work.resolve("payload.json");
+        assertEquals(0, WirCollect.run(collect(PLAIN_JTL.getPath(), file.toString(), payload.toString(), recordings,
+                "--scrape-interval", scrape), said.outStream(), said.errStream(), Collections.<String, String>emptyMap()),
+                said.out() + said.err());
+        ReportConfiguration config = new ReportConfiguration();
+        config.setOutputDirectory(work.toFile());
+        config.setReportTitle(WirCollect.DEFAULT_TEST_NAME);
+        config.setAnnotationsFile(file.toFile());
+        config.setServerMetricsFile(payload.toFile());
+        ReportArtifacts report = ReportRebuild.generateAndAnnounce(config, run, null, said.outStream(), null);
+        return report.verdictLine().substring(report.verdictLine().indexOf("Server db: "));
+    }
+
+    /**
+     * Version 5.2.1 asked for a count per minute without dividing it by its window. A recording of it holds the metric
+     * under a text nobody asks for any more; "no data" would be wrong, and a PASS where no data is one.
+     */
+    @Test
+    void aCountRecordedByAnEarlierVersionIsNotJudgedAndNeverPassesAsNoData() throws Exception {
+        String[][] earlier = {{"60s", "[4m])"}, {"5s", "[20s])"}};
+        for (String[] e : earlier) {
+            Streams said = new Streams();
+            assertEquals("Server db: NOT JUDGED - 1 declared, 1 not judged",
+                    deadlocksJudgedFrom(DEADLOCKS + e[1] + ")", "2", e[0], said), said.out());
+            assertTrue(said.out().contains("record it again"), "says what to do: " + said.out());
+        }
+        // Recorded again, it is judged; at 15 s an earlier recording is what is asked for still.
+        assertEquals("Server db: FAIL - 1 declared, 1 failed",
+                deadlocksJudgedFrom(DEADLOCKS + "[4m]) * 60 / 240)", "2", "60s", new Streams()));
+        assertEquals("Server db: FAIL - 1 declared, 1 failed",
+                deadlocksJudgedFrom(DEADLOCKS + "[1m]))", "2", "15s", new Streams()));
+        // Nothing recorded under either text is no data, which this assert reads as a PASS.
+        assertEquals("Server db: PASS - 1 declared, 1 passed",
+                deadlocksJudgedFrom("up", "2", "60s", new Streams()));
     }
 
     @Test

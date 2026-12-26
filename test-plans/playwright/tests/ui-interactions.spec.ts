@@ -75,7 +75,7 @@ test.describe('localStorage Persistence', () => {
         samplers: [],
         hiddenColumns: { 9: true } // Min (ms) is index 9
       };
-      localStorage.setItem('wir_filterPresets', JSON.stringify({ '__coltest__': presetData }));
+      (window as any).WIR.reportMemory.write('filterPresets', { '__coltest__': presetData });
     });
 
     // Reload without clearing localStorage
@@ -84,9 +84,8 @@ test.describe('localStorage Persistence', () => {
 
     // Load the preset to restore hidden columns
     await page.evaluate(() => {
-      const raw = localStorage.getItem('wir_filterPresets');
-      if (raw) {
-        const presets = JSON.parse(raw);
+      const presets = (window as any).WIR.reportMemory.read('filterPresets');
+      if (presets) {
         if (presets['__coltest__']) {
           // Hidden columns are tracked in JS var, verify it was set
           // The actual column hiding happens via the column menu interaction

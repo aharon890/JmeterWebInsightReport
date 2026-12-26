@@ -86,9 +86,9 @@ test.describe('Errors Tab — Error Summary table', () => {
     // and filterGenericTable/sortGenericTable read a cell's full text — so typing "failure"
     // matched every row, and the sort compared "500HTTP failure" against "200Non-protocol…".
     expect(trimmed).toContain('Class');
-    expect(trimmed).toContain('Count');
-    expect(trimmed).toContain('% of Errors');
-    expect(trimmed).toContain('% of All Samples');
+    expect(trimmed).toContain('Number of errors');
+    expect(trimmed).toContain('% in errors');
+    expect(trimmed).toContain('% in all samples');
   });
 
   test('search filters rows and clear restores them', async ({ page }) => {
@@ -164,8 +164,8 @@ test.describe('Errors Tab — Error Summary table', () => {
  * cells ("HTTP failure⊕" parses to nothing) and read `Total · · 0 · 100% · 0.00% ·` — 0 errors and
  * 0.00% on E07, where every sample failed. No spec read the row, which is how it shipped.
  *
- * The rule it follows now: the Total is the sum of the rows the table is SHOWING. % of Errors is
- * the share of every error those rows hold, % of All Samples their share of every sample — the
+ * The rule it follows now: the Total is the sum of the rows the table is SHOWING. % in errors is
+ * the share of every error those rows hold, % in all samples their share of every sample — the
  * same two denominators each row's own cells divide by. So its Count is the sum of the Count
  * column above it, its percentages are that sum's exact share — their column's sum up to each
  * row's own rounding to two decimals — and it says 100.00% only when every row is counted.
@@ -191,12 +191,12 @@ async function readErrorTotal(page: Page) {
       samplers: data.map((r) => r.getAttribute('data-sampler')),
       rowCounts: data.reduce((m: Record<string, number>, r) => {
         const name = r.getAttribute('data-sampler') || '';
-        m[name] = (m[name] || 0) + parseInt(text(r, 'Count').replace(/,/g, ''), 10);
+        m[name] = (m[name] || 0) + parseInt(text(r, 'Number of errors').replace(/,/g, ''), 10);
         return m;
       }, {}),
       samplerErrors: Object.fromEntries((d.samplers || []).map((s: any) => [s.name, s.errorCount as number])),
-      shownSum: shown.reduce((s, r) => s + parseInt(text(r, 'Count').replace(/,/g, ''), 10), 0),
-      allSum: data.reduce((s, r) => s + parseInt(text(r, 'Count').replace(/,/g, ''), 10), 0),
+      shownSum: shown.reduce((s, r) => s + parseInt(text(r, 'Number of errors').replace(/,/g, ''), 10), 0),
+      allSum: data.reduce((s, r) => s + parseInt(text(r, 'Number of errors').replace(/,/g, ''), 10), 0),
       errors: d.requestErrorCount as number,
       samples: d.requestSampleCount as number,
       transactions: (d.samplers || []).filter((s: any) => s.isTransactionController).map((s: any) => s.name as string),
@@ -204,9 +204,9 @@ async function readErrorTotal(page: Page) {
         sampler: text(total, 'Sampler'),
         code: text(total, 'Response Code'),
         cls: text(total, 'Class'),
-        count: text(total, 'Count'),
-        pctErrors: text(total, '% of Errors'),
-        pctAll: text(total, '% of All Samples'),
+        count: text(total, 'Number of errors'),
+        pctErrors: text(total, '% in errors'),
+        pctAll: text(total, '% in all samples'),
       } : null,
     };
   });
@@ -386,10 +386,10 @@ test.describe('Errors Tab — Error Details table', () => {
     const trimmed = headers.map(h => h.trim()).filter(h => h.length > 0);
     expect(trimmed).toContain('Time');
     expect(trimmed).toContain('Sampler');
-    expect(trimmed).toContain('Code');
+    expect(trimmed).toContain('Response Code');
     expect(trimmed).toContain('Class');
-    expect(trimmed).toContain('Message');
-    expect(trimmed).toContain('Thread');
+    expect(trimmed).toContain('Response Message');
+    expect(trimmed).toContain('Thread Name');
   });
 
   test('click row expands detail with URL/body, click again collapses', async ({ page }) => {

@@ -33,7 +33,7 @@ test.describe('Compare on the table toolkit [CMP]', () => {
   test('defect 2: Apply keeps the search, the hidden rows and the sort', async ({ page }) => {
     const all = await compareNames(page);
     expect(all.length).toBeGreaterThan(3);
-    await page.locator('#comparisonTable thead th', { hasText: 'Mean (ms)' }).click();
+    await page.locator('#comparisonTable thead th', { hasText: 'Average (ms)' }).click();
     const firstLetter = all[1].slice(0, 2);
     await page.fill(SEARCH('compare'), firstLetter);
     const hideable = page.locator('#comparisonTable tbody tr:visible button.wir-row-hide, #comparisonTable tbody tr:visible button.row-hide-btn');
@@ -49,7 +49,7 @@ test.describe('Compare on the table toolkit [CMP]', () => {
       const n = document.querySelectorAll('#comparisonTable thead th').length;
       const order = Array.from({ length: n }, (_, i) => i);
       [order[0], order[1]] = [order[1], order[0]];
-      localStorage.setItem('wir_compareColumnOrder', JSON.stringify(order));
+      (window as any).WIR.reportMemory.write('compareColumnOrder', order);
     });
     await page.reload();
     await page.waitForFunction(() => (window as any).globalChartData);
@@ -66,21 +66,21 @@ test.describe('Compare on the table toolkit [CMP]', () => {
 
   test('defect 4: after a column moves, Columns hides the column it names', async ({ page }) => {
     await page.locator('#tab-compare button', { hasText: /^Columns/ }).first().click();
-    await page.locator('#tab-compare label', { hasText: 'P95 (ms)' }).locator('input').uncheck();
-    await expect(page.locator('#comparisonTable thead th', { hasText: 'P95 (ms)' })).toBeHidden();
+    await page.locator('#tab-compare label', { hasText: '95% Line (ms)' }).locator('input').uncheck();
+    await expect(page.locator('#comparisonTable thead th', { hasText: '95% Line (ms)' })).toBeHidden();
     // a column dragged across it, as the header's drag and drop moves it
     await page.evaluate(() => {
       const table = document.getElementById('comparisonTable') as HTMLTableElement;
-      (window as any).reorderColumns(table, 2, 10, 'wir_compareColumnOrder');
+      (window as any).reorderColumns(table, 2, 10, 'compareColumnOrder');
     });
     // hiding a second column applies the hidden columns again: by position, the old menu showed P95 and hid P99
     const min = page.locator('#tab-compare label', { hasText: 'Min (ms)' }).locator('input');
     if (!(await min.isVisible())) await page.locator('#tab-compare button', { hasText: /^Columns/ }).first().click();
     await min.uncheck();
-    await expect(page.locator('#comparisonTable thead th', { hasText: 'P95 (ms)' })).toBeHidden();
+    await expect(page.locator('#comparisonTable thead th', { hasText: '95% Line (ms)' })).toBeHidden();
     await expect(page.locator('#comparisonTable thead th', { hasText: 'Min (ms)' })).toBeHidden();
-    await expect(page.locator('#comparisonTable thead th', { hasText: 'P99 (ms)' })).toBeVisible();
-    await expect(page.locator('#comparisonTable thead th', { hasText: 'Samples' })).toBeVisible();
+    await expect(page.locator('#comparisonTable thead th', { hasText: '99% Line (ms)' })).toBeVisible();
+    await expect(page.locator('#comparisonTable thead th', { hasText: '# Samples' })).toBeVisible();
   });
 
   test('the chips are the comparison\'s statuses, with counts, and Group by puts each status together', async ({ page }) => {
@@ -203,12 +203,12 @@ test.describe('Requests on the table toolkit [E02]', () => {
   });
 
   test('the sort and the hidden rows are remembered for this report', async ({ page }) => {
-    await page.locator('#samplerTable thead th', { hasText: 'P95 (ms)' }).click();
-    await expect(page.locator('#samplerTable thead th', { hasText: 'P95 (ms)' })).toHaveAttribute('aria-sort', /ending/);
+    await page.locator('#samplerTable thead th', { hasText: '95% Line (ms)' }).click();
+    await expect(page.locator('#samplerTable thead th', { hasText: '95% Line (ms)' })).toHaveAttribute('aria-sort', /ending/);
     await page.reload();
     await page.waitForFunction(() => (window as any).globalChartData);
     await switchTab(page, 'samplers');
-    await expect(page.locator('#samplerTable thead th', { hasText: 'P95 (ms)' })).toHaveAttribute('aria-sort', /ending/);
+    await expect(page.locator('#samplerTable thead th', { hasText: '95% Line (ms)' })).toHaveAttribute('aria-sort', /ending/);
   });
 });
 
@@ -446,6 +446,44 @@ test.describe('The Requests table keeps 4.5.1\'s width [E02]', () => {
     await expect(page.locator('#samplerTable thead th[aria-sort]')).toHaveCount(1);
     w = await fit();
     expect(w.table, 'sorted, one arrow (about 17 px; fifteen made it 100 px over)').toBeLessThanOrEqual(w.card + 24);
+  });
+});
+
+test.describe('Headings of two lines [E02]', () => {
+  // The Aggregate Report's names are longer ("95% Line (ms)", "Received KB/sec"), so the Requests header takes two lines
+  // at every width. A one-line heading beside them left the upper half of its cell a pointer cursor that did nothing.
+  test('a click anywhere in a heading\'s cell sorts, and its right edge still resizes', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await loadClean(page, 'E02');
+    await switchTab(page, 'samplers');
+    const th = page.locator('#samplerTable thead th', { hasText: 'Throughput' });
+    const box = (await th.boundingBox())!;
+    const spots: [string, number, number][] = [['top left', 4, 4], ['the middle', box.width / 2, box.height / 2],
+      ['bottom right, beside the resize edge', box.width - 12, box.height - 5]];
+    let sort: string | null = null;
+    for (const [where, x, y] of spots) {
+      await th.click({ position: { x, y } });
+      const now = await th.getAttribute('aria-sort');
+      expect(now, `a click at ${where}`).toMatch(/ending/);
+      expect(now, `a click at ${where} turns the sort`).not.toBe(sort);
+      sort = now;
+    }
+    const now = (await th.boundingBox())!;   // the sort arrow made the column wider
+    const edge = await page.evaluate(([x, y]) => (document.elementFromPoint(x, y) as HTMLElement).className,
+      [now.x + now.width - 3, now.y + now.height / 2]);
+    expect(edge, 'the cell\'s right edge is the resize handle').toContain('col-resize-handle');
+  });
+
+  test('"# Samples" stays on one line', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await loadClean(page, 'E02');
+    await switchTab(page, 'samplers');
+    const lines = await page.locator('#samplerTable thead th', { hasText: '# Samples' }).locator('button').evaluate((b) => {
+      const r = document.createRange();
+      r.selectNodeContents(b.firstChild!);
+      return r.getClientRects().length;
+    });
+    expect(lines).toBe(1);
   });
 });
 

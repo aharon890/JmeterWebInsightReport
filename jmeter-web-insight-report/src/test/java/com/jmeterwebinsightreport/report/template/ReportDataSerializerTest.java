@@ -534,15 +534,16 @@ class ReportDataSerializerTest {
     }
 
     @Test
-    void thePayloadCarriesTheApdexThresholdTheScoresWereComputedAgainst() throws JsonProcessingException {
-        // "apdex fell below 0.8" says nothing without T. An apdex rule asserts that
-        // configuration as much as the score, so the report shows T beside any such rule —
-        // and cannot until the number is in the payload.
+    void thePayloadCarriesTheApdexThresholdsTheScoresWereComputedAgainst() throws JsonProcessingException {
+        // "apdex fell below 0.8" says nothing without T and F. An apdex rule asserts that
+        // configuration as much as the score, so the report shows them beside any such rule —
+        // and cannot until the numbers are in the payload.
         ReportData data = createMinimalReportData();
-        data.setApdexThreshold(750.0);
+        data.setApdexThresholds(new com.jmeterwebinsightreport.core.model.ApdexThresholds(750, 1800));
 
         JsonNode json = objectMapper.readTree(ChartDataJson.of(data));
         assertEquals(750.0, json.get("apdexThreshold").asDouble(), 0.001);
+        assertEquals(1800.0, json.get("apdexToleratedThreshold").asDouble(), 0.001);
     }
 
     @Test
@@ -1057,6 +1058,43 @@ class ReportDataSerializerTest {
         assertTrue(removed.get("removed").asBoolean());
         assertFalse(removed.has("currSamples"), "there are no current-side figures to report");
         assertEquals(300, removed.get("baseSamples").asLong());
+    }
+
+    @Test
+    void aComparedRowNamesTheFiguresThatCrossedAThreshold() throws Exception {
+        ReportData baseline = createFullReportData();
+        ReportData current = createFullReportData();
+        com.jmeterwebinsightreport.core.model.SamplerStatistics worse = current.getSamplerStatistics().get(0);
+        worse.setPercentile95(worse.getPercentile95() * 0.5);        // faster
+        worse.setErrorRate(worse.getErrorRate() + 6.7);              // and failing more often
+        JsonNode diffs = comparedChartData(baseline, current).get("comparisonDiffs");
+        assertTrue(diffs.get(0).path("regression").asBoolean());
+        assertEquals("[\"errorRate\"]", diffs.get(0).path("crossed").toString());
+        assertFalse(diffs.get(1).path("regression").asBoolean(true));
+        assertEquals("[]", diffs.get(1).path("crossed").toString());
+    }
+
+    /** The page's Apply judges again by these: from the rounded figures, 2.004 points over a limit of 2 read as 2. */
+    @Test
+    void aComparedRowCarriesTheExactChangesItIsJudgedBy() throws Exception {
+        ReportData baseline = createFullReportData();
+        ReportData current = createFullReportData();
+        com.jmeterwebinsightreport.core.model.SamplerStatistics was = baseline.getSamplerStatistics().get(0);
+        com.jmeterwebinsightreport.core.model.SamplerStatistics is = current.getSamplerStatistics().get(0);
+        was.setErrorRate(1);
+        is.setErrorRate(3.004);
+        was.setThroughput(0.004);
+        is.setThroughput(0.002);
+        was.setPercentile95(0);
+        is.setPercentile95(7);
+        JsonNode diffs = comparedChartData(baseline, current).get("comparisonDiffs");
+        JsonNode change = diffs.get(0).get("change");
+        assertEquals(2.004, change.get("errorRate").asDouble(), 1e-9);
+        assertEquals(2.0, diffs.get(0).get("deltaErrorRate").asDouble(), 1e-9, "what the page shows");
+        assertEquals(-50, change.get("throughput").asDouble(), 1e-9);
+        assertEquals(100, change.get("p95").asDouble(), 1e-9, "from nothing to something");
+        assertEquals(0, change.get("mean").asDouble(), 1e-9);
+        assertEquals("[\"p95\",\"errorRate\"]", diffs.get(0).path("crossed").toString());
     }
 
     // --- Spec 004: the payload names the pair's tools ---

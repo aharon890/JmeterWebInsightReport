@@ -1,5 +1,6 @@
 package com.jmeterwebinsightreport.core.stats;
 
+import com.jmeterwebinsightreport.core.model.ApdexThresholds;
 import com.jmeterwebinsightreport.core.model.PercentileSource;
 import com.jmeterwebinsightreport.core.model.SamplerStatistics;
 
@@ -41,26 +42,27 @@ class SamplerAggregator {
      *  the sampler actually occupied, not just the window in which it started requests. */
     private long lastSampleEnd = Long.MIN_VALUE;
 
-    /** Apdex threshold this aggregator counts against, fixed when it is created. */
-    private final double configuredApdexThreshold;
+    /** The T and F this aggregator counts against, fixed when it is created. */
+    private final ApdexThresholds configuredApdex;
+    /** The samples the Apdex is over: every one but a transaction with nothing inside it, which JMeter's HTML
+     *  report leaves out of its Apdex table and the Aggregate Report counts among the samples. */
+    private long apdexSampleCount;
     /** Successful samples with responseTime <= T. Apdex is defined on t <= T, and a t-digest
      *  CDF interpolates, so mass sitting exactly on the threshold contributes only half a
      *  sample: 100 successes all at exactly 500 ms with T=500 scored 0.75 instead of 1.00.
      *  Counting the boundary exactly removes that error entirely. */
     private long satisfiedCount;
-    /** Successful samples with T < responseTime <= 4T. */
+    /** Successful samples with T < responseTime <= F, JMeter's frustration threshold and not 4T. */
     private long toleratingCount;
 
     SamplerAggregator(String samplerName) {
-        this(samplerName, DEFAULT_APDEX_THRESHOLD);
+        this(samplerName, ApdexThresholds.DEFAULT);
     }
 
-    SamplerAggregator(String samplerName, double apdexThreshold) {
+    SamplerAggregator(String samplerName, ApdexThresholds apdex) {
         this.samplerName = samplerName;
-        this.configuredApdexThreshold = apdexThreshold > 0 ? apdexThreshold : DEFAULT_APDEX_THRESHOLD;
+        this.configuredApdex = apdex;
     }
-
-    static final double DEFAULT_APDEX_THRESHOLD = 500;
 
     synchronized void addSample(long responseTime, boolean isSuccess,
                                  long bytesReceived, long bytesSent, long timestamp,
@@ -79,7 +81,7 @@ class SamplerAggregator {
                                  long bytesReceived, long bytesSent, long timestamp, long endTime,
                                  long connectTime, long latency) {
         addSample(responseTime, isSuccess, bytesReceived, bytesSent, timestamp, endTime,
-                connectTime, latency, 1, isSuccess ? 0 : 1);
+                connectTime, latency, 1, isSuccess ? 0 : 1, true);
     }
 
     /**
@@ -89,13 +91,13 @@ class SamplerAggregator {
      *        samples of {@code responseTime / samples} ms each (whole ms, as JMeter divides a Long),
      *        and its bytes once (B6).
      * @param errors how many of them failed ({@code SampleResult.getErrorCount()})
+     * @param inApdex whether the Apdex counts them
      */
     synchronized void addSample(long responseTime, boolean isSuccess,
                                  long bytesReceived, long bytesSent, long timestamp, long endTime,
-                                 long connectTime, long latency, long samples, long errors) {
+                                 long connectTime, long latency, long samples, long errors, boolean inApdex) {
         long n = Math.max(1, samples);
         long failed = Math.min(n, Math.max(0, errors));
-        long ok = n - failed;
         long each = responseTime / n;
         double eachExact = (double) responseTime / n;
         sampleCount += n;
@@ -113,13 +115,8 @@ class SamplerAggregator {
         lastTimestamp = Math.max(lastTimestamp, timestamp);
         lastSampleEnd = Math.max(lastSampleEnd, endTime);
         responseTimes.add(each, n);
-        if (ok > 0) {
-            successResponseTimes.add(each, ok);
-            if (each <= configuredApdexThreshold) {
-                satisfiedCount += ok;
-            } else if (each <= configuredApdexThreshold * 4) {
-                toleratingCount += ok;
-            }
+        if (inApdex) {
+            addToApdex(responseTime, n, failed);
         }
 
         if (connectTime >= 0) {
@@ -129,6 +126,21 @@ class SamplerAggregator {
         if (latency >= 0) {
             sumLatency += latency;
             latencyCount++;
+        }
+    }
+
+    /** Count a result in the Apdex and in nothing else; {@link #addSample} counts it in both. */
+    synchronized void addToApdex(long responseTime, long samples, long errors) {
+        long ok = samples - errors;
+        long each = responseTime / samples;
+        apdexSampleCount += samples;
+        if (ok > 0) {
+            successResponseTimes.add(each, ok);
+            if (each <= configuredApdex.satisfied()) {
+                satisfiedCount += ok;
+            } else if (each <= configuredApdex.tolerated()) {
+                toleratingCount += ok;
+            }
         }
     }
 
@@ -167,10 +179,10 @@ class SamplerAggregator {
     }
 
     synchronized SamplerStatistics toStatistics() {
-        return toStatistics(configuredApdexThreshold);
+        return toStatistics(configuredApdex);
     }
 
-    synchronized SamplerStatistics toStatistics(double apdexThreshold) {
+    synchronized SamplerStatistics toStatistics(ApdexThresholds apdexThresholds) {
         SamplerStatistics stats = new SamplerStatistics();
         stats.setSamplerName(samplerName);
         stats.setSampleCount(sampleCount);
@@ -228,35 +240,36 @@ class SamplerAggregator {
 
         // Apdex computation — failures are frustrated regardless of speed (Apdex standard).
         // satisfied/tolerating are counted only among successful samples; the denominator is
-        // the full sample count, so failed samples pull the score down.
+        // every sample the Apdex counts, so failed samples pull the score down.
         if (sampleCount > 0) {
-            double apdexT = apdexThreshold > 0 ? apdexThreshold : DEFAULT_APDEX_THRESHOLD;
             double satisfied;
             double tolerating;
-            if (apdexT == configuredApdexThreshold) {
-                // Exact counts — no interpolation, so samples landing exactly on T or 4T are
+            if (apdexThresholds.equals(configuredApdex)) {
+                // Exact counts — no interpolation, so samples landing exactly on T or F are
                 // classified by Apdex's own "t <= T" rule instead of being split in half.
                 satisfied = satisfiedCount;
                 tolerating = toleratingCount;
             } else {
-                // The caller asked for a threshold this aggregator did not count against
-                // (only reachable if the threshold is changed after sampling starts). Fall
+                // The caller asked for thresholds this aggregator did not count against
+                // (only reachable if they are changed after sampling starts). Fall
                 // back to the distribution, evaluating just above the boundary so an integer-ms
                 // sample equal to T still counts as satisfied.
-                long okCount = sampleCount - errorCount;
+                long okCount = successResponseTimes.getCount();
                 satisfied = 0;
                 tolerating = 0;
                 if (okCount > 0) {
-                    double satisfiedFraction = successResponseTimes.getCdf(apdexT + 0.5);
+                    double satisfiedFraction = successResponseTimes.getCdf(apdexThresholds.satisfied() + 0.5);
                     double toleratingFraction =
-                            successResponseTimes.getCdf(apdexT * 4 + 0.5) - satisfiedFraction;
+                            successResponseTimes.getCdf(apdexThresholds.tolerated() + 0.5) - satisfiedFraction;
                     satisfied = okCount * satisfiedFraction;
                     tolerating = okCount * toleratingFraction;
                 }
             }
-            double apdex = (satisfied + tolerating / 2.0) / sampleCount;
-            // Three decimals, as JMeter's HTML report writes an Apdex (toFixed(3)), rounded once
-            stats.setApdexScore(Math.round(apdex * 1000.0) / 1000.0);
+            // Three decimals, as JMeter's HTML report writes an Apdex (toFixed(3)), rounded once.
+            // No score (NaN) for transactions with nothing inside them alone: JMeter gives them no row.
+            stats.setApdexScore(apdexSampleCount == 0 ? Double.NaN
+                    : Math.round((satisfied + tolerating / 2.0) / apdexSampleCount * 1000.0) / 1000.0);
+            stats.setApdexSampleCount(apdexSampleCount);
             stats.setApdexSatisfied(satisfied);
             stats.setApdexTolerating(tolerating);
         }

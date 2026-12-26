@@ -85,11 +85,7 @@ public final class ResponseTimeDistribution implements PercentileSource {
         if (total == 0) {
             return 0.0;
         }
-        double fraction = (float) percentile / 100f;
-        if (fraction >= 1.0) {
-            return values[size - 1];
-        }
-        long target = Math.round(total * fraction);
+        long target = rank(total, percentile);
         for (int i = 0; i < size; i++) {
             target -= counts[i];
             if (target <= 0) {
@@ -97,6 +93,15 @@ public final class ResponseTimeDistribution implements PercentileSource {
             }
         }
         return values[size - 1];
+    }
+
+    /**
+     * Which of {@code count} sorted values a percentile (0-100) is, counted from 1: the rule {@link #getPercentile}
+     * states, for the response times and for a server metric's points alike.
+     */
+    public static long rank(long count, double percentile) {
+        double fraction = (float) percentile / 100f;
+        return fraction >= 1.0 ? count : Math.max(1, Math.round(count * fraction));
     }
 
     /** The fraction of samples at or below {@code value} (0.0 to 1.0); 0 when nothing was recorded. */

@@ -199,7 +199,7 @@ A target that did select samplers, none of which recorded a sample, says that in
 
 That one is a thread group that never started, or a run that stopped early, not a typo.
 
-**A parked rule is dimmed, not hidden.** `"enabled": false` keeps a rule in the file without
+**A parked rule is greyed, not hidden.** `"enabled": false` keeps a rule in the file without
 evaluating it, and you should still be able to see it is there.
 
 **NOT JUDGED and DISABLED never look like a pass.** They take a neutral grey, because they are
@@ -464,7 +464,7 @@ Two guarantees, both covered by tests:
 
 ## Seeding a rule from a number
 
-In the **Samplers** tab, every assertable metric cell has a faint ⊕. Click it and the editor
+In the **Samplers** tab, every assertable metric cell has a small grey ⊕. Click it and the editor
 opens targeting that sampler and metric, with bands already seeded from the observed value:
 
 - **fail** = observed + 20 %, rounded to a number a person would have chosen — 1925 ms seeds
@@ -473,7 +473,7 @@ opens targeting that sampler and metric, with bands already seeded from the obse
   warn takes that value, so the new rule passes the run it was seeded from instead of warning on it.
   1925 ms seeds warn 2233, not 2000.
 
-For **throughput**, **received KB/s** and **apdex** the direction flips automatically: worse
+For **throughput**, **received KB/sec** and **apdex** the direction flips automatically: worse
 means smaller there, so the seeded bands are floors (`<`) below the observed value.
 
 The mini badge beside each sampler name is the worst verdict of the rules judging it. Click it
@@ -527,7 +527,7 @@ A ceiling's fail band is first rounded up to a number a person would have chosen
 Each band is then rounded to the nearest whole millisecond, or to two decimals, unless that would
 put it across the value it was seeded from, or put a warn band on that value; then it is rounded
 away from the run instead. So every rule the wizard creates passes this run as written, with one exception:
-a throughput, received KB/s or apdex below 0.01. Its fail band cannot go lower than 0.01, the
+a throughput, received KB/sec or apdex below 0.01. Its fail band cannot go lower than 0.01, the
 smallest floor two decimals can write, so it sits above the run and the rule FAILs as soon as it
 is created. At Tolerance 0 a fail band can sit exactly on the observed value, which still passes.
 A warn band with no room left between the run and the fail band is left out.

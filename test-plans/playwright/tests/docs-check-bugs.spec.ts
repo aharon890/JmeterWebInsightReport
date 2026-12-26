@@ -35,24 +35,33 @@ test.describe('Compare Apply keeps Java\'s regression rule [CMP]', () => {
     });
     expect(r.regression).toBe(true);
     expect(r.summary).toContain('Gone sampler (removed)');
-    expect(r.summary).not.toContain('Gone sampler ( P95)');
+    expect(r.summary).not.toContain('Gone sampler ( on the 95% Line)');
   });
 
-  test('a baseline P95 of 0 followed by any increase is +100% on Apply, as in Java', async ({ page }) => {
+  test('Apply judges by the exact changes, not by the rounded figures the page shows', async ({ page }) => {
     await loadClean(page, 'CMP');
     await switchTab(page, 'compare');
-    const regression = await evaluate(page, () => {
+    const rows = await evaluate(page, () => {
       const w = window as any;
       const diffs = w.globalChartData.comparisonDiffs;
       const template = diffs.find((d: any) => !d.isNew && !d.removed);
-      // Java ships p95PctChange 0 when the baseline is 0 (getP95PctChange guards the division)
-      diffs.push(Object.assign({}, template, { name: 'Was zero', currP95: 50, deltaP95: 50,
-        p95PctChange: 0, deltaErrorRate: 0, regression: true }));
-      (document.getElementById('thP95') as HTMLInputElement).value = '10';
+      const same = { p95: 0, errorRate: 0, mean: 0, p99: 0, throughput: 0 };
+      const add = (name: string, change: object, shown: object) => diffs.push(Object.assign({}, template, shown,
+        { name, change: Object.assign({}, same, change), regression: false, crossed: [] }));
+      add('just over the error limit', { errorRate: 2.004 }, { deltaErrorRate: 2 });
+      add('on the error limit', { errorRate: 2 }, { deltaErrorRate: 2 });
+      // 0.004 requests a second down to 0.002: both read 0 with two decimals
+      add('half as fast', { throughput: -50 }, { currThroughput: 0, deltaThroughput: 0 });
+      for (const [field, limit] of [['thP95', 10], ['thErrorRate', 2], ['thMean', -1], ['thP99', -1], ['thThroughput', 20]]) {
+        (document.getElementById(String(field)) as HTMLInputElement).value = String(limit);
+      }
       w.applyComparisonThresholds();
-      return diffs.find((d: any) => d.name === 'Was zero').regression;
+      return ['just over the error limit', 'on the error limit', 'half as fast'].map((name) => {
+        const row = diffs.find((d: any) => d.name === name);
+        return [row.regression, row.crossed.join(), w.regressionFigures(row)];
+      });
     });
-    expect(regression).toBe(true);
+    expect(rows).toEqual([[true, 'errorRate', '+2.0 points Error %'], [false, '', ''], [true, 'throughput', '-50.0% Throughput']]);
   });
 
   test('Samples deltas are neutral, not red [CMP]', async ({ page }) => {
@@ -165,17 +174,29 @@ test.describe('Errors tab [E05]', () => {
 
 test.describe('Copy that used to say what the code does not [E25]', () => {
 
-  test('Copy Summary copies the P95/P99 labels without the verdict badge', async ({ page }) => {
+  test('Copy Summary copies the 95% and 99% Line labels without the verdict badge', async ({ page }) => {
     await loadClean(page, 'E25');
-    const html = await evaluate(page, () => {
+    // Only a rule on the whole run draws the badge, and no fixture has one: it is put in here, as report.html writes it.
+    // The first copy is of a badge the page does not know as one, so it shows that the check sees a verdict that is kept.
+    const copyWithBadge = (cls: string) => page.evaluate((c: string) => {
+      document.querySelectorAll('.badge-put-in').forEach((b) => b.remove());
+      const labels = Array.from(document.querySelectorAll('#tab-summary .card-label'))
+        .filter((l) => /^9[59]% Line, whole run/.test(l.textContent!.trim()));
+      labels.forEach((l) => l.insertAdjacentHTML('beforeend', `<span class="badge-put-in ${c}">FAIL</span>`));
       let copied = '';
       (window as any).fallbackCopyText = (t: string) => { copied = t; };
       Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
       (window as any).copySummaryAsHtml();
-      return copied;
-    });
-    expect(html).toContain('P95, whole run');
-    expect(html).not.toMatch(/P95, whole run\s*(PASS|WARN|FAIL)/);
+      return { badges: labels.length, copied };
+    }, cls);
+    const verdict = /9[59]% Line, whole run\s*(PASS|WARN|FAIL)/g;
+    const kept = await copyWithBadge('no-badge-of-the-page');
+    expect(kept.copied.match(verdict), 'a verdict that is kept is seen on both').toHaveLength(2);
+    const html = await copyWithBadge('assert-badge-mini assert-badge-inline');
+    expect(html.badges).toBe(2);
+    expect(html.copied).toContain('95% Line, whole run');
+    expect(html.copied).toContain('99% Line, whole run');
+    expect(html.copied).not.toMatch(verdict);
   });
 
   test('the shipped page no longer says "nothing is hidden" or "drop it next to the JTL"', async ({ page }) => {
@@ -183,6 +204,6 @@ test.describe('Copy that used to say what the code does not [E25]', () => {
     const src = await page.content();
     expect(src).not.toContain('nothing is hidden');
     expect(src).not.toContain('drop it next to the JTL');
-    expect(src).toContain('received KB/s and apdex seed as');
+    expect(src).toContain('received KB/sec and apdex seed as');
   });
 });

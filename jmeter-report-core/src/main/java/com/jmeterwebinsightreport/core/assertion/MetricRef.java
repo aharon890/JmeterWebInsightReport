@@ -43,7 +43,7 @@ public final class MetricRef {
          *
          * <p>The underlying figure is bytes/sec and the samplers table renders it as
          * {@code receivedBytesPerSec / 1024}. Naming the metric in bytes would have meant a
-         * tester reading "976" off the Recv KB/s column and writing a threshold of 999424 —
+         * tester reading "976" off the Received KB/sec column and writing a threshold of 999424 —
          * assertable and displayed have to be the same number or the ⊕ beside that cell is a
          * trap. The division happens in {@link #valueFor}, once, on both sides.
          */

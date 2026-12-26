@@ -127,6 +127,33 @@ test('no point is no level, two points are a slope, and ranking leaves the serie
     assert.ok(Math.abs(SK._slopePerMinute(at([0, 5], [1, 7])) - 120) < 1e-9, '2 a second');
 });
 
+/* What StatCalculatorLong.getPercentPoint, the class of JMeter's Aggregate Report, answers for the same numbers. */
+const percentile = (kind, values) => judge({
+    window: { start: 0, end: (values.length - 1) * 1000 },
+    instances: [values.map((v, i) => [i * 1000, v])], kpi: { reduce: { kind } }
+}).actual;
+
+test("a percentile is the value JMeter's Aggregate Report takes", () => {
+    const readings = [95, 95];
+    for (let v = 10; v < 39; v++) readings.push(v);
+    assert.strictEqual(percentile('p50', readings), 25);
+    assert.strictEqual(percentile('p90', readings), 37);
+    assert.strictEqual(percentile('p95', readings), 38, 'round(29.45) is the 29th of 31, not the 30th');
+    assert.strictEqual(percentile('p99', readings), 95);
+    assert.strictEqual(percentile('p90', [1, 2, 3, 4, 5]), 4, '0.9f is a hair under 0.9, so 4.5 rounds down');
+    assert.strictEqual(percentile('p0.1', [1, 2, 3, 4, 5]), 1, 'never below the smallest');
+});
+
+test('one peak in every 1,000 points is what p99.9 leaves out, at exactly 1,000 points too', () => {
+    const withPeaks = (n, peaks) => Array.from({ length: n }, (_, i) => (i < peaks ? 95 : 10 + i % 30));
+    assert.strictEqual(percentile('p99.9', withPeaks(999, 2)), 95);
+    for (const k of [1, 2, 3]) {
+        assert.strictEqual(percentile('p99.9', withPeaks(k * 1000, k)), 39, k + ',000 points');
+        assert.strictEqual(percentile('p99.9', withPeaks(k * 1000 + 1, k)), 39, k + ',001 points');
+        assert.strictEqual(percentile('p99.9', withPeaks(k * 1000, k + 1)), 95, 'one peak more');
+    }
+});
+
 test('a breach budget sets aside that share of the worst points in either direction', () => {
     const instances = [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v, i) => [i * 1000, v])];
     // 30 % of 10 points may be worse: the 7th smallest for a maximum, the 3rd smallest for a minimum (nearest rank).
@@ -256,6 +283,22 @@ test('a not-judged row says the number it measured only where a window of its to
     assert.strictEqual(measured({ sustainedFor: '2500ms' }), null, 'two and a half steps: refused were the coverage enough');
     assert.strictEqual(measured({ breachBudget: 0.5 }), 7);
     assert.strictEqual(measured({ sustainedFor: '2500ms' }, { stepMillis: 0 }), 7, 'no step to be a whole number of');
+});
+
+test('a metric collected under another query is not blamed on the file', () => {
+    /* ServerJudgeEdgesTest holds the build to the same words. */
+    const config = SK.configFromDocument({ collection: {} });
+    const asked = SK.kpisFromDocument({ components: { c: { type: 'postgres' } },
+        asserts: [{ component: 'c', metric: 'deadlocks', fail: { gt: 0 } }] })[0];
+    const why = (metric, component) => SK.evaluate([asked], config,
+        payload({ instances: [each(1, 0, 1)], series: { metric, component } }), { samplers: [], overall: {} })[0].notJudgedDetail;
+    const start = 'no series was collected for query ' + asked.query + ' - ';
+    const undeclared = start + 'the payload was collected against a file that did not declare this server assert; re-run wir-collect';
+    assert.strictEqual(why('deadlocks', 'c'), start + 'the payload has deadlocks under another query, asked by another'
+        + ' version of the report or for another match; re-run wir-collect');
+    assert.strictEqual(why('commits', 'c'), undeclared);
+    assert.strictEqual(why('deadlocks', 'other'), undeclared);
+    assert.strictEqual(why(undefined, 'c'), undeclared);
 });
 
 test('a series the collector could not deliver keeps the coverage it reported, and none is not counted', () => {

@@ -174,6 +174,197 @@ class ArtifactPublicationTest {
         assertEquals(0, strayTempFiles(), "and the abandoned staging files are cleaned up");
     }
 
+    /**
+     * A page whose chart data is a file of its own is no report without it: the data is staged first, so when it
+     * cannot be published nothing else is, and the earlier set in the directory is whole.
+     */
+    @Test
+    void nothingIsPublishedOnceTheChartDataHasFailed() throws IOException {
+        File data = file("data.js");
+        File html = file("report.html");
+        File json = file("report.json");
+        Files.writeString(html.toPath(), "earlier page");
+        Files.writeString(json.toPath(), "earlier summary");
+        assertTrue(new File(data, "keep").mkdirs(), "a folder that is not empty where the chart data goes");
+
+        List<ArtifactPublication.Failure> failures;
+        try (ArtifactPublication publication = new ArtifactPublication()) {
+            publication.stage(data, "window.__WIR_DATA__ = {}");
+            publication.stage(html, "new page");
+            publication.stage(json, "new summary");
+            failures = publication.publish(html, data);
+        }
+
+        assertEquals(1, failures.size(), "it stopped at the chart data rather than carrying on");
+        assertEquals(data, failures.get(0).target());
+        assertEquals("earlier page", Files.readString(html.toPath()));
+        assertEquals("earlier summary", Files.readString(json.toPath()));
+        assertEquals(0, strayTempFiles(), "and the abandoned staging files are cleaned up");
+    }
+
+    /** The other way round: the chart data is in place already when the page turns out not to be replaceable. */
+    @Test
+    void theEarlierChartDataIsPutBackWhenThePageCannotBePublished() throws IOException {
+        File data = file("data.js");
+        File html = file("report.html");
+        File json = file("report.json");
+        Files.writeString(data.toPath(), "earlier data");
+        assertTrue(data.setLastModified(1_700_000_000_000L));
+        Files.writeString(json.toPath(), "earlier summary");
+        assertTrue(new File(html, "keep").mkdirs(), "a folder that is not empty where the page goes");
+
+        List<ArtifactPublication.Failure> failures = publishAReport(new ArtifactPublication(), data, html, json);
+
+        assertEquals(1, failures.size());
+        assertEquals(html, failures.get(0).target());
+        assertNull(failures.get(0).leftBehind());
+        assertEquals("earlier data", read(data));
+        assertEquals(1_700_000_000_000L, data.lastModified(), "as old as it was");
+        assertEquals("earlier summary", read(json));
+        assertEquals(0, strayTempFiles(), "and no copy of it stays");
+    }
+
+    @Test
+    void chartDataWithNoEarlierOneIsTakenAwayAgain() throws IOException {
+        File data = file("data.js");
+        File html = file("report.html");
+        assertTrue(new File(html, "keep").mkdirs());
+
+        publishAReport(new ArtifactPublication(), data, html, file("report.json"));
+
+        assertFalse(data.exists(), "nothing of a report that was not published stays");
+        assertEquals(0, strayTempFiles());
+    }
+
+    @Test
+    void aReportThatIsPublishedLeavesNoCopyOfTheEarlierOne() throws IOException {
+        File data = file("data.js");
+        File html = file("report.html");
+        Files.writeString(data.toPath(), "earlier data");
+        Files.writeString(html.toPath(), "earlier page");
+
+        assertTrue(publishAReport(new ArtifactPublication(), data, html, file("report.json")).isEmpty());
+
+        assertEquals("new data", read(data));
+        assertEquals("new page", read(html));
+        assertEquals(0, strayTempFiles());
+    }
+
+    /** Windows replaces no read-only file, and deletes none either: the copy of one is read-only too. */
+    @Test
+    void readOnlyChartDataLeavesNoCopyOfItself() throws IOException {
+        File data = file("data.js");
+        File html = file("report.html");
+        Files.writeString(data.toPath(), "earlier data");
+        assertTrue(new File(html, "keep").mkdirs());
+        assertTrue(data.setReadOnly());
+        try {
+            publishAReport(new ArtifactPublication(), data, html, file("report.json"));
+
+            assertEquals("earlier data", read(data));
+            assertEquals(0, strayTempFiles());
+        } finally {
+            data.setWritable(true);
+        }
+    }
+
+    /** The one thing that cannot be promised: something holds the new chart data when it has to go again. */
+    @Test
+    void chartDataThatCannotBePutBackIsNamedWithTheCopyThatHoldsIt() throws IOException {
+        File data = file("data.js");
+        File html = file("report.html");
+        Files.writeString(data.toPath(), "earlier data");
+        int[] ontoData = {0};
+        ArtifactPublication publication = new ArtifactPublication((staged, target) -> {
+            if (target.equals(html.toPath()) || ontoData[0]++ > 0) {
+                throw new java.nio.file.AccessDeniedException(staged.toString());
+            }
+            AtomicFileWriter.publish(staged, target);
+        });
+
+        ArtifactPublication.Failure failure = publishAReport(publication, data, html, file("report.json")).get(0);
+
+        assertEquals(html, failure.target(), "what went wrong first");
+        assertTrue(failure.leftBehind().contains(data.getAbsolutePath()), failure.leftBehind());
+        try (java.util.stream.Stream<Path> entries = Files.list(dir)) {
+            Path copy = entries.filter(p -> p.toString().endsWith(".tmp")).findFirst().orElseThrow();
+            assertEquals("earlier data", Files.readString(copy));
+            assertTrue(failure.leftBehind().contains(copy.toString()), failure.leftBehind());
+        }
+    }
+
+    private static final ArtifactPublication.Copier FULL_DISK = (from, to) -> {
+        Files.writeString(to, "half of it");
+        throw new java.nio.file.FileSystemException(to.toString(), null, "No space left on device");
+    };
+
+    /** The new report is written already and is only moved: no room for a copy of the earlier chart data stops nothing. */
+    @Test
+    void aFullDiskThatHasNoRoomForTheCopyDoesNotCostTheReport() throws IOException {
+        File data = file("data.js");
+        File html = file("report.html");
+        File json = file("report.json");
+        Files.writeString(data.toPath(), "earlier data");
+        Files.writeString(html.toPath(), "earlier page");
+
+        assertTrue(publishAReport(new ArtifactPublication(AtomicFileWriter::publish, FULL_DISK), data, html, json).isEmpty());
+
+        assertEquals("new data", read(data));
+        assertEquals("new page", read(html));
+        assertEquals("new summary", read(json));
+        assertEquals(0, strayTempFiles(), "nor does the half copy stay");
+    }
+
+    @Test
+    void chartDataThatWasNotCopiedIsNamedWhenThePageThenFails() throws IOException {
+        File data = file("data.js");
+        File html = file("report.html");
+        Files.writeString(data.toPath(), "earlier data");
+        assertTrue(new File(html, "keep").mkdirs(), "a folder that is not empty where the page goes");
+
+        ArtifactPublication.Failure failure = publishAReport(new ArtifactPublication(AtomicFileWriter::publish, FULL_DISK),
+                data, html, file("report.json")).get(0);
+
+        assertEquals(html, failure.target());
+        assertEquals("new data", read(data));
+        assertTrue(failure.leftBehind().contains(data.getAbsolutePath()), failure.leftBehind());
+        assertTrue(failure.leftBehind().contains("No space left on device"), failure.leftBehind());
+        assertEquals(0, strayTempFiles());
+    }
+
+    /** Not every failure is an IOException: whatever ends the move, the copy of the earlier file goes. */
+    @Test
+    void aMoveThatEndsInAnotherWayLeavesNoCopyOfTheEarlierOne() throws IOException {
+        File data = file("data.js");
+        Files.writeString(data.toPath(), "earlier data");
+        ArtifactPublication publication = new ArtifactPublication((staged, target) -> {
+            throw new SecurityException("not allowed");
+        });
+
+        assertThrows(SecurityException.class, () -> publishAReport(publication, data, file("report.html"), file("report.json")));
+
+        assertEquals("earlier data", read(data));
+        assertEquals(0, strayTempFiles());
+
+        ArtifactPublication notCopied = new ArtifactPublication(AtomicFileWriter::publish, (from, to) -> {
+            Files.writeString(to, "half of it");
+            throw new SecurityException("not allowed");
+        });
+        assertThrows(SecurityException.class, () -> publishAReport(notCopied, data, file("report.html"), file("report.json")));
+        assertEquals("earlier data", read(data));
+        assertEquals(0, strayTempFiles(), "nor half a copy");
+    }
+
+    private static List<ArtifactPublication.Failure> publishAReport(ArtifactPublication publication, File data,
+                                                                    File html, File json) throws IOException {
+        try (ArtifactPublication p = publication) {
+            p.stage(data, "new data");
+            p.stage(html, "new page");
+            p.stage(json, "new summary");
+            return p.publish(html, data);
+        }
+    }
+
     @Test
     void closingAfterAFullPublishIsHarmless() throws IOException {
         File html = file("report.html");

@@ -7,7 +7,7 @@ import { loadClean, switchTab } from './helpers';
  * K1 is a k6 run built by `build-report --from k6`. Every tab it shows, the header, the tab bar, the filter bar and
  * every title, placeholder and label a reader can point at are swept for JMeter's words: "JMeter", Sampler, Thread,
  * Transaction (Controller). Three things are allowed, and are cut out before the sweep:
- *   - exception 1, the product's name: "JMeter Web Insight Suite" / "JMeter Web Insight Report", and its JAR's;
+ *   - exception 1, the product's name: "JMeter Web Insight Report", and its JAR's;
  *   - exception 2, the one sentence saying the numbers follow JMeter's Aggregate Report rules;
  *   - the annotations file's own key names, quoted as keys ("sampler", "samplers", maxThreads).
  * A JMeter run keeps today's words: spot checks over E02 and E31 below, and the before/after comparison of every tab
@@ -22,7 +22,6 @@ const FORBIDDEN: Array<[string, RegExp]> = [
 ];
 
 const ALLOWED = [
-  'JMeter Web Insight Suite',
   'JMeter Web Insight Report',
   'jmeter-web-insight-report',
   "Numbers follow JMeter's Aggregate Report rules.",
@@ -98,7 +97,7 @@ test.describe('A k6 run uses k6\'s words', () => {
     expect(heads).toContain('VU');
   });
 
-  test('a JMeter run keeps its words: Samplers, Max Threads, Thread, Show transaction details', async ({ page }) => {
+  test('a JMeter run keeps its words: Samplers, Max Threads, Thread Name, Show transaction details', async ({ page }) => {
     await loadClean(page, 'E31');
     await expect(page.locator('header .report-subtitle')).toContainText('| JMeter ');
     await expect(page.locator('.tab-btn[data-tab="samplers"]')).toHaveText('Samplers');
@@ -108,7 +107,7 @@ test.describe('A k6 run uses k6\'s words', () => {
     await loadClean(page, 'E02');
     await switchTab(page, 'errors');
     const heads = await page.$$eval('#tab-errors th', (ths) => ths.map((t) => (t as HTMLElement).innerText.trim()));
-    expect(heads).toContain('Thread');
+    expect(heads).toContain('Thread Name');
     expect(heads).not.toContain('VU');
   });
 });

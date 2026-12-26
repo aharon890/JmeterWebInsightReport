@@ -1,5 +1,6 @@
 {
   "apdexThreshold" : 500.0,
+  "apdexToleratedThreshold" : 1500.0,
   "errorRecords" : [ {
     "errorClass" : "protocol",
     "errorClassLabel" : "HTTP failure",
@@ -52,6 +53,7 @@
   "requestSampleCount" : 7,
   "samplerStatistics" : [ {
     "alsoRunsInside" : [ ],
+    "apdexSampleCount" : 7,
     "apdexSatisfied" : 4.0,
     "apdexScore" : 0.571,
     "apdexTolerating" : 0.0,
@@ -172,6 +174,7 @@
   "transactionHierarchy" : { },
   "wholeRun" : {
     "alsoRunsInside" : [ ],
+    "apdexSampleCount" : 7,
     "apdexSatisfied" : 4.0,
     "apdexScore" : 0.571,
     "apdexTolerating" : 0.0,

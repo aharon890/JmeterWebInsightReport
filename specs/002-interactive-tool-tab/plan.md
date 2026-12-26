@@ -16,11 +16,11 @@ starts after perf hub spec 010 (Principle I).
 - **The first plan.** "all 3 are ok, but i want the page to be interactive, like in the other report tabs ... a
   unifying ui/ux for all report tabs. the logic itself for all 3 is ok". So the data and engine design below stands,
   and the tables are unified.
-- **The k6 tab's layout** (https://claude.ai/artifact/1LrUgn9nqBeug5jcgHWWoX):
+- **The k6 tab's layout** (chosen on mock-ups shown to the owner on a private page):
   - 1A, thresholds in groups like k6's summary;
   - 2A, numbers plus a bar of the average request;
   - 3A, the request ticks narrow the k6 tab.
-- **The shared toolbar** (https://claude.ai/artifact/Nhk6xBsrSSwcT7b3qpzpoh):
+- **The shared toolbar** (chosen on mock-ups shown to the owner on a private page):
   - Q1 A: one toolbar row above every table;
   - Q2 A: Group by status, plus Apdex rating, error class and code, and Compare's statuses. Numbers are never grouped;
   - Q3 A: CSV exports what is shown;

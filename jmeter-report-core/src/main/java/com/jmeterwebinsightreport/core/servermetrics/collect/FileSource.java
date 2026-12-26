@@ -31,7 +31,9 @@ import java.nio.file.Files;
  *
  * <p>A missing file is an <em>empty</em> answer, not a failure: nothing was recorded for that
  * query, which reads as NO_MATCH and sends the reader to the query — the same thing a live
- * source says when a selector matches no series. An unreadable file is FAILED.
+ * source says when a selector matches no series. An unreadable file is FAILED, and so is a query
+ * recorded only under the text an earlier version asked for it ({@link SeriesSource.Request#earlierQuery}):
+ * its numbers are in another unit, and "no data" would let {@code whenNoData: pass} pass it.
  *
  * <p>A catalogue metric with no prometheus query has nothing recorded under any digest: its
  * request is neutral, and {@link SeriesSource}'s default answers it
@@ -57,11 +59,24 @@ public final class FileSource implements SeriesSource {
     }
 
     @Override
-    public Answer collect(ServerSource source, String resolvedQuery, ServerMetricsPayload.Window window) {
-        File dir = new File(source.path());
-        if (!dir.isAbsolute() && baseDir != null) {
-            dir = new File(baseDir, source.path());
+    public Answer collect(ServerSource source, Request request, ServerMetricsPayload.Window window) {
+        String earlier = request.earlierQuery();
+        if (earlier != null && !new File(directory(source), filenameFor(request.resolvedQuery())).isFile()
+                && new File(directory(source), filenameFor(earlier)).isFile()) {
+            return Answer.failed("only an earlier version's recording of " + request.metricKey() + " is there, of "
+                    + earlier + ", which does not count per minute - record it again");
         }
+        return SeriesSource.super.collect(source, request, window);
+    }
+
+    private File directory(ServerSource source) {
+        File dir = new File(source.path());
+        return dir.isAbsolute() || baseDir == null ? dir : new File(baseDir, source.path());
+    }
+
+    @Override
+    public Answer collect(ServerSource source, String resolvedQuery, ServerMetricsPayload.Window window) {
+        File dir = directory(source);
         if (!dir.isDirectory()) {
             return Answer.failed("recording directory does not exist: " + dir.getAbsolutePath());
         }

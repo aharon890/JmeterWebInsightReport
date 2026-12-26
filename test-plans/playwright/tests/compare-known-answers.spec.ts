@@ -68,7 +68,7 @@ async function readTable(page: Page): Promise<Row[]> {
   }));
 }
 
-/** The colour the docs give a change: Samples neutral, Throughput and Recv better up, every other column better down. */
+/** The colour the docs give a change: # Samples neutral, Throughput and Received KB/sec better up, every other column better down. */
 function classOf(column: string, change: string): string {
   if (column === 'samples') return 'delta-neutral';
   const down = change.startsWith('-');
@@ -138,7 +138,8 @@ async function readWhatChanged(page: Page) {
       const rest = (el.textContent || '').trim().slice(badge.length).trim();
       const more = rest.match(/, …and \d+ more$/);
       const list = more ? rest.slice(0, more.index) : rest;
-      return { badge, entries: list ? list.split(', ') : [], more: more ? more[0].slice(2) : null };
+      /* a regression names every change that crossed a threshold, so a comma inside its brackets is not the next entry */
+      return { badge, entries: list ? list.split(/, (?![^()]*\))/) : [], more: more ? more[0].slice(2) : null };
     };
     return {
       regressions: line('what-changed-regression'), improvements: line('what-changed-improvement'),
@@ -192,6 +193,7 @@ async function whatChangedDiffs(page: Page): Promise<string[]> {
     if (reg.badge !== `Regressions (${w.regressionsCount})`) out.push(`What Changed: expected "Regressions (${w.regressionsCount})", read "${reg.badge}"`);
     if (reg.entries[0] !== w.firstRegression) out.push(`What Changed first regression: expected "${w.firstRegression}", read "${reg.entries[0]}"`);
     if (reg.entries[1] !== w.secondRegression) out.push(`What Changed second regression: expected "${w.secondRegression}", read "${reg.entries[1]}"`);
+    if (reg.entries[2] !== w.thirdRegression) out.push(`What Changed third regression: expected "${w.thirdRegression}", read "${reg.entries[2]}"`);
     if (reg.more !== w.more) out.push(`What Changed: expected "${w.more}", read "${reg.more}"`);
   }
   const imp = got.improvements;
@@ -253,6 +255,28 @@ test.describe('Compare with known answers (CMPH, two hand-made results files)', 
   });
 });
 
+/**
+ * A request that got faster and failed more often is worse, once: the Notes tab says what the Compare tab's badge says.
+ * The run's own numbers with one row's error rate raised, judged by the page's Apply.
+ */
+test('[C] What Changed lists a request that got faster but crossed another threshold under Regressions only, with that change', async ({ page }) => {
+  await open(page, FIXTURE);
+  await page.evaluate(() => {
+    const d = (window as any).globalChartData.comparisonDiffs.find((x: any) => x.name === 'p95 down 10 percent');
+    d.currErrorRate = 6.7; d.deltaErrorRate = 6.7; d.change.errorRate = 6.7;
+  });
+  await tab(page, 'compare');
+  /* only this row and the removed one cross anything, so it is one of the three named */
+  await applySet(page, { p95: -1, errorRate: 5, mean: -1, p99: -1, throughput: -1 });
+  const row = (await readTable(page)).find((r) => r.key === 'p95 down 10 percent')!;
+  expect(row.status, 'the Compare tab').toBe('REGRESSION');
+  await tab(page, 'notes');
+  const got = await readWhatChanged(page);
+  expect(got.regressions!.badge).toBe('Regressions (2)');
+  expect(got.regressions!.entries).toContain('p95 down 10 percent (+6.7 points Error %)');
+  expect(got.improvements, 'no longer an improvement as well').toBeNull();
+});
+
 /* ---------------------------------------------------------------- red proof: each check sees a planted fault */
 
 function mutant(anchor: string, replacement: string, dir: string, name: string): string {
@@ -265,22 +289,22 @@ function mutant(anchor: string, replacement: string, dir: string, name: string):
   return file;
 }
 
+const JUDGED = "return (figure === 'throughput' ? -change[figure] : change[figure]) > limits[figure];";
+
 const faults: { name: string; anchor: string; replacement: string; check: 'page' | 'apply' | 'whatChanged' }[] = [
-  { name: 'apply-p95-on-its-limit-counted', check: 'apply',
-    anchor: 'if (p95Pct > p95Th) regressed = true;', replacement: 'if (p95Pct >= p95Th) regressed = true;' },
-  { name: 'apply-error-rate-on-its-limit-counted', check: 'apply',
-    anchor: 'if (diff.deltaErrorRate > errTh) regressed = true;', replacement: 'if (diff.deltaErrorRate >= errTh) regressed = true;' },
-  { name: 'apply-mean-on-its-limit-counted', check: 'apply',
-    anchor: 'if (meanPct > meanTh) regressed = true;', replacement: 'if (meanPct >= meanTh) regressed = true;' },
-  { name: 'apply-p99-on-its-limit-counted', check: 'apply',
-    anchor: 'if (p99Pct > p99Th) regressed = true;', replacement: 'if (p99Pct >= p99Th) regressed = true;' },
-  { name: 'apply-throughput-on-its-limit-counted', check: 'apply',
-    anchor: 'if (tpPct > tpTh) regressed = true;', replacement: 'if (tpPct >= tpTh) regressed = true;' },
-  { name: 'apply-baseline-of-0-no-change', check: 'apply',
-    anchor: 'return base > 0 ? (delta / base) * 100.0 : (delta > 0 ? 100.0 : 0);', replacement: 'return base > 0 ? (delta / base) * 100.0 : 0;' },
-  { name: 'apply-throughput-rise-read-as-drop', check: 'apply',
-    anchor: 'var tpPct = baseTp > 0 ? ((baseTp - diff.currThroughput) / baseTp) * 100.0 : 0;',
-    replacement: 'var tpPct = baseTp > 0 ? ((diff.currThroughput - baseTp) / baseTp) * 100.0 : 0;' },
+  { name: 'apply-p95-on-its-limit-counted', check: 'apply', anchor: JUDGED,
+    replacement: "var v = figure === 'throughput' ? -change[figure] : change[figure]; return figure === 'p95' ? v >= limits[figure] : v > limits[figure];" },
+  { name: 'apply-error-rate-on-its-limit-counted', check: 'apply', anchor: JUDGED,
+    replacement: "var v = figure === 'throughput' ? -change[figure] : change[figure]; return figure === 'errorRate' ? v >= limits[figure] : v > limits[figure];" },
+  { name: 'apply-mean-on-its-limit-counted', check: 'apply', anchor: JUDGED,
+    replacement: "var v = figure === 'throughput' ? -change[figure] : change[figure]; return figure === 'mean' ? v >= limits[figure] : v > limits[figure];" },
+  { name: 'apply-p99-on-its-limit-counted', check: 'apply', anchor: JUDGED,
+    replacement: "var v = figure === 'throughput' ? -change[figure] : change[figure]; return figure === 'p99' ? v >= limits[figure] : v > limits[figure];" },
+  { name: 'apply-throughput-on-its-limit-counted', check: 'apply', anchor: JUDGED,
+    replacement: "var v = figure === 'throughput' ? -change[figure] : change[figure]; return figure === 'throughput' ? v >= limits[figure] : v > limits[figure];" },
+  { name: 'apply-judges-the-rounded-figures', check: 'apply', anchor: JUDGED,
+    replacement: "return Math.round((figure === 'throughput' ? -change[figure] : change[figure]) * 100) / 100 > limits[figure];" },
+  { name: 'apply-throughput-rise-read-as-drop', check: 'apply', anchor: JUDGED, replacement: 'return change[figure] > limits[figure];' },
   { name: 'throughput-drop-coloured-good', check: 'page',
     anchor: "throughput: [d.deltaThroughput, null, true]", replacement: "throughput: [d.deltaThroughput, null, false]" },
   { name: 'error-pct-change-one-percent-off', check: 'page',
@@ -289,6 +313,8 @@ const faults: { name: string; anchor: string; replacement: string; check: 'page'
     anchor: 'if (diff.removed) { diff.regression = true; return; }', replacement: 'if (diff.removed) { diff.regression = false; return; }' },
   { name: 'what-changed-names-two', check: 'whatChanged',
     anchor: 'var topReg = regressions.slice(0, 3);', replacement: 'var topReg = regressions.slice(0, 2);' },
+  { name: 'what-changed-quotes-p95-whatever-crossed', check: 'whatChanged',
+    anchor: 'var crossed = diff.crossed || [], by = ', replacement: "var crossed = ['p95'], by = " },
 ];
 
 test.describe('Compare with known answers: each check sees a planted fault (CMPH)', () => {

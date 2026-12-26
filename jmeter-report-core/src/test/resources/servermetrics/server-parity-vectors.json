@@ -1876,7 +1876,7 @@
    }
   },
   {
-   "name": "p95 by nearest rank",
+   "name": "p95 over 37 points is the 35th smallest, as JMeter's Aggregate Report takes it (round of 35.15)",
    "kpi": {
     "id": "cpu-p95",
     "component": "c",
@@ -1890,12 +1890,12 @@
    },
    "expect": {
     "status": "PASS",
-    "actual": 30,
+    "actual": 20,
     "pointsJudged": 37
    }
   },
   {
-   "name": "p50 by nearest rank",
+   "name": "p50 over 37 points",
    "kpi": {
     "id": "cpu-p50",
     "component": "c",
@@ -1911,6 +1911,56 @@
     "status": "PASS",
     "actual": 20,
     "pointsJudged": 37
+   }
+  },
+  {
+   "name": "p95 over 11 points is the 10th smallest, as JMeter's Aggregate Report takes it (round of 10.45)",
+   "config": {
+    "excludeRampUp": false
+   },
+   "kpi": {
+    "id": "heap-p95",
+    "component": "c",
+    "query": "heap",
+    "reduce": {
+     "kind": "p95"
+    },
+    "fail": {
+     "gt": 147
+    }
+   },
+   "expect": {
+    "status": "PASS",
+    "actual": 145,
+    "pointsJudged": 11
+   }
+  },
+  {
+   "name": "a breach budget of 5 % over the same 11 points sets none aside: 1 of 11 would be 9 %",
+   "config": {
+    "excludeRampUp": false
+   },
+   "kpi": {
+    "id": "heap-budget",
+    "component": "c",
+    "query": "heap",
+    "reduce": {
+     "kind": "max",
+     "over": {
+      "breachBudget": 0.05
+     }
+    },
+    "fail": {
+     "gt": 147
+    }
+   },
+   "expect": {
+    "status": "FAIL",
+    "actual": 150,
+    "breached": {
+     "gt": 147
+    },
+    "pointsJudged": 11
    }
   },
   {

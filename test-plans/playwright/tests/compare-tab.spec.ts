@@ -265,7 +265,7 @@ test.describe('Compare Tab — a k6 run against a k6 baseline (CMPK)', () => {
     await expect(table.locator('.cmp-pair')).toHaveCount(0);
   });
 
-  test('[R] k6 measures no bytes: Recv KB/s reads "not measured", never 0 and never a change', async ({ page }) => {
+  test('[R] k6 measures no bytes: Received KB/sec reads "not measured", never 0 and never a change', async ({ page }) => {
     await loadClean(page, 'CMPK');
     await withSigmaTotal(page);
     await switchTab(page, 'compare');
@@ -389,10 +389,95 @@ test.describe('Compare Tab — a k6 run against a JMeter baseline (CMPX)', () =>
     expect(await box.textContent()).not.toMatch(/Regressions|Improvements|No significant changes/);
     const lines = await box.locator('.what-changed-request').allTextContents();
     expect(lines.length).toBeGreaterThan(0);
-    expect(lines.some(l => /only in the baseline \(\d+ samples, mean \d+ ms\)/.test(l))).toBe(true);
-    expect(lines.some(l => /only in this run \(\d+ samples, mean \d+ ms\)/.test(l))).toBe(true);
+    expect(lines.some(l => /only in the baseline \(\d+ samples, average \d+ ms\)/.test(l))).toBe(true);
+    expect(lines.some(l => /only in this run \(\d+ samples, average \d+ ms\)/.test(l))).toBe(true);
     // one sample is one sample (K2's setup and cleanup requests ran once)
     expect(lines.some(l => /\(1 samples/.test(l)), 'no "1 samples"').toBe(false);
-    expect(lines.some(l => /only in this run \(1 sample, mean \d+ ms\)/.test(l))).toBe(true);
+    expect(lines.some(l => /only in this run \(1 sample, average \d+ ms\)/.test(l))).toBe(true);
   });
+});
+
+/** Each heading whose words, or sort arrow, reach past its own cell, where the next cell covers them. */
+async function cutHeadings(page: Page, table: string): Promise<string[]> {
+  return page.$$eval(`${table} thead tr:first-child th`, (ths) => ths.filter((th) => {
+    if ((th as HTMLElement).offsetParent === null || !(th.textContent || '').trim()) return false;
+    const cell = th.getBoundingClientRect();
+    const words = document.createRange();
+    words.selectNodeContents(th.querySelector('.wir-sort-btn') || th);
+    return Array.from(words.getClientRects()).some((r) => r.right > cell.right + 0.5 || r.left < cell.left - 0.5);
+  }).map((th) => (th.textContent || '').trim()));
+}
+
+test.describe('The Aggregate Report\'s names, longer than the ones before them, are read whole', () => {
+  for (const [id, tab, table] of [['CMP', 'compare', '#comparisonTable'], ['E02', 'samplers', '#samplerTable']]) {
+    for (const width of [1280, 1366, 1400]) {
+      test(`${table} at ${width} px: no heading is cut, whichever column is sorted, up or down`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await loadClean(page, id);
+        await switchTab(page, tab);
+        expect(await cutHeadings(page, table), 'unsorted').toEqual([]);
+        const buttons = page.locator(`${table} thead tr:first-child th .wir-sort-btn`);
+        const seen = new Set<string>();
+        for (let i = 0; i < await buttons.count(); i++) {
+          for (let click = 0; click < 2; click++) {
+            await buttons.nth(i).click();
+            const sorted = page.locator(`${table} thead th[aria-sort]`);
+            await expect(sorted).toHaveCount(1);
+            const by = `${(await sorted.textContent())!.trim()} ${await sorted.getAttribute('aria-sort')}`;
+            seen.add(by);
+            expect(await cutHeadings(page, table), `sorted by ${by}`).toEqual([]);
+          }
+        }
+        expect(seen.size, 'every column, both ways').toBe(2 * await buttons.count());
+      });
+    }
+  }
+
+  // Each table's own first direction: Compare starts with the highest, Samplers with the lowest
+  for (const [id, tab, table, col, first, second] of [
+    ['CMP', 'compare', '#comparisonTable', 'p95', 'descending', 'ascending'],
+    ['E02', 'samplers', '#samplerTable', '7', 'ascending', 'descending'],
+  ]) {
+    test(`${table}: a click beside a heading's words sorts, and no button is drawn over it: Firefox then drags no column`,
+      async ({ page }) => {
+        await page.setViewportSize({ width: 1400, height: 900 });
+        await loadClean(page, id);
+        await switchTab(page, tab);
+        const heading = page.locator(`${table} thead tr:first-child th[data-col-id="${col}"]`);
+        await expect(heading).toHaveAttribute('draggable', 'true');
+        const corner = { x: 4, y: 3 };
+        await heading.scrollIntoViewIfNeeded();
+        expect(await heading.evaluate((th, at) => {
+          const box = th.getBoundingClientRect();
+          return document.elementFromPoint(box.left + at.x, box.top + at.y) === th;
+        }, corner), 'the corner is the cell\'s own').toBe(true);
+        for (const direction of [first, second]) {
+          await heading.click({ position: corner });
+          await expect(heading).toHaveAttribute('aria-sort', direction);
+        }
+        await heading.locator('.wir-sort-btn').click();
+        await expect(heading, 'one click on the words is one click').toHaveAttribute('aria-sort', first);
+        await heading.locator('.wir-sort-btn').press('Enter');
+        await expect(heading, 'and so is Enter').toHaveAttribute('aria-sort', second);
+      });
+  }
+
+  for (const width of [1280, 1366, 1400]) {
+    test(`#comparisonTable at ${width} px: the REGRESSION badge stays off the sample count [CMPH]`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await loadClean(page, 'CMPH');
+      await switchTab(page, 'compare');
+      const gaps = await page.$$eval('#comparisonTable tbody tr', (trs) => trs.map((tr) => {
+        const badge = tr.querySelector('.cmp-regression');
+        const at = Array.from(tr.closest('table')!.tHead!.rows[0].cells).findIndex((th) => th.getAttribute('data-col-id') === 'samples');
+        const count = (tr as HTMLTableRowElement).cells[at];
+        if (!badge || !count) return null;
+        const words = document.createRange();
+        words.selectNodeContents(count);
+        return words.getBoundingClientRect().left - badge.getBoundingClientRect().right;
+      }).filter((g) => g !== null));
+      expect(gaps.length, 'rows marked REGRESSION').toBeGreaterThan(0);
+      expect(Math.min(...gaps as number[]), 'px between the badge and the count').toBeGreaterThan(4);
+    });
+  }
 });

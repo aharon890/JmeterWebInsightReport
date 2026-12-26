@@ -1,10 +1,11 @@
 import { test, expect, Page } from '@playwright/test';
-import { loadClean, switchTab, expectNoJsErrors } from './helpers';
+import * as fs from 'fs';
+import { loadClean, switchTab, expectNoJsErrors, getReportPath } from './helpers';
 
 const EXPECTED_HEADERS = [
-  'Sampler', 'Samples', 'Errors', 'Error %',
-  'Mean (ms)', 'Median (ms)', 'P90 (ms)', 'P95 (ms)', 'P99 (ms)',
-  'Min (ms)', 'Max (ms)', 'Throughput', 'Recv KB/s', 'Sent KB/s', 'Apdex',
+  'Sampler', '# Samples', 'Errors', 'Error %',
+  'Average (ms)', 'Median (ms)', '90% Line (ms)', '95% Line (ms)', '99% Line (ms)',
+  'Min (ms)', 'Max (ms)', 'Throughput', 'Received KB/sec', 'Sent KB/sec', 'Apdex',
 ];
 
 async function goSamplers(page: Page, testId = 'E02') {
@@ -41,7 +42,7 @@ test.describe('Samplers Tab — Table defaults', () => {
   test('15 column headers present and all visible', async ({ page }) => {
     await goSamplers(page);
     const headers = await visibleHeaders(page);
-    expect(headers.length).toBe(15);   // the Aggregate Report's columns, Sent KB/s included (B8), plus Apdex
+    expect(headers.length).toBe(15);   // the Aggregate Report's columns, Sent KB/sec included (B8), plus Apdex
     for (const name of EXPECTED_HEADERS) {
       expect(headers).toContain(name);
     }
@@ -103,6 +104,39 @@ test.describe('Samplers Tab — Table defaults', () => {
       expect(text!.trim()).toMatch(/^\d/);
     }
   });
+
+  test('Apdex header says on hover what T and F are, and that it sorts', async ({ page }) => {
+    await goSamplers(page);
+    const sortButton = page.locator('#samplerTable thead th[data-col-id="14"] .wir-sort-btn');
+    // the button covers the header, so its title is the one a pointer shows
+    await expect(sortButton).toHaveAttribute('title',
+      /^Satisfied up to 500 ms \(T, .*tolerating up to 1500 ms \(F, [^]*\nSort by Apdex$/);
+  });
+
+  test('Σ Total: its Apdex is the run\'s whatever is ticked, and says it is over more samples than the row', async ({ page }) => {
+    // E02's transactions generate a parent sample: the run counts each once, and its Apdex the requests inside too
+    await loadClean(page, 'E02');
+    const file = JSON.parse(fs.readFileSync(getReportPath('E02').replace(/\.html$/, '.json'), 'utf8'));
+    const everyRow = file.samplers.reduce((n: number, s: { sampleCount: number }) => n + s.sampleCount, 0);
+    expect(everyRow, 'E02 has requests inside its transactions').toBeGreaterThan(file.totalSamples);
+    const sentence = 'The Apdex also counts the requests inside a transaction or another request, as JMeter\'s HTML report'
+      + ` does: ${everyRow} samples.`;
+    await expect(page.locator('#apdexCountNote')).toHaveText(sentence);
+    const cardTitle = (await page.locator('#apdexCard').getAttribute('title'))!;
+    expect(cardTitle.endsWith(sentence), cardTitle).toBe(true);
+    const score = (await page.locator('#apdexCard .apdex-badge').textContent())!.trim();
+
+    await switchTab(page, 'samplers');
+    await page.locator('#samplerFilterList label[data-sampler-name="σ total"]').click();
+    const badge = page.locator('#samplerTable tr.total-sampler-row .apdex-badge');
+    await expect(badge).toHaveText(score);
+    await expect(badge).toHaveAttribute('title', sentence);
+
+    const others = page.locator('#samplerFilterList label:not([data-sampler-name="σ total"]):visible');
+    await others.first().click();
+    await expect(others.first().locator('input')).not.toBeChecked();
+    await expect(badge, 'one request less ticked, the same run').toHaveText(score);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -121,20 +155,20 @@ test.describe('Samplers Tab — Sort CRUD', () => {
 
     const nameBefore = await firstDataRow().getAttribute('data-sampler');
 
-    // Click "Samples" header to sort ascending
-    await page.locator('#samplerTable thead th', { hasText: 'Samples' }).click();
+    // Click "# Samples" header to sort ascending
+    await page.locator('#samplerTable thead th', { hasText: '# Samples' }).click();
     await page.waitForTimeout(300);
     const nameAfterFirst = await firstDataRow().getAttribute('data-sampler');
     // Rows should have reordered (or at least sorting was applied)
     // Note: if data row with fewest samples was already first, name could be same
     // so we check the header got a sort indicator instead
-    const headerSort = await page.locator('#samplerTable thead th', { hasText: 'Samples' }).getAttribute('aria-sort');
+    const headerSort = await page.locator('#samplerTable thead th', { hasText: '# Samples' }).getAttribute('aria-sort');
     expect(headerSort).toBe('ascending');
 
     // Click again to reverse sort
-    await page.locator('#samplerTable thead th', { hasText: 'Samples' }).click();
+    await page.locator('#samplerTable thead th', { hasText: '# Samples' }).click();
     await page.waitForTimeout(300);
-    const headerSortDesc = await page.locator('#samplerTable thead th', { hasText: 'Samples' }).getAttribute('aria-sort');
+    const headerSortDesc = await page.locator('#samplerTable thead th', { hasText: '# Samples' }).getAttribute('aria-sort');
     expect(headerSortDesc).toBe('descending');
 
     // The first row after desc sort should be different from after asc sort

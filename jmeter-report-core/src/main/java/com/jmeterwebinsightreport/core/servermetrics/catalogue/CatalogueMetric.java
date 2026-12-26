@@ -149,8 +149,15 @@ public final class CatalogueMetric {
     /** The query for one backend with the window and match slots filled, or null when it has none. */
     public String query(String backend, String match, RateWindow window) {
         String template = queries.get(backend);
-        return template == null ? null : expandMatch(RateWindow.fill(window, template), match);
+        if (template == null) {
+            return null;
+        }
+        RateWindow w = window == null ? RateWindow.DEFAULT : window;
+        return expandMatch(PER_MINUTE.equals(unit) ? w.fillPerMinute(template) : w.fill(template), match);
     }
+
+    /** The unit of a metric that counts events: its query counts them per minute at every window. */
+    private static final String PER_MINUTE = "/min";
 
     /**
      * What a series of this metric is known by — the key the collector writes it under and the
@@ -180,6 +187,18 @@ public final class CatalogueMetric {
         }
         String m = match == null || match.trim().isEmpty() ? null : match.trim();
         return type + ":" + name + (m == null ? "" : "{" + m + "}");
+    }
+
+    /**
+     * The prometheus query versions up to 5.2.1 asked for this metric under {@code window}, when it is another one
+     * than {@link #identity(String, RateWindow)}: they did not divide a count by its window. Null for every other
+     * metric, and at one minute, where the two are the same. A recording made by one of them holds its answer under
+     * that text.
+     */
+    public String earlierIdentity(String match, RateWindow window) {
+        String template = queries.get(Catalogue.PROMETHEUS);
+        String earlier = template == null ? null : expandMatch(RateWindow.fill(window, template), match);
+        return earlier == null || earlier.equals(identity(match, window)) ? null : earlier;
     }
 
     /**

@@ -8,7 +8,10 @@
  *     and fail stay apart under simulated deuteranopia and protanopia; a handle's border at its
  *     alpha reaches 3:1; and every palette, in its dark variant, keeps its series at 3:1 on a dark
  *     chart — high-contrast's blue, purple, crimson, olive, dark green and maroon did not, nor
- *     Okabe-Ito's blue and black. The light palettes are untouched: they are what the reader picked.
+ *     Okabe-Ito's blue and black.
+ *   - The same on a light chart: a colour under 3:1 on white, in a palette or fixed for one chart, is
+ *     drawn in a darker shade of its hue there, and no two colours of one chart come nearer to each
+ *     other by it, for a colour-blind reader either.
  *   - SF35: layoutHandles keeps a handle at the axis minimum inside the plot, and moves only its
  *     rect, never its anchor; two close Per instance labels sit on opposite sides of their lines.
  *   - U10a / L18: layoutChartLabels puts the Asserts tab's rule labels and the run aggregate's beside
@@ -169,14 +172,97 @@ test('SF37: every palette keeps its series at 3:1 on a dark chart', () => {
     }
 });
 
-test('SF37: the light palettes are what the reader picked, unchanged', () => {
-    for (const name of Object.keys(CS.palettes)) {
-        assert.strictEqual(CS.paletteFor(name, false), CS.palettes[name]);
-    }
+test('the palettes themselves stay as published: they are what the reader picks and the swatches show', () => {
+    assert.strictEqual(CS.palettes['default'][1], '#91cc75');
     assert.strictEqual(CS.palettes['okabe-ito'][0], '#E69F00');
     assert.strictEqual(CS.palettes['high-contrast'][0], '#0000FF');
     // The default palette passes on dark as it is, so it has no dark variant.
     assert.strictEqual(CS.paletteFor('default', true), CS.palettes['default']);
+});
+
+// ---------------------------------------------------------------- the light shades
+
+/* The colours a chart draws whatever the palette, by the chart that puts them side by side. */
+const FIXED_SETS = {
+    'Connect, latency, processing': ['#5470c6', '#fac858', '#91cc75'],
+    'Response Time Percentiles': ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de'],
+    'the error codes': ['#91cc75', '#73c0de', '#f59e0b', '#3b82f6', '#ec4899', '#8b5cf6', '#f97316', '#6366f1',
+        '#64748b', '#14b8a6', '#a855f7', '#ef4444', '#dc2626', '#06b6d4', '#eab308'],
+    'a sampler\'s connect and latency': ['#f59e0b', '#8b5cf6', '#3b82f6'],
+    'a sampler\'s percentiles': ['#22c55e', '#f59e0b', '#f97316', '#ef4444'],
+    'a request\'s timing parts': ['#94a3b8', '#f59e0b', '#a855f7', '#22c55e', '#3b82f6', '#14b8a6'],
+    'the timeline markers': ['#f59e0b', '#ef4444', '#3b82f6', '#8b5cf6', '#94a3b8'],
+};
+
+test('every palette keeps its series at 3:1 on a light chart', () => {
+    const under = [];
+    for (const name of Object.keys(CS.palettes)) {
+        CS.paletteFor(name, false).forEach((c, i) => {
+            if (ratio(c, LIGHT[0]) < 3) under.push(`${name}[${i}] ${c} is ${ratio(c, LIGHT[0]).toFixed(2)}:1`);
+        });
+    }
+    assert.deepStrictEqual(under, [], under.length + ' palette colours are under 3:1 on white');
+});
+
+test('a colour fixed for one chart is at 3:1 on a light chart too, and unchanged on a dark one', () => {
+    assert.strictEqual(typeof CS.themeColor, 'function', 'report.js has no function that shades a fixed colour for the theme');
+    for (const [chart, set] of Object.entries(FIXED_SETS)) {
+        for (const c of set) {
+            const light = CS.themeColor(c, false);
+            assert.ok(ratio(light, LIGHT[0]) >= 3, `${chart}: ${c} is drawn in ${light}, ${ratio(light, LIGHT[0]).toFixed(2)}:1 on white`);
+            if (ratio(c, LIGHT[0]) >= 3) assert.strictEqual(light, c, `${chart}: ${c} passes on white and was swapped anyway`);
+            assert.strictEqual(CS.themeColor(c, true), c, `${chart}: ${c} changed on a dark chart`);
+        }
+    }
+});
+
+test('a light variant swaps only what fails, by the one table of shades, so the series keep their order', () => {
+    for (const name of Object.keys(CS.palettes)) {
+        const picked = CS.palettes[name];
+        const light = CS.paletteFor(name, false);
+        assert.strictEqual(light.length, picked.length, name);
+        picked.forEach((c, i) => {
+            if (ratio(c, LIGHT[0]) >= 3) assert.strictEqual(light[i], c, `${name}[${i}] passes on white and was swapped anyway`);
+            assert.strictEqual(light[i], CS.themeColor(c, false), `${name}[${i}] and a fixed ${c} are two shades`);
+        });
+        assert.strictEqual(new Set(light.map((c) => c.toLowerCase())).size, light.length, `${name} repeats a colour`);
+    }
+    // One array per palette, as the others are: a chart asks for it on every draw.
+    assert.strictEqual(CS.paletteFor('default', false), CS.paletteFor('default', false));
+});
+
+test('a light shade keeps its colour\'s hue', () => {
+    const hue = (c) => { const v = lab(rgb(c)); return { angle: Math.atan2(v[2], v[1]) * 180 / Math.PI, chroma: Math.hypot(v[1], v[2]) }; };
+    const all = new Set([].concat(...Object.values(CS.palettes), ...Object.values(FIXED_SETS)));
+    for (const c of all) {
+        const from = hue(c), to = hue(CS.themeColor(c, false));
+        if (from.chroma < 5) { assert.ok(to.chroma < 5, `${c} is a grey and its shade is not`); continue; }
+        const turn = Math.abs(((to.angle - from.angle + 540) % 360) - 180);
+        assert.ok(turn <= 20, `${c} turned ${turn.toFixed(0)} degrees to ${CS.themeColor(c, false)}`);
+    }
+});
+
+test('no chart\'s colours come nearer to each other by the light shades, for a colour-blind reader either', () => {
+    const NORMAL = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    const sets = Object.assign({}, CS.palettes, FIXED_SETS);
+    for (const [name, set] of Object.entries(sets)) {
+        const drawn = set.map((c) => CS.themeColor(c, false));
+        for (const [eyes, m] of Object.entries(Object.assign({ normal: NORMAL }, CVD))) {
+            // The nearest pair of the set as published is the bar: a shade may move a pair, never under it.
+            const nearest = (colors) => {
+                let best = { d: Infinity };
+                colors.forEach((a, i) => colors.forEach((b, j) => {
+                    if (j <= i) return;
+                    const d = deltaE(simulate(a, m), simulate(b, m));
+                    if (d < best.d) best = { d, pair: a + ' and ' + b };
+                }));
+                return best;
+            };
+            const before = nearest(set), after = nearest(drawn);
+            assert.ok(after.d >= before.d - 1e-9, `${name}, ${eyes}: ${after.pair} are ${after.d.toFixed(1)} apart, `
+                + `where the nearest as published, ${before.pair}, are ${before.d.toFixed(1)}`);
+        }
+    }
 });
 
 test('SF37: a dark variant swaps only what fails, so the series keep their order and their hues', () => {

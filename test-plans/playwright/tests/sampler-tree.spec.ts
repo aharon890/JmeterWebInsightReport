@@ -79,7 +79,7 @@ test.describe('Samplers table as a tree [E31]', () => {
   test('a sort orders the rows and keeps each request under its transaction', async ({ page }) => {
     await goSamplers(page);
     await transactionDetails(page, true);
-    for (const header of ['Samples', 'Mean (ms)', 'Sampler']) {
+    for (const header of ['# Samples', 'Average (ms)', 'Sampler']) {
       await page.locator('#samplerTable thead th', { hasText: header }).first().click();
       await page.waitForTimeout(150);
       await expectEveryChildUnderItsTransaction(page);

@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -130,6 +131,37 @@ class CompareKnownAnswersTest {
     @Test
     void everyStatusUnderTheFixturesFiveThresholdsIsTheHandAnswer() {
         assertStatuses("fixture");
+    }
+
+    @Test
+    void aRegressionNamesEveryLimitItCrossedAndNoOther() {
+        // The hand answer for each limit alone (expected.json's apply sets) is who crossed that limit with all five on
+        Map<String, String> alone = new LinkedHashMap<>();
+        alone.put(ComparisonResult.ERROR_RATE, "the error rate alone");
+        alone.put(ComparisonResult.MEAN, "the mean alone");
+        alone.put(ComparisonResult.P95, "P95 alone");
+        alone.put(ComparisonResult.P99, "P99 alone");
+        alone.put(ComparisonResult.THROUGHPUT, "the throughput alone");
+        ComparisonResult result = new ComparisonResult(baseline, current, thresholds("fixture"));
+        for (Map.Entry<String, String> e : alone.entrySet()) {
+            List<String> want = new ArrayList<>();
+            for (JsonNode set : expected.path("apply")) {
+                if (e.getValue().equals(set.path("name").asText())) {
+                    for (JsonNode n : set.path("regressions")) want.add(n.asText());
+                }
+            }
+            List<String> got = new ArrayList<>();
+            for (ComparisonResult.SamplerDiff d : result.getSamplerDiffs()) {
+                if (d.getCrossed().contains(e.getKey())) got.add(d.getSamplerName());
+            }
+            Collections.sort(want);
+            Collections.sort(got);
+            assertTrue(!want.isEmpty(), "no hand answer for " + e.getValue());
+            assertEquals(want, got, e.getKey());
+        }
+        for (ComparisonResult.SamplerDiff d : result.getSamplerDiffs()) {
+            assertEquals(d.isRegression() && !d.isRemoved(), !d.getCrossed().isEmpty(), d.getSamplerName());
+        }
     }
 
     private void assertStatuses(String set) {

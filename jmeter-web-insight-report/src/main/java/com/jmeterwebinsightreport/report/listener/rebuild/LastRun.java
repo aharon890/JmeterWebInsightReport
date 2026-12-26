@@ -1,6 +1,8 @@
 package com.jmeterwebinsightreport.report.listener.rebuild;
 
 import java.io.File;
+import java.util.Collections;
+import java.util.Map;
 
 /**
  * What the last run of one Web Insight Report listener actually resolved, kept on the element the
@@ -32,7 +34,7 @@ public final class LastRun {
     private final boolean junit;
     private final boolean externalData;
     private final long externalDataThreshold;
-    private final String apdexThreshold;
+    private final Map<String, String> apdexProperties;
     private final File baseline;
     private final String runId;
     private final long endedAt;
@@ -52,7 +54,7 @@ public final class LastRun {
         this.junit = b.junit;
         this.externalData = b.externalData;
         this.externalDataThreshold = b.externalDataThreshold;
-        this.apdexThreshold = b.apdexThreshold;
+        this.apdexProperties = b.apdexProperties;
         this.baseline = b.baseline;
         this.runId = b.runId;
         this.endedAt = b.endedAt;
@@ -103,9 +105,9 @@ public final class LastRun {
         return externalDataThreshold;
     }
 
-    /** {@code webinsight.apdex.threshold} as the run read it, or null. */
-    public String apdexThreshold() {
-        return apdexThreshold;
+    /** The Apdex's properties as the run read them, an unset one as null ({@code ApdexThresholds.properties}). */
+    public Map<String, String> apdexProperties() {
+        return apdexProperties;
     }
 
     /** The baseline the run was explicitly given ({@code webinsight.report.baseline}), or null: an auto-detected one is found again. */
@@ -167,7 +169,7 @@ public final class LastRun {
         private boolean junit;
         private boolean externalData;
         private long externalDataThreshold;
-        private String apdexThreshold;
+        private Map<String, String> apdexProperties = Collections.emptyMap();
         private File baseline;
         private String runId;
         private long endedAt;
@@ -217,8 +219,8 @@ public final class LastRun {
             return this;
         }
 
-        public Builder apdexThreshold(String apdexThreshold) {
-            this.apdexThreshold = apdexThreshold;
+        public Builder apdexProperties(Map<String, String> apdexProperties) {
+            this.apdexProperties = apdexProperties;
             return this;
         }
 

@@ -2,7 +2,6 @@ package com.jmeterwebinsightreport.report.template;
 
 import com.jmeterwebinsightreport.core.adapter.k6.K6Results;
 import com.jmeterwebinsightreport.core.model.ToolMeasures;
-import com.jmeterwebinsightreport.core.parser.JtlParser;
 import com.jmeterwebinsightreport.core.rundata.RunDataReader;
 import com.jmeterwebinsightreport.core.stats.LiveStatisticsEngine;
 import org.junit.jupiter.api.Test;
@@ -34,7 +33,6 @@ class ToolTabTest {
         File runData = tmp.resolve(id + ".jsonl.gz").toFile();
         K6Results.toRunData(new File(dir, "results.csv.gz"), new File(dir, "summary.json"), id, runData);
         LiveStatisticsEngine engine = new LiveStatisticsEngine();
-        engine.setApdexThreshold(JtlParser.DEFAULT_APDEX_THRESHOLD);
         return new RunDataReader().read(runData, engine).measures;
     }
 

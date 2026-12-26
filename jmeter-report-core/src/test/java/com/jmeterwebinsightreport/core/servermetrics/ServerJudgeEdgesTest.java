@@ -101,6 +101,45 @@ class ServerJudgeEdgesTest {
         assertThrows(IllegalArgumentException.class, () -> Reducer.Over.breachBudget(1.01));
     }
 
+    private static double percentile(double p, double... values) {
+        return ServerKpiEvaluator.reduceOne(Reducer.percentile(p), points(0, 1000, values), 1000);
+    }
+
+    /** {@code n} values of which {@code peaks} are 95 and the others 10 to 39. */
+    private static double[] withPeaks(int n, int peaks) {
+        double[] values = new double[n];
+        for (int i = 0; i < n; i++) {
+            values[i] = i < peaks ? 95 : 10 + i % 30;
+        }
+        return values;
+    }
+
+    /** What StatCalculatorLong.getPercentPoint, the class of JMeter's Aggregate Report, answers for the same numbers. */
+    @Test
+    void aPercentileIsTheValueJMetersAggregateReportTakes() {
+        double[] readings = new double[31];
+        for (int i = 0; i < 31; i++) {
+            readings[i] = i < 2 ? 95 : 8 + i;
+        }
+        assertEquals(25, percentile(50, readings), 0);
+        assertEquals(37, percentile(90, readings), 0);
+        assertEquals(38, percentile(95, readings), 0, "round(29.45) is the 29th of 31, not the 30th");
+        assertEquals(95, percentile(99, readings), 0);
+        assertEquals(4, percentile(90, 1, 2, 3, 4, 5), 0, "0.9f is a hair under 0.9, so 4.5 rounds down");
+        assertEquals(1, percentile(0.1, 1, 2, 3, 4, 5), 0, "never below the smallest");
+    }
+
+    /** One peak in every 1,000 points is what p99.9 leaves out, at exactly 1,000 points too. */
+    @Test
+    void oneInAThousandIsLeftOutByP999AtWholeThousandsToo() {
+        assertEquals(95, percentile(99.9, withPeaks(999, 2)), 0);
+        for (int thousands = 1; thousands <= 3; thousands++) {
+            assertEquals(39, percentile(99.9, withPeaks(thousands * 1000, thousands)), 0, thousands + ",000 points");
+            assertEquals(39, percentile(99.9, withPeaks(thousands * 1000 + 1, thousands)), 0, thousands + ",001 points");
+            assertEquals(95, percentile(99.9, withPeaks(thousands * 1000, thousands + 1)), 0, "one peak more");
+        }
+    }
+
     @Test
     void noPointsIsNoNumberAndTwoPointsAreASlope() {
         assertTrue(Double.isNaN(ServerKpiEvaluator.nearestRank(new ArrayList<>(), 95)));
@@ -114,6 +153,25 @@ class ServerJudgeEdgesTest {
         ServerMetricsPayload p = payload(1000, null, points(0, 1000, 1, Double.POSITIVE_INFINITY));
         assertNull(ServerKpiEvaluator.judgedActual(null, p, only(p), MAX, Across.MAX));
         assertEquals(1, ServerKpiEvaluator.judgedActual(null, p, only(p), MIN, Across.MAX), 0);
+    }
+
+    /** server-judge-edges.test.js holds the page to the same words. */
+    @Test
+    void aMetricCollectedUnderAnotherQueryIsNotBlamedOnTheFile() {
+        ServerMetricsPayload p = payload(1000, null, points(0, 1000, 1, 1));
+        only(p).setMetric("deadlocks");
+        ServerKpi.Builder asked = ServerKpi.builder(ServerSource.COLLECTION_ID, "new").id("k").gate("c").reducer(MAX)
+                .fail(Predicate.of(Predicate.Op.GT, 0));
+        for (Object[] c : new Object[][] {
+                {"deadlocks", "the payload has deadlocks under another query, asked by another version of the report or"
+                        + " for another match; re-run wir-collect"},
+                {null, "the payload was collected against a file that did not declare this server assert; re-run wir-collect"},
+                {"commits", "the payload was collected against a file that did not declare this server assert; re-run wir-collect"}}) {
+            KpiResult r = new ServerKpiEvaluator().evaluate(
+                    ServerMetricsConfig.builder().kpi(asked.metric((String) c[0]).build()).build(), p, null).get(0);
+            assertEquals(NotJudged.INVALID_RULE, r.notJudged());
+            assertEquals("no series was collected for query new - " + c[1], r.notJudgedDetail());
+        }
     }
 
     // ---- which points are judged ---------------------------------------------------------------------

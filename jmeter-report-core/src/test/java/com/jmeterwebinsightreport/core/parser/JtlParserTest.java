@@ -327,11 +327,12 @@ class JtlParserTest {
                     public void recordSample(String samplerName, long responseTime, boolean isSuccess,
                                              long bytesReceived, long bytesSent, long timestamp,
                                              long endTime, long connectTime, long latency,
-                                             long samples, long errors, boolean topLevel) {
+                                             long samples, long errors, boolean topLevel,
+                                             boolean inApdex) {
                         recorded.incrementAndGet();
                         super.recordSample(samplerName, responseTime, isSuccess, bytesReceived,
                                 bytesSent, timestamp, endTime, connectTime, latency, samples, errors,
-                                topLevel);
+                                topLevel, inApdex);
                     }
 
                     // The overload every path's one feed calls (SampleFeed, spec 001): it says whether the
