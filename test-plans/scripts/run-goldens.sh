@@ -93,9 +93,9 @@ CASES=(
 # resources, one level outside a transaction and two inside one); G36 the same run's In-test-plan results file, saved
 # without them. The rules sit a hair from what the second judge works out from the file's own columns (latency,
 # connect time, both KB/s, the counts), so a change in how -g reads a sub-result row, a container or a transaction
-# flips a verdict, and the canonical JSON pins what each sub-result row becomes: nested under its request inside a
-# transaction, a row of its own outside one. The whole run is judged by no rule: G35's totalSamples (432, where the
-# listener of that run counted 240, as G36 does) is candidate C-0268's question, and a change there moves G35 alone.
+# flips a verdict, and the canonical JSON pins what each sub-result row becomes: nested under its request, inside a
+# transaction or outside one. The whole run's rules hold both to the 240 samples and 18 errors the listener of that
+# run received: G35 counted 432 while the sub-results outside a transaction were samples of their own.
 # G34 is M-WIR-CALCULATIONS-02: the metrics no other golden judges near a limit (latency, connect time, both KB/s,
 # the standard deviation, Apdex, the counts, min, max, threads and duration), each by a rule just over its limit and
 # one on or just under it, over plain.jtl. The limits come from the file by JMeter's definitions (the second judge's
