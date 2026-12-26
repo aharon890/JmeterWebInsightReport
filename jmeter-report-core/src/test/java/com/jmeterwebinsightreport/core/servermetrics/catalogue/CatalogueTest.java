@@ -185,13 +185,22 @@ class CatalogueTest {
     /**
      * Spec 010 (US2): today's identity of every catalogue metric, with no match and with two, as the code of
      * 4.10.0 resolved it before the rate window became the {@code ${rateWindow}} placeholder. Generated once from
-     * the unchanged tree; never regenerated for this feature. A metric added since is not in it.
+     * the unchanged tree; never regenerated for this feature. A metric added since is not in it, and the one question
+     * that changed since (F-703: the brokers' total, or else the topics' sum it was) is written here.
      */
     private static com.fasterxml.jackson.databind.JsonNode identitiesAt15s() throws Exception {
         try (java.io.InputStream in = CatalogueTest.class.getResourceAsStream(
                 "/servermetrics/catalogue-identities-at-15s.json")) {
             assertNotNull(in, "the snapshot of today's identities is missing");
-            return new ObjectMapper().readTree(in);
+            com.fasterxml.jackson.databind.JsonNode snapshot = new ObjectMapper().readTree(in);
+            com.fasterxml.jackson.databind.node.ArrayNode failed = (com.fasterxml.jackson.databind.node.ArrayNode)
+                    snapshot.get("identities").get("kafka.requests.produce.failed");
+            for (int i = 0; i < failed.size(); i++) {
+                String topics = failed.get(i).asText();
+                failed.set(i, com.fasterxml.jackson.databind.node.TextNode.valueOf(
+                        topics.replace("topic!=\"\"", "topic=\"\"") + " or " + topics));
+            }
+            return snapshot;
         }
     }
 
@@ -282,7 +291,7 @@ class CatalogueTest {
                 }
             }
         }
-        assertEquals(100, windows, "the catalogue's rate windows (iteration 17 counted 100)");
+        assertEquals(101, windows, "the catalogue's rate windows (iteration 17 counted 100, F-703 added one)");
     }
 
     /** Every window of the type files is the placeholder now; none is written as a fixed minute. */
@@ -306,7 +315,7 @@ class CatalogueTest {
                 }
             }
         }
-        assertEquals(100, placeholders);
+        assertEquals(102, placeholders, "the queries' 101 and an earlierQuery's one");
     }
 
     /** Today's query at another window: an increase() over it is divided back to a minute, a rate() needs nothing. */
@@ -608,6 +617,26 @@ class CatalogueTest {
                 }
             }
         }
+    }
+
+    /**
+     * F-703: Kafka makes a topic's failure counter with its first failure, holding it, and {@code increase()} counts
+     * nothing of a series' first sample: five writes failed and the topics' sum read 0, PASS. The broker's own total
+     * stands at 0 from the start ("Omitting 'topic=(...)' will yield the all-topic rate", Kafka's documentation, 6.6
+     * Monitoring), so a component that is the whole cluster reads it. One matched to a topic has no such total, and
+     * reads the topic. test-plans/server-recordings/kafka-first-failures holds what a real Prometheus answers.
+     */
+    @Test
+    void failedProduceRequestsReadTheBrokersTotalAndOneTopicWhereTheMatchNamesIt() {
+        CatalogueMetric failed = catalogue.type("kafka").metric("requests.produce.failed");
+        String counter = "kafka_server_brokertopicmetrics_failedproducerequests_total";
+        assertEquals("sum(increase(" + counter + "{topic=\"\"}[1m])) or sum(increase(" + counter + "{topic!=\"\"}[1m]))",
+                failed.identity(null));
+        assertEquals("sum(increase(" + counter + "{topic=\"\",topic=\"orders\"}[1m]))"
+                + " or sum(increase(" + counter + "{topic!=\"\",topic=\"orders\"}[1m]))", failed.identity("topic=\"orders\""));
+        // A recording made by 5.2.1 or earlier holds the old question's answer, and is told apart by it.
+        assertEquals("sum(increase(" + counter + "{topic!=\"\"}[1m]))",
+                failed.earlierIdentity(null, com.jmeterwebinsightreport.core.servermetrics.RateWindow.DEFAULT));
     }
 
     @Test

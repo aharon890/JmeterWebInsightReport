@@ -66,13 +66,15 @@ public final class CatalogueMetric {
     private final Predicate safeWarn;
     private final Predicate safeFail;
     private final Map<String, String> queries;
+    /** The prometheus template of versions up to 5.2.1, when the metric has asked another question since; else null. */
+    private final String earlierQuery;
     /** Tool → its name for this metric; a null value is the file's explicit "none". */
     private final Map<String, ToolName> names;
 
     CatalogueMetric(String type, String name, String label, String category, String description, String unit,
                     Reducer reducer, Across across, Direction direction, Double ceiling, String dimension,
                     boolean recommended, Predicate safeWarn, Predicate safeFail,
-                    Map<String, String> queries, Map<String, ToolName> names) {
+                    Map<String, String> queries, String earlierQuery, Map<String, ToolName> names) {
         this.type = type;
         this.name = name;
         this.label = label;
@@ -88,6 +90,7 @@ public final class CatalogueMetric {
         this.safeWarn = safeWarn;
         this.safeFail = safeFail;
         this.queries = Collections.unmodifiableMap(new LinkedHashMap<>(queries));
+        this.earlierQuery = earlierQuery;
         this.names = Collections.unmodifiableMap(new LinkedHashMap<>(names));
     }
 
@@ -191,12 +194,12 @@ public final class CatalogueMetric {
 
     /**
      * The prometheus query versions up to 5.2.1 asked for this metric under {@code window}, when it is another one
-     * than {@link #identity(String, RateWindow)}: they did not divide a count by its window. Null for every other
-     * metric, and at one minute, where the two are the same. A recording made by one of them holds its answer under
-     * that text.
+     * than {@link #identity(String, RateWindow)}: they did not divide a count by its window, which is the same text at
+     * one minute, and a metric whose question changed since names its old one ({@code earlierQuery} in its type's
+     * file). Null for every other metric. A recording made by one of them holds its answer under that text.
      */
     public String earlierIdentity(String match, RateWindow window) {
-        String template = queries.get(Catalogue.PROMETHEUS);
+        String template = earlierQuery != null ? earlierQuery : queries.get(Catalogue.PROMETHEUS);
         String earlier = template == null ? null : expandMatch(RateWindow.fill(window, template), match);
         return earlier == null || earlier.equals(identity(match, window)) ? null : earlier;
     }

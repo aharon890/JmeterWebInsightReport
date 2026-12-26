@@ -126,8 +126,8 @@ hole. To see such a stretch, ask for the samples themselves (`count_over_time(he
 **`--recording DIR`** replays recorded Prometheus `query_range` responses, one file per query,
 named by the first 16 hex characters of the SHA-256 of the resolved query text:
 `<digest>.json`, where the digest is `printf '%s' 'up' | sha256sum | cut -c1-16`. A missing file
-reads as `EMPTY`, an unreadable one as `FAILED`, and so does a count per minute that only an earlier version's
-recording holds ([The rate window](#the-rate-window)). Use it for offline replay and for repeatable
+reads as `EMPTY`, an unreadable one as `FAILED`, and so does a metric that only an earlier version's
+recording holds, under the query that version asked ([The rate window](#the-rate-window)). Use it for offline replay and for repeatable
 tests.
 
 **`--csv FILE`** reads an export from anything that is not Prometheus. The format:

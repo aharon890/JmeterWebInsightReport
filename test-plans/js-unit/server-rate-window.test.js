@@ -31,6 +31,9 @@ function identityOn(SK, type, metric, match) {
 
 test('with no payload every catalogue identity is the text 4.10.0 resolved, the snapshot Java is held to', () => {
     const SK = loadReportJs().serverKpis;
+    // F-703, the one question that changed since: the brokers' total, or else the topics' sum it was
+    const failed = 'kafka.requests.produce.failed';
+    SNAPSHOT.identities[failed] = SNAPSHOT.identities[failed].map((q) => q.replace('topic!=""', 'topic=""') + ' or ' + q);
     let checked = 0;
     for (const key of Object.keys(SNAPSHOT.identities)) {
         const dot = key.indexOf('.');
@@ -51,7 +54,7 @@ test('no type file the page is handed writes a fixed one-minute window', () => {
         assert.ok(text.indexOf('[1m]') < 0, key + ' still writes [1m]');
         placeholders += text.split('[${rateWindow}]').length - 1;
     }
-    assert.strictEqual(placeholders, 100);
+    assert.strictEqual(placeholders, 102);
 });
 
 /** A page whose payload copy says it was collected under `rateWindow` (absent: the default). */

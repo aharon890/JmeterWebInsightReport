@@ -21,6 +21,7 @@ refuses to write a set where the numbers by hand, the documented rule of `rate()
 |---|---|
 | `counter-reset` | the process restarts at the same address at minute 5; its counters start again |
 | `restarted-pod` | a pod is replaced at minute 5 by one at another address, with 45 s that belong to neither; a container killed for its memory restarts in place |
+| `kafka-first-failures` | five writes to a topic fail between two scrapes, the topic's first: its counter begins at 5, the broker's total goes from 2 to 7 |
 | `interval-slower` | scraped every 15 s, then every 60 s from minute 5; the targets report `1m` at the end |
 | `interval-faster` | scraped every 60 s, then every 15 s from minute 5; the targets report `15s`, so the first half holds no rate |
 | `interval-faster-given` | the same samples, collected with `--scrape-interval 60s` |

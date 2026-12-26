@@ -77,6 +77,11 @@ and `elections.unclean` from the controllers, not the brokers: scrape them too. 
 brokers alone, those three find no series, and their asserts are NOT_JUDGED (no match): skipped,
 not failed, and not a configuration error, so the run says nothing louder than the skip.
 
+`requests.produce.failed` reads the brokers' own total over all topics, which Kafka keeps from the start. A component
+whose `match` names a topic reads that topic's counter instead, which Kafka makes with the topic's first failed write:
+the failures it held at its first scrape are not counted, so a topic's first burst reads 0 there. To be sure of a
+first failure, judge this metric on a component without a topic in its `match`.
+
 #### aws-ec2: four KPIs computed with metric math
 
 Four `aws-ec2` KPIs are each two to five CloudWatch metrics, with no single one to name, so the

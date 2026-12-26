@@ -268,7 +268,7 @@ public final class Catalogue {
                 text(m, "description", ""), unit, reducer, across,
                 CatalogueMetric.Direction.fromKey(text(m, "direction", "none")), ceiling,
                 text(m, "dimension", ""), m.path("recommended").asBoolean(false),
-                safeWarn, safeFail, queries, names(where, m.get("names"), CatalogueMetric.PER_MINUTE.equals(unit)));
+                safeWarn, safeFail, queries, text(m, "earlierQuery", null), names(where, m.get("names"), CatalogueMetric.PER_MINUTE.equals(unit)));
     }
 
     /** Why a null or empty query is refused rather than read as "no query for this backend". */
