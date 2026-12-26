@@ -414,8 +414,8 @@ each for its own side and never merged: the client asserts, markers and notes fr
 file, the server asserts from the server file. A CSV given to `jmeter -g` is collected for the server file's asserts. The server file names
 nothing in the annotations file: an assert that should be judged only under a load states that load
 itself, `"requiresLoad": {"target": {"scope": "overall"}, "metric": "throughput", "gte": 0.8}`. Give the same file to `wir-collect --annotations`.
-Only one of the two may declare server asserts: with a `serverMetrics` block in both, nothing is
-judged on the server side and the run names both files. A server file that is missing or does not
+With a `serverMetrics` block in both files the server file wins: the annotations file's block is not
+read, and a warning names both files. A server file that is missing or does not
 read costs the server side only (`SERVER NOT JUDGED`); the client asserts are judged as usual. On
 such a run's report each tab saves its own file: the Asserts tab's **Download** (and the Notes tab's
 *Save Annotations*) writes `report-annotations.json` without the `serverMetrics` block, and the Server
