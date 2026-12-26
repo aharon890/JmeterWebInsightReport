@@ -39,7 +39,7 @@ class PageWordsTest {
         assertEquals("JMeter", w.get("tool"));
         assertEquals("Samplers", w.get("Samplers"));
         assertEquals("Sampler", w.get("Sampler"));
-        assertEquals("Thread", w.get("Thread"));
+        assertEquals("Thread Name", w.get("Thread"), "JMeter's View Results names it so");
         assertEquals("Max Threads", w.get("maxThreads"));
         assertEquals("Max Active Threads", w.get("maxActiveThreads"));
         assertEquals("Transaction Controller", w.get("transactionController"));

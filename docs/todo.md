@@ -81,7 +81,6 @@ Low:
   - The NO VALUE sentence prints raw epoch milliseconds (`ServerKpiEvaluator.describeWindow`).
   - On a run that declared no rules, a missing sidecar still says "the assert rules … could not be
     loaded" (report.html:988-992).
-- Shown nowhere: Apdex T is in chartData but not on the page.
 - `artifacts.xml.outcome` always reads `PLANNED`, because the JSON is staged before the XML.
 - Server tab:
   - Its filter chips are never coloured: `.wir-filter-chip` (report.css:3522) overrides

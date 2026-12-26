@@ -128,6 +128,17 @@ public class ServerMetricsPayload {
         return null;
     }
 
+    /** Whether a series of this catalogue metric is here, whatever its query. A custom assert has no metric. */
+    public boolean holdsMetric(String source, String metric, String component) {
+        for (SeriesRecord s : series) {
+            if (metric != null && metric.equals(s.getMetric()) && Objects.equals(s.getSource(), source)
+                    && sameComponent(s, component)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean sameComponent(SeriesRecord s, String component) {
         return s.getComponent() == null || component == null || s.getComponent().equals(component);
     }

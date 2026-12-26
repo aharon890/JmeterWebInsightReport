@@ -126,10 +126,10 @@ Precedence: **`-J` property > GUI field > default.**
 | `webinsight.report.server.failonerror` | Exit non-zero when a server check never ran: a server assert that cannot run, a series that could not be collected (SOURCE FAILED), data under a `collection.coverageFloor` the file sets, a `serverMetrics` block that does not read, a refused or missing server-metrics payload when an enabled server assert is declared. **Off by default**: the server tab is a bonus on the client report, so these are said (`SERVER NOT JUDGED` on stderr, the Server tab, the JSON, JUnit) and never change the exit code unless this is set | `false` |
 | `webinsight.report.server.minimumpoints` | The fewest points a server assert is judged on: steps of the judged window that hold a value from any instance. Under it the assert reads `NOT JUDGED` (`TOO_FEW_POINTS`) (`3 points; webinsight.report.server.minimumpoints asks for 10`), which never fails a build. A value that is not a whole number of 1 or more is ignored, with a warning | none: judged on the points it has |
 | `webinsight.report.failonassert` | Exit non-zero when the client gate's verdict is `FAIL`, or any server component FAILed. **Off by default and staying that way** — a verdict is yours to act on. Fires on `FAIL` only, never on `WARN` or a rule that did not judge | `false` |
-| `webinsight.apdex.threshold` | Apdex satisfied threshold in ms | `500` |
+| `webinsight.apdex.threshold` | The Apdex's T in ms, for this report alone: it wins over JMeter's own `jmeter.reportgenerator.apdex_satisfied_threshold`. F, the end of the tolerating band, is JMeter's `jmeter.reportgenerator.apdex_tolerated_threshold` (`1500`), so by default the scores are those of JMeter's HTML report; its limits for single samplers (`jmeter.reportgenerator.apdex_per_transaction`) are not read. A value that cannot be used (not a number above 0, or a T above F) is ignored, with a warning. See [FEATURES](docs/FEATURES.md#apdex-score) | JMeter's (`500`) |
 | `webinsight.error.body.maxsize` | Response-body characters kept per error record. Listener runs only: the `-g` path reads no response bodies from the JTL. Negative values are rejected | `16384` |
-| `webinsight.compare.p95.threshold` | Compare tab: % P95 change that counts as a regression | `10` |
-| `webinsight.compare.p99.threshold` | Compare tab: % P99 change | off (`-1`) |
+| `webinsight.compare.p95.threshold` | Compare tab: % 95% Line change that counts as a regression | `10` |
+| `webinsight.compare.p99.threshold` | Compare tab: % 99% Line change | off (`-1`) |
 | `webinsight.compare.mean.threshold` | Compare tab: % mean change | off (`-1`) |
 | `webinsight.compare.errorrate.threshold` | Compare tab: absolute error-rate change in points | `2` |
 | `webinsight.compare.throughput.threshold` | Compare tab: % throughput drop | off (`-1`) |
@@ -218,7 +218,7 @@ These markers are what a pipeline should grep rather than parsing the block abov
 |---|---|---|
 | `WEB-INSIGHT-REPORT: OK <path>` | stdout | the report was published |
 | `WEB-INSIGHT-REPORT: INCOMPLETE - <reason>` | stderr | the report exists but a sibling does not; the reason names the artifact |
-| `WEB-INSIGHT-REPORT: FAILED <reason>` | stderr | nothing usable was produced; the exception class is named |
+| `WEB-INSIGHT-REPORT: FAILED <reason>` | stderr | no report was published; the reason names what stopped it (a path, an out of memory with the heap setting to raise), the line under it the exception class |
 | `WEB-INSIGHT-REPORT: CONFIG ERROR - <reason>` | stderr | every artifact is there, but the client gate is not the one your file declared; the reason says how many checks never ran and why |
 | `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - <reason>` | stderr | server checks the file asked for never ran (a failed collection, coverage under the floor, a server assert that cannot run, a refused payload). The report and the client verdict are complete; the exit code is unchanged unless `webinsight.report.server.failonerror=true`, which prints this as `CONFIG ERROR` instead |
 | `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), or a path mangled by single backslashes in a properties file |

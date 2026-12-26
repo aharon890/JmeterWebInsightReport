@@ -33,10 +33,10 @@
    columns ... you know, a unifying ui/ux for all report tabs. the logic itself for all 3 is ok, but i want the page to
    fix ui/ux for performance report by the WIR in general". The k6 tab is built on a toolkit that every table of the
    report shares (US6).
-4. **The k6 tab's layout** (2026-11-25, mock-ups https://claude.ai/artifact/1LrUgn9nqBeug5jcgHWWoX): thresholds in
+4. **The k6 tab's layout** (2026-11-25, on mock-ups shown to the owner on a private page): thresholds in
    groups like k6's own summary (1A); HTTP timings as numbers plus a bar of the average request from start to end (2A);
    the filter bar's request ticks narrow the k6 tab (3A).
-5. **The shared toolbar** (2026-11-25, mock-ups https://claude.ai/artifact/Nhk6xBsrSSwcT7b3qpzpoh), all four the
+5. **The shared toolbar** (2026-11-25, on mock-ups shown to the owner on a private page), all four the
    recommended option:
    - one toolbar row above every table: search, status chips, Group by, Expand all / Collapse all, Columns, "Show N
      hidden", CSV (Q1 A);

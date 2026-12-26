@@ -307,11 +307,11 @@ function expectedSeriesFor(chartId, totalTicked) {
     for (const n of visible) {
       const ps = PER_SAMPLER[n];
       if (!ps) continue;
-      if (ps.receivedBytes) list.push(simpleSeries(n + ' (Recv)', ps.receivedBytes, null, 'rate', 'bytes_per_second'));
+      if (ps.receivedBytes) list.push(simpleSeries(n + ' (Received)', ps.receivedBytes, null, 'rate', 'bytes_per_second'));
       if (ps.sentBytes) list.push(simpleSeries(n + ' (Sent)', ps.sentBytes, null, 'rate', 'bytes_per_second'));
     }
     if (totalTicked) {
-      if (totalBytes('receivedBytes')) list.push(simpleSeries(TOTAL_NAME + ' (Recv)', totalBytes('receivedBytes'), null, 'rate', 'bytes_per_second', { total: true }));
+      if (totalBytes('receivedBytes')) list.push(simpleSeries(TOTAL_NAME + ' (Received)', totalBytes('receivedBytes'), null, 'rate', 'bytes_per_second', { total: true }));
       if (totalBytes('sentBytes')) list.push(simpleSeries(TOTAL_NAME + ' (Sent)', totalBytes('sentBytes'), null, 'rate', 'bytes_per_second', { total: true }));
     }
     return { drawn: list.length > 0, list, why: list.length ? undefined : 'no bytes series for the shown samplers' };

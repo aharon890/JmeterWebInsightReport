@@ -1173,7 +1173,7 @@ test.describe('Server tab — charts that agree with the board (M7c E)', () => {
     // in ECharts' default #5470c6/#91cc75 at width 2 beside Timeline charts in okabe-ito at 4.
     await openChart(page, 'cpu-headroom');
     const c = (await chartOf(page, 'cpu-headroom'))!;
-    const palette = await page.evaluate(() => (window as any).PALETTES['okabe-ito']);
+    const palette = await page.evaluate(() => (window as any).WIR.chartStyle.paletteFor('okabe-ito', false));
     expect(c.series[0].color).toBe(palette[0]);
     expect(c.series[1].color).toBe(palette[1]);
     expect(c.visual).toBe(palette[0]);
@@ -1402,7 +1402,7 @@ test.describe('Server tab — charts that agree with the board (M7c E)', () => {
     await popup.locator('.color-swatch[data-color="#0000FF"]').click();
     await expect(popup).toBeHidden();
     expect((await chartOf(page, 'cpu-headroom'))!.series[0].color, 'still the dark variant').toBe(drawn);
-    expect(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('wir_customColors') || '{}'))))
+    expect(await page.evaluate(() => Object.keys((window as any).WIR.reportMemory.read('customColors') || {})))
       .toEqual([]);
   });
 

@@ -25,7 +25,7 @@ The report is organized into **8 tabs**:
 As JMeter's own HTML report, the page reads the same in every browser:
 - **Numbers** use `.` for decimals and no thousands separator (`1200`, `60000000 B/min`), whatever the
   browser's language. The Samplers table writes each column as JMeter's Aggregate Report does
-  (Throughput with one decimal, per second, minute or hour; KB/s with two decimals); Apdex has three
+  (Throughput with one decimal, per second, minute or hour; Received and Sent KB/sec with two decimals); Apdex has three
   decimals, as the HTML report writes it. A JVM in another language never changes a digit either.
 - **Times** are in the time zone of the machine that built the report (the JVM's, as the template's own
   times), whatever the reader's, with no zone written beside them: chart axes and tooltips, the Time
@@ -42,7 +42,7 @@ The time-series charts support:
 - **Legend toggle** — click legend items to show/hide individual series
 - **Legend truncation** — sampler names longer than 30 characters are cut to 27 and an ellipsis in chart legends; hover tooltip shows full name
 - **Hide/show charts** — hide individual charts via "Hide" button on any tab (Timeline, Errors, Compare); "Show N Hidden Charts" restores them
-- **Drag-and-drop reorder** — drag charts by grip handle to rearrange them on the Timeline, Errors and Compare tabs; layout persisted per tab in localStorage
+- **Drag-and-drop reorder** — drag charts by grip handle to rearrange them on the Timeline, Errors and Compare tabs; the layout of each tab is [remembered for this report](#what-a-browser-remembers)
 - **Cross-chart synchronization** — hover/zoom one chart, all others follow via echarts.connect()
 - **Timer/Clock toggle** — switch between wall-clock time (14:30:50) and elapsed timer (1:20:15) on all timeline charts. Adaptive precision: seconds shown when zoomed in, hidden for long tests. Time Range selector always shows full date+time.
 - **Smart Y-axis units** — response time axes auto-adapt: ms for fast responses, sec/min/hr for slow ones. Unit determined by the max value in the chart. Tooltips also show human-readable durations (e.g., `5m 50s` instead of `350000 ms`).
@@ -92,7 +92,7 @@ On a k6 run's k6 tab it shows its Samplers row only: the chart controls and time
 
 - **Sampler checkboxes** — toggle each sampler on/off; affects the charts and the tables on every tab (spec 002)
 - **All / None** — quick toggle buttons
-- **Deselected samplers** appear dimmed (45% opacity) with hidden checkmark
+- **Deselected samplers** show an empty box and a grey name, still readable (4.5:1 or more)
 - **Auto-hide utility samplers** — JSR223, Debug, BeanShell, and JMeter internal samplers (\_\_*) are unchecked by default
 - **Auto-hide 0-request samplers** — samplers with no requests are unchecked by default
 - **Sampler name truncation** — long names truncated with ellipsis + hover tooltip in filter bar
@@ -111,9 +111,9 @@ When samplers are deselected:
 
 ### Filter Presets
 Save and load filter configurations:
-- **Save** — saves current sampler visibility, metric, palette, line thickness, and hidden columns to localStorage
+- **Save** — saves current sampler visibility, metric, palette, line thickness, and hidden columns, [for this report](#what-a-browser-remembers): a preset names its samplers
 - **Presets dropdown** — select a saved preset to load it
-- **Del** — removes the selected preset
+- **Delete** — removes the selected preset
 - **Default** — the dropdown's first entry; resets sampler visibility, metric, palette, line thickness and columns to their initial state
 
 ### Time Range Selector
@@ -127,7 +127,7 @@ A **"Filters ▾"** dropdown in the tab navigation bar with per-row visibility t
 - ☑ Time Range / Presets
 - ☑ Samplers
 
-Uncheck any row to fully collapse it and reclaim vertical screen space. Each row is independently toggleable. State persists in localStorage. Hidden rows don't affect active settings — all filters remain applied.
+Uncheck any row to fully collapse it and reclaim vertical screen space. Each row is independently toggleable. The next report opens with the same rows. Hidden rows don't affect active settings — all filters remain applied.
 
 ---
 
@@ -139,11 +139,14 @@ Three built-in palettes available via toggle buttons:
 - **Okabe-Ito** — colorblind-friendly palette (deuteranopia/protanopia safe)
 - **High Contrast** — maximum visual separation
 
+Charts draw a palette for the theme that is on: a colour under 3:1 on the chart's card is swapped for a darker shade of
+its hue in light mode and a lighter one in dark mode. The swatches keep the palette as published.
+
 ### Per-Sampler Color Override
 Click the **color dot** next to any sampler name in the filter bar to open a color picker:
 - Grid of swatches from all palettes
 - Native color input (`<input type="color">`) for any custom color
-- Custom colors persist in **localStorage** across page reloads; choosing a palette clears them
+- Custom colors are remembered for this report, across page reloads; choosing a palette clears them
 - The Server tab's **Line colour** dot opens the same picker for the first line of every server chart
   (and the metric picker's chart), and the dot on each legend entry under a server chart opens it for
   that instance, on every chart of its component whose legend shows the same name; a Per instance
@@ -153,14 +156,30 @@ Click the **color dot** next to any sampler name in the filter bar to open a col
 ### Line Thickness
 Toggle between **Thin** (1px), **Medium** (2px), and **Thick** (3px) line widths for all chart lines.
 
-All color and thickness settings persist in localStorage.
+The palette and the line thickness travel to the next report; a custom colour stays with its own.
+
+### What a browser remembers
+
+A report remembers your choices in the browser that opened it (localStorage), never in its own file:
+
+- **For every report, so the next one opens the same way:** the theme, the palette, colour-blind mode, the line
+  thickness, which filter rows are shown, and Show transaction details. These are the reader's own.
+- **For this report alone:** custom sampler colours, filter presets, the order of the charts you dragged, the Timeline's
+  hidden charts, the charts a Samplers row opens, the column order and widths, and each table's sort, grouping, hidden
+  rows and hidden columns. These come from this run's samplers and columns. The interim report and its rebuild are one
+  run, so they share them. Hiding a chart on the Errors or the Compare tab is not remembered by itself, only together
+  with a chart dragged there afterwards.
+
+Up to 5.2.1 the choices of the second group, bar each table's sort, grouping, hidden rows and columns, were kept for every
+report. A newer report does not take them over, as nothing says which report they were made in; a report made by 5.2.1 or
+earlier still shows them.
 
 ---
 
 ## Percentile Toggle
 
 Switch the response time charts between metrics:
-- **Mean** — average response time
+- **Average** — average response time
 - **P50** — 50th percentile (median)
 - **P90** — 90th percentile
 - **P95** — 95th percentile
@@ -239,7 +258,7 @@ tab's four) has the same toolbar row and does the same things (spec 002):
 ## Samplers Tab
 
 ### Statistics Table
-Full table with columns: Sampler, Samples, Errors, Error %, Mean, Median, P90, P95, P99, Min, Max, Throughput, Recv KB/s, Sent KB/s, Apdex (JMeter's Aggregate Report columns, plus Apdex).
+Full table with columns: Sampler, # Samples, Errors, Error %, Average, Median, 90% Line, 95% Line, 99% Line, Min, Max, Throughput, Received KB/sec, Sent KB/sec, Apdex: JMeter's Aggregate Report columns in its own words, plus Errors and Apdex. Every table, tooltip and CSV download of the report names a figure the same way.
 
 - **The toolbar every table has** — search, status chips (the assert verdicts), Group by (Transaction, the tree and
   the default; Assert status; Apdex rating), Expand all / Collapse all, Columns, Show N hidden and CSV (see
@@ -248,8 +267,8 @@ Full table with columns: Sampler, Samples, Errors, Error %, Mean, Median, P90, P
   its requests stay under it
 - **A transaction's ▸** — opens that one transaction in the table; Expand all / Collapse all are the filter bar's
   "Show transaction details" switch
-- **Drag-and-drop column reorder** — drag column headers to rearrange; order persisted in localStorage
-- **Column resize** — drag the divider on the right edge of any column header. Double-click a divider to fit the column to its widest value. Widths persist in localStorage and are keyed to the column, so they survive a reorder or a hide/show. Once any column has been resized a "Reset Widths" button appears in the toolbar to return every column to its automatic width. Also available on the error tables and the Compare table.
+- **Drag-and-drop column reorder** — drag column headers to rearrange; the order is remembered for this report
+- **Column resize** — drag the divider on the right edge of any column header. Double-click a divider to fit the column to its widest value. Widths are remembered for this report and are keyed to the column, so they survive a reorder or a hide/show. Once any column has been resized a "Reset Widths" button appears in the toolbar to return every column to its automatic width. Also available on the error tables and the Compare table.
 - **Row hiding** — × on a row hides it and whatever is open under it; "Show N hidden" brings it back
 - **Assert badges** — PASS/WARN/FAIL text badge next to each sampler name, the worst verdict of
   the rules judging that sampler. Click it to list every rule that judged the row, with the
@@ -270,8 +289,10 @@ A synthetic aggregate row at the top of the statistics table, shown when **Σ To
 the filter bar (it is unticked by default):
 - The whole run, whatever the filter bar shows: every sample a listener in the test plan received,
   counted per sample as JMeter's Aggregate Report counts its TOTAL row: its samples and errors, error
-  rate, throughput, Mean, percentiles and Apdex. It is not the sum of the rows shown: a name that also
+  rate, throughput, Average and percentiles. It is not the sum of the rows shown: a name that also
   ran inside a transaction counts those runs in its own row too
+- Its Apdex is the run's, the one on the Summary tab's card, whatever the filter bar shows or a row's × hides. It
+  also counts the requests inside a transaction, as JMeter's HTML report does ([Apdex Score](#apdex-score))
 - Toggled on/off via the filter bar like any sampler
 - Each cell written as the rows below it are, in every browser
 - Included in the time-series charts when ticked, as a dashed line; on the Compare tab the current
@@ -289,7 +310,7 @@ Click any sampler row to expand an inline detail panel with **configurable mini-
 - **7 chart types** available via dropdown selector on each slot:
   - Response Time Distribution (histogram)
   - Response Time Over Time
-  - Bytes (Recv / Sent)
+  - Bytes (Received / Sent)
   - Throughput Over Time
   - Error Rate Over Time
   - Connect Time & Latency (3-line: connect, latency, response time)
@@ -297,7 +318,7 @@ Click any sampler row to expand an inline detail panel with **configurable mini-
 - **3 default slots** — histogram, response time, bytes
 - **+ Add Chart / × Remove Chart** buttons in the toolbar — adds or removes a 4th slot across all expanded rows
 - **Global sync** — changing a dropdown or adding/removing a slot applies to all currently expanded sampler rows
-- **Persistent** — chart configuration saved in localStorage, survives page refresh
+- **Persistent** — the charts chosen are remembered for this report, across page reloads
 
 ### Transaction Controller Hierarchy
 Transaction Controllers are detected from the sample tree the listener receives — a Transaction
@@ -323,7 +344,7 @@ the Summary tab says that each one counts once, as JMeter's Aggregate Report in 
 ## Error Deep-Dive
 
 The Errors tab counts **failed requests**, as JMeter's HTML report's Errors table does: a
-Transaction Controller's own result is left out of every view and of "% of All Samples", since a
+Transaction Controller's own result is left out of every view and of "% in all samples", since a
 transaction fails because a request inside it did, and its requests are listed as rows of their own
 (E3). The Summary tab's Error Rate counts samples as JMeter's Aggregate Report does, transactions
 included, so on a run with transactions a line above the charts says which is which. The asserts'
@@ -539,7 +560,7 @@ Full reference with the meaning and the fix for each:
 - **Sampler table** — the worst verdict of the rules judging each sampler, clickable for detail;
   a per-metric verdict marker on every cell a rule judges; ⊕ on every metric cell to seed a rule
   from that number
-- **Summary cards** — beside the whole-run P95 and P99 cards, the worst verdict of every rule on
+- **Summary cards** — beside the whole-run 95% Line and 99% Line cards, the worst verdict of every rule on
   that metric, whatever it targets (not a verdict on the whole-run figure itself)
 - **Chart threshold lines** — every rule on the charted metric, labelled by rule id, draggable
   to retune, with the run aggregate marked beside them. A line is drawn only when the chart is
@@ -606,13 +627,23 @@ change it.
 
 ### Apdex Score
 
-The industry-standard Apdex (Application Performance Index) is computed per sampler and overall:
+Apdex (Application Performance Index) is computed per sampler and overall, as JMeter's HTML report computes it:
 
-**Apdex = (Satisfied + Tolerating/2) / Total**, per sampler, to two decimals; the overall score
-is the same formula over the whole run's samples, every sample a listener in the test plan received
-- Satisfied: a successful sample with response time <= T
-- Tolerating: a successful sample with response time > T and <= 4T
-- Frustrated: response time > 4T, or a failed sample whatever its time
+**Apdex = (Satisfied + Tolerating/2) / Total**, per sampler, to three decimals; the overall score
+is the same formula over every row of the results file, as JMeter's HTML report counts them
+- Satisfied: a successful sample with response time <= T, JMeter's *toleration threshold*
+- Tolerating: a successful sample with response time > T and <= F, JMeter's *frustration threshold*
+- Frustrated: response time > F, or a failed sample whatever its time
+- Left out: a transaction with no request inside it (all skipped by an If Controller, say), as JMeter leaves it
+  out. A transaction that never had one reads N/A
+
+The overall score therefore counts the requests inside a **Generate parent sample** transaction as well as the
+transaction, and a request's redirects and embedded resources as well as the request, where every other whole-run
+figure counts each once ([Which samplers the headline numbers cover](#which-samplers-the-headline-numbers-cover)). On
+such a run the page says so, with the number of samples the score is over: in a sentence above the card, and on
+hovering the card or the Σ Total row's Apdex.
+
+F is a setting of its own, as in JMeter, and not 4 x T.
 
 Score from 0 to 1, color-coded:
 - \> 0.94 = Excellent (green)
@@ -621,10 +652,27 @@ Score from 0 to 1, color-coded:
 - \> 0.50 = Poor (orange)
 - <= 0.50 = Unacceptable (red)
 
-**Configuration:** Default T = 500 ms. Override via `-Jwebinsight.apdex.threshold=300` — that is
-the only source; the property is what both ingestion paths consult.
+**Configuration:** the two properties JMeter's HTML report reads, so one setting gives both reports the same scores
+on every way a report is made:
 
-**Display:** Apdex card in Summary tab + Apdex column in Samplers table + `apdex` field in CI/CD JSON.
+| | Property | Default |
+|---|---|---|
+| T | `jmeter.reportgenerator.apdex_satisfied_threshold` | `500` (ms) |
+| F | `jmeter.reportgenerator.apdex_tolerated_threshold` | `1500` (ms) |
+| T, for this report alone | `webinsight.apdex.threshold` | none: JMeter's T |
+
+A value that cannot be used is ignored, with a warning in `jmeter.log` that names it and says which T and F are used:
+- not a number above 0: the next one in line is used (JMeter's T for `webinsight.apdex.threshold`, the default for
+  one of JMeter's)
+- a T above F, which leaves no tolerating band: `webinsight.apdex.threshold` gives way to JMeter's T, and JMeter's own
+  pair to 500 and 1500. For a T above 1500, set F too:
+  `-Jwebinsight.apdex.threshold=2000 -Jjmeter.reportgenerator.apdex_tolerated_threshold=8000`
+
+T and F are the same for every sampler. JMeter's `jmeter.reportgenerator.apdex_per_transaction`, which gives single
+samplers limits of their own, is not read: with it set, those samplers' scores differ from JMeter's HTML report.
+
+**Display:** Apdex card in Summary tab, with T and F under the score + Apdex column in Samplers table, whose title
+explains both + `apdex` field in CI/CD JSON.
 
 ---
 
@@ -706,7 +754,9 @@ when the two disagree.
   `[${rateWindow}]`, four scrape intervals or one step and one scrape when that is wider (Grafana's `$__rate_interval`):
   `[1m]` at 15 s, `[4m]` at 1 m, at the interval most of Prometheus's targets report or as given by
   `--scrape-interval` or `--rate-window`, and filled the same way in an assert's own
-  query; the payload records it as `rateWindow` when it is not `1m`, and the report and the page fill from it. `--env NAME`
+  query; the payload records it as `rateWindow` when it is not `1m`, and the report and the page fill from it. The
+  catalogue's counts in `/min` (restarts, deadlocks, GC pauses) are divided back to one minute,
+  `increase(x[4m]) * 60 / 240`, and never taken over less than one. `--env NAME`
   picks the `serverMetrics.environments` entry `${env.*}` placeholders are resolved from (default:
   the file's `defaultEnv`), `--max-wait` sets how long a source may take to settle (default `10m`),
   and `--no-wait` takes what the sources hold now. Connection details are never in the file.
@@ -722,7 +772,8 @@ when the two disagree.
   `reduce` or `across` the assert writes overrides the catalogue's — or its own `query`, the
   escape hatch and the only way on a `custom` component. Both, or neither, is `INVALID_RULE`.
 - **Reducing a series to one number.** `reduce.kind` is `max`, `min`, `avg`, `last`, `pN`
-  (0 < N < 100, e.g. `p95`, `p99.9`) or `slope` (least squares, in units per minute); a `reduce`
+  (0 < N < 100, e.g. `p95`, `p99.9`; the point JMeter's Aggregate Report would take, as for the response
+  times) or `slope` (least squares, in units per minute); a `reduce`
   written on an assert replaces the catalogue's whole, so it always names `kind`. On `max` and
   `min`, `reduce.over` takes one of `sustainedFor` (the highest, or lowest, level held for at least
   that long: `30s`) or `breachBudget` (the level exceeded at most that fraction of the window:
@@ -846,12 +897,12 @@ their tool; What Changed lists each request's change with no regressed or improv
 against k6) is the Compare tab below, in that tool's words.
 
 ### Comparison Charts
-- **Response Time Comparison** — per-sampler current (solid) vs baseline (dashed) lines, aligned by elapsed time starting at 0. Respects sampler filter and metric selector (Mean/P50/P90/P95/P99/Max).
+- **Response Time Comparison** — per-sampler current (solid) vs baseline (dashed) lines, aligned by elapsed time starting at 0. Respects sampler filter and metric selector (Average/P50/P90/P95/P99/Max).
 - **Throughput Comparison** — same per-sampler current vs baseline layout for throughput.
 - Both charts support fullscreen, hide/show, zoom, cross-chart sync, and dark mode.
 
 ### Custom Regression Thresholds
-Regression detection thresholds are configurable. Default: P95 increase >10% or error rate increase >2 percentage points.
+Regression detection thresholds are configurable. Default: 95% Line increase >10% or error rate increase >2 percentage points.
 
 **Configuration via `report-annotations.json`:**
 ```json
@@ -874,16 +925,16 @@ Regression detection thresholds are configurable. Default: P95 increase >10% or 
 ```
 
 **Supported metrics** (set to -1 to disable):
-- `p95PctChange` — P95 response time % increase (default: 10)
+- `p95PctChange` — 95% Line % increase (default: 10)
 - `errorRateChange` — absolute error rate increase, in percentage points (default: 2)
-- `meanPctChange` — mean response time % increase (default: disabled)
-- `p99PctChange` — P99 response time % increase (default: disabled)
+- `meanPctChange` — Average % increase (default: disabled)
+- `p99PctChange` — 99% Line % increase (default: disabled)
 - `throughputPctChange` — throughput % decrease (default: disabled)
 
 **Live UI controls** in the Compare tab — adjust thresholds and click "Apply" to re-evaluate regression flags client-side without regenerating the report. Useful for exploring what thresholds make sense for your application.
 
 ### Sampler Comparison Table
-- All sampler statistics columns: Samples, Errors, Error %, Mean, Median, P90, P95, P99, Min, Max, Throughput, Recv KB/s
+- All sampler statistics columns: # Samples, Errors, Error %, Average, Median, 90% Line, 95% Line, 99% Line, Min, Max, Throughput, Received KB/sec
 - Current values with inline superscript deltas (red/green, or blue/orange in colorblind mode), each
   written as the Samplers table writes it; a throughput's delta is in the unit of the larger of its two
   rates, per second, minute or hour (13.2/min → 13.8/min is `+0.6/min`)
@@ -897,8 +948,9 @@ Regression detection thresholds are configurable. Default: P95 increase >10% or 
 Auto-generated summary in the **Notes tab** when baseline comparison exists. Shows:
 - Overall: the two runs' Σ Total rows, the baseline's and this run's, each counted per sample over its
   whole run and written as that run's own Samplers Σ Total row
-- List of regressed samplers (with % change)
-- List of improved samplers (with % change)
+- List of regressed samplers, each with the change that made it one ("+6.7 points Error %"): every figure that
+  crossed its threshold, by the Compare tab's own verdict
+- List of improved samplers: 95% Line down by more than 5 %, and no threshold crossed. A sampler is in one list, never both
 - New samplers not in baseline
 
 Updates live when regression thresholds are adjusted via the Compare tab controls.
@@ -1133,7 +1185,10 @@ depend on it:
 `failonerror` covers everything the plugin was told to do and could not:
 
 - an incomplete artifact set — the report written but its `.json` or `.xml` missing — and, on a
-  listener run, a total failure to produce anything;
+  listener run, a total failure to produce anything, whatever stopped it: a folder that cannot be
+  written, a page or a chart data file that cannot be put in place (nothing of the run is published
+  then, and an earlier report in the folder stays whole), a JMeter that ran out of memory building the
+  report, a missing class;
 - **a gate that could not be built from what the file declared** — a rule naming an unknown
   metric, an unreadable target, no bands at all, or an annotations file that would not load;
 - on the server side, **a server assert that could not run** (`INVALID_RULE` — a defect in the
@@ -1146,7 +1201,8 @@ opt-out buys back the exit code and nothing else — every marker still prints. 
 because JMeter itself fails the report-generation step.
 
 It does **not** cover the verdict. A FAIL gate is a working gate returning an answer, and exits 0
-unless `failonassert` asks otherwise. The line is between "the plugin did not check what you
+unless `failonassert` asks otherwise, also when the report then could not be drawn or published: a
+listener run that was judged prints its verdict line and honours the flag. The line is between "the plugin did not check what you
 asked" and "the plugin checked, and here is the answer".
 
 | What happened | Exit, by default | The flag that changes it |
@@ -1176,7 +1232,7 @@ Six greppable markers, one line each:
 |---|---|---|
 | `WEB-INSIGHT-REPORT: OK <path>` | stdout | the report was published |
 | `WEB-INSIGHT-REPORT: INCOMPLETE - <reason>` | stderr | the report exists, a sibling does not; the reason names the artifact |
-| `WEB-INSIGHT-REPORT: FAILED <reason>` | stderr | nothing usable was produced; the exception class is named |
+| `WEB-INSIGHT-REPORT: FAILED <reason>` | stderr | no report was published; the reason names what stopped it (an out of memory with the heap setting to raise), the line under it the exception class |
 | `WEB-INSIGHT-REPORT: CONFIG ERROR - <reason>` | stderr | every artifact is there, but the client gate is not the one the file declared (or, under `webinsight.report.server.failonerror=true`, a server check never ran); always an exit 1 unless `failonerror=false` |
 | `WEB-INSIGHT-REPORT: NEXT - <what to do>` | stdout | enabled server asserts are declared and no server data was given: the window to export, the names, the command that adds it. The Server tab shows the same, with a CSV template, and the CI/CD JSON carries `window` and `serverData` |
 | `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - <reason>` | stderr | server checks the file asked for never ran (a failed collection, coverage under the floor, a server assert that cannot run, a refused payload). The report and the client verdict are complete; the exit code is unchanged unless `webinsight.report.server.failonerror=true`, which prints this as `CONFIG ERROR` instead |
@@ -1250,7 +1306,7 @@ Every data table has a **CSV** button in its toolbar (the Top 5 its ↓ icon):
 
 | Table | Tab | CSV Filename |
 |-------|-----|-------------|
-| Top 5 Slowest Samplers (by P95) | Summary | `top5-slowest-samplers.csv` |
+| Top 5 Slowest Samplers (by 95% Line) | Summary | `top5-slowest-samplers.csv` |
 | Sampler Statistics | Samplers | `sampler-statistics.csv` (`request-statistics.csv` on a k6 run) |
 | Error Summary | Errors | `error-summary.csv` |
 | Error Details | Errors | `error-details.csv` |
@@ -1305,6 +1361,11 @@ For very large tests (data exceeding ~10MB), the report automatically switches t
   from the run itself — stand. The page then offers **no Download** of `report-annotations.json`:
   it never received the annotations, and a file saved from it would replace yours with an empty
   one. Drafts are kept per run (by the page's own run id), never under a shared key.
+- The page and its chart data are published together or not at all: when either cannot be put in place,
+  nothing of the run is published, an earlier report in the folder stays whole (its chart data is put
+  back when it is the page that cannot be replaced), and the run says `WEB-INSIGHT-REPORT: FAILED` with
+  the file and the reason. Not covered are a JMeter killed between the two moves, and a chart data
+  file that cannot be put back, or could not be copied first on a full disk: the line then names it
 - This keeps the HTML file lightweight while preserving all interactivity
 - Configurable via `-Jwebinsight.report.externaldata=true` (force) and
   `-Jwebinsight.report.externaldata.threshold=<chars>` (auto-switch point, default
@@ -1356,12 +1417,12 @@ The release tier holds the 8-hour, 10-sampler build and the listener's overhead 
 Toggle via the crescent/sun icon in the header. Full dark theme for all components:
 - Charts reinitialize with ECharts dark theme, drawn on the card's own background
 - A palette colour under 3:1 on the dark card is swapped for a lighter one of its hue (High Contrast
-  and Okabe-Ito); assert lines, drag-handle borders and the Server tab's band labels keep 3:1 and
-  4.5:1 in both themes
+  and Okabe-Ito), as one under 3:1 on the light card is for a darker one; assert lines, drag-handle
+  borders and the Server tab's band labels keep 3:1 and 4.5:1 in both themes
 - All UI elements, tables, cards, badges, detail panels adapt
 - Assert badges and per-cell verdict markers use dark-appropriate colors, and the cell markers
   carry a glyph as well as a colour so they survive the colourblind palettes and print
-- Persists in localStorage
+- Persists in localStorage, for every report opened in the browser
 
 ---
 
@@ -1374,7 +1435,7 @@ Toggle via the eye icon in the header. Swaps all semantic colors from green/red 
 - Assert fail lines and their drag handles on the charts, client and server → orange; warn lines
   and handles → fuchsia, so warn and fail stay apart for a red-green colour-blind reader
 - Works independently with dark mode (4 combinations: light, dark, light+cb, dark+cb)
-- Persists in localStorage
+- Persists in localStorage, for every report opened in the browser
 - Chart line palettes not affected (use Okabe-Ito palette option separately for colorblind-friendly chart colors)
 
 ---
@@ -1545,7 +1606,7 @@ back to their defaults — `failonerror=0` leaves the default `true` in force.
 
 | Property | Default |
 |----------|---------|
-| `webinsight.apdex.threshold` | `500` (ms) |
+| `webinsight.apdex.threshold` | JMeter's T, `500` (ms): see [Apdex Score](#apdex-score) |
 | `webinsight.error.body.maxsize` | `16384` (characters) |
 
 **Comparison thresholds** (set to -1 to disable):
@@ -1598,14 +1659,20 @@ waiting on, so this shows up in `jmeter.log` rather than looking like a hang.
 
 ### Which samplers the headline numbers cover
 
-The summary tiles, the merged percentiles and the Apdex score are computed over **top-level
+The summary tiles and the merged percentiles are computed over **top-level
 samplers**: transaction-controller children are excluded, because their time is already
 counted inside their parent.
+
+That is how JMeter's Aggregate Report counts a transaction with **Generate parent sample** ticked. JMeter's HTML
+report counts the requests inside it as well, so on such a run its Total row is over more samples than this report's.
+
+The [Apdex score](#apdex-score) is the one exception. JMeter has an Apdex in its HTML report only, so the run's Apdex counts
+what that report counts, the requests inside a transaction too, and is the same score.
 
 Auto-hidden utility samplers (names starting `JSR223`, `Debug` or `BeanShell`, case-insensitively,
 and JMeter internals starting `__`) are
 *not* excluded — they are unchecked in the filter bar but still counted in the tiles, so a
-slow setup sampler does move the headline P95. They are, however, excluded from any blanket
+slow setup sampler does move the headline 95% Line. They are, however, excluded from any blanket
 pattern rule, so they cannot fail a build on their own; a rule that names them explicitly still
 applies.
 

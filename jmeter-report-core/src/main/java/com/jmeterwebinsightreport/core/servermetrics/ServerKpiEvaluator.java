@@ -11,6 +11,7 @@ import com.jmeterwebinsightreport.core.assertion.SamplerWords;
 import com.jmeterwebinsightreport.core.model.ReportData;
 import com.jmeterwebinsightreport.core.servermetrics.collect.Coverage;
 import com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload;
+import com.jmeterwebinsightreport.core.stats.ResponseTimeDistribution;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -67,7 +68,8 @@ import java.util.Map;
  *
  * <h2>The reducers</h2>
  *
- * <p>{@code max}, {@code min}, {@code avg}, {@code last} as named; {@code pN} by nearest rank;
+ * <p>{@code max}, {@code min}, {@code avg}, {@code last} as named; {@code pN} the point at rank
+ * {@code round(n × p)}, as JMeter's Aggregate Report and the response times ({@link ResponseTimeDistribution#rank});
  * {@code slope} by least squares over the window in units <em>per minute</em>. A tolerance:
  * {@code sustainedFor d} on {@code max} is the highest level held for at least {@code d} —
  * {@code max} over every window start of {@code min} of the values in {@code [t, t + d]},
@@ -155,8 +157,11 @@ public final class ServerKpiEvaluator {
         if (series == null) {
             // No source in the sentence: a collection has one (C8), so naming it says nothing.
             return KpiResult.notJudged(kpi, NotJudged.INVALID_RULE, "no series was collected for query "
-                    + kpi.query() + " - the payload was collected against a file that did not declare "
-                    + "this server assert; re-run wir-collect");
+                    + kpi.query() + " - " + (payload.holdsMetric(kpi.source(), kpi.metric(), kpi.gate())
+                    ? "the payload has " + kpi.metric() + " under another query, asked by another version of the "
+                    + "report or for another match; re-run wir-collect"
+                    : "the payload was collected against a file that did not declare "
+                    + "this server assert; re-run wir-collect"));
         }
         double coverage = series.getCoverage() == null ? Double.NaN : series.getCoverage();
         int instances = instancesInWindow(series, window);
@@ -827,7 +832,7 @@ public final class ServerKpiEvaluator {
             case LAST:
                 return points.get(points.size() - 1).getValue();
             case PERCENTILE:
-                return nearestRank(values(points), reducer.percentile());
+                return percentile(values(points), reducer.percentile());
             case SLOPE:
                 return slopePerMinute(points);
         }
@@ -850,16 +855,27 @@ public final class ServerKpiEvaluator {
         return values;
     }
 
-    /** Nearest-rank percentile: the value at rank {@code ceil(p/100 × n)}, clamped to {@code [1, n]}. */
+    /** {@code pN}: the point JMeter's Aggregate Report would take, by the rule the response times go by. */
+    private static double percentile(List<Double> values, double percentile) {
+        return valueAt(values, ResponseTimeDistribution.rank(values.size(), percentile));
+    }
+
+    /**
+     * A breach budget's level: the value at rank {@code ceil(p/100 × n)}, so no larger a share than the budget is
+     * set aside. Not {@link #percentile}, whose rank rounds and may leave out one point more.
+     */
     static double nearestRank(List<Double> values, double percentile) {
+        return valueAt(values, (long) Math.ceil(percentile / 100.0 * values.size()));
+    }
+
+    /** The {@code rank}-th smallest value, counted from 1 and clamped to the values there are; NaN when none. */
+    private static double valueAt(List<Double> values, long rank) {
         if (values.isEmpty()) {
             return Double.NaN;
         }
         List<Double> sorted = new ArrayList<>(values);
         Collections.sort(sorted);
-        int rank = (int) Math.ceil(percentile / 100.0 * sorted.size());
-        rank = Math.max(1, Math.min(sorted.size(), rank));
-        return sorted.get(rank - 1);
+        return sorted.get((int) Math.max(1, Math.min(sorted.size(), rank)) - 1);
     }
 
     /**

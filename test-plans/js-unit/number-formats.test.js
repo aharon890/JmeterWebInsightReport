@@ -1,6 +1,6 @@
 /**
  * The page's small number functions that only a browser test ran: bytes, elapsed time on an axis, the response time axis'
- * unit, the largest value of a chart, the elapsed pairs of the Compare charts, the change in percent behind a REGRESSION,
+ * unit, the largest value of a chart, the elapsed pairs of the Compare charts, the changes that make a REGRESSION,
  * the Top 5 CSV's figures, a seeded floor, both sides of a compared row and how its change is written and coloured, the
  * parts of a response time, a figure as the Samplers table writes it, the labels of a time axis. Mutation testing
  * (test-plans/scripts/mutation-test.mjs) found that a change of any of them went unnoticed here. Expected values: the
@@ -103,15 +103,18 @@ test('the Compare charts\' pairs: time since the run\'s own start, a bucket with
     same(zipElapsed([5000], [1, 2], 5000), [[0, 1]], 'times shorter than values');
 });
 
-test('the change in percent behind a REGRESSION is of the baseline', () => {
-    const { comparisonPctIncrease } = loadReportScope();
-    assert.strictEqual(comparisonPctIncrease(150, 50), 50);
-    assert.strictEqual(comparisonPctIncrease(50, -50), -50);
-    assert.strictEqual(comparisonPctIncrease(100, 0), 0);
-    assert.strictEqual(comparisonPctIncrease(5, 5), 100, 'from nothing to something');
-    assert.strictEqual(comparisonPctIncrease(0, 0), 0);
-    assert.strictEqual(comparisonPctIncrease(null, 5), null);
-    assert.strictEqual(comparisonPctIncrease(5, null), null);
+test('a REGRESSION: a change over its limit, not one on it, a throughput that fell, and no judging without a limit', () => {
+    const { comparisonCrossed, regressionFigures } = loadReportScope();
+    const change = { p95: 10.001, errorRate: 2.004, mean: 5, p99: -30, throughput: -20.5 };
+    const limits = (all) => ({ p95: all, errorRate: all, mean: all, p99: all, throughput: all });
+    same(comparisonCrossed(change, { p95: 10, errorRate: 2, mean: 5, p99: 0, throughput: 20 }), ['p95', 'errorRate', 'throughput']);
+    same(comparisonCrossed(change, limits(0)), ['p95', 'errorRate', 'mean', 'throughput'], 'p99 got better');
+    same(comparisonCrossed(change, limits(-1)), [], 'every limit off');
+    same(comparisonCrossed(change, limits(NaN)), [], 'an emptied field');
+    same(comparisonCrossed({ throughput: 40 }, limits(0)), [], 'faster is no regression, and what a row lacks is not judged');
+    same(comparisonCrossed(undefined, limits(0)), [], 'a row of one run only');
+    const row = { change, crossed: ['p95', 'errorRate', 'throughput'], currThroughput: 0, deltaThroughput: 0 };
+    assert.strictEqual(regressionFigures(row), '+2.0 points Error %, +10.0% on the 95% Line, -20.5% Throughput');
 });
 
 test('a CSV figure: fixed decimals when asked, the number as it is otherwise, nothing for no number', () => {

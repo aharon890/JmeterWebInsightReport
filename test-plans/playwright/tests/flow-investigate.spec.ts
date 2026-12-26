@@ -41,10 +41,10 @@ test.describe('Flow: Investigate a Slow Sampler', () => {
     await switchTab(page, 'samplers');
     await expect(page.locator('#tab-samplers')).toHaveClass(/active/);
 
-    // --- Step 6: Click P95 column header to sort descending ---
-    // P95 is column index 7 (0-based). Click once for ascending, again for descending
+    // --- Step 6: Click the 95% Line column header to sort descending ---
+    // It is column index 7 (0-based). Click once for ascending, again for descending
     const p95Header = page.locator('#samplerTable thead th').nth(7);
-    await expect(p95Header).toContainText('P95');
+    await expect(p95Header).toContainText('95% Line');
     await p95Header.click();
     await page.waitForTimeout(200);
     // Check sort direction; if ascending, click again

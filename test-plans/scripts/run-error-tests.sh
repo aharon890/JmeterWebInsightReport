@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  Web Insight Report — Error Handling & Negative Scenario Tests
-#  Tests N01-N32: robustness under edge-case and invalid inputs; N10-N20 are results files as users
+#  Tests N01-N33: robustness under edge-case and invalid inputs; N10-N20 are results files as users
 #  save them (each save setting, a cut file, two runs in one file, a stopped JMeter, as a baseline);
 #  N21-N25 are many and odd inputs (500 odd sampler names, 709 errors, bodies at the size limit, a
 #  binary body, rules over more than 200 samplers); N26-N27 are distributed runs (two jmeter-server
 #  engines and a controller on 127.0.0.1, then one engine killed); N28-N32 are hostile text (markup in
-#  every field a JMeter or k6 run carries, a hostile sidecar, the collector's bearer token)
+#  every field a JMeter or k6 run carries, a hostile sidecar, the collector's bearer token); N33 is a
+#  JMeter whose heap is full when the listener builds its report
 #
 #  Assumes the plugin is already deployed (run ./scripts/build-and-deploy.sh).
 # =============================================================================
@@ -1722,6 +1723,48 @@ hostile_case N29 "Hostile text in a JMeter run, the -g reports with a server sid
 hostile_case N30 "A report's chart data in a sidecar, its own and another run's, the text hostile"
 hostile_case N31 "The collector's bearer token, never printed or written"
 hostile_case N32 "Hostile text in a k6 run's names, built by build-report"
+
+# =============================================================================
+# N33: the heap is full when the listener builds its report
+#
+# test-plans/heap-full-test.jmx, one user and three samples in a 128 MB heap: its first sample keeps memory until
+# 15 MB is left, so the samples run and the report at the end does not fit. JMeter's engine keeps an Error thrown at
+# the test's end without a word and exits 0, so the listener has to say it, in what heap there is: one FAILED line
+# that names the memory, the exit line, exit 1, no OK line and no report. JMeter's own summary line, which another
+# listener prints after this one, must still come.
+# =============================================================================
+echo ""
+echo "[N33] The heap is full when the report is built ..."
+N33_DIR="$RESULTS_BASE/N33"
+fresh_dir "$N33_DIR"
+(
+  # JMeter asks for a heap dump on every out of memory: 128 MB in the working folder, of no use here
+  export HEAP="-Xms128m -Xmx128m -XX:MaxMetaspaceSize=256m" JVM_ARGS="-XX:-HeapDumpOnOutOfMemoryError"
+  export WIR_RUNTIME_LOG="$N33_DIR/jmeter.log"
+  run_jmeter -n -t "$TEST_PLANS/heap-full-test.jmx" -l "$N33_DIR/results.jtl" \
+      -Jwebinsight.report.output="$N33_DIR/report" > "$N33_DIR/console.log" 2>&1
+)
+N33_RC=$?
+N33_STATUS="PASS"
+N33_NOTE=""
+n33_expect() {
+    local want="$1" what="$2" text="$3" n
+    n="$(grep -c -- "$text" "$N33_DIR/console.log")"
+    if [[ "$n" -ne "$want" ]]; then
+        N33_STATUS="FAIL"; N33_NOTE="$(append_note "$N33_NOTE" "$what: $n, not $want")"
+    fi
+}
+# JMeter also writes a summary line at every half minute of the clock, so only one after the failure is the last one
+n33_summaries="$(awk '/^WEB-INSIGHT-REPORT: FAILED/ {failed = 1} failed && /^summary =/ {n++} END {print n + 0}' "$N33_DIR/console.log")"
+[[ $N33_RC -eq 1 ]] || { N33_STATUS="FAIL"; N33_NOTE="exit $N33_RC, not 1"; }
+n33_expect 1 "FAILED lines that name the memory" "^WEB-INSIGHT-REPORT: FAILED JMeter ran out of memory"
+n33_expect 1 "exit lines" "^WEB-INSIGHT-REPORT: exiting 1 because webinsight.report.failonerror=true"
+n33_expect 0 "OK lines" "^WEB-INSIGHT-REPORT: OK"
+[[ "$n33_summaries" -ge 1 ]] || { N33_STATUS="FAIL"; N33_NOTE="$(append_note "$N33_NOTE" "no summary line of JMeter's own after the failure")"; }
+if file_exists "$N33_DIR/report/web-insight-report.html"; then
+    N33_STATUS="FAIL"; N33_NOTE="$(append_note "$N33_NOTE" "a report was written, so the heap was not full")"
+fi
+record "N33" "The heap is full when the report is built" "$N33_STATUS" "$N33_NOTE"
 
 print_summary "ERROR HANDLING TEST SUMMARY"
 

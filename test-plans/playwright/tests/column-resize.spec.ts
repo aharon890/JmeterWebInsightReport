@@ -130,6 +130,17 @@ test.describe('Sampler table — resizing', () => {
     expect(sort).toBeNull();
   });
 
+  test('[U] a resize that ends beside the divider, on the heading, does not sort it either', async ({ page }) => {
+    await loadClean(page, 'E02');
+    await switchTab(page, 'samplers');
+    const cell = (await page.locator(HEADER).nth(0).boundingBox())!;
+    // far past the smallest width: the divider stays there, the pointer goes on over the heading
+    await dragDivider(page, 0, -(cell.width - 12));
+    const end = await page.locator(HEADER).nth(0).boundingBox();
+    expect(end!.width, 'the pointer ended inside the heading').toBeGreaterThan(20);
+    await expect(page.locator('#samplerTable thead th[aria-sort]')).toHaveCount(0);
+  });
+
   test('[U] clicking the header body still sorts after a resize', async ({ page }) => {
     await loadClean(page, 'E02');
     await switchTab(page, 'samplers');

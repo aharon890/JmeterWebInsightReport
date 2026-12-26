@@ -202,6 +202,29 @@ const HIDDEN_KNOWN: Array<{ id: string; tab: string; re: RegExp; onlyPastEdge?: 
   ] : []),
 ];
 
+/**
+ * The window made as wide as it takes for K2's last ⊕ to lie half past the table box's edge, where Chromium leaves it when it
+ * takes focus. Left to the fonts and the headings' words, the table once met that by chance: with the Aggregate Report's
+ * longer names the button lies wholly past the edge at 1280 px, and any browser scrolls it into sight.
+ */
+async function lastButtonOnTheEdge(page: Page): Promise<void> {
+  const past = () => page.evaluate(() => {
+    const table = document.getElementById('samplerTable')!;
+    const box = table.closest('.table-wrapper') as HTMLElement;
+    const edge = box.getBoundingClientRect().left + box.clientLeft + box.clientWidth;
+    return Math.max(...Array.from(table.querySelectorAll('.wir-seed-btn')).map((b) => {
+      const r = b.getBoundingClientRect();
+      return r.left + r.width / 2 - edge;
+    }));
+  });
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: size.width + Math.round(await past() - 3), height: size.height });
+  await page.waitForTimeout(300);
+  const now = await past();
+  expect(now, 'the last ⊕\'s middle is just past the edge').toBeGreaterThan(0);
+  expect(now).toBeLessThan(6);
+}
+
 /** Where no outline is drawn and the border's change is the focus (the search boxes, the Notes textarea). */
 const WALKS: Array<{ id: string; tabs?: string[] }> = [
   { id: 'E26' },
@@ -220,6 +243,7 @@ WALKS.forEach((w, wi) => {
       const pinned = new Set<string>();
       for (const tab of tabs) {
         await showTab(page, tab);
+        if (w.id === 'K2' && tab === 'samplers') await lastButtonOnTheEdge(page);
         const r = await walk(page);
         if (r.stops.length < 10) problems.push(`${tab}: only ${r.stops.length} stops`);
         if (r.ended === 'trapped' || r.ended === 'limit') problems.push(`${tab}: ${r.trapped || 'the walk did not come round in 900 presses'}`);

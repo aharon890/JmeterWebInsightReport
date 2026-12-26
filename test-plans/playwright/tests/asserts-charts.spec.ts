@@ -1081,7 +1081,7 @@ test.describe('SF37: rule lines in every theme (client half)', () => {
     await expect(selected, 'the current colour\'s swatch is marked').toHaveCount(1);
     expect(await selected.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(rgb('#0000ff'));
     await selected.click();
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('wir_customColors') || '{}')),
+    expect(await page.evaluate(() => (window as any).WIR.reportMemory.read('customColors') || {}),
       'the slot\'s own colour stored as a custom one').toEqual({});
     await expect.poll(seriesColors).toContain('#6b7bff');
   });

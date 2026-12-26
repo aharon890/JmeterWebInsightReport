@@ -18,7 +18,7 @@ test.describe('Seeding from a metric cell', () => {
     expect(await page.locator('.wir-seed-btn').count()).toBeGreaterThan(0);
     await expect(page.locator('.wir-seed-btn[data-seed-metric="p95"]').first()).toHaveCount(1);
 
-    // Recv KB/s used to be the documented example of a column with no assertable counterpart.
+    // Received KB/sec used to be the documented example of a column with no assertable counterpart.
     // It has one now — named receivedKbPerSec, in the unit the column header carries, so the
     // number a rule judges is the number the cell shows. The old bytes-per-second spelling is
     // deliberately NOT a metric: it would have meant reading 976 off the screen and writing a
@@ -596,8 +596,8 @@ test.describe('Generate from run — choosing the samplers', () => {
     expect(rows).toBeGreaterThan(0);
     expect(rows).toBe(inRun);
     // The numbers are the point: choosing by evidence rather than by memory of the plan.
-    await expect(page.locator('#wizardSamplerTable thead')).toContainText('Samples');
-    await expect(page.locator('#wizardSamplerTable thead')).toContainText('p95');
+    await expect(page.locator('#wizardSamplerTable thead')).toContainText('# Samples');
+    await expect(page.locator('#wizardSamplerTable thead')).toContainText('95% Line');
   });
 
   test('unticking a sampler removes its rules and the count says so', async ({ page }) => {

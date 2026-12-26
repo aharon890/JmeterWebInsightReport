@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { MODES, type ModeName, openReport, visibleTabs, showTab, settle, contrast, CANDIDATE } from './a11y-lib';
+import { MODES, type ModeName, openReport, visibleTabs, showTab, settle, contrast, drawnContrast, CANDIDATE } from './a11y-lib';
 
 /**
  * Readable (M-WIR-USABILITY-01, check family W24): the report held to WCAG 2.1 A and AA.
@@ -11,8 +11,10 @@ import { MODES, type ModeName, openReport, visibleTabs, showTab, settle, contras
  *     every assert state on E25, and the page's open states (menus, the colour picker, a sampler's chart panel, the
  *     two editors) in the light and the dark theme;
  *   - 1.4.11 (non-text contrast, 3:1) for every colour of the three palettes as the charts draw it, against the
- *     ground the chart is drawn on, in both themes (WCAG's formula, a11y-lib.ts; Tutorial 09 claims 3:1 on the dark
- *     card);
+ *     ground the chart is drawn on, in both themes (WCAG's formula, a11y-lib.ts; Tutorial 09 claims 3:1 on the light
+ *     and the dark card);
+ *   - 1.4.3 (text contrast, 4.5:1) for everything the page draws as switched off or set back (an unticked chip, a
+ *     disabled rule and its buttons, the small x, plus, drag and CSV buttons), in the four colour modes;
  *   - 1.4.10 (reflow): at 320 CSS px, the width WCAG names, nothing outside a table's or a chart's own box may reach
  *     past the window, on every tab but Server (the mission's scope); and at 768 px;
  *
@@ -45,8 +47,6 @@ interface Known {
   html?: RegExp;
   /** contrast only: foreground and background as axe measured them; every pair listed is a cause the candidate names */
   pairs?: Array<[string, string]>;
-  /** a test of the element itself, in the page (an ancestor, a state), when its colour is a blend axe works out */
-  where?: string;
   why: string;
 }
 
@@ -77,16 +77,6 @@ const KNOWN: Known[] = [
     why: 'the status colours written as words: errors and breaches in #ef4444 (3.43-4.19), the colour-blind orange #ea580c (3.24-4.43), Compare\'s better change #16a34a (3.18-3.29), What Changed\'s improvement #22c55e (2.27)',
   },
   {
-    candidate: CANDIDATE.chips, rule: 'color-contrast', modes: ALL,
-    where: 'chip',
-    why: 'an unticked sampler chip in the filter bar is drawn at opacity 0.45 (Σ Total, off by default: 2.61:1 light, 3.87:1 dark)',
-  },
-  {
-    candidate: CANDIDATE.dimmed, rule: 'color-contrast', modes: ALL,
-    where: 'dimmed',
-    why: 'a disabled rule\'s row on the Asserts tab is drawn at opacity 0.55, its Edit / Duplicate / Enable / Delete buttons included (1.97:1 light, 2.75:1 dark); the broken-rules banner\'s line at 0.85 (4.25:1 dark, 4.49:1 dark colour-blind)',
-  },
-  {
     candidate: CANDIDATE.greyOnTint, rule: 'color-contrast', modes: ALL,
     pairs: [['#64748b', '#eef2ff'], ['#64748b', '#fdf2f2'], ['#64748b', '#fef2f2'], ['#64748b', '#fff7ed'], ['#94a3b8', '#1e3a5f']],
     why: 'the secondary grey on a tinted panel: the Error Rate tile\'s label (4.35:1, 4.48:1 colour-blind), the k6 tab\'s group counts (4.25:1, dark 4.48:1) and tags (4.34:1)',
@@ -104,19 +94,6 @@ function pairOf(summary: string): [string, string] | null {
   return m ? [m[1].toLowerCase(), m[2].toLowerCase()] : null;
 }
 
-/** For the entries that need the page: is the node an unticked sampler chip, or inside a dimmed rule row or banner? */
-async function placeOf(page: Page, target: string): Promise<{ chip: boolean; dimmed: boolean }> {
-  return page.evaluate((sel) => {
-    let el: Element | null = null;
-    try { el = document.querySelector(sel); } catch (e) { el = null; }
-    if (!el) return { chip: false, dimmed: false };
-    const label = el.closest('#samplerFilterList label');
-    const chip = !!label && !label.classList.contains('checked') && Number(getComputedStyle(label).opacity) < 1;
-    const dimmed = !!el.closest('.wir-row-disabled') || el.classList.contains('wir-broken-sub');
-    return { chip, dimmed };
-  }, target);
-}
-
 interface ScanResult { unexplained: string[]; seen: Set<string>; counts: Record<string, number> }
 
 /** axe over what is on screen now; every result is either a known entry's or unexplained. */
@@ -127,17 +104,11 @@ async function scan(page: Page, mode: ModeName, where: string, known: Known[] = 
     for (const n of v.nodes as unknown as Array<{ target: string[]; html: string; failureSummary?: string }>) {
       const node: AxeNode = { target: n.target.join(' '), html: n.html, summary: n.failureSummary || '' };
       const pair = pairOf(node.summary);
-      let place: { chip: boolean; dimmed: boolean } | null = null;
       let hit: Known | undefined;
       for (const k of known) {
         if (k.rule !== v.id || !k.modes.includes(mode)) continue;
         if (k.html && !k.html.test(node.html)) continue;
         if (k.pairs && !(pair && k.pairs.some(([f, b]) => f === pair[0] && b === pair[1]))) continue;
-        if (k.where) {
-          place = place || await placeOf(page, node.target);
-          if (k.where === 'chip' && !place.chip) continue;
-          if (k.where === 'dimmed' && !place.dimmed) continue;
-        }
         hit = k;
         break;
       }
@@ -158,15 +129,15 @@ async function scan(page: Page, mode: ModeName, where: string, known: Known[] = 
 const SCANS: Array<{ id: string; tabs?: string[]; mustSee: Array<[string, ModeName[], string?]> }> = [
   {
     id: 'E26',
-    mustSee: [[CANDIDATE.selectName, ALL], [CANDIDATE.blue, LIGHT], [CANDIDATE.statusText, ALL], [CANDIDATE.chips, ALL],
+    mustSee: [[CANDIDATE.selectName, ALL], [CANDIDATE.blue, LIGHT], [CANDIDATE.statusText, ALL],
       [CANDIDATE.greyOnTint, LIGHT]],
   },
   {
     id: 'E02',
-    mustSee: [[CANDIDATE.selectName, ALL], [CANDIDATE.blue, LIGHT], [CANDIDATE.statusText, ALL], [CANDIDATE.chips, ALL],
+    mustSee: [[CANDIDATE.selectName, ALL], [CANDIDATE.blue, LIGHT], [CANDIDATE.statusText, ALL],
       [CANDIDATE.greyOnTint, LIGHT]],
   },
-  { id: 'E25', tabs: ['asserts'], mustSee: [[CANDIDATE.dimmed, ALL], [CANDIDATE.selectName, ALL]] },
+  { id: 'E25', tabs: ['asserts'], mustSee: [[CANDIDATE.selectName, ALL]] },
   // In Dark, Compare writes its deltas in #f87171 and #4ade80 (over 4.5:1), so C-0272 is drawn only on What Changed's
   // "Regressions" line (#ef4444), which a live CMP draws only when the run regressed against its baseline: a
   // regeneration on 2026-12-23 drew none, and the pin failed on a page with nothing to report (M-WIR-EXPLORING-01).
@@ -272,21 +243,13 @@ async function drawnColours(page: Page): Promise<Array<{ colour: string; ground:
   });
 }
 
-/** The palette's colours as the page says it draws them: the series of a run with ten samplers or more, per slot. */
+/** The palette's colours as the page says it draws them in the theme now on, per slot. */
 async function paletteSlots(page: Page, name: string): Promise<string[]> {
   return page.evaluate((n) => {
-    const s = (window as unknown as { WIR: { chartStyle: { palettes: Record<string, string[]>; darkPalettes: Record<string, string[]> } } }).WIR.chartStyle;
-    const dark = document.body.classList.contains('dark-mode');
-    return ((dark && s.darkPalettes[n]) || s.palettes[n]).map((c) => c.toLowerCase());
+    const s = (window as unknown as { WIR: { chartStyle: { paletteFor: (n: string, dark: boolean) => string[] } } }).WIR.chartStyle;
+    return s.paletteFor(n, document.body.classList.contains('dark-mode')).map((c) => c.toLowerCase());
   }, name);
 }
-
-/** Today's light-theme colours under 3:1 on the white chart card, worked out with WCAG's formula from the palettes. */
-const LIGHT_UNDER_3: Record<string, string[]> = {
-  'default': ['#91cc75', '#fac858', '#73c0de', '#fc8452', '#ea7ccc'],
-  'okabe-ito': ['#e69f00', '#56b4e9', '#f0e442', '#999999'],
-  'high-contrast': ['#ff8800', '#00cccc'],
-};
 
 async function underThree(page: Page, palette: string): Promise<{ under: string[]; drawnUnder: string[]; checked: number; grounds: string[] }> {
   await page.click(`#paletteToggle .filter-toggle-btn[data-palette="${palette}"]`);
@@ -299,13 +262,6 @@ async function underThree(page: Page, palette: string): Promise<{ under: string[
   const drawnUnder = Array.from(new Set(drawn.filter((d) => contrast(d.colour, d.ground) < 3).map((d) => d.colour)));
   return { under, drawnUnder, checked: drawn.length, grounds };
 }
-
-/**
- * Colours some charts draw whatever the palette (C-0276) that sit under 3:1 on the white card: the default
- * palette's green, gold and light blue (Max Active Threads, Connect / Latency / Processing, the percentile bars) and the
- * Response Codes chart's fixed orange, teal, cyan and yellow.
- */
-const FIXED_UNDER_3 = ['#91cc75', '#fac858', '#73c0de', '#f97316', '#14b8a6', '#06b6d4', '#eab308'];
 
 /** The charts, or series, of the Timeline that keep their colours when another palette is chosen (C-0276). */
 const KEEP_COLOURS: RegExp[] = [/^connect-latency-chart \//, /^percentile-bar-chart \//, /^response-codes-chart \//, /^response-time-chart \/ Max Active Threads$/];
@@ -333,7 +289,7 @@ const KEEP_COLOURS: RegExp[] = [/^connect-latency-chart \//, /^percentile-bar-ch
     }
   });
 
-  test(`[${checkId(36 + mi * 2)}] palettes: every colour of Default, Okabe-Ito and High Contrast keeps 3:1 on the chart's ground in ${mode.name}, but the pinned ones`, async ({ browser }) => {
+  test(`[${checkId(36 + mi * 2)}] palettes: every colour of Default, Okabe-Ito and High Contrast and every colour a chart fixes itself keep 3:1 on the chart's ground in ${mode.name}`, async ({ browser }) => {
     const { context, page } = await openReport(browser, 'E02', mode);
     try {
       await showTab(page, 'timeline');
@@ -341,20 +297,77 @@ const KEEP_COLOURS: RegExp[] = [/^connect-latency-chart \//, /^percentile-bar-ch
       for (const p of PALETTE_IDS) {
         const r = await underThree(page, p);
         expect(r.checked, `${p}: the Timeline draws coloured series`).toBeGreaterThan(5);
-        const expected = mode.dark ? [] : LIGHT_UNDER_3[p];
-        if (JSON.stringify(r.under) !== JSON.stringify(expected)) {
-          problems.push(`${p} (${mode.name}): under 3:1 on ${r.grounds.join(', ')}: [${r.under.join(', ')}], pinned [${expected.join(', ')}]${expected.length ? ' (' + CANDIDATE.palettes + ')' : ''}`);
-        }
+        if (r.under.length) problems.push(`${p} (${mode.name}): under 3:1 on ${r.grounds.join(', ')}: [${r.under.join(', ')}]`);
         // what the charts really draw: the palette's own colours, or the colours of the charts that keep theirs
         // whatever the palette (C-0276: the default palette's, and the Response Codes chart's fixed ones)
-        for (const c of r.drawnUnder) {
-          if (!(mode.dark ? [] : [...expected, ...FIXED_UNDER_3]).includes(c)) problems.push(`${p} (${mode.name}): a chart draws ${c} under 3:1 on ${r.grounds.join(', ')}, not one of the pinned colours`);
-        }
+        if (r.drawnUnder.length) problems.push(`${p} (${mode.name}): charts draw [${r.drawnUnder.join(', ')}] under 3:1 on ${r.grounds.join(', ')}`);
       }
       expect(problems).toEqual([]);
     } finally {
       await context.close();
     }
+  });
+});
+
+// ---------------------------------------------------------------- switched off, and still read (1.4.3)
+
+/** Everything the page sets back, by the page state that shows it: an "off" look says off, it is never hard to read. */
+const SET_BACK: Array<{ id: string; tab: string; open?: (p: Page) => Promise<void>; looks: Array<[string, string]> }> = [
+  {
+    id: 'E02', tab: 'timeline',
+    open: async (p) => { await p.click('#samplerFilterList label.checked .sampler-name'); },
+    looks: [['an unticked sampler chip', '#samplerFilterList label:not(.checked) .sampler-name'],
+      ['a chart\'s drag handle', '#tab-timeline .chart-drag-handle'],
+      ['the colour-blind button while off', 'body:not(.cb-mode) #cbModeIcon']],
+  },
+  {
+    id: 'E02', tab: 'samplers',
+    looks: [['a row\'s x', '#samplerTable .wir-row-hide'], ['a number\'s plus', '#samplerTable .wir-seed-btn']],
+  },
+  { id: 'E02', tab: 'summary', looks: [['the CSV button', '#tab-summary .table-csv-btn']] },
+  {
+    id: 'E25', tab: 'asserts',
+    looks: [['a disabled rule', '#assertsTable .wir-row-disabled *'],
+      ['a disabled rule\'s buttons', '#assertsTable .wir-row-disabled .wir-link'],
+      ['the second line of the broken rules\' banner', '.wir-broken-sub']],
+  },
+  {
+    id: 'E25', tab: 'asserts',
+    open: async (p) => {
+      await p.evaluate(() => (window as unknown as { WIR: { asserts: { generate: () => void } } }).WIR.asserts.generate());
+      await p.click('#wizardSamplerTable tbody input:checked');
+    },
+    looks: [['a sampler left out of the generated asserts', '.wir-wz-off td, .wir-wz-off td *'],
+      ['a metric left out of them', '.wir-wz-dim, .wir-wz-dim .wir-wz-unit']],
+  },
+  {
+    id: 'CMPH', tab: 'compare',
+    looks: [['a removed sampler\'s badge', '#comparisonTable .cmp-removed'], ['the Removed chip', '.wir-chip-removed']],
+  },
+];
+
+MODES.forEach((mode, mi) => {
+  test(`[${checkId(90 + mi)}] switched off: every look the page sets back reads at 4.5:1 in ${mode.name}`, async ({ browser }) => {
+    const problems: string[] = [];
+    for (const state of SET_BACK) {
+      const { context, page } = await openReport(browser, state.id, mode);
+      try {
+        await showTab(page, state.tab);
+        if (state.open) await state.open(page);
+        await page.mouse.move(1, 1);
+        await settle(page);
+        for (const [look, selector] of state.looks) {
+          if (mode.cb && selector.includes(':not(.cb-mode)')) continue;   // the button is on in this mode
+          const drawn = await drawnContrast(page, selector);
+          if (!drawn.length) { problems.push(`${look}: ${state.id} draws none (${selector})`); continue; }
+          const worst = drawn.reduce((a, b) => (b.ratio < a.ratio ? b : a));
+          if (worst.ratio < 4.5) problems.push(`${look}: ${worst.ratio.toFixed(2)}:1, ${worst.ink} on ${worst.ground} (${worst.what} "${worst.text}")`);
+        }
+      } finally {
+        await context.close();
+      }
+    }
+    expect(problems).toEqual([]);
   });
 });
 
@@ -388,7 +401,7 @@ async function pastTheEdge(page: Page): Promise<{ scrollWidth: number; width: nu
 }
 
 /** At 320 px the Time Range row (its label, the clock button, two inputs and Reset) keeps one line, 525 px wide. */
-const REFLOW_320 = [/#timeRangeSelector div\.time-range-selector/, /span\.time-range-sep/, /#timeRangeEnd input\.time-range-input/, /button\.filter-link-btn/, /span\.top-sampler-error/];
+const REFLOW_320 = [/#timeRangeSelector div\.time-range-selector/, /span\.time-range-sep/, /#timeRangeEnd input\.time-range-input/, /button\.filter-link-btn/];
 
 [320, 768].forEach((width, wi) => {
   ['E26', 'E02'].forEach((id, ii) => {
@@ -466,7 +479,7 @@ test('[WIR-W24-101] planted: axe finds a control that lost its name, a text colo
     });
     // 2. the Summary tiles' labels made pale (#9ca3af on white, 2.54:1)
     await page.addStyleTag({ content: '#tab-summary .card-label { color: #9ca3af !important; }' });
-    // 3. a ticked chip dimmed as an unticked one is
+    // 3. a ticked chip faded, as an unticked one was before its look was given a colour
     await page.evaluate(() => {
       const l = document.querySelector('#samplerFilterList label.checked') as HTMLElement;
       l.style.opacity = '0.45';
@@ -476,22 +489,41 @@ test('[WIR-W24-101] planted: axe finds a control that lost its name, a text colo
     const text = r.unexplained.join('\n');
     expect(text, 'the nameless tab button is found').toMatch(/button-name.*data-tab="timeline"/);
     expect(text, 'the pale tile labels are found').toMatch(/color-contrast.*#9ca3af/);
-    expect(text, 'the dimmed ticked chip is not explained by the unticked-chip entry').toMatch(/color-contrast.*sampler-name/);
+    expect(text, 'the faded chip is found').toMatch(/color-contrast.*sampler-name/);
   } finally {
     await context.close();
   }
 });
 
-test('[WIR-W24-102] planted: the palette check finds a colour under 3:1 in the dark theme, where none is pinned', async ({ browser }) => {
-  const { context, page } = await openReport(browser, 'E02', MODES[1]);
+test('[WIR-W24-102] planted: the palette check finds a colour under 3:1 in either theme', async ({ browser }) => {
+  for (const [mode, planted] of [[MODES[1], '#2a3a55'], [MODES[0], '#56b4e9']] as const) {
+    const { context, page } = await openReport(browser, 'E02', mode);
+    try {
+      await showTab(page, 'timeline');
+      await page.evaluate(([dark, colour]) => {
+        const s = (window as unknown as { WIR: { chartStyle: { paletteFor: (n: string, dark: boolean) => string[] } } }).WIR.chartStyle;
+        s.paletteFor('okabe-ito', dark as boolean)[1] = colour as string;
+      }, [mode.dark, planted] as const);
+      const r = await underThree(page, 'okabe-ito');
+      expect(r.under, `${planted} is found in ${mode.name}`).toContain(planted);
+      expect(r.drawnUnder, `${planted} is found on a chart in ${mode.name}`).toContain(planted);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
+test('[WIR-W24-107] planted: the switched-off check finds a chip and an x faded again', async ({ browser }) => {
+  const { context, page } = await openReport(browser, 'E02', MODES[0]);
   try {
-    await showTab(page, 'timeline');
-    await page.evaluate(() => {
-      const s = (window as unknown as { WIR: { chartStyle: { darkPalettes: Record<string, string[]> } } }).WIR.chartStyle;
-      s.darkPalettes['okabe-ito'][1] = '#2a3a55';
-    });
-    const r = await underThree(page, 'okabe-ito');
-    expect(r.under, 'a slot of 1.27:1 on the dark card is found').toContain('#2a3a55');
+    await showTab(page, 'samplers');
+    await page.addStyleTag({ content: '.filter-sampler-list label:not(.checked) { opacity: 0.45; } .wir-row-hide { opacity: 0.55; }' });
+    await settle(page);
+    for (const selector of ['#samplerFilterList label:not(.checked) .sampler-name', '#samplerTable .wir-row-hide']) {
+      const drawn = await drawnContrast(page, selector);
+      expect(drawn.length, `${selector} is drawn`).toBeGreaterThan(0);
+      expect(Math.min(...drawn.map((d) => d.ratio)), selector).toBeLessThan(4.5);
+    }
   } finally {
     await context.close();
   }

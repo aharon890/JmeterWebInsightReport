@@ -10,6 +10,10 @@
   }
  ],
  "byHand": {
+  "api-jvm/gc.pauses.rate max": [
+   4.0,
+   "one pause every 15 s is 4 a minute"
+  ],
   "api/requests.rate avg": [
    1.9,
    "a 1-minute window holds one sample of the first half, so no rate; then 0.75, 1.25 and 18 steps at 2.0: 38 / 20"

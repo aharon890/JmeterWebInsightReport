@@ -26,7 +26,7 @@
             </div>
             <div style="display:flex;align-items:center;gap:12px;">
             <button class="dark-mode-toggle" id="cbModeToggle" onclick="toggleColorblindMode()" title="Colorblind mode (off)">
-                <span id="cbModeIcon" style="font-size:0.9rem;opacity:0.4;">&#128065;</span>
+                <span id="cbModeIcon" style="font-size:0.9rem;">&#128065;</span>
             </button>
             <button class="dark-mode-toggle" id="darkModeToggle" onclick="toggleDarkMode()" title="Toggle dark mode">
                 <span id="darkModeIcon">&#9790;</span>
@@ -161,7 +161,7 @@
                 </div>
                 <label class="filter-label">Metric:</label>
                 <div class="filter-btn-group" id="percentileToggle">
-                    <button class="filter-toggle-btn active" data-metric="responseTime">Mean</button>
+                    <button class="filter-toggle-btn active" data-metric="responseTime">Average</button>
                     <button class="filter-toggle-btn" data-metric="p50">P50</button>
                     <button class="filter-toggle-btn" data-metric="p90">P90</button>
                     <button class="filter-toggle-btn" data-metric="p95">P95</button>
@@ -196,7 +196,7 @@
                         <option value="">Default</option>
                     </select>
                     <button class="filter-link-btn" onclick="saveFilterPreset()">Save</button>
-                    <button class="filter-link-btn" onclick="deleteFilterPreset()">Del</button>
+                    <button class="filter-link-btn" onclick="deleteFilterPreset()">Delete</button>
                 </div>
         </div>
 
@@ -260,13 +260,17 @@
                    th:text="${words['summaryTransactionNote']}">
                     Each transaction counts once, with its requests inside it, as JMeter's Aggregate Report in the test
                     plan counts them. The Samplers table lists the requests under their transaction.</p>
+                <!-- The one figure below that counts more: JMeter has an Apdex in its HTML report only, over every row.
+                     report.js puts the same sentence on the Σ Total row's Apdex -->
+                <p class="wir-window-note wir-population-note" id="apdexCountNote" th:if="${apdexCountNote != null}"
+                   th:text="${apdexCountNote}">The Apdex also counts the requests inside a transaction.</p>
                 <!-- Extra metric cards row -->
                 <div class="summary-cards" style="margin-top: 16px;" th:if="${avgP95 != null}">
                     <div class="summary-card">
                         <div class="card-value" th:text="${fmt.millis(avgP95)} + ' ms'">0 ms</div>
-                        <!-- "P95, whole run", not "Avg P95": the value is the percentile of every sample
+                        <!-- "95% Line, whole run", not an average of lines: the value is the percentile of every sample
                              together (overall.getP95()), never an average of per-sampler P95s (B10). -->
-                        <div class="card-label" th:title="|The 95th percentile of every sample in the run, all ${words['samplers']} together|">P95, whole run
+                        <div class="card-label" th:title="|The 95th percentile of every sample in the run, all ${words['samplers']} together|">95% Line, whole run
                             <!-- The gate's verdict on this whole-run figure: the scope "overall" rules on p95
                                  (GateEvaluation.metricVerdicts), not a comparison re-derived here. Absent when no
                                  such rule exists: nothing judged it, so nothing is claimed. A rule on one sampler
@@ -280,7 +284,7 @@
                     </div>
                     <div class="summary-card">
                         <div class="card-value" th:text="${fmt.millis(avgP99)} + ' ms'">0 ms</div>
-                        <div class="card-label" th:title="|The 99th percentile of every sample in the run, all ${words['samplers']} together|">P99, whole run
+                        <div class="card-label" th:title="|The 99th percentile of every sample in the run, all ${words['samplers']} together|">99% Line, whole run
                             <!-- The gate's verdict for this metric, not a comparison re-derived here.
                                  Absent when no whole-run rule mentions p99: nothing judged it, so nothing is claimed. -->
                             <span class="assert-badge-mini assert-badge-inline"
@@ -294,13 +298,15 @@
                         <div class="card-value" th:text="${fmt.rate(totalThroughput)}">0/s</div>
                         <div class="card-label">Throughput</div>
                     </div>
-                    <div class="summary-card" id="apdexCard">
+                    <div class="summary-card" id="apdexCard"
+                         th:title="${apdexCountNote == null ? apdexTitle : apdexTitle + ' ' + apdexCountNote}">
                         <div class="card-value" th:if="${overallApdex != null}">
                             <span class="apdex-badge" th:text="${fmt.apdex(overallApdex)}"
-                                  th:classappend="${overallApdex > 0.94} ? 'apdex-excellent' : (${overallApdex > 0.85} ? 'apdex-good' : (${overallApdex > 0.70} ? 'apdex-fair' : (${overallApdex > 0.50} ? 'apdex-poor' : 'apdex-unacceptable')))">0</span>
+                                  th:classappend="${fmt.apdexClass(overallApdex)}">0</span>
                         </div>
                         <div class="card-value" th:unless="${overallApdex != null}">N/A</div>
                         <div class="card-label">Apdex Score</div>
+                        <div class="card-note" th:if="${apdexThresholds != null}" th:text="${apdexThresholds}">T 500 ms, F 1500 ms</div>
                     </div>
                 </div>
             </section>
@@ -319,7 +325,7 @@
             <!-- Top 5 Slowest Samplers -->
             <section class="report-section" th:if="${top5Slowest != null and !top5Slowest.isEmpty()}">
                 <div class="table-section-header">
-                    <h2 th:text="|Top 5 Slowest ${words['Samplers']} (by P95)|">Top 5 Slowest Samplers (by P95)</h2>
+                    <h2 th:text="|Top 5 Slowest ${words['Samplers']} (by 95% Line)|">Top 5 Slowest Samplers (by 95% Line)</h2>
                     <button class="table-csv-btn" onclick="exportTop5SlowestCsv()" title="Download as CSV">
                         <svg viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2zm7-18v12.17l3.59-3.58L17 12l-5 5-5-5 1.41-1.41L12 14.17V2z"/></svg>
                     </button>
@@ -328,8 +334,8 @@
                     <div class="top-sampler-row" th:each="stat, iter : ${top5Slowest}">
                         <span class="top-sampler-rank" th:text="${iter.index + 1}">1</span>
                         <span class="top-sampler-name" th:text="${stat.samplerName}" th:title="${stat.samplerName}">Sampler</span>
-                        <span class="top-sampler-value" th:text="'p95: ' + ${fmt.millis(stat.percentile95)} + ' ms'">p95: 0 ms</span>
-                        <span class="top-sampler-subvalue" th:text="'mean: ' + ${fmt.millis(stat.meanResponseTime)} + ' ms'">mean: 0 ms</span>
+                        <span class="top-sampler-value" th:text="'95% Line: ' + ${fmt.millis(stat.percentile95)} + ' ms'">95% Line: 0 ms</span>
+                        <span class="top-sampler-subvalue" th:text="'average: ' + ${fmt.millis(stat.meanResponseTime)} + ' ms'">average: 0 ms</span>
                         <span class="top-sampler-error"
                               th:if="${stat.errorRate > 0}"
                               th:text="${fmt.percentage(stat.errorRate)} + ' errors'"
@@ -484,21 +490,21 @@
                         <thead>
                             <tr>
                                 <th draggable="true" data-col-id="0" th:text="${words['Sampler']}">Sampler</th>
-                                <th draggable="true" data-col-id="1">Samples</th>
+                                <th draggable="true" data-col-id="1"># Samples</th>
                                 <th draggable="true" data-col-id="2">Errors</th>
                                 <th draggable="true" data-col-id="3">Error %</th>
                                 <th draggable="true" data-col-id="4"
-                                    th:title="${words['meanTitle']}">Mean (ms)</th>
+                                    th:title="${words['meanTitle']}">Average (ms)</th>
                                 <th draggable="true" data-col-id="5">Median (ms)</th>
-                                <th draggable="true" data-col-id="6">P90 (ms)</th>
-                                <th draggable="true" data-col-id="7">P95 (ms)</th>
-                                <th draggable="true" data-col-id="8">P99 (ms)</th>
+                                <th draggable="true" data-col-id="6">90% Line (ms)</th>
+                                <th draggable="true" data-col-id="7">95% Line (ms)</th>
+                                <th draggable="true" data-col-id="8">99% Line (ms)</th>
                                 <th draggable="true" data-col-id="9">Min (ms)</th>
                                 <th draggable="true" data-col-id="10">Max (ms)</th>
                                 <th draggable="true" data-col-id="11">Throughput</th>
-                                <th draggable="true" data-col-id="12">Recv KB/s</th>
-                                <th draggable="true" data-col-id="13">Sent KB/s</th>
-                                <th draggable="true" data-col-id="14">Apdex</th>
+                                <th draggable="true" data-col-id="12">Received KB/sec</th>
+                                <th draggable="true" data-col-id="13">Sent KB/sec</th>
+                                <th draggable="true" data-col-id="14" th:title="${apdexTitle}">Apdex</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -537,7 +543,7 @@
                                 <td th:text="${notMeasured.contains('sentBytes')} ? ${words['notMeasured']} : ${fmt.twoDecimals(stat.sentBytesPerSec / 1024.0)}">0</td>
                                 <td><span class="apdex-badge"
                                           th:text="${fmt.apdex(stat.apdexScore)}"
-                                          th:classappend="${stat.apdexScore > 0.94} ? 'apdex-excellent' : (${stat.apdexScore > 0.85} ? 'apdex-good' : (${stat.apdexScore > 0.70} ? 'apdex-fair' : (${stat.apdexScore > 0.50} ? 'apdex-poor' : 'apdex-unacceptable')))">0</span></td>
+                                          th:classappend="${fmt.apdexClass(stat.apdexScore)}">0</span></td>
                             </tr>
                         </tbody>
                     </table>
@@ -612,9 +618,9 @@
                                 <th data-col-id="type"
                                     th:title="${words['errorTypeTitle']}">Type of error</th>
                                 <th data-col-id="class">Class</th>
-                                <th data-col-id="count">Count</th>
-                                <th data-col-id="pctErrors">% of Errors</th>
-                                <th data-col-id="pctSamples">% of All Samples</th>
+                                <th data-col-id="count">Number of errors</th>
+                                <th data-col-id="pctErrors">% in errors</th>
+                                <th data-col-id="pctSamples">% in all samples</th>
                                 <th></th>
                             </tr>
                         </thead>
@@ -652,10 +658,10 @@
                                 <tr>
                                     <th data-col-id="time">Time</th>
                                     <th data-col-id="sampler" th:text="${words['Sampler']}">Sampler</th>
-                                    <th data-col-id="code">Code</th>
+                                    <th data-col-id="code">Response Code</th>
                                     <th data-col-id="class">Class</th>
-                                    <th data-col-id="message">Message</th>
-                                    <th data-col-id="thread" th:text="${words['Thread']}">Thread</th>
+                                    <th data-col-id="message">Response Message</th>
+                                    <th data-col-id="thread" th:text="${words['Thread']}">Thread Name</th>
                                     <th></th>
                                     <th></th>
                                 </tr>
@@ -724,10 +730,10 @@
             <section class="report-section" id="comparison-thresholds-section" style="display:none;">
                 <h2>Regression Thresholds <span class="info-icon" th:title="${words['regressionThresholdsTitle']}">i</span></h2>
                 <div class="threshold-controls">
-                    <label>P95 increase &gt; <input type="number" id="thP95" step="1" min="-1" style="width:60px;" /> %</label>
+                    <label>95% Line increase &gt; <input type="number" id="thP95" step="1" min="-1" style="width:60px;" /> %</label>
                     <label>Error rate increase &gt; <input type="number" id="thErrorRate" step="0.5" min="-1" style="width:60px;" /> %</label>
-                    <label>Mean increase &gt; <input type="number" id="thMean" step="1" min="-1" style="width:60px;" /> %</label>
-                    <label>P99 increase &gt; <input type="number" id="thP99" step="1" min="-1" style="width:60px;" /> %</label>
+                    <label>Average increase &gt; <input type="number" id="thMean" step="1" min="-1" style="width:60px;" /> %</label>
+                    <label>99% Line increase &gt; <input type="number" id="thP99" step="1" min="-1" style="width:60px;" /> %</label>
                     <label>Throughput decrease &gt; <input type="number" id="thThroughput" step="1" min="-1" style="width:60px;" /> %</label>
                     <button class="column-toggle-btn" onclick="applyComparisonThresholds()">Apply</button>
                     <span style="color:var(--color-text-secondary);font-size:0.75rem;margin-left:8px;">(-1 = disabled)</span>
@@ -748,18 +754,18 @@
                             <tr>
                                 <th draggable="true" data-col-id="name" th:text="${words['Sampler']}">Sampler</th>
                                 <th draggable="true" data-col-id="status">Status</th>
-                                <th draggable="true" data-col-id="samples">Samples</th>
+                                <th draggable="true" data-col-id="samples"># Samples</th>
                                 <th draggable="true" data-col-id="errors">Errors</th>
                                 <th draggable="true" data-col-id="errorPct">Error %</th>
-                                <th draggable="true" data-col-id="mean">Mean (ms)</th>
+                                <th draggable="true" data-col-id="mean">Average (ms)</th>
                                 <th draggable="true" data-col-id="median">Median (ms)</th>
-                                <th draggable="true" data-col-id="p90">P90 (ms)</th>
-                                <th draggable="true" data-col-id="p95">P95 (ms)</th>
-                                <th draggable="true" data-col-id="p99">P99 (ms)</th>
+                                <th draggable="true" data-col-id="p90">90% Line (ms)</th>
+                                <th draggable="true" data-col-id="p95">95% Line (ms)</th>
+                                <th draggable="true" data-col-id="p99">99% Line (ms)</th>
                                 <th draggable="true" data-col-id="min">Min (ms)</th>
                                 <th draggable="true" data-col-id="max">Max (ms)</th>
                                 <th draggable="true" data-col-id="throughput">Throughput</th>
-                                <th draggable="true" data-col-id="recv">Recv KB/s</th>
+                                <th draggable="true" data-col-id="recv">Received KB/sec</th>
                                 <th></th>
                             </tr>
                         </thead>
@@ -894,7 +900,7 @@
     </main>
 
     <footer class="report-footer">
-        <p th:text="|Generated by JMeter Web Insight Suite ${pluginVersion}|">Generated by JMeter Web Insight Suite</p>
+        <p th:text="|Generated by JMeter Web Insight Report ${pluginVersion}|">Generated by JMeter Web Insight Report</p>
     </footer>
 
     <!-- ECharts library: inlined for self-contained report -->
@@ -970,10 +976,9 @@
             // stricter reading of it. The check used to require `chartData.runId` to be present
             // before comparing, which meant the one payload that cannot prove it belongs here —
             // an UNIDENTIFIED one — was the one payload that walked through. That is reachable
-            // without contriving anything: this run's payload rename can fail while the HTML's
-            // succeeds (ArtifactPublication.publish treats only the HTML as critical), leaving
-            // a NEW page beside an OLD web-insight-data.js; and a payload written by a plugin
-            // from before run identity existed has no id at all. Both drew twelve charts from
+            // without contriving anything: a page copied without its data file into a folder that
+            // holds another run's is a NEW page beside an OLD web-insight-data.js; and a payload
+            // written by a plugin from before run identity existed has no id at all. Both drew twelve charts from
             // another run under this run's headings, silently. Every payload this plugin writes
             // carries an id — ReportDataSerializer puts it first in the map — so demanding one
             // costs nothing a correct set can pay.

@@ -158,11 +158,14 @@ test.describe('Header — Dark Mode CRUD', () => {
 });
 
 test.describe('Header — Colorblind Mode CRUD', () => {
-  test('[R] default OFF: no cb-mode class, icon dim', async ({ page }) => {
+  test('[R] default OFF: no cb-mode class, a grey icon on an unfilled button', async ({ page }) => {
     await loadClean(page, 'E02');
     await expect(page.locator('body')).not.toHaveClass(/cb-mode/);
-    const opacity = await page.locator('#cbModeIcon').evaluate(el => getComputedStyle(el).opacity);
-    expect(parseFloat(opacity)).toBeLessThan(0.5);
+    const off = await page.locator('#cbModeToggle').evaluate((el) => {
+      const icon = getComputedStyle(document.getElementById('cbModeIcon')!);
+      return { fill: getComputedStyle(el).backgroundColor, colour: icon.color, opacity: icon.opacity };
+    });
+    expect(off).toEqual({ fill: 'rgba(0, 0, 0, 0)', colour: 'rgb(91, 107, 128)', opacity: '1' });
   });
 
   test('[C/D] toggle ON then OFF', async ({ page }) => {

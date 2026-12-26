@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -40,10 +41,12 @@ public final class ArtifactPublication implements AutoCloseable {
     public static final class Failure {
         private final File target;
         private final IOException cause;
+        private final String leftBehind;
 
-        Failure(File target, IOException cause) {
+        Failure(File target, IOException cause, String leftBehind) {
             this.target = target;
             this.cause = cause;
+            this.leftBehind = leftBehind;
         }
 
         public File target() {
@@ -52,6 +55,14 @@ public final class ArtifactPublication implements AutoCloseable {
 
         public IOException cause() {
             return cause;
+        }
+
+        /**
+         * For a critical artifact: what of the abandoned set could not be taken back out of the directory, in words;
+         * null when the directory is as it was.
+         */
+        public String leftBehind() {
+            return leftBehind;
         }
     }
 
@@ -65,7 +76,48 @@ public final class ArtifactPublication implements AutoCloseable {
         }
     }
 
+    /**
+     * A file that is replaced, and the copy of what was there: {@code earlier} is null when nothing was, and when the
+     * copy could not be made, which {@code notCopied} says.
+     */
+    private static final class Replaced {
+        private final Path target;
+        private final Path earlier;
+        private final IOException notCopied;
+
+        Replaced(Path target, Path earlier, IOException notCopied) {
+            this.target = target;
+            this.earlier = earlier;
+            this.notCopied = notCopied;
+        }
+    }
+
+    /** {@link AtomicFileWriter#publish}, or a test's own that fails where a file system rarely does. */
+    interface Mover {
+        void move(Path staged, Path target) throws IOException;
+    }
+
+    /** {@link Files#copy}, or a test's own: a disk with no room left. */
+    interface Copier {
+        void copy(Path from, Path to) throws IOException;
+    }
+
     private final List<Staged> staged = new ArrayList<>(4);
+    private final Mover mover;
+    private final Copier copier;
+
+    public ArtifactPublication() {
+        this(AtomicFileWriter::publish);
+    }
+
+    ArtifactPublication(Mover mover) {
+        this(mover, Files::copy);
+    }
+
+    ArtifactPublication(Mover mover, Copier copier) {
+        this.mover = mover;
+        this.copier = copier;
+    }
 
     /**
      * Write the content to a staging file beside its target, and stop.
@@ -96,7 +148,8 @@ public final class ArtifactPublication implements AutoCloseable {
     /**
      * Move every staged file into place, in staging order.
      *
-     * <p>Does not stop at the first failure. One unwritable {@code .json} path must not cost the
+     * <p>Does not stop at the first failure, unless the file is named critical
+     * ({@link #publish(File...)}). One unwritable {@code .json} path must not cost the
      * operator the report that was already staged successfully beside it — that is the same
      * judgement the JSON and XML writers have always made, applied to the publish step. Every
      * failure is returned so the caller can mark that artifact and decide whether the set is
@@ -108,11 +161,11 @@ public final class ArtifactPublication implements AutoCloseable {
      * @return the artifacts that could not be published, in order; empty when the whole set landed
      */
     public List<Failure> publish() {
-        return publish(null);
+        return publish(new File[0]);
     }
 
     /**
-     * Publish the set, abandoning the rest if {@code critical} cannot be published.
+     * Publish the set, abandoning the rest once one of {@code critical} cannot be published.
      *
      * <p>The report is what every other artifact describes. Publishing a CI/CD JSON beside a
      * report that never landed produces a summary of a file that does not exist — a pipeline
@@ -123,32 +176,135 @@ public final class ArtifactPublication implements AutoCloseable {
      * the JSON published happily behind it. Anything not reached stays staged, so {@link #close}
      * removes it and the directory is left as it was.
      *
-     * @param critical the artifact nothing may outlive, or null to publish independently
+     * <p>A large report is two files, the page and its chart data, and is no report without either. So
+     * while a critical artifact is still to come, each file that is replaced is copied first, and put back
+     * when that one cannot be published: the earlier report in the directory is whole again, and a file
+     * that was not there before is gone again. A copy, not a rename of the earlier file: whatever stops
+     * the replacement, a read-only file or a folder at its name, must go on stopping it.
+     *
+     * <p>What this cannot promise. A process killed between the two renames leaves the new chart data beside
+     * the earlier page, and a file that cannot be put back stays as it is, which {@link Failure#leftBehind()}
+     * says. A file that cannot be copied first, as on a disk with no room left, is replaced all the same: the
+     * new report is on the disk already and only has to be moved, and a report that can be had is worth more
+     * than the way back to the earlier one.
+     *
+     * @param critical the artifacts nothing may outlive; one that was never staged is ignored
      */
-    public List<Failure> publish(File critical) {
+    public List<Failure> publish(File... critical) {
+        List<File> stopAt = Arrays.asList(critical);
+        int criticalToCome = 0;
+        for (Staged s : staged) {
+            criticalToCome += stopAt.contains(s.target) ? 1 : 0;
+        }
         List<Failure> failures = new ArrayList<>(0);
-        for (Staged s : new ArrayList<>(staged)) {
-            try {
-                AtomicFileWriter.publish(s.staging, s.target.toPath());
-                staged.remove(s);
-            } catch (IOException e) {
-                // Name the TARGET, not the staging file.
-                //
-                // The NIO file exceptions carry the path they failed on, which for a move is the
-                // SOURCE — so a failure to publish reported itself as
-                // "access denied: .web-insight-report.json.26572-f3daf593.tmp", naming an
-                // internal temp file the operator has never heard of and cannot act on, while
-                // the thing that was wrong was the destination. Measured, on a run where a
-                // directory sat at the .json's path.
-                failures.add(new Failure(s.target, new IOException(
-                        "could not be moved into place: " + s.target.getAbsolutePath()
-                                + " (" + reason(e) + ")", e)));
-                if (s.target.equals(critical)) {
-                    break;
+        List<Replaced> replaced = new ArrayList<>(1);
+        try {
+            for (Staged s : new ArrayList<>(staged)) {
+                boolean isCritical = stopAt.contains(s.target);
+                criticalToCome -= isCritical ? 1 : 0;
+                Replaced now = criticalToCome > 0 ? keep(s.target) : null;
+                boolean moved = false;
+                try {
+                    mover.move(s.staging, s.target.toPath());
+                    moved = true;
+                    staged.remove(s);
+                    if (now != null) {
+                        replaced.add(now);
+                    } else {
+                        // The report is complete: nothing after this takes it back
+                        for (Replaced r : replaced) {
+                            delete(r.earlier);
+                        }
+                        replaced.clear();
+                    }
+                } catch (IOException e) {
+                    // Name the TARGET, not the staging file.
+                    //
+                    // The NIO file exceptions carry the path they failed on, which for a move is the
+                    // SOURCE — so a failure to publish reported itself as
+                    // "access denied: .web-insight-report.json.26572-f3daf593.tmp", naming an
+                    // internal temp file the operator has never heard of and cannot act on, while
+                    // the thing that was wrong was the destination. Measured, on a run where a
+                    // directory sat at the .json's path.
+                    failures.add(new Failure(s.target, new IOException(
+                            "could not be moved into place: " + s.target.getAbsolutePath()
+                                    + " (" + reason(e) + ")", e), isCritical ? putBack(replaced) : null));
+                    if (isCritical) {
+                        break;
+                    }
+                } finally {
+                    if (!moved && now != null) {
+                        delete(now.earlier);
+                    }
                 }
             }
+        } finally {
+            // Anything still here was replaced before an Error, which leaves no failure to return
+            putBack(replaced);
         }
         return failures.isEmpty() ? Collections.emptyList() : failures;
+    }
+
+    /** What is at {@code target} before it is replaced: a copy of the file, beside it and as old as it is. */
+    private Replaced keep(File target) {
+        if (!target.isFile()) {
+            return new Replaced(target.toPath(), null, null);
+        }
+        Path copy = null;
+        boolean whole = false;
+        try {
+            copy = AtomicFileWriter.stagingSibling(target);
+            copier.copy(target.toPath(), copy);
+            Files.setLastModifiedTime(copy, Files.getLastModifiedTime(target.toPath()));
+            whole = true;
+            return new Replaced(target.toPath(), copy, null);
+        } catch (IOException e) {
+            return new Replaced(target.toPath(), null, e);
+        } finally {
+            if (!whole) {
+                delete(copy);
+            }
+        }
+    }
+
+    /** Undoes what was replaced, and forgets it. Null when all of it is undone, else what is not, in words. */
+    private String putBack(List<Replaced> replaced) {
+        StringBuilder left = new StringBuilder();
+        for (Replaced r : replaced) {
+            if (r.notCopied != null) {
+                left.append(left.length() == 0 ? "" : "; ").append(r.target.toAbsolutePath())
+                        .append(" is this run's: the earlier one could not be copied before it was replaced (")
+                        .append(reason(r.notCopied)).append(")");
+                continue;
+            }
+            try {
+                if (r.earlier != null) {
+                    mover.move(r.earlier, r.target);
+                } else {
+                    Files.deleteIfExists(r.target);
+                }
+            } catch (IOException e) {
+                left.append(left.length() == 0 ? "" : "; ").append(r.target.toAbsolutePath())
+                        .append(" is this run's and could not be ")
+                        .append(r.earlier == null ? "taken away again"
+                                : "put back: the earlier one is in " + r.earlier.toAbsolutePath())
+                        .append(" (").append(reason(e)).append(")");
+            }
+        }
+        replaced.clear();
+        return left.length() == 0 ? null : left.toString();
+    }
+
+    private static void delete(Path file) {
+        try {
+            if (file != null) {
+                // The copy of a read-only file is read-only too, and Windows deletes none
+                file.toFile().setWritable(true);
+                Files.deleteIfExists(file);
+            }
+        } catch (IOException ignored) {
+            // Best effort; the sweep will collect it once this process is gone.
+        }
     }
 
     /**
@@ -185,11 +341,7 @@ public final class ArtifactPublication implements AutoCloseable {
     @Override
     public void close() {
         for (Staged s : staged) {
-            try {
-                Files.deleteIfExists(s.staging);
-            } catch (IOException ignored) {
-                // Best effort; the sweep will collect it once this process is gone.
-            }
+            delete(s.staging);
         }
         staged.clear();
     }

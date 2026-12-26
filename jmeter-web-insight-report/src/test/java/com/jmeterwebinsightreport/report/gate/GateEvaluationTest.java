@@ -64,7 +64,7 @@ class GateEvaluationTest {
     }
 
     /**
-     * The re-test of 16 Dec 2026, F-014: the Summary's "P95, whole run" tile showed the worst p95 verdict of any
+     * The re-test of 16 Dec 2026, F-014: the Summary's "95% Line, whole run" tile showed the worst p95 verdict of any
      * sampler's rule beside the whole run's own p95, a verdict on another number. It reads the rules on the whole run
      * only: a sampler rule's FAIL puts no badge there, and the whole run's own PASS reads PASS beside it.
      */

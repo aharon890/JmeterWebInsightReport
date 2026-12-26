@@ -135,7 +135,7 @@ test.describe('Line Thickness CRUD', () => {
  * ============================================================ */
 
 test.describe('Metric Toggle CRUD', () => {
-  test('[R] Default: Mean (data-metric="responseTime") is active', async ({ page }) => {
+  test('[R] Default: Average (data-metric="responseTime") is active', async ({ page }) => {
     await loadClean(page, 'E02');
     const meanBtn = page.locator('#percentileToggle .filter-toggle-btn[data-metric="responseTime"]');
     await expect(meanBtn).toHaveClass(/active/);
@@ -313,7 +313,7 @@ test.describe('Sampler Filter CRUD', () => {
     }
   });
 
-  test('[U] Uncheck first sampler: label dims (opacity), chart re-renders', async ({ page }) => {
+  test('[U] Uncheck first sampler: label turns off, chart re-renders', async ({ page }) => {
     await loadClean(page, 'E02');
     // Find the first non-Total sampler label
     const labels = page.locator('#samplerFilterList label');
@@ -334,11 +334,11 @@ test.describe('Sampler Filter CRUD', () => {
     await targetLabel.click();
     await page.waitForTimeout(400);
 
-    // Label should no longer have 'checked' class (dims it)
+    // Label should no longer have 'checked' class (an empty box and a grey name)
     await expect(targetLabel).not.toHaveClass(/checked/);
   });
 
-  test('[C] Re-check sampler: label opacity restores, chart re-renders', async ({ page }) => {
+  test('[C] Re-check sampler: label turns on again, chart re-renders', async ({ page }) => {
     await loadClean(page, 'E02');
     const labels = page.locator('#samplerFilterList label');
     const count = await labels.count();

@@ -16,11 +16,8 @@ export const CANDIDATE = {
   selectName: 'C-0270',
   blue: 'C-0271',
   statusText: 'C-0272',
-  chips: 'C-0273',
-  dimmed: 'C-0273',
   greyOnTint: 'C-0274',
   placeholder: 'C-0274',
-  palettes: 'C-0275',
   paletteScope: 'C-0276',
   reflow: 'C-0282',
   mouseOnly: 'C-0277',
@@ -127,4 +124,50 @@ export function cssToHex(css: string): { hex: string; alpha: number } | null {
     return { hex: '#' + s.toLowerCase(), alpha: 1 };
   }
   return null;
+}
+
+/** A drawn element's text against the ground under it, each composited as the browser draws it. */
+export interface Drawn { what: string; text: string; ink: string; ground: string; ratio: number }
+
+/**
+ * Every shown element of `selector` that holds text or a picture of its own: the colour it is written in and the
+ * ground under it, with each ancestor's background and opacity laid over in turn, and their contrast. A look faded by
+ * opacity therefore reads at the colours the screen shows, not at the ones the stylesheet names; axe leaves a
+ * one-character button (an x, a plus) out, so this is what holds those.
+ */
+export async function drawnContrast(page: Page, selector: string): Promise<Drawn[]> {
+  const drawn = await page.evaluate((sel) => {
+    type C = [number, number, number, number];
+    const parse = (css: string): C => {
+      const m = css.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)/);
+      return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])] : [0, 0, 0, 0];
+    };
+    const over = (top: C, under: C): C => {
+      const a = top[3] + under[3] * (1 - top[3]);
+      if (a === 0) return [0, 0, 0, 0];
+      return [0, 1, 2].map((i) => (top[i] * top[3] + under[i] * under[3] * (1 - top[3])) / a).concat(a) as C;
+    };
+    const hex = (c: C) => '#' + c.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+    return Array.from(document.querySelectorAll(sel)).filter((el) => {
+      const own = Array.from(el.childNodes).some((n) => n.nodeType === 3 && (n.textContent || '').trim() !== '');
+      return (own || !!el.querySelector(':scope > svg')) && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+    }).map((el) => {
+      let ink = parse(getComputedStyle(el).color);
+      let ground: C = [0, 0, 0, 0];
+      for (let a: Element | null = el; a; a = a.parentElement) {
+        const cs = getComputedStyle(a);
+        const bg = parse(cs.backgroundColor);
+        ink = over(ink, bg);
+        ground = over(ground, bg);
+        const o = Number(cs.opacity);
+        ink[3] *= o;
+        ground[3] *= o;
+      }
+      const paper: C = [255, 255, 255, 1];
+      const cls = String((el as HTMLElement).className || '').split(' ').filter(Boolean).join('.');
+      return { what: el.tagName.toLowerCase() + (cls ? '.' + cls : ''), text: (el.textContent || '').trim().slice(0, 30),
+        ink: hex(over(ink, paper)), ground: hex(over(ground, paper)) };
+    });
+  }, selector);
+  return drawn.map((d) => ({ ...d, ratio: contrast(d.ink, d.ground) }));
 }
