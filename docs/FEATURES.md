@@ -326,11 +326,19 @@ Controller's sample and the sub-samples inside it — never guessed from sampler
 rebuilds the same tree from the JTL: a transaction row (response message `Number of samples in
 transaction : N, ...`) whose thread's next row starts inside it generated a parent sample, and its
 thread's next N rows are its children, as JMeter writes them. Both reports of one run therefore count
-the same totals (B5). A request's own sub-results inside a transaction (redirect hops, embedded
-resources, which JMeter writes right after it as `<request>-0`, `<request>-1`) are nested under that
-request as the listener nests them, and are not counted among the transaction's N. Sub-samples
-outside a transaction (embedded resources, redirects) stay rows of their own in a `-g` report, as in
-every JMeter tool that reads the file. When transactions are nested,
+the same totals (B5). A request's own sub-results (redirect hops, embedded resources) are nested under
+that request as the listener nests them, inside a transaction or outside one, and count neither among
+the transaction's N nor as samples of the run. JMeter writes them right after their request, as
+`<request>-0`, `<request>-1`, with times inside the request's own; a sampler the plan itself names
+`Login-0` starts after `Login` ended and is counted. So both reports of one run, and a baseline read
+from its results file, show the totals of JMeter's Aggregate Report in the test plan, whether the file
+was saved with sub-results or without. JMeter tools that read the file afterwards count its every row.
+A transaction without a parent sample is written after its requests, and is a sample of its own beside
+them, as JMeter's Aggregate Report counts it.
+Three things hide sub-results from a `-g` report, which then counts each as a sample of its own:
+`subresults.disable_renaming=true` (or functional mode), and a script that adds them with
+`addSubResult(result, false)`, because then the names have no such numbers; and a results file saved
+without the `threadName` column, where no row can be told to follow another. When transactions are nested,
 the Summary tab says that each one counts once, as JMeter's Aggregate Report in the test plan counts it:
 - **Default view:** Only transactions and samplers a listener in the test plan received on their own are shown, as an Aggregate Report in the test plan shows them. Child samplers are hidden from the table, filter bar, and charts to avoid double-counting. A name that runs both on its own and inside a transaction is shown, and its row counts every run of it.
 - **"Show transaction details":** A checkbox in the filter bar's Samplers row, after All / None, on every tab that shows that row. Ticked, child samplers appear under their own transaction, a level deeper each time, with full statistics and mini-charts; a sort orders each transaction's rows among themselves, so they never leave it. It also reveals child sampler checkboxes in the filter bar, in the same order, and the charts draw them. A name that also runs on its own is a top-level row, and says which transactions it also ran inside.
@@ -1641,21 +1649,29 @@ the listener captures:
 ### Distributed Testing
 
 The listener supports distributed runs started as one test — `jmeter -r`, `-R host1,host2`,
-or **Remote Start All** in the GUI. In those modes the controller shares a single test tree,
-so one listener instance sees every host: it counts hosts as they start and generates one
-combined report after the last one ends.
+or **Remote Start All** in the GUI. JMeter's controller gives every engine its own copy of the
+test plan, the listener included. The copies of one run work together: the run is **one report**
+over the samples of every engine, written on the controller after the last engine ends, and one
+recorded run data file (`webinsight.report.rundata=true`). It has the same totals and the same
+`runId` as `jmeter -g` over the controller's results file (`-l`).
 
-**Use Remote Start All, not per-host Remote Start.** Starting workers individually from the
-GUI clones the test tree per action, so each clone gets its own listener with its own host
-count. Each one then generates a report covering only its own host, and they overwrite each
-other at the same output path — leaving a report that silently contains a fraction of the
-load. Give each host a distinct `-Jwebinsight.report.output` if you must start them
-separately.
+**Use Remote Start All, not per-host Remote Start.** An engine started individually from the
+GUI is a run of its own to JMeter, and gets a report covering only its own host; two such runs
+overwrite each other at the same output path, leaving a report that silently contains a fraction
+of the load. Give each run a distinct output directory if you must start them separately.
 
 If a worker dies without reporting `testEnded` — a crashed JVM, a dropped RMI connection —
-the controller never reaches zero active hosts and **no report is generated**. The first time a
-host ends while others are still running, the listener logs a WARN naming how many it is still
-waiting on, so this shows up in `jmeter.log` rather than looking like a hang.
+the controller keeps waiting for it and **no report is generated**, because one without that
+worker's samples would read as the whole run. The first time a host ends while others are still
+running, the listener logs a WARN with how many it is still waiting on and their names, so this
+shows up in `jmeter.log` rather than looking like a hang; each host that ends after it logs who is
+still running, so the last such line names the one that died. JMeter's results file (`-l`) holds every
+sample that reached the controller: `jmeter -g` makes a report of those.
+
+An engine that never started is another matter. **Remote Start All** gives a busy engine the test,
+shows JMeter's own error for it, and runs on the others. The report is over the engines that ran. It
+waits up to 30 seconds after JMeter gave an engine the test for it to start, and then logs a WARN that
+it did not.
 
 ### Which samplers the headline numbers cover
 

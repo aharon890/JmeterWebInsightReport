@@ -104,7 +104,8 @@ function wirReports(dir: string, out: string[] = []): string[] {
 /** The CI/CD JSON written beside a report: `<name>.json`, `baseline.json` beside `baseline.html`. */
 function jsonBeside(file: string): any | null {
   const j = file.replace(/\.html$/, '.json');
-  return fs.existsSync(j) ? JSON.parse(fs.readFileSync(j, 'utf8')) : null;
+  // C27, B11 and B15 put a folder where their report's .json must go: such a report has none
+  return fs.existsSync(j) && fs.statSync(j).isFile() ? JSON.parse(fs.readFileSync(j, 'utf8')) : null;
 }
 
 /* ---------------------------------------------------------------- no address outside the file */
@@ -207,7 +208,8 @@ function staticProblems(file: string): string[] {
     if (seen.has(a)) continue;
     seen.add(a);
     if (PRODUCT_ADDRESSES.has(a)) continue;
-    if (runText && runText.includes(a)) continue;
+    // the page writes a name's & as &amp;, the JSON as it is
+    if (runText && (runText.includes(a) || runText.includes(a.replace(/&amp;/g, '&')))) continue;
     problems.push(`${name}: the address text ${a} is neither one the product writes nor in the run's own data`);
   }
   return problems;

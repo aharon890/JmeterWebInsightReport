@@ -134,8 +134,9 @@ public final class GuiRebuild {
 
     /**
      * R9: the JTL can hold another run than the one this listener reported - appended to by a second
-     * run, or with sub-results that change the top-level count. Said, and the rebuild still writes:
-     * the report is true to the file, and the page's drafts of the old run will not carry over.
+     * run, or written without the names that nest its sub-results (subresults.disable_renaming). Said,
+     * and the rebuild still writes: the report is true to the file, and the page's drafts of the old
+     * run will not carry over.
      */
     private static void runIdCheck(LastRun run, ReportData parsed, List<String> warnings) {
         if (run == null || run.runId() == null) {

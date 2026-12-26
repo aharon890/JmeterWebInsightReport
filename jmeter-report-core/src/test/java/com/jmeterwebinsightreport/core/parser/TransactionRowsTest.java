@@ -39,6 +39,45 @@ class TransactionRowsTest {
     }
 
     @Test
+    void aTransactionAroundOneRequestOfItsOwnNameIsNoneOfItsChildren() {
+        // Without a parent sample: the request's row, then the transaction's, over the same time
+        TransactionRows rows = new TransactionRows(java.util.Set.of("Login"));
+        for (long at = 1000; at < 3000; at += 1000) {
+            assertNull(parentOf(rows, "TG 1-1", "Login", "OK", at, 100, 0));
+            assertNull(parentOf(rows, "TG 1-1", "Login", tx(1, 0), at, 100, 0), "the request was not a transaction cut off");
+        }
+        // and with a redirect inside the request
+        assertNull(parentOf(rows, "TG 1-1", "Login", "OK", 5000, 100, 0));
+        assertEquals("Login", parentOf(rows, "TG 1-1", "Login-0", "Found", 5000, 50, 0));
+        assertEquals("Login", parentOf(rows, "TG 1-1", "Login-1", "OK", 5050, 50, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Login", tx(1, 0), 5000, 100, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Home", "OK", 5100, 10, 0));
+    }
+
+    @Test
+    void transactionsAroundOneRequestAreNotNestedInEachOther() {
+        // Without parent samples: Send, the inner transaction, the outer one, all over the same time
+        TransactionRows rows = new TransactionRows(java.util.Set.of("Login", "Flow"));
+        for (long at = 1000; at < 3000; at += 1000) {
+            assertNull(parentOf(rows, "TG 1-1", "Send", "OK", at, 100, 0));
+            assertNull(parentOf(rows, "TG 1-1", "Login", tx(1, 0), at, 100, 0));
+            assertNull(parentOf(rows, "TG 1-1", "Flow", tx(1, 0), at, 100, 20));
+        }
+    }
+
+    @Test
+    void aParentSampleAroundOneParentSampleHoldsIt() {
+        TransactionRows rows = new TransactionRows(java.util.Set.of("Login", "Flow"));
+        assertNull(parentOf(rows, "TG 1-1", "Setup", "OK", 1000, 0, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Flow", tx(1, 0), 1000, 100, 0));
+        assertEquals("Flow", parentOf(rows, "TG 1-1", "Login", tx(2, 0), 1000, 100, 0));
+        assertEquals("Login", parentOf(rows, "TG 1-1", "Send", "OK", 1000, 60, 0));
+        assertEquals("Login", parentOf(rows, "TG 1-1", "Token", "OK", 1060, 40, 0));
+        assertNull(parentOf(rows, "TG 1-1", "All", tx(1, 0), 1000, 100, 0), "a transaction without a parent sample around it");
+        assertNull(parentOf(rows, "TG 1-1", "Home", "OK", 1100, 10, 0));
+    }
+
+    @Test
     void theFirstChildMayStartInTheTransactionsIdleTime() {
         // "Include timers" off: elapsed is the children's time, the pauses are idle time, and the
         // transaction really ends at start + elapsed + idle
@@ -152,19 +191,106 @@ class TransactionRowsTest {
     }
 
     @Test
-    void subResultsOutsideATransactionStayRows() {
+    void aRequestsOwnSubResultsAreItsOutsideATransactionToo() {
         TransactionRows rows = new TransactionRows();
         assertNull(parentOf(rows, "TG 1-1", "Home Page", "OK", 1000, 100, 0));
-        assertNull(parentOf(rows, "TG 1-1", "Home Page-0", "OK", 1000, 50, 0), "S47: nothing anchors them");
+        TransactionRows.Nesting hop = rows.parentOf("TG 1-1", "Home Page-0", "Found", 1000, 50, 0);
+        assertEquals("Home Page", hop.parent);
+        assertFalse(hop.transaction);
+        assertNull(parentOf(rows, "TG 1-2", "Home Page", "OK", 1010, 100, 0), "another thread's rows come in between");
+        assertEquals("Home Page", parentOf(rows, "TG 1-1", "Home Page-1", "OK", 1050, 50, 0));
+        assertEquals("Home Page", parentOf(rows, "TG 1-2", "Home Page-0", "OK", 1010, 100, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Next", "OK", 1100, 10, 0));
+        assertNull(parentOf(rows, "", "Home Page", "OK", 1000, 100, 0));
+        assertNull(parentOf(rows, "", "Home Page-0", "OK", 1000, 50, 0), "without a thread nothing is nested");
     }
 
     @Test
-    void aSubResultIsTheRequestsLabelADashAndAPosition() {
-        assertTrue(TransactionRows.isSubResultOf("Login-0", "Login"));
-        assertTrue(TransactionRows.isSubResultOf("Login-12", "Login"));
-        assertFalse(TransactionRows.isSubResultOf("Login-", "Login"));
-        assertFalse(TransactionRows.isSubResultOf("Login-a", "Login"));
-        assertFalse(TransactionRows.isSubResultOf("Logins-0", "Login"));
-        assertFalse(TransactionRows.isSubResultOf("Login", "Login"));
+    void aSubResultThatTookNoTimeMayStartAtItsRequestsEnd() {
+        // seen in real results files: the last embedded resource, answered within the millisecond the page ended
+        TransactionRows rows = new TransactionRows();
+        parentOf(rows, "TG 1-1", "Page", "OK", 1000, 28, 0);
+        assertEquals("Page", parentOf(rows, "TG 1-1", "Page-0", "OK", 1000, 28, 0));
+        assertEquals("Page", parentOf(rows, "TG 1-1", "Page-1", "No Content", 1028, 0, 0));
+    }
+
+    @Test
+    void aSamplerNamedLikeASubResultRanOnItsOwnWhenItsRequestHadEndedOrItsNumberIsNotTheNext() {
+        TransactionRows rows = new TransactionRows();
+        assertNull(parentOf(rows, "TG 1-1", "Step", "OK", 1000, 100, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Step-0", "OK", 1100, 100, 0), "it starts where Step ended");
+        assertNull(parentOf(rows, "TG 1-1", "Step", "OK", 1300, 0, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Step-1", "OK", 1300, 0, 0), "JMeter counts sub-results from 0");
+    }
+
+    @Test
+    void aRenamedRequestsSubResultsAreKnownByRunningInsideIt() {
+        TransactionRows rows = new TransactionRows();
+        assertNull(parentOf(rows, "TG 1-1", "Order 7", "OK", 1000, 100, 0));
+        assertEquals("Order 7", parentOf(rows, "TG 1-1", "Order-0", "Found", 1000, 40, 0));
+        assertEquals("Order 7", parentOf(rows, "TG 1-1", "Order-1", "OK", 1040, 60, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Order-0", "OK", 1100, 10, 0), "it starts where the request ended");
+        assertNull(parentOf(rows, "TG 1-1", "Order", "OK", 1105, 10, 0), "a name with no number says nothing");
+    }
+
+    @Test
+    void aTransactionNumberedByItsLoopIsNoSubResultOfItsOwnRequest() {
+        // "Checkout-${__jm__Orders__idx}" around one request: its row comes after the request's and starts with it
+        TransactionRows rows = new TransactionRows(java.util.Set.of("Checkout-0", "Checkout-1"));
+        assertNull(parentOf(rows, "TG 1-1", "Pay", "OK", 1000, 100, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Checkout-0", tx(1, 0), 1000, 100, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Checkout", "OK", 1200, 100, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Checkout-0", tx(1, 0), 1200, 100, 0), "around a request of the same name");
+    }
+
+    @Test
+    void aSamplerThatTookNoTimeRightAfterTheRequestItIsNamedAfterRanOnItsOwn() {
+        TransactionRows rows = new TransactionRows();
+        assertNull(parentOf(rows, "TG 1-1", "Item", "OK", 1000, 5, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Item-0", "OK", 1005, 0, 0), "a request's first sub-result starts with it");
+        assertNull(parentOf(rows, "TG 1-1", "Item", "OK", 1010, 0, 0));
+        assertEquals("Item", parentOf(rows, "TG 1-1", "Item-0", "OK", 1010, 0, 0), "a request that took no time either");
+    }
+
+    @Test
+    void aThreadThatEndedLongAgoIsForgotten() {
+        // An Open Model Thread Group starts a thread for every sample: millions in one file
+        TransactionRows rows = new TransactionRows();
+        assertNull(parentOf(rows, "User 0", "Page", "OK", 1000, 100, 0));
+        for (int i = 1; i <= TransactionRows.ROWS_REMEMBERED; i++) {
+            parentOf(rows, "User " + i, "Request", "OK", 1000 + i, 10, 0);
+        }
+        assertEquals("Page", parentOf(rows, "User 0", "Page-0", "OK", 1000, 50, 0), "a slow thread is still known");
+        for (int i = 1; i <= 4 * TransactionRows.ROWS_REMEMBERED; i++) {
+            parentOf(rows, "Later user " + i, "Request", "OK", 100_000 + i, 10, 0);
+        }
+        assertTrue(rows.threadsRemembered() <= 2 * TransactionRows.ROWS_REMEMBERED, "remembered: " + rows.threadsRemembered());
+    }
+
+    @Test
+    void aResourceAfterARedirectedOneIsThePagesAndNotTheRedirects() {
+        // a redirected resource's own hops are numbered from 0 under the page's name; the tolerance must not reach over
+        TransactionRows rows = new TransactionRows();
+        assertNull(parentOf(rows, "TG 1-1", "Page", "OK", 1000, 12, 0));
+        assertEquals("Page", parentOf(rows, "TG 1-1", "Page-0", "OK", 1000, 4, 0));
+        assertEquals("Page", parentOf(rows, "TG 1-1", "Page-1", "OK", 1004, 5, 0));
+        assertEquals("Page-1", parentOf(rows, "TG 1-1", "Page-0", "Found", 1004, 4, 0));
+        assertEquals("Page-1", parentOf(rows, "TG 1-1", "Page-1", "OK", 1008, 1, 0));
+        assertEquals("Page", parentOf(rows, "TG 1-1", "Page-2", "OK", 1009, 1, 0));
+        assertEquals("Page", parentOf(rows, "TG 1-1", "Page-3", "OK", 1010, 2, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Home", "OK", 1012, 5, 0));
+    }
+
+    @Test
+    void aSubResultMayLieAMillisecondOutsideItsRequest() {
+        // JMeter reads its clock anew every 5 s, and a request's times and its sub-result's can come from two readings
+        TransactionRows rows = new TransactionRows();
+        assertNull(parentOf(rows, "TG 1-1", "Page", "OK", 1000, 28, 0));
+        assertEquals("Page", parentOf(rows, "TG 1-1", "Page-0", "OK", 1000, 28, 0));
+        assertEquals("Page", parentOf(rows, "TG 1-1", "Page-1", "No Content", 1029, 0, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Page-2", "OK", 1029, 5, 0), "a sampler of the plan that goes on counting");
+        assertNull(parentOf(rows, "TG 1-1", "Old link", "OK", 2000, 28, 0));
+        assertEquals("Old link", parentOf(rows, "TG 1-1", "Old link-0", "Found", 2000, 10, 0));
+        assertEquals("Old link", parentOf(rows, "TG 1-1", "Old link-1", "OK", 1999, 28, 0));
     }
 }
