@@ -692,6 +692,10 @@ on Prometheus 3.12:
   reads 1, 0.5 and 0.25 where the table says 1.09 to 1.33, 0.67 and 0.33: Prometheus stretches no count below zero.
 - **A limit of "more than 0"** (`"gt": 0`, the safe default of `restarts`, `oom.kills`, `deadlocks` and the like) is right
   at every one of them.
+- **A limit above 0 needs room.** These are Prometheus' estimates (`increase()`, the same numbers Grafana draws), not
+  whole counts: one event reads up to 1.33, and more than 2 in the first minute after Prometheus began to scrape that
+  series. To fail on more than one event, at a scrape of 15 s or faster, write `"gte": 2`, not `"gt": 1`, which fails on a
+  single one. Put a larger limit a third above the count you mean.
 - **An event before the run can count.** The first judged point looks back over its whole window, so at a minute's
   window an event up to a minute before the run started is in it, at 5 and 10 s as at 15 s.
 
