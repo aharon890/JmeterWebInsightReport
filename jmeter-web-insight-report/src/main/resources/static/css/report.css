@@ -1020,8 +1020,10 @@ sup.delta-neutral { color: var(--color-text-secondary); }
     gap: 8px;
 }
 
+/* In a narrow window the figures that do not fit take a second line; where all fit, wrap changes nothing. */
 .top-sampler-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     padding: 10px 16px;

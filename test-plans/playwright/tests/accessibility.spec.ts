@@ -401,7 +401,7 @@ async function pastTheEdge(page: Page): Promise<{ scrollWidth: number; width: nu
 }
 
 /** At 320 px the Time Range row (its label, the clock button, two inputs and Reset) keeps one line, 525 px wide. */
-const REFLOW_320 = [/#timeRangeSelector div\.time-range-selector/, /span\.time-range-sep/, /#timeRangeEnd input\.time-range-input/, /button\.filter-link-btn/, /span\.top-sampler-error/];
+const REFLOW_320 = [/#timeRangeSelector div\.time-range-selector/, /span\.time-range-sep/, /#timeRangeEnd input\.time-range-input/, /button\.filter-link-btn/];
 
 [320, 768].forEach((width, wi) => {
   ['E26', 'E02'].forEach((id, ii) => {
