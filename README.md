@@ -576,10 +576,16 @@ artifacts carry it**: the HTML, `web-insight-data.js`, the `.json` (first key), 
 (a `<property name="webinsight.runId">` in every testsuite). So does the `server-metrics.json`
 payload `wir-collect` writes, and the report refuses a payload whose `runId` is not its own.
 
-The contract is: **same JTL ⇒ same runId; distinct executions ⇒ distinct runId.** A `jmeter -g`
-re-export of a run's own JTL therefore derives the same id as the listener that ran it, which is
-what lets both ingestion paths answer "is the report already sitting here mine?" instead of
-guessing from a filename.
+The contract is: **same JTL and same title ⇒ same runId; distinct executions ⇒ distinct runId.** A
+`jmeter -g` re-export of a run's own JTL, given the same title, therefore derives the same id as the
+listener that ran it, which is what lets both ingestion paths answer "is the report already sitting
+here mine?" instead of guessing from a filename.
+
+The results file does not hold the title, and `jmeter -g` cannot see the listener's **Report Title**
+field. When the run's title came from that field, give the same text to `-g` with
+`-Jwebinsight.report.title` (and to `wir-collect` with `--test-name`). Without it the rebuilt report
+has the default title and another id: edits kept in the browser for the first report are not restored,
+and a `server-metrics.json` collected under the title is refused.
 
 Filenames bind the four artifacts together, and filenames are not unique per run. A job handed a
 `.json` out of a shared output directory can check it against the HTML beside it.

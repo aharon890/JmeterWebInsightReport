@@ -182,10 +182,11 @@ flock "$RUN/.rebuild.lock" sh -c "jmeter -g '$RUN/results.jtl' -o '$RUN/report.n
   `EXPORT_CMD` (called as `EXPORT_CMD <startMillis> <endMillis> server.csv`; it is split on
   whitespace, so a path containing spaces is not supported). It needs no `jq`, and the
   PowerShell one runs JMeter as `java -jar …/ApacheJMeter.jar`, so the exit code is JMeter's.
-- **A title computed at run time** (a `${__time()}` or `${__groovy(…)}` in the plan's report title)
-  exists only in the first JVM. `jmeter -g` runs in another one and names the run otherwise: another
-  `runId`, so a separately collected `server-metrics.json` is refused as another run's, and the Server
-  tab's drafts are not restored. Pass the first report's own title, and the ramp-up it judged by:
+- **A title set in the listener's Report Title field** — typed there, or computed at run time by a
+  `${__time()}` or `${__groovy(…)}` — is in the first JVM only, never in the JTL. `jmeter -g` runs in
+  another one and names the run otherwise: another `runId`, so a separately collected
+  `server-metrics.json` is refused as another run's, and the Server tab's drafts are not restored. Pass
+  the first report's own title, and the ramp-up it judged by (in bash, with `jq`):
 
   ```bash
   TITLE=$(jq -r .testName "$RUN/web-insight-report.json")

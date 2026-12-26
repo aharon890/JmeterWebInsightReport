@@ -632,13 +632,20 @@ you know which execution it describes. It is 16 hex characters, SHA-256 over the
 fingerprint, and **all four artifacts carry it** — the HTML, `web-insight-data.js`, this JSON,
 and the JUnit XML.
 
-The contract is **same JTL ⇒ same runId; distinct executions ⇒ distinct runId**, so a
-`jmeter -g` re-export derives the same id as the listener that ran the test.
+The contract is **same JTL and same title ⇒ same runId; distinct executions ⇒ distinct runId**, so a
+`jmeter -g` re-export given the run's title derives the same id as the listener that ran the test.
 
-The server-metrics payload `wir-collect` writes carries it too, derived from the same JTL, and the
-report refuses a payload whose `runId` is not its own. The test name is part of the hash, which is
-why `wir-collect --test-name` must be the same text as `-Jwebinsight.report.title` when step 3 sets
-one.
+**The title is part of the id, and the JTL does not hold it.** `jmeter -g` cannot see the listener's
+**Report Title** field, so a run whose title came from that field is rebuilt under the default title
+and another `runId`, unless you give `-g` the same text with `-Jwebinsight.report.title`. Under another
+id the edits the browser kept for the first report are not restored, and a payload collected under the
+first title is refused. A title given with `-Jwebinsight.report.title` (or in a `-q` file) to both
+commands, or none at all, keeps the id. So does `-n -t … -e -o`: there the exporter runs inside the
+same JMeter and is told the listener's title.
+
+The server-metrics payload `wir-collect` writes carries the id too, derived from the same JTL, and the
+report refuses a payload whose `runId` is not its own: `wir-collect --test-name` must be the same text
+as the title of the report that will read it.
 
 The four artifacts of one run are bound together by *filename*, and filenames are not unique per
 run. A job handed a `.json` out of a shared output directory could not tell whether it belonged
