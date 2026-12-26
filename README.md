@@ -97,7 +97,7 @@ The **Web Insight Report** listener has seven fields, a checkbox and a button:
 
 ### CLI Properties
 
-All settings can be controlled via JMeter properties (`-J` flags):
+All settings can be controlled via JMeter properties (`-J` flags). In bash, zsh or Git Bash:
 
 ```bash
 jmeter -n -t test.jmx \
@@ -105,6 +105,10 @@ jmeter -n -t test.jmx \
   -Jwebinsight.report.filename='report_${timestamp}.html' \
   -Jwebinsight.report.output=/results/reports
 ```
+
+Windows PowerShell needs each `-J` argument whole in single quotes (`'-Jwebinsight.report.title=Checkout Load Test'`): it
+splits an unquoted one at the first dot, and quotes around the value alone don't stop that. The same settings in a
+properties file, given with `-q run.properties`, need no quoting in any shell.
 
 Precedence: **`-J` property > GUI field > default.**
 
@@ -272,8 +276,22 @@ Use `${timestamp}` in the filename to auto-insert `yyyyMMdd_HHmmss`:
 -Jwebinsight.report.filename='report_${timestamp}.html'
 ```
 
-Single-quote it: unquoted, the shell expands `${timestamp}` to nothing before
-JMeter ever sees it, and the report lands as `report_.html`.
+The quotes keep the shell from reading `${timestamp}` as a variable of its own, and each shell has its own way:
+
+| Where you write it | What to write |
+|---|---|
+| A properties file given with `-q` (every system, no quoting) | `webinsight.report.filename=report_${timestamp}.html` |
+| bash, zsh, Git Bash | `-Jwebinsight.report.filename='report_${timestamp}.html'` |
+| Windows cmd | `-Jwebinsight.report.filename=report_${timestamp}.html` |
+| Windows PowerShell | `'-Jwebinsight.report.filename=report_${timestamp}.html'` |
+| Docker Compose, in `command:` | `-Jwebinsight.report.filename='report_$${timestamp}.html'` |
+| A Jenkinsfile's `sh '''…'''` | the bash form |
+| A Jenkinsfile's `sh "…"` | `-Jwebinsight.report.filename='report_\${timestamp}.html'` |
+
+In bash or PowerShell, unquoted or in double quotes, `${timestamp}` becomes nothing before JMeter ever sees it and the
+report lands as `report_.html`; so it does inside a double-quoted `sh -c "…"`, where the properties file is the way out.
+In cmd single quotes are part of the text: the plugin cannot use such a name, says so in `jmeter.log` only (`Ignoring
+report filename`), and writes `web-insight-report.html`, over the previous run's.
 
 Produces: `report_20260321_165234.html` and `report_20260321_165234.json`
 
@@ -288,8 +306,8 @@ jmeter -n -t /tests/load-test.jmx \
   -Jwebinsight.report.filename='report_${timestamp}.html'
 ```
 
-Single-quote it: unquoted, the shell expands `${timestamp}` to nothing before
-JMeter ever sees it, and the report lands as `report_.html`.
+This is the form for bash. [Timestamp in Filename](#timestamp-in-filename) has the one for Compose, a Jenkinsfile and
+the Windows shells.
 
 ## Annotations & Asserts
 

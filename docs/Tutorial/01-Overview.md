@@ -63,8 +63,13 @@ jmeter -n -t test.jmx \
   -Jwebinsight.report.title="My Load Test"
 ```
 
-Single-quote the filename: unquoted, the shell expands `${timestamp}` to nothing before JMeter
-sees it.
+The command is written for bash, zsh or Git Bash. The single quotes matter: without them the shell expands
+`${timestamp}` to nothing before JMeter sees it. In Windows cmd write the filename with no quotes (there they
+would be part of the name); in PowerShell put each `-J` argument whole in single quotes,
+`'-Jwebinsight.report.filename=report_${timestamp}.html'`. Or keep the settings in a properties file and give it
+with `-q run.properties`, which reads the same everywhere. The README's
+[Timestamp in Filename](https://github.com/aharon890/JmeterWebInsightReport#timestamp-in-filename) also has the forms
+for Docker Compose and a Jenkinsfile.
 
 **From existing JTL (no test plan change)** — needs the exporter line from step 1:
 

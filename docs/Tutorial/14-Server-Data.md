@@ -134,8 +134,9 @@ jmeter -g run/results.jtl -o run/report -q run/run.properties
   (`C:\apache-jmeter-5.6.3\bin\jmeter.bat`, `~/apache-jmeter-5.6.3/bin/jmeter`; with Homebrew on
   macOS the plugin JAR goes in `$(brew --prefix jmeter)/libexec/lib/ext`).
 - Keep the settings in `run.properties`, not in `-J` arguments: Windows PowerShell splits an unquoted
-  `-Jwebinsight.report.x=y` at the first dot (the plugin catches it and says so). A relative CSV name
-  is found beside the JTL.
+  `-Jwebinsight.report.x=y` at the first dot (the plugin catches it and says so). There a `-J` argument goes
+  whole in single quotes, `'-Jwebinsight.report.x=y'`; quotes around the value alone don't stop the split. A
+  relative CSV name is found beside the JTL.
 - Between the two commands the first prints `WEB-INSIGHT-REPORT: NEXT - …` with the window and the
   names: export the CSV then.
 - `-o` must be a folder that does not exist yet (or is empty), never the run folder itself.
@@ -235,7 +236,7 @@ with the times your monitoring tool shows.
 | `NOT JUDGED` (`SOURCE_FAILED`) — "…none inside the run…" | the times miss the run | [Lining up](#lining-up-the-data-with-the-run) |
 | chip `Server NOT JUDGED`, its tooltip saying the payload was refused | the payload belongs to another run, the file is empty, or the collector refused it (a reader option it cannot use, such as a `step` that is no duration) | the tab says which |
 | `NOT JUDGED` (`SOURCE_FAILED`): "the header has no … column", "the delimiter is ';' and only ',' is read", "… is UTF-16" | the CSV itself could not be read | a header with `time`, `component`, `metric` and `value`, commas between the cells, saved as UTF-8 |
-| the report says nothing was declared, and the console printed `CONFIG ERROR - JMeter received a property named "webinsight"` | PowerShell split an unquoted `-J` | put the settings in `run.properties`, or quote each `-J` |
+| the report says nothing was declared, and the console printed `CONFIG ERROR - JMeter received a property named "webinsight"` | PowerShell split a `-J` that was not quoted whole | put the settings in `run.properties`, or put each `-J` argument whole in single quotes: `'-Jwebinsight.report.x=y'` |
 | `WARNING — … holds a control character` | a single backslash in a properties-file path | forward slashes |
 | JMeter: "Cannot write to '…' as folder is not empty" | Tools › Generate HTML report's output folder, or `jmeter -g`'s `-o`, already holds files (the Rebuild button writes over its report and needs no new folder) | a new folder |
 | only JMeter's own dashboard (`index.html`) in the output folder | the Web Insight exporter is not registered | the `jmeter.reportgenerator.exporter.webinsight.classname` line in `run.properties` |

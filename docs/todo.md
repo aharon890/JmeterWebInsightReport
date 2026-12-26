@@ -103,7 +103,7 @@ Low:
 ## Docs
 
 - README:
-  - the "Single-quote it" paragraph appears twice (lines 261 and 279);
+  - the "Single-quote it" paragraph appeared twice: fixed (F-324);
   - the reportExample link opens 2.7 MB of HTML source on GitHub;
   - there is no link to the docs site.
 - Tutorial 13 "From Datadog" shows only the Bearer PAT, which Datadog marks Preview. Datadog
