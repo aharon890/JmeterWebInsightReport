@@ -397,6 +397,13 @@ public class ServerMetricsPayload {
         public void setKind(String kind) { this.kind = kind; }
         public double getScale() { return scale; }
         public void setScale(double scale) { this.scale = scale; }
+
+        /** {@code postgresql.deadlocks (telegraf, counter, x60)}, as the page's {@code readAsText} words it. */
+        public String describe() {
+            String times = scale == 1 ? "" : ", x" + (scale == Math.rint(scale) ? String.valueOf((long) scale)
+                    : String.valueOf(scale));
+            return metric + " (" + tool + ", " + kind + times + ")";
+        }
     }
 
     /** One instance (pod, host, broker) of a series: its labels and its points. */

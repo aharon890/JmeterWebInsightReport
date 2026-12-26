@@ -616,6 +616,10 @@ public class CiCdJsonSerializer {
             Map<String, Object> entry = new LinkedHashMap<>();
             entry.put("id", kpi.id());
             putServerDeclaration(entry, kpi);
+            // The page has it on the series
+            if (!forPage && result.readAs() != null) {
+                entry.put("readAs", result.readAs());
+            }
             entry.put("status", result.status().wireName());
             putNotJudged(entry, result);
             double actual = result.actual();

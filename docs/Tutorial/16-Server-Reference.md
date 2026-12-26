@@ -256,8 +256,22 @@ How a value is converted, by the kind of number the tool hands over:
 | `counter` | A raw cumulative count, turned into a rate per second between consecutive values and stamped at the later one. A drop is a restart, counted from zero; the first value gives no point, and a gap is skipped. It is converted before the run's window is applied, so the run's first rate comes from the row just before the run |
 | `sum-per-period` | Divided by the export's period: the most common spacing between an instance's rows, or `--step` for an instance with one row |
 
-Then the value is multiplied by the **scale**: 100 for a 0–1 fraction the catalogue reads as %, 60
-for a rate per second the catalogue reads per minute, 0.001 for milliseconds read as seconds.
+Then the value is multiplied by the **scale**: 100 for a 0–1 fraction the catalogue reads as %, 0.001 for
+milliseconds read as seconds.
+
+**A metric the catalogue reads per minute** (unit `/min`, scale 60: restarts, deadlocks, slow queries) is a count,
+and is counted: each row reads what the rows of the 60 seconds before it hold together, so one deadlock reads 1 at a
+row every 10, 15, 30 or 60 seconds. Four things follow:
+
+- A row inside the run leaves out the rows that ended before it. The run's first minute therefore starts at 0 and
+  grows; judge these metrics on `max`, as the catalogue does, not on `avg`.
+- An event counts for the minute after it, so one in the last minute of the ramp-up is still in the first judged rows.
+- With rows a minute apart, a short burst that falls across two of them reads as two halves. Export the tool's own
+  rows where you can.
+- With rows more than a minute apart, the number is the average minute between two of them: the file holds no better one.
+
+> **From 5.2.1 or earlier:** the growth between two rows was multiplied up to a minute, so one deadlock read 6 at a row
+> every 10 seconds, 4 at 15 and 2 at 30. Collect again to judge an old export by the count.
 
 A custom assert's `query` is never one of a tool's names: it is looked up and read exactly as
 without `--from`. The payload records the tool on the source and, on every series read under the
@@ -653,7 +667,8 @@ time,component,metric,instance,value
     `connections.used.pct` here, `min` for one that fails low, as `memory.available.pct`.
   - a `rate` takes `avg`. An Agent check's `rate()` is stored as a gauge, the change per second over
     each check interval, 15 s by default. One deadlock reads 1/15 a second in its interval and 0 in
-    the other three, so `avg` gives the minute its 1 deadlock, and `max` would give it 4.
+    the other three, so `avg` gives the minute its 1 deadlock, and `max` would give it 4. The points as
+    stored, without a rollup, give 1 as well.
   - a `sum-per-period`, a count per check interval, takes `sum`: the minute's count, which
     `--from datadog` divides by the 60 s between points.
   - a `counter`, a raw total, takes `max`: a total that only climbs is highest at the interval's last

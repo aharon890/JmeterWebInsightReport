@@ -268,7 +268,7 @@ public final class Catalogue {
                 text(m, "description", ""), unit, reducer, across,
                 CatalogueMetric.Direction.fromKey(text(m, "direction", "none")), ceiling,
                 text(m, "dimension", ""), m.path("recommended").asBoolean(false),
-                safeWarn, safeFail, queries, names(where, m.get("names")));
+                safeWarn, safeFail, queries, names(where, m.get("names"), CatalogueMetric.PER_MINUTE.equals(unit)));
     }
 
     /** Why a null or empty query is refused rather than read as "no query for this backend". */
@@ -284,7 +284,7 @@ public final class Catalogue {
      * without a word. {@code "names": null} is no block, as a null is no value in every other
      * key this reads.
      */
-    private static Map<String, ToolName> names(String where, JsonNode node) {
+    private static Map<String, ToolName> names(String where, JsonNode node, boolean perMinute) {
         Map<String, ToolName> names = new LinkedHashMap<>();
         if (node == null || node.isNull()) {
             return names;
@@ -300,13 +300,13 @@ public final class Catalogue {
                 throw new IllegalStateException(where + ": names tool '" + tool + "' is not one of "
                         + String.join(", ", TOOLS));
             }
-            names.put(tool, toolName(where + ": names." + tool, tool, e.getValue()));
+            names.put(tool, toolName(where + ": names." + tool, tool, e.getValue(), perMinute));
         }
         return names;
     }
 
     /** One entry of a names block; null for the file's explicit "this tool has none". */
-    private static ToolName toolName(String where, String tool, JsonNode entry) {
+    private static ToolName toolName(String where, String tool, JsonNode entry, boolean perMinute) {
         if (entry.isNull()) {
             return null;
         }
@@ -352,7 +352,7 @@ public final class Catalogue {
             }
             scale = scaleNode.asDouble();
         }
-        return new ToolName(tool, metric, kind, scale, note(where, entry.get("note")));
+        return new ToolName(tool, metric, kind, scale, note(where, entry.get("note")), perMinute);
     }
 
     /**

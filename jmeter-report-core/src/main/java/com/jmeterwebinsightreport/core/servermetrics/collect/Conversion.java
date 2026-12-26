@@ -1,7 +1,10 @@
 package com.jmeterwebinsightreport.core.servermetrics.collect;
 
+import com.jmeterwebinsightreport.core.servermetrics.ServerKpiEvaluator;
 import com.jmeterwebinsightreport.core.servermetrics.catalogue.ToolName;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.TreeMap;
@@ -26,8 +29,9 @@ import java.util.TreeMap;
  *       no spacing, and the source's step stands in.</li>
  * </ul>
  *
- * So a catalogue metric read per minute declares {@code scale 60} on a counter or a rate, and a
- * 0-1 fraction the catalogue reads as % declares {@code scale 100}.
+ * So a 0-1 fraction the catalogue reads as % declares {@code scale 100}. A metric the catalogue reads per
+ * minute ({@link ToolName#perMinute()}) declares {@code scale 60} and is counted, not multiplied up:
+ * {@link #countInTheMinute}.
  *
  * <p>Applied to the instance's whole series, before the run's window is applied: a counter's first
  * rate in the window is the difference from the row before it, which the window would drop. A gap
@@ -90,6 +94,63 @@ final class Conversion {
                 }
                 return out;
         }
+    }
+
+    /**
+     * A metric that counts events per minute: at each row, the count over the 60 seconds that end there, from every
+     * row in them. The growth between two neighbouring rows multiplied up to a minute was a speed and not a count: one
+     * event read 6 at a row every 10 seconds (F-700). A row that reaches back past the minute gives the part of its
+     * count that its part of the minute is, so rows more than a minute apart read as their average minute, as they did.
+     *
+     * <p>A row's count is a counter's growth since the row before it, a sum as it is, and a rate times the seconds
+     * since the row before it, at most the export's period.
+     *
+     * @param runStart the run's start by the clock of the rows. A row inside the run leaves out the rows that ended
+     *                 before it: what happened in the minute before the run is not the run's.
+     */
+    static TreeMap<Long, Double> countInTheMinute(NavigableMap<Long, Double> rows, ToolName.Kind kind, double scale,
+                                                  long fallbackPeriodMillis, long runStart) {
+        long period = kind == ToolName.Kind.COUNTER ? 0 : period(rows, fallbackPeriodMillis);
+        if (kind == ToolName.Kind.GAUGE || (kind != ToolName.Kind.COUNTER && period <= 0)) {
+            return toCatalogueUnit(rows, kind, scale, fallbackPeriodMillis);
+        }
+        TreeMap<Long, Double> out = new TreeMap<>();
+        Deque<double[]> minute = new ArrayDeque<>();   // start, end, count
+        Long t0 = null;
+        double v0 = 0;
+        for (Map.Entry<Long, Double> r : rows.entrySet()) {
+            if (r.getValue() == null) {
+                continue;
+            }
+            long t = r.getKey();
+            double v = r.getValue();
+            if (kind == ToolName.Kind.COUNTER) {
+                if (t0 != null) {
+                    minute.add(new double[] {t0, t, v >= v0 ? v - v0 : v});
+                }
+            } else if (kind == ToolName.Kind.RATE) {
+                long from = t0 == null ? t - period : Math.max(t0, t - period);
+                minute.add(new double[] {from, t, v * (t - from) / 1000.0});
+            } else {
+                minute.add(new double[] {t - period, t, v});
+            }
+            boolean first = t0 == null;
+            t0 = t;
+            v0 = v;
+            if (first && kind == ToolName.Kind.COUNTER) {
+                continue;   // nothing before it to count from
+            }
+            long minuteStart = t - 60_000;
+            while (minute.peek()[1] <= minuteStart || (t >= runStart && minute.peek()[1] < runStart)) {
+                minute.remove();
+            }
+            double counted = 0;
+            for (double[] c : minute) {
+                counted += c[0] >= minuteStart ? c[2] : c[2] * (c[1] - minuteStart) / (c[1] - c[0]);
+            }
+            out.put(t, ServerKpiEvaluator.fifteenDigits(counted * scale / 60));
+        }
+        return out;
     }
 
     /**

@@ -418,6 +418,9 @@ public class JunitXmlWriter {
             details.append("metric:    ").append(kpi.metric()).append('\n');
         }
         details.append("query:     ").append(kpi.query()).append('\n');
+        if (result.readAs() != null) {
+            details.append("read as:   ").append(result.readAs().describe()).append('\n');
+        }
         // No reduce line when the reducer did not parse, as the Server tab's row has none (SF46):
         // "? across max" reads as a judgement taken with an unknown reduction, and the problem:
         // line below already quotes the mapper's sentence about it.

@@ -42,7 +42,6 @@ class ConversionTest {
 
     @Test
     void aRateIsAlreadyPerSecondAndIsOnlyScaled() {
-        // A per-minute catalogue metric declares scale 60 on a rate.
         assertEquals(rows(0, 120, 15_000, 180), convert(rows(0, 2, 15_000, 3), ToolName.Kind.RATE, 60));
         assertEquals(rows(0, 2, 15_000, 3), convert(rows(0, 2, 15_000, 3), ToolName.Kind.RATE, 1));
     }
@@ -73,10 +72,50 @@ class ConversionTest {
         assertEquals(rows(30_000, 2), convert(rows(0, null, 15_000, 100, 30_000, 130), ToolName.Kind.COUNTER, 1));
     }
 
+    private static Map<Long, Double> minute(TreeMap<Long, Double> rows, ToolName.Kind kind, long runStart) {
+        return Conversion.countInTheMinute(rows, kind, 60, STEP, runStart);
+    }
+
+    /** F-700: a count per minute is what the last minute of rows holds, not one row's growth multiplied up. */
     @Test
-    void aCounterReadPerMinuteDeclaresScale60() {
-        // 5 over 10 s is 0.5 per second, 30 per minute.
-        assertEquals(rows(10_000, 30), convert(rows(0, 0, 10_000, 5), ToolName.Kind.COUNTER, 60));
+    void aCountPerMinuteIsTheCountOfTheRowsInTheLastMinute() {
+        TreeMap<Long, Double> total = rows(0, 3, 20_000, 4, 40_000, 4, 60_000, 6, 80_000, 6, 100_000, 6, 120_000, 6);
+        Map<Long, Double> counted = rows(20_000, 1, 40_000, 1, 60_000, 3, 80_000, 2, 100_000, 2, 120_000, 0);
+        assertEquals(counted, minute(total, ToolName.Kind.COUNTER, 0));
+        // The same events as a sum per period and as a rate per second: 2 in 20 s is 0.1.
+        assertEquals(counted, minute(rows(20_000, 1, 40_000, 0, 60_000, 2, 80_000, 0, 100_000, 0, 120_000, 0),
+                ToolName.Kind.SUM_PER_PERIOD, 0));
+        assertEquals(counted, minute(rows(20_000, 0.05, 40_000, 0, 60_000, 0.1, 80_000, 0, 100_000, 0, 120_000, 0),
+                ToolName.Kind.RATE, 0));
+        // The run starts at 60 s: its rows leave out what ended before it.
+        assertEquals(rows(20_000, 1, 40_000, 1, 60_000, 2, 80_000, 2, 100_000, 2, 120_000, 0),
+                minute(total, ToolName.Kind.COUNTER, 60_000));
+    }
+
+    @Test
+    void aRowThatReachesBackPastTheMinuteGivesItsPartOfIt() {
+        // 10 in every 25 s is 24 a minute: the rows at 100, 75 and a part (10 of 25 s) of the one at 50.
+        assertEquals(rows(25_000, 10, 50_000, 20, 75_000, 24, 100_000, 24),
+                minute(rows(0, 0, 25_000, 10, 50_000, 20, 75_000, 30, 100_000, 40), ToolName.Kind.COUNTER, 0));
+        // Rows 5 minutes apart: the average minute of each, as a rate times 60 is.
+        assertEquals(rows(300_000, 2.4, 600_000, 0),
+                minute(rows(0, 0, 300_000, 12, 600_000, 12), ToolName.Kind.COUNTER, 0));
+        assertEquals(rows(0, 120, 300_000, 60), minute(rows(0, 600, 300_000, 300), ToolName.Kind.SUM_PER_PERIOD, 0));
+        assertEquals(rows(0, 120, 300_000, 60), minute(rows(0, 2, 300_000, 1), ToolName.Kind.RATE, 0));
+    }
+
+    @Test
+    void aResetAndAGapAreCountedInAMinuteAsInARate() {
+        // 130 -> 15 is a restart: 15 since. A gap gives no row, and the next value holds its growth.
+        assertEquals(rows(15_000, 30, 30_000, 45), minute(rows(0, 100, 15_000, 130, 30_000, 15), ToolName.Kind.COUNTER, 0));
+        assertEquals(rows(30_000, 60, 45_000, 61),
+                minute(rows(0, 100, 15_000, null, 30_000, 160, 45_000, 161), ToolName.Kind.COUNTER, 0));
+        // A rate says nothing about a hole: one period of it counts, not the hole's length.
+        assertEquals(rows(0, 15, 15_000, 30, 60_000, 30), minute(rows(0, 1, 15_000, 1, 60_000, 1), ToolName.Kind.RATE, 0));
+        assertTrue(minute(rows(0, 100), ToolName.Kind.COUNTER, 0).isEmpty());
+        // One row has no spacing: the step (15 s) stands in.
+        assertEquals(rows(1_000, 30), minute(rows(1_000, 30), ToolName.Kind.SUM_PER_PERIOD, 0));
+        assertEquals(rows(1_000, 30), minute(rows(1_000, 2), ToolName.Kind.RATE, 0));
     }
 
     @Test
@@ -85,9 +124,6 @@ class ConversionTest {
         // so the period is 300 s. 600 per period is 2 per second.
         assertEquals(rows(0, 2, 300_000, 1, 600_000, 4, 1_200_000, 0.5),
                 convert(rows(0, 600, 300_000, 300, 600_000, 1200, 1_200_000, 150), ToolName.Kind.SUM_PER_PERIOD, 1));
-        // ...and per minute with scale 60.
-        assertEquals(rows(0, 120, 300_000, 60),
-                convert(rows(0, 600, 300_000, 300), ToolName.Kind.SUM_PER_PERIOD, 60));
     }
 
     @Test

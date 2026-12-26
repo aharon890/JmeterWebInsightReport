@@ -157,7 +157,7 @@ public final class CatalogueMetric {
     }
 
     /** The unit of a metric that counts events: its query counts them per minute at every window. */
-    private static final String PER_MINUTE = "/min";
+    static final String PER_MINUTE = "/min";
 
     /**
      * What a series of this metric is known by — the key the collector writes it under and the

@@ -6,6 +6,7 @@ import com.jmeterwebinsightreport.core.assertion.JudgedResult;
 import com.jmeterwebinsightreport.core.assertion.NotJudged;
 import com.jmeterwebinsightreport.core.assertion.Predicate;
 import com.jmeterwebinsightreport.core.servermetrics.collect.Coverage;
+import com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload;
 
 /**
  * What one KPI decided, and against what.
@@ -34,6 +35,7 @@ public final class KpiResult implements JudgedResult {
     private final Integer pointsJudged;
     private final Coverage.Figures figures;
     private final String decidedBy;
+    private ServerMetricsPayload.ReadAs readAs;
 
     private KpiResult(ServerKpi kpi, AssertionStatus status, double actual, Predicate breached,
                       NotJudged notJudged, String notJudgedDetail, double coverage, int instances,
@@ -73,6 +75,14 @@ public final class KpiResult implements JudgedResult {
         }
         return new KpiResult(kpi, status, actual, breached, notJudged, notJudgedDetail, figures.coverage(), instances,
                 figures.points(), figures, decidedBy);
+    }
+
+    /** This result over a series read under another tool's name ({@link #readAs()}): the evaluator's last step. */
+    KpiResult withReadAs(ServerMetricsPayload.ReadAs readAs) {
+        KpiResult copy = new KpiResult(kpi, status, actual, breached, notJudged, notJudgedDetail, coverage, instances,
+                pointsJudged, figures, decidedBy);
+        copy.readAs = readAs;
+        return copy;
     }
 
     /**
@@ -202,6 +212,12 @@ public final class KpiResult implements JudgedResult {
      * line and JUnit's. {@code null} on every other result.
      */
     public String decidedBy() { return decidedBy; }
+
+    /**
+     * The name and kind of number another tool's export gave the series ({@code wir-collect --from}), or {@code null}
+     * for a series read by the assert's own query: the number then did not come from {@link ServerKpi#query()} (F-700).
+     */
+    public ServerMetricsPayload.ReadAs readAs() { return readAs; }
 
     @Override
     public String toString() {

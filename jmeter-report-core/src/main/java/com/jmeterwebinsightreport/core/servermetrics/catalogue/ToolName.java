@@ -75,13 +75,15 @@ public final class ToolName {
     private final Kind kind;
     private final double scale;
     private final String note;
+    private final boolean perMinute;
 
-    ToolName(String tool, String metric, Kind kind, double scale, String note) {
+    ToolName(String tool, String metric, Kind kind, double scale, String note, boolean perMinute) {
         this.tool = tool;
         this.metric = metric;
         this.kind = kind;
         this.scale = scale;
         this.note = note;
+        this.perMinute = perMinute;
     }
 
     /** One of {@link Catalogue#TOOLS}. */
@@ -106,6 +108,12 @@ public final class ToolName {
      * {@link #NOTE_MAX} characters, never padded; nothing reads it but a person.
      */
     public String note() { return note; }
+
+    /**
+     * Whether the catalogue's metric counts events per minute ({@code /min}): its number is then what happened in a
+     * minute, whatever the distance between the export's rows (F-700).
+     */
+    public boolean perMinute() { return perMinute; }
 
     @Override
     public String toString() {

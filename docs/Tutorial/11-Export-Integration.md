@@ -547,7 +547,9 @@ fatal only under `webinsight.report.server.failonerror=true`, so it must be coun
 **`serverAsserts[]`** is one entry per server assert, in declaration order: what was declared, what
 it decided, and the one number it decided on. `component` names its component; `metric` appears
 when the assert names a catalogue metric, and `query` is then the catalogue's query with the
-component's `match` expanded.
+component's `match` expanded. `readAs` appears when the numbers came from another tool's export instead
+(`wir-collect --csv FILE --from TOOL`): `{"tool": "telegraf", "metric": "postgresql.deadlocks", "kind": "counter",
+"scale": 60}`. The JUnit file says the same under its `query:` line, `read as: postgresql.deadlocks (telegraf, counter, x60)`.
 
 ```json
 "serverAsserts": [

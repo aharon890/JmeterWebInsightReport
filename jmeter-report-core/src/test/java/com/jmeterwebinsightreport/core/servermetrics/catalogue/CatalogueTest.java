@@ -315,6 +315,27 @@ class CatalogueTest {
                 .replace("[1m]", "[" + window + "]");
     }
 
+    /** F-700: {@code Conversion} counts a metric in {@code /min} over a minute, which needs a kind that counts and scale 60. */
+    @Test
+    void aToolsNameForACountPerMinuteCountsAndNoOtherIsReadPerMinute() {
+        int perMinute = 0;
+        for (CatalogueType type : catalogue.types().values()) {
+            for (CatalogueMetric m : type.metrics().values()) {
+                for (String tool : Catalogue.TOOLS) {
+                    ToolName name = m.name(tool);
+                    if (name == null) {
+                        continue;
+                    }
+                    boolean count = name.kind() != ToolName.Kind.GAUGE && name.scale() == 60;
+                    assertEquals("/min".equals(m.unit()), name.perMinute(), type.key() + "." + m.name() + ": " + name);
+                    assertEquals(name.perMinute(), count, type.key() + "." + m.name() + ": " + name);
+                    perMinute += count ? 1 : 0;
+                }
+            }
+        }
+        assertEquals(38, perMinute, "the names F-700's retest counted");
+    }
+
     /**
      * {@code increase()} is the growth over its window, whatever the window: a counter that grows by 4 a minute reads
      * 16 over the four minutes of a 60 s scrape. Every metric that counts this way says it is per minute, so each

@@ -132,7 +132,9 @@ public final class ServerKpiEvaluator {
         long[] window = judgedWindow(config, payload.getWindow());
         for (ServerKpi kpi : config.kpis()) {
             // Spec 009: a NO DATA result read through the assert's whenNoData; every other result as it is.
-            results.add(evaluateOne(kpi, config, payload, judgedOver, window).readThroughWhenNoData());
+            KpiResult result = evaluateOne(kpi, config, payload, judgedOver, window).readThroughWhenNoData();
+            results.add(result.figures() == null ? result : result.withReadAs(
+                    payload.findByQuery(kpi.source(), kpi.query(), kpi.gate()).getReadAs()));
         }
         return results;
     }
@@ -788,7 +790,7 @@ public final class ServerKpiEvaluator {
      * writes (the re-test of 16 Dec 2026, F-044). Fifteen digits is what a double holds of any decimal number, so the
      * figure is the one the points mean. A tie rounds away from zero, as the page's {@code toPrecision(15)} does.
      */
-    static double fifteenDigits(double v) {
+    public static double fifteenDigits(double v) {
         if (!Double.isFinite(v) || v == 0) {
             return v;
         }

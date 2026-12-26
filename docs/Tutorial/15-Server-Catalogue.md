@@ -281,7 +281,7 @@ administrator, and more on its administrative interface.
 Every tool names a KPI its own way, and the catalogue holds each tool's name for each metric — its
 `names` block, per tool (`telegraf`, `datadog`, `otel`, `cloudwatch`): the `metric` to look for, the
 `kind` of number the tool hands over (`gauge`, `counter`, `rate` or `sum-per-period`), an optional
-`scale` (100 for a fraction the catalogue reads as %, 60 for a rate it reads per minute) and an
+`scale` (100 for a fraction the catalogue reads as %, 60 for a number per second it reads per minute) and an
 optional `note`. `--csv FILE --from TOOL` reads the file by those names and converts each value
 (see `--from` under [Where the metrics come from](16-Server-Reference.md#where-the-metrics-come-from)). A name is written
 the way that tool's
