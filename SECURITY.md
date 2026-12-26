@@ -21,4 +21,5 @@ A confirmed issue is fixed in a patch release.
 
 The plugin writes self-contained HTML reports that render content taken from your JTL (sampler
 labels, URLs, error messages, response bodies). Script injection through that content is in
-scope. Jackson, SLF4J and Commons Math come from JMeter's own `lib/` and are reported upstream.
+scope. Jackson and SLF4J come from JMeter's own `lib/`, or unmodified from the standalone zip's `lib/`
+on a machine with no JMeter, and are reported upstream.
