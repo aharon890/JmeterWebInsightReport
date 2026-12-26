@@ -3,9 +3,7 @@ package com.jmeterwebinsightreport.core.servermetrics.collect;
 import com.jmeterwebinsightreport.core.servermetrics.ServerKpiEvaluator;
 import com.jmeterwebinsightreport.core.servermetrics.catalogue.ToolName;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
@@ -107,13 +105,16 @@ final class Conversion {
      * <p>A row's count is a counter's growth since the row before it, a sum as it is, and a rate times the seconds
      * since the row before it, at most the export's period.
      *
-     * <p>In the run's first minute, and in an instance's own where it starts later, no whole minute lies behind a row
-     * yet. Its rows read what that minute held once it was whole (a run over before that: what it held). As a count
-     * that climbs from 0 they told of a climb that did not happen, in every reducer but {@code max}.
+     * <p>What ended before the run is not the run's, so in the run's first minute, and in an instance's own where it
+     * starts later, no whole minute of it lies behind a row yet. Counted from 0 there, a server that does the same all
+     * the time would climb in every reducer but {@code max}. Such a row reads the 60 seconds behind it, the time before
+     * the run included, as Prometheus' {@code increase(x[1m])} does, but never more than the first minute held: an event
+     * before a quiet run stays out, and {@code max} has the right number. Where the rows don't reach back 60 seconds, the
+     * time they miss is taken to have gone on at the pace of the time they hold. So a row never reads less than the run
+     * had counted by then, a steady count is steady from its first row on, and a burst lasts a minute, as later in the run.
      *
-     * @param runStart the run's start by the clock of the rows. A row inside the run leaves out the rows that ended
-     *                 before it: what happened in the minute before the run is not the run's.
-     * @param runEnd   the run's end by the same clock: a row after it completes no first minute
+     * @param runStart the run's start by the clock of the rows
+     * @param runEnd   the run's end by the same clock: a row after it is no part of a first minute
      */
     static TreeMap<Long, Double> countInTheMinute(NavigableMap<Long, Double> rows, ToolName.Kind kind, double scale,
                                                   long fallbackPeriodMillis, long runStart, long runEnd) {
@@ -121,12 +122,34 @@ final class Conversion {
         if (kind == ToolName.Kind.GAUGE || (kind != ToolName.Kind.COUNTER && period <= 0)) {
             return toCatalogueUnit(rows, kind, scale, fallbackPeriodMillis);
         }
+        List<double[]> counts = counts(rows, kind, period);
+        int first = 0;   // the run's first row
+        while (first < counts.size() && counts.get(first)[1] < runStart) {
+            first++;
+        }
+        double wholeAt = first < counts.size() ? counts.get(first)[0] + 60_000 : 0;
+        double firstMinute = 0;
+        for (int i = first; i < counts.size() && counts.get(i)[1] <= runEnd && counts.get(i)[0] < wholeAt; i++) {
+            firstMinute += within(counts.get(i), wholeAt - 60_000, wholeAt);
+        }
         TreeMap<Long, Double> out = new TreeMap<>();
-        Deque<double[]> minute = new ArrayDeque<>();   // start, end, count
-        List<Long> firstMinute = new ArrayList<>();
-        double wholeFirstMinute = 0;
-        boolean inFirstMinute = true;
-        long wholeAt = 0;
+        for (int i = 0; i < counts.size(); i++) {
+            double t = counts.get(i)[1];
+            double counted;
+            if (i >= first && t < wholeAt && t <= runEnd) {
+                double held = t - Math.max(t - 60_000, counts.get(0)[0]);
+                counted = Math.min(firstMinute, inTheMinuteTo(counts, 0, i) * 60_000 / held);
+            } else {
+                counted = inTheMinuteTo(counts, i < first ? 0 : first, i);
+            }
+            out.put((long) t, ServerKpiEvaluator.fifteenDigits(counted * scale / 60));
+        }
+        return out;
+    }
+
+    /** What each row counted: from when, to when (the row's own time), and how many. */
+    private static List<double[]> counts(NavigableMap<Long, Double> rows, ToolName.Kind kind, long period) {
+        List<double[]> counts = new ArrayList<>();
         Long t0 = null;
         double v0 = 0;
         for (Map.Entry<Long, Double> r : rows.entrySet()) {
@@ -135,48 +158,34 @@ final class Conversion {
             }
             long t = r.getKey();
             double v = r.getValue();
-            if (kind == ToolName.Kind.COUNTER) {
-                if (t0 != null) {
-                    minute.add(new double[] {t0, t, v >= v0 ? v - v0 : v});
-                }
+            if (kind == ToolName.Kind.SUM_PER_PERIOD) {
+                counts.add(new double[] {t - period, t, v});
             } else if (kind == ToolName.Kind.RATE) {
                 long from = t0 == null ? t - period : Math.max(t0, t - period);
-                minute.add(new double[] {from, t, v * (t - from) / 1000.0});
-            } else {
-                minute.add(new double[] {t - period, t, v});
+                counts.add(new double[] {from, t, v * (t - from) / 1000.0});
+            } else if (t0 != null) {   // a counter's first value has nothing before it to count from
+                counts.add(new double[] {t0, t, v >= v0 ? v - v0 : v});
             }
-            boolean first = t0 == null;
             t0 = t;
             v0 = v;
-            if (first && kind == ToolName.Kind.COUNTER) {
-                continue;   // nothing before it to count from
-            }
-            long minuteStart = t - 60_000;
-            while (minute.peek()[1] <= minuteStart || (t >= runStart && minute.peek()[1] < runStart)) {
-                minute.remove();
-            }
-            double counted = 0;
-            for (double[] c : minute) {
-                counted += c[0] >= minuteStart ? c[2] : c[2] * (c[1] - minuteStart) / (c[1] - c[0]);
-            }
-            double read = ServerKpiEvaluator.fifteenDigits(counted * scale / 60);
-            out.put(t, read);
-            if (inFirstMinute && t >= runStart && t <= runEnd) {
-                if (firstMinute.isEmpty()) {
-                    wholeAt = (long) minute.peek()[0] + 60_000;
-                }
-                // The last row before the minute is whole can hold more than the first after it, whose minute moved on
-                wholeFirstMinute = Math.max(wholeFirstMinute, read);
-                inFirstMinute = t < wholeAt;
-                if (inFirstMinute) {
-                    firstMinute.add(t);
-                }
-            }
         }
-        for (Long t : firstMinute) {
-            out.put(t, wholeFirstMinute);
+        return counts;
+    }
+
+    /** The count of the 60 seconds that end at row {@code to}, of the rows from {@code from} on. */
+    private static double inTheMinuteTo(List<double[]> counts, int from, int to) {
+        double end = counts.get(to)[1];
+        double counted = 0;
+        for (int i = to; i >= from && counts.get(i)[1] > end - 60_000; i--) {
+            counted += within(counts.get(i), end - 60_000, end);
         }
-        return out;
+        return counted;
+    }
+
+    /** The part of a row's count that fell between two times, the row's events spread evenly over its own time. */
+    private static double within(double[] count, double from, double to) {
+        double shared = Math.min(count[1], to) - Math.max(count[0], from);
+        return shared <= 0 ? 0 : count[2] * (shared / (count[1] - count[0]));
     }
 
     /**

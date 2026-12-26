@@ -2,6 +2,7 @@ package com.jmeterwebinsightreport.core.servermetrics.collect;
 
 import com.jmeterwebinsightreport.core.assertion.AssertionStatus;
 import com.jmeterwebinsightreport.core.assertion.Predicate;
+import com.jmeterwebinsightreport.core.servermetrics.Across;
 import com.jmeterwebinsightreport.core.servermetrics.KpiResult;
 import com.jmeterwebinsightreport.core.servermetrics.Reducer;
 import com.jmeterwebinsightreport.core.servermetrics.ServerGate;
@@ -18,10 +19,13 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.IntPredicate;
 import java.util.stream.DoubleStream;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * F-700: a catalogue count "per minute" read from another tool's export is what happened in a minute, whatever the
@@ -96,7 +100,7 @@ class PerMinuteFromAnExportTest {
     }
 
     /**
-     * The run's first minute reads what it held whole, at every row of it: a count that climbs from 0 is no reading of
+     * The run's first minute reads as every later one, at every row of it: a count that climbs from 0 is no reading of
      * a server that does the same all the time, and pulled avg, min, slope and the low percentiles down with it. The
      * right number is Prometheus' {@code increase(x[1m])}, whose first point has the minute before the run: 12 at every
      * step, by its documented arithmetic (10 in the 50 s between the first and last sample of a minute, stretched to 60).
@@ -129,6 +133,217 @@ class PerMinuteFromAnExportTest {
             }
         }
         assertEquals("", wrong.toString());
+    }
+
+    /**
+     * The whole table of the run's first minute: a steady 12 a minute reads 12 at every row, and 12 events at once read 12
+     * at the rows of the 60 s from the row that holds them on, and 0 at every other - wherever in the run they happen,
+     * whether the export begins before the run or with it, and in one that leaves out the periods with no event. Every
+     * reducer is worked out here a second time, from those numbers.
+     */
+    @Test
+    void aBurstLastsAMinuteAndASteadyCountIsSteadyWhereverTheExportBegins() throws Exception {
+        String[] reducers = {"max", "min", "avg", "last", "p5", "p50", "p75", "p95", "slope", "held", "budget"};
+        double[] steady = IntStream.range(-40, 260).mapToDouble(i -> 2.5 + 5 * i).toArray();
+        StringBuilder wrong = new StringBuilder();
+        int checked = 0;
+        for (int burst : new int[] {0, 5, 25, 45, 65, 155}) {   // 0: the steady count
+            for (int run : new int[] {60, 120, 300, 1200}) {
+                for (int spacing : new int[] {10, 60}) {
+                    for (int from : new int[] {-180, 0}) {
+                        for (String tool : new String[] {"telegraf", "datadog", "cloudwatch", "datadog, no empty rows",
+                                "cloudwatch, no empty rows"}) {
+                            Export export = new Export(tool, burst == 0 ? steady : twelveAt(burst), spacing, from, run + 60);
+                            // The row that holds the burst, and the ones less than a minute after it.
+                            int holds = (burst + spacing - 1) / spacing * spacing;
+                            TreeMap<Integer, Double> right = new TreeMap<>();
+                            for (int t = 0; t <= run; t += spacing) {
+                                if (export.has(t) && !(tool.equals("telegraf") && t == from)) {   // a total's first row
+                                    right.put(t, burst == 0 || (t >= holds && t < holds + 60) ? 12.0 : 0.0);
+                                }
+                            }
+                            String where = (burst == 0 ? "steady" : "burst at " + burst + " s") + ", run " + run + " s, "
+                                    + tool + ", a row every " + spacing + " s from " + from + " s";
+                            ServerMetricsPayload p = right.isEmpty() ? null : collect(export, run, config(export, null, null));
+                            Map<Integer, Double> read = right.isEmpty() ? right : inTheRun(p, run);
+                            if (!right.equals(read)) {
+                                wrong.append(where).append(": ").append(read).append(", not ").append(right).append('\n');
+                            }
+                            for (String reducer : right.isEmpty() ? new String[0] : reducers) {
+                                Double actual = ServerKpiEvaluator.judgedActual(config(export, null, null), p,
+                                        p.getSeries().get(0), reducer(reducer), Across.MAX);
+                                Double worked = workedOut(reducer, right, spacing);
+                                checked++;
+                                if (worked == null || actual == null ? worked != actual : Math.abs(worked - actual) > 1e-9) {
+                                    wrong.append(where).append(", ").append(reducer).append(": ").append(actual)
+                                            .append(", not ").append(worked).append('\n');
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assertEquals("", wrong.toString());
+        assertTrue(checked > 4000, "only " + checked + " numbers were checked");
+    }
+
+    /** Twelve events at once in a five-minute run, by hand: 6 of the 31 rows read 12, so 72 / 31, and none for 60 s. */
+    @Test
+    void aBurstInTheFirstMinuteIsJudgedAsOneLaterInTheRun() throws Exception {
+        for (int burst : new int[] {5, 25, 45, 65, 155}) {
+            for (String tool : new String[] {"telegraf", "datadog", "cloudwatch"}) {
+                Export export = new Export(tool, twelveAt(burst), 10, -180, 360);
+                Predicate above10 = Predicate.of(Predicate.Op.GT, 10);
+                String where = tool + ", burst at " + burst + " s";
+                assertEquals("FAIL 12.0", judge(export, 300, reducer("max"), above10), where);
+                assertEquals("PASS 0.0", judge(export, 300, reducer("held"), above10), where);
+                assertEquals("PASS 0.0", judge(export, 300, reducer("budget"), above10), where);
+                assertEquals("PASS 0.0", judge(export, 300, reducer("p75"), above10), where);
+                assertEquals("PASS 2.32258064516129", judge(export, 300, reducer("avg"), above10), where);
+            }
+        }
+    }
+
+    /** What a row far behind the first minute holds is no part of it: 1 event at 5 s, rows gone from 30 to 240 s, then 20. */
+    @Test
+    void aCountFromMuchLaterIsNoPartOfTheFirstMinute() throws Exception {
+        double[] events = DoubleStream.concat(DoubleStream.of(5), DoubleStream.generate(() -> 245).limit(20)).toArray();
+        for (String tool : new String[] {"datadog", "cloudwatch"}) {
+            for (int from : new int[] {-180, 0}) {
+                Export export = new Export(tool, events, 10, from, 360);
+                export.gone = t -> t >= 30 && t <= 240;
+                Map<Integer, Double> read = inTheRun(collect(export, 300, config(export, null, null)), 300);
+                TreeMap<Integer, Double> right = new TreeMap<>(Map.of(0, 0.0, 10, 1.0, 20, 1.0));
+                for (int t = 250; t <= 300; t += 10) {
+                    right.put(t, 20.0);
+                }
+                assertEquals(right, read, tool + " from " + from + " s");
+            }
+        }
+    }
+
+    /**
+     * Where the export doesn't hold the minute before the run, what that minute held can't be known. A row of the first
+     * minute then reads the pace since the export began, but never less than what happened in the run up to it, and never
+     * more than the first minute held; with the minute before, it reads what Prometheus reads, up to the same number.
+     * Events at random, a plain count of them beside each row.
+     */
+    @Test
+    void aRowOfTheFirstMinuteReadsNoLessThanTheRunHasSeenAndNoMoreThanThatMinuteHeld() throws Exception {
+        java.util.Random random = new java.util.Random(700);
+        StringBuilder wrong = new StringBuilder();
+        for (int i = 0; i < 200; i++) {
+            double[] events = random.doubles(1 + random.nextInt(40), -180, 300).map(Math::ceil).map(e -> e - 0.5).sorted().toArray();
+            for (int from : new int[] {-180, 0}) {
+                for (String tool : new String[] {"telegraf", "datadog", "cloudwatch"}) {
+                    Export export = new Export(tool, events, 10, from, 360);
+                    // The run's first row reaches back to 10 s before it, but for a total that begins with the run.
+                    int begins = from == 0 && tool.equals("telegraf") ? 0 : -10;
+                    int firstMinute = countAt(events, begins + 60) - countAt(events, begins);
+                    for (Map.Entry<Integer, Double> e : inTheRun(collect(export, 300, config(export, null, null)), 300).entrySet()) {
+                        int t = e.getKey();
+                        int inTheRun = countAt(events, t) - countAt(events, Math.max(begins, t - 60));
+                        int behind = countAt(events, t) - countAt(events, t - 60);
+                        double read = e.getValue();
+                        boolean right = t >= begins + 60 ? read == inTheRun
+                                : from < 0 ? read == Math.min(behind, firstMinute)
+                                : read >= inTheRun && read <= firstMinute;
+                        if (!right) {
+                            wrong.append(i).append(' ').append(tool).append(" from ").append(from).append(", row ").append(t)
+                                    .append(": ").append(read).append("; in the run ").append(inTheRun).append(", behind it ")
+                                    .append(behind).append(", the first minute ").append(firstMinute).append('\n');
+                        }
+                    }
+                }
+            }
+        }
+        assertEquals("", wrong.toString());
+    }
+
+    /**
+     * What a file that begins with the run can't tell: whether the first of two events was one of a steady two a minute.
+     * Its rows read 2 before the second has happened, and the file from before the run reads 1.
+     */
+    @Test
+    void aFileThatBeginsWithTheRunReadsThePaceSinceItsFirstRow() throws Exception {
+        double[] two = {5, 35};
+        assertEquals(Map.of(0, 0.0, 10, 1.0, 20, 1.0, 30, 1.0, 40, 2.0, 50, 2.0, 60, 2.0),
+                inTheRun(collect(new Export("telegraf", two, 10, -60, 120), 60, config(new Export("telegraf", two, 10, -60, 120), null, null)), 60));
+        assertEquals(Map.of(10, 2.0, 20, 2.0, 30, 2.0, 40, 2.0, 50, 2.0, 60, 2.0),
+                inTheRun(collect(new Export("telegraf", two, 10, 0, 120), 60, config(new Export("telegraf", two, 10, 0, 120), null, null)), 60));
+        // The same in a file that leaves out the periods with no event: it begins at its first row.
+        Export sparse = new Export("cloudwatch, no empty rows", two, 10, -180, 120);
+        assertEquals(Map.of(10, 2.0, 40, 2.0), inTheRun(collect(sparse, 60, config(sparse, null, null)), 60));
+        // One event, and no more than one, whatever the pace.
+        Export one = new Export("telegraf", new double[] {35}, 10, 0, 120);
+        assertEquals(Map.of(10, 0.0, 20, 0.0, 30, 0.0, 40, 1.0, 50, 1.0, 60, 1.0), inTheRun(collect(one, 60, config(one, null, null)), 60));
+    }
+
+    private static double[] twelveAt(int second) {
+        return DoubleStream.generate(() -> second).limit(12).toArray();
+    }
+
+    private static Reducer reducer(String name) {
+        switch (name) {
+            case "held": return Reducer.parse("max").over(Reducer.Over.sustainedFor(60_000));
+            case "budget": return Reducer.parse("max").over(Reducer.Over.breachBudget(0.25));
+            default: return Reducer.parse(name);
+        }
+    }
+
+    /** The reducer's number from the rows' right ones, the plain way; null where there is none. */
+    private static Double workedOut(String reducer, TreeMap<Integer, Double> rows, int spacing) {
+        double[] sorted = rows.values().stream().mapToDouble(v -> v).sorted().toArray();
+        int n = sorted.length;
+        switch (reducer) {
+            case "max": return sorted[n - 1];
+            case "min": return sorted[0];
+            case "avg": return DoubleStream.of(sorted).sum() / n;
+            case "last": return rows.lastEntry().getValue();
+            case "budget": return sorted[n - 1 - n / 4];
+            case "slope": {
+                double t = rows.keySet().stream().mapToDouble(k -> k / 60.0).sum() / n;
+                double v = DoubleStream.of(sorted).sum() / n;
+                double up = 0;
+                double across = 0;
+                for (Map.Entry<Integer, Double> r : rows.entrySet()) {
+                    up += (r.getKey() / 60.0 - t) * (r.getValue() - v);
+                    across += Math.pow(r.getKey() / 60.0 - t, 2);
+                }
+                return n < 2 ? null : (Double) (up / across);
+            }
+            case "held": {
+                if (spacing >= 60) {
+                    return sorted[n - 1];   // no longer than a row: the maximum
+                }
+                Double held = null;
+                for (int start : rows.keySet()) {
+                    Map<Integer, Double> minute = rows.subMap(start, true, start + 60, true);
+                    if (minute.containsKey(start + 60)) {
+                        double low = minute.values().stream().mapToDouble(v -> v).min().getAsDouble();
+                        held = held == null ? low : Math.max(held, low);
+                    }
+                }
+                return held;
+            }
+            default:   // pN, JMeter's rank: N % of the rows, rounded
+                return sorted[(int) Math.max(1, Math.round(n * Integer.parseInt(reducer.substring(1)) / 100.0)) - 1];
+        }
+    }
+
+    /** The series' points inside the run: seconds after its start, and the number. */
+    private static TreeMap<Integer, Double> inTheRun(ServerMetricsPayload payload, int run) {
+        TreeMap<Integer, Double> points = new TreeMap<>();
+        for (ServerMetricsPayload.InstanceRecord instance : payload.getSeries().get(0).getInstances()) {
+            for (ServerMetricsPayload.Point p : instance.getPoints()) {
+                int t = (int) ((p.getTs() - START) / 1000);
+                if (t >= 0 && t <= run) {
+                    points.put(t, p.getValue());
+                }
+            }
+        }
+        return points;
     }
 
     /** Each event of the first minute counts once, wherever its rows lie against the run's start and its end. */
@@ -168,6 +383,7 @@ class PerMinuteFromAnExportTest {
         private final int spacing;
         private final int from;
         private final int to;
+        private IntPredicate gone;   // the rows the file has not
 
         Export(String tool, double[] events, int spacing, int from, int to) {
             this.tool = tool;
@@ -175,6 +391,15 @@ class PerMinuteFromAnExportTest {
             this.spacing = spacing;
             this.from = from;
             this.to = to;
+            this.gone = t -> tool.endsWith("no empty rows") && countAt(events, t) == countAt(events, t - spacing);
+        }
+
+        boolean has(int t) {
+            return t >= from && t <= to && !gone.test(t);
+        }
+
+        String tool() {
+            return tool.replace(", no empty rows", "");
         }
     }
 
@@ -200,11 +425,32 @@ class PerMinuteFromAnExportTest {
 
     /** The verdict and the number of the catalogue's per-minute "requests", read from this tool's export. */
     private String judge(Export export, int run, Reducer reducer, Predicate fail) throws Exception {
+        ServerMetricsConfig config = config(export, reducer, fail);
+        KpiResult r = new ServerKpiEvaluator().evaluate(config, collect(export, run, config), null).get(0);
+        return (r.status() == AssertionStatus.NOT_JUDGED ? String.valueOf(r.notJudgedDetail()) : r.status()) + " " + r.actual();
+    }
+
+    private ServerMetricsConfig config(Export export, Reducer reducer, Predicate fail) throws Exception {
+        CatalogueMetric m = CsvSourceTest.shop().type("shop").metric("requests");
+        return ServerMetricsConfig.builder()
+                .source(ServerSource.csv(ServerSource.COLLECTION_ID, dir.resolve("export.csv").toString(),
+                        export.spacing * 1000L, 0, export.tool()))
+                .gate(ServerGate.component("web", null, "shop", null))
+                .kpi(ServerKpi.builder(ServerSource.COLLECTION_ID, m.identity(null)).id("requests").metric(m.name())
+                        .unit(m.unit()).reducer(reducer == null ? m.reducer() : reducer).gate("web")
+                        .fail(fail == null ? Predicate.of(Predicate.Op.GT, 0) : fail).build())
+                .build();
+    }
+
+    private ServerMetricsPayload collect(Export export, int run, ServerMetricsConfig config) throws Exception {
         StringBuilder rows = new StringBuilder("time,component,metric,instance,value\n");
         for (int t = export.from; t <= export.to; t += export.spacing) {
+            if (!export.has(t)) {
+                continue;
+            }
             int grown = countAt(export.events, t) - countAt(export.events, t - export.spacing);
             rows.append(START + t * 1000L).append(",web,");
-            switch (export.tool) {
+            switch (export.tool()) {
                 case "telegraf":     // a raw total
                     rows.append("shop_requests_total,,").append(3 + countAt(export.events, t));
                     break;
@@ -216,20 +462,11 @@ class PerMinuteFromAnExportTest {
             }
             rows.append('\n');
         }
-        Path file = Files.writeString(dir.resolve("export.csv"), rows);
-        CatalogueMetric m = CsvSourceTest.shop().type("shop").metric("requests");
-        ServerMetricsConfig config = ServerMetricsConfig.builder()
-                .source(ServerSource.csv(ServerSource.COLLECTION_ID, file.toString(), export.spacing * 1000L, 0, export.tool))
-                .gate(ServerGate.component("web", null, "shop", null))
-                .kpi(ServerKpi.builder(ServerSource.COLLECTION_ID, m.identity(null)).id("requests").metric(m.name())
-                        .unit(m.unit()).reducer(reducer).gate("web").fail(fail).build())
-                .build();
+        Files.writeString(dir.resolve("export.csv"), rows);
         Map<ServerSource.Type, SeriesSource> readers = new EnumMap<>(ServerSource.Type.class);
         readers.put(ServerSource.Type.CSV, new CsvSource());
-        ServerMetricsPayload payload = new Collector(readers, Collections.emptyMap(), CsvSourceTest.shop())
+        return new Collector(readers, Collections.emptyMap(), CsvSourceTest.shop())
                 .collect(config, null, new Collector.Run("abcdef0123456789", "Checkout",
                         new ServerMetricsPayload.Window(START, START + run * 1000L, null)), "now");
-        KpiResult r = new ServerKpiEvaluator().evaluate(config, payload, null).get(0);
-        return (r.status() == AssertionStatus.NOT_JUDGED ? String.valueOf(r.notJudgedDetail()) : r.status()) + " " + r.actual();
     }
 }

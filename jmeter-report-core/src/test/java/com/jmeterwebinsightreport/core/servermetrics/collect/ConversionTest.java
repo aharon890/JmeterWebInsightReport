@@ -80,8 +80,9 @@ class ConversionTest {
     @Test
     void aCountPerMinuteIsTheCountOfTheRowsInTheLastMinute() {
         TreeMap<Long, Double> total = rows(0, 3, 20_000, 4, 40_000, 4, 60_000, 6, 80_000, 6, 100_000, 6, 120_000, 6);
-        // The minute from 0 to 60 s holds 3, and is what its own rows read
-        Map<Long, Double> counted = rows(20_000, 3, 40_000, 3, 60_000, 3, 80_000, 2, 100_000, 2, 120_000, 0);
+        // The minute from 0 to 60 s holds 3. Its rows read the pace since the export began, up to that: 1 in 20 s is 3 a
+        // minute, 1 in 40 s is 1.5.
+        Map<Long, Double> counted = rows(20_000, 3, 40_000, 1.5, 60_000, 3, 80_000, 2, 100_000, 2, 120_000, 0);
         assertEquals(counted, minute(total, ToolName.Kind.COUNTER, 0));
         // The same events as a sum per period and as a rate per second: 2 in 20 s is 0.1.
         assertEquals(counted, minute(rows(20_000, 1, 40_000, 0, 60_000, 2, 80_000, 0, 100_000, 0, 120_000, 0),
@@ -95,7 +96,7 @@ class ConversionTest {
 
     /** The first minute's rows read the minute, not a climb from 0: a steady count is steady from its first row on. */
     @Test
-    void theRowsOfTheFirstMinuteReadWhatItHoldsWhole() {
+    void theRowsOfTheFirstMinuteReadNoMoreThanItHolds() {
         TreeMap<Long, Double> steady = new TreeMap<>();
         for (int s = -100; s <= 100; s += 20) {
             steady.put(s * 1000L, 500.0 + s / 5);   // 4 in every 20 s
@@ -108,8 +109,8 @@ class ConversionTest {
         // An event the minute has moved past when it is whole still counts: the row at 0 s reaches back to -25 s.
         assertEquals(rows(0, 1, 25_000, 1, 50_000, 0.4, 75_000, 0),
                 minute(rows(-25_000, 0, 0, 1, 25_000, 1, 50_000, 1, 75_000, 1), ToolName.Kind.COUNTER, 0));
-        // A run of 30 s: what it held, and nothing of what came after it.
-        assertEquals(rows(0, 6, 15_000, 6, 30_000, 6, 45_000, 12, 60_000, 62),
+        // A run of 30 s: no more than it held, and nothing of what came after it. 1 in the first 15 s is 4 a minute.
+        assertEquals(rows(0, 4, 15_000, 6, 30_000, 6, 45_000, 12, 60_000, 62),
                 Conversion.countInTheMinute(rows(-15_000, 0, 0, 1, 15_000, 3, 30_000, 6, 45_000, 12, 60_000, 63),
                         ToolName.Kind.COUNTER, 60, STEP, 0, 30_000));
     }

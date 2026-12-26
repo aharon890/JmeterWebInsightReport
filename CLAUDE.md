@@ -1224,8 +1224,9 @@ no assert reads (D1) is listed after them, marked "(no assert reads it)", and op
 tool: a catalogue metric is looked up under the tool's name first and converted by the catalogue's
 `names` entry (`collect/Conversion`: `gauge`, `counter`, `rate` or `sum-per-period`, times `scale`,
 per instance and before the window is clipped, so a counter's first rate uses the row before the
-run; a `/min` metric is counted over the 60 s before each row, `countInTheMinute`, never a speed multiplied up, and what
-came before the run is not counted), then under the catalogue's own name, unconverted. With neither, a tool the catalogue declares
+run; a `/min` metric is counted over the 60 s before each row, `countInTheMinute`, never a speed multiplied up; in the
+run's first minute that reaches back before the run, up to what the first minute held; `PerMinuteFromAnExportTest` holds the
+whole table), then under the catalogue's own name, unconverted. With neither, a tool the catalogue declares
 `null` for, or does not name, fails the series by name. A custom query is never converted. The
 payload records `sources[].from` and `series[].readAs`, and the tool enters the `collectionId`
 only when present, so a collection without `--from` keeps its id.
@@ -1250,7 +1251,7 @@ on one), and InfluxDB v2's annotated CSV with no flag: `#` lines skipped, a bloc
 after `#group`/`#datatype`/`#default` or, after a blank line, a line naming the time column.
 `sources[].columns` (normalised) and `component` enter the payload and the `collectionId` only when
 given, like `layout`; C40 collects an InfluxDB 2 export of E27's data, and C41 a Datadog export of it
-by Datadog's names (`--from datadog`: a 0-1 gauge x100, a per-second rate x60, and a KPI Datadog has
+by Datadog's names (`--from datadog`: a 0-1 gauge x100, a per-second rate counted over the minute, and a KPI Datadog has
 no single metric for read under the catalogue's own name).
 
 **The `serverMetrics` block and the `server-metrics.json` payload.** The block declares
@@ -1634,8 +1635,9 @@ flag is on: the opt-out buys back the exit code and nothing else.
 **true**) and `failOnAssert` (default **false**) each read the property, apply the default and
 emit the unrecognised-value warning in one place; a path passes only its own reporter — a
 logger on the listener, `PropertyCheck.ignoredValues` (the `WARNING` marker, each sentence once) on the exporter — which
-is the one thing that legitimately differs between them. Every other setting whose value is ignored, and server data
-that cannot be used and that no assert needs, is said the same way, through `ReportConfiguration.getIgnoredValues` (F-180). It exists because the duplication delivered exactly the failure it had
+is the one thing that legitimately differs between them. Most other settings whose value is ignored, and server data
+that cannot be used and that no assert needs, are said the same way, through `ReportConfiguration.getIgnoredValues` (F-180);
+not a negative `rampup` on `-g` or a bad `rundata` (said nowhere: F-178, F-093) or an unusable baseline (`jmeter.log` only). It exists because the duplication delivered exactly the failure it had
 been warned about: `failonassert` was read on the listener path and **not read at all** by the
 `-g -o` exporter, so one annotations file and one FAIL verdict exited 1 under `-n -t` and 0
 under `-g -o`, and nothing noticed because the scenario covering the flag only runs the

@@ -265,11 +265,17 @@ milliseconds read as seconds.
 
 **A metric the catalogue reads per minute** (unit `/min`, scale 60: restarts, deadlocks, slow queries) is a count,
 and is counted: each row reads what the rows of the 60 seconds before it hold together, so one deadlock reads 1 at a
-row every 10, 15, 30 or 60 seconds. Four things follow:
+row every 10, 15, 30 or 60 seconds. What follows from that:
 
-- A row inside the run leaves out the rows that ended before it. The rows of the run's first minute therefore all read
-  what that minute held once it was whole, and a steady count reads the same from the first row on, on every reducer. A
-  run shorter than a minute reads what it held.
+- What ended before the run is not the run's. A row of the run's first minute reads the 60 seconds behind it, the time
+  before the run included, but never more than the run's first minute held (or the whole run, if that is shorter). So a
+  steady count reads the same from the first row on, and a burst lasts a minute wherever it falls.
+- **Export from at least a minute before the run.** A file that begins with the run doesn't hold the time before it, and
+  its rows of the first minute read the pace since the file began, again never more than that minute held. Two events, at
+  5 and at 35 seconds, then read 2 from the first of them on, and 1 and later 2 with the minute before in the file. A file
+  that leaves out the periods with no event begins, for this, at its first row.
+- A gap in the rows of a rate or a sum counts as no event. A running total has the gap's events in the next row, spread
+  evenly over the gap.
 - An event counts for the minute after it, so one in the last minute of the ramp-up is still in the first judged rows.
 - With rows a minute apart, a short burst that falls across two of them reads as two halves. Export the tool's own
   rows where you can.

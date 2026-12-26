@@ -777,7 +777,7 @@ class CsvSourceTest {
         assertEquals("gauge", conns.getReadAs().getKind());
         assertEquals(100.0, conns.getReadAs().getScale());
         // A rate per second, read as the count of the minute that ends at each row (F-700): 30 a row. The file starts
-        // with the run, and the rows of its first minute read what that minute holds.
+        // with the run, and the rows of its first minute read the pace since then.
         ServerMetricsPayload.SeriesRecord requests = seriesOf(p, "web", "requests");
         assertEquals(java.util.Arrays.asList(120.0, 120.0, 120.0, 120.0, 120.0), values(requests));
         assertEquals("rate", requests.getReadAs().getKind());
@@ -811,14 +811,14 @@ class CsvSourceTest {
 
     @Test
     void aSumPerPeriodIsReadByTheExportsPeriod() throws Exception {
-        // CloudWatch at a 30 s period: a minute holds two of its rows, 600 and 1200 (which the first row reads
-        // too, as the run's first minute), then 1200 and 300. Read by the
+        // CloudWatch at a 30 s period: a minute holds two of its rows, 600 and 1200 (the first row
+        // has 600 in the 30 s the file holds, 1200 a minute), then 1200 and 300. Read by the
         // step (15 s) instead of the rows' own spacing, it would hold four.
         long t = WINDOW.getStart();
         ServerMetricsPayload p = collectFrom("cloudwatch", t + ",web,Requests,,600\n"
                 + (t + 30_000) + ",web,Requests,,1200\n" + (t + 60_000) + ",web,Requests,,300\n", shopKpi("requests"));
         ServerMetricsPayload.SeriesRecord requests = seriesOf(p, "web", "requests");
-        assertEquals(java.util.Arrays.asList(1800.0, 1800.0, 1500.0), values(requests));
+        assertEquals(java.util.Arrays.asList(1200.0, 1800.0, 1500.0), values(requests));
         assertEquals("sum-per-period", requests.getReadAs().getKind());
     }
 
