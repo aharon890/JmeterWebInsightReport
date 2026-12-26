@@ -268,7 +268,7 @@ public class WebInsightReportListener extends ResultCollector {
         }
 
         // The Apdex's T and F: JMeter's two report properties, and webinsight.apdex.threshold over T
-        engine.setApdexThresholds(ApdexThresholds.of(this::getJMeterProperty, log::warn));
+        engine.setApdexThresholds(ApdexThresholds.of(WebInsightReportListener::getJMeterProperty, log::warn));
 
         // CLI properties (-J) take precedence over GUI fields
         String title = getJMeterProperty("webinsight.report.title");
@@ -470,7 +470,7 @@ public class WebInsightReportListener extends ResultCollector {
         }
     }
 
-    private String getJMeterProperty(String name) {
+    private static String getJMeterProperty(String name) {
         try {
             return JMeterUtils.getProperty(name);
         } catch (Exception e) {
@@ -495,7 +495,7 @@ public class WebInsightReportListener extends ResultCollector {
     private volatile RunDataRecorder runDataRecorder;
 
     private RunDataRecorder openRunDataRecorder(ReportConfiguration config, LiveStatisticsEngine engine) {
-        if (!ReportConfiguration.writesRunData(this::getJMeterProperty)) {
+        if (!ReportConfiguration.writesRunData(WebInsightReportListener::getJMeterProperty)) {
             return null;
         }
         try {
@@ -658,11 +658,14 @@ public class WebInsightReportListener extends ResultCollector {
     /** The report, once the last host has ended. */
     private void reportAtEnd() {
         log.info("Web Insight Report Listener: test ended, generating report");
-        NonZeroExit.prepare();
 
+        IfTheHeapIsFull ready = null;
         WebInsightReportGenerator generator = null;
         boolean announced = false;
         try {
+            NonZeroExit.prepare();
+            ready = new IfTheHeapIsFull();
+
             // Same check as the exporter's: a setting under a name nothing reads is said, and the
             // PowerShell -J split is a config error like any other.
             String propertyError = PropertyCheck.emit(
@@ -771,7 +774,39 @@ public class WebInsightReportListener extends ResultCollector {
         } catch (Throwable e) {
             // Every Throwable: an Error that leaves testEnded is kept by JMeter's engine, which logs nothing, tells
             // no later listener that the test ended (the Summariser's last line goes with them) and exits 0.
-            reportFailed(e, generator == null ? null : generator.judged(), announced);
+            reportFailed(e, generator == null ? null : generator.judged(), announced, ready);
+        }
+    }
+
+    /**
+     * What a failed report needs when the heap is full, made while there still is memory: which failures fail the
+     * run, and a little heap for the lines that say so. Reading a property then can fail by itself (the first use of
+     * a class or of a method reference needs memory too), and the run that lost its report ended with 0.
+     */
+    private static final class IfTheHeapIsFull {
+        private final boolean failOnError =
+                ExitPolicy.failOnError(getJMeterProperty(NonZeroExit.FAIL_ON_ERROR), null);
+        private final boolean failOnAssert =
+                ExitPolicy.failOnAssert(getJMeterProperty(NonZeroExit.FAIL_ON_ASSERT), null);
+        private final boolean failOnServerError =
+                ExitPolicy.failOnServerError(getJMeterProperty(NonZeroExit.FAIL_ON_SERVER_ERROR), null);
+        private byte[] reserve = new byte[1 << 20];
+
+        /** The exit first, which needs no memory; then the reserve is free for the lines. */
+        void use(ReportArtifacts judged) {
+            if (failOnError) {
+                NonZeroExit.stand(NonZeroExit.FAIL_ON_ERROR);
+            }
+            reserve = null;
+            if (judged == null) {
+                return;
+            }
+            if (failOnAssert && judged.anyGateFailsBuild()) {
+                NonZeroExit.stand(NonZeroExit.FAIL_ON_ASSERT);
+            }
+            if (failOnServerError && judged.hasServerConfigProblem()) {
+                NonZeroExit.stand(NonZeroExit.FAIL_ON_SERVER_ERROR);
+            }
         }
     }
 
@@ -822,7 +857,7 @@ public class WebInsightReportListener extends ResultCollector {
      *
      * <p>The likeliest Error is that the heap is full, so this must work with almost none left. What the run
      * collected goes first: nothing can use it now, and with the failed build's own garbage it is most of what this
-     * listener holds. Then the exit, which {@link NonZeroExit#prepare} made ready, then the two lines. Each is
+     * listener holds. Then the exit, which {@link IfTheHeapIsFull} made ready, then the two lines. Each is
      * tried on its own, and nothing leaves here: an Error that did would cost the later listeners their end.
      *
      * <p>A run that was judged before its report failed keeps its verdict, whatever became of the files: a FAIL still
@@ -830,9 +865,17 @@ public class WebInsightReportListener extends ResultCollector {
      *
      * @param judged    the run's verdict, or null when the report failed before there was one
      * @param announced whether the console already has it
+     * @param ready     what was set aside for a full heap, or null when even that could not be made
      */
-    private void reportFailed(Throwable cause, ReportArtifacts judged, boolean announced) {
+    private void reportFailed(Throwable cause, ReportArtifacts judged, boolean announced, IfTheHeapIsFull ready) {
         statsEngine = null;
+        try {
+            if (ready != null) {
+                ready.use(judged);
+            }
+        } catch (RuntimeException | Error e) {
+            // The run's own failure stands by now; the verdict's flags are asked again below.
+        }
         try {
             if (failOnError()) {
                 failTheRun(NonZeroExit.FAIL_ON_ERROR, cause);
@@ -1109,7 +1152,7 @@ public class WebInsightReportListener extends ResultCollector {
                     .rampUpMillis(configuration.getRampUpDurationMillis())
                     .junit(configuration.isGenerateJunitXml())
                     .externalData(configuration.isExternalDataMode(), configuration.getExternalDataThreshold())
-                    .apdexProperties(ApdexThresholds.properties(this::getJMeterProperty))
+                    .apdexProperties(ApdexThresholds.properties(WebInsightReportListener::getJMeterProperty))
                     .baseline(baseline == null || baseline.isEmpty() ? null : new File(baseline))
                     .runId(RunIdentity.of(reportData))
                     .endedAt(System.currentTimeMillis())
