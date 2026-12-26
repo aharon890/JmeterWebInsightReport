@@ -396,3 +396,30 @@ test.describe('Compare Tab — a k6 run against a JMeter baseline (CMPX)', () =>
     expect(lines.some(l => /only in this run \(1 sample, average \d+ ms\)/.test(l))).toBe(true);
   });
 });
+
+/** Each heading whose words, or sort arrow, reach past its own cell, where the next cell covers them. */
+async function cutHeadings(page: Page, table: string): Promise<string[]> {
+  return page.$$eval(`${table} thead tr:first-child th`, (ths) => ths.filter((th) => {
+    if ((th as HTMLElement).offsetParent === null || !(th.textContent || '').trim()) return false;
+    const cell = th.getBoundingClientRect();
+    const words = document.createRange();
+    words.selectNodeContents(th.querySelector('.wir-sort-btn') || th);
+    return Array.from(words.getClientRects()).some((r) => r.right > cell.right + 0.5 || r.left < cell.left - 0.5);
+  }).map((th) => (th.textContent || '').trim()));
+}
+
+test.describe('The Aggregate Report\'s names, longer than the ones before them, are read whole', () => {
+  for (const [id, tab, table] of [['CMP', 'compare', '#comparisonTable'], ['E02', 'samplers', '#samplerTable']]) {
+    for (const width of [1366, 1400]) {
+      test(`${table} at ${width} px: no heading is cut, sorted or not`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await loadClean(page, id);
+        await switchTab(page, tab);
+        expect(await cutHeadings(page, table)).toEqual([]);
+        await page.locator(`${table} thead th`, { hasText: 'Throughput' }).locator('button').click();
+        await expect(page.locator(`${table} thead th[aria-sort]`)).toHaveCount(1);
+        expect(await cutHeadings(page, table), 'with the sort arrow drawn').toEqual([]);
+      });
+    }
+  }
+});

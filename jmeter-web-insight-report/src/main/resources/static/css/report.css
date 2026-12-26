@@ -555,28 +555,33 @@ label.checked .sampler-checkbox-box {
     contain: inline-size;
 }
 
-/* Fifteen columns in a 1286 px card: a header label longer than its numbers
-   ("Median (ms)" over "1171") sets its column's width, so a label may take two
-   lines when the table is short of room, and only then. */
+/* Fifteen columns in a 1286 px card, fourteen on the Compare tab: a header label longer than its numbers
+   ("Median (ms)" over "1171") sets its column's width, or is cut where the widths are fixed, so a label may take
+   two lines when the table is short of room, and only then. */
 #samplerTable thead th,
-#samplerTable thead th .wir-sort-btn {
+#samplerTable thead th .wir-sort-btn,
+#comparisonTable thead th,
+#comparisonTable thead th .wir-sort-btn {
     white-space: normal;
 }
 
-#samplerTable thead th {
+#samplerTable thead th,
+#comparisonTable thead th {
     vertical-align: bottom;
 }
 
 /* A one-line heading beside a two-line one is only as tall as its text: this makes the rest of its cell the button too,
    as the pointer over it says. The cell is the containing block (.stats-table thead th), and its resize edge lies above. */
-#samplerTable thead th .wir-sort-btn::after {
+#samplerTable thead th .wir-sort-btn::after,
+#comparisonTable thead th .wir-sort-btn::after {
     content: '';
     position: absolute;
     inset: 0;
 }
 
 /* "# Samples" is one word to the reader: never a "#" alone above "Samples". */
-#samplerTable thead th[data-col-id="1"] .wir-sort-btn {
+#samplerTable thead th[data-col-id="1"] .wir-sort-btn,
+#comparisonTable thead th[data-col-id="samples"] .wir-sort-btn {
     white-space: nowrap;
 }
 
@@ -675,6 +680,8 @@ body.col-resizing * {
 #comparisonTable { table-layout: fixed; }
 #comparisonTable th:first-child { width: 24%; }
 #comparisonTable th:last-child { width: 30px; }
+/* The longest word of the headings, which cannot wrap, and its sort arrow. */
+#comparisonTable th[data-col-id="throughput"] { width: 98px; }
 #comparisonTable td:first-child {
     overflow: hidden;
     text-overflow: ellipsis;
