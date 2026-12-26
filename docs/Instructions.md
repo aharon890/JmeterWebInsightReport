@@ -600,8 +600,9 @@ Aggregate Report, computed by JMeter's own classes from the run's own files:
   generated and its rows of one thread overlap).
 - **Each sampler** (`sampleCount`, and the error count behind its 2-decimal `errorRate`): the
   Aggregate Report over `results.jtl`, every row.
-- **E31** is also rebuilt with `-g` from its own `results.jtl`; totals and `runId` must equal the run
-  report's.
+- **E31 and E36** are also rebuilt with `-g` from their own `results.jtl`; totals and `runId` must equal the
+  run report's. E36's holds a request's own sub-results (redirect hops, embedded resources), each of which must
+  be nested under its request in both reports.
 
 - **K1**, a k6 run, against the JMeter-format copy of its samples the research's independent converter wrote
   (`test-plans/run-data/K1/results.jtl` and `in-test-plan.jtl`).

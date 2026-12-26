@@ -8,8 +8,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Finds, in a results file, the rows a Transaction Controller wrote as its parent sample's
- * sub-results, so {@code -g} nests them as the listener does (B5).
+ * Finds, in a results file, the rows that ran inside another row's sample: a Transaction Controller's
+ * requests, when it generates a parent sample (B5), and a request's own sub-results (a followed
+ * redirect's hops, a page's embedded resources). So {@code -g} nests them as the listener does.
  *
  * <p>A listener in the test plan receives a transaction's parent sample with its children inside it,
  * and the report made during the run nests them: the transaction counts once, its requests are its
@@ -35,19 +36,27 @@ import java.util.Set;
  * rule of the campaign's Aggregate Report referee ({@code --population top-level}), which reproduces
  * the run reports' totals.
  *
- * <p>A request inside a transaction may have sub-results of its own (redirect hops, embedded
- * resources), which JMeter writes right after it, depth first, named after it — "Login-0",
- * "Login-1", "Login-0-0" ({@code SampleResult.storeSubResult} renames them so) — and which are not
- * among the transaction's N: N counts its direct children ({@code TransactionSampler}). Such rows are
- * nested under their request, as the listener nests them, and take no place among the N; counting
- * them used up the transaction's places and left its last requests at the top level. JMeter does
- * not rename them in functional mode or with {@code subresults.disable_renaming=true}, and then they
- * cannot be told from the next request: such a row takes a place among the N and leaves the
- * transaction's last request at the top level, which since the whole run is counted per sample
- * (4.2.29) counts it in the whole run and makes it a top-level row, where the run report nests it.
+ * <p>A request may have sub-results of its own (redirect hops, embedded resources), inside a
+ * transaction or outside one. A listener receives them inside their request; JMeter writes them right
+ * after it, depth first, on its thread. Each is a row, and none is a sample of the run or one of the
+ * transaction's N, which counts its direct children ({@code TransactionSampler}). Counting them gave a
+ * rebuilt report other totals, another error rate and another run id than the run's own, and turned
+ * its verdicts. The file says which they are, in two facts that both have to hold:
+ * <ul>
+ *   <li>the name: JMeter calls them after their request, counted from 0 ({@code SampleResult.storeSubResult}):
+ *       "Login-0", "Login-1". A sub-result with sub-results of its own (an embedded resource that was
+ *       redirected) had them named before its request took it, so they start again at the same
+ *       "Login-0" right after it;</li>
+ *   <li>the time: a sub-result starts and ends inside its request ({@code SampleResult.addSubResult}
+ *       moves the request's end to its sub-result's), and a thread's next sampler starts at that end or
+ *       later. So a sampler the test plan itself named "Login-0" stays a sample of its own.</li>
+ * </ul>
+ * A request that a post-processor renamed ({@code prev.setSampleLabel}) leaves its sub-results the old
+ * name; a first one, "-0", that starts before the request's end is taken as the request's by the time alone.
  *
- * <p>Sub-results outside a transaction (S47, "Home Page-0") are left as rows: no JMeter tool that
- * reads a file nests them, and nothing here anchors them.
+ * <p>JMeter does not name them so in functional mode or with {@code subresults.disable_renaming=true}, and
+ * then they cannot be told from the next request: such a row counts as a sample of its own, and inside
+ * a transaction it takes a place among the N and leaves the transaction's last request at the top level.
  *
  * <p>A transaction the test end cut off is written without the message: when a thread stops inside
  * one, {@code JMeterThread} ends it once more ({@code doEndTransactionSampler}) without
@@ -73,8 +82,8 @@ final class TransactionRows {
     private final Map<String, Pending> pending = new HashMap<>();
     /** Per thread: the parent-sample transactions whose children are still being read, innermost last. */
     private final Map<String, Deque<Open>> open = new HashMap<>();
-    /** Per thread: the last request read inside a transaction and its sub-results so far, outermost first. */
-    private final Map<String, Deque<String>> requests = new HashMap<>();
+    /** Per thread: the last request read, and the sub-result being read inside it, outermost first. */
+    private final Map<String, Deque<Request>> requests = new HashMap<>();
     /** The names a transaction row carries anywhere in the file: an unmarked row of one was cut off. */
     private final Set<String> parentSampleTransactions = new HashSet<>();
 
@@ -109,23 +118,21 @@ final class TransactionRows {
      * @param start   when the sample started
      * @param elapsed its elapsed time
      * @param idle    its IdleTime, 0 when the file has no such column
-     * @return whose child the row is — a parent-sample transaction's, or a request's inside one — or null
+     * @return whose child the row is — a parent-sample transaction's, or a request's — or null
      */
     Nesting parentOf(String thread, String label, String message, long start, long elapsed, long idle) {
         if (thread == null || thread.isEmpty()) {
             return null;
         }
-        Deque<String> chain = requests.get(thread);
-        if (chain != null) {
-            while (!chain.isEmpty() && !isSubResultOf(label, chain.peekLast())) {
-                chain.removeLast();
-            }
-            if (!chain.isEmpty()) {
-                String request = chain.peekLast();
-                chain.addLast(label);
-                return new Nesting(request, false);
-            }
-            requests.remove(thread);
+        long realEnd = start + Math.max(0, elapsed) + Math.max(0, idle);
+        Deque<Request> chain = requests.computeIfAbsent(thread, k -> new ArrayDeque<>());
+        while (!chain.isEmpty() && !chain.peekLast().holds(label, start, realEnd)) {
+            chain.removeLast();
+        }
+        if (!chain.isEmpty()) {
+            Request request = chain.peekLast();
+            chain.addLast(request.take(label, start, realEnd));
+            return new Nesting(request.label, false);
         }
 
         Pending last = pending.remove(thread);
@@ -152,38 +159,18 @@ final class TransactionRows {
         }
 
         int children = childrenIn(message);
-        long realEnd = start + Math.max(0, elapsed) + Math.max(0, idle);
         if (children > 0) {
             pending.put(thread, new Pending(label, start, realEnd, children));
-        } else if (parentSampleTransactions.contains(label)) {
+        } else {
             // Cut off at the test end, or a request named like a transaction: only a transaction's
             // children start inside its span, so the next row of the thread tells them apart
-            pending.put(thread, new Pending(label, start, realEnd, UNTIL_ITS_SPAN_ENDS));
-            if (parent != null) {
-                Deque<String> request = new ArrayDeque<>();
-                request.addLast(label);
-                requests.put(thread, request);
+            boolean mayBeATransaction = parentSampleTransactions.contains(label);
+            if (mayBeATransaction) {
+                pending.put(thread, new Pending(label, start, realEnd, UNTIL_ITS_SPAN_ENDS));
             }
-        } else if (parent != null) {
-            Deque<String> request = new ArrayDeque<>();
-            request.addLast(label);
-            requests.put(thread, request);
+            chain.addLast(new Request(label, null, start, realEnd, !mayBeATransaction));
         }
         return parent == null ? null : new Nesting(parent, true);
-    }
-
-    /** JMeter's name for a sub-result of {@code request}: its label, a dash and a position. */
-    static boolean isSubResultOf(String label, String request) {
-        if (label == null || request == null || label.length() <= request.length() + 1
-                || !label.startsWith(request) || label.charAt(request.length()) != '-') {
-            return false;
-        }
-        for (int i = request.length() + 1; i < label.length(); i++) {
-            if (!Character.isDigit(label.charAt(i))) {
-                return false;
-            }
-        }
-        return true;
     }
 
     /** The N of "Number of samples in transaction : N, ...", or 0 for a row that is no transaction. */
@@ -200,6 +187,56 @@ final class TransactionRows {
             return 0;
         }
         return Integer.parseInt(message.substring(from, to));
+    }
+
+    /** A request, or a sub-result of one, with what its own sub-results' rows would look like. */
+    private static final class Request {
+        final String label;
+        /** What the sub-results beside it are named after, or null for a request. */
+        final String besideNames;
+        final long start;
+        final long realEnd;
+        /** Whether a first sub-result of any name is its own, by the time alone. */
+        final boolean mayBeRenamed;
+        /** What its sub-results are named after, once the first was read. */
+        String names;
+        /** The number of the next one. */
+        int next;
+
+        Request(String label, String besideNames, long start, long realEnd, boolean mayBeRenamed) {
+            this.label = label;
+            this.besideNames = besideNames;
+            this.start = start;
+            this.realEnd = realEnd;
+            this.mayBeRenamed = mayBeRenamed;
+        }
+
+        /** Whether the row, the next of its thread, is this request's next sub-result. */
+        boolean holds(String row, long rowStart, long rowEnd) {
+            // One that took no time may start at the request's very end, as the last embedded resource can
+            boolean insideIt = rowStart >= start && (rowStart < realEnd || rowEnd <= realEnd);
+            String after = nameBefore(row, next);
+            if (!insideIt || after == null) {
+                return false;
+            }
+            if (names != null) {
+                return after.equals(names);
+            }
+            return after.equals(label) || after.equals(besideNames) || mayBeRenamed && rowStart < realEnd;
+        }
+
+        /** Take the row {@link #holds} said is this request's: the request the thread's next row may belong to. */
+        Request take(String row, long rowStart, long rowEnd) {
+            names = nameBefore(row, next);
+            next++;
+            return new Request(row, names, rowStart, rowEnd, mayBeRenamed);
+        }
+
+        /** "Login" of "Login-2" when {@code number} is 2, or null for a row not so numbered. */
+        private static String nameBefore(String row, int number) {
+            String end = "-" + number;
+            return row != null && row.endsWith(end) ? row.substring(0, row.length() - end.length()) : null;
+        }
     }
 
     private static final class Pending {

@@ -529,7 +529,8 @@ fed only the samples a listener in the test plan received, as JMeter's Aggregate
 false for its sub-results, and on `-g` the nesting `TransactionRows` gives each row (a transaction the
 test end or a "Stop Thread" cut off, written without its "Number of samples" message, nests by its
 name, read from the whole file first; a name that never completed anywhere in the file cannot be told
-from a request). Every whole-run
+from a request; a request's own sub-results nest by their name, `<request>-<n>` counted from 0, and their
+time, inside the request's). Every whole-run
 figure reads it: the tiles, the CI/CD JSON, JUnit, `RunIdentity`, the overall asserts (an overall
 `code=`/`class=` rule counts `ErrorSummary.topLevelOccurrenceCount`), the Σ Total row and the Timeline's
 Σ lines (a per-second whole-run accumulator). The transaction hierarchy is a relation between names,

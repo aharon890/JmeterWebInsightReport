@@ -245,8 +245,13 @@ When the test has Transaction Controllers (parent/child sampler hierarchy):
 The hierarchy comes from the result tree the listener receives, never from sampler names: a
 sample's sub-results are its children — a Transaction Controller's parent sample, and also embedded
 resources and redirect hops. Only a parent that came from a Transaction Controller gets the ▶ icon.
-A report generated from a JTL with `jmeter -g` rebuilds the Transaction Controllers' part of that
-tree from the file: a transaction's row is written first and its requests right after it, on its
-thread, so `-g` nests them as the listener did and both reports count the same totals. Embedded
-resources and redirect hops leave no such mark in a JTL, so on `-g` they are listed as samplers of
-their own.
+A report generated from a JTL with `jmeter -g` rebuilds that tree from the file, so both reports count
+the same totals. A transaction's row is written first and its requests right after it, on its thread.
+Embedded resources and redirect hops come right after their request, named after it (`Login-0`,
+`Login-1`), with times inside the request's own. JMeter leaves those names out when
+`subresults.disable_renaming=true` is set; `-g` then lists each as a sampler of its own and counts it.
+
+> **From 5.2.1 or earlier:** a `-g` report counted the embedded resources and redirect hops outside a
+> transaction as samples of the run, where the report made during the run did not. It now counts what JMeter's
+> Aggregate Report in the test plan counts, so on such a run its totals, error rate and run id move, a rule on
+> the whole run can turn, and a baseline is read the same way.

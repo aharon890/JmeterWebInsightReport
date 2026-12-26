@@ -152,19 +152,45 @@ class TransactionRowsTest {
     }
 
     @Test
-    void subResultsOutsideATransactionStayRows() {
+    void aRequestsOwnSubResultsAreItsOutsideATransactionToo() {
         TransactionRows rows = new TransactionRows();
         assertNull(parentOf(rows, "TG 1-1", "Home Page", "OK", 1000, 100, 0));
-        assertNull(parentOf(rows, "TG 1-1", "Home Page-0", "OK", 1000, 50, 0), "S47: nothing anchors them");
+        TransactionRows.Nesting hop = rows.parentOf("TG 1-1", "Home Page-0", "Found", 1000, 50, 0);
+        assertEquals("Home Page", hop.parent);
+        assertFalse(hop.transaction);
+        assertNull(parentOf(rows, "TG 1-2", "Home Page", "OK", 1010, 100, 0), "another thread's rows come in between");
+        assertEquals("Home Page", parentOf(rows, "TG 1-1", "Home Page-1", "OK", 1050, 50, 0));
+        assertEquals("Home Page", parentOf(rows, "TG 1-2", "Home Page-0", "OK", 1010, 100, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Next", "OK", 1100, 10, 0));
+        assertNull(parentOf(rows, "", "Home Page", "OK", 1000, 100, 0));
+        assertNull(parentOf(rows, "", "Home Page-0", "OK", 1000, 50, 0), "without a thread nothing is nested");
     }
 
     @Test
-    void aSubResultIsTheRequestsLabelADashAndAPosition() {
-        assertTrue(TransactionRows.isSubResultOf("Login-0", "Login"));
-        assertTrue(TransactionRows.isSubResultOf("Login-12", "Login"));
-        assertFalse(TransactionRows.isSubResultOf("Login-", "Login"));
-        assertFalse(TransactionRows.isSubResultOf("Login-a", "Login"));
-        assertFalse(TransactionRows.isSubResultOf("Logins-0", "Login"));
-        assertFalse(TransactionRows.isSubResultOf("Login", "Login"));
+    void aSubResultThatTookNoTimeMayStartAtItsRequestsEnd() {
+        // seen in real results files: the last embedded resource, answered within the millisecond the page ended
+        TransactionRows rows = new TransactionRows();
+        parentOf(rows, "TG 1-1", "Page", "OK", 1000, 28, 0);
+        assertEquals("Page", parentOf(rows, "TG 1-1", "Page-0", "OK", 1000, 28, 0));
+        assertEquals("Page", parentOf(rows, "TG 1-1", "Page-1", "No Content", 1028, 0, 0));
+    }
+
+    @Test
+    void aSamplerNamedLikeASubResultRanOnItsOwnWhenItsRequestHadEndedOrItsNumberIsNotTheNext() {
+        TransactionRows rows = new TransactionRows();
+        assertNull(parentOf(rows, "TG 1-1", "Step", "OK", 1000, 100, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Step-0", "OK", 1100, 100, 0), "it starts where Step ended");
+        assertNull(parentOf(rows, "TG 1-1", "Step", "OK", 1300, 0, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Step-1", "OK", 1300, 0, 0), "JMeter counts sub-results from 0");
+    }
+
+    @Test
+    void aRenamedRequestsSubResultsAreKnownByRunningInsideIt() {
+        TransactionRows rows = new TransactionRows();
+        assertNull(parentOf(rows, "TG 1-1", "Order 7", "OK", 1000, 100, 0));
+        assertEquals("Order 7", parentOf(rows, "TG 1-1", "Order-0", "Found", 1000, 40, 0));
+        assertEquals("Order 7", parentOf(rows, "TG 1-1", "Order-1", "OK", 1040, 60, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Order-0", "OK", 1100, 10, 0), "it starts where the request ended");
+        assertNull(parentOf(rows, "TG 1-1", "Order", "OK", 1105, 10, 0), "a name with no number says nothing");
     }
 }
