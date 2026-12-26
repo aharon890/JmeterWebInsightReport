@@ -28,7 +28,8 @@ import java.util.List;
  *
  * <p>Arguments: the output folder, then what goes wrong, then any property as {@code name=value}. {@code missing-class}
  * and {@code out-of-memory} strike before the run is judged, the same words with {@code -after-the-verdict} when the
- * page's data is written, and {@code nothing} leaves the listener as it is.
+ * page's data is written, and {@code nothing} leaves the listener as it is. {@code -for-good} after
+ * either memory word keeps the heap full: the run collected next to nothing, so the listener has nothing to let go.
  */
 public final class EndOfRunErrorMain {
 
@@ -85,7 +86,8 @@ public final class EndOfRunErrorMain {
             try {
                 Field engine = WebInsightReportListener.class.getDeclaredField("statsEngine");
                 engine.setAccessible(true);
-                engine.set(this, new Fails(what.startsWith("out-of-memory"), what.endsWith("-after-the-verdict")));
+                engine.set(this, new Fails(what.startsWith("out-of-memory"), what.contains("-after-the-verdict"),
+                        what.endsWith("-for-good") ? 0 : 2 << 20));
             } catch (ReflectiveOperationException e) {
                 throw new AssertionError("the listener has no statsEngine field", e);
             }
@@ -94,13 +96,14 @@ public final class EndOfRunErrorMain {
 
     /** What it holds itself is the run's collected numbers: the listener can let them go. */
     private static final class Fails extends LiveStatisticsEngine {
-        private final byte[] collected = new byte[2 << 20];
+        private final byte[] collected;
         private final boolean outOfMemory;
         private final boolean afterTheVerdict;
 
-        Fails(boolean outOfMemory, boolean afterTheVerdict) {
+        Fails(boolean outOfMemory, boolean afterTheVerdict, int collectedBytes) {
             this.outOfMemory = outOfMemory;
             this.afterTheVerdict = afterTheVerdict;
+            this.collected = new byte[collectedBytes];
         }
 
         @Override

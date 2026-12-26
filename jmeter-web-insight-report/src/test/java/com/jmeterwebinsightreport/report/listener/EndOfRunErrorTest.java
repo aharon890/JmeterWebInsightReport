@@ -154,4 +154,27 @@ class EndOfRunErrorTest {
         assertTrue(said.contains(EndOfRunErrorMain.LATER_LISTENER), "the listeners after it ended too: " + said);
         assertEquals(1, exit, "no report was written, and the run says it succeeded: " + said);
     }
+
+    /** Nothing can be let go, so the exit and the line live on what was set aside before the report was built. */
+    @Test
+    void aHeapThatStaysFullStillFailsTheRunAndSaysSo() throws Exception {
+        List<String> said = run("64m", "out-of-memory-for-good");
+
+        assertEquals(1, exit, "no report was written, and the run says it succeeded: " + said);
+        assertEquals(1, count(said, FAILED), "one line for the pipeline to grep: " + said);
+    }
+
+    @Test
+    void aFailStillFailsTheBuildWhenTheHeapStaysFull() throws Exception {
+        List<String> said = judgedRun("64m", "out-of-memory-after-the-verdict-for-good");
+
+        assertEquals(1, exit, "an assert said FAIL and the build went on: " + said);
+    }
+
+    @Test
+    void failonerrorFalseHoldsWithAFullHeapToo() throws Exception {
+        List<String> said = run("64m", "out-of-memory-for-good", "webinsight.report.failonerror=false");
+
+        assertEquals(0, exit, "the tester asked for no exit code: " + said);
+    }
 }
