@@ -9,7 +9,8 @@
     "latency is its first hop's, JMeter's (16.6667 ms against 33.8333 elapsed); a page's embedded resource and a",
     "redirect hop are rows of their own with real connect times; a transaction's parent sample has latency 0 and",
     "the connect times of its steps (1.375). A change in how a sub-result row, a container or a transaction is read",
-    "flips a verdict. The whole run is judged by no rule here: what -g counts in it is candidate C-0268's question."
+    "flips a verdict. The whole run is the 240 samples and 18 errors (7.5 %) a listener in the plan received, a count",
+    "of the in-test-plan file's rows: its rules hold in G35 as in G36, whichever way the run's file was saved."
   ],
   "version": "1.0",
   "assertions": [
@@ -48,6 +49,10 @@
     { "id": "app-js-errors-on", "description": "the same on gt 6: PASS",
       "target": { "sampler": "POST product page (embedded resources)-3" }, "metric": "errorCount", "fail": { "gt": 6 } },
     { "id": "pay-png-samples-short", "description": "a resource two levels deep (inside a transaction's step): 24 samples, under 25",
-      "target": { "sampler": "Checkout pay page-2" }, "metric": "sampleCount", "fail": { "lt": 25 } }
+      "target": { "sampler": "Checkout pay page-2" }, "metric": "sampleCount", "fail": { "lt": 25 } },
+    { "id": "run-error-rate-over", "description": "the whole run's error rate 18 of 240, 7.5 %, just over 7.49",
+      "target": { "scope": "overall" }, "metric": "errorRate", "fail": { "gt": 7.49 } },
+    { "id": "run-error-rate-on", "description": "the same on gt 7.5: PASS",
+      "target": { "scope": "overall" }, "metric": "errorRate", "fail": { "gt": 7.5 } }
   ]
 }

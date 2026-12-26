@@ -1,16 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuites name="JMeter Web Insight Report" tests="18" failures="8">
-  <testsuite name="JMeter Web Insight Report" tests="18" failures="8">
+<testsuites name="JMeter Web Insight Report" tests="10" failures="5">
+  <testsuite name="JMeter Web Insight Report" tests="10" failures="5">
     <properties>
-      <property name="webinsight.runId" value="e7c378edbbad991e"/>
+      <property name="webinsight.runId" value="94c5ad5c4377f86a"/>
     </properties>
     <testcase name="Browse" classname="performance">
     </testcase>
     <testcase name="Browse item (redirect followed)" classname="performance">
-    </testcase>
-    <testcase name="Browse item (redirect followed)-0" classname="performance">
-    </testcase>
-    <testcase name="Browse item (redirect followed)-1" classname="performance">
     </testcase>
     <testcase name="Browse list" classname="performance">
     </testcase>
@@ -32,33 +28,11 @@ connectTime: 1.042 ms (FAIL)
 latency: 16.667 ms (FAIL)
       </failure>
     </testcase>
-    <testcase name="GET old link (redirect followed)-0" classname="performance">
-      <failure message="ASSERT FAIL: connectTime 0.50 ms breached ≥ 0.5 ms">
-connectTime: 0.50 ms (FAIL)
-      </failure>
-    </testcase>
-    <testcase name="GET old link (redirect followed)-1" classname="performance">
-    </testcase>
     <testcase name="GET stock (503 every third)" classname="performance">
     </testcase>
     <testcase name="POST product page (embedded resources)" classname="performance">
       <failure message="ASSERT FAIL: receivedKbPerSec 3.947 KB/s breached &gt; 3.94 KB/s">
 receivedKbPerSec: 3.947 KB/s (FAIL)
-      </failure>
-    </testcase>
-    <testcase name="POST product page (embedded resources)-0" classname="performance">
-    </testcase>
-    <testcase name="POST product page (embedded resources)-1" classname="performance">
-      <failure message="ASSERT FAIL: connectTime 0.75 ms breached &gt; 0.74 ms">
-connectTime: 0.75 ms (FAIL)
-latency: 0 ms (PASS)
-      </failure>
-    </testcase>
-    <testcase name="POST product page (embedded resources)-2" classname="performance">
-    </testcase>
-    <testcase name="POST product page (embedded resources)-3" classname="performance">
-      <failure message="ASSERT FAIL: errorCount 6 breached &gt; 5">
-errorCount: 6 (FAIL)
       </failure>
     </testcase>
     <testcase name="POST search" classname="performance">
@@ -67,9 +41,9 @@ sentKbPerSec: 3.433 KB/s (FAIL)
       </failure>
     </testcase>
   </testsuite>
-  <testsuite name="JMeter Web Insight Report - assertions" tests="18" failures="9" skipped="0">
+  <testsuite name="JMeter Web Insight Report - assertions" tests="20" failures="10" skipped="0">
     <properties>
-      <property name="webinsight.runId" value="e7c378edbbad991e"/>
+      <property name="webinsight.runId" value="94c5ad5c4377f86a"/>
     </properties>
     <testcase name="redirect-latency-over" classname="assertions">
       <failure message="Assertion &apos;redirect-latency-over&apos;: latency 16.67 ms on GET old link (redirect followed) breached &gt; 16.66 ms - a followed redirect&apos;s latency 16.6667, its first hop&apos;s, just over 16.66">
@@ -160,6 +134,16 @@ metric:   sampleCount
 criteria: fail &lt; 25
   [FAIL] Checkout pay page-2 = 24
       </failure>
+    </testcase>
+    <testcase name="run-error-rate-over" classname="assertions">
+      <failure message="Assertion &apos;run-error-rate-over&apos;: errorRate 7.50 % on Whole run breached &gt; 7.49 % - the whole run&apos;s error rate 18 of 240, 7.5 %, just over 7.49">
+target:   Whole run
+metric:   errorRate
+criteria: fail &gt; 7.49 %
+  [FAIL] Whole run = 7.50 %
+      </failure>
+    </testcase>
+    <testcase name="run-error-rate-on" classname="assertions">
     </testcase>
   </testsuite>
 </testsuites>
