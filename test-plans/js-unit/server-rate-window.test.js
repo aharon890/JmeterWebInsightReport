@@ -46,6 +46,22 @@ test('with no payload every catalogue identity is the text 4.10.0 resolved, the 
     assert.ok(checked >= 143, 'every metric of the snapshot: ' + checked);
 });
 
+/** CatalogueTest.failedProduceRequestsLeaveOutTheTopicsTheMatchLeavesOut, on the page. */
+test('a match that leaves topics out asks for the topics only, and every other match for the total first', () => {
+    const SK = loadReportJs().serverKpis;
+    const ask = (match) => identityOn(SK, 'kafka', 'requests.produce.failed', match);
+    const half = (topic, match) => 'sum(increase(kafka_server_brokertopicmetrics_failedproducerequests_total{' + topic + ','
+        + match + '}[1m]))';
+    for (const match of ['topic!="audit"', 'topic!~"__.*"', "topic !~ '__.*'", 'topic!=""', 'cluster="a",topic!="audit"',
+        'topic=~"a.*", topic!="audit"']) {
+        assert.strictEqual(ask(match), half('topic!=""', match));
+    }
+    for (const match of ['cluster!="a"', 'topic="orders"', 'topic=~"orders|audit"', 'sub_topic!="a"', 'cluster="a,topic!=b"',
+        "cluster='topic!=\\'a'", 'cluster="\\"topic!="']) {
+        assert.strictEqual(ask(match), half('topic=""', match) + ' or ' + half('topic!=""', match));
+    }
+});
+
 test('no type file the page is handed writes a fixed one-minute window', () => {
     const catalogue = loadCatalogue();
     let placeholders = 0;
@@ -54,7 +70,7 @@ test('no type file the page is handed writes a fixed one-minute window', () => {
         assert.ok(text.indexOf('[1m]') < 0, key + ' still writes [1m]');
         placeholders += text.split('[${rateWindow}]').length - 1;
     }
-    assert.strictEqual(placeholders, 102);
+    assert.strictEqual(placeholders, 103);
 });
 
 /** A page whose payload copy says it was collected under `rateWindow` (absent: the default). */

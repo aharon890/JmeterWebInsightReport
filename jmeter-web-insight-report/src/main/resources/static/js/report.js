@@ -23134,6 +23134,12 @@ WIR.serverKpis = (function () {
             .split('${andMatch}').join(m === null ? '' : ',' + m);
     }
 
+    /** CatalogueMetric.template: a match with a topic!="..." or topic!~"..." in it, outside every quoted text. */
+    function excludesTopics(match) {
+        return match !== null && match !== undefined && /(?:^|[^A-Za-z0-9_])topic\s*!/.test(String(match)
+            .replace(/"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\\]*(?:\\.[^'\\]*)*'|`[^`]*`/g, "''"));
+    }
+
     /* CatalogueMetric.identity: what a catalogue metric's series is known by. Its prometheus query,
        the match expanded, when it has one; otherwise the neutral `<type>:<metric>`, the match
        trimmed in braces when it is not blank — a KPI only an exported file can answer (a metric
@@ -23142,7 +23148,8 @@ WIR.serverKpis = (function () {
     function catalogueIdentity(type, metric, match) {
         if (metric.queries && typeof metric.queries.prometheus === 'string') {
             /* The window first, then the match: CatalogueMetric.query's order. */
-            var template = metric.queries.prometheus;
+            var template = metric.queryWhenTopicsExcluded && excludesTopics(match) ? metric.queryWhenTopicsExcluded
+                : metric.queries.prometheus;
             return expandMatch(metric.unit === '/min' ? fillPerMinute(template) : fillRateWindow(template), match);
         }
         var m = match === null || match === undefined || javaTrim(match) === '' ? null : javaTrim(match);

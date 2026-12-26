@@ -315,7 +315,7 @@ class CatalogueTest {
                 }
             }
         }
-        assertEquals(102, placeholders, "the queries' 101 and an earlierQuery's one");
+        assertEquals(103, placeholders, "the queries' 101, and Kafka's failed writes asked in two more ways");
     }
 
     /** Today's query at another window: an increase() over it is divided back to a minute, a rate() needs nothing. */
@@ -637,6 +637,34 @@ class CatalogueTest {
         // A recording made by 5.2.1 or earlier holds the old question's answer, and is told apart by it.
         assertEquals("sum(increase(" + counter + "{topic!=\"\"}[1m]))",
                 failed.earlierIdentity(null, com.jmeterwebinsightreport.core.servermetrics.RateWindow.DEFAULT));
+    }
+
+    /**
+     * A match that leaves topics out, the audit topic or Kafka's own, is no whole cluster. The brokers' total has no
+     * topic label, and Prometheus says such a series matches a negative matcher ("Label matchers that match empty label
+     * values also select all time series that do not have the specific label set at all", Querying basics), so the total,
+     * the left-out topics' failures in it, would answer. Only the topics are asked, as the versions before did.
+     */
+    @Test
+    void failedProduceRequestsLeaveOutTheTopicsTheMatchLeavesOut() {
+        CatalogueMetric failed = catalogue.type("kafka").metric("requests.produce.failed");
+        String counter = "kafka_server_brokertopicmetrics_failedproducerequests_total";
+        com.jmeterwebinsightreport.core.servermetrics.RateWindow at60 =
+                com.jmeterwebinsightreport.core.servermetrics.RateWindow.forScrapeInterval(60_000);
+        for (String match : new String[] {"topic!=\"audit\"", "topic!~\"__.*\"", "topic !~ '__.*'", "topic!=\"\"",
+                "cluster=\"a\",topic!=\"audit\"", "topic=~\"a.*\", topic!=\"audit\""}) {
+            String topics = "sum(increase(" + counter + "{topic!=\"\"," + match + "}[1m]))";
+            assertEquals(topics, failed.identity(match), match);
+            assertEquals(topics.replace("[1m])", "[4m]) * 60 / 240"), failed.identity(match, at60), match);
+            assertNull(failed.earlierIdentity(match, com.jmeterwebinsightreport.core.servermetrics.RateWindow.DEFAULT),
+                    "the question 5.2.1 asked, so its recordings still answer: " + match);
+        }
+        // Every other match has the total first: another label, a topic by name, and text that only looks like a matcher.
+        for (String match : new String[] {"cluster!=\"a\"", "topic=\"orders\"", "topic=~\"orders|audit\"", "sub_topic!=\"a\"",
+                "cluster=\"a,topic!=b\"", "cluster='topic!=\\'a'", "cluster=\"\\\"topic!=\""}) {
+            assertEquals("sum(increase(" + counter + "{topic=\"\"," + match + "}[1m])) or sum(increase(" + counter
+                    + "{topic!=\"\"," + match + "}[1m]))", failed.identity(match), match);
+        }
     }
 
     /**

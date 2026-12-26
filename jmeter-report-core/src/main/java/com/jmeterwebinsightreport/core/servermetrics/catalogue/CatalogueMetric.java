@@ -8,6 +8,7 @@ import com.jmeterwebinsightreport.core.servermetrics.Reducer;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * One metric a component type offers: what it means (label, description, unit, which way is
@@ -66,6 +67,8 @@ public final class CatalogueMetric {
     private final Predicate safeWarn;
     private final Predicate safeFail;
     private final Map<String, String> queries;
+    /** The prometheus template asked instead when the component's match leaves topics out ({@link #template}); or null. */
+    private final String queryWhenTopicsExcluded;
     /** The prometheus template of versions up to 5.2.1, when the metric has asked another question since; else null. */
     private final String earlierQuery;
     /** Tool → its name for this metric; a null value is the file's explicit "none". */
@@ -74,7 +77,8 @@ public final class CatalogueMetric {
     CatalogueMetric(String type, String name, String label, String category, String description, String unit,
                     Reducer reducer, Across across, Direction direction, Double ceiling, String dimension,
                     boolean recommended, Predicate safeWarn, Predicate safeFail,
-                    Map<String, String> queries, String earlierQuery, Map<String, ToolName> names) {
+                    Map<String, String> queries, String queryWhenTopicsExcluded, String earlierQuery,
+                    Map<String, ToolName> names) {
         this.type = type;
         this.name = name;
         this.label = label;
@@ -90,6 +94,7 @@ public final class CatalogueMetric {
         this.safeWarn = safeWarn;
         this.safeFail = safeFail;
         this.queries = Collections.unmodifiableMap(new LinkedHashMap<>(queries));
+        this.queryWhenTopicsExcluded = queryWhenTopicsExcluded;
         this.earlierQuery = earlierQuery;
         this.names = Collections.unmodifiableMap(new LinkedHashMap<>(names));
     }
@@ -151,12 +156,29 @@ public final class CatalogueMetric {
 
     /** The query for one backend with the window and match slots filled, or null when it has none. */
     public String query(String backend, String match, RateWindow window) {
-        String template = queries.get(backend);
+        String template = template(backend, match);
         if (template == null) {
             return null;
         }
         RateWindow w = window == null ? RateWindow.DEFAULT : window;
         return expandMatch(PER_MINUTE.equals(unit) ? w.fillPerMinute(template) : w.fill(template), match);
+    }
+
+    /** A quoted text of a selector, in which a matcher's signs mean nothing. */
+    private static final Pattern QUOTED = Pattern.compile("\"[^\"\\\\]*(?:\\\\.[^\"\\\\]*)*\"|'[^'\\\\]*(?:\\\\.[^'\\\\]*)*'|`[^`]*`");
+
+    /** A matcher that leaves topics out: {@code topic!="audit"}, {@code topic!~"__.*"}. */
+    private static final Pattern EXCLUDES_TOPICS = Pattern.compile("(?:^|[^A-Za-z0-9_])topic\\s*!");
+
+    /**
+     * The template for one backend. A total over all topics has no topic label, and Prometheus lets such a series match
+     * {@code topic!="audit"}, so a metric that asks for the total has a second query for a match that leaves topics out
+     * ({@code queryWhenTopicsExcluded} in its type's file; F-703). The page's {@code catalogueIdentity} chooses alike.
+     */
+    private String template(String backend, String match) {
+        return queryWhenTopicsExcluded != null && Catalogue.PROMETHEUS.equals(backend) && match != null
+                && EXCLUDES_TOPICS.matcher(QUOTED.matcher(match).replaceAll("''")).find()
+                ? queryWhenTopicsExcluded : queries.get(backend);
     }
 
     /** The unit of a metric that counts events: its query counts them per minute at every window. */

@@ -732,6 +732,9 @@ recorded at another window than `[1m]` (at 15 s it is `[1m]`, and reads as befor
   earlier version's recording of restarts is there", and never as no data, so `"whenNoData": "pass"` does not pass it:
   record the query again.
 
+`kafka` `requests.produce.failed` asks another question than 5.2.1 did, at 15 s too: what 5.2.1 collected or recorded of
+it reads `NOT JUDGED` in the same words at every window, unless the component's `match` leaves topics out.
+
 Against `--prometheus-url`, `wir-collect` asks Prometheus for its active targets (`GET /api/v1/targets`,
 with the range queries' token) and takes the scrape interval most of them report: Prometheus's global
 `scrape_interval`, wherever a job does not set its own. A tie goes to the slower one. A target slower than that is

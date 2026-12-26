@@ -89,8 +89,9 @@ from there. It starts over when the server restarts. In the catalogue it touches
   first 5xx of each. Before any 5xx the checks have no series and are NOT_JUDGED (no match). `influxdb2`
   `compactions.failed` has the gap for a failed write of the cache to disk. InfluxDB 3 shows its failure counters at 0 from
   the start and has no such gap.
-- **`kafka` `requests.produce.failed`** on a component whose `match` names a topic. Without one it reads the brokers' own
-  total over all topics, which Kafka keeps from the start, so nothing is lost: judge it there.
+- **`kafka` `requests.produce.failed`** on a component whose `match` names a topic, or leaves some out
+  (`topic!~"__.*"`). Without one it reads the brokers' own total over all topics, which Kafka keeps from the start, so
+  nothing is lost: judge it there.
 - **`jvm` `gc.pauses.rate` and `gc.pause.time.pct`**: the first pause of a GC cause the JVM had not had.
 
 Two ways round it. Prometheus can take such a counter as starting from 0 where the server says when it made it: start
