@@ -11,13 +11,17 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -367,5 +371,68 @@ class WebInsightDataExporterTest {
         } finally {
             JMeterUtils.setProperty("webinsight.report.junit", before == null ? "" : before);
         }
+    }
+
+    /** F-180: on jmeter -g the console is what the tester reads, so a value that is ignored is said there, once. */
+    @Test
+    void everyIgnoredValueIsSaidOnTheConsoleOnce() throws Exception {
+        Path rules = Files.writeString(outputDir.resolve("rules.json"), "{\"assertions\":[{\"id\":\"slow\","
+                + "\"target\":{\"scope\":\"overall\"},\"metric\":\"mean\",\"fail\":{\"gt\":0}}]}");
+        Map<String, String> given = new LinkedHashMap<>();
+        given.put("webinsight.report.externaldata", "yes");
+        given.put("webinsight.report.externaldata.threshold", "big");
+        given.put("webinsight.apdex.threshold", "fast");
+        for (String figure : new String[] {"p95", "errorrate", "mean", "p99", "throughput"}) {
+            given.put("webinsight.compare." + figure + ".threshold", figure.equals("p99") ? "Infinity" : "abc");
+        }
+        given.put("webinsight.report.junit", "yes");
+        given.put("webinsight.report.rampup", "ten");
+        given.put("webinsight.report.filename", "../escape.html");
+        given.put("webinsight.report.failonassert", "yes");
+        given.put("webinsight.report.server.failonerror", "yes");
+        given.put("webinsight.report.server.minimumpoints", "many");
+
+        String console = consoleOf(given, Map.of("webinsight.report.annotations", rules.toString(),
+                "webinsight.report.baseline", new File("../test-plans/goldens/baseline.jtl").getPath(),
+                "webinsight.report.serverasserts", outputDir.resolve("no-such-file.json").toString()));
+        for (Map.Entry<String, String> e : given.entrySet()) {
+            // The file name's sentence says "report filename", as the listener's field is one too
+            String named = e.getKey().endsWith(".filename") ? "report filename" : e.getKey();
+            assertEquals(1, console.lines().filter(l -> l.startsWith("WEB-INSIGHT-REPORT: WARNING - ")
+                    && l.matches(".*\\Q" + named + "\\E(?!\\.).*") && l.contains(e.getValue())).count(),
+                    e + " in:\n" + console);
+        }
+        assertTrue(console.contains("WEB-INSIGHT-REPORT: SERVER NOT JUDGED"), "the run asked the server switch: " + console);
+        assertTrue(Files.isRegularFile(outputDir.resolve("web-insight-report.html")), "and the report is written");
+    }
+
+    @Test
+    void aValueThatIsUsedIsNotSaid() throws Exception {
+        assertEquals("", consoleOf(Map.of("webinsight.report.externaldata", "false", "webinsight.report.junit", "TRUE",
+                "webinsight.apdex.threshold", "300", "webinsight.report.rampup", "0",
+                "webinsight.report.failonassert", ""), Map.of()));
+    }
+
+    /** What one export of the goldens' run writes on stderr, with these properties set for it alone. */
+    private String consoleOf(Map<String, String> given, Map<String, String> more) throws Exception {
+        Map<String, String> all = new LinkedHashMap<>(given);
+        all.putAll(more);
+        all.put("jmeter.reportgenerator.outputdir", outputDir.toString());
+        Map<String, String> before = new LinkedHashMap<>();
+        PrintStream console = System.err;
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        all.forEach((name, value) -> {
+            before.put(name, JMeterUtils.getProperty(name));
+            JMeterUtils.setProperty(name, value);
+        });
+        try {
+            System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
+            new WebInsightDataExporter().export(null, new File("../test-plans/goldens/plain.jtl"), null);
+        } finally {
+            System.setErr(console);
+            // Empty is unset to every reader, and JMeterUtils offers no way to take a property out
+            before.forEach((name, value) -> JMeterUtils.setProperty(name, value == null ? "" : value));
+        }
+        return captured.toString(StandardCharsets.UTF_8);
     }
 }

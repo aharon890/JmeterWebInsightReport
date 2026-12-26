@@ -3,15 +3,18 @@ package com.jmeterwebinsightreport.report.generator;
 import com.jmeterwebinsightreport.ConsoleText;
 import com.jmeterwebinsightreport.report.exporter.ReportRebuild;
 
+import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * The {@code webinsight.*} JMeter properties this run received, checked for the mistakes that
@@ -119,6 +122,9 @@ public final class PropertyCheck {
             "webinsight.report.serverasserts",
             "webinsight.report.servermetrics")));
 
+    /** The marker of what is said and changes nothing else. */
+    private static final String WARNING = "WEB-INSIGHT-REPORT: WARNING - ";
+
     private PropertyCheck() {
     }
 
@@ -178,12 +184,16 @@ public final class PropertyCheck {
      * @return the ERRORs' sentences joined, or null when there is none — what {@code failonerror}
      *         acts on, as for any client config error
      */
-    public static String emit(List<Problem> problems, java.util.function.Consumer<String> log) {
+    public static String emit(List<Problem> problems, Consumer<String> log) {
+        return emit(problems, System.err, log);
+    }
+
+    /** The same, on the stderr the caller hands in ({@code build-report}'s, which has no log beside it: null). */
+    public static String emit(List<Problem> problems, PrintStream err, Consumer<String> log) {
         StringBuilder errors = new StringBuilder();
         for (Problem p : problems) {
-            String line = (p.severity() == Severity.ERROR ? "WEB-INSIGHT-REPORT: CONFIG ERROR - "
-                    : "WEB-INSIGHT-REPORT: WARNING - ") + p.message();
-            System.err.println(ConsoleText.line(line));
+            String line = (p.severity() == Severity.ERROR ? "WEB-INSIGHT-REPORT: CONFIG ERROR - " : WARNING) + p.message();
+            err.println(ConsoleText.line(line));
             if (log != null) {
                 log.accept(line);
             }
@@ -192,6 +202,24 @@ public final class PropertyCheck {
             }
         }
         return errors.length() == 0 ? null : errors.toString();
+    }
+
+    /**
+     * Where a setting's value that is ignored is said when the console is what the tester reads - {@code jmeter -g}
+     * and {@code build-report}: the WARNING marker on {@code err}, and the sentence to {@code log} when there is one
+     * (F-180). Each sentence once, because an exit switch is asked at every problem of a run.
+     */
+    public static Consumer<String> ignoredValues(PrintStream err, Consumer<String> log) {
+        Set<String> said = new HashSet<>();
+        return message -> {
+            if (!said.add(message)) {
+                return;
+            }
+            err.println(ConsoleText.line(WARNING + message));
+            if (log != null) {
+                log.accept(message);
+            }
+        };
     }
 
     /** The value's key part: ".report.annotations=a.json" → "annotations=…" for the sentence. */

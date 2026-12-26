@@ -472,7 +472,7 @@ and the assert names enough digits to show why (`0.9495`).
 
 T and F are JMeter's own, the ones its HTML report uses: `jmeter.reportgenerator.apdex_satisfied_threshold` (500 ms)
 and `jmeter.reportgenerator.apdex_tolerated_threshold` (1500 ms). `-Jwebinsight.apdex.threshold` sets T for this report
-alone; one above F is ignored, with a warning in `jmeter.log`. Every sampler is scored by this one pair: limits for single
+alone; one above F is ignored, with a warning on the console (on a listener run, in `jmeter.log`). Every sampler is scored by this one pair: limits for single
 samplers (JMeter's `jmeter.reportgenerator.apdex_per_transaction`) are not read.
 
 An apdex assertion therefore asserts that configuration as much as the score — "apdex fell below

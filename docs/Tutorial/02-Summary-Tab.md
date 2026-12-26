@@ -77,7 +77,7 @@ Displays the overall Apdex (Application Performance Index) score:
 - **Setting them:** they are JMeter's own, the ones its HTML report uses:
   `-Jjmeter.reportgenerator.apdex_satisfied_threshold` (T, default 500 ms) and
   `-Jjmeter.reportgenerator.apdex_tolerated_threshold` (F, default 1500 ms). `-Jwebinsight.apdex.threshold` sets T
-  for this report alone. A T above F is ignored, with a warning in `jmeter.log`
+  for this report alone. A T above F is ignored, with a warning on the console (on a listener run, in `jmeter.log`)
 - **Calculation:** `Apdex = (Satisfied + Tolerating/2) / Total` where Satisfied = a successful
   sample at or under T, Tolerating = a successful sample over T and at or under F; a failed sample
   is frustrated whatever its time

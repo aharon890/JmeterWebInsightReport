@@ -87,16 +87,13 @@ public final class BuildReport {
             return 1;
         }
         Function<String, String> props = settings::get;
-        Consumer<String> warn = w -> {
-            if (w != null) {
-                err.println(ConsoleText.line("WARNING " + w));
-            }
-        };
+        // The console is all there is here: no log beside it, so each is said once
+        Consumer<String> ignored = PropertyCheck.ignoredValues(err, null);
 
-        String propertyError = PropertyCheck.emit(PropertyCheck.check(settings), w -> err.println(ConsoleText.line("WARNING " + w)));
-        boolean failOnError = ExitPolicy.failOnError(props.apply(NonZeroExit.FAIL_ON_ERROR), warn);
-        boolean failOnServerError = ExitPolicy.failOnServerError(props.apply(NonZeroExit.FAIL_ON_SERVER_ERROR), warn);
-        boolean failOnAssert = ExitPolicy.failOnAssert(props.apply(NonZeroExit.FAIL_ON_ASSERT), warn);
+        String propertyError = PropertyCheck.emit(PropertyCheck.check(settings), err, null);
+        boolean failOnError = ExitPolicy.failOnError(props.apply(NonZeroExit.FAIL_ON_ERROR), ignored);
+        boolean failOnServerError = ExitPolicy.failOnServerError(props.apply(NonZeroExit.FAIL_ON_SERVER_ERROR), ignored);
+        boolean failOnAssert = ExitPolicy.failOnAssert(props.apply(NonZeroExit.FAIL_ON_ASSERT), ignored);
         int code = 0;
         if (propertyError != null && failOnError) {
             code = 1;
@@ -107,7 +104,7 @@ public final class BuildReport {
                 err.println(ConsoleText.line("build-report: the output folder could not be created: " + o.out.getAbsolutePath()));
                 return 1;
             }
-            ReportConfiguration config = ReportRebuild.configuration(o.out, props);
+            ReportConfiguration config = ReportRebuild.configuration(o.out, props, ignored);
             if (o.k6Results != null) {
                 // k6's own files through the report's k6 adapter (decision 8), as run data the report then reads
                 o.runData = k6RunData(o, config, props, out);

@@ -212,7 +212,7 @@ class ApdexFollowsJMeterTest {
     }
 
     private static <T> T warningsInto(List<String> warnings, Work<T> work) throws Exception {
-        Logger logger = (Logger) LogManager.getLogger(ReportRebuild.class.getName());
+        Logger logger = (Logger) LogManager.getLogger(ReportConfiguration.class.getName());
         AbstractAppender capture = new AbstractAppender("apdex-capture", null, null, true, Property.EMPTY_ARRAY) {
             @Override
             public void append(LogEvent event) {
@@ -245,14 +245,14 @@ class ApdexFollowsJMeterTest {
     private ReportData throughRunData(File results) throws Exception {
         props.put("webinsight.report.rundata", "true");
         ReportConfiguration first = ReportRebuild.configuration(Files.createDirectories(work.resolve("jtl")).toFile(),
-                props::get);
+                props::get, w -> { });
         ReportRebuild.parse(results, first, props::get);
         File runData = first.getRunDataRecorder().publish(first.getOutputDirectory(), "known.html");
         props.clear();
         props.put(JMETER_T, "300");
         props.put(JMETER_F, "1200");
         ReportConfiguration second = ReportRebuild.configuration(Files.createDirectories(work.resolve("run")).toFile(),
-                props::get);
+                props::get, w -> { });
         return ReportRebuild.parseRunData(runData, second, props::get);
     }
 
@@ -473,7 +473,7 @@ class ApdexFollowsJMeterTest {
     }
 
     private String page(File results) throws Exception {
-        ReportConfiguration config = ReportRebuild.configuration(work.toFile(), props::get);
+        ReportConfiguration config = ReportRebuild.configuration(work.toFile(), props::get, w -> { });
         ReportData data = ReportRebuild.parse(results, config, props::get);
         ReportArtifacts written = new WebInsightReportGenerator(config).generateReport(data);
         return Files.readString(written.html().toPath(), StandardCharsets.UTF_8);

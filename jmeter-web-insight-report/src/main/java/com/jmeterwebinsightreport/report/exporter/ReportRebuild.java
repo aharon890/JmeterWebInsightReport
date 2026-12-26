@@ -165,7 +165,7 @@ public final class ReportRebuild {
             parser.setRampUpDurationMillis(config.getRampUpDurationMillis());
         }
 
-        parser.setApdexThresholds(ApdexThresholds.of(props, log::warn));
+        parser.setApdexThresholds(ApdexThresholds.of(props, config.getIgnoredValues()));
 
         // The file is read the way JMeter wrote it (B3): sampleresult.timestamp.start=false
         // stamps each row at its end.
@@ -214,7 +214,7 @@ public final class ReportRebuild {
             throws IOException {
         LiveStatisticsEngine engine = new LiveStatisticsEngine();
         engine.setRampUpDurationMillis(Math.max(0, config.getRampUpDurationMillis()));
-        engine.setApdexThresholds(ApdexThresholds.of(props, log::warn));
+        engine.setApdexThresholds(ApdexThresholds.of(props, config.getIgnoredValues()));
         RunDataReader reader = new RunDataReader();
         reader.setFailureMessageTypesErrors(failureMessageTypesErrors(
                 props.apply("jmeter.save.saveservice.assertion_results_failure_message")));
@@ -269,10 +269,15 @@ public final class ReportRebuild {
      * The report's configuration from any source of properties: JMeter's on {@code -g}, the command line's on
      * {@code build-report} (spec 001), so the two paths read every setting by one set of rules (constitution VI).
      * It lives here, not in the exporter, because loading the exporter loads JMeter's AbstractDataExporter.
+     *
+     * @param ignored where a value that is ignored is said, by this method and by every later step that reads a
+     *                setting ({@link ReportConfiguration#getIgnoredValues})
      */
-    public static ReportConfiguration configuration(File outputDir, Function<String, String> props) {
+    public static ReportConfiguration configuration(File outputDir, Function<String, String> props,
+                                                    Consumer<String> ignored) {
         ReportConfiguration config = new ReportConfiguration();
         config.setProperties(props);
+        config.setIgnoredValues(ignored);
         config.setOutputDirectory(outputDir);
 
         // The title is invisible to this exporter for exactly the same reason the filename was:
@@ -335,7 +340,8 @@ public final class ReportRebuild {
             try {
                 config.setRampUpDurationMillis(Long.parseLong(rampUp));
             } catch (NumberFormatException e) {
-                log.warn("Invalid rampup value: {}", rampUp);
+                ignored.accept("Ignoring invalid webinsight.report.rampup '" + rampUp + "': it is not a whole number of"
+                        + " milliseconds — no ramp-up is left out");
             }
         }
 
@@ -345,13 +351,13 @@ public final class ReportRebuild {
         //
         // There is no GUI or JMX surface on this path — the exporter runs outside the test plan
         // — so "unset" means off for both of these. The warning still matters: it is the only
-        // way an operator learns that -Jwebinsight.report.junit=yes did nothing.
+        // way an operator learns that -Jwebinsight.report.junit=yes did nothing, so it is said on the console (F-180).
         String externalProp = props.apply("webinsight.report.externaldata");
-        warnIfNotBoolean("webinsight.report.externaldata", externalProp);
+        warnIfNotBoolean("webinsight.report.externaldata", externalProp, ignored);
         config.setExternalDataMode(BooleanSetting.parse(externalProp).orElse(false));
 
         String junitProp = props.apply("webinsight.report.junit");
-        warnIfNotBoolean("webinsight.report.junit", junitProp);
+        warnIfNotBoolean("webinsight.report.junit", junitProp, ignored);
         config.setGenerateJunitXml(BooleanSetting.parse(junitProp).orElse(false));
 
         // Same property, same validation as the listener — `-g -o` is the mode most likely to
@@ -359,21 +365,21 @@ public final class ReportRebuild {
         String thresholdWarning = config.applyExternalDataThreshold(
                 props.apply("webinsight.report.externaldata.threshold"));
         if (thresholdWarning != null) {
-            log.warn(thresholdWarning);
+            ignored.accept(thresholdWarning);
         }
 
         return config;
     }
 
     /** @see BooleanSetting#warningFor */
-    private static void warnIfNotBoolean(String propertyName, String raw) {
+    private static void warnIfNotBoolean(String propertyName, String raw, Consumer<String> ignored) {
         // No test element on this path, so there is nothing for an unrecognised value to fall
         // through TO - unlike the listener, where the GUI checkbox is still standing.
         String warning = BooleanSetting.warningFor(propertyName, raw,
                 "and there is no GUI or JMX field on the -g -o path to fall back to, so this "
                         + "setting is off for this run");
         if (warning != null) {
-            log.warn(warning);
+            ignored.accept(warning);
         }
     }
 

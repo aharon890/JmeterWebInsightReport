@@ -25,6 +25,7 @@ import java.util.function.Function;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 /**
@@ -88,6 +89,10 @@ public class WebInsightDataExporter extends AbstractDataExporter {
      */
     public static final String RESOLVED_SERVER_ASSERTS_PROPERTY =
             "webinsight.report.resolved.serverasserts";
+
+    /** The console, beside jmeter.log: what the tester of a {@code jmeter -g} reads (F-180). One exporter, one run. */
+    private final Consumer<String> ignoredValues =
+            PropertyCheck.ignoredValues(System.err, log::warn);
 
     public WebInsightDataExporter() {
         super();
@@ -242,7 +247,7 @@ public class WebInsightDataExporter extends AbstractDataExporter {
      * exit code and nothing else — an opt-out that also silenced the marker would mean "and never
      * tell me", which is not what anyone opts into.
      */
-    private static void configError(ReportArtifacts artifacts) {
+    private void configError(ReportArtifacts artifacts) {
         // Two sides, two flags. The client's problems are fatal under failonerror (default true);
         // the server's only under webinsight.report.server.failonerror (default false), because the
         // server tab is a bonus on the client report. Each side prints its own marker.
@@ -265,10 +270,10 @@ public class WebInsightDataExporter extends AbstractDataExporter {
         }
     }
 
-    private static boolean failOnServerError() {
+    private boolean failOnServerError() {
         return ExitPolicy.failOnServerError(
                 JMeterUtils.getProperty(NonZeroExit.FAIL_ON_SERVER_ERROR),
-                WebInsightDataExporter::warn);
+                ignoredValues);
     }
 
     /**
@@ -279,7 +284,7 @@ public class WebInsightDataExporter extends AbstractDataExporter {
      * NOT_JUDGED does not fail whatever the reason. Only a declared assert measured against a
      * real number can come through here.
      */
-    private static void failOnAssertIfAsked(ReportArtifacts artifacts) {
+    private void failOnAssertIfAsked(ReportArtifacts artifacts) {
         // The client gate's FAIL, or a FAIL on any server gate that builds (D4): the fold is
         // the artifacts', and the verdict line already names which gate said it.
         if (artifacts == null || !artifacts.anyGateFailsBuild()) {
@@ -399,10 +404,10 @@ public class WebInsightDataExporter extends AbstractDataExporter {
      * because those writers swallow by design — the same hole the listener had, in the path
      * least likely to be watched by a human.
      */
-    private static boolean failOnError() {
+    private boolean failOnError() {
         return ExitPolicy.failOnError(
                 JMeterUtils.getProperty(NonZeroExit.FAIL_ON_ERROR),
-                WebInsightDataExporter::warn);
+                ignoredValues);
     }
 
     /**
@@ -413,16 +418,10 @@ public class WebInsightDataExporter extends AbstractDataExporter {
      * the test headless and generates the report afterwards, which is the arrangement the flag is
      * most useful in, was the one it did nothing for.
      */
-    private static boolean failOnAssert() {
+    private boolean failOnAssert() {
         return ExitPolicy.failOnAssert(
                 JMeterUtils.getProperty(NonZeroExit.FAIL_ON_ASSERT),
-                WebInsightDataExporter::warn);
-    }
-
-    private static void warn(String warning) {
-        if (warning != null) {
-            log.warn(warning);
-        }
+                ignoredValues);
     }
 
     /**
@@ -434,7 +433,7 @@ public class WebInsightDataExporter extends AbstractDataExporter {
      * sets a property and asserts the field is the only thing that catches it.
      */
     ReportConfiguration buildConfiguration(File outputDir) {
-        return ReportRebuild.configuration(outputDir, JMeterUtils::getProperty);
+        return ReportRebuild.configuration(outputDir, JMeterUtils::getProperty, ignoredValues);
     }
 
 
