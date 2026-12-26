@@ -120,11 +120,11 @@ JMeter's own HTML report does the same. The CI/CD JSON's `generatedAt` carries t
   - `ASSERTS PASS` / `ASSERTS WARNING` / `ASSERTS FAIL` (when the run declared asserts) — click
     it to open the Asserts tab
   - `NO ASSERTS DECLARED` (nothing was declared — reported, not judged)
-  - `ASSERTS NOT JUDGED` (asserts were declared and none of them judged anything — a renamed
-    sampler, a metric this run could not produce, a rule the file got wrong, everything parked, or
-    only server asserts on a report that has not judged them: the interim report, or one whose
-    payload was refused)
-  - `SERVER ASSERTS ONLY` (no client rule gave a verdict and the server asserts were judged — the
+  - `ASSERTS NOT JUDGED` (client rules were declared and none of them judged anything — a renamed
+    sampler, a metric this run could not produce, a rule the file got wrong, everything parked —
+    also when server asserts were judged beside them; or only server asserts were declared and the
+    report has not judged them: the interim report, or one whose payload was refused)
+  - `SERVER ASSERTS ONLY` (no client rule was declared and the report judged the server asserts — the
     server chip beside it carries their verdict)
 
   The badge answers one question: what did the declared asserts decide. It does **not** report

@@ -443,9 +443,9 @@ declares nothing, and says so as an ERROR finding (`annotations`) — or the fil
 asserts only and none was judged, on the interim report or over a refused payload.
 
 In that case `gate.status` is **`NOT_EVALUATED`**, which is not `PASS`. A run that judged nothing
-has not passed anything. The top-level `status` carries the same verdict as `gate.status`, with
-one difference: where nothing was judged it reads `UNKNOWN`, so read `gate.status` to tell that
-case apart.
+has not passed anything. The top-level `status` carries the same word as `gate.status`,
+`NOT_EVALUATED` included (since 5.1.0). `UNKNOWN` is left for a run that declared no client rule,
+which has no `gate` block.
 
 **The verdict does not change JMeter's exit code unless you ask.** By default a FAIL gate does
 not fail the process: gating on the verdict is your pipeline's reading of these artifacts. What
@@ -903,27 +903,30 @@ problem:  rule could not run: unknown metric &apos;p95x&apos; — did you mean &
 So the two counts are:
 
 ```
-configErrors == gate.notJudged.invalidRule + gate.notJudged.sourceFailed + gate.notJudged.lowCoverage
-failures     == gate.failed + configErrors
-skipped      == gate.notJudged.total - configErrors
+neverRan == gate.notJudged.invalidRule + gate.notJudged.sourceFailed
+failures == gate.failed + neverRan
+skipped  == gate.notJudged.total - neverRan
 ```
 
-`configErrors` is the set of reasons that mean *the file asked for a check that never ran* — a
-broken rule, and for server asserts a series that could not be collected or data below the coverage floor.
-Which reasons count is decided once, in the engine, not by a subtraction at each output: the
-JUnit `<failure>`, the `failonerror` exit and this arithmetic all read the same decision.
+`neverRan` counts the reasons that mean *the file asked for a check that could not run*: a broken rule,
+and for server asserts a series that could not be collected. `sourceFailed` is always 0 in `gate`.
 
-A config error also fails the JMeter process itself under `failonerror`, which is on by default,
-so in practice CI sees it twice. A breached fail band is a `<failure>` here and exits 0 unless
-`failonassert=true`.
+A client rule that could not run also fails the JMeter process itself under `failonerror`, which is on
+by default, so in practice CI sees it twice. A server assert that could not run does so only under
+`webinsight.report.server.failonerror=true`. A breached fail band is a `<failure>` here and exits 0
+unless `failonassert=true`.
 
 ### Server component suites
 
-Every component's suite is written exactly as the client suite is, by the same decision: a
-breached fail band and a check that never ran (`SOURCE_FAILED`, `LOW_COVERAGE`, `INVALID_RULE`) are
-`<failure>`, the other not-judged reasons are `<skipped>`, a warning is `<system-out>`. The
-arithmetic above holds for it with `serverComponents[i]` in place of `gate`. Every component can
-fail the build, so none is exempt.
+Every component's suite is written as the client suite is: a breached fail band and a check that
+could not run (`SOURCE_FAILED`, `INVALID_RULE`) are `<failure>`, the other not-judged reasons are
+`<skipped>`, a warning is `<system-out>`. The arithmetic above holds for it with
+`serverComponents[i]` in place of `gate`. Every component can fail the build, so none is exempt.
+
+`LOW_COVERAGE`, data below the coverage floor the file sets, is a `<skipped>` too (since 5.0.0): there
+was not enough data to judge, and a dashboard should not paint that red. It is the one reason JUnit
+and the exit code read apart: under `webinsight.report.server.failonerror=true` it exits 1, and the
+STRICT jq line refuses it.
 
 Each testcase body names the assert's `component:`, its `metric:` when it names a catalogue metric,
 then the `query:` that was run, `reduce:` (left out when the reducer could not be read — the

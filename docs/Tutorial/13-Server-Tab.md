@@ -314,10 +314,12 @@ same thing (see [Export & CI/CD](11-Export-Integration.md#when-server-asserts-ar
 component the build depended on that decided nothing is worse news than a warning. Clicking the chip
 opens this tab.
 
-The client badge does not change. When no client rule gave a verdict (the file declares none, or
-none of them decided anything), it reads `SERVER ASSERTS ONLY` once the server asserts are judged,
-and `ASSERTS NOT JUDGED` before that (step 1's report, or over a refused payload). Either way it
-tells you to look at the chip rather than claiming a pass.
+The client badge does not change. With no client rule in the file it reads `SERVER ASSERTS ONLY` once
+the server data was read (also when no server assert could be judged on it, as over a CSV that could
+not be read: the chip then says `Server NOT JUDGED`), and `ASSERTS NOT JUDGED` before that (step 1's
+report, or over a refused payload). Client rules that were declared and decided nothing read
+`ASSERTS NOT JUDGED` whatever the server side says. Either way it tells you to look at the chip rather
+than claiming a pass.
 
 The CI/CD JSON's top-level **`serverStatus`** is the same fold, so the chip and the JSON cannot
 disagree:
