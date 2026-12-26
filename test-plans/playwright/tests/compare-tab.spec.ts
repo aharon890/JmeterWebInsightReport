@@ -433,7 +433,11 @@ test.describe('The Aggregate Report\'s names, longer than the ones before them, 
     }
   }
 
-  for (const [id, tab, table, col] of [['CMP', 'compare', '#comparisonTable', 'p95'], ['E02', 'samplers', '#samplerTable', '7']]) {
+  // Each table's own first direction: Compare starts with the highest, Samplers with the lowest
+  for (const [id, tab, table, col, first, second] of [
+    ['CMP', 'compare', '#comparisonTable', 'p95', 'descending', 'ascending'],
+    ['E02', 'samplers', '#samplerTable', '7', 'ascending', 'descending'],
+  ]) {
     test(`${table}: a click beside a heading's words sorts, and no button is drawn over it: Firefox then drags no column`,
       async ({ page }) => {
         await page.setViewportSize({ width: 1400, height: 900 });
@@ -442,18 +446,19 @@ test.describe('The Aggregate Report\'s names, longer than the ones before them, 
         const heading = page.locator(`${table} thead tr:first-child th[data-col-id="${col}"]`);
         await expect(heading).toHaveAttribute('draggable', 'true');
         const corner = { x: 4, y: 3 };
+        await heading.scrollIntoViewIfNeeded();
         expect(await heading.evaluate((th, at) => {
           const box = th.getBoundingClientRect();
           return document.elementFromPoint(box.left + at.x, box.top + at.y) === th;
         }, corner), 'the corner is the cell\'s own').toBe(true);
-        for (const direction of ['descending', 'ascending']) {
+        for (const direction of [first, second]) {
           await heading.click({ position: corner });
           await expect(heading).toHaveAttribute('aria-sort', direction);
         }
         await heading.locator('.wir-sort-btn').click();
-        await expect(heading, 'one click on the words is one click').toHaveAttribute('aria-sort', 'descending');
+        await expect(heading, 'one click on the words is one click').toHaveAttribute('aria-sort', first);
         await heading.locator('.wir-sort-btn').press('Enter');
-        await expect(heading, 'and so is Enter').toHaveAttribute('aria-sort', 'ascending');
+        await expect(heading, 'and so is Enter').toHaveAttribute('aria-sort', second);
       });
   }
 
