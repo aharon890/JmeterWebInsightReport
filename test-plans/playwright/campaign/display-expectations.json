@@ -33,13 +33,19 @@
       "checkId": "WIR-W20-101",
       "case": "E33",
       "what": "no effect: the Granularity selector changes nothing, every view stays at 1 s",
-      "mustFail": ["WIR-W20-001", "WIR-W20-002", "WIR-W20-003", "WIR-W20-004", "WIR-W20-005", "WIR-W20-006", "WIR-W20-007"]
+      "mustFail": ["WIR-W20-001", "WIR-W20-002", "WIR-W20-003", "WIR-W20-004", "WIR-W20-005", "WIR-W20-006", "WIR-W20-007", "WIR-W20-008"]
     },
     "windows-half-as-wide": {
       "checkId": "WIR-W20-102",
       "case": "E33",
       "what": "a wrong time step: a view above 1 s puts a point every half window, each over half a window",
-      "mustFail": ["WIR-W20-001", "WIR-W20-002", "WIR-W20-003", "WIR-W20-004", "WIR-W20-005", "WIR-W20-006", "WIR-W20-007"]
+      "mustFail": ["WIR-W20-001", "WIR-W20-002", "WIR-W20-003", "WIR-W20-004", "WIR-W20-005", "WIR-W20-006", "WIR-W20-007", "WIR-W20-008"]
+    },
+    "codes-tooltip-whole-numbers": {
+      "checkId": "WIR-W20-104",
+      "case": "E33",
+      "what": "a wrong number format: the Response Codes tooltip rounds its rate to a whole number, as if it were a count; every bar is right",
+      "mustFail": ["WIR-W20-008"]
     },
     "seconds-a-second-late": {
       "checkId": "WIR-W20-103",
