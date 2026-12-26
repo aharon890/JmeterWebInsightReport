@@ -4,7 +4,8 @@
  * test-plans/scripts/check-release-package.sh judges the same of a published release (WIR-W90 checks 8, 9 and 18), so
  * a fault it finds is already out. These hold the repository's own files, offline:
  *
- *  - LICENSE's terms are the Apache License 2.0's, word for word: three words of them had been changed (F-614);
+ *  - LICENSE is the Apache License 2.0's own file, byte for byte, its sample copyright line included: three words of
+ *    its terms had been changed, and it named a holder NOTICE does not (F-614). NOTICE is the one place that names ours;
  *  - NOTICE lists the libraries the shaded JAR bundles, no other, and Thymeleaf at the version the pom asks for: it
  *    named t-digest two months after it left, and five old versions (F-320). The other libraries' versions come with
  *    Thymeleaf's, so only the release check, which opens the JAR, can hold those;
@@ -20,15 +21,13 @@ const R = require('../scripts/release-package.js');
 const ROOT = path.resolve(__dirname, '../..');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
-/** sha256 of the words of https://www.apache.org/licenses/LICENSE-2.0.txt up to the end of its terms, one space between. */
-const APACHE_2_TERMS = '09ae9bf1886f530f7338889ef805f37b288ec6adedd1e1e32058921acf05a782';
+/** sha256 of https://www.apache.org/licenses/LICENSE-2.0.txt, 11358 bytes. */
+const APACHE_2_FILE = 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30';
 
 const cases = {
-    "LICENSE's terms are the Apache License 2.0's, word for word"() {
-        const terms = R.licenceTerms(read('LICENSE'));
-        assert.ok(terms && terms.length > 1000, 'LICENSE no longer holds the terms up to their end');
-        assert.strictEqual(R.sha('sha256', Buffer.from(terms.join(' '))), APACHE_2_TERMS,
-            'the terms are not those of https://www.apache.org/licenses/LICENSE-2.0.txt: copy that file, not a retyped one');
+    'LICENSE is the Apache License 2.0, byte for byte'() {
+        assert.strictEqual(R.sha('sha256', fs.readFileSync(path.join(ROOT, 'LICENSE'))), APACHE_2_FILE,
+            'LICENSE is not https://www.apache.org/licenses/LICENSE-2.0.txt: copy that file unchanged, and name the owner in NOTICE');
     },
 
     'NOTICE lists what the shaded JAR bundles, and Thymeleaf at the pom\'s version'() {
