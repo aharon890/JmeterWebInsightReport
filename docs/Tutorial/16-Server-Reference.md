@@ -698,6 +698,11 @@ on Prometheus 3.12:
   single one. Put a larger limit a third above the count you mean.
 - **An event before the run can count.** The first judged point looks back over its whole window, so at a minute's
   window an event up to a minute before the run started is in it, at 5 and 10 s as at 15 s.
+- **An event at the very end of the run is not seen**, and the count reads 0 for it. The last judged point reads the newest
+  scrape before it, so about one scrape interval before the end is unseen, two at most, and more under a `--step` wider
+  than the scrape interval. Nor is an event before the first scrape of a new series (a container that has just started)
+  seen: Prometheus needs a value from before the event. A container that crashes in the last seconds of the load is worth
+  a look of your own.
 
 An assert's own query is sent as written: for a count per minute in it write `60 * rate(x[${rateWindow}])`.
 
