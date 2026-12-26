@@ -551,8 +551,8 @@ one; the owner's rule is "like in jmeter". **Numbers:** `.` for decimals and no 
 anywhere (`FormatUtil.formatNumber` "#0.##", `WIR.digits.enDigits` `useGrouping: false`, the Errors
 Total, and ECharts' own value-axis labels and default tooltips, stripped of commas once in
 `createChart`). The Samplers table's columns are the Aggregate Report's patterns (`formatRate`: "#.0"
-per second, minute or hour; KB/s "#0.00"); Apdex is rounded and written to three decimals, the HTML
-report's `toFixed(3)`. The Σ Total rows (Samplers, Compare, What Changed) are written by one function,
+per second, minute or hour; KB/s "#0.00"); Apdex is written to three decimals, the HTML
+report's `toFixed(3)`, and judged on the score itself, which the page gets in the row's `exact` block (F-117). The Σ Total rows (Samplers, Compare, What Changed) are written by one function,
 `sigmaTotalCellTexts`, through `WIR.javaText.decimalFormat` (DecimalFormat's half-even on the exact
 value). The template's `Context` is `Locale.US` and `formatDuration` `Locale.ROOT`, so a JVM in
 Arabic writes no Arabic-Indic digit. **Times:** every time is in the zone of the machine that built the
@@ -1019,7 +1019,9 @@ page's `fillPerMinute`: `increase(x[4m]) * 60 / 240`), and a window under a minu
 asked over `[1m]`, because Prometheus stretches a count to its window's edges and a short window multiplies that (a burst
 of 5 read 20 a minute at a 5 s scrape). At one minute nothing is added: that text names the series in every
 saved payload, and tools that fill the jar's catalogue themselves know the three slots only, so a fourth would break them. A
-new `/min` metric needs nothing but its `increase(x[${rateWindow}])` (`CatalogueTest` holds it). Where the metrics come from is **never** in the
+new `/min` metric needs nothing but its `increase(x[${rateWindow}])` (`CatalogueTest` holds it). A metric whose query
+changes names the old text in `earlierQuery`, so an older recording is told from no data; one that asks a total over all topics has
+`queryWhenTopicsExcluded` for a `match` with a `topic!` in it, Java and the page alike (F-703). Where the metrics come from is **never** in the
 file (C8): the annotations file says *what* is expected of *which component*, the collector's
 command line says where to fetch it, and a report reads only the payload the collector wrote.
 Step 3 needs both properties. `-g -o` demands an empty output directory, so there is nothing to
@@ -1076,7 +1078,8 @@ with no `match` resolve to one query, and in a CSV only the component tells thei
 payload series carry `component`. The source's status is `OK`, `PARTIAL` (some series failed,
 others came back: "1 of 8 series failed - first: ...") or `FAILED` (nothing came back).
 `Redaction` masks every secret by value, because the collector is the one place that knows which
-values were secrets. In the report module, `annotation/ServerMetricsMapper`
+values were secrets; a secret that is an address by its parts too, and each in the spellings a server can answer it in
+(percent, HTML, JSON). A new line of output goes through it. In the report module, `annotation/ServerMetricsMapper`
 reads the block, `servermetrics/ServerMetricsPayloadLoader` reads the payload,
 `gate/ServerGateEvaluation` judges, and `template/ServerMetricsPayloadWriter` puts the series into
 the chart data. The merge is in `WebInsightReportGenerator`, so both ingestion paths have it.
@@ -1221,7 +1224,8 @@ no assert reads (D1) is listed after them, marked "(no assert reads it)", and op
 tool: a catalogue metric is looked up under the tool's name first and converted by the catalogue's
 `names` entry (`collect/Conversion`: `gauge`, `counter`, `rate` or `sum-per-period`, times `scale`,
 per instance and before the window is clipped, so a counter's first rate uses the row before the
-run), then under the catalogue's own name, unconverted. With neither, a tool the catalogue declares
+run; a `/min` metric is counted over the 60 s before each row, `countInTheMinute`, never a speed multiplied up, and what
+came before the run is not counted), then under the catalogue's own name, unconverted. With neither, a tool the catalogue declares
 `null` for, or does not name, fails the series by name. A custom query is never converted. The
 payload records `sources[].from` and `series[].readAs`, and the tool enters the `collectionId`
 only when present, so a collection without `--from` keeps its id.
@@ -1629,8 +1633,9 @@ flag is on: the opt-out buys back the exit code and nothing else.
 **`report/generator/ExitPolicy` owns both exit flags, on both paths.** `failOnError` (default
 **true**) and `failOnAssert` (default **false**) each read the property, apply the default and
 emit the unrecognised-value warning in one place; a path passes only its own reporter — a
-logger on the listener, stderr on the exporter — which is the one thing that legitimately
-differs between them. It exists because the duplication delivered exactly the failure it had
+logger on the listener, `PropertyCheck.ignoredValues` (the `WARNING` marker, each sentence once) on the exporter — which
+is the one thing that legitimately differs between them. Every other setting whose value is ignored, and server data
+that cannot be used and that no assert needs, is said the same way, through `ReportConfiguration.getIgnoredValues` (F-180). It exists because the duplication delivered exactly the failure it had
 been warned about: `failonassert` was read on the listener path and **not read at all** by the
 `-g -o` exporter, so one annotations file and one FAIL verdict exited 1 under `-n -t` and 0
 under `-g -o`, and nothing noticed because the scenario covering the flag only runs the
