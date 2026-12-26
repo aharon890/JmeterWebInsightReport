@@ -6,6 +6,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -168,9 +169,6 @@ public final class Redaction {
      * mask every occurrence of that character in a URL, which is a cosmetic cost on display text
      * — the alternative is a secret in every artifact the run produces. The longest first: a secret
      * inside another one, masked before it, left the rest of the longer one standing.
-     *
-     * <p>A secret that is a whole address is masked part by part too ({@link #partsOf}): a server repeats the path, a
-     * parameter or the login it was sent, never the address as it was typed.
      */
     public static String values(String text, Collection<String> secrets) {
         if (text == null || secrets == null || secrets.isEmpty()) {
@@ -180,7 +178,6 @@ public final class Redaction {
         for (String secret : secrets) {
             if (secret != null) {
                 all.add(secret);
-                all.addAll(partsOf(secret));
             }
         }
         for (String secret : new ArrayList<>(all)) {
@@ -197,46 +194,69 @@ public final class Redaction {
     }
 
     /**
-     * The parts of a secret that is an address: its login, whole and as name and password, its host, its path and each
-     * step of it, and what each parameter holds. Where an {@code @} may end the login or stand in the path, both ways.
+     * What a server or Java's client said of a request to {@code url}, without the {@code secrets}: whole, as
+     * {@link #values} masks them, and with every part of the address that a secret gave. A server repeats the step of the
+     * path, the parameter or the login it was sent, never the piece of the address as it was typed. For their words only:
+     * a part can be as short as a tenant {@code 1}, which is in every sentence of the collector's own.
      */
-    private static Set<String> partsOf(String address) {
-        Set<String> parts = new LinkedHashSet<>();
-        int start = address.indexOf("://") + 3;
-        if (start < 3) {
-            return parts;
+    static String answer(String text, String url, Collection<String> secrets) {
+        List<String> all = new ArrayList<>(secrets);
+        all.addAll(secretParts(url, secrets));
+        return values(text, all);
+    }
+
+    /**
+     * The parts of {@code url} that hold a secret or a piece of one: the name and the password of its login, its host,
+     * each step of its path, what each parameter holds, its fragment. Where an {@code @} may end the login or stand in the
+     * path, both ways.
+     */
+    private static Set<String> secretParts(String url, Collection<String> secrets) {
+        BitSet secret = new BitSet(url.length());
+        for (String s : secrets) {
+            for (int at = s == null || s.isEmpty() ? -1 : url.indexOf(s); at >= 0; at = url.indexOf(s, at + 1)) {
+                secret.set(at, at + s.length());
+            }
         }
-        addPlaceParts(parts, address.substring(start));
-        for (int at : new int[] {address.lastIndexOf('@', authorityEnd(address, start) - 1), address.lastIndexOf('@')}) {
+        Set<String> parts = new LinkedHashSet<>();
+        int start = Math.max(0, url.indexOf("://") + 3);
+        addPlace(parts, url, start, secret);
+        for (int at : new int[] {url.lastIndexOf('@', authorityEnd(url, start) - 1), url.lastIndexOf('@')}) {
             if (at >= start) {
-                String login = address.substring(start, at);
-                int colon = login.indexOf(':');
-                parts.add(login);
-                parts.add(login.substring(0, Math.max(colon, 0)));
-                parts.add(login.substring(colon + 1));
-                addPlaceParts(parts, address.substring(at + 1));
+                int colon = url.indexOf(':', start);
+                addPart(parts, url, start, colon < 0 || colon > at ? at : colon, secret);
+                addPart(parts, url, colon < 0 || colon > at ? at : colon + 1, at, secret);
+                addPlace(parts, url, at + 1, secret);
             }
         }
         return parts;
     }
 
     /** The parts of {@code host:port/path?name=value&name=value#fragment}. The port and a parameter's name are none. */
-    private static void addPlaceParts(Set<String> parts, String place) {
-        String[] fragment = place.trim().split("#", 2);
-        String[] query = fragment[0].split("\\?", 2);
-        String[] path = query[0].split("/", 2);
-        parts.add(path[0].startsWith("[") ? path[0].substring(0, path[0].indexOf(']') + 1) : path[0].split(":", 2)[0]);
-        if (path.length > 1) {
-            parts.add(path[1]);
-            parts.addAll(Arrays.asList(path[1].split("/")));
-        }
-        if (query.length > 1) {
-            for (String parameter : query[1].split("&")) {
-                parts.add(parameter.substring(parameter.indexOf('=') + 1));
+    private static void addPlace(Set<String> parts, String url, int start, BitSet secret) {
+        int hostEnd = authorityEnd(url, start);
+        int port = url.indexOf(':', url.startsWith("[", start) ? Math.max(start, url.indexOf(']', start)) : start);
+        addPart(parts, url, start, port < 0 || port > hostEnd ? hostEnd : port, secret);
+        char inside = '/';
+        for (int i = hostEnd; i < url.length(); ) {
+            char c = url.charAt(i);
+            inside = c == '#' || inside == '#' ? '#' : c == '?' || inside == '?' ? '?' : '/';
+            int from = i + 1;
+            int end = from;
+            while (end < url.length() && inside != '#' && url.charAt(end) != '#'
+                    && (inside == '?' ? url.charAt(end) != '&' : url.charAt(end) != '/' && url.charAt(end) != '?')) {
+                end++;
             }
+            end = inside == '#' ? url.length() : end;
+            int name = inside == '?' ? url.indexOf('=', from) : -1;
+            addPart(parts, url, name < 0 || name >= end ? from : name + 1, end, secret);
+            i = end;
         }
-        if (fragment.length > 1) {
-            parts.add(fragment[1]);
+    }
+
+    private static void addPart(Set<String> parts, String url, int from, int to, BitSet secret) {
+        int first = secret.nextSetBit(from);
+        if (first >= 0 && first < to) {
+            parts.add(url.substring(from, to));
         }
     }
 

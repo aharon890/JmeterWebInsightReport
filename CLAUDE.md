@@ -1078,8 +1078,9 @@ with no `match` resolve to one query, and in a CSV only the component tells thei
 payload series carry `component`. The source's status is `OK`, `PARTIAL` (some series failed,
 others came back: "1 of 8 series failed - first: ...") or `FAILED` (nothing came back).
 `Redaction` masks every secret by value, because the collector is the one place that knows which
-values were secrets; a secret that is an address by its parts too, and each in the spellings a server can answer it in
-(percent, HTML, JSON). A new line of output goes through it. In the report module, `annotation/ServerMetricsMapper`
+values were secrets, in the spellings a server can answer it in (percent, HTML, JSON). What the server or Java said goes
+through `Redaction.answer`, which masks each part of the address that a secret gave as well; never the collector's own words,
+as a part can be as short as a tenant `1`. A new line of output goes through one of the two. In the report module, `annotation/ServerMetricsMapper`
 reads the block, `servermetrics/ServerMetricsPayloadLoader` reads the payload,
 `gate/ServerGateEvaluation` judges, and `template/ServerMetricsPayloadWriter` puts the series into
 the chart data. The merge is in `WebInsightReportGenerator`, so both ingestion paths have it.

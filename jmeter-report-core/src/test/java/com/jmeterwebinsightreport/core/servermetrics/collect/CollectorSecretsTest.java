@@ -305,6 +305,84 @@ class CollectorSecretsTest {
         }
     }
 
+    /**
+     * The parts of a secret address are masked in what the server said, and nowhere else: a tenant "1", a limit "5" or a
+     * login "a" is in every sentence of the collector's own, and in its HTTP status.
+     */
+    @Test
+    void aShortPartOfASecretAddressLeavesTheCollectorsOwnWordsReadable() throws Exception {
+        String[] ends = {"/api/v1?orgId=1&token=" + MARKER, "/api/v1?max=5&token=" + MARKER, "/a/1?token=" + MARKER};
+        for (String end : ends) {
+            for (int status : new int[] {401, 500}) {
+                withServer(status, "tenant 1 of 5, " + MARKER, (base, seen) -> {
+                    String address = base.replace("http://", "http://a:" + MARKER + "-word@") + end;
+                    Written w = collect("${secret.S}", environment("S", address), null);
+                    String sentence = "HTTP " + status + (status == 401
+                            ? " - check the bearer token --prometheus-token-env names" : "") + " (***/";
+                    assertTrue(w.error.startsWith(sentence + "query_range?query=up&start=1700000000&end=1700000060&step=15s): "),
+                            w.error);
+                    assertTrue(w.scrape.startsWith(sentence + "targets?state=active): "), w.scrape);
+                    assertNoPieceOf(MARKER, w.all(), end);
+                });
+            }
+        }
+        Written w = collect("${secret.S}", environment("S", "http://a:1@127.0.0.1:9/api/v1?o=e"), null);
+        assertEquals("GET ***/query_range?query=up&start=1700000000&end=1700000060&step=15s failed: could not connect"
+                + " (ConnectException) - nothing is listening at that address, or it is unreachable from here", w.error);
+    }
+
+    /** What Java's own exception says of a secret address, and a 200 that is no answer, are masked by its parts too. */
+    @Test
+    void aPartOfASecretAddressIsMaskedInJavasWordsAndInARefusalSentAsOk() throws Exception {
+        String address = "http://probe-user:probe-word@orange-host:9090/orange-path/api/v1?t=orange-tenant";
+        PrometheusSource reader = new PrometheusSource((uri, headers) -> {
+            throw new java.io.IOException("orange-host: no such host, asked for /orange-path/api/v1");
+        }, new PrometheusSource.Timing() {
+            @Override public long nowMillis() { return WINDOW.getEnd() + 60_000; }
+            @Override public void sleep(long millis) { }
+        }, environment("S", address), PrometheusSource.Settle.none());
+        Written w = collect(reader, "${secret.S}", environment("S", address), null);
+        assertTrue(w.error.endsWith("failed: IOException: ***: no such host, asked for /***/***/***"), w.error);
+        assertFalse(w.all().contains("orange"), w.all());
+        withServer(200, "{\"status\":\"error\",\"error\":\"no tenant orange-tenant at /orange-path\"}", (base, seen) -> {
+            Written ok = collect("${secret.S}", environment("S", base + "/orange-path/api/v1?t=orange-tenant"), null);
+            assertTrue(ok.scrape.contains("no tenant *** at /***"), ok.scrape);
+            assertFalse(ok.all().contains("orange"), ok.all());
+        });
+    }
+
+    /** A secret that holds only a piece of the address has its parts as well, wherever the piece begins. */
+    @Test
+    void aPartOfAPieceOfTheAddressGivenAsASecretIsMaskedWhereTheServerRepeatsIt() throws Exception {
+        String answer = "no handler for /orange-path/api/v1/query_range?query=up&t=" + MARKER;
+        withServer(404, answer, (base, seen) -> {
+            String host = base.substring("http://".length());
+            String[][] pieces = {
+                    {"http://${secret.S}", host + "/orange-path/api/v1?t=" + MARKER},
+                    {"http://${secret.S}", "probe-user:probe-word@" + host + "/orange-path/api/v1?t=" + MARKER},
+                    {base + "/${secret.S}", "orange-path/api/v1?t=" + MARKER},
+                    {base + "${secret.S}", "/orange-path/api/v1?t=" + MARKER},
+                    {base + "/orange-path/api/v1?${secret.S}", "t=" + MARKER},
+                    {base + "/orange-path/api/v1${secret.S}", "?tenant=probe-tenant&t=" + MARKER}};
+            for (String[] piece : pieces) {
+                Written w = collect(piece[0], environment("S", piece[1]), null);
+                assertTrue(w.error.startsWith("HTTP 404 (") && w.error.contains("no handler for /"), w.error);
+                assertNoPieceOf(MARKER, w.all(), piece[0]);
+                if (piece[1].contains("orange-path")) {
+                    assertFalse(w.all().contains("orange-path"), w.all());
+                }
+            }
+        });
+        // A token is no address: a "/" or an "=" in it cuts it into no parts, in the header as in a parameter.
+        String token = "ab/orange+lamp==";
+        withServer(401, "a cab called ab, lamp: " + token, (base, seen) -> {
+            for (Written w : new Written[] {collect(base + "/api/v1", environment("T", token), "T"),
+                    collect(base + "/api/v1?t=${secret.S}", environment("S", token), null)}) {
+                assertTrue(w.error.endsWith("): a cab called ab, lamp: ***"), w.error);
+            }
+        });
+    }
+
     /** A server repeats what it was sent as its own answer needs it written. */
     @Test
     void aSecretIsMaskedInEverySpellingAServerRepeatsItIn() throws Exception {

@@ -279,7 +279,7 @@ public final class PrometheusSource implements SeriesSource {
             if (last != null) {
                 return Answer.of(last);
             }
-            return Answer.failed("GET " + shown + " failed: " + describe(e));
+            return Answer.failed("GET " + shown + " failed: " + describe(source, e));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return Answer.failed("interrupted while waiting for " + shown);
@@ -316,7 +316,7 @@ public final class PrometheusSource implements SeriesSource {
 
     /** An answer whose body is about to be quoted: masked first, because a quote is cut short and re-spaced. */
     private static Response masked(ServerSource source, Response r) {
-        return new Response(r.status(), masked(source, r.body()));
+        return new Response(r.status(), Redaction.answer(r.body(), source.url(), source.secretValues()));
     }
 
     /**
@@ -393,9 +393,10 @@ public final class PrometheusSource implements SeriesSource {
             if (r.status() != 200) {
                 return ScrapeIntervals.unknown(httpFailure(masked(source, r), shown));
             }
-            return targetsAnswer(r.body());
+            ScrapeIntervals read = targetsAnswer(r.body());
+            return read.known() ? read : targetsAnswer(masked(source, r).body());   // its reason quotes the answer
         } catch (IOException e) {
-            return ScrapeIntervals.unknown("GET " + shown + " failed: " + describe(e));
+            return ScrapeIntervals.unknown("GET " + shown + " failed: " + describe(source, e));
         }
     }
 
@@ -460,6 +461,11 @@ public final class PrometheusSource implements SeriesSource {
      * not get "ConnectException" on one machine and a bare "Connection refused" on another.
      */
     static String describe(IOException e) {
+        return describe(null, e);
+    }
+
+    /** {@link #describe(IOException)} for a request to {@code source}: Java's message with the source's secrets masked. */
+    private static String describe(ServerSource source, IOException e) {
         if (e instanceof RequestRefused) {
             return e.getMessage();
         }
@@ -467,7 +473,8 @@ public final class PrometheusSource implements SeriesSource {
         for (Throwable t = e; t != null && seen.add(t); t = t.getCause()) {
             String message = t.getMessage();
             if (message != null && !message.trim().isEmpty()) {
-                return e.getClass().getSimpleName() + ": " + message;
+                return e.getClass().getSimpleName() + ": " + (source == null ? message
+                        : Redaction.answer(message, source.url(), source.secretValues()));
             }
         }
         if (e instanceof java.net.ConnectException) {

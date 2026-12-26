@@ -110,8 +110,9 @@ an environment variable the collector resolves and masks wherever the URL is wri
 also carry `${env.*}` placeholders.
 
 A secret, the token included, is also masked where the server's answer repeats it: as it is, percent-encoded or decoded,
-or escaped in HTML or JSON. When one secret holds the whole address, its login, host, path and parameter values are each
-masked on their own.
+or escaped in HTML or JSON. Where a secret holds the address or a piece of it (`http://${secret.REST}`), the login, host,
+path steps and parameter values it gave are each masked in that answer too, and in Java's own error text. Not recognised is
+a secret the server cuts short, encodes twice or writes in another case.
 
 An address Java's HTTP client cannot use is a `FAILED` source, said in a sentence, and the payload is written: a
 host name with an underscore (Docker Compose allows one, Java does not: give the service a name or a network alias
