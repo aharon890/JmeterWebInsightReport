@@ -1,6 +1,8 @@
 package com.jmeterwebinsightreport.core.util;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
@@ -8,6 +10,13 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryFlag;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.FileTime;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -250,7 +259,7 @@ class ArtifactPublicationTest {
         assertEquals(0, strayTempFiles());
     }
 
-    /** Windows replaces no read-only file, and deletes none either: the copy of one is read-only too. */
+    /** Windows replaces no read-only file, and deletes none either, so the copy of one may not be read-only. */
     @Test
     void readOnlyChartDataLeavesNoCopyOfItself() throws IOException {
         File data = file("data.js");
@@ -330,6 +339,98 @@ class ArtifactPublicationTest {
         assertTrue(failure.leftBehind().contains(data.getAbsolutePath()), failure.leftBehind());
         assertTrue(failure.leftBehind().contains("No space left on device"), failure.leftBehind());
         assertEquals(0, strayTempFiles());
+    }
+
+    /** A folder where files may be written but their times not be set. */
+    private static final ArtifactPublication.Copier NO_TIMES = new ArtifactPublication.Copier() {
+        @Override
+        public void copy(Path from, Path to) throws IOException {
+            Files.copy(from, to);
+        }
+
+        @Override
+        public void asOldAs(Path file, Path copy) throws IOException {
+            throw new java.nio.file.AccessDeniedException(copy.toString());
+        }
+    };
+
+    /** The copy is whole, and only its time is not the earlier file's: it is the way back all the same (F-829). */
+    @Test
+    void theEarlierChartDataIsPutBackWhereItsTimeCannotBeSet() throws IOException {
+        File data = file("data.js");
+        File html = file("report.html");
+        Files.writeString(data.toPath(), "earlier data");
+        assertTrue(new File(html, "keep").mkdirs(), "a folder that is not empty where the page goes");
+
+        List<ArtifactPublication.Failure> failures = publishAReport(
+                new ArtifactPublication(AtomicFileWriter::publish, NO_TIMES), data, html, file("report.json"));
+
+        assertEquals(1, failures.size());
+        assertEquals(html, failures.get(0).target());
+        assertEquals("earlier data", read(data));
+        assertNull(failures.get(0).leftBehind(), "nothing of this run is left there");
+        assertEquals(0, strayTempFiles());
+    }
+
+    @Test
+    void aReportThatIsPublishedLeavesNoCopyWhereItsTimeCannotBeSet() throws IOException {
+        File data = file("data.js");
+        File html = file("report.html");
+        Files.writeString(data.toPath(), "earlier data");
+
+        assertTrue(publishAReport(new ArtifactPublication(AtomicFileWriter::publish, NO_TIMES), data, html,
+                file("report.json")).isEmpty());
+
+        assertEquals("new data", read(data));
+        assertEquals("new page", read(html));
+        assertEquals(0, strayTempFiles());
+    }
+
+    /**
+     * The same with Windows' own rule on the folder, and with read-only chart data: the rule also stops the read-only
+     * mark from being taken off, and Windows deletes no file that has it (F-829).
+     */
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void aFolderThatRefusesFileTimesKeepsTheEarlierReportAndNoCopy() throws IOException {
+        for (boolean readOnlyData : new boolean[] {false, true}) {
+            Path folder = Files.createDirectory(dir.resolve("read-only-data-" + readOnlyData));
+            File data = new File(folder.toFile(), "data.js");
+            File html = new File(folder.toFile(), "report.html");
+            Files.writeString(data.toPath(), "earlier data");
+            assertTrue(new File(html, "keep").mkdirs());
+            assertTrue(!readOnlyData || data.setReadOnly());
+            AclFileAttributeView rules = Files.getFileAttributeView(folder, AclFileAttributeView.class);
+            List<AclEntry> before = rules.getAcl();
+            List<AclEntry> noTimes = new ArrayList<>(before);
+            noTimes.add(0, AclEntry.newBuilder().setType(AclEntryType.DENY).setPrincipal(Files.getOwner(folder))
+                    .setPermissions(AclEntryPermission.WRITE_ATTRIBUTES)
+                    .setFlags(AclEntryFlag.FILE_INHERIT, AclEntryFlag.DIRECTORY_INHERIT).build());
+            rules.setAcl(noTimes);
+            try {
+                Path probe = Files.writeString(folder.resolve("probe"), "");
+                assertThrows(java.nio.file.AccessDeniedException.class,
+                        () -> Files.setLastModifiedTime(probe, FileTime.fromMillis(0)), "the rule holds");
+                Files.delete(probe);
+
+                ArtifactPublication.Failure failure = publishAReport(new ArtifactPublication(), data, html,
+                        new File(folder.toFile(), "report.json")).get(0);
+
+                assertEquals(readOnlyData ? data : html, failure.target());
+                assertEquals("earlier data", read(data));
+                assertNull(failure.leftBehind(), "read-only data: " + readOnlyData);
+                assertArrayEquals(new String[] {"data.js", "report.html"}, sortedNames(folder), "and no copy of it");
+            } finally {
+                rules.setAcl(before);
+                data.setWritable(true);
+            }
+        }
+    }
+
+    private static String[] sortedNames(Path folder) {
+        String[] names = folder.toFile().list();
+        java.util.Arrays.sort(names);
+        return names;
     }
 
     /** Not every failure is an IOException: whatever ends the move, the copy of the earlier file goes. */
