@@ -24032,9 +24032,11 @@ WIR.serverKpis = (function () {
         return valueAt(values, fraction >= 1 ? values.length : Math.round(values.length * fraction));
     }
 
-    /** A breach budget's level: ceil(p/100 * n), so no larger a share is set aside. Divide FIRST, as Java does. */
-    function nearestRank(values, percentile) {
-        return valueAt(values, Math.ceil(percentile / 100.0 * values.length));
+    /** ServerKpiEvaluator.withinBudget's twin: floor(budget * n) of the worst values are set aside, and this is the
+        worst of the others, so a band is breached only when more than the budget's share of the values breaches it. */
+    function withinBudget(values, budget, high) {
+        var aside = Math.floor(fifteenDigits(budget * values.length));
+        return valueAt(values, high ? values.length - aside : aside + 1);
     }
 
     /**
@@ -24134,10 +24136,7 @@ WIR.serverKpis = (function () {
             if (reducer.over.sustainedForMillis > 0) {
                 return sustained(points, reducer.over.sustainedForMillis, step, high);
             }
-            /* breachBudget b on max is the (1 - b) quantile — the level exceeded at most b of
-               the time — and on min the b quantile. */
-            var quantile = high ? (1 - reducer.over.breachBudget) * 100 : reducer.over.breachBudget * 100;
-            return nearestRank(points.map(function (p) { return p[1]; }), quantile);
+            return withinBudget(points.map(function (p) { return p[1]; }), reducer.over.breachBudget, high);
         }
         switch (reducer.kind) {
             case 'max': return extreme(points, true);
@@ -28685,7 +28684,7 @@ WIR.serverKpis = (function () {
         _serverBandFromJson: serverBandFromJson,
         _parseMillis: parseMillis,
         _formatDuration: formatDuration,
-        _nearestRank: nearestRank,
+        _withinBudget: withinBudget,
         _sustained: sustained,
         _slopePerMinute: slopePerMinute,
         _seriesFor2: findSeries,

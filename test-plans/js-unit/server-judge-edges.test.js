@@ -118,13 +118,31 @@ test('the page reads excludeRampUp as the next run would read the file', () => {
 /* ---- the number ------------------------------------------------------------------------------- */
 
 test('no point is no level, two points are a slope, and ranking leaves the series as it was', () => {
-    assert.ok(Object.is(SK._nearestRank([], 95), NaN));
+    assert.ok(Object.is(SK._withinBudget([], 0.05, true), NaN));
     const values = [3, 1, 2];
-    assert.strictEqual(SK._nearestRank(values, 100), 3);
+    assert.strictEqual(SK._withinBudget(values, 0, true), 3);
     same(values, [3, 1, 2]);
     assert.ok(Object.is(SK._slopePerMinute(at([0, 5])), NaN), 'one point');
     assert.ok(Object.is(SK._slopePerMinute(at([0, 5], [0, 7])), NaN), 'two values at one moment');
     assert.ok(Math.abs(SK._slopePerMinute(at([0, 5], [1, 7])) - 120) < 1e-9, '2 a second');
+});
+
+test('a breach budget is spent only when more than that share of the points is in breach', () => {
+    const cases = require('../../jmeter-report-core/src/test/resources/servermetrics/server-parity-vectors.json').budgetCases;
+    assert.ok(cases.length >= 24, 'the budget cases are gone');
+    const wrong = [];
+    for (const [count, inBreach, breachBudget, breached] of cases) {
+        for (const kind of ['max', 'min']) {
+            const values = Array.from({ length: count }, (_, i) => ((i < inBreach) === (kind === 'max') ? 95 : 10));
+            const status = judge({
+                window: { start: 0, end: (count - 1) * 1000 },
+                instances: [values.map((v, i) => [i * 1000, v])],
+                kpi: Object.assign(over(kind, { breachBudget }), { fail: kind === 'max' ? { gt: 50 } : { lt: 50 } })
+            }).status;
+            if (status !== (breached ? 'FAIL' : 'PASS')) wrong.push([count, inBreach, breachBudget, kind, status].join(' '));
+        }
+    }
+    same(wrong, []);
 });
 
 /* What StatCalculatorLong.getPercentPoint, the class of JMeter's Aggregate Report, answers for the same numbers. */
@@ -156,9 +174,9 @@ test('one peak in every 1,000 points is what p99.9 leaves out, at exactly 1,000 
 
 test('a breach budget sets aside that share of the worst points in either direction', () => {
     const instances = [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v, i) => [i * 1000, v])];
-    // 30 % of 10 points may be worse: the 7th smallest for a maximum, the 3rd smallest for a minimum (nearest rank).
+    // 30 % of 10 points may be worse: three are set aside, so the 4th largest for a maximum, the 4th smallest for a minimum.
     assert.strictEqual(judge({ instances, kpi: over('max', { breachBudget: 0.3 }) }).actual, 7);
-    assert.strictEqual(judge({ instances, kpi: over('min', { breachBudget: 0.3 }) }).actual, 3);
+    assert.strictEqual(judge({ instances, kpi: over('min', { breachBudget: 0.3 }) }).actual, 4);
     assert.strictEqual(judge({ instances, kpi: over('max', { breachBudget: 0 }) }).actual, 10);
     assert.strictEqual(judge({ instances, kpi: over('max', { breachBudget: 1 }) }).actual, 1);
     assert.strictEqual(judge({ instances, kpi: over('min', { breachBudget: 1 }) }).actual, 10);

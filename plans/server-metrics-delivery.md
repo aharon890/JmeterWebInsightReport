@@ -371,8 +371,9 @@ fold (a `failsBuild:false` FAIL exits 0; a `failsBuild:true` FAIL exits 1 under 
   Then `across`: `max` or `avg` of the per-instance numbers. `over` is allowed on `max` and `min`
   only (elsewhere a new `KpiUsability` refusal, BAD_TOLERANCE): `sustainedFor d` on `max` is the
   highest level held for at least `d` — `max over t of min(v on [t, t+d])` — and on `min` the
-  mirror; `breachBudget b` on `max` is the `(1−b)` quantile of the points (the level exceeded at
-  most `b` of the time), on `min` the `b` quantile. A `d` no longer than one step is the plain
+  mirror; `breachBudget b` sets aside the most points that are no more than `b` of them, the highest on
+  `max` and the lowest on `min`, and is the worst of the others: a band is breached only when more
+  than `b` of the points breaches it. A `d` no longer than one step is the plain
   reducer. `divideBy`: the reduced number divided by the named load rule's measured value (its
   `worstJudged().actual()`); the rule missing or NOT_JUDGED → INVALID_RULE / inherited, as above.
   All of this is what `server-parity-vectors.json` pins, vector first.
