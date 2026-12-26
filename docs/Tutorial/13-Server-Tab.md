@@ -177,6 +177,9 @@ jmeter -g "$JTL" -o report \
   -Jwebinsight.report.junit=true
 ```
 
+Prometheus behind a proxy, or with your company's own certificate:
+[Behind a proxy, or with a company certificate](16-Server-Reference.md#behind-a-proxy-or-with-a-company-certificate).
+
 The same steps in a Jenkinsfile, with the token supplied by Jenkins and never written down:
 
 ```groovy

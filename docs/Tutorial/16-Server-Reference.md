@@ -777,6 +777,59 @@ you mean to collect with. Without it the script, and a plugin JAR run from outsi
 `java -jar` or the `.bat`), take the JMeter that `jmeter` on `PATH` belongs to; the script then
 collects with whichever plugin JAR that one holds.
 
+### Behind a proxy, or with a company certificate
+
+`wir-collect --prometheus-url` reaches Prometheus with Java's own HTTP client, so it takes Java's own
+options, given before `-jar`:
+
+| Option | For |
+|---|---|
+| `-Dhttp.proxyHost=…`, `-Dhttp.proxyPort=…` | the proxy, when Prometheus' address begins with `http://` |
+| `-Dhttps.proxyHost=…`, `-Dhttps.proxyPort=…` | the proxy, when it begins with `https://`. The two pairs are separate: `http.proxyHost` alone does nothing for an `https://` address |
+| `-Djavax.net.ssl.trustStore=…` | a trust store file that holds your company's certificate, when Java does not know who issued Prometheus'. The console then says `unable to find valid certification path to requested target` |
+| `-Djavax.net.ssl.trustStorePassword=…` | that file's password. A PKCS12 file, which `keytool` makes by default, cannot be read without it |
+
+One line for every shell. PowerShell cuts an unquoted option at its first dot, and the quotes do no harm
+elsewhere:
+
+```
+java "-Dhttps.proxyHost=proxy.example.internal" "-Dhttps.proxyPort=8080" "-Djavax.net.ssl.trustStore=company-ca.p12" "-Djavax.net.ssl.trustStorePassword=changeit" -jar <JMETER_HOME>/lib/ext/jmeter-web-insight-report-X.Y.Z.jar --jtl results.jtl ...
+```
+
+`keytool`, which comes with Java, makes the trust store from the certificate file your company gives you:
+
+```
+keytool -importcert -noprompt -alias company-ca -file company-ca.crt -keystore company-ca.p12 -storetype PKCS12 -storepass changeit
+```
+
+`wir-collect.sh` and `wir-collect.bat` take no Java option. Put the options in `JAVA_TOOL_OPTIONS`, for that
+step only, because every Java program started with it reads it, JMeter too:
+
+```bash
+# Git Bash, macOS, Linux
+JAVA_TOOL_OPTIONS="-Dhttps.proxyHost=proxy.example.internal -Dhttps.proxyPort=8080" bash wir-collect.sh --jtl results.jtl ...
+```
+
+```powershell
+# PowerShell
+$env:JAVA_TOOL_OPTIONS = "-Dhttps.proxyHost=proxy.example.internal -Dhttps.proxyPort=8080"
+.\wir-collect.bat --jtl results.jtl ...
+Remove-Item Env:JAVA_TOOL_OPTIONS
+```
+
+Java prints the whole variable at every start (`Picked up JAVA_TOOL_OPTIONS: …`), so a password in it ends up in
+the build's log.
+
+**What does not work:**
+
+- The variables `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY`, `JVM_ARGS`, and JMeter's `system.properties`: the
+  collector reads none of them.
+- A proxy that asks for a user and a password. There is no option for it: collect from a machine that reaches
+  Prometheus without it, or export the data and read it with `--csv`.
+
+When the proxy itself is down, the console names Prometheus' address and says `could not connect`, not the proxy: check
+the proxy first.
+
 ---
 
 ## Reference

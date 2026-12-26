@@ -465,7 +465,9 @@ file exported from any of them and converts it to the catalogue's unit.
 
 **Where the metrics come from is never in the file.** It is a flag to `wir-collect`, exactly one of
 `--prometheus-url URL` (with `--prometheus-token-env NAME` naming the variable that holds the
-token), `--recording DIR`, or `--csv FILE [--from TOOL] [--layout wide] [--csv-columns SPEC]
+token; behind a proxy, or with a company certificate, see
+[Tutorial 16](docs/Tutorial/16-Server-Reference.md#behind-a-proxy-or-with-a-company-certificate)),
+`--recording DIR`, or `--csv FILE [--from TOOL] [--layout wide] [--csv-columns SPEC]
 [--component ID] [--time-zone ZONE]` (one row per point: `time,component,metric,instance,value`;
 `--from` reads another tool's metric names and units, `--layout wide` reads Grafana's CSV download,
 a time column and one column per series, `--csv-columns` and `--component` read a long export whose
