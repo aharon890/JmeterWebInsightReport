@@ -639,6 +639,34 @@ class CatalogueTest {
                 failed.earlierIdentity(null, com.jmeterwebinsightreport.core.servermetrics.RateWindow.DEFAULT));
     }
 
+    /**
+     * F-708: a counter some servers make with its first event starts at that event, and Prometheus counts nothing of a
+     * series' first sample: InfluxDB 2's first five failed writes read 0 % and PASS under a limit that fails above 1 %.
+     * No query sees them, so each such failure check says it in its own words, which the picker shows, and Tutorial 15
+     * names them all. InfluxDB 3 is not one: it shows its failure counters at 0 from the start.
+     */
+    @Test
+    void aFailureCheckWhoseCounterBeginsWithTheFirstFailureSaysSo() throws Exception {
+        String tutorial = new String(java.nio.file.Files.readAllBytes(
+                repoFile("docs/Tutorial/15-Server-Catalogue.md")), java.nio.charset.StandardCharsets.UTF_8).replace("\r", "");
+        int from = tutorial.indexOf("#### A counter that begins with its first event");
+        assertTrue(from > 0, "Tutorial 15 has the section");
+        String section = tutorial.substring(from, tutorial.indexOf("\n#### ", from + 1));
+        for (String name : new String[] {"http-service errors.5xx.pct", "influxdb2 write.errors.pct", "influxdb2 query.errors.pct"}) {
+            String[] n = name.split(" ");
+            String said = catalogue.type(n[0]).metric(n[1]).description();
+            assertTrue(said.contains("are not counted: they start its series."), name + ": " + said);
+            assertTrue(section.contains("`" + n[1] + "`"), n[1] + " in " + section);
+        }
+        for (String metric : new String[] {"`requests.produce.failed`", "`compactions.failed`", "`gc.pauses.rate`",
+            "`gc.pause.time.pct`", "created-timestamp-zero-ingestion"}) {
+            assertTrue(section.contains(metric), metric + " in " + section);
+        }
+        for (String name : new String[] {"write.errors.pct", "query.errors.pct"}) {
+            assertFalse(catalogue.type("influxdb3").metric(name).description().contains("start its series"), name);
+        }
+    }
+
     @Test
     void matchExpansion() {
         assertEquals("pg_up", CatalogueMetric.expandMatch("pg_up${match}", null));
