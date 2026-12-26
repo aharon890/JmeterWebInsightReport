@@ -469,19 +469,21 @@
       "targetKind": "sampler",
       "metric": "apdex",
       "unit": "",
-      "status": "PASS",
+      "status": "FAIL",
       "matched": 1,
       "attainment": {
-        "actual": 0.979,
+        "actual": 0.9788,
         "failThreshold": 0.979,
-        "consumed": 1.0,
-        "breached": false
+        "consumed": 1.0003,
+        "breached": true
       },
       "results": [
         {
           "sampler": "GET /api/search",
-          "actual": 0.979,
-          "status": "PASS"
+          "actual": 0.9788,
+          "status": "FAIL",
+          "predicate": "lt",
+          "threshold": 0.979
         }
       ],
       "fail": {
@@ -501,7 +503,7 @@
       "attainment": {
         "actual": 0.98,
         "failThreshold": 0.978,
-        "consumed": 0.999,
+        "consumed": 0.9992,
         "breached": false
       },
       "results": [
@@ -526,15 +528,15 @@
       "status": "WARN",
       "matched": 1,
       "attainment": {
-        "actual": 0.866,
+        "actual": 0.8662,
         "failThreshold": 0.866,
-        "consumed": 1.0,
+        "consumed": 0.9997,
         "breached": false
       },
       "results": [
         {
           "sampler": "POST /api/checkout",
-          "actual": 0.866,
+          "actual": 0.8662,
           "status": "WARN",
           "predicate": "lt",
           "threshold": 0.867
@@ -998,7 +1000,7 @@
       "attainment": {
         "actual": 0.948,
         "failThreshold": 0.9484,
-        "consumed": 1.0004,
+        "consumed": 1.0001,
         "breached": true
       },
       "results": [
@@ -1022,21 +1024,19 @@
       "targetKind": "overall",
       "metric": "apdex",
       "unit": "",
-      "status": "FAIL",
+      "status": "PASS",
       "matched": 1,
       "attainment": {
-        "actual": 0.948,
+        "actual": 0.95,
         "failThreshold": 0.9483,
-        "consumed": 1.0003,
-        "breached": true
+        "consumed": 0.99996,
+        "breached": false
       },
       "results": [
         {
           "sampler": "Whole run",
-          "actual": 0.948,
-          "status": "FAIL",
-          "predicate": "lt",
-          "threshold": 0.9483
+          "actual": 0.95,
+          "status": "PASS"
         }
       ],
       "fail": {
