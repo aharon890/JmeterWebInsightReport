@@ -641,7 +641,9 @@ and another `runId`, unless you give `-g` the same text with `-Jwebinsight.repor
 id the edits the browser kept for the first report are not restored, and a payload collected under the
 first title is refused. A title given with `-Jwebinsight.report.title` (or in a `-q` file) to both
 commands, or none at all, keeps the id. So does `-n -t … -e -o`: there the exporter runs inside the
-same JMeter and is told the listener's title.
+same JMeter and is told the listener's title. The id also moves when the results file hides a request's
+redirects or embedded resources, because `-g` then counts each as a sample:
+[Features](../FEATURES.md#transaction-controller-hierarchy) names the cases.
 
 The server-metrics payload `wir-collect` writes carries the id too, derived from the same JTL, and the
 report refuses a payload whose `runId` is not its own: `wir-collect --test-name` must be the same text

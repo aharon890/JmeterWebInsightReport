@@ -602,7 +602,9 @@ The results file does not hold the title, and `jmeter -g` cannot see the listene
 field. When the run's title came from that field, give the same text to `-g` with
 `-Jwebinsight.report.title` (and to `wir-collect` with `--test-name`). Without it the rebuilt report
 has the default title and another id: edits kept in the browser for the first report are not restored,
-and a `server-metrics.json` collected under the title is refused.
+and a `server-metrics.json` collected under the title is refused. The id also moves when the results
+file hides a request's redirects or embedded resources, because `-g` then counts each as a sample:
+[Features](docs/FEATURES.md#transaction-controller-hierarchy) names the cases.
 
 Filenames bind the four artifacts together, and filenames are not unique per run. A job handed a
 `.json` out of a shared output directory can check it against the HTML beside it.

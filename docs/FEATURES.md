@@ -1667,8 +1667,8 @@ The listener supports distributed runs started as one test — `jmeter -r`, `-R 
 or **Remote Start All** in the GUI. JMeter's controller gives every engine its own copy of the
 test plan, the listener included. The copies of one run work together: the run is **one report**
 over the samples of every engine, written on the controller after the last engine ends, and one
-recorded run data file (`webinsight.report.rundata=true`). It has the same totals and the same
-`runId` as `jmeter -g` over the controller's results file (`-l`).
+recorded run data file (`webinsight.report.rundata=true`). It has the same totals and, given the same
+title, the same [`runId`](#run-identity) as `jmeter -g` over the controller's results file (`-l`).
 
 **Use Remote Start All, not per-host Remote Start.** An engine started individually from the
 GUI is a run of its own to JMeter, and gets a report covering only its own host; two such runs
@@ -1691,14 +1691,15 @@ it did not.
 ### Which samplers the headline numbers cover
 
 The summary tiles and the merged percentiles are computed over **top-level
-samplers**: transaction-controller children are excluded, because their time is already
-counted inside their parent.
+samplers**: transaction-controller children are excluded, and so are a request's own redirects and
+embedded resources, because their time is already counted inside their parent.
 
-That is how JMeter's Aggregate Report counts a transaction with **Generate parent sample** ticked. JMeter's HTML
-report counts the requests inside it as well, so on such a run its Total row is over more samples than this report's.
+That is how JMeter's Aggregate Report in the test plan counts a transaction with **Generate parent sample** ticked, and a
+request with redirects. JMeter's HTML report counts what is inside them as well, so on such a run its Total row is over
+more samples than this report's.
 
 The [Apdex score](#apdex-score) is the one exception. JMeter has an Apdex in its HTML report only, so the run's Apdex counts
-what that report counts, the requests inside a transaction too, and is the same score.
+what that report counts, the requests inside a transaction or another request too, and is the same score.
 
 Auto-hidden utility samplers (names starting `JSR223`, `Debug` or `BeanShell`, case-insensitively,
 and JMeter internals starting `__`) are
