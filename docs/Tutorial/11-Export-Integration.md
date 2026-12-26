@@ -669,13 +669,13 @@ jq -r '.generator.version' out/web-insight-report.json
 
 ## Exit codes and the console markers
 
-The plugin exits non-zero when **it could not do what it was told**. These count:
+The plugin exits non-zero when **it could not do what it was told**. Two switches decide, one for each
+side of the report. These count under `webinsight.report.failonerror`:
 
 | | Example |
 |---|---|
-| it could not produce a complete artifact set | the report itself, its chart data file, or its `.json` or `.xml` sibling could not be written; JMeter ran out of memory building the report |
-| it could not build the gate your file declared | a rule naming an unknown metric; an annotations file that would not load at all; a server assert that cannot run (`INVALID_RULE`) or that names no declared component (unless it is parked); a component with an unknown `type`; a key `serverMetrics` does not take, refused with a sentence naming its replacement (`sources`, `gates`, `packs`, `kpis`, `failsBuild` on a component, `divideBy` on an assert); a `requiresLoad` that cannot be read |
-| a check a server component depended on never ran | a series that could not be collected (`SOURCE_FAILED`) or data below the coverage floor (`LOW_COVERAGE`); a payload named by `-Jwebinsight.report.servermetrics` that is missing, unreadable, another schema's or another run's, when an enabled server assert is declared |
+| it could not produce a complete artifact set | the report itself, its chart data file, its `.json` or `.xml` sibling, or the run data `webinsight.report.rundata=true` asked for could not be written; JMeter ran out of memory building the report |
+| it could not build the client gate your file declared | a client rule that cannot run (`INVALID_RULE`), such as one naming an unknown metric; an annotations file that is missing or would not load at all |
 
 **This is on by default**; `-Jwebinsight.report.failonerror=false` exits 0 instead, and buys back
 the exit code *only* — every marker, finding and banner still appears.
@@ -687,13 +687,20 @@ and JMeter exits 1 on its own. On that path a missing `.json` or `.xml` beside a
 every case above honours it.
 
 **Server data never changes the exit code by default.** The server tab is a bonus on the client
-report: a server assert the file got wrong, a series that could not be collected, coverage under
-the floor and a refused payload are said on stderr as `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - …`,
-at the top of the Server tab, in the CI/CD JSON and in JUnit, and the exit code is the client
-side's. `webinsight.report.server.failonerror=true` makes them fatal (exit 1, marked `CONFIG
-ERROR`). A `serverMetrics` block whose shape does not read (`"asserts": {}`) costs the server side
+report: a server problem is said on stderr as `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - …`, at the top
+of the Server tab, in the CI/CD JSON and in JUnit, and the exit code is the client side's.
+`failonerror` changes nothing here, whichever way it is set. Only
+`webinsight.report.server.failonerror=true`, off by default, makes these fatal (exit 1, marked `CONFIG
+ERROR`):
+
+| | Example |
+|---|---|
+| it could not build the server gate your file declared | a server assert that cannot run (`INVALID_RULE`) or that names no declared component (unless it is parked); a component with an unknown `type`; a key `serverMetrics` does not take, refused with a sentence naming its replacement (`sources`, `gates`, `packs`, `kpis`, `failsBuild` on a component, `divideBy` on an assert); a `requiresLoad` that cannot be read; a server asserts file that is missing |
+| a check a server component depended on never ran | a series that could not be collected (`SOURCE_FAILED`) or data below the coverage floor (`LOW_COVERAGE`); a payload named by `-Jwebinsight.report.servermetrics` that is missing, unreadable, another schema's or another run's, when an enabled server assert is declared |
+
+A `serverMetrics` block whose shape does not read (`"asserts": {}`) costs the server side
 only: the client rules in the same file are read and judged as usual. An annotations file that is
-not JSON at all loses both sides, and is a client `CONFIG ERROR`. Also never fatal:
+not JSON at all loses both sides, and is a client `CONFIG ERROR`. Never fatal, under either switch:
 
 - **No payload at all.** The interim `-n -t` report, before `wir-collect` has run, judges the
   client rules only; the server asserts are simply not evaluated.
@@ -706,7 +713,7 @@ not JSON at all loses both sides, and is a client `CONFIG ERROR`. Also never fat
   the payload records them, and step 3 decides what they mean. It exits 1 only for a usage, input
   or environment fault, when nothing was written.
 
-It is on by default because the alternative exits 0 on every failure mode: a pipeline shaped
+`failonerror` is on by default because the alternative exits 0 on every failure mode: a pipeline shaped
 `jmeter -n -t plan.jmx && publish-report` would stay green with nothing to publish, and CI could
 not detect a missing report without parsing a log file it was never given.
 
@@ -724,7 +731,7 @@ reading `jmeter.log`, which by default has no Console appender at all:
 | `WEB-INSIGHT-REPORT: OK <path>` | stdout | the report was published |
 | `WEB-INSIGHT-REPORT: INCOMPLETE - <reason>` | stderr | the report exists, a sibling does not; the reason names the artifact and why |
 | `WEB-INSIGHT-REPORT: FAILED <reason>` | stderr | no report was published; the reason names what stopped it, and an earlier report in the folder is as it was, unless the reason says otherwise. A run that was judged before that still prints its verdict line, and a listener run still honours `failonassert`. `JMeter ran out of memory (Java heap space)` comes with the heap setting to raise, `JVM_ARGS=-Xmx4g`. The line under it names the exception class |
-| `WEB-INSIGHT-REPORT: CONFIG ERROR - <reason>` | stderr | the artifacts are all there, but the gate is not the one your file declared; the reason says how many checks never ran and why. Printed for the client side, and for the server side under `webinsight.report.server.failonerror=true`; it always means the run exits non-zero (unless `failonerror=false`) |
+| `WEB-INSIGHT-REPORT: CONFIG ERROR - <reason>` | stderr | the artifacts are all there, but the gate is not the one your file declared; the reason says how many checks never ran and why. Printed for the client side, where the run exits non-zero unless `failonerror=false`, and for the server side under `webinsight.report.server.failonerror=true`, where it always does |
 | `WEB-INSIGHT-REPORT: NEXT - <what to do>` | stdout | enabled server asserts are declared and no server data was given to this report: the window to export, the component/metric names, and the command that adds it |
 | `WEB-INSIGHT-REPORT: SKIPPED - <reason>` | stdout | `-n -t … -e -o` with the listener writing into the same `-o` folder: the run's report is already there, so the exporter wrote no second one ([Two report generation paths](#two-report-generation-paths)). A server data file the command named was not read, and the line says so |
 | `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - <reason>` | stderr | server checks the file asked for never ran — a failed collection, coverage under the floor, a server assert that cannot run, a refused payload. The report and the client verdict are complete and the exit code is unchanged |

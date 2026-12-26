@@ -232,10 +232,11 @@ These markers are what a pipeline should grep rather than parsing the block abov
 | `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and the client gate or a server component said FAIL (`-g -o` only; the listener writes it to `jmeter.log`) |
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as JMeter exits, naming the flag that turned this run into exit 1 |
 
-`INCOMPLETE`, `FAILED` and `CONFIG ERROR` exit non-zero by default, `SERVER NOT JUDGED` never does;
-`-Jwebinsight.report.failonerror=false` makes them exit 0. The one exception is a `-g -o` run that
-fails outright: the exporter's exception propagates, and JMeter exits non-zero whatever the flag
-says.
+`INCOMPLETE`, `FAILED` and a client `CONFIG ERROR` exit non-zero by default, `SERVER NOT JUDGED` never
+does; `-Jwebinsight.report.failonerror=false` makes them exit 0. A server problem has its own switch:
+only `-Jwebinsight.report.server.failonerror=true` makes it a `CONFIG ERROR` that exits non-zero, and
+then it does so whatever `failonerror` says. The one exception is a `-g -o` run that fails outright: the
+exporter's exception propagates, and JMeter exits non-zero whatever the flag says.
 
 `CONFIG ERROR` is the one that arrives *with* a complete, readable report — the report is where
 you diagnose the config, and its Asserts and Server tabs say which rule or server assert could not
@@ -490,8 +491,9 @@ jmeter -g results.jtl -o report \
 - Step 3 names the annotations file explicitly: `-g -o` requires an empty output directory, so
   there is nothing for it to auto-detect.
 - `wir-collect` exits **0 whenever it wrote the payload**, whatever each series' status — a dead
-  source or a query that matched nothing is recorded in the payload, and step 3 decides what it
-  means under `failonerror`. It exits 1 only when nothing was written (a usage, input or
+  source or a query that matched nothing is recorded in the payload, and step 3 says what it means:
+  exit 0 by default, 1 for a dead source under `webinsight.report.server.failonerror=true`. It exits 1
+  only when nothing was written (a usage, input or
   environment fault, or an annotations file with nothing to collect), so under `set -e` step 3
   always gets to run.
 - If step 3 sets `-Jwebinsight.report.title`, pass the same text to `wir-collect --test-name`: the
@@ -568,7 +570,8 @@ jq -e '(.gate.failed // 0) == 0 and (.serverStatus // "PASS") != "FAIL"' web-ins
 ```
 
 It refuses a verdict — a breached client rule, or a server component FAILing — and leaves
-configuration errors to the exit code (`failonerror`, on by default). For `failonerror=false` there
+configuration errors to the exit code (`failonerror`, on by default, for the client side;
+`server.failonerror`, off by default, for the server side). For `failonerror=false` there
 is a STRICT line that also refuses every check that never ran. Both are tested on every build;
 [Tutorial 11](docs/Tutorial/11-Export-Integration.md#gating-on-the-gate) explains each, along with `serverComponents[]`, `serverAsserts[]` and the JUnit suites.
 
