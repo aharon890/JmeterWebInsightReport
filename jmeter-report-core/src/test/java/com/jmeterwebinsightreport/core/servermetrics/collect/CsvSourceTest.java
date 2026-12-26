@@ -776,10 +776,10 @@ class CsvSourceTest {
         assertEquals("shop.conns.fraction", conns.getReadAs().getMetric());
         assertEquals("gauge", conns.getReadAs().getKind());
         assertEquals(100.0, conns.getReadAs().getScale());
-        // A rate per second, read as the count of the minute that ends at each row (F-700): 30 a row, and the
-        // file starts with the run.
+        // A rate per second, read as the count of the minute that ends at each row (F-700): 30 a row. The file starts
+        // with the run, and the rows of its first minute read what that minute holds.
         ServerMetricsPayload.SeriesRecord requests = seriesOf(p, "web", "requests");
-        assertEquals(java.util.Arrays.asList(30.0, 60.0, 90.0, 120.0, 120.0), values(requests));
+        assertEquals(java.util.Arrays.asList(120.0, 120.0, 120.0, 120.0, 120.0), values(requests));
         assertEquals("rate", requests.getReadAs().getKind());
         assertEquals(60.0, requests.getReadAs().getScale());
 
@@ -811,13 +811,14 @@ class CsvSourceTest {
 
     @Test
     void aSumPerPeriodIsReadByTheExportsPeriod() throws Exception {
-        // CloudWatch at a 30 s period: a minute holds two of its rows, 600 and 1200, then 1200 and 300. Read by the
+        // CloudWatch at a 30 s period: a minute holds two of its rows, 600 and 1200 (which the first row reads
+        // too, as the run's first minute), then 1200 and 300. Read by the
         // step (15 s) instead of the rows' own spacing, it would hold four.
         long t = WINDOW.getStart();
         ServerMetricsPayload p = collectFrom("cloudwatch", t + ",web,Requests,,600\n"
                 + (t + 30_000) + ",web,Requests,,1200\n" + (t + 60_000) + ",web,Requests,,300\n", shopKpi("requests"));
         ServerMetricsPayload.SeriesRecord requests = seriesOf(p, "web", "requests");
-        assertEquals(java.util.Arrays.asList(600.0, 1800.0, 1500.0), values(requests));
+        assertEquals(java.util.Arrays.asList(1800.0, 1800.0, 1500.0), values(requests));
         assertEquals("sum-per-period", requests.getReadAs().getKind());
     }
 
@@ -989,7 +990,7 @@ class CsvSourceTest {
         assertNotNull(drops, asserted.getSeries().toString());
         assertEquals(CollectionStatus.OK, drops.collectionStatus(), String.valueOf(drops.getError()));
         assertEquals("shop:drops", drops.getResolvedQuery());
-        assertEquals(java.util.Arrays.asList(7.5, 15.0, 22.5, 30.0, 30.0), values(drops));
+        assertEquals(java.util.Arrays.asList(30.0, 30.0, 30.0, 30.0, 30.0), values(drops));
         assertEquals("datadog", drops.getReadAs().getTool());
         assertEquals("shop.drops", drops.getReadAs().getMetric());
         assertEquals("rate", drops.getReadAs().getKind());
@@ -999,7 +1000,7 @@ class CsvSourceTest {
                 + every15s("web", "shop.requests", "", i -> "2"), shopKpi("requests"));
         ServerMetricsPayload.SeriesRecord seen = seriesOf(d1, "web", "drops");
         assertNotNull(seen, d1.getSeries().toString());
-        assertEquals(java.util.Arrays.asList(7.5, 15.0, 22.5, 30.0, 30.0), values(seen));
+        assertEquals(java.util.Arrays.asList(30.0, 30.0, 30.0, 30.0, 30.0), values(seen));
         assertEquals("shop.drops", seen.getReadAs().getMetric());
 
         // A tool the catalogue does not name it in: refused in its words, naming the metric.

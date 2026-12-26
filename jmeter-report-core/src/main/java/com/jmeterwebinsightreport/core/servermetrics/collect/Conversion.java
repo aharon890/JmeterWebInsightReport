@@ -4,7 +4,9 @@ import com.jmeterwebinsightreport.core.servermetrics.ServerKpiEvaluator;
 import com.jmeterwebinsightreport.core.servermetrics.catalogue.ToolName;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
+import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.TreeMap;
@@ -105,17 +107,26 @@ final class Conversion {
      * <p>A row's count is a counter's growth since the row before it, a sum as it is, and a rate times the seconds
      * since the row before it, at most the export's period.
      *
+     * <p>In the run's first minute, and in an instance's own where it starts later, no whole minute lies behind a row
+     * yet. Its rows read what that minute held once it was whole (a run over before that: what it held). As a count
+     * that climbs from 0 they told of a climb that did not happen, in every reducer but {@code max}.
+     *
      * @param runStart the run's start by the clock of the rows. A row inside the run leaves out the rows that ended
      *                 before it: what happened in the minute before the run is not the run's.
+     * @param runEnd   the run's end by the same clock: a row after it completes no first minute
      */
     static TreeMap<Long, Double> countInTheMinute(NavigableMap<Long, Double> rows, ToolName.Kind kind, double scale,
-                                                  long fallbackPeriodMillis, long runStart) {
+                                                  long fallbackPeriodMillis, long runStart, long runEnd) {
         long period = kind == ToolName.Kind.COUNTER ? 0 : period(rows, fallbackPeriodMillis);
         if (kind == ToolName.Kind.GAUGE || (kind != ToolName.Kind.COUNTER && period <= 0)) {
             return toCatalogueUnit(rows, kind, scale, fallbackPeriodMillis);
         }
         TreeMap<Long, Double> out = new TreeMap<>();
         Deque<double[]> minute = new ArrayDeque<>();   // start, end, count
+        List<Long> firstMinute = new ArrayList<>();
+        double wholeFirstMinute = 0;
+        boolean inFirstMinute = true;
+        long wholeAt = 0;
         Long t0 = null;
         double v0 = 0;
         for (Map.Entry<Long, Double> r : rows.entrySet()) {
@@ -148,7 +159,22 @@ final class Conversion {
             for (double[] c : minute) {
                 counted += c[0] >= minuteStart ? c[2] : c[2] * (c[1] - minuteStart) / (c[1] - c[0]);
             }
-            out.put(t, ServerKpiEvaluator.fifteenDigits(counted * scale / 60));
+            double read = ServerKpiEvaluator.fifteenDigits(counted * scale / 60);
+            out.put(t, read);
+            if (inFirstMinute && t >= runStart && t <= runEnd) {
+                if (firstMinute.isEmpty()) {
+                    wholeAt = (long) minute.peek()[0] + 60_000;
+                }
+                // The last row before the minute is whole can hold more than the first after it, whose minute moved on
+                wholeFirstMinute = Math.max(wholeFirstMinute, read);
+                inFirstMinute = t < wholeAt;
+                if (inFirstMinute) {
+                    firstMinute.add(t);
+                }
+            }
+        }
+        for (Long t : firstMinute) {
+            out.put(t, wholeFirstMinute);
         }
         return out;
     }

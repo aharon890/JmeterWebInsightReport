@@ -263,8 +263,9 @@ milliseconds read as seconds.
 and is counted: each row reads what the rows of the 60 seconds before it hold together, so one deadlock reads 1 at a
 row every 10, 15, 30 or 60 seconds. Four things follow:
 
-- A row inside the run leaves out the rows that ended before it. The run's first minute therefore starts at 0 and
-  grows; judge these metrics on `max`, as the catalogue does, not on `avg`.
+- A row inside the run leaves out the rows that ended before it. The rows of the run's first minute therefore all read
+  what that minute held once it was whole, and a steady count reads the same from the first row on, on every reducer. A
+  run shorter than a minute reads what it held.
 - An event counts for the minute after it, so one in the last minute of the ramp-up is still in the first judged rows.
 - With rows a minute apart, a short burst that falls across two of them reads as two halves. Export the tool's own
   rows where you can.

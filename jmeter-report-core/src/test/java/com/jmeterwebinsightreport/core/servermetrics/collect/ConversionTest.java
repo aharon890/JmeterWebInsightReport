@@ -73,14 +73,15 @@ class ConversionTest {
     }
 
     private static Map<Long, Double> minute(TreeMap<Long, Double> rows, ToolName.Kind kind, long runStart) {
-        return Conversion.countInTheMinute(rows, kind, 60, STEP, runStart);
+        return Conversion.countInTheMinute(rows, kind, 60, STEP, runStart, Long.MAX_VALUE);
     }
 
     /** F-700: a count per minute is what the last minute of rows holds, not one row's growth multiplied up. */
     @Test
     void aCountPerMinuteIsTheCountOfTheRowsInTheLastMinute() {
         TreeMap<Long, Double> total = rows(0, 3, 20_000, 4, 40_000, 4, 60_000, 6, 80_000, 6, 100_000, 6, 120_000, 6);
-        Map<Long, Double> counted = rows(20_000, 1, 40_000, 1, 60_000, 3, 80_000, 2, 100_000, 2, 120_000, 0);
+        // The minute from 0 to 60 s holds 3, and is what its own rows read
+        Map<Long, Double> counted = rows(20_000, 3, 40_000, 3, 60_000, 3, 80_000, 2, 100_000, 2, 120_000, 0);
         assertEquals(counted, minute(total, ToolName.Kind.COUNTER, 0));
         // The same events as a sum per period and as a rate per second: 2 in 20 s is 0.1.
         assertEquals(counted, minute(rows(20_000, 1, 40_000, 0, 60_000, 2, 80_000, 0, 100_000, 0, 120_000, 0),
@@ -92,10 +93,31 @@ class ConversionTest {
                 minute(total, ToolName.Kind.COUNTER, 60_000));
     }
 
+    /** The first minute's rows read the minute, not a climb from 0: a steady count is steady from its first row on. */
+    @Test
+    void theRowsOfTheFirstMinuteReadWhatItHoldsWhole() {
+        TreeMap<Long, Double> steady = new TreeMap<>();
+        for (int s = -100; s <= 100; s += 20) {
+            steady.put(s * 1000L, 500.0 + s / 5);   // 4 in every 20 s
+        }
+        Map<Long, Double> inTheRun = new TreeMap<>(minute(steady, ToolName.Kind.COUNTER, 0)).tailMap(0L);
+        assertEquals(rows(0, 12, 20_000, 12, 40_000, 12, 60_000, 12, 80_000, 12, 100_000, 12), inTheRun);
+        // An instance that starts later: its own first minute.
+        assertEquals(rows(520_000, 12, 540_000, 12, 560_000, 12, 580_000, 12),
+                minute(rows(500_000, 0, 520_000, 4, 540_000, 8, 560_000, 12, 580_000, 16), ToolName.Kind.COUNTER, 0));
+        // An event the minute has moved past when it is whole still counts: the row at 0 s reaches back to -25 s.
+        assertEquals(rows(0, 1, 25_000, 1, 50_000, 0.4, 75_000, 0),
+                minute(rows(-25_000, 0, 0, 1, 25_000, 1, 50_000, 1, 75_000, 1), ToolName.Kind.COUNTER, 0));
+        // A run of 30 s: what it held, and nothing of what came after it.
+        assertEquals(rows(0, 6, 15_000, 6, 30_000, 6, 45_000, 12, 60_000, 62),
+                Conversion.countInTheMinute(rows(-15_000, 0, 0, 1, 15_000, 3, 30_000, 6, 45_000, 12, 60_000, 63),
+                        ToolName.Kind.COUNTER, 60, STEP, 0, 30_000));
+    }
+
     @Test
     void aRowThatReachesBackPastTheMinuteGivesItsPartOfIt() {
         // 10 in every 25 s is 24 a minute: the rows at 100, 75 and a part (10 of 25 s) of the one at 50.
-        assertEquals(rows(25_000, 10, 50_000, 20, 75_000, 24, 100_000, 24),
+        assertEquals(rows(25_000, 24, 50_000, 24, 75_000, 24, 100_000, 24),
                 minute(rows(0, 0, 25_000, 10, 50_000, 20, 75_000, 30, 100_000, 40), ToolName.Kind.COUNTER, 0));
         // Rows 5 minutes apart: the average minute of each, as a rate times 60 is.
         assertEquals(rows(300_000, 2.4, 600_000, 0),
@@ -107,11 +129,11 @@ class ConversionTest {
     @Test
     void aResetAndAGapAreCountedInAMinuteAsInARate() {
         // 130 -> 15 is a restart: 15 since. A gap gives no row, and the next value holds its growth.
-        assertEquals(rows(15_000, 30, 30_000, 45), minute(rows(0, 100, 15_000, 130, 30_000, 15), ToolName.Kind.COUNTER, 0));
-        assertEquals(rows(30_000, 60, 45_000, 61),
+        assertEquals(rows(15_000, 45, 30_000, 45), minute(rows(0, 100, 15_000, 130, 30_000, 15), ToolName.Kind.COUNTER, 0));
+        assertEquals(rows(30_000, 61, 45_000, 61),
                 minute(rows(0, 100, 15_000, null, 30_000, 160, 45_000, 161), ToolName.Kind.COUNTER, 0));
         // A rate says nothing about a hole: one period of it counts, not the hole's length.
-        assertEquals(rows(0, 15, 15_000, 30, 60_000, 30), minute(rows(0, 1, 15_000, 1, 60_000, 1), ToolName.Kind.RATE, 0));
+        assertEquals(rows(0, 30, 15_000, 30, 60_000, 30), minute(rows(0, 1, 15_000, 1, 60_000, 1), ToolName.Kind.RATE, 0));
         assertTrue(minute(rows(0, 100), ToolName.Kind.COUNTER, 0).isEmpty());
         // One row has no spacing: the step (15 s) stands in.
         assertEquals(rows(1_000, 30), minute(rows(1_000, 30), ToolName.Kind.SUM_PER_PERIOD, 0));
