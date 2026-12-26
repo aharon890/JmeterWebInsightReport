@@ -617,10 +617,11 @@ See the [documentation site](https://aharon890.github.io/JmeterWebInsightReport/
 See [docs/FEATURES.md](docs/FEATURES.md) for the feature list.
 
 [`reportExample/web-insight-report.html`](reportExample/web-insight-report.html) is a report the
-current build generated, beside the [annotations file](reportExample/report-annotations.json) that
-produced it. `./scripts/refresh-report-example.sh` regenerates both with the three steps above: a
-20-sampler run, `wir-collect --csv`, then `jmeter -g -o`. Its Server tab is judged against **demo
-data** the script generates from the run's own load, not against a measured server.
+plugin generated, beside the [annotations file](reportExample/report-annotations.json) that produced
+it; the report's footer names the version that wrote it. Download it and open it in a browser: GitHub
+shows its source. `./scripts/refresh-report-example.sh` regenerates it with the build in your tree, in
+the three steps above: a 20-sampler run, `wir-collect --csv`, then `jmeter -g -o`. Its Server tab is
+judged against **demo data** the script generates from the run's own load, not against a measured server.
 
 ## Requirements
 
