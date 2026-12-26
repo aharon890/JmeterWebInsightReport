@@ -295,8 +295,9 @@ The quotes keep the shell from reading `${timestamp}` as a variable of its own, 
 
 In bash or PowerShell, unquoted or in double quotes, `${timestamp}` becomes nothing before JMeter ever sees it and the
 report lands as `report_.html`; so it does inside a double-quoted `sh -c "…"`, where the properties file is the way out.
-In cmd single quotes are part of the text: the plugin cannot use such a name, says so in `jmeter.log` only (`Ignoring
-report filename`), and writes `web-insight-report.html`, over the previous run's.
+In cmd single quotes are part of the text: the plugin cannot use such a name, warns (`Ignoring report filename`; a
+listener run writes that to `jmeter.log`, not to the console), and writes `web-insight-report.html`, over the previous
+run's.
 
 Produces: `report_20260321_165234.html` and `report_20260321_165234.json`
 
