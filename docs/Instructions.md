@@ -531,9 +531,9 @@ series and their points, E27's other assert `EMPTY`, and the source recording th
 by Datadog's names — `wir-collect.sh --csv --from datadog` over the committed
 `test-plans/server-catalogue/e27-datadog.csv` with E27's annotations — and checks the payload in
 node: `postgresql.percent_usage_connections`, a 0-1 fraction, read x100 as `connections.used.pct`
-(0.4 is 40); `postgresql.deadlocks`, lock/s, read x60 as `deadlocks` (0.05/s is 3 a minute);
+(0.4 is 40); `postgresql.deadlocks`, lock/s, counted over the minute as `deadlocks` (the one lock reads 1 from its row on);
 `kafka.consumer_lag` read as it is; each series recording the name, kind and scale it was read as
-and every point back to E27's own value; and `up`, which Datadog has no single metric for, read
+and every other point back to E27's own value; and `up`, which Datadog has no single metric for, read
 under the catalogue's own name with no `readAs`. It needs `node` on `PATH` too.
 
 **C45** runs the server asserts file (spec 005) on a real JMeter. The example's annotations are split
