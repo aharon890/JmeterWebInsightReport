@@ -9,9 +9,9 @@
     "startMillis": 1797946697717,
     "endMillis": 1797946703804
   },
-  "totalSamples": 432,
-  "totalErrors": 24,
-  "errorRate": 5.56,
+  "totalSamples": 240,
+  "totalErrors": 18,
+  "errorRate": 7.5,
   "samplers": [
     {
       "name": "Browse",
@@ -53,6 +53,10 @@
       "receivedKbPerSec": 1.81,
       "sentKbPerSec": 1.28,
       "isTransactionController": false,
+      "children": [
+        "Browse item (redirect followed)-0",
+        "Browse item (redirect followed)-1"
+      ],
       "exact": {
         "mean": 33.541666666666664,
         "throughput": 4.185559818625741,
@@ -77,6 +81,7 @@
       "receivedKbPerSec": 1.05,
       "sentKbPerSec": 0.7,
       "isTransactionController": false,
+      "parent": "Browse item (redirect followed)",
       "exact": {
         "throughput": 4.197271773347325,
         "receivedKbPerSec": 1.0452190451206715,
@@ -100,6 +105,7 @@
       "receivedKbPerSec": 0.77,
       "sentKbPerSec": 0.59,
       "isTransactionController": false,
+      "parent": "Browse item (redirect followed)",
       "exact": {
         "mean": 15.458333333333334,
         "throughput": 4.194337644180356,
@@ -361,6 +367,10 @@
       "receivedKbPerSec": 1.75,
       "sentKbPerSec": 1.23,
       "isTransactionController": false,
+      "children": [
+        "GET old link (redirect followed)-0",
+        "GET old link (redirect followed)-1"
+      ],
       "exact": {
         "mean": 33.833333333333336,
         "throughput": 4.179728317659352,
@@ -386,6 +396,7 @@
       "receivedKbPerSec": 0.99,
       "sentKbPerSec": 0.65,
       "isTransactionController": false,
+      "parent": "GET old link (redirect followed)",
       "exact": {
         "mean": 16.791666666666668,
         "throughput": 4.191407614390499,
@@ -410,6 +421,7 @@
       "receivedKbPerSec": 0.76,
       "sentKbPerSec": 0.58,
       "isTransactionController": false,
+      "parent": "GET old link (redirect followed)",
       "exact": {
         "mean": 16.833333333333332,
         "throughput": 4.193604752752053,
@@ -460,6 +472,12 @@
       "receivedKbPerSec": 3.95,
       "sentKbPerSec": 8.17,
       "isTransactionController": false,
+      "children": [
+        "POST product page (embedded resources)-0",
+        "POST product page (embedded resources)-1",
+        "POST product page (embedded resources)-2",
+        "POST product page (embedded resources)-3"
+      ],
       "exact": {
         "throughput": 4.166666666666667,
         "receivedKbPerSec": 3.946940104166667,
@@ -483,6 +501,7 @@
       "receivedKbPerSec": 2.31,
       "sentKbPerSec": 1.96,
       "isTransactionController": false,
+      "parent": "POST product page (embedded resources)",
       "exact": {
         "mean": 24.875,
         "throughput": 4.189944134078212,
@@ -508,6 +527,7 @@
       "receivedKbPerSec": 0.38,
       "sentKbPerSec": 2.11,
       "isTransactionController": false,
+      "parent": "POST product page (embedded resources)",
       "exact": {
         "throughput": 4.226096143687268,
         "receivedKbPerSec": 0.38381537242472263,
@@ -531,6 +551,7 @@
       "receivedKbPerSec": 0.38,
       "sentKbPerSec": 2.11,
       "isTransactionController": false,
+      "parent": "POST product page (embedded resources)",
       "exact": {
         "mean": 1.1666666666666667,
         "throughput": 4.226096143687268,
@@ -556,6 +577,7 @@
       "receivedKbPerSec": 0.9,
       "sentKbPerSec": 2.08,
       "isTransactionController": false,
+      "parent": "POST product page (embedded resources)",
       "exact": {
         "mean": 6.791666666666667,
         "throughput": 4.206098843322818,
@@ -590,25 +612,24 @@
     }
   ],
   "total": {
-    "sampleCount": 432,
-    "errorCount": 24,
-    "errorRate": 5.56,
-    "mean": 27.13,
-    "min": 0.0,
-    "median": 22.0,
-    "p90": 63.0,
-    "p95": 72.0,
-    "p99": 87.0,
+    "sampleCount": 240,
+    "errorCount": 18,
+    "errorRate": 7.5,
+    "mean": 38.68,
+    "min": 11.0,
+    "median": 32.0,
+    "p90": 71.0,
+    "p95": 74.0,
+    "p99": 97.0,
     "max": 110.0,
-    "throughput": 70.97,
-    "receivedKbPerSec": 26.69,
-    "sentKbPerSec": 33.07,
+    "throughput": 39.43,
+    "receivedKbPerSec": 19.6,
+    "sentKbPerSec": 22.97,
     "exact": {
-      "errorRate": 5.555555555555555,
-      "mean": 27.125,
-      "throughput": 70.97092163627403,
-      "receivedKbPerSec": 26.69335006982093,
-      "sentKbPerSec": 33.06900207409233
+      "mean": 38.68333333333333,
+      "throughput": 39.42828979793001,
+      "receivedKbPerSec": 19.600878408904222,
+      "sentKbPerSec": 22.966465418104157
     }
   },
   "assertViolations": [
@@ -647,15 +668,20 @@
     {
       "sampler": "Checkout pay page-2",
       "status": "FAIL"
+    },
+    {
+      "sampler": "Whole run",
+      "scope": "overall",
+      "status": "FAIL"
     }
   ],
   "gate": {
     "status": "FAIL",
-    "declared": 18,
-    "evaluated": 18,
-    "passed": 9,
+    "declared": 20,
+    "evaluated": 20,
+    "passed": 10,
     "warned": 0,
-    "failed": 9,
+    "failed": 10,
     "notJudged": {
       "total": 0,
       "disabled": 0,
@@ -1160,6 +1186,62 @@
         "lt": 25.0
       },
       "criteria": "fail < 25"
+    },
+    {
+      "id": "run-error-rate-over",
+      "description": "the whole run's error rate 18 of 240, 7.5 %, just over 7.49",
+      "target": "Whole run",
+      "targetKind": "overall",
+      "metric": "errorRate",
+      "unit": "%",
+      "status": "FAIL",
+      "matched": 1,
+      "attainment": {
+        "actual": 7.5,
+        "failThreshold": 7.49,
+        "consumed": 1.0013,
+        "breached": true
+      },
+      "results": [
+        {
+          "sampler": "Whole run",
+          "actual": 7.5,
+          "status": "FAIL",
+          "predicate": "gt",
+          "threshold": 7.49
+        }
+      ],
+      "fail": {
+        "gt": 7.49
+      },
+      "criteria": "fail > 7.49 %"
+    },
+    {
+      "id": "run-error-rate-on",
+      "description": "the same on gt 7.5: PASS",
+      "target": "Whole run",
+      "targetKind": "overall",
+      "metric": "errorRate",
+      "unit": "%",
+      "status": "PASS",
+      "matched": 1,
+      "attainment": {
+        "actual": 7.5,
+        "failThreshold": 7.5,
+        "consumed": 1.0,
+        "breached": false
+      },
+      "results": [
+        {
+          "sampler": "Whole run",
+          "actual": 7.5,
+          "status": "PASS"
+        }
+      ],
+      "fail": {
+        "gt": 7.5
+      },
+      "criteria": "fail > 7.5 %"
     }
   ],
   "artifacts": {

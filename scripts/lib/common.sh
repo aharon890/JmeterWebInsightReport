@@ -1636,11 +1636,10 @@ run_counts_against_jmeter() {
             E36)
                 # Real HTTP samples (M-WIR-CALCULATIONS-01): a followed redirect's hops and a page's embedded
                 # resources are sub-results, outside a transaction and inside one. The run report as every live
-                # fixture, and each sub-result row nested under its request, as the listener received it. The -g
-                # rebuild of the file the plan wrote with sub-results off must read the run as the listener did:
-                # totals and runId. The -g rebuild of results.jtl, saved with sub-results, is held sampler by
-                # sampler only: on -g the sub-results outside a transaction are samples of their own and count in
-                # its whole run, where the listener and the Aggregate Report in the plan do not (candidate C-0268).
+                # fixture, and each sub-result row nested under its request, as the listener received it. Both -g
+                # rebuilds must read the run as the listener did, totals and runId: of results.jtl, saved with
+                # sub-results, and of the file the plan wrote without them. The first is held sampler by sampler
+                # and in its nesting as well.
                 local title36 f36 ok36=1
                 title36="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["testName"])' \
                     "$RESULTS_DIR/E36/E36-report.json" 2>/dev/null)"
@@ -1667,7 +1666,9 @@ run_counts_against_jmeter() {
                         --report-html "$RESULTS_DIR/E36/E36-report.html" --output "$out/E36.csv" || fail=1
                     PYTHONIOENCODING=utf-8 "$PYTHON" "$TEST_PLANS/scripts/verify-data-integrity.py" --fixture E36-rebuilt \
                         --report "$out/E36-results-rebuilt/E36-results-rebuilt.json" --every-row "$out/E36-every-row.csv" \
-                        --no-whole-run "the -g rebuild of results.jtl counts the sub-results outside a transaction (C-0268)" \
+                        --in-test-plan "$out/E36-in-test-plan.csv" \
+                        --rebuilt-report "$RESULTS_DIR/E36/E36-report.json" \
+                        --sub-results "$RESULTS_DIR/E36/results.jtl" \
                         --report-html "$out/E36-results-rebuilt/E36-results-rebuilt.html" \
                         --output "$out/E36-rebuilt.csv" || fail=1
                 fi ;;

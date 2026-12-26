@@ -41,7 +41,7 @@ sentKbPerSec: 3.433 KB/s (FAIL)
       </failure>
     </testcase>
   </testsuite>
-  <testsuite name="JMeter Web Insight Report - assertions" tests="18" failures="5" skipped="7">
+  <testsuite name="JMeter Web Insight Report - assertions" tests="20" failures="6" skipped="7">
     <properties>
       <property name="webinsight.runId" value="94c5ad5c4377f86a"/>
     </properties>
@@ -117,6 +117,16 @@ criteria: fail &gt; 1.37 ms
     </testcase>
     <testcase name="pay-png-samples-short" classname="assertions">
       <skipped message="rule matched nothing in this run"/>
+    </testcase>
+    <testcase name="run-error-rate-over" classname="assertions">
+      <failure message="Assertion &apos;run-error-rate-over&apos;: errorRate 7.50 % on Whole run breached &gt; 7.49 % - the whole run&apos;s error rate 18 of 240, 7.5 %, just over 7.49">
+target:   Whole run
+metric:   errorRate
+criteria: fail &gt; 7.49 %
+  [FAIL] Whole run = 7.50 %
+      </failure>
+    </testcase>
+    <testcase name="run-error-rate-on" classname="assertions">
     </testcase>
   </testsuite>
 </testsuites>

@@ -43,14 +43,10 @@ nothing in them nests. It cannot see a transaction the test end cut off when no 
 transaction carries the message, and it does not look at timing: the goldens' plain.jtl is generated,
 and its rows of one thread overlap. Those inputs are committed or generated, and known not to nest.
 
---sub-results <jtl> holds the listener's nesting of a request's own sub-results (a followed redirect's hops, a
-page's embedded resources), which JMeter writes right after their request, renamed "<request>-<n>": the report's
+--sub-results <jtl> holds the nesting of a request's own sub-results (a followed redirect's hops, a page's embedded
+resources), which JMeter writes right after their request, renamed "<request>-<n>", in either report: the report's
 row of each names that request as its `parent`, and the request lists it among its `children`. A file with no such
 row fails, as a check that compared nothing. E36 is the fixture that has them.
-
---no-whole-run <why> compares each sampler and the page's rows but no whole run, and prints why: for a -g report of
-a results file whose whole run is not the listener's (E36's results.jtl, saved with sub-results, counts the
-sub-results outside a transaction as samples of their own on -g; candidate C-0268 asks whether it should).
 
 Usage:
     python verify-data-integrity.py --fixture E02 --report E02-report.json \
@@ -367,7 +363,7 @@ def sub_result_pairs(jtl):
 
 
 def compare_sub_results(fixture, report, pairs):
-    """The listener nests every sub-result under its request (FEATURES.md, "Transaction Controller Hierarchy"): the
+    """Both reports nest every sub-result under its request (FEATURES.md, "Transaction Controller Hierarchy"): the
     report's row of each sub-result names its request as `parent`, and the request lists it among its `children`."""
     results = []
 
@@ -422,8 +418,6 @@ def main():
     p.add_argument('--require-no-nesting', metavar='JTL', help='refuse a file with transaction or sub-result rows')
     p.add_argument('--sub-results', metavar='JTL',
                    help="every renamed sub-result row of this results file nested under its request in the report")
-    p.add_argument('--no-whole-run', metavar='WHY',
-                   help='compare each sampler only, not the whole run, for the reason given (printed)')
     p.add_argument('--output', '-o', help='write every check to this CSV')
     a = p.parse_args()
 
@@ -435,21 +429,14 @@ def main():
             sys.exit(1)
         sys.exit(0)
 
-    if not (a.report and a.every_row and (a.in_test_plan or a.no_whole_run)):
-        p.error('--report, --every-row and --in-test-plan (or --no-whole-run) are required')
-    if a.no_whole_run and (a.in_test_plan or a.rebuilt_report):
-        p.error('--no-whole-run compares no whole run: give it no --in-test-plan and no --rebuilt-report')
+    if not (a.report and a.every_row and a.in_test_plan):
+        p.error('--report, --every-row and --in-test-plan are required')
     report = read_json(a.report, 'the report')
     every_row, every_row_total = read_referee(a.every_row)
     rebuilt = read_json(a.rebuilt_report, 'the rebuilt report') if a.rebuilt_report else None
 
-    if a.no_whole_run:
-        print(f'  [{a.fixture}] the whole run is not compared: {a.no_whole_run}')
-        results = [r for r in compare(a.fixture, report, every_row, every_row_total, (None, None), None)
-                   if r['subject'] != 'whole run' or r['metric'] == 'samples']
-    else:
-        _, in_test_plan_total = read_referee(a.in_test_plan)
-        results = compare(a.fixture, report, every_row, every_row_total, in_test_plan_total, rebuilt)
+    _, in_test_plan_total = read_referee(a.in_test_plan)
+    results = compare(a.fixture, report, every_row, every_row_total, in_test_plan_total, rebuilt)
     if a.sub_results:
         results += compare_sub_results(a.fixture, report, sub_result_pairs(a.sub_results))
     if a.report_html:

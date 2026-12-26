@@ -68,7 +68,7 @@ public class WebInsightReportGenerator {
      *
      * <p>{@link #beginTestRun()} clears it, and the listener calls that when the first host
      * starts — not on every {@code testStarted}, because in distributed mode that fires once per
-     * remote host on one listener instance and clearing per host would defeat the guard in the
+     * remote host for one run and clearing per host would defeat the guard in the
      * only mode where two writers are genuinely likely.
      *
      * <p>Keys are canonicalised and case-folded. {@code getAbsolutePath()} is neither, so two

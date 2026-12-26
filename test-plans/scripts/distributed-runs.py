@@ -25,19 +25,21 @@ fourth sampler; POST order fails on every 4th iteration of each thread. So engin
 and engine b threads x loops x 3, with threads x (loops // 4) errors each.
 """
 import csv
+import gzip
 import io
+import json
 import os
 import re
 import sys
 
-# Known differences, each a candidate of M-WIR-ROBUSTNESS-03: the case stays green while today's behaviour is seen,
-# says so, and FAILs the day it changes (the known-difference pattern of run-family-fh-tests.sh H12). Empty a marker
-# once its difference is gone. WIR_ROBUSTNESS_PLANT=known-gone reads every one as gone.
+# A known difference: the case stays green while today's behaviour is seen,
+# says so, and FAILs the day it changes (the known-difference pattern of run-family-fh-tests.sh H12). Empty the marker
+# once the difference is gone. WIR_ROBUSTNESS_PLANT=known-gone reads it as gone.
 KNOWN = {
-    'one-report-per-engine': 'C-0339',  # each engine has its own listener clone: one report each, to one path
     'max-threads-one-engine': 'C-0340',  # Max Threads is the busiest engine's count, not every engine's together
 }
 PLANT = os.environ.get('WIR_ROBUSTNESS_PLANT', '')
+RUN_DATA = 'report-run-data.jsonl.gz'   # what webinsight.report.rundata=true writes beside report.html
 KILL_AT = 150   # N27 kills engine b once it wrote this many rows of its own
 
 
@@ -141,6 +143,24 @@ def referred(run, name):
 
 def whole(ref):
     return ref is not None and ref[0] > 0 and ref[1] == 0
+
+
+def run_data_samples(path):
+    """The sample records in a recorded run's data, or None when there is no such file to read."""
+    try:
+        with gzip.open(path, 'rt', encoding='utf-8') as f:
+            return sum(1 for line in f if line.strip() and json.loads(line).get('type') == 'sample')
+    except (OSError, ValueError):
+        return None
+
+
+def run_id(path):
+    """The runId of a report's CI/CD JSON, or None."""
+    text = read_text(path)
+    try:
+        return json.loads(text).get('runId') if text else None
+    except ValueError:
+        return None
 
 
 def multiset(rows):
@@ -270,21 +290,17 @@ def check_n26(run, threads, loops):
     if lw is None or oks is None:
         out('N26', 'listener', 'FAIL', 'no listener report or console to read')
     else:
-        one = 'a' if whole(la) else ('b' if whole(lb) else None)
-        seen = one is not None and not whole(lw) and oks == 2
-        k = known('one-report-per-engine', seen)
-        if k == 'KNOWN':
-            out('N26', 'listener', 'KNOWN',
-                'known: %s, %d reports written to one path; the one kept is engine %s\'s own run only (%s), not '
-                'the whole run (%s)' % (KNOWN['one-report-per-engine'], oks, one,
-                                        (la if one == 'a' else lb)[2], lw[2]))
-        elif k == 'GONE':
-            out('N26', 'listener', 'FAIL',
-                'the known difference is gone (%d report(s) announced; whole run: %s): empty '
-                'KNOWN one-report-per-engine and expect one report of the whole run' % (oks, lw[2]))
-        else:
-            out('N26', 'listener', 'PASS' if whole(lw) and oks == 1 else 'FAIL',
-                '%d report(s) announced; against both engines\' own rows: %s' % (oks, lw[2]))
+        part = 'a' if whole(la) else ('b' if whole(lb) else None)
+        out('N26', 'listener', 'PASS' if whole(lw) and oks == 1 else 'FAIL',
+            '%d report(s) announced; against both engines\' own rows: %s%s'
+            % (oks, lw[2], '; it is engine %s\'s own run only' % part if part and not whole(lw) else ''))
+    # the run data recorded beside the report holds every engine's rows too, and is the same run as -g's
+    recorded = run_data_samples(os.path.join(run, 'listener', RUN_DATA))
+    out('N26', 'run-data', 'PASS' if recorded == len(a) + len(b) else 'FAIL',
+        'the listener recorded %s samples; the engines made %d' % (recorded, len(a) + len(b)))
+    ids = [run_id(os.path.join(run, d, 'report.json')) for d in ('listener', 'g')]
+    out('N26', 'run-id', 'PASS' if ids[0] and ids[0] == ids[1] else 'FAIL',
+        'the listener\'s report is run %s, the -g report of the controller\'s file run %s' % (ids[0], ids[1]))
     # Max Threads: every engine's threads together, as the docs count every thread group together
     want = peak_together([os.path.join(run, 'engine-a.read.csv'), os.path.join(run, 'engine-b.read.csv')])
     each = [peak_each(os.path.join(run, 'engine-%s.read.csv' % e)) for e in ('a', 'b')]
@@ -337,24 +353,10 @@ def check_n27(run, threads, loops):
     report = os.path.join(run, 'listener', 'report.json')
     has_report = os.path.exists(report)
     waits = count(os.path.join(run, 'jmeter.log'), 'waiting on 1 more host(s)')
-    la = referred(run, 'listener-vs-a')
-    own_a = set(a)
-    b_in_ctl = sum(1 for r in ctl if r not in own_a)
-    seen = has_report and whole(la) and not waits
-    k = known('one-report-per-engine', seen)
-    if k == 'KNOWN':
-        out('N27', 'listener', 'KNOWN',
-            'known: %s, a report of engine a\'s own run only (%s) and no WARN, where FEATURES.md says no report and '
-            'a WARN; engine b\'s %d rows that reached the controller are in no report'
-            % (KNOWN['one-report-per-engine'], la[2], b_in_ctl))
-    elif k == 'GONE':
-        out('N27', 'listener', 'FAIL',
-            'the known difference is gone (report %s, WARN %s time(s)): empty KNOWN one-report-per-engine and '
-            'expect no report and the WARN once' % ('written' if has_report else 'not written', waits))
-    else:
-        out('N27', 'listener', 'PASS' if not has_report and waits == 1 else 'FAIL',
-            'report %s; the WARN "waiting on 1 more host(s)" %s time(s)'
-            % ('written' if has_report else 'not written', waits))
+    named = count(os.path.join(run, 'jmeter.log'), 'waiting on 1 more host(s) [127.0.0.1:45751]')
+    out('N27', 'listener', 'PASS' if not has_report and waits == 1 and named == 1 else 'FAIL',
+        'report %s; the WARN "waiting on 1 more host(s)" %s time(s), naming engine b %s time(s)'
+        % ('written' if has_report else 'not written', waits, named))
     # the controller's file: a last row cut short is refused by JMeter's reader, naming the line
     raw = read_text(os.path.join(run, 'results.jtl')) or ''
     cut = bool(raw) and not raw.endswith('\n')
