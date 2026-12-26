@@ -39,6 +39,12 @@ function assertsFor(tool, chartData) {
 }
 let toolCases = 0;
 
+/** ReportDataSerializer.apdex: the three decimals a score is shown with and, where they differ, the score to judge. */
+function apdexOnThePage(score) {
+    const shown = Math.round(score * 1000) / 1000;
+    return shown === score ? { apdex: shown } : { apdex: shown, exact: { apdex: score } };
+}
+
 /** The vector file's sampler shape → the payload shape the client evaluator reads. */
 function payloadFrom(v) {
     const samplers = v.samplers.map((s) => Object.assign({
@@ -55,12 +61,11 @@ function payloadFrom(v) {
         max: s.max,
         stdDev: s.stdDev,
         throughput: s.throughput,
-        apdex: s.apdex,
         meanLatency: s.meanLatency,
         meanConnectTime: s.meanConnectTime,
         receivedBytesPerSec: s.receivedBytesPerSec,
         sentBytesPerSec: s.sentBytesPerSec
-    }, s.parent ? { parent: s.parent } : {}));
+    }, apdexOnThePage(s.apdex), s.parent ? { parent: s.parent } : {}));
 
     // The whole run, as OverallMetrics defines the population: the run's own row when the vectors
     // give one (counted per sample; mixedNameRun), else the top-level rows, a transaction child's
@@ -74,7 +79,7 @@ function payloadFrom(v) {
         samplers,
         errorSummaries: v.errorSummaries || [],
         hiddenSamplers: v.hiddenSamplers,
-        overall: {
+        overall: Object.assign({
             totalSamples,
             errorRate: totalSamples ? (totalErrors * 100) / totalSamples : 0,
             duration: durationSeconds,
@@ -82,14 +87,12 @@ function payloadFrom(v) {
             mean: totalSamples
                 ? topLevel.reduce((n, s) => n + s.mean * s.sampleCount, 0) / totalSamples : 0,
             throughput: durationSeconds > 0 ? totalSamples / durationSeconds : 0,
-            apdex: totalSamples
-                ? Math.round((topLevel.reduce((n, s) => n + s.apdex * s.sampleCount, 0)
-                    / totalSamples) * 100) / 100 : 0,
             median: v.wholeRun ? v.wholeRun.median : 0,
             p90: v.wholeRun ? v.wholeRun.p90 : 0,
             p95: v.wholeRun ? v.wholeRun.p95 : 0,
             p99: v.wholeRun ? v.wholeRun.p99 : 0
-        },
+        }, apdexOnThePage(totalSamples
+            ? topLevel.reduce((n, s) => n + s.apdex * s.sampleCount, 0) / totalSamples : 0)),
         assertPercentiles: v.extraPercentiles || {}
     };
 }

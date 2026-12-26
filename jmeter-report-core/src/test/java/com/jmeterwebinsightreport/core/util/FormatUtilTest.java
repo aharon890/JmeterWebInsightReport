@@ -52,6 +52,8 @@ class FormatUtilTest {
         assertEquals("1234.00", FormatUtil.formatTwoDecimals(1234));
         assertEquals("1.000", FormatUtil.formatApdex(1.0));
         assertEquals("0.948", FormatUtil.formatApdex(0.948));
+        assertEquals("0.948", FormatUtil.formatApdex((1101 + 74 / 2.0) / 1200), "0.948333");
+        assertEquals("0.667", FormatUtil.formatApdex(2.0 / 3));
         assertEquals("0.500", FormatUtil.formatApdex(0.5));
     }
 

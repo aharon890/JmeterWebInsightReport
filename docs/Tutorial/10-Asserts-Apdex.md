@@ -464,9 +464,11 @@ field: `loadValidity.target must be a finite number, not NaN`.
 
 Apdex scores each sample against two thresholds, **T** and **F**: satisfied at or under T, tolerating at or
 under F, frustrated beyond — and a failed sample is frustrated whatever its time. A sampler's
-score is `(satisfied + tolerating / 2) / samples`, to three decimals; the whole run's is the same
+score is `(satisfied + tolerating / 2) / samples`; the whole run's is the same
 over every row of the results file, the requests inside a **Generate parent sample** transaction as well as the
-transaction, as JMeter's HTML report counts them.
+transaction, as JMeter's HTML report counts them. The tables show it with three decimals, as JMeter's HTML report
+does; a rule is judged on the score itself. A score of 0.949541 reads 0.950 in the table and fails `"lt": 0.95`,
+and the assert names enough digits to show why (`0.9495`).
 
 T and F are JMeter's own, the ones its HTML report uses: `jmeter.reportgenerator.apdex_satisfied_threshold` (500 ms)
 and `jmeter.reportgenerator.apdex_tolerated_threshold` (1500 ms). `-Jwebinsight.apdex.threshold` sets T for this report

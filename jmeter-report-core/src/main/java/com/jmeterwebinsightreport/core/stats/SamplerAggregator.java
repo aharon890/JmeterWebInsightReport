@@ -265,10 +265,10 @@ class SamplerAggregator {
                     tolerating = okCount * toleratingFraction;
                 }
             }
-            // Three decimals, as JMeter's HTML report writes an Apdex (toFixed(3)), rounded once.
+            // The score itself: a rule is judged on it (F-117), and FormatUtil rounds it where it is shown.
             // No score (NaN) for transactions with nothing inside them alone: JMeter gives them no row.
             stats.setApdexScore(apdexSampleCount == 0 ? Double.NaN
-                    : Math.round((satisfied + tolerating / 2.0) / apdexSampleCount * 1000.0) / 1000.0);
+                    : (satisfied + tolerating / 2.0) / apdexSampleCount);
             stats.setApdexSampleCount(apdexSampleCount);
             stats.setApdexSatisfied(satisfied);
             stats.setApdexTolerating(tolerating);

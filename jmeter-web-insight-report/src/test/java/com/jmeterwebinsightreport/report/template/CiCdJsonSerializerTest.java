@@ -681,6 +681,19 @@ class CiCdJsonSerializerTest {
     }
 
     @Test
+    void anApdexIsWrittenWithThreeDecimals() throws JsonProcessingException {
+        ReportData data = createReportData("Apdex Test", 60000, 1000, 0);
+        SamplerStatistics stat = new SamplerStatistics();
+        stat.setSamplerName("API Call");
+        stat.setSampleCount(1200);
+        stat.setApdexScore((1101 + 74 / 2.0) / 1200);
+        data.setSamplerStatistics(new java.util.ArrayList<>(java.util.Collections.singletonList(stat)));
+
+        JsonNode json = objectMapper.readTree(serializer.serialize(data, null, AssertionStatus.PASS));
+        assertEquals("0.948", json.get("samplers").get(0).get("apdex").asText(), "0.948333, as JMeter's report writes it");
+    }
+
+    @Test
     void serialize_includesApdexScore() throws JsonProcessingException {
         ReportData data = createReportData("Apdex Test", 60000, 1000, 0);
         SamplerStatistics stat = createSamplerStats("GET /api/users", 1000,

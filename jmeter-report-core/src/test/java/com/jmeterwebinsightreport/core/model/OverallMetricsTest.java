@@ -86,21 +86,19 @@ class OverallMetricsTest {
     }
 
     @Test
-    void apdexIsSampleWeightedAndRoundedLikeThePerSamplerScores() {
-        // (0.9*300 + 0.5*100) / 400 = 0.8 exactly; the rounding matters because every
-        // per-sampler score on the page is already 3 dp (JMeter's HTML report writes an Apdex with
-        // three decimals), and an unrounded overall beside them reads as a defect.
+    void apdexIsSampleWeightedWhenTheStatisticsCarryNoCounts() {
+        // (0.9*300 + 0.5*100) / 400 = 0.8 exactly
         OverallMetrics m = OverallMetrics.of(data(10_000, 4,
                 stat("a", 300, 0, 100, 200, 5, 0.9),
                 stat("b", 100, 0, 100, 200, 5, 0.5)));
 
         assertEquals(0.8, m.getApdex(), 0.0001);
 
-        OverallMetrics rounded = OverallMetrics.of(data(10_000, 4,
+        OverallMetrics uneven = OverallMetrics.of(data(10_000, 4,
                 stat("a", 1, 0, 100, 200, 5, 0.333),
                 stat("b", 2, 0, 100, 200, 5, 0.777)));
         // (0.333 + 0.777 * 2) / 3 = 0.629
-        assertEquals(0.629, rounded.getApdex(), 1e-9);
+        assertEquals(0.629, uneven.getApdex(), 1e-9);
     }
 
     @Test
@@ -159,8 +157,8 @@ class OverallMetricsTest {
     @Test
     void apdexIsComputedFromTheCountsWhenTheStatisticsCarryThem() {
         // a: 0 satisfied of 3, score 0.000. b: 1 satisfied and 2 tolerating of 3, (1 + 1) / 3 =
-        // 0.6667, shown as 0.667. From the scores the run is 0.3335, rounded again to 0.334; from
-        // the counts it is (1 + 2 / 2) / 6 = 0.3333, rounded once to 0.333 (B4).
+        // 0.6667, here as 0.667. From the scores the run is 0.3335, shown 0.334; from the counts it is
+        // (1 + 2 / 2) / 6 = 0.3333, shown 0.333 (B4).
         SamplerStatistics a = stat("a", 3, 0, 100, 200, 5, 0.0);
         a.setApdexSatisfied(0);
         a.setApdexTolerating(0);
@@ -168,7 +166,7 @@ class OverallMetricsTest {
         b.setApdexSatisfied(1);
         b.setApdexTolerating(2);
 
-        assertEquals(0.333, OverallMetrics.of(data(10_000, 4, a, b)).getApdex(), 1e-9);
+        assertEquals(1.0 / 3, OverallMetrics.of(data(10_000, 4, a, b)).getApdex(), 1e-9);
     }
 
     @Test
@@ -178,8 +176,8 @@ class OverallMetricsTest {
         a.setApdexTolerating(0);
         SamplerStatistics b = stat("b", 3, 0, 100, 200, 5, 0.667);   // assembled: no counts
 
-        // (0 * 3 + 0.667 * 3) / 6 = 0.3335, rounded to 0.334
-        assertEquals(0.334, OverallMetrics.of(data(10_000, 4, a, b)).getApdex(), 1e-9);
+        // (0 * 3 + 0.667 * 3) / 6
+        assertEquals(0.3335, OverallMetrics.of(data(10_000, 4, a, b)).getApdex(), 1e-9);
     }
 
     @Test

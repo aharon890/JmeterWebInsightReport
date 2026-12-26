@@ -13,6 +13,7 @@ import com.jmeterwebinsightreport.core.model.TimeSeriesBucket.SamplerBucketData;
 import com.jmeterwebinsightreport.core.assertion.SamplerVerdicts;
 import com.jmeterwebinsightreport.core.assertion.AssertionStatus;
 import com.jmeterwebinsightreport.report.annotation.ReportAnnotations;
+import com.jmeterwebinsightreport.core.util.FormatUtil;
 
 import java.io.IOException;
 import java.time.Instant;
@@ -318,7 +319,7 @@ public class ReportDataSerializer {
         // add up the rows' own rates.
         overall.put("receivedBytesPerSec", round2(m.getReceivedBytesPerSec()));
         overall.put("sentBytesPerSec", round2(m.getSentBytesPerSec()));
-        overall.put("apdex", valueOrAbsent(m.getApdex()));
+        apdex(overall, exact, m.getApdex());
         overall.put("duration", round2(m.getDurationSeconds()));
         overall.put("maxThreads", m.getMaxThreads());
         exact(exact, "mean", m.getMean());
@@ -635,7 +636,7 @@ public class ReportDataSerializer {
                 s.put("meanLatency", round2OrAbsent(stat.getMeanLatency()));
                 exact(exact, "meanConnectTime", stat.getMeanConnectTime());
                 exact(exact, "meanLatency", stat.getMeanLatency());
-                s.put("apdex", valueOrAbsent(stat.getApdexScore()));
+                apdex(s, exact, stat.getApdexScore());
                 if (!exact.isEmpty()) {
                     s.put("exact", exact);
                 }
@@ -935,6 +936,15 @@ public class ReportDataSerializer {
         }
     }
 
+    /** An Apdex: the three decimals it is shown with, and the score a rule is judged on where they differ (F-117). */
+    private static void apdex(Map<String, Object> entry, Map<String, Object> exact, double score) {
+        Double shown = apdexOrAbsent(score);
+        entry.put("apdex", shown);
+        if (shown != null && shown != score) {
+            exact.put("apdex", score);
+        }
+    }
+
     /** round2 that preserves null (absent metric) so it serializes as JSON null, not 0. */
     private static Double round2OrNull(Double value) {
         return value == null ? null : round2(value);
@@ -953,8 +963,8 @@ public class ReportDataSerializer {
         return Double.isNaN(value) ? null : round2(value);
     }
 
-    /** The value as it is, or null when there is none: an Apdex is rounded where it is computed. */
-    static Double valueOrAbsent(double value) {
-        return Double.isNaN(value) ? null : value;
+    /** An Apdex score at three decimals, or null when there is none. */
+    static Double apdexOrAbsent(double score) {
+        return Double.isNaN(score) ? null : FormatUtil.roundApdex(score);
     }
 }
