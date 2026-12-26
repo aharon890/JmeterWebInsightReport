@@ -955,7 +955,8 @@ be a whole number of the collection's steps, and of the data's own spacing when 
 One no longer than a step is the plain reducer.
 `"0s"` is refused: a level held for no time is the reducer without a tolerance, so remove
 `reduce.over` instead.
-`breachBudget` is a fraction: 2% is `0.02`.
+`breachBudget` is a fraction: 2% is `0.02`. A budget of `1` still judges the best point, so it fails when every point is
+in breach.
 
 These shapes are **warnings, not refusals**, because the verdicts are still correct: a warn band the
 fail band already covers; a downward band at or below zero on a reducer other than `slope` (a gauge

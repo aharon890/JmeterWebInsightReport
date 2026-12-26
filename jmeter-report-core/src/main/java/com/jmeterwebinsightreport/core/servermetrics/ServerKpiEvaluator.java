@@ -865,7 +865,8 @@ public final class ServerKpiEvaluator {
      * A breach budget's level: the {@code floor(budget × n)} worst values are set aside, and this is the worst of
      * the others, so a band is breached only when more than the budget's share of the values breaches it. Counted
      * at {@link #fifteenDigits}, or 0.29 of 100 is 28.999999999999996 and one value too few is set aside (F-705).
-     * Not {@link #percentile}, whose rank rounds and may leave out one point more.
+     * Not {@link #percentile}, whose rank rounds and may leave out one point more. A budget of 1 leaves no others: the
+     * best point is judged, so it fails when every point is in breach.
      */
     static double withinBudget(List<Double> values, double budget, boolean high) {
         long aside = (long) Math.floor(fifteenDigits(budget * values.size()));
