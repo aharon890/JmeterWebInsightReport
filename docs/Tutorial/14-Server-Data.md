@@ -233,7 +233,8 @@ with the times your monitoring tool shows.
 | console: `WARNING component db: every catalogue metric it asks for (3) came back empty` | nothing in the source answers for that component | its `match`, or whether its exporter is collected at all |
 | `NOT JUDGED` (`SOURCE_FAILED`) — "…has 6 cells where the header has 5" | an unquoted `,` inside a value (`90,9`) | a `.` decimal point, or quote the cell |
 | `NOT JUDGED` (`SOURCE_FAILED`) — "…none inside the run…" | the times miss the run | [Lining up](#lining-up-the-data-with-the-run) |
-| chip `Server NOT JUDGED`, its tooltip saying the payload was refused | the payload belongs to another run, or the CSV could not be read | the tab says which |
+| chip `Server NOT JUDGED`, its tooltip saying the payload was refused | the payload belongs to another run, the file is empty, or the collector refused it (a reader option it cannot use, such as a `step` that is no duration) | the tab says which |
+| `NOT JUDGED` (`SOURCE_FAILED`): "the header has no … column", "the delimiter is ';' and only ',' is read", "… is UTF-16" | the CSV itself could not be read | a header with `time`, `component`, `metric` and `value`, commas between the cells, saved as UTF-8 |
 | the report says nothing was declared, and the console printed `CONFIG ERROR - JMeter received a property named "webinsight"` | PowerShell split an unquoted `-J` | put the settings in `run.properties`, or quote each `-J` |
 | `WARNING — … holds a control character` | a single backslash in a properties-file path | forward slashes |
 | JMeter: "Cannot write to '…' as folder is not empty" | Tools › Generate HTML report's output folder, or `jmeter -g`'s `-o`, already holds files (the Rebuild button writes over its report and needs no new folder) | a new folder |
