@@ -1512,7 +1512,7 @@ function twoDecimalsText(v) {
     return WIR.javaText.decimalFormat(v == null || isNaN(v) ? 0 : v, 2);
 }
 
-/* A whole run's figures (totalRowFigures) as the Samplers Σ Total row writes them, Samples to Sent KB/s,
+/* A whole run's figures (totalRowFigures) as the Samplers Σ Total row writes them, # Samples to Sent KB/sec,
    each cell as the rows below it are, never in the reader's language (it took the browser's: a German
    reader saw 7.225 and 218,56 above rows reading 2766 and 219). The Compare tab's Σ Total row and the
    Notes tab's What Changed rows write a whole run through this too, so it reads the same wherever it is
@@ -3092,10 +3092,10 @@ function initErrorBreakdownCharts(data) {
  * their headers now, as decorateErrorTable finds Class. The error tables cannot be reordered, so
  * a header's place is fixed for the life of the page.
  *
- * Which rows: the ones shown — not those the search or a × hides. Each row's % of Errors divides by
- * every failed request and its % of All Samples by every request (a transaction's own result left
+ * Which rows: the ones shown — not those the search or a × hides. Each row's % in errors divides by
+ * every failed request and its % in all samples by every request (a transaction's own result left
  * out of both, as JMeter's HTML report leaves it out, E3); the Total divides its count by the same
- * two. So its Count is the sum of the Count column above it, its percentages are that count's exact
+ * two. So its Number of errors is the sum of that column above it, its percentages are that count's exact
  * share of each — the sum of their column up to each row's own rounding to two decimals — and it
  * says 100.00% of errors only when every row is in it. A Total of every row would sit under rows
  * that add up to less whenever one is hidden, with nothing on screen to say why. So when not every

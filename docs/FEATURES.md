@@ -164,9 +164,11 @@ A report remembers your choices in the browser that opened it (localStorage), ne
 
 - **For every report, so the next one opens the same way:** the theme, the palette, colour-blind mode, the line
   thickness, which filter rows are shown, and Show transaction details. These are the reader's own.
-- **For this report alone:** custom sampler colours, filter presets, the charts' order and hidden charts, the charts a
-  Samplers row opens, the column order and widths, and each table's sort, grouping, hidden rows and hidden columns. These
-  come from this run's samplers and columns. The interim report and its rebuild are one run, so they share them.
+- **For this report alone:** custom sampler colours, filter presets, the order of the charts you dragged, the Timeline's
+  hidden charts, the charts a Samplers row opens, the column order and widths, and each table's sort, grouping, hidden
+  rows and hidden columns. These come from this run's samplers and columns. The interim report and its rebuild are one
+  run, so they share them. Hiding a chart on the Errors or the Compare tab is not remembered by itself, only together
+  with a chart dragged there afterwards.
 
 Up to 5.2.1 the choices of the second group, bar each table's sort, grouping, hidden rows and columns, were kept for every
 report. A newer report does not take them over, as nothing says which report they were made in; a report made by 5.2.1 or

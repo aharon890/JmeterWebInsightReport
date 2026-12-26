@@ -250,7 +250,7 @@ public final class GateEvaluation {
      * had not been folded into the gate.
      *
      * <p>Keyed by canonical metric name, over the {@code scope: "overall"} rules only: the cards are the whole run's
-     * figures ("P95, whole run"), so their badge is the verdict on that figure. It used to fold every rule on the
+     * figures ("95% Line, whole run"), so their badge is the verdict on that figure. It used to fold every rule on the
      * metric, a named-sampler rule and a pattern rule included, and showed a sampler's FAIL beside a whole-run p95
      * no rule had judged (the re-test of 16 Dec 2026, F-014). A sampler's verdict is on its own row of the Samplers
      * table. A metric no whole-run rule mentions gets no badge, because nothing judged it — that is the
