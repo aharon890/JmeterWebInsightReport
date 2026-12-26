@@ -2,7 +2,10 @@ package com.jmeterwebinsightreport.core.servermetrics.collect;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
 import java.util.regex.Pattern;
 
 /**
@@ -86,7 +89,12 @@ public final class Redaction {
     /**
      * {@code url} without the userinfo of a {@code scheme://} authority: everything from after
      * {@code ://} up to and including the last {@code @} before the first {@code /}, {@code ?} or
-     * {@code #}. An {@code @} in the path or the query is not userinfo and is left alone.
+     * {@code #} - or, where the password holds one of those three unescaped, up to the {@code @} after it
+     * ({@link #loginCutShort}). Any other {@code @} in the path or the query is not userinfo and is left alone.
+     *
+     * <p>One case cannot be told apart: {@code http://bob:12/34@host} may be a login whose password begins with digits,
+     * or a host, a port and a path with an {@code @} in it. It is not cut, and what stands before the {@code @} is
+     * written as {@link #MASK}.
      */
     static String stripAuthorityUserInfo(String url) {
         int scheme = url.indexOf("://");
@@ -94,33 +102,79 @@ public final class Redaction {
             return url;
         }
         int start = scheme + 3;
-        int end = url.length();
+        int end = authorityEnd(url, start);
+        int at = url.lastIndexOf('@', end - 1);
+        if (at < start && loginCutShort(url)) {
+            at = url.lastIndexOf('@');
+        }
+        if (at >= start) {
+            return url.substring(0, start) + url.substring(at + 1);
+        }
+        if (url.substring(start, end).indexOf(':') > 0 && end < url.length() && url.charAt(end) == '/') {
+            int pathEnd = end;
+            while (pathEnd < url.length() && url.charAt(pathEnd) != '?' && url.charAt(pathEnd) != '#') {
+                pathEnd++;
+            }
+            int inPath = url.lastIndexOf('@', pathEnd - 1);
+            if (inPath > end) {
+                return url.substring(0, start) + MASK + url.substring(inPath);
+            }
+        }
+        return url;
+    }
+
+    /** Where the authority that begins at {@code start} ends: the first {@code /}, {@code ?} or {@code #}, or the end. */
+    private static int authorityEnd(String url, int start) {
         for (int i = start; i < url.length(); i++) {
             char c = url.charAt(i);
             if (c == '/' || c == '?' || c == '#') {
-                end = i;
-                break;
+                return i;
             }
         }
-        int at = url.lastIndexOf('@', end - 1);
-        return at < start ? url : url.substring(0, start) + url.substring(at + 1);
+        return url.length();
+    }
+
+    /** A host, or an IPv6 address in brackets, and a port of digits or a placeholder: what an authority with no login is. */
+    private static final Pattern HOST_AND_PORT = Pattern.compile("(?:\\[[^\\]]*]|[^:]*)(?::(?:\\d*|.*\\$\\{.*))?");
+
+    /**
+     * True for {@code scheme://name:pass/word@host}: a login whose password holds an unescaped {@code /}, {@code ?} or
+     * {@code #}, which ends the authority before its {@code @}. What is left there, {@code name:pass}, is no host and
+     * port, and an {@code @} follows. A URL parser reads no login in it, so the rules that look for one passed it by,
+     * and the address was written whole, password included.
+     */
+    public static boolean loginCutShort(String url) {
+        int scheme = url == null ? -1 : url.indexOf("://");
+        if (scheme < 0) {
+            return false;
+        }
+        int start = scheme + 3;
+        int end = authorityEnd(url, start);
+        String authority = url.substring(start, end);
+        return authority.indexOf('@') < 0 && url.indexOf('@', end) >= 0 && !HOST_AND_PORT.matcher(authority).matches();
     }
 
     /**
      * {@code text} with every one of {@code secrets} replaced by {@link #MASK}, wherever it
      * occurs. Every non-empty value is masked whatever its length: a one-character secret would
      * mask every occurrence of that character in a URL, which is a cosmetic cost on display text
-     * — the alternative is a secret in every artifact the run produces.
+     * — the alternative is a secret in every artifact the run produces. The longest first: a secret
+     * inside another one, masked before it, left the rest of the longer one standing.
      */
     public static String values(String text, Collection<String> secrets) {
         if (text == null || secrets == null || secrets.isEmpty()) {
             return text;
         }
-        String out = text;
+        List<String> longestFirst = new ArrayList<>();
         for (String secret : secrets) {
             if (secret != null && !secret.isEmpty()) {
-                out = out.replace(secret, MASK);
+                longestFirst.add(secret);
             }
+        }
+        longestFirst.sort(Comparator.comparingInt(String::length).reversed());
+        String out = text;
+        for (String secret : longestFirst) {
+            out = out.replace(secret, MASK);
         }
         return out;
     }

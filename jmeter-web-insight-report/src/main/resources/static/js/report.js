@@ -22931,9 +22931,14 @@ WIR.serverKpis = (function () {
         return typeof v === 'object' ? null : String(jsonText(v));
     }
 
+    /* Redaction.HOST_AND_PORT: a host, or an IPv6 address in brackets, and a port of digits or a placeholder. */
+    var HOST_AND_PORT = /^(?:\[[^\]]*\]|[^:]*)(?::(?:\d*|.*\$\{.*))?$/;
+
     /* ServerMetricsJson.userInfoSpan: [start, the last '@' of the authority), or null. The
        authority runs from after "://" (or a leading "//", or from the start when there is neither)
-       to the first '/', '?' or '#'; an '@' in the path or the query is not userinfo. */
+       to the first '/', '?' or '#'; an '@' in the path or the query is not userinfo. The one other
+       case is Redaction.loginCutShort's: a password with one of those three in it, unescaped, ends
+       the authority early, so what is left there is no host and port, and the '@' comes after it. */
     function userInfoSpan(url) {
         if (url.indexOf('@') < 0) return null;
         var scheme = url.indexOf('://');
@@ -22947,6 +22952,7 @@ WIR.serverKpis = (function () {
             }
         }
         var at = end > 0 ? url.lastIndexOf('@', end - 1) : -1;
+        if (at < start && scheme >= 0 && !HOST_AND_PORT.test(url.substring(start, end))) at = url.lastIndexOf('@');
         return at < start ? null : [start, at];
     }
 

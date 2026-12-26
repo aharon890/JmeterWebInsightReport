@@ -487,8 +487,9 @@ public class ServerMetricsJson {
      * also re-encode every other component, which a correct URL must not suffer. The authority
      * runs from after {@code ://} (or a leading {@code //}, or from the start when there is
      * neither) to the first {@code /}, {@code ?} or {@code #}; userinfo is everything in it
-     * before the last {@code @}. An {@code @} in the path or the query is not userinfo and is
-     * left alone.
+     * before the last {@code @} - or, where the password holds one of those three unescaped, before the
+     * {@code @} after it ({@link Redaction#loginCutShort}). Any other {@code @} in the path or the query is
+     * not userinfo and is left alone.
      */
     public static String maskUserInfo(String url) {
         int[] span = userInfoSpan(url);
@@ -496,7 +497,7 @@ public class ServerMetricsJson {
     }
 
     /**
-     * True when {@code url}'s authority holds an {@code @} — userinfo, as this class masks it.
+     * True when {@code url} carries a login — userinfo, as this class masks it.
      * The mapper refuses a source URL by this, not by {@code URI.getUserInfo()}, which is null for
      * {@code https://bob:p@ssw0rd@host} (a second {@code @} makes the authority registry-based) —
      * so the refusal and the mask see the same span.
@@ -505,7 +506,7 @@ public class ServerMetricsJson {
         return userInfoSpan(url) != null;
     }
 
-    /** Where {@code url}'s userinfo runs — {@code [start, the last @ of the authority)} — or null. */
+    /** Where {@code url}'s userinfo runs — {@code [start, its last @)}, as {@link #maskUserInfo} says — or null. */
     private static int[] userInfoSpan(String url) {
         if (url == null || url.indexOf('@') < 0) {
             return null;
@@ -521,6 +522,9 @@ public class ServerMetricsJson {
             }
         }
         int at = url.lastIndexOf('@', end - 1);
+        if (at < start && Redaction.loginCutShort(url)) {
+            at = url.lastIndexOf('@');
+        }
         return at < start ? null : new int[] {start, at};
     }
 

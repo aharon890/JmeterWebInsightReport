@@ -100,12 +100,19 @@ wir-collect: WARNING bus/\u00a0lag: the query has an invisible character at its 
 ### Where the metrics come from
 
 **`--prometheus-url URL`** queries a live Prometheus. The token is never on the command line:
-`--prometheus-token-env PROM_TOKEN` names the environment variable that holds it. A URL with
+`--prometheus-token-env PROM_TOKEN` names the environment variable that holds it. Blanks, line breaks
+and invisible characters at the token's ends are left out, as Prometheus leaves them out of a token it reads
+from a file; with one inside it, the token cannot be sent and the source is `FAILED`. A URL with
 userinfo (`https://bob:secret@…`) is refused. A query parameter whose name contains `token`, `key`,
 `secret`, `password`, `passwd`, `auth`, `credential` or `sig` (`api_key`, `access_token`) must take
 its value from `${secret.NAME}`,
 an environment variable the collector resolves and masks wherever the URL is written. The URL may
 also carry `${env.*}` placeholders.
+
+An address Java's HTTP client cannot use is a `FAILED` source, said in a sentence, and the payload is written: a
+host name with an underscore (Docker Compose allows one, Java does not: give the service a name or a network alias
+with a hyphen), a port that is not a number up to 65535, or an address that does not begin with `http://` or
+`https://`.
 
 **What a range query returns where Prometheus stored nothing.** `wir-collect` asks Prometheus's `query_range`, as
 Grafana does, and Prometheus answers each step with the newest sample at or before it, up to 5 minutes old (its

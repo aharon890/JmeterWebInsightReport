@@ -149,24 +149,17 @@ public final class Collector {
                 rec.setStatus("FAILED");
                 rec.setError(s.problem());
             } else if (s.type() == ServerSource.Type.PROMETHEUS) {
-                List<String> used = new ArrayList<>();
-                for (String envVar : s.authEnv().values()) {
-                    String value = secrets.get(envVar);
-                    if (value != null && !value.isEmpty()) {
-                        used.add(value);
-                    }
-                }
                 Interpolation.Result url = Interpolation.resolve(s.url(), scope, Interpolation.Site.URL);
-                used.addAll(url.secretsUsed());
+                List<String> used = secretValues(s, url);
                 secretsOf.put(s.id(), used);
                 if (url.failed()) {
                     rec.setStatus("FAILED");
-                    rec.setError("url: " + url.problem());
+                    rec.setError("url: " + Redaction.values(url.problem(), used));
                 } else {
                     rec.setStatus("OK");
                     rec.setResolvedUrl(Redaction.url(Redaction.values(url.text(), used)));
                     resolved.put(s.id(), ServerSource.prometheus(s.id(), url.text(), s.stepMillis(),
-                            s.clockOffsetMs(), s.authEnv()));
+                            s.clockOffsetMs(), s.authEnv()).withSecretValues(used));
                 }
             } else {
                 rec.setStatus("OK");
@@ -303,21 +296,30 @@ public final class Collector {
         } catch (CollectionException refused) {
             return ScrapeIntervals.unknown(refused.getMessage());
         }
-        List<String> used = new ArrayList<>();
-        for (String envVar : source.authEnv().values()) {
-            String value = secrets.get(envVar);
-            if (value != null && !value.isEmpty()) {
-                used.add(value);
-            }
-        }
         Interpolation.Result url = Interpolation.resolve(source.url(), scope, Interpolation.Site.URL);
-        used.addAll(url.secretsUsed());
+        List<String> used = secretValues(source, url);
         if (url.failed()) {
             return ScrapeIntervals.unknown("url: " + Redaction.values(url.problem(), used));
         }
         ScrapeIntervals read = reader.scrapeIntervals(ServerSource.prometheus(source.id(), url.text(),
-                source.stepMillis(), source.clockOffsetMs(), source.authEnv()));
+                source.stepMillis(), source.clockOffsetMs(), source.authEnv()).withSecretValues(used));
         return read.known() ? read : ScrapeIntervals.unknown(Redaction.values(read.problem(), used));
+    }
+
+    /**
+     * The values a source's texts are masked by: the ones its auth references name, as they are sent
+     * ({@link PrometheusSource#credential}), and the ones {@code ${secret.*}} put into its URL.
+     */
+    private List<String> secretValues(ServerSource source, Interpolation.Result url) {
+        List<String> used = new ArrayList<>();
+        for (Map.Entry<String, String> reference : source.authEnv().entrySet()) {
+            String value = PrometheusSource.credential(secrets, reference.getKey(), reference.getValue());
+            if (value != null && !value.isEmpty()) {
+                used.add(value);
+            }
+        }
+        used.addAll(url.secretsUsed());
+        return used;
     }
 
     /**
