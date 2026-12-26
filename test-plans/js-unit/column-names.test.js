@@ -22,7 +22,16 @@ const { loadReportScope } = require('./harness');
 const ROOT = path.resolve(__dirname, '../..');
 const MAIN = path.join(ROOT, 'jmeter-web-insight-report/src/main/resources');
 const read = (p) => fs.readFileSync(path.join(MAIN, p), 'utf8');
-const TEMPLATE = read('templates/report.html').replace(/<!--[\s\S]*?-->/g, '');
+/** The template without its comments, so a comment may tell what a column used to be called. */
+function withoutComments(html) {
+    return html.split('<!--').map((part, i) => {
+        if (i === 0) return part;
+        const end = part.indexOf('-->');
+        assert.ok(end >= 0, 'a comment of the template has no end: ' + part.slice(0, 80));
+        return part.slice(end + 3);
+    }).join('');
+}
+const TEMPLATE = withoutComments(read('templates/report.html'));
 const PAGE_WORDS = JSON.parse(read('templates/page-words.json'));
 
 /* JMeter 5.6.3, org/apache/jmeter/resources/messages.properties */
