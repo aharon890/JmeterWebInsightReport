@@ -42,26 +42,30 @@ MODE="${1:---text}"
 #
 # A helper call is any command word followed by an id and a LITERAL quoted name; a quoted
 # argument that starts with $ (`run_case T01 "$BLANK_JMX"`) is a path or a variable, not a
-# name, and is not read as one.
+# name, and is not read as one. The call may follow a condition on its line:
+# `wanted E16 && run_docker_test E16 "Docker Basic Test" ...`.
 emit_rows() {
-    local file base
+    local file base tab=$'\t'   # sed on macOS writes a \t of its replacement as the letter t
     for file in "$RUNNERS"/run-*.sh; do
         [[ -f "$file" ]] || continue
         base="$(basename "$file")"
         # record E24 "Minimal Data" PASS   |   record "C19" "Output dir is a file" ...
         # assert_title T01 "Default title" "$D" ...   |   run_test E01 "Happy Path Smoke" ...
-        grep -oE '^[[:space:]]*[a-z_][a-z0-9_]*[[:space:]]+"?[A-Z][0-9]{2}[a-z]?"?[[:space:]]+"[^"$][^"]*"' "$file" \
-            | grep -vE '^[[:space:]]*(echo|printf)[[:space:]]' \
-            | sed -E 's/^[[:space:]]*[a-z_][a-z0-9_]*[[:space:]]+"?([A-Z][0-9]{2}[a-z]?)"?[[:space:]]+"(.*)"$/\1\t\2/' \
+        grep -vE '^[[:space:]]*#' "$file" \
+            | grep -oE '(^|&&|;)[[:space:]]*[a-z_][a-z0-9_]*[[:space:]]+"?[A-Z][0-9]+[a-z]?"?[[:space:]]+"[^"$][^"]*"' \
+            | sed -E 's/^(&&|;)?[[:space:]]*//' \
+            | grep -vE '^(echo|printf)[[:space:]]' \
+            | sed -E 's/^[a-z_][a-z0-9_]*[[:space:]]+"?([A-Z][0-9]+[a-z]?)"?[[:space:]]+"(.*)"$/\1'"$tab"'\2/' \
             | while IFS=$'\t' read -r id name; do
                   printf '%s\t%s\t%s\n' "$id" "$base" "$name"
               done
     done
 }
 
-# Sorted and de-duplicated: a scenario recorded twice in one runner (a second
-# assertion on the same ID) is one scenario, not two.
-ROWS="$(emit_rows | sort -u -t$'\t' -k1,1)"
+# One row per runner and ID: a scenario recorded twice in one runner (a second assertion on
+# the same ID) is one scenario, not two, under the name it is recorded by first. An ID two
+# runners use is two scenarios, one of each (the family runners' C01-C08 and E01-E07).
+ROWS="$(emit_rows | awk -F'\t' '!seen[$1 FS $2]++' | sort -t$'\t' -k1,1 -k2,2)"
 
 case "$MODE" in
     --count)
@@ -75,7 +79,7 @@ case "$MODE" in
         done
         ;;
     *)
-        printf '%s\n' "$ROWS" | awk -F'\t' '
+        printf '%s\n' "$ROWS" | sort -t$'\t' -k2,2 -k1,1 | awk -F'\t' '
             $2 != last { if (last != "") print ""; print "  " $2; last = $2 }
             { printf "    %-6s %s\n", $1, $3 }
         '
