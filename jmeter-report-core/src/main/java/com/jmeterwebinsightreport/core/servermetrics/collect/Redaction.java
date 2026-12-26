@@ -2,10 +2,15 @@ package com.jmeterwebinsightreport.core.servermetrics.collect;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -94,7 +99,8 @@ public final class Redaction {
      *
      * <p>One case cannot be told apart: {@code http://bob:12/34@host} may be a login whose password begins with digits,
      * or a host, a port and a path with an {@code @} in it. It is not cut, and what stands before the {@code @} is
-     * written as {@link #MASK}.
+     * written as {@link #MASK}. With no {@code :} before the path, {@code http://h/a@b}, the {@code @} is read as the
+     * path's, unless a masked secret stands right before it.
      */
     static String stripAuthorityUserInfo(String url) {
         int scheme = url.indexOf("://");
@@ -110,13 +116,14 @@ public final class Redaction {
         if (at >= start) {
             return url.substring(0, start) + url.substring(at + 1);
         }
-        if (url.substring(start, end).indexOf(':') > 0 && end < url.length() && url.charAt(end) == '/') {
+        if (end > start && end < url.length() && url.charAt(end) == '/') {
+            boolean port = url.substring(start, end).indexOf(':') > 0;
             int pathEnd = end;
             while (pathEnd < url.length() && url.charAt(pathEnd) != '?' && url.charAt(pathEnd) != '#') {
                 pathEnd++;
             }
             int inPath = url.lastIndexOf('@', pathEnd - 1);
-            if (inPath > end) {
+            if (inPath > end && (port || url.startsWith(MASK, inPath - MASK.length()))) {
                 return url.substring(0, start) + MASK + url.substring(inPath);
             }
         }
@@ -156,26 +163,158 @@ public final class Redaction {
 
     /**
      * {@code text} with every one of {@code secrets} replaced by {@link #MASK}, wherever it
-     * occurs. Every non-empty value is masked whatever its length: a one-character secret would
+     * occurs, in every {@linkplain #spellings spelling} a server repeats it in. Every non-empty value is masked
+     * whatever its length: a one-character secret would
      * mask every occurrence of that character in a URL, which is a cosmetic cost on display text
      * — the alternative is a secret in every artifact the run produces. The longest first: a secret
      * inside another one, masked before it, left the rest of the longer one standing.
+     *
+     * <p>A secret that is a whole address is masked part by part too ({@link #partsOf}): a server repeats the path, a
+     * parameter or the login it was sent, never the address as it was typed.
      */
     public static String values(String text, Collection<String> secrets) {
         if (text == null || secrets == null || secrets.isEmpty()) {
             return text;
         }
-        List<String> longestFirst = new ArrayList<>();
+        Set<String> all = new LinkedHashSet<>();
         for (String secret : secrets) {
-            if (secret != null && !secret.isEmpty()) {
-                longestFirst.add(secret);
+            if (secret != null) {
+                all.add(secret);
+                all.addAll(partsOf(secret));
             }
         }
+        for (String secret : new ArrayList<>(all)) {
+            all.add(percentDecoded(secret));
+        }
+        all.remove("");
+        List<String> longestFirst = new ArrayList<>(all);
         longestFirst.sort(Comparator.comparingInt(String::length).reversed());
         String out = text;
         for (String secret : longestFirst) {
-            out = out.replace(secret, MASK);
+            out = respelled(out.replace(secret, MASK), secret);
         }
         return out;
+    }
+
+    /**
+     * The parts of a secret that is an address: its login, whole and as name and password, its host, its path and each
+     * step of it, and what each parameter holds. Where an {@code @} may end the login or stand in the path, both ways.
+     */
+    private static Set<String> partsOf(String address) {
+        Set<String> parts = new LinkedHashSet<>();
+        int start = address.indexOf("://") + 3;
+        if (start < 3) {
+            return parts;
+        }
+        addPlaceParts(parts, address.substring(start));
+        for (int at : new int[] {address.lastIndexOf('@', authorityEnd(address, start) - 1), address.lastIndexOf('@')}) {
+            if (at >= start) {
+                String login = address.substring(start, at);
+                int colon = login.indexOf(':');
+                parts.add(login);
+                parts.add(login.substring(0, Math.max(colon, 0)));
+                parts.add(login.substring(colon + 1));
+                addPlaceParts(parts, address.substring(at + 1));
+            }
+        }
+        return parts;
+    }
+
+    /** The parts of {@code host:port/path?name=value&name=value#fragment}. The port and a parameter's name are none. */
+    private static void addPlaceParts(Set<String> parts, String place) {
+        String[] fragment = place.trim().split("#", 2);
+        String[] query = fragment[0].split("\\?", 2);
+        String[] path = query[0].split("/", 2);
+        parts.add(path[0].startsWith("[") ? path[0].substring(0, path[0].indexOf(']') + 1) : path[0].split(":", 2)[0]);
+        if (path.length > 1) {
+            parts.add(path[1]);
+            parts.addAll(Arrays.asList(path[1].split("/")));
+        }
+        if (query.length > 1) {
+            for (String parameter : query[1].split("&")) {
+                parts.add(parameter.substring(parameter.indexOf('=') + 1));
+            }
+        }
+        if (fragment.length > 1) {
+            parts.add(fragment[1]);
+        }
+    }
+
+    /** {@code secret} with each {@code %XX} as the character it stands for; itself when a {@code %} is no such thing. */
+    private static String percentDecoded(String secret) {
+        try {
+            return URLDecoder.decode(secret.replace("+", "%2B"), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            return secret;
+        }
+    }
+
+    /** {@code text} without {@code secret} in any mix of the {@link #spellings} of its characters. */
+    private static String respelled(String text, String secret) {
+        List<String[]> characters = new ArrayList<>();
+        boolean another = false;
+        for (int i = 0; i < secret.length(); i += Character.charCount(secret.codePointAt(i))) {
+            characters.add(spellings(secret.codePointAt(i)));
+            another |= characters.get(characters.size() - 1).length > 1;
+        }
+        if (!another || characters.size() < 2) {
+            return text;
+        }
+        StringBuilder out = new StringBuilder(text.length());
+        int copied = 0;
+        for (int from = 0; from < text.length(); from++) {
+            int end = from;
+            for (int i = 0; i < characters.size() && end >= 0; i++) {
+                end = endOfOne(text, end, characters.get(i));
+            }
+            if (end >= 0) {
+                out.append(text, copied, from).append(MASK);
+                copied = end;
+                from = end - 1;
+            }
+        }
+        return out.append(text, copied, text.length()).toString();
+    }
+
+    /** Where the first of {@code spellings} that stands in {@code text} at {@code from} ends, or -1. */
+    private static int endOfOne(String text, int from, String[] spellings) {
+        for (String spelling : spellings) {
+            // Upper or lower case matters to a letter that is itself, not to the hexadecimal digits of another one
+            if (text.regionMatches(spellings.length > 1, from, spelling, 0, spelling.length())) {
+                return from + spelling.length();
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * How a server may write one character of what it was sent: a letter or a digit as itself; any other also
+     * percent-encoded, as an HTML entity, or escaped in JSON. A {@code +} may come back as the blank it stands for in
+     * a form, and a blank as a {@code +}. The character itself last, as others begin with it.
+     */
+    private static String[] spellings(int c) {
+        String itself = new String(Character.toChars(c));
+        if (c < 128 && Character.isLetterOrDigit(c)) {
+            return new String[] {itself};
+        }
+        StringBuilder percent = new StringBuilder();
+        for (byte b : itself.getBytes(StandardCharsets.UTF_8)) {
+            percent.append(String.format("%%%02X", b & 0xFF));
+        }
+        StringBuilder json = new StringBuilder();
+        for (char unit : itself.toCharArray()) {
+            json.append(String.format("\\u%04x", (int) unit));
+        }
+        List<String> all = new ArrayList<>(Arrays.asList(percent.toString(), json.toString(), "&#" + c + ";",
+                String.format("&#%03d;", c), String.format("&#x%x;", c), String.format("&#x%02x;", c), "\\" + itself));
+        int named = "&<>\"'".indexOf(c);
+        if (named >= 0) {
+            all.add(new String[] {"&amp;", "&lt;", "&gt;", "&quot;", "&apos;"}[named]);
+        }
+        if (c == '+' || c == ' ') {
+            all.addAll(Arrays.asList("%20", "%2B", c == '+' ? " " : "+"));
+        }
+        all.add(itself);
+        return all.toArray(new String[0]);
     }
 }

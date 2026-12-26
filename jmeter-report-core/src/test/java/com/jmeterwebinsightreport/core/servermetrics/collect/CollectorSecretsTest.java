@@ -231,12 +231,20 @@ class CollectorSecretsTest {
     @Test
     void theReasonSaysWhatIsWrongWithTheAddress() throws Exception {
         Map<String, String> none = Collections.<String, String>emptyMap();
-        assertEquals("http://some_host:9090/api/v1 cannot be asked: Java finds no host name in it - a host name holds"
-                + " letters, digits, hyphens and dots (no underscore), and a port digits only",
-                collect("http://some_host:9090/api/v1", none, null).error);
+        for (String host : new String[] {"some_host", "some_host:9090", "sub_domain.example.org"}) {
+            assertEquals("http://" + host + "/api/v1 cannot be asked: its host name has an underscore, which Java does not"
+                    + " accept - give the service a name or a network alias with a hyphen instead",
+                    collect("http://" + host + "/api/v1", none, null).error);
+        }
+        for (String address : new String[] {"http://prom:90a90/api/v1", "http://prom-/api/v1", "http://10.0.0.256/api/v1"}) {
+            assertEquals(address + " cannot be asked: Java finds no host name in it - a host name holds letters, digits,"
+                    + " hyphens and dots, and a port digits only", collect(address, none, null).error);
+        }
+        // The underscore is the user's here, not a host's: the password's "/" ended the address early.
+        assertTrue(collect("http://probe_user:pa/ss@prom:9090/api/v1", none, null).error.contains("Java finds no host name"));
         assertEquals("prometheus:9090/api/v1 cannot be asked: it must begin with http:// or https://",
                 collect("prometheus:9090/api/v1", none, null).error);
-        assertEquals("http://prom:99999/api/v1 cannot be asked: port 99999 is above 65535",
+        assertEquals("http://prom:99999/api/v1 cannot be asked: the port is above 65535",
                 collect("http://prom:99999/api/v1", none, null).error);
     }
 
@@ -257,6 +265,82 @@ class CollectorSecretsTest {
                 assertFalse(w.all().contains(part), part + " of " + secret + " in " + w.all());
             }
         }
+    }
+
+    /** Java takes the digits a password begins with for the port, so the number is never named. */
+    @Test
+    void aPasswordThatBeginsWithDigitsIsNotNamedAsThePort() throws Exception {
+        for (String host : new String[] {"127.0.0.1:9", "some_host:9090"}) {
+            for (String password : new String[] {"99887/orange", "4711/orange", "99887?orange", "99887"}) {
+                for (Written w : new Written[] {
+                        collect("http://probe:${secret.S}@" + host + "/api/v1", environment("S", password), null),
+                        collect("${secret.S}", environment("S", "http://probe:" + password + "@" + host + "/api/v1"), null)}) {
+                    assertEquals("FAILED", w.status, w.payload);
+                    assertFalse(w.all().contains(password.substring(0, 4)), w.all());
+                    assertFalse(w.all().contains("orange"), w.all());
+                }
+            }
+        }
+    }
+
+    /** The parts of an address that is itself a secret are secrets too: a server or a proxy repeats them one by one. */
+    @Test
+    void aPartOfAWholeAddressGivenAsASecretIsMaskedWhereTheServerRepeatsIt() throws Exception {
+        String[] answers = {
+                "no handler for /orange-path/api/v1/query_range?t=orange-tenant&query=up",
+                "{\"path\":\"/orange-path/api/v1/query_range\",\"tenant\":\"orange-tenant\"}",
+                "the tenant orange-tenant is not known",
+                "no route orange-path",
+                "the login probe-user:probe-word was refused",
+                "probe-user is not allowed, nor is probe-word"};
+        for (String answer : answers) {
+            withServer(404, answer, (base, seen) -> {
+                String address = base.replace("http://", "http://probe-user:probe-word@") + "/orange-path/api/v1?t=orange-tenant";
+                Written w = collect("${secret.S}", environment("S", address), null);
+                assertTrue(w.error.startsWith("HTTP 404") && w.error.contains("(***/query_range?query="), w.error);
+                for (String part : new String[] {"orange-path", "orange-tenant", "probe-user", "probe-word"}) {
+                    assertFalse(w.all().contains(part), part + " in " + w.all());
+                }
+            });
+        }
+    }
+
+    /** A server repeats what it was sent as its own answer needs it written. */
+    @Test
+    void aSecretIsMaskedInEverySpellingAServerRepeatsItIn() throws Exception {
+        String[][] spellings = {
+                // the secret, then what the answer holds
+                {"orange/lamp+token", "orange/lamp+token", "orange%2Flamp%2Btoken", "orange%2flamp%2btoken",
+                        "orange/lamp%2Btoken", "orange/lamp token", "orange\\/lamp+token", "orange&#x2F;lamp&#43;token"},
+                {"orange%2Flamp%20token", "orange%2Flamp%20token", "orange/lamp token", "orange/lamp+token",
+                        "orange%252Flamp%2520token", "orange&#47;lamp token"},
+                {"orange&lamp<token\"'", "orange&amp;lamp&lt;token&quot;&#39;", "orange&#38;lamp&#60;token&#34;&apos;",
+                        "orange\\u0026lamp\\u003ctoken\\\"\\u0027", "orange%26lamp%3Ctoken%22%27"},
+                {"orange\\lamp=token~", "orange\\\\lamp=token~", "orange%5Clamp%3Dtoken%7E", "orange\\lamp&#61;token~"}};
+        for (String[] spelling : spellings) {
+            for (int i = 1; i < spelling.length; i++) {
+                assertEquals("token *** refused", Redaction.values("token " + spelling[i] + " refused",
+                        Collections.singletonList(spelling[0])), spelling[0]);
+            }
+        }
+        withServer(401, "<p>Bearer orange&amp;lamp&lt;token was refused</p>", (base, seen) -> {
+            Written w = collect(base + "/api/v1", environment("T", "orange&lamp<token"), "T");
+            assertTrue(w.error.contains("Bearer *** was refused"), w.error);
+        });
+        // What only looks like it stays: the letters of a secret are themselves.
+        assertEquals("oranges, lamp", Redaction.values("oranges, lamp", Collections.singletonList("orange/lamp")));
+    }
+
+    /** Thousands of characters no plain text holds: masked, and no exception of its own. */
+    @Test
+    void aLongSecretOfSpecialCharactersIsMasked() {
+        StringBuilder secret = new StringBuilder();
+        StringBuilder encoded = new StringBuilder();
+        for (int i = 0; i < 8000; i++) {
+            secret.append("/+=&%\u00e9".charAt(i % 6));
+            encoded.append(new String[] {"%2F", "%2B", "%3D", "%26", "%25", "%C3%A9"}[i % 6]);
+        }
+        assertEquals("a *** b", Redaction.values("a " + encoded + " b", Collections.singletonList(secret.toString())));
     }
 
     /** A good address whose server sends the request on to one Java cannot use: thrown inside the send. */
@@ -296,7 +380,8 @@ class CollectorSecretsTest {
             Written w = collect(reader, "http://prom:9090/api/v1", environment("OTHER", "x"), null);
             assertEquals("FAILED", w.status);
             assertTrue(w.error.startsWith("GET http://prom:9090/api/v1/query_range?query=up&"), w.error);
-            assertTrue(w.error.contains(e.getClass().getSimpleName()), "its kind is named: " + w.error);
+            assertTrue(w.error.endsWith("failed: Java's HTTP client refused the request (" + e.getClass().getSimpleName()
+                    + ")"), "its kind is named, and no cause that is a guess: " + w.error);
             assertNoPieceOf(MARKER, w.all(), "the collection");
         }
     }
@@ -312,6 +397,9 @@ class CollectorSecretsTest {
         assertEquals("http://h:9090/api/v1", Redaction.url("http://probe-user:p/a@s/s@h:9090/api/v1"));
         // Digits before the "/" read as a port, so this one may be a path of its own: masked, not cut.
         assertEquals("http://***@h:9090/api/v1", Redaction.url("http://probe-user:12/34@h:9090/api/v1"));
+        // A login of one word, half of it a secret; with none in it, an "@" in a path is the path's.
+        assertEquals("http://***@h:9090/api/v1", Redaction.url("http://probe/***@h:9090/api/v1"));
+        assertEquals("http://h/a@b/api/v1", Redaction.url("http://h/a@b/api/v1"));
         // An address with a port and an "@" that is a parameter's is left as it is.
         assertEquals("http://h:9090/api/v1?owner=ops@corp.com", Redaction.url("http://h:9090/api/v1?owner=ops@corp.com"));
         assertEquals("http://[::1]:9090/api/v1?owner=ops@corp.com",

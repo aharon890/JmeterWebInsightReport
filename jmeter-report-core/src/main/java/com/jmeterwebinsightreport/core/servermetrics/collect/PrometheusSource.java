@@ -305,8 +305,7 @@ public final class PrometheusSource implements SeriesSource {
         try {
             return http.get(uri, headers);
         } catch (RuntimeException e) {
-            throw new RequestRefused("Java's HTTP client refused the request (" + e.getClass().getSimpleName()
-                    + ") - if the server redirects, the address it redirects to may be one Java cannot use");
+            throw new RequestRefused("Java's HTTP client refused the request (" + e.getClass().getSimpleName() + ")");
         }
     }
 
@@ -338,6 +337,7 @@ public final class PrometheusSource implements SeriesSource {
     /**
      * Why Java's HTTP client will not ask {@code uri}, or {@code null} when it will: the client's own three conditions
      * ({@code HttpRequest.newBuilder}: the scheme, then a host) and the port's range, which it checks when it connects.
+     * The port's number is not said: in {@code http://bob:99887/x@host} it is the beginning of a password.
      */
     static String whyUnusable(URI uri) {
         String scheme = uri.getScheme();
@@ -345,10 +345,21 @@ public final class PrometheusSource implements SeriesSource {
             return "it must begin with http:// or https://";
         }
         if (uri.getHost() == null) {
-            return "Java finds no host name in it - a host name holds letters, digits, hyphens and dots (no underscore),"
-                    + " and a port digits only";
+            return hostHasUnderscore(uri) ? "its host name has an underscore, which Java does not accept - give the"
+                    + " service a name or a network alias with a hyphen instead"
+                    : "Java finds no host name in it - a host name holds letters, digits, hyphens and dots, and a port"
+                    + " digits only";
         }
-        return uri.getPort() > 65535 ? "port " + uri.getPort() + " is above 65535" : null;
+        return uri.getPort() > 65535 ? "the port is above 65535" : null;
+    }
+
+    /** Not where an {@code @} follows the authority: what stands there is then a login's name, not a host's. */
+    private static boolean hostHasUnderscore(URI uri) {
+        String authority = uri.getRawAuthority();
+        if (authority == null || Redaction.loginCutShort(uri.toString()) || uri.getRawPath().indexOf('@') >= 0) {
+            return false;
+        }
+        return authority.substring(authority.lastIndexOf('@') + 1).split(":", 2)[0].indexOf('_') >= 0;
     }
 
     /**
