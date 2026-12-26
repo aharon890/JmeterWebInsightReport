@@ -24,7 +24,6 @@ const path = require('path');
 
 /** Failures already written up: check id + unit -> what names it. Remove the entry with the fix. */
 const KNOWN = {
-    'WIR-W90-009 LICENSE': 'F-614',
     'WIR-W90-010 standalone zip': 'F-320',
     'WIR-W90-011 SLF4J': 'F-320',
     'WIR-W90-011 d3': 'F-615',
