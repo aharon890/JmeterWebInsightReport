@@ -33,9 +33,20 @@ change the file, and the report's file name.
 
 ## Chart PNG/SVG Export
 
-Every chart has export buttons in its toolbox (top-right corner):
-- **PNG** (camera icon) — raster image, good for documents
-- **SVG** (image icon) — vector image, good for scaling/printing
+Two buttons in a chart's toolbox (top-right corner) save it as a picture. Point at one to read its name:
+- **Save as PNG** (an arrow pointing down into a tray) — raster image, good for documents
+- **Save as SVG** (a square with an arrow leaving its top-right corner) — vector image, good for scaling/printing
+
+| Tab | Charts with the two buttons | Charts without them |
+|-----|-----------------------------|---------------------|
+| Summary | the response time chart | — |
+| Timeline | all of them, the heatmap and the percentile bars included | — |
+| Samplers | — | the charts of an opened row |
+| Errors | the Error Timeline | the two Error Breakdown charts |
+| Compare | both | — |
+| Server | — | the charts of an opened row |
+
+The page has no other way to save a chart without the buttons: take a screenshot of it.
 
 ## Machine-Readable JSON
 
