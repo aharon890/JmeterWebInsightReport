@@ -520,7 +520,7 @@ is the jq line that refuses both.
 is the period a script exports server data for:
 
 ```bash
-jq -r '.window | "(.startMillis) (.endMillis)"' report/web-insight-report.json
+jq -r '.window | "\(.startMillis) \(.endMillis)"' report/web-insight-report.json
 ```
 
 **`serverData`** is present whenever the annotations declare server asserts: `state` (`COLLECTED`,

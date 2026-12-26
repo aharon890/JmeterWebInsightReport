@@ -191,7 +191,8 @@ flock "$RUN/.rebuild.lock" sh -c "jmeter -g '$RUN/results.jtl' -o '$RUN/report.n
   ```bash
   TITLE=$(jq -r .testName "$RUN/web-insight-report.json")
   RAMPUP=$(jq '(.window.rampUpEndMillis // .window.startMillis) - .window.startMillis' "$RUN/web-insight-report.json")
-  jmeter -g "$RUN/results.jtl" -o "$RUN/report.new" -q "$RUN/run.properties" \n    -Jwebinsight.report.title="$TITLE" -Jwebinsight.report.rampup="$RAMPUP"
+  jmeter -g "$RUN/results.jtl" -o "$RUN/report.new" -q "$RUN/run.properties" \
+    -Jwebinsight.report.title="$TITLE" -Jwebinsight.report.rampup="$RAMPUP"
   ```
 - Gate with the DEFAULT or STRICT line of the [Server tab's gating section](13-Server-Tab.md#gating-a-pipeline).
 - Prometheus: run `wir-collect --prometheus-url …` in place of the export and name its
