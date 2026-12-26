@@ -116,7 +116,7 @@ Precedence: **`-J` property > GUI field > default.**
 |----------|-------------|---------|
 | `webinsight.report.title` | Report title | `JMeter Web Insight Report` |
 | `webinsight.report.filename` | Report filename. The `.json`, `.xml` and `-data.js` names are derived from it | `web-insight-report.html` |
-| `webinsight.report.output` | Output directory path. Set explicitly, it is never relocated — it fails instead | Resolved — see [below](#where-the-report-goes-by-default) |
+| `webinsight.report.output` | Output directory of the listener's report, and of its **Rebuild report with server data** button. Nothing else reads it: `jmeter -g` and `-e` write to `-o`, `build-report` to `--out`. Set explicitly, it is never relocated — it fails instead | Resolved — see [below](#where-the-report-goes-by-default) |
 | `webinsight.report.junit` | Also write a JUnit XML summary | `false` |
 | `webinsight.report.annotations` | Path to `report-annotations.json` (asserts, server asserts, markers, notes) | auto-detected in the output directory |
 | `webinsight.report.serverasserts` | The server asserts in a file of their own: its `serverMetrics` block is judged as if it were in the annotations file, but read on its own: a file that cannot be read costs only its own side, and a `serverMetrics` block left in the annotations file is not read. The listener's **Server Asserts File** field; `build-report --serverasserts`. See [Server asserts](#server-asserts) | none — never auto-detected |

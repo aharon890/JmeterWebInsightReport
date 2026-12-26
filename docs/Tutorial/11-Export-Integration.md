@@ -1144,10 +1144,12 @@ Both produce the same interactive report. The listener captures richer error det
 **Server asserts are judged on the `-g -o` path.** The metrics are collected after the run ends,
 so the listener's report is the interim one: it judges the client rules, and its server asserts
 are not evaluated yet. The listener ignores `webinsight.report.servermetrics` when the run ends
-(`jmeter.log` says so), so one `run.properties` can serve both commands. Under `-n -t … -e -o`, where
-JMeter builds the reports straight after the run, a server data file it names is never read: no
-export of this run can exist yet, so the exporter keeps the listener's report and says the file was
-not read (`WEB-INSIGHT-REPORT: SKIPPED`). In the JMeter GUI, the
+(`jmeter.log` says so), so one `run.properties` can serve both commands. Leave server data out of a
+command with `-e`: there JMeter builds its reports straight after the run, when no export of this run
+can exist yet. If the listener wrote into the same `-o` folder, the exporter keeps that report and says
+the file was not read (`WEB-INSIGHT-REPORT: SKIPPED`). If it did not, the exporter makes a report of its
+own and does read the file you named. That is normally an older run's, so the server asserts are not
+judged, and under `webinsight.report.server.failonerror=true` the run exits 1. In the JMeter GUI, the
 listener's **Rebuild report with server data** button runs the `-g -o` step over the listener's own
 results file: it reads `webinsight.report.servermetrics`, else the listener's **Server data (CSV)**
 field, and writes over the interim report. See [Getting Server Data In](14-Server-Data.md).
@@ -1173,8 +1175,11 @@ field, and writes over the interim report. See [Getting Server Data In](14-Serve
 > generation always prints the resolved directory absolutely, so check there if a report is not
 > where you expected.
 >
-> When both paths are active (`-n -t … -e -o dir`), the listener writes first and the exporter
-> skips — but only when the report already there is **provably the same run's**, which it decides
+> When both paths are active (`-n -t … -e -o dir`), one run makes **two** Web Insight reports by
+> default: the listener's in its own output directory, normally the working directory, and the
+> exporter's in `dir`. For one report, point the listener at the same folder:
+> `-e -o dir -Jwebinsight.report.output=dir`. The listener writes first and the exporter then
+> skips — but only when the report already in `dir` is **provably the same run's**, which it decides
 > by comparing `runId` against the `.json` sibling, not by matching a name. A name cannot tell
 > "the listener in this very run already wrote this" from "somebody else's report is in the way",
 > and those two need opposite answers. The name is still how candidates are *located* (a
