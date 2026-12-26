@@ -1402,7 +1402,7 @@ test.describe('Server tab — charts that agree with the board (M7c E)', () => {
     await popup.locator('.color-swatch[data-color="#0000FF"]').click();
     await expect(popup).toBeHidden();
     expect((await chartOf(page, 'cpu-headroom'))!.series[0].color, 'still the dark variant').toBe(drawn);
-    expect(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('wir_customColors') || '{}'))))
+    expect(await page.evaluate(() => Object.keys((window as any).WIR.reportMemory.read('customColors') || {})))
       .toEqual([]);
   });
 

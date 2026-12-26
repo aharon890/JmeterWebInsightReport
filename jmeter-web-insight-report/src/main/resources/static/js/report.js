@@ -548,14 +548,12 @@ var samplerVisibility = {};
 /* Current selected metric for response time charts */
 var currentMetric = 'responseTime';
 
-/* localStorage keys */
+/* localStorage keys of the reader's own preferences: one for every report in the browser, so they travel to the next one,
+   as do wir_darkMode, wir_colorblindMode and wir_showTransactionChildren. What this run's samplers or columns shaped is
+   kept for this report alone, in WIR.reportMemory. */
 var LS_PALETTE = 'wir_palette';
-var LS_CUSTOM_COLORS = 'wir_customColors';
 var LS_LINE_THICKNESS = 'wir_lineThickness';
-var LS_PRESETS = 'wir_filterPresets';
-var LS_COL_ORDER = 'wir_columnOrder';
 var LS_FILTER_ROWS = 'wir_filterRowsState';
-var LS_COL_WIDTHS = 'wir_columnWidths';
 
 /* What the page calls each figure: the word JMeter's Aggregate Report uses, with the unit in brackets where the word names
    none. The one copy for the code: the CSV downloads and Columns menus, the Compare table, What Changed, Generate from run
@@ -582,12 +580,10 @@ function loadSettings() {
             currentPalette = p;
             CHART_COLORS = PALETTES[p];
         }
-        var cc = localStorage.getItem(LS_CUSTOM_COLORS);
-        if (cc) customColors = JSON.parse(cc);
+        customColors = WIR.reportMemory.read('customColors') || {};
         var lt = localStorage.getItem(LS_LINE_THICKNESS);
         if (lt) lineThickness = parseInt(lt, 10) || 2;
-        var co = localStorage.getItem(LS_COL_ORDER);
-        if (co) columnOrder = JSON.parse(co);
+        columnOrder = WIR.reportMemory.read('columnOrder');
         var tc = localStorage.getItem('wir_showTransactionChildren');
         if (tc === 'true') showTransactionChildren = true;
     } catch (e) { /* ignore */ }
@@ -596,9 +592,9 @@ function loadSettings() {
 function saveSettings() {
     try {
         localStorage.setItem(LS_PALETTE, currentPalette);
-        localStorage.setItem(LS_CUSTOM_COLORS, JSON.stringify(customColors));
         localStorage.setItem(LS_LINE_THICKNESS, String(lineThickness));
-        if (columnOrder) localStorage.setItem(LS_COL_ORDER, JSON.stringify(columnOrder));
+        WIR.reportMemory.write('customColors', customColors);
+        if (columnOrder) WIR.reportMemory.write('columnOrder', columnOrder);
     } catch (e) { /* ignore */ }
 }
 
@@ -1705,7 +1701,7 @@ function initCharts(data) {
     // Initialize time range display
     initTimeRangeSelector(data);
 
-    // Populate filter presets from localStorage
+    // Populate the filter presets saved for this report
     populatePresetSelect();
 
     // The quality gate: the Summary strip and the Asserts tab.
@@ -3996,12 +3992,12 @@ function updateHiddenErrorChartsBtn() {
 var draggedChart = null;
 
 function initChartDragDrop() {
-    initChartDragDropForContainer('timelineChartContainer', 'wir_chartLayout');
-    initChartDragDropForContainer('compareChartContainer', 'wir_compareChartLayout');
-    initChartDragDropForContainer('errorChartContainer', 'wir_errorChartLayout');
+    initChartDragDropForContainer('timelineChartContainer', 'chartLayout');
+    initChartDragDropForContainer('compareChartContainer', 'compareChartLayout');
+    initChartDragDropForContainer('errorChartContainer', 'errorChartLayout');
 }
 
-function initChartDragDropForContainer(containerId, storageKey) {
+function initChartDragDropForContainer(containerId, layoutName) {
     var container = document.getElementById(containerId);
     if (!container) return;
 
@@ -4071,18 +4067,18 @@ function initChartDragDropForContainer(containerId, storageKey) {
             container.insertBefore(draggedChart, target.nextSibling);
         }
 
-        saveChartLayoutFor(container, storageKey);
+        saveChartLayoutFor(container, layoutName);
         /* Resize all charts after reorder */
         setTimeout(function () { chartInstances.forEach(function (c) { c.resize(); }); }, 100);
     });
 }
 
-/* Persist chart order & visibility to localStorage */
+/* Chart order and visibility, remembered for this report */
 function saveChartLayout() {
-    saveChartLayoutFor(document.getElementById('timelineChartContainer'), 'wir_chartLayout');
+    saveChartLayoutFor(document.getElementById('timelineChartContainer'), 'chartLayout');
 }
 
-function saveChartLayoutFor(container, storageKey) {
+function saveChartLayoutFor(container, layoutName) {
     if (!container) return;
     var sections = container.querySelectorAll('.timeline-chart-section');
     var layout = [];
@@ -4092,20 +4088,19 @@ function saveChartLayoutFor(container, storageKey) {
             hidden: s.classList.contains('chart-hidden')
         });
     });
-    try { localStorage.setItem(storageKey, JSON.stringify(layout)); } catch (e) { /* ignore */ }
+    WIR.reportMemory.write(layoutName, layout);
 }
 
 function restoreChartLayout() {
-    restoreChartLayoutFor('timelineChartContainer', 'wir_chartLayout');
-    restoreChartLayoutFor('compareChartContainer', 'wir_compareChartLayout');
-    restoreChartLayoutFor('errorChartContainer', 'wir_errorChartLayout');
+    restoreChartLayoutFor('timelineChartContainer', 'chartLayout');
+    restoreChartLayoutFor('compareChartContainer', 'compareChartLayout');
+    restoreChartLayoutFor('errorChartContainer', 'errorChartLayout');
 }
 
-function restoreChartLayoutFor(containerId, storageKey) {
+function restoreChartLayoutFor(containerId, layoutName) {
     try {
-        var raw = localStorage.getItem(storageKey);
-        if (!raw) return;
-        var layout = JSON.parse(raw);
+        var layout = WIR.reportMemory.read(layoutName);
+        if (!layout) return;
         var container = document.getElementById(containerId);
         if (!container) return;
 
@@ -4480,25 +4475,19 @@ function toolDurationLimits(samplerName) {
         return { y: th.limit, text: (tool.name || 'Tool') + ' threshold: ' + th.expression };
     });
 }
-var LS_DETAIL_CHARTS = 'wir_detailCharts';
 
 function getDetailChartConfig() {
-    try {
-        var stored = localStorage.getItem(LS_DETAIL_CHARTS);
-        if (stored) {
-            var parsed = JSON.parse(stored);
-            if (Array.isArray(parsed) && parsed.length >= 1 && parsed.length <= 4) return parsed;
-        }
-    } catch (e) { /* ignore */ }
+    var kept = WIR.reportMemory.read('detailCharts');
+    if (Array.isArray(kept) && kept.length >= 1 && kept.length <= 4) return kept;
     return (hasTimingParts() ? DEFAULT_TOOL_DETAIL_CHARTS : DEFAULT_DETAIL_CHARTS).slice();
 }
 
 function saveDetailChartConfig(keys) {
-    try { localStorage.setItem(LS_DETAIL_CHARTS, JSON.stringify(keys)); } catch (e) { /* ignore */ }
+    WIR.reportMemory.write('detailCharts', keys);
 }
 
 function readCurrentDetailConfig() {
-    /* Read config from the first open detail row, or fall back to localStorage/defaults */
+    /* Read config from the first open detail row, or fall back to what this report remembers, or the defaults */
     var firstGrid = document.querySelector('.detail-chart-grid');
     if (firstGrid) {
         var slots = firstGrid.querySelectorAll('.detail-chart-slot');
@@ -4598,7 +4587,7 @@ function disposeSlotChart(slot) {
     if (container) disposeChartIn(container);
 }
 
-/* Apply a change globally: update all open detail rows and save to localStorage */
+/* Apply a change globally: update all open detail rows and remember it for this report */
 function syncDetailSlotChange(slotIndex, newKey) {
     var config = readCurrentDetailConfig();
     config[slotIndex] = newKey;
@@ -5548,18 +5537,13 @@ function jsArg(s) {
  *  Filter Presets (save/load/delete)
  * ============================================================ */
 
+/* A preset names this run's samplers and columns, so it is this report's. */
 function getPresets() {
-    try {
-        var raw = localStorage.getItem(LS_PRESETS);
-        if (raw) return JSON.parse(raw);
-    } catch (e) { /* ignore */ }
-    return {};
+    return WIR.reportMemory.read('filterPresets') || {};
 }
 
 function setPresets(presets) {
-    try {
-        localStorage.setItem(LS_PRESETS, JSON.stringify(presets));
-    } catch (e) { /* ignore */ }
+    WIR.reportMemory.write('filterPresets', presets);
 }
 
 function populatePresetSelect() {
@@ -6991,13 +6975,8 @@ function measureCellContent(cell) {
 }
 
 function readColWidthStore() {
-    try {
-        var raw = localStorage.getItem(LS_COL_WIDTHS);
-        var parsed = raw ? JSON.parse(raw) : null;
-        return (parsed && typeof parsed === 'object') ? parsed : {};
-    } catch (e) {
-        return {};
-    }
+    var kept = WIR.reportMemory.read('columnWidths');
+    return (kept && typeof kept === 'object') ? kept : {};
 }
 
 function saveColumnWidths(tableId) {
@@ -7012,7 +6991,7 @@ function saveColumnWidths(tableId) {
     }
     var all = readColWidthStore();
     all[tableId] = map;
-    try { localStorage.setItem(LS_COL_WIDTHS, JSON.stringify(all)); } catch (e) { /* ignore */ }
+    WIR.reportMemory.write('columnWidths', all);
 }
 
 function restoreColumnWidths(tableId) {
@@ -7053,7 +7032,7 @@ function resetColumnWidths(tableId) {
 
     var all = readColWidthStore();
     delete all[tableId];
-    try { localStorage.setItem(LS_COL_WIDTHS, JSON.stringify(all)); } catch (e) { /* ignore */ }
+    WIR.reportMemory.write('columnWidths', all);
     updateResetWidthsBtn(tableId);
 }
 
@@ -7073,19 +7052,18 @@ var dragSrcColIdx = null;
 var dragSrcTableId = null;
 
 function initColumnDragDrop() {
-    initColumnDragDropForTable('samplerTable', 'wir_columnOrder');
-    initColumnDragDropForTable('comparisonTable', 'wir_compareColumnOrder');
+    initColumnDragDropForTable('samplerTable', 'columnOrder');
+    initColumnDragDropForTable('comparisonTable', 'compareColumnOrder');
 }
 
-function initColumnDragDropForTable(tableId, storageKey) {
+function initColumnDragDropForTable(tableId, orderName) {
     var table = document.getElementById(tableId);
     if (!table || !table.tHead) return;
 
     /* Tag columns with stable logical ids BEFORE any reorder so sorting stays correct (C16). */
     tagColumnIds(table);
 
-    var savedOrder = null;
-    try { var co = localStorage.getItem(storageKey); if (co) savedOrder = JSON.parse(co); } catch (e) { /* ignore */ }
+    var savedOrder = WIR.reportMemory.read(orderName);
 
     var headers = table.tHead.rows[0].cells;
     for (var i = 0; i < headers.length; i++) {
@@ -7124,7 +7102,7 @@ function initColumnDragDropForTable(tableId, storageKey) {
                 var fromIdx = dragSrcColIdx;
                 var toIdx = th.cellIndex;
                 if (fromIdx === null || fromIdx === toIdx) return;
-                reorderColumns(table, fromIdx, toIdx, storageKey);
+                reorderColumns(table, fromIdx, toIdx, orderName);
             });
 
             th.addEventListener('dragend', function () {
@@ -7139,7 +7117,7 @@ function initColumnDragDropForTable(tableId, storageKey) {
     }
 }
 
-function reorderColumns(table, fromIdx, toIdx, storageKey) {
+function reorderColumns(table, fromIdx, toIdx, orderName) {
     /* Reorder header */
     var headerRow = table.tHead.rows[0];
     moveCell(headerRow, fromIdx, toIdx);
@@ -7157,11 +7135,8 @@ function reorderColumns(table, fromIdx, toIdx, storageKey) {
     var order = [];
     for (var c = 0; c < headerRow.cells.length; c++) order.push(c);
     // Reconstruct from saved or build fresh
-    var sKey = storageKey || LS_COL_ORDER;
-    try {
-        var saved = localStorage.getItem(sKey);
-        if (saved) order = JSON.parse(saved);
-    } catch (e) { /* ignore */ }
+    var kept = orderName || 'columnOrder';
+    order = WIR.reportMemory.read(kept) || order;
     if (order.length !== headerRow.cells.length) {
         order = [];
         for (var cc = 0; cc < headerRow.cells.length; cc++) order.push(cc);
@@ -7169,8 +7144,8 @@ function reorderColumns(table, fromIdx, toIdx, storageKey) {
     var item = order.splice(fromIdx, 1)[0];
     order.splice(toIdx, 0, item);
 
-    if (sKey === LS_COL_ORDER) columnOrder = order;
-    try { localStorage.setItem(sKey, JSON.stringify(order)); } catch (e) { /* ignore */ }
+    if (kept === 'columnOrder') columnOrder = order;
+    WIR.reportMemory.write(kept, order);
 }
 
 function moveCell(row, fromIdx, toIdx) {
@@ -8138,6 +8113,68 @@ WIR.status = (function () {
 }());
 
 /* ============================================================
+ *  WIR.reportMemory — what this browser remembers for this report alone
+ *
+ *  A reader's own preferences (the theme, the palette, colour-blind mode, the line thickness, which filter rows are shown,
+ *  the transaction switch) are one key for every report, and travel to the next one. What this run's samplers or columns
+ *  shaped stays here, in one record per run, wir_view_<runId>: each table's view under the table's id (WIR.table), and
+ *  under `choices` the custom colours, the filter presets, the chart layouts, the charts a Requests row opens, the column
+ *  orders and the column widths. Two reports of one run (the interim one and its rebuild) share it.
+ *
+ *  Until 5.2.1 those nine were one key each for every report (wir_customColors, wir_filterPresets, ...). They are neither
+ *  read, since nothing says which report they were made in, nor deleted, since a report of that age still reads them.
+ *  A page with no run id, or in a browser that keeps nothing, works without its memory.
+ * ============================================================ */
+WIR.reportMemory = (function () {
+    var KEY_PREFIX = 'wir_view_';
+    var CHOICES = 'choices';   // no table is called that
+
+    function storeKey() {
+        var id = (typeof globalChartData !== 'undefined' && globalChartData && globalChartData.runId)
+            || (typeof pageRunId === 'string' && pageRunId) || null;
+        return id ? KEY_PREFIX + id : null;
+    }
+
+    function entry(name) {
+        var key = storeKey();
+        if (!key) return null;
+        try {
+            var record = JSON.parse(localStorage.getItem(key) || '{}');
+            return record && typeof record === 'object' && record[name] !== undefined ? record[name] : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function setEntry(name, value) {
+        var key = storeKey();
+        if (!key) return;
+        try {
+            var record = JSON.parse(localStorage.getItem(key) || '{}');
+            if (!record || typeof record !== 'object') record = {};
+            record[name] = value;
+            localStorage.setItem(key, JSON.stringify(record));
+        } catch (e) { /* the page works; it is only not remembered */ }
+    }
+
+    return {
+        /* A table's own view, under its id. */
+        readView: entry,
+        writeView: setEntry,
+        /* One of the choices above, by name; null when this report has none. */
+        read: function (name) {
+            var choices = entry(CHOICES);
+            return choices && choices[name] !== undefined ? choices[name] : null;
+        },
+        write: function (name, value) {
+            var choices = entry(CHOICES) || {};
+            choices[name] = value;
+            setEntry(CHOICES, choices);
+        }
+    };
+})();
+
+/* ============================================================
  *  WIR.table — one table experience for every tab (spec 002, US6, FR-060 to FR-068).
  *
  *  Every table of the report goes through this pipeline, so a control works the same way on each
@@ -8422,7 +8459,7 @@ WIR.table = (function () {
      * register(id, spec) gives a table its state. The reader's view — sort, Group by, open groups,
      * hidden rows, hidden columns and the table's own choices (`extra`, such as the k6 timings'
      * statistic) — is remembered for this report in this browser, one record per report under
-     * wir_view_<runId> (FR-068), inside a try: a page with no storage works without its memory. The
+     * wir_view_<runId> (FR-068, WIR.reportMemory): a page with no storage works without its memory. The
      * search text and the chips are not remembered, as the Asserts tab never remembered its filters:
      * a report reopened next week to "Showing 4 of 15" reads as a bug, not as a filter left on.
      *
@@ -8430,43 +8467,19 @@ WIR.table = (function () {
      * change the table's own spec.render(what) draws it again: 'query' for a keystroke in the search
      * box (a table may redraw only its body, keeping the caret), anything else for the rest.
      */
-    var VIEW_KEY_PREFIX = 'wir_view_';
     var tables = Object.create(null);
 
-    function viewStoreKey() {
-        var id = (typeof globalChartData !== 'undefined' && globalChartData && globalChartData.runId)
-            || (typeof pageRunId === 'string' && pageRunId) || null;
-        return id ? VIEW_KEY_PREFIX + id : null;
-    }
-
-    function savedViews() {
-        var key = viewStoreKey();
-        if (!key) return {};
-        try {
-            var all = JSON.parse(localStorage.getItem(key) || '{}');
-            return all && typeof all === 'object' ? all : {};
-        } catch (e) {
-            return {};
-        }
-    }
-
     function remember(t) {
-        var key = viewStoreKey();
-        if (!key) return;
-        try {
-            var all = savedViews();
-            var s = t.state;
-            all[t.id] = { sort: s.sort, group: s.group, open: s.open, hidden: s.hidden, hiddenCols: s.hiddenCols,
-                extra: s.extra };
-            localStorage.setItem(key, JSON.stringify(all));
-        } catch (e) { /* the view works; it is only not remembered */ }
+        var s = t.state;
+        WIR.reportMemory.writeView(t.id, { sort: s.sort, group: s.group, open: s.open, hidden: s.hidden,
+            hiddenCols: s.hiddenCols, extra: s.extra });
     }
 
     function register(id, spec) {
         var s = { q: '', statuses: [], group: spec.defaultGroup || '', sort: spec.defaultSort || null,
             hidden: [], hiddenCols: (spec.defaultHiddenColumns || []).slice(), open: {}, unfold: {},
             extra: {} };
-        var saved = savedViews()[id];
+        var saved = WIR.reportMemory.readView(id);
         if (saved && typeof saved === 'object') {
             if (saved.sort && columnOf(spec, saved.sort.col)) {
                 s.sort = { col: saved.sort.col, dir: saved.sort.dir === 'desc' ? 'desc' : 'asc' };

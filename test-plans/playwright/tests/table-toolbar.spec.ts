@@ -49,7 +49,7 @@ test.describe('Compare on the table toolkit [CMP]', () => {
       const n = document.querySelectorAll('#comparisonTable thead th').length;
       const order = Array.from({ length: n }, (_, i) => i);
       [order[0], order[1]] = [order[1], order[0]];
-      localStorage.setItem('wir_compareColumnOrder', JSON.stringify(order));
+      (window as any).WIR.reportMemory.write('compareColumnOrder', order);
     });
     await page.reload();
     await page.waitForFunction(() => (window as any).globalChartData);
@@ -71,7 +71,7 @@ test.describe('Compare on the table toolkit [CMP]', () => {
     // a column dragged across it, as the header's drag and drop moves it
     await page.evaluate(() => {
       const table = document.getElementById('comparisonTable') as HTMLTableElement;
-      (window as any).reorderColumns(table, 2, 10, 'wir_compareColumnOrder');
+      (window as any).reorderColumns(table, 2, 10, 'compareColumnOrder');
     });
     // hiding a second column applies the hidden columns again: by position, the old menu showed P95 and hid P99
     const min = page.locator('#tab-compare label', { hasText: 'Min (ms)' }).locator('input');

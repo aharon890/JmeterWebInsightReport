@@ -390,7 +390,7 @@ async function presetDiffs(page: Page, file: string): Promise<string[]> {
   await page.click('.filter-preset-wrapper button:has-text("Save")');
   await page.waitForTimeout(300);
 
-  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('wir_filterPresets') || '{}'));
+  const stored = await page.evaluate(() => (window as any).WIR.reportMemory.read('filterPresets') || {});
   const p = stored['five choices'];
   if (!p) return [`Save stored no preset named "five choices": ${JSON.stringify(Object.keys(stored))}`];
   if (!(p.samplerVisibility && p.samplerVisibility[dropped] === false && p.samplerVisibility[TOTAL] === true)) {
@@ -481,7 +481,7 @@ async function presetDiffs(page: Page, file: string): Promise<string[]> {
   await page.waitForTimeout(300);
   const options = await page.locator('#presetSelect option').allTextContents();
   if (options.indexOf('five choices') >= 0) d.push('Del left the preset in the list');
-  const left = await page.evaluate(() => JSON.parse(localStorage.getItem('wir_filterPresets') || '{}'));
+  const left = await page.evaluate(() => (window as any).WIR.reportMemory.read('filterPresets') || {});
   if (left['five choices']) d.push('Del left the preset in storage');
   if (JSON.stringify(await chart(page, 'summary-response-time-chart')) !== drawn) d.push('Del changed the Summary chart');
   return d;
@@ -837,7 +837,7 @@ test.describe('W21: the controls nobody read, by what each one changes (M-WIR-DI
     expect(d, show(d)).toEqual([]);
   });
 
-  test('[WIR-W21-014] report A, then report B: which choices travel (measured; the owner decides, decision 11)', async ({ browser }, testInfo) => {
+  test('[WIR-W21-014] report A, then report B: the reader\'s own preferences travel, what A\'s samplers and columns shaped stays with A', async ({ browser }, testInfo) => {
     const context = await browser.newContext();
     const page = await context.newPage();
     await openClean(page, E35());
@@ -846,18 +846,18 @@ test.describe('W21: the controls nobody read, by what each one changes (M-WIR-DI
     await chooseEverything(page);
     const inA = await readChoices(page);
     const inB = await readB(context, getReportPath('E02'));
+    const againInA = await readB(context, E35());
     await context.close();
     const travelled = Object.keys(inB).filter((k) => JSON.stringify(inB[k]) !== JSON.stringify(fresh[k])).sort();
-    fs.writeFileSync(testInfo.outputPath('travel.json'), JSON.stringify({ fresh, inA, inB, travelled }, null, 2));
+    fs.writeFileSync(testInfo.outputPath('travel.json'), JSON.stringify({ fresh, inA, inB, againInA, travelled }, null, 2));
     testInfo.annotations.push({ type: 'travelled', description: travelled.join(', ') });
-    // Measured on 2026-12-22 (WIR 5.2.1). FEATURES decides only the table's view: "Remembered — each table's sort,
-    // grouping, open groups and hidden rows and columns, for that report in that browser".
-    for (const perReport of ['sorted', 'hiddenColumns', 'hiddenRows']) expect(travelled, `${perReport} is kept per report`).not.toContain(perReport);
-    // The rest is pinned as it is today, for the owner's decision 11 (#65): a change shows here.
-    expect(travelled).toEqual(TRAVELS_TODAY);
+    expect(travelled).toEqual(TRAVELS);
+    // ... and A, opened again, still has every one of its own: the same choices, read the same way
+    for (const own of STAYS) expect(againInA[own], `${own} in report A, opened again`).toEqual(inA[own]);
+    for (const own of STAYS) expect(inB[own], `${own} in report B`).toEqual(fresh[own]);
   });
 
-  test('[WIR-W21-015] report A, then report B: the Compare tab\'s chart order and columns, and the transaction switch (measured)', async ({ browser }, testInfo) => {
+  test('[WIR-W21-015] report A, then report B: the Compare tab\'s chart order and columns stay, the transaction switch travels', async ({ browser }, testInfo) => {
     const context = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
     const page = await context.newPage();
     const compareOf = async (p: Page) => {
@@ -892,15 +892,17 @@ test.describe('W21: the controls nobody read, by what each one changes (M-WIR-DI
     expect(cmpA.compareFirst).toBe('compare-tp-chart');
     expect(cmpA.compareColumns).not.toEqual(cmpFresh.compareColumns);
     expect(switchA).not.toBe(switchFresh);
-    // Measured 2026-12-22, pinned for the owner's decision 11 (#65): all three travel today.
     expect({ compareOrder: cmpB.compareFirst === cmpA.compareFirst, compareColumns: JSON.stringify(cmpB.compareColumns) === JSON.stringify(cmpA.compareColumns),
-      transactionSwitch: switchB === switchA }).toEqual({ compareOrder: true, compareColumns: true, transactionSwitch: true });
+      transactionSwitch: switchB === switchA }).toEqual({ compareOrder: false, compareColumns: false, transactionSwitch: true });
+    expect(cmpB, 'report B is as if A had never been opened').toEqual(cmpFresh);
   });
 });
 
-/** What travels today from report A to report B in one browser (measured 2026-12-22): decision 11 decides. */
-const TRAVELS_TODAY = ['colorblind', 'columns', 'dark', 'detailSlots', 'errorsFirst', 'filterRow2Hidden',
-  'heatmapHidden', 'magentaDots', 'palette', 'presets', 'thickness', 'timelineFirst', 'widths'];
+/** The owner's decision (2026-12-24): a reader's own preferences travel to the next report in the browser; what one run's
+ *  samplers or columns shaped stays with that report, as each table's sort and hidden rows and columns always did. */
+const TRAVELS = ['colorblind', 'dark', 'filterRow2Hidden', 'palette', 'thickness'];
+const STAYS = ['columns', 'detailSlots', 'errorsFirst', 'heatmapHidden', 'hiddenColumns', 'hiddenRows', 'magentaDots', 'presets', 'sorted',
+  'timelineFirst', 'widths'];
 
 async function readB(context: BrowserContext, file: string): Promise<Record<string, unknown>> {
   const b = await context.newPage();
@@ -925,7 +927,7 @@ test.describe('W21: each check fails on its planted fault', () => {
       anchor: "moveOnMouseMove: true, moveOnMouseWheel: false", replacement: "moveOnMouseMove: false, moveOnMouseWheel: false",
       times: 2, run: zoomAndPanDiffs },
     { checkId: 'WIR-W21-104', name: 'timeline-layout-forgotten', what: 'the Timeline\'s order and hidden charts are not restored',
-      anchor: "    restoreChartLayoutFor('timelineChartContainer', 'wir_chartLayout');", replacement: '',
+      anchor: "    restoreChartLayoutFor('timelineChartContainer', 'chartLayout');", replacement: '',
       run: async (p, f) => { const r = await chartOrderDiffs(p, f, 'timeline', 'timelineChartContainer'); return r.hiddenKept ? r.d : r.d.concat(['hidden chart shown']); } },
     { checkId: 'WIR-W21-105', name: 'thickness-no-effect', what: 'the Thin, Medium and Thick buttons change no line',
       anchor: "            lineThickness = parseInt(btn.getAttribute('data-thickness'), 10) || 2;\n", replacement: '',

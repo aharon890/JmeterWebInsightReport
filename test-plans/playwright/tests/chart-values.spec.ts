@@ -45,7 +45,7 @@ async function open(page: Page, file: string, detailCharts?: string[]): Promise<
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.evaluate((keys) => {
     Object.keys(localStorage).filter((k) => k.startsWith('wir_')).forEach((k) => localStorage.removeItem(k));
-    if (keys) localStorage.setItem('wir_detailCharts', JSON.stringify(keys));
+    if (keys) (window as any).WIR.reportMemory.write('detailCharts', keys);
   }, detailCharts || null);
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => (window as any).globalChartData != null);
