@@ -128,8 +128,8 @@ Precedence: **`-J` property > GUI field > default.**
 | `webinsight.report.failonassert` | Exit non-zero when the client gate's verdict is `FAIL`, or any server component FAILed. **Off by default and staying that way** — a verdict is yours to act on. Fires on `FAIL` only, never on `WARN` or a rule that did not judge | `false` |
 | `webinsight.apdex.threshold` | The Apdex's T in ms, for this report alone: it wins over JMeter's own `jmeter.reportgenerator.apdex_satisfied_threshold`. F, the end of the tolerating band, is JMeter's `jmeter.reportgenerator.apdex_tolerated_threshold` (`1500`), so by default the scores are those of JMeter's HTML report. A value that cannot be used (not a number above 0, or a T above F) is ignored, with a warning. See [FEATURES](docs/FEATURES.md#apdex-score) | JMeter's (`500`) |
 | `webinsight.error.body.maxsize` | Response-body characters kept per error record. Listener runs only: the `-g` path reads no response bodies from the JTL. Negative values are rejected | `16384` |
-| `webinsight.compare.p95.threshold` | Compare tab: % P95 change that counts as a regression | `10` |
-| `webinsight.compare.p99.threshold` | Compare tab: % P99 change | off (`-1`) |
+| `webinsight.compare.p95.threshold` | Compare tab: % 95% Line change that counts as a regression | `10` |
+| `webinsight.compare.p99.threshold` | Compare tab: % 99% Line change | off (`-1`) |
 | `webinsight.compare.mean.threshold` | Compare tab: % mean change | off (`-1`) |
 | `webinsight.compare.errorrate.threshold` | Compare tab: absolute error-rate change in points | `2` |
 | `webinsight.compare.throughput.threshold` | Compare tab: % throughput drop | off (`-1`) |

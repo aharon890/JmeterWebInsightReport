@@ -98,7 +98,7 @@ The Response Time, Throughput and Error Rate charts add two more:
 Every enabled rule judging the charted metric draws its bands as dashed lines — fail in the error
 colour, warn in the warn colour — each labelled with the rule id, which band it is, and the limit.
 On the Response Time chart the charted metric is the one the filter bar's **Metric** toggle picks
-(Mean shows `mean` rules, P95 shows `p95` rules). The strictest fail line is emphasised and the
+(Average shows `mean` rules, P95 shows `p95` rules). The strictest fail line is emphasised and the
 other fail lines dimmed — five identical lines would suggest five independent limits when only one
 can ever be the binding one. Warn lines are never emphasised.
 
@@ -157,7 +157,7 @@ Reveals patterns line charts miss:
 
 ![Metric Toggle](images/06d-metric-toggle.png)
 
-Changing the **Metric** toggle in the filter bar (Mean/P50/P90/P95/P99/Max) affects:
+Changing the **Metric** toggle in the filter bar (Average/P50/P90/P95/P99/Max) affects:
 - Chart 1 (Response Time Over Time) — switches the metric displayed, and which rules draw their
   lines on it
 - Summary tab chart — same metric applied

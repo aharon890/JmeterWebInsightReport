@@ -17,7 +17,7 @@ verdicts the run gave them — and a draft never moves them: when the page's rul
 the file a Download writes, the strip adds one line, **Draft differs — see Asserts**, and leaves
 judging the draft to that tab.
 
-The mini badges beside *P95, whole run* and *P99, whole run* are the worst verdict across the
+The mini badges beside *95% Line, whole run* and *99% Line, whole run* are the worst verdict across the
 rules judging that metric, on any sampler — so a FAIL there can come from one slow sampler while
 the whole-run figure beside it looks fine. A metric no rule mentions gets no badge — nothing judged
 it, so nothing is claimed — and neither does one whose every rule decided nothing. The badges are
@@ -54,8 +54,8 @@ and a name that also runs inside a transaction counts its runs on its own.
 
 | Card | Value | Behavior |
 |------|-------|----------|
-| **P95, whole run** | The 95th percentile of every sample, all samplers together (not an average of per-sampler P95s) | Shows an assert mini-badge (PASS/WARN/FAIL) when a rule judges p95 |
-| **P99, whole run** | The 99th percentile of every sample, all samplers together | Shows an assert mini-badge |
+| **95% Line, whole run** | The 95th percentile of every sample, all samplers together (not an average of per-sampler P95s) | Shows an assert mini-badge (PASS/WARN/FAIL) when a rule judges p95 |
+| **99% Line, whole run** | The 99th percentile of every sample, all samplers together | Shows an assert mini-badge |
 | **Throughput** | Overall requests per second | Up to 2 decimals (e.g., "49.8/s", "54.32/s") |
 | **Apdex Score** | The overall Apdex | Coloured by band — see [Apdex Card](#apdex-card) below |
 
@@ -90,7 +90,7 @@ Displays the overall Apdex (Application Performance Index) score:
 
 A line chart showing response time trends per sampler during the test.
 
-**Default metric:** Mean response time (configurable via the Metric toggle in the filter bar).
+**Default metric:** Average response time (configurable via the Metric toggle in the filter bar).
 
 **Controls:**
 - **Fullscreen** — button expands chart to full viewport; **Exit Fullscreen** returns it
@@ -107,21 +107,21 @@ thread groups together (right Y-axis), as the Max Threads tile counts them; abov
 its seconds' maximum. JMeter's Active Threads Over Time draws one line per thread group, each its mean
 over the window — it has no all-groups line, so this one is named for what it shows.
 
-## Top 5 Slowest Samplers (by P95)
+## Top 5 Slowest Samplers (by 95% Line)
 
-A ranked list of the 5 samplers with the highest P95 response times.
+A ranked list of the 5 samplers with the highest 95% Line.
 
 Each row shows:
 - **Rank** — number 1-5
 - **Sampler name** — the request label
-- **P95 value** — "p95: 1234 ms"
-- **Mean value** — "mean: 567 ms"
+- **95% Line** — "95% Line: 1234 ms"
+- **Average** — "average: 567 ms"
 - **Error rate** — shown only when errors > 0 (e.g., "4.05% errors")
 
 The list ranks top-level samplers: a Transaction Controller's children are left out.
 
 **CSV download:** Click the ↓ icon to download as `top5-slowest-samplers.csv`. The file adds
-P99, Samples and Error % columns, and ranks every sampler, Transaction Controller children
+99% Line (ms), # Samples and Error % columns, and ranks every sampler, Transaction Controller children
 included — so on a run with Transaction Controllers it can name samplers the list above does not.
 
 ## Copy Summary

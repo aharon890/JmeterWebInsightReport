@@ -11,22 +11,23 @@ Detailed per-sampler statistics table with sorting, filtering, column control, a
 | Column | Description | Format |
 |--------|-------------|--------|
 | **Sampler** | Request label name | Text (truncated with ellipsis, hover for full name) |
-| **Samples** | Total request count | Whole number, no thousands separator (1200), as JMeter writes it |
+| **# Samples** | Total request count | Whole number, no thousands separator (1200), as JMeter writes it |
 | **Errors** | Failed request count | Whole number, no thousands separator |
 | **Error %** | Error rate | Percentage (e.g., "4.05%") |
-| **Mean (ms)** | Average response time | Whole milliseconds, rounded to the nearest: JMeter's Aggregate Report cuts the decimals off (4.86 ms reads 4 there, 5 here), its HTML report shows two (4.86) — the same mean |
+| **Average (ms)** | Average response time | Whole milliseconds, rounded to the nearest: JMeter's Aggregate Report cuts the decimals off (4.86 ms reads 4 there, 5 here), its HTML report shows two (4.86) — the same average |
 | **Median (ms)** | P50 response time | Whole milliseconds |
-| **P90 (ms)** | 90th percentile | Whole milliseconds |
-| **P95 (ms)** | 95th percentile | Whole milliseconds |
-| **P99 (ms)** | 99th percentile | Whole milliseconds |
+| **90% Line (ms)** | 90th percentile | Whole milliseconds |
+| **95% Line (ms)** | 95th percentile | Whole milliseconds |
+| **99% Line (ms)** | 99th percentile | Whole milliseconds |
 | **Min (ms)** | Minimum response time | Whole milliseconds |
 | **Max (ms)** | Maximum response time | Whole milliseconds |
 | **Throughput** | Requests per second | As JMeter's Aggregate Report writes it: one decimal, per second, and per minute or per hour when fewer than one a second or a minute (e.g., "15.2/s", "20.7/min") |
-| **Recv KB/s** | Received kilobytes per second | Two decimals (e.g., "0.60") |
+| **Received KB/sec** | Received kilobytes per second | Two decimals (e.g., "0.60") |
+| **Sent KB/sec** | Sent kilobytes per second | Two decimals (e.g., "0.60") |
 | **Apdex** | Application Performance Index | 0 to 1 with three decimals, as JMeter's HTML report writes it (e.g., "0.948", "1.000"), coloured as on the [Apdex card](02-Summary-Tab.md#apdex-card). Hover the header for the T and F it was counted against |
 
-The table fits the page from a 1366 px wide screen, with no sideways scroll. When it is short of room, a header
-label takes two lines ("Median" over "(ms)"), and a long sampler name ends in an ellipsis: hover it for the whole
+The table fits the page from a 1366 px wide screen, with no sideways scroll. The longer headings
+take two lines ("95% Line" over "(ms)"), and a long sampler name ends in an ellipsis: hover it for the whole
 name, or double-click the column's right edge to widen the column to fit it.
 
 ![Table Header](images/10b-table-header.png)
@@ -40,7 +41,7 @@ A virtual aggregate row that always appears at the top of the table:
   every sample a listener in the test plan received, a transaction's requests inside it. Not the sum
   of the rows shown: a name that also ran inside a transaction counts those runs in its own row too
 - **Apdex:** the score of the [Apdex card](02-Summary-Tab.md#apdex-card), whatever is ticked or hidden. It counts the
-  requests inside a transaction too, so it can be over more samples than the row's Samples; hover it for the number
+  requests inside a transaction too, so it can be over more samples than the row's # Samples; hover it for the number
 - **Chart behavior:** When enabled, appears as a dashed line in time-series charts
 
 ### Assert badges on the row
@@ -81,7 +82,7 @@ Every metric cell — all thirteen columns after Sampler — has a small grey **
 cell's padding, so it never widens a column or covers a number. Click it and the
 Asserts tab opens with the assert editor targeting that sampler and metric, bands already seeded
 from the observed value: fail at +20 % rounded to a number a person would pick, warn at 80 % of
-fail or 16 % above today's value, whichever is higher. For throughput, Recv KB/s and apdex the
+fail or 16 % above today's value, whichever is higher. For throughput, Received KB/sec and apdex the
 direction flips automatically, because worse means smaller there.
 
 Where a rule already exists the ⊕'s tooltip reads **"Add another assert on …"** rather than plain
@@ -178,7 +179,7 @@ The detail panel has **3 chart slots** by default:
 |------|---------------|-------------|
 | 1 | Response Time Distribution | Histogram of response time bins |
 | 2 | Response Time Over Time | Line chart for this sampler only |
-| 3 | Bytes (Recv / Sent) | Received and sent bytes over time |
+| 3 | Bytes (Received / Sent) | Received and sent bytes over time |
 
 On a k6 run the third slot is **HTTP Timing Parts Over Time** instead: k6 measures no bytes per request.
 
@@ -187,7 +188,7 @@ On a k6 run the third slot is **HTTP Timing Parts Over Time** instead: k6 measur
 - **Dropdown selector** on each slot — change the chart type:
   - Response Time Distribution (histogram)
   - Response Time Over Time
-  - Bytes (Recv / Sent)
+  - Bytes (Received / Sent)
   - Throughput Over Time
   - Error Rate Over Time
   - Connect Time & Latency

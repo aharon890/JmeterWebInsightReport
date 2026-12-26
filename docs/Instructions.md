@@ -608,7 +608,7 @@ Aggregate Report, computed by JMeter's own classes from the run's own files:
 
 Every count is compared exactly, but one: a sampler's error count is worked back from the JSON's
 2-decimal `errorRate`, and on a row of more than about 10,000 samples, where two counts round to the
-same rate, the check says UNDECIDED and does not fail. Mean, percentiles and throughput are not part
+same rate, the check says UNDECIDED and does not fail. Average, percentiles and throughput are not part
 of it (see
 `docs/TEST-COVERAGE-GAPS.md` section 11). By hand, for one run:
 
@@ -623,12 +623,12 @@ python3 test-plans/scripts/verify-data-integrity.py --fixture E02 \
 
 R07 also holds every Samplers row's text to JMeter's own Aggregate Report table: the referee draws the
 table's text with JMeter's table model and renderers (the `shown_*` columns of its CSV), and
-`verify-data-integrity.py --report-html <page>` compares the page's rows cell by cell. The Mean is
+`verify-data-integrity.py --report-html <page>` compares the page's rows cell by cell. The Average is
 rounded where JMeter cuts the decimals off (B8), and the rate's unit is `/s` for JMeter's `/sec`; every
 other cell must read as JMeter writes it. Each row's end is its real end, start + elapsed + idle, as a
 listener in the plan sees it (B7). Both comparison fixtures, CMP and CMP31, are held for both their runs.
 A third stated exception is for a run another tool recorded (`--run-data <its run data>`): the columns its
-`notMeasured` names (k6: Recv and Sent KB/s) must read "not measured" where JMeter's table, over a copy with no such
+`notMeasured` names (k6: Received and Sent KB/sec) must read "not measured" where JMeter's table, over a copy with no such
 figure, shows 0.00.
 
 **R08** (`test-plans/scripts/run-run-data.sh`) holds every producer of run data to the same referee: the k6 fixtures

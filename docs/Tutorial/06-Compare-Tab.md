@@ -40,7 +40,7 @@ baseline works on a report of any tool: `jmeter -g`, the listener, and `build-re
 ### Two runs of one tool, two runs of two tools
 
 - **One tool** (JMeter against JMeter, k6 against k6): the Compare tab below, judged by the regression thresholds, in
-  that tool's words. On a k6 run Recv KB/s reads "not measured" on both sides, since k6 records no bytes per request.
+  that tool's words. On a k6 run Received KB/sec reads "not measured" on both sides, since k6 records no bytes per request.
 - **Two tools** (JMeter against k6, either way round): the two tools time a request differently, so their numbers are
   two readings, not faster or slower. The tab compares them without judging: see
   [A pair of two tools](#a-pair-of-two-tools).
@@ -54,7 +54,7 @@ baseline works on a report of any tool: `jmeter -g`, the listener, and `build-re
 - **Current run:** solid lines per sampler
 - **Baseline run:** dashed lines per sampler
 - Both aligned by elapsed time (starting from 0)
-- Respects the **Metric toggle** (Mean/P50/P90/P95/P99/Max), the Σ Total line included
+- Respects the **Metric toggle** (Average/P50/P90/P95/P99/Max), the Σ Total line included
 - Respects the **Sampler filter** (deselected samplers hidden)
 
 ### Throughput Comparison
@@ -78,21 +78,21 @@ Both charts support: drag-to-reorder, fullscreen, hide/show, zoom, cross-chart s
 |--------|-------------|
 | **Sampler** | Request label |
 | **Status** | Badge: OK, REGRESSION, NEW or REMOVED |
-| **Samples** | Current count with delta (superscript) |
+| **# Samples** | Current count with delta (superscript) |
 | **Errors** | Current count with delta |
 | **Error %** | Current rate with delta |
-| **Mean (ms)** | Current value with delta |
+| **Average (ms)** | Current value with delta |
 | **Median (ms)** | Current value with delta |
-| **P90 (ms)** | Current value with delta |
-| **P95 (ms)** | Current value with delta |
-| **P99 (ms)** | Current value with delta |
+| **90% Line (ms)** | Current value with delta |
+| **95% Line (ms)** | Current value with delta |
+| **99% Line (ms)** | Current value with delta |
 | **Min (ms)** | Current value with delta |
 | **Max (ms)** | Current value with delta |
 | **Throughput** | Current value with delta |
-| **Recv KB/s** | Current value with delta |
+| **Received KB/sec** | Current value with delta |
 
 Each current value is written as the Samplers table writes it (whole milliseconds, Throughput per
-second, minute or hour, two decimals for Error % and KB/s), so a row reads like the same sampler's
+second, minute or hour, two decimals for Error % and Received KB/sec), so a row reads like the same sampler's
 row in an Aggregate Report.
 
 ### Σ Total Row
@@ -110,9 +110,9 @@ sampler's, and the CSV writes it first, as the table shows it.
 Each metric shows a superscript delta — the current value minus the baseline's, in the column's
 own unit:
 - **Green** (or blue in colorblind mode) — improvement: lower on Errors, Error % and every time
-  column (Mean to Max, Min included), higher on Throughput and Recv KB/s
+  column (Average to Max, Min included), higher on Throughput and Received KB/sec
 - **Red** (or orange in colorblind mode) — regression: the opposite direction on those columns
-- **Neutral** (no colour) — Samples: more samples means a longer or busier run, not a better or
+- **Neutral** (no colour) — # Samples: more samples means a longer or busier run, not a better or
   worse one
 - Format: "+120" or "-1.2s" on a time column, "+0.5%" on Error % (percentage points), and on
   Throughput one decimal in the unit the larger of the two rates is written in, per second, minute
@@ -126,7 +126,7 @@ The badges are outlined, so they read as a comparison rather than an assert verd
 | Badge | Color | Condition |
 |-------|-------|-----------|
 | **OK** | Green | No regression detected |
-| **REGRESSION** | Red | Any enabled threshold crossed — by default P95 increased > threshold OR error rate increased > threshold |
+| **REGRESSION** | Red | Any enabled threshold crossed — by default the 95% Line increased > threshold OR error rate increased > threshold |
 | **NEW** | Blue | Sampler exists in current but not in baseline |
 | **REMOVED** | Red, dimmed | Sampler ran in the baseline but not in this run; its row shows dashes. Counts as a regression, whatever the thresholds |
 
@@ -148,10 +148,10 @@ Thresholds that determine what constitutes a "regression":
 
 | Metric | Default | Meaning |
 |--------|---------|---------|
-| **P95 % change** | 10% | P95 increase > 10% → REGRESSION |
+| **95% Line % change** | 10% | 95% Line increase > 10% → REGRESSION |
 | **Error rate change** | 2% | Error rate increase > 2pp → REGRESSION |
-| **Mean % change** | Disabled (-1) | Not checked by default |
-| **P99 % change** | Disabled (-1) | Not checked by default |
+| **Average % change** | Disabled (-1) | Not checked by default |
+| **99% Line % change** | Disabled (-1) | Not checked by default |
 | **Throughput % drop** | Disabled (-1) | Not checked by default; when set, a throughput *decrease* past it is a regression |
 
 ### Configuration
@@ -194,8 +194,8 @@ Set any threshold to **-1** to disable that check. CLI properties override annot
 ![Threshold Controls](images/18d-threshold-controls.png)
 
 The Compare tab includes UI controls to adjust thresholds on-the-fly:
-- Input fields for each threshold: *P95 increase >*, *Error rate increase >*, *Mean increase >*,
-  *P99 increase >*, *Throughput decrease >* (`-1` = disabled)
+- Input fields for each threshold: *95% Line increase >*, *Error rate increase >*, *Average increase >*,
+  *99% Line increase >*, *Throughput decrease >* (`-1` = disabled)
 - **"Apply"** button to re-evaluate regression flags client-side, by the same rules the report
   was generated with: a removed sampler stays a regression, and a metric whose baseline was 0
   counts any increase as +100%
@@ -211,9 +211,9 @@ Auto-generated in the **Notes tab** when baseline comparison exists:
   added up from the rows.
 - Regressed samplers, the same ones the Compare table marks REGRESSION, each with the change that made it one:
   every figure that crossed its threshold, the error rate in points and the others in percent
-  (`Login (+6.7 points Error %, +12.0% Mean)`). Three are named, the largest P95 change first, then "…and N more";
+  (`Login (+6.7 points Error %, +12.0% Average, +10.1% on the 95% Line)`). Three are named, the largest 95% Line change first, then "…and N more";
   a removed sampler is listed as "(removed)"
-- Improved samplers — P95 down by more than 5 % and no threshold crossed — likewise, with their P95 change. A
+- Improved samplers — 95% Line down by more than 5 % and no threshold crossed — likewise, with their 95% Line change. A
   sampler that got faster but failed more often is a regression, and only that
 - New samplers not in baseline
 
@@ -230,7 +230,7 @@ both numbers in every cell, and nothing judged.
   with the difference under it".
 - **Each cell** reads `baseline → this run`, each number written as that run's own Samplers table writes it, with the
   difference (this run minus the baseline, in the column's unit) in grey under it. A column a tool does not measure
-  reads "not measured" on that tool's side, with no difference (k6's Recv KB/s).
+  reads "not measured" on that tool's side, with no difference (k6's Received KB/sec).
 - **Nothing is judged**: no OK, REGRESSION, NEW or REMOVED badge, no green or red, and no Regression Thresholds
   controls.
 - **A request only one run has** reads "only in the baseline" or "only in this run" in the Status column, with that
@@ -241,7 +241,7 @@ both numbers in every cell, and nothing judged.
 - **The charts** overlay both runs as on any pair, the baseline dashed, each series named by its tool: "Login (k6)",
   "Login (JMeter baseline)".
 - **What Changed** on the Notes tab shows the two runs' Σ Total rows, each named by its tool, then each request's
-  change: its mean and P95, baseline → this run with the difference, or which run it was only in, with its samples
-  and mean.
+  change: its average and 95% Line, baseline → this run with the difference, or which run it was only in, with its
+  samples and average.
 
 The comparison is in neither the CI/CD JSON nor the JUnit XML, on any pair.

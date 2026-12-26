@@ -25,7 +25,7 @@ The report is organized into **8 tabs**:
 As JMeter's own HTML report, the page reads the same in every browser:
 - **Numbers** use `.` for decimals and no thousands separator (`1200`, `60000000 B/min`), whatever the
   browser's language. The Samplers table writes each column as JMeter's Aggregate Report does
-  (Throughput with one decimal, per second, minute or hour; KB/s with two decimals); Apdex has three
+  (Throughput with one decimal, per second, minute or hour; Received and Sent KB/sec with two decimals); Apdex has three
   decimals, as the HTML report writes it. A JVM in another language never changes a digit either.
 - **Times** are in the time zone of the machine that built the report (the JVM's, as the template's own
   times), whatever the reader's, with no zone written beside them: chart axes and tooltips, the Time
@@ -113,7 +113,7 @@ When samplers are deselected:
 Save and load filter configurations:
 - **Save** — saves current sampler visibility, metric, palette, line thickness, and hidden columns to localStorage
 - **Presets dropdown** — select a saved preset to load it
-- **Del** — removes the selected preset
+- **Delete** — removes the selected preset
 - **Default** — the dropdown's first entry; resets sampler visibility, metric, palette, line thickness and columns to their initial state
 
 ### Time Range Selector
@@ -163,7 +163,7 @@ All color and thickness settings persist in localStorage.
 ## Percentile Toggle
 
 Switch the response time charts between metrics:
-- **Mean** — average response time
+- **Average** — average response time
 - **P50** — 50th percentile (median)
 - **P90** — 90th percentile
 - **P95** — 95th percentile
@@ -242,7 +242,7 @@ tab's four) has the same toolbar row and does the same things (spec 002):
 ## Samplers Tab
 
 ### Statistics Table
-Full table with columns: Sampler, Samples, Errors, Error %, Mean, Median, P90, P95, P99, Min, Max, Throughput, Recv KB/s, Sent KB/s, Apdex (JMeter's Aggregate Report columns, plus Apdex).
+Full table with columns: Sampler, # Samples, Errors, Error %, Average, Median, 90% Line, 95% Line, 99% Line, Min, Max, Throughput, Received KB/sec, Sent KB/sec, Apdex: JMeter's Aggregate Report columns in its own words, plus Errors and Apdex. Every table, tooltip and CSV download of the report names a figure the same way.
 
 - **The toolbar every table has** — search, status chips (the assert verdicts), Group by (Transaction, the tree and
   the default; Assert status; Apdex rating), Expand all / Collapse all, Columns, Show N hidden and CSV (see
@@ -273,7 +273,7 @@ A synthetic aggregate row at the top of the statistics table, shown when **Σ To
 the filter bar (it is unticked by default):
 - The whole run, whatever the filter bar shows: every sample a listener in the test plan received,
   counted per sample as JMeter's Aggregate Report counts its TOTAL row: its samples and errors, error
-  rate, throughput, Mean and percentiles. It is not the sum of the rows shown: a name that also
+  rate, throughput, Average and percentiles. It is not the sum of the rows shown: a name that also
   ran inside a transaction counts those runs in its own row too
 - Its Apdex is the run's, the one on the Summary tab's card, whatever the filter bar shows or a row's × hides. It
   also counts the requests inside a transaction, as JMeter's HTML report does ([Apdex Score](#apdex-score))
@@ -294,7 +294,7 @@ Click any sampler row to expand an inline detail panel with **configurable mini-
 - **7 chart types** available via dropdown selector on each slot:
   - Response Time Distribution (histogram)
   - Response Time Over Time
-  - Bytes (Recv / Sent)
+  - Bytes (Received / Sent)
   - Throughput Over Time
   - Error Rate Over Time
   - Connect Time & Latency (3-line: connect, latency, response time)
@@ -328,7 +328,7 @@ the Summary tab says that each one counts once, as JMeter's Aggregate Report in 
 ## Error Deep-Dive
 
 The Errors tab counts **failed requests**, as JMeter's HTML report's Errors table does: a
-Transaction Controller's own result is left out of every view and of "% of All Samples", since a
+Transaction Controller's own result is left out of every view and of "% in all samples", since a
 transaction fails because a request inside it did, and its requests are listed as rows of their own
 (E3). The Summary tab's Error Rate counts samples as JMeter's Aggregate Report does, transactions
 included, so on a run with transactions a line above the charts says which is which. The asserts'
@@ -544,7 +544,7 @@ Full reference with the meaning and the fix for each:
 - **Sampler table** — the worst verdict of the rules judging each sampler, clickable for detail;
   a per-metric verdict marker on every cell a rule judges; ⊕ on every metric cell to seed a rule
   from that number
-- **Summary cards** — beside the whole-run P95 and P99 cards, the worst verdict of every rule on
+- **Summary cards** — beside the whole-run 95% Line and 99% Line cards, the worst verdict of every rule on
   that metric, whatever it targets (not a verdict on the whole-run figure itself)
 - **Chart threshold lines** — every rule on the charted metric, labelled by rule id, draggable
   to retune, with the run aggregate marked beside them. A line is drawn only when the chart is
@@ -878,12 +878,12 @@ their tool; What Changed lists each request's change with no regressed or improv
 against k6) is the Compare tab below, in that tool's words.
 
 ### Comparison Charts
-- **Response Time Comparison** — per-sampler current (solid) vs baseline (dashed) lines, aligned by elapsed time starting at 0. Respects sampler filter and metric selector (Mean/P50/P90/P95/P99/Max).
+- **Response Time Comparison** — per-sampler current (solid) vs baseline (dashed) lines, aligned by elapsed time starting at 0. Respects sampler filter and metric selector (Average/P50/P90/P95/P99/Max).
 - **Throughput Comparison** — same per-sampler current vs baseline layout for throughput.
 - Both charts support fullscreen, hide/show, zoom, cross-chart sync, and dark mode.
 
 ### Custom Regression Thresholds
-Regression detection thresholds are configurable. Default: P95 increase >10% or error rate increase >2 percentage points.
+Regression detection thresholds are configurable. Default: 95% Line increase >10% or error rate increase >2 percentage points.
 
 **Configuration via `report-annotations.json`:**
 ```json
@@ -906,16 +906,16 @@ Regression detection thresholds are configurable. Default: P95 increase >10% or 
 ```
 
 **Supported metrics** (set to -1 to disable):
-- `p95PctChange` — P95 response time % increase (default: 10)
+- `p95PctChange` — 95% Line % increase (default: 10)
 - `errorRateChange` — absolute error rate increase, in percentage points (default: 2)
-- `meanPctChange` — mean response time % increase (default: disabled)
-- `p99PctChange` — P99 response time % increase (default: disabled)
+- `meanPctChange` — Average % increase (default: disabled)
+- `p99PctChange` — 99% Line % increase (default: disabled)
 - `throughputPctChange` — throughput % decrease (default: disabled)
 
 **Live UI controls** in the Compare tab — adjust thresholds and click "Apply" to re-evaluate regression flags client-side without regenerating the report. Useful for exploring what thresholds make sense for your application.
 
 ### Sampler Comparison Table
-- All sampler statistics columns: Samples, Errors, Error %, Mean, Median, P90, P95, P99, Min, Max, Throughput, Recv KB/s
+- All sampler statistics columns: # Samples, Errors, Error %, Average, Median, 90% Line, 95% Line, 99% Line, Min, Max, Throughput, Received KB/sec
 - Current values with inline superscript deltas (red/green, or blue/orange in colorblind mode), each
   written as the Samplers table writes it; a throughput's delta is in the unit of the larger of its two
   rates, per second, minute or hour (13.2/min → 13.8/min is `+0.6/min`)
@@ -931,7 +931,7 @@ Auto-generated summary in the **Notes tab** when baseline comparison exists. Sho
   whole run and written as that run's own Samplers Σ Total row
 - List of regressed samplers, each with the change that made it one ("+6.7 points Error %"): every figure that
   crossed its threshold, by the Compare tab's own verdict
-- List of improved samplers: P95 down by more than 5 %, and no threshold crossed. A sampler is in one list, never both
+- List of improved samplers: 95% Line down by more than 5 %, and no threshold crossed. A sampler is in one list, never both
 - New samplers not in baseline
 
 Updates live when regression thresholds are adjusted via the Compare tab controls.
@@ -1287,7 +1287,7 @@ Every data table has a **CSV** button in its toolbar (the Top 5 its ↓ icon):
 
 | Table | Tab | CSV Filename |
 |-------|-----|-------------|
-| Top 5 Slowest Samplers (by P95) | Summary | `top5-slowest-samplers.csv` |
+| Top 5 Slowest Samplers (by 95% Line) | Summary | `top5-slowest-samplers.csv` |
 | Sampler Statistics | Samplers | `sampler-statistics.csv` (`request-statistics.csv` on a k6 run) |
 | Error Summary | Errors | `error-summary.csv` |
 | Error Details | Errors | `error-details.csv` |
@@ -1653,7 +1653,7 @@ what that report counts, the requests inside a transaction too, and is the same 
 Auto-hidden utility samplers (names starting `JSR223`, `Debug` or `BeanShell`, case-insensitively,
 and JMeter internals starting `__`) are
 *not* excluded — they are unchecked in the filter bar but still counted in the tiles, so a
-slow setup sampler does move the headline P95. They are, however, excluded from any blanket
+slow setup sampler does move the headline 95% Line. They are, however, excluded from any blanket
 pattern rule, so they cannot fail a build on their own; a rule that names them explicitly still
 applies.
 

@@ -165,7 +165,7 @@ rows rather than one with two test names.
 | 6.4 | Custom regression thresholds via annotations | [x] | ComparisonResultTest |
 | 6.5 | Custom thresholds via `-Jwebinsight.compare.*` properties | [x] | C34, ComparisonThresholdResolverTest |
 | 6.6 | Disabled thresholds (-1 value) | [x] | ComparisonThresholdsTest |
-| 6.7 | Regression detected (>10% P95 increase) | [x] | ComparisonResultTest |
+| 6.7 | Regression detected (>10% 95% Line increase) | [x] | ComparisonResultTest |
 | 6.8 | New sampler (in current but not baseline) | [x] | ComparisonResultTest |
 | 6.9 | Baseline with different samplers than current | [x] | ComparisonResultTest |
 
@@ -253,13 +253,13 @@ rows rather than one with two test names.
 |---|----------|--------|---------------|
 | 11.1 | Sample counts equal JMeter's Aggregate Report: the whole run against the Aggregate Report in the test plan, each sampler against every row of the file | [x] | R07 (`run_counts_against_jmeter`, `verify-data-integrity.py`) over every fixture, plus E31's `-g` rebuild |
 | 11.2 | Error counts equal, the same two ways | [x] | R07 |
-| 11.3 | Mean response time | [ ] | no tracked check; the 2026-10 Aggregate Report retests measured it equal on 69 runs |
+| 11.3 | Average response time | [ ] | no tracked check; the 2026-10 Aggregate Report retests measured it equal on 69 runs |
 | 11.4 | P95/P99 equal to JMeter's Aggregate Report | [x] | `ResponseTimeDistributionJMeterParityTest` against JMeter's `StatCalculatorLong`; the 69 campaign runs equal value for value (4.2.6) |
 | 11.5 | Throughput | [ ] | no tracked check; the 2026-10 Aggregate Report retests measured it equal on 69 runs |
 | 11.6 | Samplers table values match JSON output values | [x] | `whole-run-totals.spec.ts` (Samples, Errors and Error % of every row, every fixture) |
 | 11.7 | Every tab shows the whole run's counts: the Summary tiles, the Σ Total row and the Timeline's Σ Total lines equal the JSON's totals | [x] | `whole-run-totals.spec.ts`, read off each tab, over every fixture; with R07 holding the JSON to JMeter, a tab that differs from JMeter fails one of the two |
 | 11.8 | The Errors tab counts each sampler's failures as the Samplers table does, and names no sampler the table and the filter bar leave out | [x] | `whole-run-totals.spec.ts` |
-| 11.9 | Each Samplers row reads as JMeter's own Aggregate Report table writes that row (Mean rounded, B8; "/s" for "/sec") | [x] | R07 (`--report-html`, the referee's `shown_*` columns) over every fixture |
+| 11.9 | Each Samplers row reads as JMeter's own Aggregate Report table writes that row (Average rounded, B8; "/s" for "/sec") | [x] | R07 (`--report-html`, the referee's `shown_*` columns) over every fixture |
 | 11.10 | Every reader sees the same page: no number follows the browser's language, no time the reader's zone | [x] | `every-reader-same-page.spec.ts` (en-US in Jerusalem against de-DE in New York, every fixture, every tab, chart, copy and download) |
 | 11.11 | A comparison reads each run's whole run: the Compare Σ Total row and the Notes What Changed rows equal each run's own Σ Total row | [x] | `whole-run-totals.spec.ts` on CMP and CMP31 |
 

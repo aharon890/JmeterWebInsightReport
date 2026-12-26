@@ -53,7 +53,7 @@ Three built-in color palettes for chart lines:
 
 | Option | Data Shown | Default |
 |--------|------------|---------|
-| **Mean** | Average response time | Yes |
+| **Average** | Average response time | Yes |
 | **P50** | 50th percentile (median) | No |
 | **P90** | 90th percentile | No |
 | **P95** | 95th percentile | No |
@@ -122,8 +122,8 @@ Save and restore complete filter configurations:
 |--------|----------|
 | **Save** | Asks for a name, then saves: sampler visibility, metric, palette, line thickness, the Samplers table's hidden columns |
 | **Load** | Select from dropdown → all saved settings restored |
-| **Delete** | Select preset → click Del → removed |
-| **Default** | Always-present option that restores what a preset saves to its defaults: every regular sampler checked (Σ Total, utility samplers and samplers with no samples unchecked), Mean, the Default palette (custom sampler colours cleared), Medium lines, and every Samplers table column shown. Granularity, chart zoom, the Timer/Clock mode and which filter rows are shown are left as they are |
+| **Delete** | Select preset → click Delete → removed |
+| **Default** | Always-present option that restores what a preset saves to its defaults: every regular sampler checked (Σ Total, utility samplers and samplers with no samples unchecked), Average, the Default palette (custom sampler colours cleared), Medium lines, and every Samplers table column shown. Granularity, chart zoom, the Timer/Clock mode and which filter rows are shown are left as they are |
 
 Presets are stored in localStorage under the key `wir_filterPresets`.
 

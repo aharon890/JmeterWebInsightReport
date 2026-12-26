@@ -138,7 +138,7 @@ Both are means, as `mean` is. They matter because `elapsed` cannot see them: a c
 regression is the signature of a TLS, DNS or connection-pool problem while the total response
 time barely moves.
 
-The two byte rates are named in **kilobytes**, matching the `Recv KB/s` column they sit under in
+The two byte rates are named in **kilobytes**, matching the `Received KB/sec` column they sit under in
 the samplers table. What a rule judges is the number the report shows — otherwise the ⊕ beside
 that cell would seed a threshold three orders of magnitude off.
 

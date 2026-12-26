@@ -163,7 +163,7 @@ A **"Filters ▾"** dropdown next to the tabs controls which filter bar rows are
 
 A persistent bar below the tabs with 3 collapsible rows:
 
-- **Row 1:** Palette (Default/Okabe-Ito/High Contrast), Line thickness (Thin/Medium/Thick), Metric (Mean/P50/P90/P95/P99/Max), Granularity (1s to 10min)
+- **Row 1:** Palette (Default/Okabe-Ito/High Contrast), Line thickness (Thin/Medium/Thick), Metric (Average/P50/P90/P95/P99/Max), Granularity (1s to 10min)
 - **Row 2:** Time range display (wall-clock/elapsed toggle), Presets (save/load/delete)
 - **Row 3:** Sampler checkboxes (select/deselect individual samplers, All/None buttons, color dots)
 
