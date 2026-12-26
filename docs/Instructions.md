@@ -381,7 +381,7 @@ Every file under `test-plans/playwright/tests/`; `playwright_test_count` gives t
 | server-parity | The browser's server evaluator against `server-parity-vectors.json` |
 | keyboard-focus | Focus survives a re-render; a focused select is never rebuilt |
 | retired-key-focus | Focus after Remove on a retired key, in both editors |
-| csv-export | CSV download content, hidden data included |
+| csv-export | CSV download content: every cell as the page's data has it, hidden rows and columns left out |
 | compare-tab | Compare charts, table, badges, metric/filter interaction |
 | external-data | The external-data payload: loaded from its sibling `.js`, and the right one (E19) |
 | xss-escaping | Escaping JTL-derived text: chart tooltips, clipboard HTML, inline handlers |
@@ -454,9 +454,8 @@ jmeter -n -t test-plans/quick-smoke-test.jmx \
 
 The `run_test` lines in `run-all-tests.sh`, and its E20, E26 and E27 blocks, are the list; trust
 them over this table. `./scripts/list-scenarios.sh` (`--text`, `--csv`, `--count`) generates the
-list of every scenario a runner records by name, so it shows E20, E26 and E27 from this runner but
-not the scenarios launched through `run_test`, and it lists an ID once even where two runners use
-it (the family runners reuse C01–C08 and E01–E07).
+list of every scenario each runner records, those launched through `run_test` included. An ID that
+two runners use (the family runners reuse C01–C08 and E01–E07) is listed once for each.
 
 ## 5. Configuration & Runtime Tests
 
