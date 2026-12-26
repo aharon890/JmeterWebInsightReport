@@ -148,6 +148,14 @@ public class WebInsightReportListener extends ResultCollector {
     private transient boolean runSetUp;
     /** So the "a stuck host means no report" caution is logged once, not per deferral. */
     private transient boolean deferralWarningLogged;
+    /** What waits for an engine that may still start, once every engine that did start has ended; else null. */
+    private transient Object waitForAStart;
+
+    /**
+     * How long an engine that was given the test has to start it, in the GUI. JMeter gives a busy engine the test like
+     * any other, hears "Engine is busy", and carries on with the rest: nothing ever says that this one will not start.
+     */
+    static volatile long millisToStart = 30_000;
 
     public WebInsightReportListener() {
         super();
@@ -188,26 +196,29 @@ public class WebInsightReportListener extends ResultCollector {
      * copies that have not started: without a GUI every one of them, as JMeter itself waits for every engine it
      * configured; in the GUI those JMeter turned on, which it does just before their engine gets the test, because a
      * copy there may as well be one that was pasted into the plan and never runs, or left by a start that failed.
+     * And no longer than {@link #millisToStart}: an engine that was busy never starts.
      */
     private static final class EngineCopies {
         private WebInsightReportListener keeper;
         /** Whether one of the copies was turned on or started: the ones made from now on are another run's. */
         private boolean underWay;
-        /** The copies that have not started yet: true for the ones JMeter turned on. */
-        private final Map<WebInsightReportListener, Boolean> notStarted = new IdentityHashMap<>();
+        /** The copies that have not started yet, and when JMeter turned each on ({@code nanoTime}): null for not yet. */
+        private final Map<WebInsightReportListener, Long> notStarted = new IdentityHashMap<>();
 
         synchronized boolean isUnderWay() {
             return underWay;
         }
 
         synchronized void made(WebInsightReportListener copy) {
-            notStarted.put(copy, false);
+            notStarted.put(copy, null);
         }
 
         /** Ignored for a copy that started: nothing is left to wait for. */
         synchronized void turnedOn(WebInsightReportListener copy) {
             underWay = true;
-            notStarted.computeIfPresent(copy, (c, before) -> true);
+            if (notStarted.containsKey(copy)) {
+                notStarted.put(copy, System.nanoTime());
+            }
         }
 
         /** The copy that keeps this run: the first to start. */
@@ -225,7 +236,27 @@ public class WebInsightReportListener extends ResultCollector {
 
         synchronized int stillToStart(boolean everyCopyRuns) {
             return everyCopyRuns ? notStarted.size()
-                    : (int) notStarted.values().stream().filter(turnedOn -> turnedOn).count();
+                    : (int) notStarted.values().stream().filter(at -> at != null && millisLeft(at) > 0).count();
+        }
+
+        /** The copies JMeter turned on that had their time to start. */
+        synchronized int neverStarted() {
+            return (int) notStarted.values().stream().filter(at -> at != null && millisLeft(at) <= 0).count();
+        }
+
+        /** How long until the last of the copies turned on has had its time. */
+        synchronized long millisToTheLastStart() {
+            return notStarted.values().stream().filter(at -> at != null).mapToLong(EngineCopies::millisLeft)
+                    .max().orElse(0);
+        }
+
+        private static long millisLeft(long turnedOnAt) {
+            return millisToStart - (System.nanoTime() - turnedOnAt) / 1_000_000;
+        }
+
+        /** The run is over: a copy that lives on, as one pasted into the plan does, must not hold its statistics. */
+        synchronized void over() {
+            keeper = null;
         }
     }
 
@@ -295,6 +326,7 @@ public class WebInsightReportListener extends ResultCollector {
 
     /** Before {@code super.testStarted}, which opens the results file through {@link #getFilename()}. */
     private synchronized void openRun() {
+        waitForAStart = null;
         if (!runOpen) {
             runOpen = true;
             runSetUp = false;
@@ -755,12 +787,12 @@ public class WebInsightReportListener extends ResultCollector {
             }
             int running = activeHosts == null ? 0 : activeHosts.size();
             // A remote engine has a name; the copies of a run on this computer are not an engine each.
-            int toStart = engineCopies == null ? 0
-                    : engineCopies.stillToStart(host != null && !host.isEmpty() && JMeter.isNonGUI());
+            boolean everyCopyRuns = host != null && !host.isEmpty() && JMeter.isNonGUI();
+            int toStart = engineCopies == null ? 0 : engineCopies.stillToStart(everyCopyRuns);
             int waitingFor = running + toStart;
             if (waitingFor > 0) {
-                log.info("Web Insight Report Listener: host {} ended, {} still running, {} still to start — "
-                        + "deferring report", host, running, toStart);
+                log.info("Web Insight Report Listener: host {} ended, {} still running{}, {} still to start — "
+                        + "deferring report", host, running, running == 0 ? "" : " " + activeHosts, toStart);
                 // A worker that dies without delivering testEnded (JVM crash, dropped RMI
                 // connection) leaves the count above zero forever, so hours of collected
                 // samples produce NO report at all. Say so once, at WARN, so an operator can
@@ -773,8 +805,48 @@ public class WebInsightReportListener extends ResultCollector {
                             + "arrives and no report is generated for this run.", waitingFor,
                             activeHosts.isEmpty() ? "" : " " + activeHosts);
                 }
+                if (running == 0 && !everyCopyRuns) {
+                    waitForAStart();
+                }
                 return; // generate only after the last host ends
             }
+        }
+        endRun();
+    }
+
+    /** Every engine that started has ended: end the run, unless one of the others starts in its time. */
+    private synchronized void waitForAStart() {
+        Object wait = new Object();
+        waitForAStart = wait;
+        long millis = Math.max(1, engineCopies.millisToTheLastStart());
+        Thread waiting = new Thread(() -> {
+            try {
+                Thread.sleep(millis);
+            } catch (InterruptedException e) {
+                return;
+            }
+            synchronized (this) {
+                if (waitForAStart != wait) {
+                    return;   // one started after all, and the run ends with it
+                }
+                if (engineCopies.stillToStart(false) > 0) {
+                    waitForAStart();   // JMeter turned another one on in the meantime
+                    return;
+                }
+                waitForAStart = null;
+            }
+            endRun();
+        }, "Web Insight Report: waiting for an engine to start");
+        waiting.setDaemon(true);
+        waiting.start();
+    }
+
+    /** The report over every engine that ran, and the end of the run. */
+    private void endRun() {
+        int neverStarted = engineCopies == null ? 0 : engineCopies.neverStarted();
+        if (neverStarted > 0) {
+            log.warn("Web Insight Report Listener: {} remote engine(s) got the test and never started it - JMeter's own "
+                    + "message says which, and why. The report covers the engines that ran.", neverStarted);
         }
         // The run is out of flight once its report is written or has failed to be, whichever way
         // reportAtEnd leaves: the panel's Rebuild must not wait on a run that returned early.
@@ -787,6 +859,9 @@ public class WebInsightReportListener extends ResultCollector {
                     countedInFlight = false;
                     RUNS_IN_FLIGHT.decrementAndGet();
                 }
+            }
+            if (engineCopies != null) {
+                engineCopies.over();
             }
         }
     }

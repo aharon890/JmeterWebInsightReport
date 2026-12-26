@@ -77,10 +77,24 @@ class DistributedRunTest {
     @AfterEach
     void putBack() {
         System.setOut(outBefore);
+        limitToStart(30_000);
         if (failOnErrorBefore == null) {
             JMeterUtils.getJMeterProperties().remove(NonZeroExit.FAIL_ON_ERROR);
         } else {
             JMeterUtils.setProperty(NonZeroExit.FAIL_ON_ERROR, failOnErrorBefore);
+        }
+    }
+
+    /** How long an engine has to start, for this test. By name, so these tests can run on a build without it. */
+    private void limitToStart(long millis) {
+        try {
+            java.lang.reflect.Field limit = WebInsightReportListener.class.getDeclaredField("millisToStart");
+            limit.setAccessible(true);
+            limit.setLong(null, millis);
+        } catch (NoSuchFieldException e) {
+            // a build that waits for ever
+        } catch (IllegalAccessException e) {
+            throw new AssertionError(e);
         }
     }
 
@@ -279,6 +293,88 @@ class DistributedRunTest {
         assertEquals(1, reports());
         assertSamples("report.json", 3, 0);
         deadB.ends();   // JMeter's own count of open results files, as above
+    }
+
+    // ---- Remote Start All with an engine that was busy: JMeter turned its copy on, and it never starts ----
+
+    /** Waits for a report another thread writes, 10 seconds at most. */
+    private void waitForReports(int count) throws InterruptedException {
+        for (int i = 0; i < 200 && reports() < count; i++) {
+            Thread.sleep(50);
+        }
+        // the report is announced before the run counts as over
+        for (int i = 0; i < 200 && WebInsightReportListener.runsInFlight() != inFlightBefore; i++) {
+            Thread.sleep(50);
+        }
+        assertEquals(count, reports());
+        assertEquals(inFlightBefore, WebInsightReportListener.runsInFlight(), "the Rebuild button is free again");
+    }
+
+    @Test
+    void anEngineThatNeverStartsIsNotWaitedForForEver() throws Exception {
+        limitToStart(400);
+        HashTree plan = planOf(listener("report.html"));
+        Engine busy = new Engine("10.0.0.1:1099", plan);
+        Engine b = new Engine("10.0.0.2:1099", plan);
+        busy.turnedOn();
+        b.turnedOn().starts().samples(5, true).ends();
+        assertEquals(0, reports(), "the other engine may still be starting");
+
+        waitForReports(1);
+        assertSamples("report.json", 5, 0);
+    }
+
+    @Test
+    void anEngineThatNeverStartedHoldsUpNothingOnceTheRunWasLongEnough() throws Exception {
+        limitToStart(100);
+        HashTree plan = planOf(listener("report.html"));
+        Engine busy = new Engine("10.0.0.1:1099", plan);
+        Engine b = new Engine("10.0.0.2:1099", plan);
+        busy.turnedOn();
+        b.turnedOn().starts().samples(5, true);
+        Thread.sleep(200);
+        b.ends();
+        assertEquals(1, reports(), "written as the last engine that ran ends");
+        assertSamples("report.json", 5, 0);
+        assertEquals(inFlightBefore, WebInsightReportListener.runsInFlight());
+    }
+
+    @Test
+    void anEngineThatStartsWithinTheLimitIsPartOfTheRun() throws Exception {
+        limitToStart(600);
+        HashTree plan = planOf(listener("report.html"));
+        Engine a = new Engine("10.0.0.1:1099", plan);
+        Engine b = new Engine("10.0.0.2:1099", plan);
+        a.turnedOn().starts();
+        b.turnedOn();
+        a.samples(4, true).ends();
+        b.starts().samples(6, true);
+        Thread.sleep(900);
+        assertEquals(0, reports(), "engine b is running");
+        b.ends();
+        assertEquals(1, reports());
+        assertSamples("report.json", 10, 0);
+        assertEquals(inFlightBefore, WebInsightReportListener.runsInFlight());
+    }
+
+    @Test
+    void aListenerPastedInTheEditorDoesNotKeepTheRunOfItsOriginalInMemory() throws Exception {
+        WebInsightReportListener shown = listener("report.html");
+        WebInsightReportListener pasted = (WebInsightReportListener) shown.clone();
+        java.lang.ref.WeakReference<WebInsightReportListener> ran = aFinishedRunOf(shown);
+        assertEquals(1, reports());
+        for (int i = 0; i < 50 && ran.get() != null; i++) {
+            System.gc();
+            Thread.sleep(20);
+        }
+        assertNull(ran.get(), "the copy that ran, and its statistics, are free");
+        assertNull(pasted.getLastRun());
+    }
+
+    private static java.lang.ref.WeakReference<WebInsightReportListener> aFinishedRunOf(WebInsightReportListener shown) {
+        Engine local = new Engine("", planOf(shown));
+        local.turnedOn().starts().samples(3, true).ends();
+        return new java.lang.ref.WeakReference<>(local.listeners.get(0));
     }
 
     @Test

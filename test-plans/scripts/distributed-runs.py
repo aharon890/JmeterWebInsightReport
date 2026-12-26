@@ -32,7 +32,7 @@ import os
 import re
 import sys
 
-# A known difference, a candidate of M-WIR-ROBUSTNESS-03: the case stays green while today's behaviour is seen,
+# A known difference: the case stays green while today's behaviour is seen,
 # says so, and FAILs the day it changes (the known-difference pattern of run-family-fh-tests.sh H12). Empty the marker
 # once the difference is gone. WIR_ROBUSTNESS_PLANT=known-gone reads it as gone.
 KNOWN = {

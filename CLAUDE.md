@@ -529,7 +529,8 @@ fed only the samples a listener in the test plan received, as JMeter's Aggregate
 false for its sub-results, and on `-g` the nesting `TransactionRows` gives each row (a transaction the
 test end or a "Stop Thread" cut off, written without its "Number of samples" message, nests by its
 name, read from the whole file first; a name that never completed anywhere in the file cannot be told
-from a request; a request's own sub-results nest by their name, `<request>-<n>` counted from 0, and their
+from a request; a transaction that generated no parent sample has its row after its requests', and is nobody's
+child or parent; a request's own sub-results nest by their name, `<request>-<n>` counted from 0, and their
 time, inside the request's). Every whole-run
 figure reads it: the tiles, the CI/CD JSON, JUnit, `RunIdentity`, the overall asserts (an overall
 `code=`/`class=` rule counts `ErrorSummary.topLevelOccurrenceCount`), the Σ Total row and the Timeline's
@@ -579,7 +580,8 @@ empty and then populated, RPT-13). Preserve that shape when adding config.
 
 `activeHosts` holds the started-but-not-ended hosts: the engine is created on the first start and
 the report generated only after the last end. The run also waits for a copy that has not started
-(`EngineCopies.stillToStart`): a short test can end on one engine before the next one has it.
+(`EngineCopies.stillToStart`): a short test can end on one engine before the next one has it. In the GUI
+it waits 30 s at most (`millisToStart`): a busy engine is given the test too, and never starts.
 `DistributedRunTest` copies a plan with JMeter's own classes; N26 and N27 run real engines.
 
 ### Rendering: server-side and client-side, split down the middle

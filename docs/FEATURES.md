@@ -333,8 +333,12 @@ the transaction's N nor as samples of the run. JMeter writes them right after th
 `Login-0` starts after `Login` ended and is counted. So both reports of one run, and a baseline read
 from its results file, show the totals of JMeter's Aggregate Report in the test plan, whether the file
 was saved with sub-results or without. JMeter tools that read the file afterwards count its every row.
-One setting hides them: with `subresults.disable_renaming=true` (or in functional mode) JMeter writes no
-such names, and a `-g` report counts each as a sample of its own. When transactions are nested,
+A transaction without a parent sample is written after its requests, and is a sample of its own beside
+them, as JMeter's Aggregate Report counts it.
+Three things hide sub-results from a `-g` report, which then counts each as a sample of its own:
+`subresults.disable_renaming=true` (or functional mode), and a script that adds them with
+`addSubResult(result, false)`, because then the names have no such numbers; and a results file saved
+without the `threadName` column, where no row can be told to follow another. When transactions are nested,
 the Summary tab says that each one counts once, as JMeter's Aggregate Report in the test plan counts it:
 - **Default view:** Only transactions and samplers a listener in the test plan received on their own are shown, as an Aggregate Report in the test plan shows them. Child samplers are hidden from the table, filter bar, and charts to avoid double-counting. A name that runs both on its own and inside a transaction is shown, and its row counts every run of it.
 - **"Show transaction details":** A checkbox in the filter bar's Samplers row, after All / None, on every tab that shows that row. Ticked, child samplers appear under their own transaction, a level deeper each time, with full statistics and mini-charts; a sort orders each transaction's rows among themselves, so they never leave it. It also reveals child sampler checkboxes in the filter bar, in the same order, and the charts draw them. A name that also runs on its own is a top-level row, and says which transactions it also ran inside.
@@ -1660,8 +1664,14 @@ If a worker dies without reporting `testEnded` — a crashed JVM, a dropped RMI 
 the controller keeps waiting for it and **no report is generated**, because one without that
 worker's samples would read as the whole run. The first time a host ends while others are still
 running, the listener logs a WARN with how many it is still waiting on and their names, so this
-shows up in `jmeter.log` rather than looking like a hang. JMeter's results file (`-l`) holds every
+shows up in `jmeter.log` rather than looking like a hang; each host that ends after it logs who is
+still running, so the last such line names the one that died. JMeter's results file (`-l`) holds every
 sample that reached the controller: `jmeter -g` makes a report of those.
+
+An engine that never started is another matter. **Remote Start All** gives a busy engine the test,
+shows JMeter's own error for it, and runs on the others. The report is over the engines that ran. It
+waits up to 30 seconds after JMeter gave an engine the test for it to start, and then logs a WARN that
+it did not.
 
 ### Which samplers the headline numbers cover
 

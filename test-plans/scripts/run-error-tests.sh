@@ -1327,7 +1327,7 @@ many_case N25 "Rules over more than 200 samplers (509 and 201)"
 # FEATURES.md ("Distributed Testing": no report, and a WARN naming the host it waits on) and -g to JMeter
 # over the rows the controller wrote whole. JMeter's controller does not end once an engine is gone: the
 # case waits, sends JMeter's Shutdown, waits again, then ends the controller by its pid (jps) and says
-# which. The known difference (C-0340) is KNOWN in distributed-runs.py, the checker.
+# which. The known difference is KNOWN in distributed-runs.py, the checker.
 #
 # Every JVM in UTC with a small heap, every port in 45700-45799. WIR_ROBUSTNESS_PLANT=<fault>: drop-row
 # and refusal-silent as above, known-gone, lose-row (each engine's own file read less its first row:
