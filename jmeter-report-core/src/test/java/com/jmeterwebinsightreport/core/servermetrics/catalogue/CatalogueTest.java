@@ -257,7 +257,7 @@ class CatalogueTest {
 
     /**
      * Grafana's {@code $__rate_interval}: four scrapes. At 30 s every rate window of the catalogue is {@code [2m]},
-     * at 60 s {@code [4m]}, and nothing else in any query moves.
+     * at 60 s {@code [4m]}, and nothing else in any query moves but a count per minute, which is brought back to one.
      */
     @Test
     void aThirtySecondScrapeWidensEveryRateWindowToTwoMinutesAndASixtySecondOneToFour() throws Exception {
@@ -274,8 +274,8 @@ class CatalogueTest {
                 for (int i = 0; i < matches.size(); i++) {
                     String today = row.get(i).asText();
                     String where = type.key() + "." + m.name() + " with match " + matches.get(i);
-                    assertEquals(today.replace("[1m]", "[2m]"), m.identity(matches.get(i), at30), where);
-                    assertEquals(today.replace("[1m]", "[4m]"), m.identity(matches.get(i), at60), where);
+                    assertEquals(atWindow(today, "2m", 120), m.identity(matches.get(i), at30), where);
+                    assertEquals(atWindow(today, "4m", 240), m.identity(matches.get(i), at60), where);
                     if (i == 0) {
                         windows += today.split("\\[1m]", -1).length - 1;
                     }
@@ -307,6 +307,45 @@ class CatalogueTest {
             }
         }
         assertEquals(100, placeholders);
+    }
+
+    /** Today's query at another window: an increase() over it is divided back to a minute, a rate() needs nothing. */
+    private static String atWindow(String today, String window, int seconds) {
+        return today.replaceAll("(increase\\([^()]*\\[)1m]\\)", "$1" + window + "]) * 60 / " + seconds)
+                .replace("[1m]", "[" + window + "]");
+    }
+
+    /**
+     * {@code increase()} is the growth over its window, whatever the window: a counter that grows by 4 a minute reads
+     * 16 over the four minutes of a 60 s scrape. Every metric that counts this way says it is per minute, so each
+     * query divides its count back to one, and at the one-minute window, where there is nothing to divide, it is the
+     * text it always was (the snapshot test above). Under a minute it counts over the whole minute all the same.
+     */
+    @Test
+    void everyCountPerMinuteIsPerMinuteAtEveryWindow() {
+        com.jmeterwebinsightreport.core.servermetrics.RateWindow at5s =
+                com.jmeterwebinsightreport.core.servermetrics.RateWindow.forScrapeInterval(5_000);
+        com.jmeterwebinsightreport.core.servermetrics.RateWindow coarse =
+                com.jmeterwebinsightreport.core.servermetrics.RateWindow.forScrapeAndStep(15_000, 300_000);
+        List<String> counts = new ArrayList<>();
+        for (CatalogueType type : catalogue.types().values()) {
+            for (CatalogueMetric m : type.metrics().values()) {
+                String template = m.queries().get(Catalogue.PROMETHEUS);
+                if (template == null || !template.contains("increase(")) {
+                    continue;
+                }
+                String name = type.key() + "." + m.name();
+                counts.add(name);
+                assertEquals("/min", m.unit(), name + " counts over the window, so it has to say per minute");
+                int increases = template.split("increase\\(", -1).length - 1;
+                assertEquals(m.identity("a=\"b\""), m.identity("a=\"b\"", at5s), name);
+                assertEquals(increases, m.identity(null, coarse).split("\\[315s]\\) \\* 60 / 315", -1).length - 1, name);
+            }
+        }
+        assertEquals(23, counts.size(), counts.toString());
+        assertEquals("sum by (instance) (increase(jvm_gc_pause_seconds_count[4m]) * 60 / 240)",
+                catalogue.type("jvm").metric("gc.pauses.rate").identity(null,
+                        com.jmeterwebinsightreport.core.servermetrics.RateWindow.forScrapeInterval(60_000)));
     }
 
     @Test

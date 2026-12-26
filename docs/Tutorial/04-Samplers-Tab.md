@@ -23,7 +23,7 @@ Detailed per-sampler statistics table with sorting, filtering, column control, a
 | **Max (ms)** | Maximum response time | Whole milliseconds |
 | **Throughput** | Requests per second | As JMeter's Aggregate Report writes it: one decimal, per second, and per minute or per hour when fewer than one a second or a minute (e.g., "15.2/s", "20.7/min") |
 | **Recv KB/s** | Received kilobytes per second | Two decimals (e.g., "0.60") |
-| **Apdex** | Application Performance Index | 0 to 1 with three decimals, as JMeter's HTML report writes it (e.g., "0.948", "1.000"), coloured as on the [Apdex card](02-Summary-Tab.md#apdex-card) |
+| **Apdex** | Application Performance Index | 0 to 1 with three decimals, as JMeter's HTML report writes it (e.g., "0.948", "1.000"), coloured as on the [Apdex card](02-Summary-Tab.md#apdex-card). Hover the header for the T and F it was counted against |
 
 The table fits the page from a 1366 px wide screen, with no sideways scroll. When it is short of room, a header
 label takes two lines ("Median" over "(ms)"), and a long sampler name ends in an ellipsis: hover it for the whole
@@ -39,6 +39,8 @@ A virtual aggregate row that always appears at the top of the table:
 - **Values:** The whole run, counted per sample as JMeter's Aggregate Report counts its TOTAL:
   every sample a listener in the test plan received, a transaction's requests inside it. Not the sum
   of the rows shown: a name that also ran inside a transaction counts those runs in its own row too
+- **Apdex:** the score of the [Apdex card](02-Summary-Tab.md#apdex-card), whatever is ticked or hidden. It counts the
+  requests inside a transaction too, so it can be over more samples than the row's Samples; hover it for the number
 - **Chart behavior:** When enabled, appears as a dashed line in time-series charts
 
 ### Assert badges on the row

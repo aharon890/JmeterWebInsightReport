@@ -810,10 +810,10 @@ PY
 #      earlier page is already missing its charts; what must not happen is this run's page
 #      and .json going out over it, pointing at a payload that never landed.
 #
-#      Measured 2026-12-21 on 5.2.1: this row FAILs. The generator publishes with the HTML as
-#      the only critical artifact (ArtifactPublication.publish(critical)), so the payload's
-#      failed move stops nothing behind it, and the run exits 1 as INCOMPLETE. The row keeps
-#      the designed expectation; which of the two is wanted is reported, not decided here.
+#      The generator names the payload critical beside the HTML (ArtifactPublication.publish)
+#      and it is moved first, so its failed move stops everything behind it: the run says FAILED
+#      and exits 1. Up to 5.2.1 only the HTML was critical, the new page and .json went out over
+#      the earlier ones, and this row FAILed.
 # -----------------------------------------------------------------------------
 echo "[F07] External run whose payload cannot be moved into place..."
 F07_DIR="$RESULTS/F07"

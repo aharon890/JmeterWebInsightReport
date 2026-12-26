@@ -174,7 +174,7 @@ Run them before a release:
 ```bash
 ./test-plans/scripts/run-all-tests.sh      # E01-E13, E15, E19, E20, E22, E24-E29, E31
 ./test-plans/scripts/run-config-tests.sh   # C01-C48 plus C17b, C19 records once
-./test-plans/scripts/run-error-tests.sh    # N01-N09
+./test-plans/scripts/run-error-tests.sh    # N01-N33
 ./test-plans/scripts/run-docker-tests.sh   # E16, E17
 ```
 
@@ -536,6 +536,11 @@ figure reads it: the tiles, the CI/CD JSON, JUnit, `RunIdentity`, the overall as
 and one name can run on its own and inside a transaction: summing the rows that were no child left
 every sample of such a name out (tails-conversation-flows, 2026-11: 0 errors where JMeter counted 17).
 R07 holds every fixture to JMeter's own count.
+**The Apdex is the one exception**: JMeter's Aggregate Report has none, so it follows JMeter's HTML report, which
+scores every row of the results file. `OverallMetrics.getApdex()` is over `getApdexSamples()`: the samples inside
+another one too (a parent sample's requests, redirects, embedded resources), a transaction with nothing inside it
+left out. Its two limits are JMeter's as well (`ApdexThresholds`: T and F). `ApdexFollowsJMeterTest` holds both to
+JMeter's own answers in `test-plans/apdex-known-answers/`.
 
 ### Numbers and times: the same page for every reader
 
@@ -999,7 +1004,13 @@ or one step and one scrape when that is wider (spec 010, `RateWindow.forScrapeAn
 `wir-collect` reads the interval most of Prometheus's `/api/v1/targets` report, a tie to the slower and the slower ones named
 (also its default `--step`, coarser only to fit 11,000 steps: `PrometheusSource.smallestStepFor`)
 or takes `--scrape-interval`/`--rate-window`, and the payload's `rateWindow`, written only when it is not `1m`, is what the
-mapper and the page fill the same slot with, in a catalogue query and in an assert's own query alike. Where the metrics come from is **never** in the
+mapper and the page fill the same slot with, in a catalogue query and in an assert's own query alike. A catalogue metric in
+`/min` is an `increase()` over that window, so filling it also divides it back to a minute (`RateWindow.fillPerMinute`, the
+page's `fillPerMinute`: `increase(x[4m]) * 60 / 240`), and a window under a minute is not used for it: the count is
+asked over `[1m]`, because Prometheus stretches a count to its window's edges and a short window multiplies that (a burst
+of 5 read 20 a minute at a 5 s scrape). At one minute nothing is added: that text names the series in every
+saved payload, and tools that fill the jar's catalogue themselves know the three slots only, so a fourth would break them. A
+new `/min` metric needs nothing but its `increase(x[${rateWindow}])` (`CatalogueTest` holds it). Where the metrics come from is **never** in the
 file (C8): the annotations file says *what* is expected of *which component*, the collector's
 command line says where to fetch it, and a report reads only the payload the collector wrote.
 Step 3 needs both properties. `-g -o` demands an empty output directory, so there is nothing to
@@ -1537,7 +1548,11 @@ inside one PID namespace: two containers sharing a bind mount were both pid 296-
 swept the other's *live* staging files. The sweep never asks about the pid in a name whose owner
 is not this JVM's: such a file is removed only once it is past the six-hour grace below
 (`AtomicFileWriter.isStaleStaging`). `ArtifactPublication` collects the set and
-`publish()` moves them, payload before the HTML that loads it. The set is **not** atomic — no
+`publish()` moves them, payload before the HTML that loads it. Both are critical: when either cannot be
+moved, nothing after it is, and the run FAILED — a payload that fails is the first file moved, so an
+earlier report in the folder stays whole (F07); a payload moved before an HTML that fails is put back from
+the copy kept until then, or deleted when there was none, and `Failure.leftBehind()` says when even that
+failed. The set is **not** atomic — no
 filesystem replaces N files at once — so `PublishLock` (a `FileChannel.lock` on
 `<outputDir>/.web-insight-publish.lock`, plus a `ReentrantLock` per path because `FileLock` is
 held by the JVM, not the thread) closes it in practice, and `RunIdentity` covers the residue.
@@ -1585,6 +1600,14 @@ process non-zero, because the file asked for a check that never ran. A gate that
 **FAILED** exits 0 — that is a working gate returning an answer, and `failonassert` is how you
 ask for it to be fatal. **C33 run 4 is the only thing holding that line**; without it this
 change degrades into "anything red fails the build", which is not what was agreed.
+
+The listener's end of the test catches every **Throwable**, not `Exception`: JMeter's engine keeps an
+`Error` thrown from `testEnded` without a word, skips every later listener's end and exits 0, and the
+likeliest one is a full heap. So `reportFailed` works with almost none — it drops the collected data first,
+arms an exit whose hook `NonZeroExit.prepare` registered before the build began, then prints and logs, each
+on its own. The exit flags are read before the build too, and 1 MB is set aside for the lines (`IfTheHeapIsFull`): reading
+a property in a full heap can fail by itself, and such a run ended with 0. Keep that order (`EndOfRunErrorTest`, N33). A run judged before the report failed keeps its verdict:
+`WebInsightReportGenerator.judged()` has it, and `reportFailed` prints it and honours `failonassert`.
 
 `ReportArtifacts.hasConfigProblem()` is deliberately *not* folded into `anyFailed()`: that one
 means "a planned artifact failed" and builds `incompleteReason()` from artifact names. Both

@@ -270,8 +270,10 @@ A synthetic aggregate row at the top of the statistics table, shown when **Σ To
 the filter bar (it is unticked by default):
 - The whole run, whatever the filter bar shows: every sample a listener in the test plan received,
   counted per sample as JMeter's Aggregate Report counts its TOTAL row: its samples and errors, error
-  rate, throughput, Mean, percentiles and Apdex. It is not the sum of the rows shown: a name that also
+  rate, throughput, Mean and percentiles. It is not the sum of the rows shown: a name that also
   ran inside a transaction counts those runs in its own row too
+- Its Apdex is the run's, the one on the Summary tab's card, whatever the filter bar shows or a row's × hides. It
+  also counts the requests inside a transaction, as JMeter's HTML report does ([Apdex Score](#apdex-score))
 - Toggled on/off via the filter bar like any sampler
 - Each cell written as the rows below it are, in every browser
 - Included in the time-series charts when ticked, as a dashed line; on the Compare tab the current
@@ -606,13 +608,23 @@ change it.
 
 ### Apdex Score
 
-The industry-standard Apdex (Application Performance Index) is computed per sampler and overall:
+Apdex (Application Performance Index) is computed per sampler and overall, as JMeter's HTML report computes it:
 
-**Apdex = (Satisfied + Tolerating/2) / Total**, per sampler, to two decimals; the overall score
-is the same formula over the whole run's samples, every sample a listener in the test plan received
-- Satisfied: a successful sample with response time <= T
-- Tolerating: a successful sample with response time > T and <= 4T
-- Frustrated: response time > 4T, or a failed sample whatever its time
+**Apdex = (Satisfied + Tolerating/2) / Total**, per sampler, to three decimals; the overall score
+is the same formula over every row of the results file, as JMeter's HTML report counts them
+- Satisfied: a successful sample with response time <= T, JMeter's *toleration threshold*
+- Tolerating: a successful sample with response time > T and <= F, JMeter's *frustration threshold*
+- Frustrated: response time > F, or a failed sample whatever its time
+- Left out: a transaction with no request inside it (all skipped by an If Controller, say), as JMeter leaves it
+  out. A transaction that never had one reads N/A
+
+The overall score therefore counts the requests inside a **Generate parent sample** transaction as well as the
+transaction, and a request's redirects and embedded resources as well as the request, where every other whole-run
+figure counts each once ([Which samplers the headline numbers cover](#which-samplers-the-headline-numbers-cover)). On
+such a run the page says so, with the number of samples the score is over: in a sentence above the card, and on
+hovering the card or the Σ Total row's Apdex.
+
+F is a setting of its own, as in JMeter, and not 4 x T.
 
 Score from 0 to 1, color-coded:
 - \> 0.94 = Excellent (green)
@@ -621,10 +633,24 @@ Score from 0 to 1, color-coded:
 - \> 0.50 = Poor (orange)
 - <= 0.50 = Unacceptable (red)
 
-**Configuration:** Default T = 500 ms. Override via `-Jwebinsight.apdex.threshold=300` — that is
-the only source; the property is what both ingestion paths consult.
+**Configuration:** the two properties JMeter's HTML report reads, so one setting gives both reports the same scores
+on every way a report is made:
 
-**Display:** Apdex card in Summary tab + Apdex column in Samplers table + `apdex` field in CI/CD JSON.
+| | Property | Default |
+|---|---|---|
+| T | `jmeter.reportgenerator.apdex_satisfied_threshold` | `500` (ms) |
+| F | `jmeter.reportgenerator.apdex_tolerated_threshold` | `1500` (ms) |
+| T, for this report alone | `webinsight.apdex.threshold` | none: JMeter's T |
+
+A value that cannot be used is ignored, with a warning in `jmeter.log` that names it and says which T and F are used:
+- not a number above 0: the next one in line is used (JMeter's T for `webinsight.apdex.threshold`, the default for
+  one of JMeter's)
+- a T above F, which leaves no tolerating band: `webinsight.apdex.threshold` gives way to JMeter's T, and JMeter's own
+  pair to 500 and 1500. For a T above 1500, set F too:
+  `-Jwebinsight.apdex.threshold=2000 -Jjmeter.reportgenerator.apdex_tolerated_threshold=8000`
+
+**Display:** Apdex card in Summary tab, with T and F under the score + Apdex column in Samplers table, whose title
+explains both + `apdex` field in CI/CD JSON.
 
 ---
 
@@ -706,7 +732,9 @@ when the two disagree.
   `[${rateWindow}]`, four scrape intervals or one step and one scrape when that is wider (Grafana's `$__rate_interval`):
   `[1m]` at 15 s, `[4m]` at 1 m, at the interval most of Prometheus's targets report or as given by
   `--scrape-interval` or `--rate-window`, and filled the same way in an assert's own
-  query; the payload records it as `rateWindow` when it is not `1m`, and the report and the page fill from it. `--env NAME`
+  query; the payload records it as `rateWindow` when it is not `1m`, and the report and the page fill from it. The
+  catalogue's counts in `/min` (restarts, deadlocks, GC pauses) are divided back to one minute,
+  `increase(x[4m]) * 60 / 240`, and never taken over less than one. `--env NAME`
   picks the `serverMetrics.environments` entry `${env.*}` placeholders are resolved from (default:
   the file's `defaultEnv`), `--max-wait` sets how long a source may take to settle (default `10m`),
   and `--no-wait` takes what the sources hold now. Connection details are never in the file.
@@ -722,7 +750,8 @@ when the two disagree.
   `reduce` or `across` the assert writes overrides the catalogue's — or its own `query`, the
   escape hatch and the only way on a `custom` component. Both, or neither, is `INVALID_RULE`.
 - **Reducing a series to one number.** `reduce.kind` is `max`, `min`, `avg`, `last`, `pN`
-  (0 < N < 100, e.g. `p95`, `p99.9`) or `slope` (least squares, in units per minute); a `reduce`
+  (0 < N < 100, e.g. `p95`, `p99.9`; the point JMeter's Aggregate Report would take, as for the response
+  times) or `slope` (least squares, in units per minute); a `reduce`
   written on an assert replaces the catalogue's whole, so it always names `kind`. On `max` and
   `min`, `reduce.over` takes one of `sustainedFor` (the highest, or lowest, level held for at least
   that long: `30s`) or `breachBudget` (the level exceeded at most that fraction of the window:
@@ -1133,7 +1162,10 @@ depend on it:
 `failonerror` covers everything the plugin was told to do and could not:
 
 - an incomplete artifact set — the report written but its `.json` or `.xml` missing — and, on a
-  listener run, a total failure to produce anything;
+  listener run, a total failure to produce anything, whatever stopped it: a folder that cannot be
+  written, a page or a chart data file that cannot be put in place (nothing of the run is published
+  then, and an earlier report in the folder stays whole), a JMeter that ran out of memory building the
+  report, a missing class;
 - **a gate that could not be built from what the file declared** — a rule naming an unknown
   metric, an unreadable target, no bands at all, or an annotations file that would not load;
 - on the server side, **a server assert that could not run** (`INVALID_RULE` — a defect in the
@@ -1146,7 +1178,8 @@ opt-out buys back the exit code and nothing else — every marker still prints. 
 because JMeter itself fails the report-generation step.
 
 It does **not** cover the verdict. A FAIL gate is a working gate returning an answer, and exits 0
-unless `failonassert` asks otherwise. The line is between "the plugin did not check what you
+unless `failonassert` asks otherwise, also when the report then could not be drawn or published: a
+listener run that was judged prints its verdict line and honours the flag. The line is between "the plugin did not check what you
 asked" and "the plugin checked, and here is the answer".
 
 | What happened | Exit, by default | The flag that changes it |
@@ -1176,7 +1209,7 @@ Six greppable markers, one line each:
 |---|---|---|
 | `WEB-INSIGHT-REPORT: OK <path>` | stdout | the report was published |
 | `WEB-INSIGHT-REPORT: INCOMPLETE - <reason>` | stderr | the report exists, a sibling does not; the reason names the artifact |
-| `WEB-INSIGHT-REPORT: FAILED <reason>` | stderr | nothing usable was produced; the exception class is named |
+| `WEB-INSIGHT-REPORT: FAILED <reason>` | stderr | no report was published; the reason names what stopped it (an out of memory with the heap setting to raise), the line under it the exception class |
 | `WEB-INSIGHT-REPORT: CONFIG ERROR - <reason>` | stderr | every artifact is there, but the client gate is not the one the file declared (or, under `webinsight.report.server.failonerror=true`, a server check never ran); always an exit 1 unless `failonerror=false` |
 | `WEB-INSIGHT-REPORT: NEXT - <what to do>` | stdout | enabled server asserts are declared and no server data was given: the window to export, the names, the command that adds it. The Server tab shows the same, with a CSV template, and the CI/CD JSON carries `window` and `serverData` |
 | `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - <reason>` | stderr | server checks the file asked for never ran (a failed collection, coverage under the floor, a server assert that cannot run, a refused payload). The report and the client verdict are complete; the exit code is unchanged unless `webinsight.report.server.failonerror=true`, which prints this as `CONFIG ERROR` instead |
@@ -1305,6 +1338,11 @@ For very large tests (data exceeding ~10MB), the report automatically switches t
   from the run itself — stand. The page then offers **no Download** of `report-annotations.json`:
   it never received the annotations, and a file saved from it would replace yours with an empty
   one. Drafts are kept per run (by the page's own run id), never under a shared key.
+- The page and its chart data are published together or not at all: when either cannot be put in place,
+  nothing of the run is published, an earlier report in the folder stays whole (its chart data is put
+  back when it is the page that cannot be replaced), and the run says `WEB-INSIGHT-REPORT: FAILED` with
+  the file and the reason. Two cases are not covered: JMeter killed between the two moves, and a file
+  that cannot be put back either, which the line then names with where the earlier one is
 - This keeps the HTML file lightweight while preserving all interactivity
 - Configurable via `-Jwebinsight.report.externaldata=true` (force) and
   `-Jwebinsight.report.externaldata.threshold=<chars>` (auto-switch point, default
@@ -1545,7 +1583,7 @@ back to their defaults — `failonerror=0` leaves the default `true` in force.
 
 | Property | Default |
 |----------|---------|
-| `webinsight.apdex.threshold` | `500` (ms) |
+| `webinsight.apdex.threshold` | JMeter's T, `500` (ms): see [Apdex Score](#apdex-score) |
 | `webinsight.error.body.maxsize` | `16384` (characters) |
 
 **Comparison thresholds** (set to -1 to disable):
@@ -1598,9 +1636,15 @@ waiting on, so this shows up in `jmeter.log` rather than looking like a hang.
 
 ### Which samplers the headline numbers cover
 
-The summary tiles, the merged percentiles and the Apdex score are computed over **top-level
+The summary tiles and the merged percentiles are computed over **top-level
 samplers**: transaction-controller children are excluded, because their time is already
 counted inside their parent.
+
+That is how JMeter's Aggregate Report counts a transaction with **Generate parent sample** ticked. JMeter's HTML
+report counts the requests inside it as well, so on such a run its Total row is over more samples than this report's.
+
+The [Apdex score](#apdex-score) is the one exception. JMeter has an Apdex in its HTML report only, so the run's Apdex counts
+what that report counts, the requests inside a transaction too, and is the same score.
 
 Auto-hidden utility samplers (names starting `JSR223`, `Debug` or `BeanShell`, case-insensitively,
 and JMeter internals starting `__`) are

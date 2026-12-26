@@ -32,8 +32,8 @@ payload without its first series and the report's JSON without its first assert)
 
 Prometheus' own numbers: <across>(<reduce>_over_time((((Q) > -Inf) < +Inf)[<window>:<step>])) at the window's end. The
 comparison drops NaN and infinity, which WIR does not judge. The window starts on a whole step, so the subquery reads
-the instants the range query does. A percentile is the one number taken here: nearest rank, as Tutorial 16 states it,
-over Prometheus' own points; quantile_over_time, which interpolates, is recorded beside it.
+the instants the range query does. A percentile is the one number taken here, over Prometheus' own points: the one JMeter's
+Aggregate Report takes, as Tutorial 16 states it; quantile_over_time, which interpolates, is recorded beside it.
 """
 import argparse
 import hashlib
@@ -90,8 +90,18 @@ def rate_window(scrape, step):
     return duration(max(4 * scrape, step + scrape))
 
 
-def fill(template, match, window):
+def seconds_of(window):
+    """duration() read back: 4m is 240."""
+    return int(window[:-1]) * {'s': 1, 'm': 60, 'h': 3600, 'd': 86400}[window[-1]]
+
+
+def fill(template, match, window, unit=''):
     match = (match or '').strip()
+    if unit == '/min' and seconds_of(window) < 60:
+        window = '1m'    # a count is taken over a whole minute at least
+    elif unit == '/min' and seconds_of(window) > 60:
+        # increase() is the growth over the whole window: a count per minute is that, times 60 over its seconds
+        template = template.replace('[${rateWindow}])', '[${rateWindow}]) * 60 / %d' % seconds_of(window))
     return (template.replace('${rateWindow}', window)
             .replace('${match}', '{' + match + '}' if match else '')
             .replace('${andMatch}', ',' + match if match else ''))
@@ -133,7 +143,7 @@ def get(url, params=None):
 
 def record_metric(url, component, kind, metric, match, window, start, end, step):
     across = metric.get('across') or 'max'
-    query = fill(metric['queries']['prometheus'], match, window)
+    query = fill(metric['queries']['prometheus'], match, window, metric.get('unit'))
     answer = get(url + '/query_range', {'query': query, 'start': start, 'end': end, 'step': '%ds' % step})
     own = get(url + '/query', {'query': own_numbers_query(query, across, end - start, step), 'time': end})
     numbers = {}
@@ -423,7 +433,7 @@ def hand_sets():
         'figures': {'api/requests.rate': {'instances': 2, 'points': 39, 'expected': 41, 'gap': [300, 345]}},
     })
 
-    # The scrape interval changed at minute 5. Prometheus' targets report only today's.
+    # Other scrape intervals than 15 s; in the first three it changed at minute 5. Prometheus' targets report only today's.
     def interval(name, times, scrape, targets, origin, by_hand, figures, flags=None):
         s = Series()
         labels = {'set': name, 'app': 'api', 'instance': '10.1.0.1:8080'}
@@ -431,12 +441,17 @@ def hand_sets():
         s.add('jvm_threads_live_threads', labels, [(t, 40 + (t + 300) // 60) for t in times])
         s.add('jvm_memory_used_bytes', dict(labels, area='heap', id='G1 Old Gen'), [(t, 64e6 + 1e4 * (t + 300)) for t in times])
         s.add('jvm_memory_max_bytes', dict(labels, area='heap', id='G1 Old Gen'), [(t, 256e6) for t in times])
+        # One pause more every 15 s, however often it is scraped: 4 in any minute
+        pauses = [(t, 500 + (t + 300) // 15) for t in times]
+        s.add('jvm_gc_pause_seconds_count', dict(labels, action='end of minor GC'), pauses)
         window = max(4 * scrape, 2 * scrape)
+        by_hand = dict({'api-jvm/gc.pauses.rate max': [4.0, 'one pause every 15 s is 4 a minute']}, **by_hand)
         out.append({
             'name': name, 'scrape': scrape, 'targets': targets, 'series': s, 'origin': origin, 'flags': flags or [],
             'components': [('api', 'http-service', 'set="%s",app="api"' % name), ('api-jvm', 'jvm', 'set="%s",app="api"' % name)],
             'byHand': by_hand, 'figures': figures,
-            'rules': {'api/requests.rate avg': mean(rates(count, window, scrape))},
+            'rules': {'api/requests.rate avg': mean(rates(count, window, scrape)),
+                      'api-jvm/gc.pauses.rate avg': 60 * mean(rates(pauses, max(window, 60), scrape))},
         })
 
     faster = every(-300, 300, 60) + every(315, 600, 15)
@@ -457,6 +472,12 @@ def hand_sets():
                                        'both spacings, which Prometheus stretches by half the mean spacing only']},
              {'api/requests.rate': {'instances': 1, 'points': 11, 'expected': 11, 'gap': None}},
              ['--scrape-interval', '60s'])
+    interval('interval-short', every(-300, 600, 5), 5, ['5s'],
+             'hand-made: scraped every 5 s, so a rate reads 20 s and a count a whole minute',
+             {'api/requests.rate avg': [2.0, 'steady, so every 20-second window reads 2.0'],
+              'api-jvm/gc.pauses.rate max': [4 * 60 / 55.0, 'at most 4 of the pauses, one every 15 s, lie between the first and '
+                                             'the last of a minute\'s 12 scrapes, 55 s apart; Prometheus stretches them to 60 s']},
+             {'api/requests.rate': {'instances': 1, 'points': 121, 'expected': 121, 'gap': None}})
     return out
 
 
@@ -514,6 +535,14 @@ def nearest_rank(values, percent):
     return ordered[max(1, rank) - 1]
 
 
+def percentile(values, percent):
+    """JMeter's StatCalculator.getPercentPoint, the Aggregate Report's: the value at rank round(n x p), p a 32-bit float."""
+    def single(x):
+        return struct.unpack('<f', struct.pack('<f', x))[0]
+    rank = math.floor(len(values) * single(single(percent) / 100) + 0.5)
+    return sorted(values)[max(1, min(len(values), rank)) - 1]
+
+
 def fold(values, across):
     return min(values) if across == 'min' else max(values) if across == 'max' else mean(values)
 
@@ -525,7 +554,7 @@ def expected_of(metric, header):
     if not instances:
         return dict.fromkeys(KINDS)
     out = {k: own.get(k) for k in ('max', 'min', 'avg', 'last', 'slope')}
-    out['p95'] = fold([nearest_rank([v for _, v in p], 95) for p in instances], metric['across'])
+    out['p95'] = fold([percentile([v for _, v in p], 95) for p in instances], metric['across'])
     steps = (header['window']['end'] - header['window']['start']) // header['step'] + 1
     if header['step'] >= SUSTAINED:
         out['sustained'] = own.get('max')       # Tutorial 16: "One no longer than a step is the plain reducer"
@@ -817,7 +846,7 @@ def cmd_check(args):
             checks.hold(key + ': no data', ['NOT_JUDGED', wanted, None], [row['status'], row.get('notJudged'), row['actual']])
             continue
         checks.number(key + ': the number on the page', value, page['actual'],
-                      note='Prometheus' if kind != 'p95' and kind != 'budget' and not (not kind and m['reduce'].startswith('p')) else 'nearest rank')
+                      note='Prometheus' if kind != 'p95' and kind != 'budget' and not (not kind and m['reduce'].startswith('p')) else 'ranked here')
         checks.number(key + ': the number in the JSON', value, row['actual'], max(1e-9, 1.1e-4 / max(abs(value), 1e-12)))
         checks.hold(key + ': the verdict', 'FAIL' if kind else 'PASS', row['status'])
         if kind:

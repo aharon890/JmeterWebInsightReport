@@ -409,8 +409,9 @@ function layoutChartLabels(rect, obstacles, labels) {
     });
 }
 
-/* Apdex CSS class helper: returns the badge class name for a given apdex score */
+/* Apdex CSS class helper: returns the badge class name for a given apdex score, none without one */
 function getApdexClass(score) {
+    if (score == null || isNaN(score)) return '';
     if (score > 0.94) return 'apdex-excellent';
     if (score > 0.85) return 'apdex-good';
     if (score > 0.70) return 'apdex-fair';
@@ -1546,7 +1547,10 @@ function updateTotalRow() {
             var apdexVal = parseFloat(val.replace('__apdex__', ''));
             var badge = document.createElement('span');
             badge.className = 'apdex-badge ' + getApdexClass(apdexVal);
-            badge.textContent = isNaN(apdexVal) ? '0' : formatApdex(apdexVal);
+            badge.textContent = isNaN(apdexVal) ? 'N/A' : formatApdex(apdexVal);
+            /* Over more samples than this row's Samples cell says, on a run where the Summary tab says so */
+            var countNote = document.getElementById('apdexCountNote');
+            if (countNote) badge.title = countNote.textContent.trim();
             td.appendChild(badge);
         } else {
             td.textContent = val;
@@ -8818,7 +8822,8 @@ WIR.table = (function () {
             btn.type = 'button';
             btn.className = 'wir-sort-btn';
             btn.id = id + '-sort-' + col;
-            btn.title = 'Sort by ' + c.label;
+            /* The button covers the header, so the header's own title (what the column is) would never show */
+            btn.title = (th.title ? th.title + '\n' : '') + 'Sort by ' + c.label;
             /* the header's content moves into the button; a column-resize handle stays the header's own */
             Array.prototype.slice.call(th.childNodes).forEach(function (n) {
                 if (!(n.classList && n.classList.contains('col-resize-handle'))) btn.appendChild(n);
@@ -23035,6 +23040,29 @@ WIR.serverKpis = (function () {
         return query === null || query === undefined ? query : String(query).split('${rateWindow}').join(runRateWindow);
     }
 
+    /** RateWindow.parseMillis: the milliseconds of a Prometheus duration, or null when the text is not one. */
+    function rateWindowMillis(text) {
+        var m = /^(?:(\d+)y)?(?:(\d+)w)?(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?(?:(\d+)ms)?$/.exec(text);
+        if (!m) return null;
+        return [31536000000, 604800000, 86400000, 3600000, 60000, 1000, 1].reduce(function (sum, unit, i) {
+            return sum + (m[i + 1] ? Number(m[i + 1]) * unit : 0);
+        }, 0) || null;
+    }
+
+    /**
+     * RateWindow.fillPerMinute: a catalogue query that counts per minute. increase() is the growth over its whole
+     * window, so each is divided back to a minute, increase(x[4m]) * 60 / 240; a one-minute window needs nothing,
+     * and a shorter one is not used: the count is taken over 1m.
+     */
+    function fillPerMinute(query) {
+        var millis = rateWindowMillis(runRateWindow);
+        if (millis !== null && millis < 60000) return String(query).split('${rateWindow}').join('1m');
+        var end = '[${rateWindow}])';
+        var perMinute = millis === null || millis === 60000 ? ''
+            : millis % 1000 === 0 ? ' * 60 / ' + millis / 1000 : ' * 60000 / ' + millis;
+        return fillRateWindow(String(query).split(end).join(end + perMinute));
+    }
+
     /** CatalogueMetric.expandMatch: the two match slots, removed when there is no match. */
     function expandMatch(template, match) {
         var m = match === null || match === undefined || javaTrim(match) === '' ? null : javaTrim(match);
@@ -23050,7 +23078,8 @@ WIR.serverKpis = (function () {
     function catalogueIdentity(type, metric, match) {
         if (metric.queries && typeof metric.queries.prometheus === 'string') {
             /* The window first, then the match: CatalogueMetric.query's order. */
-            return expandMatch(fillRateWindow(metric.queries.prometheus), match);
+            var template = metric.queries.prometheus;
+            return expandMatch(metric.unit === '/min' ? fillPerMinute(template) : fillRateWindow(template), match);
         }
         var m = match === null || match === undefined || javaTrim(match) === '' ? null : javaTrim(match);
         return type.key + ':' + metric.name + (m === null ? '' : '{' + m + '}');
@@ -23927,13 +23956,21 @@ WIR.serverKpis = (function () {
         return best;
     }
 
-    /** Nearest-rank: ceil(p/100 * n), clamped to [1, n]. Divide FIRST, as Java does. */
-    function nearestRank(values, percentile) {
+    /** The rank-th smallest value, counted from 1 and clamped to the values there are; NaN when none. */
+    function valueAt(values, rank) {
         if (!values.length) return NaN;
-        var sorted = values.slice().sort(ascending);
-        var rank = Math.ceil(percentile / 100.0 * sorted.length);
-        rank = Math.max(1, Math.min(sorted.length, rank));
-        return sorted[rank - 1];
+        return values.slice().sort(ascending)[Math.max(1, Math.min(values.length, rank)) - 1];
+    }
+
+    /** ResponseTimeDistribution.rank, JMeter's Aggregate Report's: round(n * p), p a 32-bit float as there. */
+    function percentileOf(values, percentile) {
+        var fraction = Math.fround(Math.fround(percentile) / 100);
+        return valueAt(values, fraction >= 1 ? values.length : Math.round(values.length * fraction));
+    }
+
+    /** A breach budget's level: ceil(p/100 * n), so no larger a share is set aside. Divide FIRST, as Java does. */
+    function nearestRank(values, percentile) {
+        return valueAt(values, Math.ceil(percentile / 100.0 * values.length));
     }
 
     /**
@@ -24046,7 +24083,7 @@ WIR.serverKpis = (function () {
                 points.forEach(function (p) { sum += p[1]; });
                 return fifteenDigits(sum / points.length);
             case 'last': return points[points.length - 1][1];
-            case 'p': return nearestRank(points.map(function (p) { return p[1]; }), reducer.percentile);
+            case 'p': return percentileOf(points.map(function (p) { return p[1]; }), reducer.percentile);
             case 'slope': return slopePerMinute(points);
             default: return NaN;
         }
@@ -24548,6 +24585,13 @@ WIR.serverKpis = (function () {
         return null;
     }
 
+    /** Whether a series of this catalogue metric is in the payload, whatever its query (ServerMetricsPayload.holdsMetric). */
+    function holdsMetric(payload, source, metric, component) {
+        return !!metric && ((payload && payload.series) || []).some(function (s) {
+            return s.metric === metric && s.source === source && sameComponent(s, component);
+        });
+    }
+
     function sameComponent(series, component) {
         return series.component === undefined || series.component === null
             || component === undefined || component === null || series.component === component;
@@ -24708,8 +24752,11 @@ WIR.serverKpis = (function () {
         }
         if (!series) {
             return notJudged(kpi, 'INVALID_RULE', 'no series was collected for query '
-                + kpi.query + ' - the payload was collected against a file that did not declare '
-                + 'this server assert; re-run wir-collect');
+                + kpi.query + ' - ' + (holdsMetric(payload, kpi.source, kpi.metric, kpi.gate)
+                ? 'the payload has ' + kpi.metric + ' under another query, asked by another version of the '
+                + 'report or for another match; re-run wir-collect'
+                : 'the payload was collected against a file that did not declare '
+                + 'this server assert; re-run wir-collect'));
         }
 
         var coverage = series.coverage === null || series.coverage === undefined ? NaN : series.coverage;

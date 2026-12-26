@@ -260,10 +260,12 @@ run_jmeter -n -t "$SINGLE" -l "$C12_DIR/results.jtl" \
     -Jwebinsight.report.filename=C12-report.html \
     -Jwebinsight.apdex.threshold=200 \
     > "$C12_DIR/jmeter.log" 2>&1
-if file_exists "$C12_DIR/C12-report.html"; then
-    record C12 "Custom Apdex threshold" PASS "report generated"
-else
+if ! file_exists "$C12_DIR/C12-report.html"; then
     record C12 "Custom Apdex threshold" FAIL "report not generated"
+elif assert_contains "$C12_DIR/C12-report.html" "T 200 ms, F 1500 ms"; then
+    record C12 "Custom Apdex threshold" PASS "the Apdex card names T 200 ms and JMeter's F"
+else
+    record C12 "Custom Apdex threshold" FAIL "the Apdex card does not name T 200 ms, F 1500 ms"
 fi
 fi
 

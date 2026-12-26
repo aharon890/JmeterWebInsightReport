@@ -415,7 +415,7 @@
               "pattern": "^p(0*[1-9]\\d?(\\.\\d+)?|0+\\.\\d*[1-9]\\d*)$"
             }
           ],
-          "description": "max, min, avg, last, pN (0 < N < 100, nearest-rank, e.g. p95 or p99.9) or slope (least squares, per minute)."
+          "description": "max, min, avg, last, pN (0 < N < 100, e.g. p95 or p99.9, ranked as JMeter's Aggregate Report ranks it) or slope (least squares, per minute)."
         },
         "over": {
           "$ref": "#/definitions/serverTolerance"

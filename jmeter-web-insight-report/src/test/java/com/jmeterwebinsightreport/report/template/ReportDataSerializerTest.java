@@ -534,15 +534,16 @@ class ReportDataSerializerTest {
     }
 
     @Test
-    void thePayloadCarriesTheApdexThresholdTheScoresWereComputedAgainst() throws JsonProcessingException {
-        // "apdex fell below 0.8" says nothing without T. An apdex rule asserts that
-        // configuration as much as the score, so the report shows T beside any such rule —
-        // and cannot until the number is in the payload.
+    void thePayloadCarriesTheApdexThresholdsTheScoresWereComputedAgainst() throws JsonProcessingException {
+        // "apdex fell below 0.8" says nothing without T and F. An apdex rule asserts that
+        // configuration as much as the score, so the report shows them beside any such rule —
+        // and cannot until the numbers are in the payload.
         ReportData data = createMinimalReportData();
-        data.setApdexThreshold(750.0);
+        data.setApdexThresholds(new com.jmeterwebinsightreport.core.model.ApdexThresholds(750, 1800));
 
         JsonNode json = objectMapper.readTree(ChartDataJson.of(data));
         assertEquals(750.0, json.get("apdexThreshold").asDouble(), 0.001);
+        assertEquals(1800.0, json.get("apdexToleratedThreshold").asDouble(), 0.001);
     }
 
     @Test

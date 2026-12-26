@@ -49,10 +49,11 @@ public class SamplerStatistics {
      *  name inside several. One row per name means one place in the table, so the row says where else
      *  it ran. Empty for most rows. */
     private java.util.List<String> alsoRunsInside = new java.util.ArrayList<>();
+    /** NaN when there is none: every result of the row was a transaction with nothing inside it. */
     private double apdexScore;
     /**
      * The Apdex counts behind {@link #apdexScore}: successful samples at or under T, and over T
-     * up to 4T. NaN when the statistics were assembled rather than aggregated, which is how
+     * up to F. NaN when the statistics were assembled rather than aggregated, which is how
      * {@link OverallMetrics} knows to fall back to the scores.
      *
      * <p>The score is rounded to two decimals for display, and a whole-run Apdex built from
@@ -62,6 +63,9 @@ public class SamplerStatistics {
      */
     private double apdexSatisfied = Double.NaN;
     private double apdexTolerating = Double.NaN;
+    /** The samples the score is over, or -1 for {@link #sampleCount}. Fewer than those for a transaction that
+     *  sometimes had nothing inside it: JMeter's HTML report leaves such a result out of its Apdex table. */
+    private long apdexSampleCount = -1;
 
     public SamplerStatistics() {
     }
@@ -266,6 +270,15 @@ public class SamplerStatistics {
 
     public void setApdexSatisfied(double apdexSatisfied) {
         this.apdexSatisfied = apdexSatisfied;
+    }
+
+    /** How many samples the score is over. */
+    public long getApdexSampleCount() {
+        return apdexSampleCount < 0 ? sampleCount : apdexSampleCount;
+    }
+
+    public void setApdexSampleCount(long apdexSampleCount) {
+        this.apdexSampleCount = apdexSampleCount;
     }
 
     public double getApdexTolerating() {

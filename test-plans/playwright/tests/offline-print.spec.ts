@@ -41,12 +41,14 @@ const CANDIDATE_CUT = 'C-0263';
 /** Only Chromium writes a PDF from a script; on Firefox and WebKit (WIR_BROWSER) the offline half of this file runs. */
 const NO_PDF = 'page.pdf() is Chromium\'s: nothing is printed in this browser';
 
-/** The charts a page break cuts in two today, measured 2026-12-22 (C-0263): the Summary chart's section is not one the
- *  print stylesheet keeps whole, and on E26 the Asserts and Server cards above it push it across the first page's end. */
-const CUT_TODAY: Record<string, string[]> = { E26: ['summary-response-time-chart'] };
-/** E37 has the same two cards, and there the chart passes the page's end by 10 of its 200 points on macOS (2026-12-23), so
- *  with another system's font it may fit: cut or whole, that one chart. E26 is the one that shows the day it changes. */
-const CUT_BY_THE_FONT: Record<string, string[]> = { E37: ['summary-response-time-chart'] };
+/** The charts a page break surely cuts in two today (C-0263): none on A4. Until 2026-12-26 E26 was here: the Asserts and
+ *  Server cards above its Summary chart pushed the chart across a page's end. The Apdex card is a line taller since it
+ *  names its two limits, and E26's chart now falls beside that end. The print stylesheet is as it was: the chart's
+ *  section is still not one it keeps whole, so another paper or a longer card can cut it. */
+const CUT_TODAY: Record<string, string[]> = {};
+/** On E26 and E37 the same two cards bring the chart so near a page's end that the system's font decides (E37's passed it
+ *  by 10 of its 200 points on macOS, 2026-12-23): cut or whole, that one chart. A cut chart on any other report is new. */
+const CUT_BY_THE_FONT: Record<string, string[]> = { E26: ['summary-response-time-chart'], E37: ['summary-response-time-chart'] };
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 const RESULTS = path.join(ROOT, 'test-results');

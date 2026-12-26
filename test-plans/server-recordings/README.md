@@ -24,6 +24,7 @@ refuses to write a set where the numbers by hand, the documented rule of `rate()
 | `interval-slower` | scraped every 15 s, then every 60 s from minute 5; the targets report `1m` at the end |
 | `interval-faster` | scraped every 60 s, then every 15 s from minute 5; the targets report `15s`, so the first half holds no rate |
 | `interval-faster-given` | the same samples, collected with `--scrape-interval 60s` |
+| `interval-short` | scraped every 5 s: a rate reads 20 s, a count per minute the whole minute |
 
 ## Recorded off real exporters
 
@@ -43,7 +44,8 @@ Taken off the Prometheus of a test bed, every target of it `up`. `set.json` name
   `max`, `min`, `avg`, `last`, `slope` (per minute) and `sustained` (60 s) over the window, folded across the instances
   as the catalogue folds them, the count of points and instances, and `interpolated95`.
 
-A percentile is the one number the check takes itself, by nearest rank over Prometheus' points, as Tutorial 16 states it.
+A percentile is the one number the check takes itself, over Prometheus' points: the one JMeter's Aggregate Report takes, as
+Tutorial 16 states it.
 `interpolated95` is `quantile_over_time`'s, which interpolates between two points: recorded beside it, not compared.
 
 A metric with an empty answer stays in the set: WIR must say it is not judged, never a number.
