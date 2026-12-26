@@ -15,6 +15,20 @@
             <source>${project.build.directory}/${project.build.finalName}.jar</source>
             <outputDirectory>/</outputDirectory>
         </file>
+        <!-- The zip hands out the libraries in lib/, so the licence, the notice and SLF4J's own text go with them.
+             LICENSE-slf4j is LICENSE.txt of SLF4J's tag v_1.7.36: bring it up to date with slf4j.version. -->
+        <file>
+            <source>${project.basedir}/../LICENSE</source>
+            <outputDirectory>/</outputDirectory>
+        </file>
+        <file>
+            <source>${project.basedir}/../NOTICE</source>
+            <outputDirectory>/</outputDirectory>
+        </file>
+        <file>
+            <source>${project.basedir}/src/assembly/LICENSE-slf4j</source>
+            <outputDirectory>/</outputDirectory>
+        </file>
     </files>
     <fileSets>
         <fileSet>
