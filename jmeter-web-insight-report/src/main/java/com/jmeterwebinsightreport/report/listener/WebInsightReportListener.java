@@ -21,6 +21,7 @@ import com.jmeterwebinsightreport.report.generator.ReportConfiguration;
 import com.jmeterwebinsightreport.report.generator.WebInsightReportGenerator;
 import com.jmeterwebinsightreport.core.util.RunIdentity;
 import com.jmeterwebinsightreport.report.listener.rebuild.LastRun;
+import org.apache.jmeter.JMeter;
 import org.apache.jmeter.control.TransactionController;
 import org.apache.jmeter.engine.util.CompoundVariable;
 import org.apache.jmeter.testelement.property.JMeterProperty;
@@ -34,7 +35,9 @@ import org.slf4j.LoggerFactory;
 import java.io.File;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -93,6 +96,21 @@ public class WebInsightReportListener extends ResultCollector {
      */
     private transient WeakReference<WebInsightReportListener> source;
 
+    /**
+     * The copies JMeter made of one listener for the engines of one run, this element among them; null on an element
+     * that is no copy. See {@link EngineCopies}.
+     */
+    private transient EngineCopies engineCopies;
+
+    /**
+     * What this element's next copies belong to: one run, until the first of them is about to start. Weak, so the
+     * element the panel shows does not hold a finished run's statistics; the copies hold it as long as they live.
+     */
+    private transient WeakReference<EngineCopies> nextCopies;
+
+    /** The copy that keeps the run this one is part of, itself on one engine; null before the run started. */
+    private transient volatile WebInsightReportListener runKeeper;
+
     /** What this element's last run resolved, published once by its run-clone (or itself under -n). */
     private transient volatile LastRun lastRun;
 
@@ -122,10 +140,12 @@ public class WebInsightReportListener extends ResultCollector {
     private transient volatile LiveStatisticsEngine statsEngine;
     private transient volatile ReportConfiguration configuration;
     private transient long testStartTime;
-    /** Number of started-but-not-ended hosts. In distributed mode the controller calls
-     *  testStarted/testEnded once per remote host on this single listener instance; we create the
-     *  engine only on the first start and generate the report only after the last host ends. */
-    private transient int activeHostCount;
+    /** The started-but-not-ended hosts of the run this element keeps, by JMeter's name for them ("" on this
+     *  computer): the engine is created on the first start, the report made after the last host ends. */
+    private transient List<String> activeHosts;
+    /** Whether this element keeps a run whose report is still to come; and whether that run was set up. */
+    private transient boolean runOpen;
+    private transient boolean runSetUp;
     /** So the "a stuck host means no report" caution is logged once, not per deferral. */
     private transient boolean deferralWarningLogged;
 
@@ -138,7 +158,90 @@ public class WebInsightReportListener extends ResultCollector {
     public Object clone() {
         WebInsightReportListener copy = (WebInsightReportListener) super.clone();
         copy.source = new WeakReference<>(this);
+        synchronized (this) {
+            EngineCopies copies = nextCopies == null ? null : nextCopies.get();
+            if (copies == null || copies.isUnderWay()) {
+                copies = new EngineCopies();
+                nextCopies = new WeakReference<>(copies);
+            }
+            copies.made(copy);
+            copy.engineCopies = copies;
+        }
         return copy;
+    }
+
+    /**
+     * The copies JMeter made of one listener for the engines of one run, so that the run is one report.
+     *
+     * <p>JMeter's controller gives every remote engine its own copy of the test plan, and copies this listener with it
+     * ({@code ClientJMeterEngine.configure}, {@code new TreeCloner(false)}: {@code NoThreadClone} elements too). Each
+     * copy hears its own engine only, so each made a report of its engine's samples alone, at one path: the last
+     * engine to end left a report that read as the whole run. Here the copy whose engine starts first keeps the run -
+     * the statistics, the configuration, the results file's name, the recorded run data - and the others hand it what
+     * they receive.
+     *
+     * <p>Copies of one run are made before any of its engines starts ({@code DistributedRunner.init}, then
+     * {@code start}), so a copy made later belongs to another run: the next GUI start, or an engine started by itself
+     * with Remote Start.
+     *
+     * <p>A short test can be over on one engine while the next one still receives it, so the run also waits for the
+     * copies that have not started: without a GUI every one of them, as JMeter itself waits for every engine it
+     * configured; in the GUI those JMeter turned on, which it does just before their engine gets the test, because a
+     * copy there may as well be one that was pasted into the plan and never runs, or left by a start that failed.
+     */
+    private static final class EngineCopies {
+        private WebInsightReportListener keeper;
+        /** Whether one of the copies was turned on or started: the ones made from now on are another run's. */
+        private boolean underWay;
+        /** The copies that have not started yet: true for the ones JMeter turned on. */
+        private final Map<WebInsightReportListener, Boolean> notStarted = new IdentityHashMap<>();
+
+        synchronized boolean isUnderWay() {
+            return underWay;
+        }
+
+        synchronized void made(WebInsightReportListener copy) {
+            notStarted.put(copy, false);
+        }
+
+        /** Ignored for a copy that started: nothing is left to wait for. */
+        synchronized void turnedOn(WebInsightReportListener copy) {
+            underWay = true;
+            notStarted.computeIfPresent(copy, (c, before) -> true);
+        }
+
+        /** The copy that keeps this run: the first to start. */
+        synchronized WebInsightReportListener keeperFor(WebInsightReportListener starting) {
+            underWay = true;
+            if (keeper == null) {
+                keeper = starting;
+            }
+            return keeper;
+        }
+
+        synchronized void started(WebInsightReportListener copy) {
+            notStarted.remove(copy);
+        }
+
+        synchronized int stillToStart(boolean everyCopyRuns) {
+            return everyCopyRuns ? notStarted.size()
+                    : (int) notStarted.values().stream().filter(turnedOn -> turnedOn).count();
+        }
+    }
+
+    /** JMeter turns an element on just before its engine starts; see {@link EngineCopies}. */
+    @Override
+    public void setRunningVersion(boolean runningVersion) {
+        super.setRunningVersion(runningVersion);
+        if (runningVersion && engineCopies != null) {
+            engineCopies.turnedOn(this);
+        }
+    }
+
+    /** The element that keeps the run this one is part of: itself, unless another engine's copy started first. */
+    private WebInsightReportListener runKeeper() {
+        WebInsightReportListener keeper = runKeeper;
+        return keeper != null ? keeper : this;
     }
 
     /** The last run of this element in this JMeter session, or null - what the Rebuild button rebuilds. */
@@ -157,6 +260,10 @@ public class WebInsightReportListener extends ResultCollector {
     /** Memoised while running: see {@link #filenameThisRun}. */
     @Override
     public String getFilename() {
+        WebInsightReportListener keeper = runKeeper();
+        if (keeper != this) {
+            return keeper.getFilename();   // one run, one results file, on however many engines
+        }
         String memo = filenameThisRun;
         if (memo != null) {
             return memo;
@@ -175,16 +282,33 @@ public class WebInsightReportListener extends ResultCollector {
 
     @Override
     public void testStarted(String host) {
-        synchronized (this) {
-            if (activeHostCount == 0) {
-                // Before super.testStarted, which opens the results file through getFilename(): from
-                // here the name is read once and kept, so the JTL, the NEXT line and LastRun agree.
-                filenameThisRun = null;
-            }
-        }
+        WebInsightReportListener keeper = engineCopies == null ? this : engineCopies.keeperFor(this);
+        runKeeper = keeper;
+        keeper.openRun();
         super.testStarted(host);
+        keeper.hostStarted(host);
+        if (engineCopies != null) {
+            // After the host counts as started: in between, the run must not look over to one that ends now.
+            engineCopies.started(this);
+        }
+    }
+
+    /** Before {@code super.testStarted}, which opens the results file through {@link #getFilename()}. */
+    private synchronized void openRun() {
+        if (!runOpen) {
+            runOpen = true;
+            runSetUp = false;
+            activeHosts = new ArrayList<>();
+            deferralWarningLogged = false;
+            // From here the name is read once and kept, so the JTL, the NEXT line and LastRun agree.
+            filenameThisRun = null;
+        }
+    }
+
+    private void hostStarted(String host) {
         synchronized (this) {
-            if (activeHostCount == 0) {
+            if (!runSetUp) {
+                runSetUp = true;
                 log.info("Web Insight Report Listener: test started");
                 if (!countedInFlight) {
                     countedInFlight = true;
@@ -199,9 +323,9 @@ public class WebInsightReportListener extends ResultCollector {
                 // nothing remembered the button reads the fields as they are now, and says so.
                 panelElement().lastRun = null;
                 // A new run, so forget which paths the previous one wrote. Here and not on
-                // every testStarted: in distributed mode this method fires once per remote
-                // host on this single instance, and clearing per host would disarm the guard
-                // in the only mode where two writers are genuinely likely.
+                // every testStarted: in distributed mode this method runs once per remote
+                // host on the copy that keeps the run, and clearing per host would disarm the
+                // guard in the only mode where two writers are genuinely likely.
                 WebInsightReportGenerator.beginTestRun();
                 // Publish last, and publish HERE. Sampler threads read statsEngine without
                 // holding this lock, so it must only become visible once fully configured —
@@ -224,9 +348,9 @@ public class WebInsightReportListener extends ResultCollector {
                 statsEngine = engine;
             } else {
                 log.info("Web Insight Report Listener: additional host started (host={}), {} now active",
-                        host, activeHostCount + 1);
+                        host, activeHosts.size() + 1);
             }
-            activeHostCount++;
+            activeHosts.add(host);
         }
     }
 
@@ -485,9 +609,10 @@ public class WebInsightReportListener extends ResultCollector {
 
         // Read the volatile once: a check-then-act on the field could see it non-null here
         // and null again inside processSampleResult if the run is torn down concurrently.
-        LiveStatisticsEngine engine = statsEngine;
+        WebInsightReportListener keeper = runKeeper();
+        LiveStatisticsEngine engine = keeper.statsEngine;
         if (engine != null) {
-            processSampleResult(engine, result, true);
+            keeper.processSampleResult(engine, result, true);
         }
     }
 
@@ -620,13 +745,22 @@ public class WebInsightReportListener extends ResultCollector {
     @Override
     public void testEnded(String host) {
         super.testEnded(host);
+        runKeeper().hostEnded(host);
+    }
+
+    private void hostEnded(String host) {
         synchronized (this) {
-            if (activeHostCount > 0) {
-                activeHostCount--;
+            if (activeHosts != null) {
+                activeHosts.remove(host);
             }
-            if (activeHostCount > 0) {
-                log.info("Web Insight Report Listener: host {} ended, {} still running — deferring report",
-                        host, activeHostCount);
+            int running = activeHosts == null ? 0 : activeHosts.size();
+            // A remote engine has a name; the copies of a run on this computer are not an engine each.
+            int toStart = engineCopies == null ? 0
+                    : engineCopies.stillToStart(host != null && !host.isEmpty() && JMeter.isNonGUI());
+            int waitingFor = running + toStart;
+            if (waitingFor > 0) {
+                log.info("Web Insight Report Listener: host {} ended, {} still running, {} still to start — "
+                        + "deferring report", host, running, toStart);
                 // A worker that dies without delivering testEnded (JVM crash, dropped RMI
                 // connection) leaves the count above zero forever, so hours of collected
                 // samples produce NO report at all. Say so once, at WARN, so an operator can
@@ -634,9 +768,10 @@ public class WebInsightReportListener extends ResultCollector {
                 // deferral, which is ordinary in a healthy multi-host run.
                 if (!deferralWarningLogged) {
                     deferralWarningLogged = true;
-                    log.warn("Web Insight Report Listener: waiting on {} more host(s). If a "
+                    log.warn("Web Insight Report Listener: waiting on {} more host(s){}. If a "
                             + "worker crashes or its RMI connection drops, its testEnded never "
-                            + "arrives and no report is generated for this run.", activeHostCount);
+                            + "arrives and no report is generated for this run.", waitingFor,
+                            activeHosts.isEmpty() ? "" : " " + activeHosts);
                 }
                 return; // generate only after the last host ends
             }
@@ -647,6 +782,7 @@ public class WebInsightReportListener extends ResultCollector {
             reportAtEnd();
         } finally {
             synchronized (this) {
+                runOpen = false;
                 if (countedInFlight) {
                     countedInFlight = false;
                     RUNS_IN_FLIGHT.decrementAndGet();
@@ -1071,9 +1207,9 @@ public class WebInsightReportListener extends ResultCollector {
     /**
      * Print what was written, on the channel a non-GUI run shows.
      *
-     * <p>Called once per test run, not once per host: in distributed mode {@code testEnded}
-     * fires once for every remote host on this single listener instance, and the
-     * {@code activeHostCount} guard above means we only reach here after the last one.
+     * <p>Called once per test run, not once per host: in distributed mode the copy that keeps the
+     * run hears of every remote host's end ({@link EngineCopies}), and {@link #hostEnded} reaches
+     * here only after the last one.
      */
     private void announce(ReportArtifacts artifacts) {
         // One line to the log, the block to stdout. The log already carries the intent line,

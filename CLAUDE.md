@@ -562,18 +562,24 @@ the report names, never from the machine's.
 
 ### Listener concurrency
 
-`WebInsightReportListener` is one instance shared by all sampler threads, and by RMI
-worker threads in distributed mode. `statsEngine`/`configuration` are `volatile`, written
-under `synchronized (this)` in `testStarted` and read lock-free in `sampleOccurred`.
+`WebInsightReportListener` is one instance shared by all sampler threads. In distributed mode
+JMeter's controller copies it for every engine (`ClientJMeterEngine.configure`, `TreeCloner(false)`,
+which clones `NoThreadClone` elements too), and RMI worker threads call the copies. **One run is
+one report**: the copy whose engine starts first keeps the run and the others hand it their events
+(`EngineCopies`, `runKeeper()`), so everything below is state of the keeper, and new per-run state
+must be read through it. Copies made before any of them is turned on are one run's; a copy made
+later is another run's. `statsEngine`/`configuration` are `volatile`, written
+under `synchronized (this)` in `hostStarted` and read lock-free in `sampleOccurred`.
 `createConfiguredEngine(config)` deliberately *returns* the engine, and fills a local
 `ReportConfiguration` the caller hands in, rather than assigning either field — so nothing in
 configuration setup can reach a half-built engine or configuration through a field, and
-`testStarted` publishes both once they are complete (the configuration used to be assigned
+`hostStarted` publishes both once they are complete (the configuration used to be assigned
 empty and then populated, RPT-13). Preserve that shape when adding config.
 
-`activeHostCount` tracks started-but-not-ended hosts: in distributed mode
-`testStarted`/`testEnded` fire once per remote host on this single instance, so the engine
-is created on the first start and the report generated only after the last end.
+`activeHosts` holds the started-but-not-ended hosts: the engine is created on the first start and
+the report generated only after the last end. The run also waits for a copy that has not started
+(`EngineCopies.stillToStart`): a short test can end on one engine before the next one has it.
+`DistributedRunTest` copies a plan with JMeter's own classes; N26 and N27 run real engines.
 
 ### Rendering: server-side and client-side, split down the middle
 

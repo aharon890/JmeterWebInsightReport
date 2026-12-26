@@ -1320,13 +1320,14 @@ many_case N25 "Rules over more than 200 samplers (509 and 201)"
 # writes every sample it made to its own file before anything crosses RMI (the plan's JSR223 Listener,
 # which JMeter leaves on the engine), and JMeter's Aggregate Report over each (R07's referee) is that
 # engine's own report: the oracle. N26 (30 loops) holds the controller's file to both engines' rows, its
-# Aggregate Report to the sum of theirs, the listener's report and the -g report to JMeter's over both
-# engines' rows, and the Max Threads tile to every engine's threads together. N27 (60 loops) kills engine
+# Aggregate Report to the sum of theirs, the listener's one report and the -g report to JMeter's over both
+# engines' rows (one runId, and every row in the recorded run data), and the Max Threads tile to every
+# engine's threads together. N27 (60 loops) kills engine
 # b's JVM, by the pid the plan wrote, once it made 150 rows of its own; it holds the listener to
-# FEATURES.md ("Distributed Testing": no report, and a WARN that it waits on a host) and -g to JMeter
+# FEATURES.md ("Distributed Testing": no report, and a WARN naming the host it waits on) and -g to JMeter
 # over the rows the controller wrote whole. JMeter's controller does not end once an engine is gone: the
 # case waits, sends JMeter's Shutdown, waits again, then ends the controller by its pid (jps) and says
-# which. Known differences (C-0339, C-0340) are KNOWN in distributed-runs.py, the checker.
+# which. The known difference (C-0340) is KNOWN in distributed-runs.py, the checker.
 #
 # Every JVM in UTC with a small heap, every port in 45700-45799. WIR_ROBUSTNESS_PLANT=<fault>: drop-row
 # and refusal-silent as above, known-gone, lose-row (each engine's own file read less its first row:
@@ -1385,7 +1386,7 @@ dist_controller() {
           -Jjmeterengine.nongui.port="$5" -Jjmeterengine.nongui.maxport="$6" \
           -Jin_test_plan_results_file="$dir/in-test-plan.jtl" \
           -Jwebinsight.report.output="$dir/listener" -Jwebinsight.report.filename=report.html \
-          -Jwebinsight.report.title="$8" > "$dir/console.log" 2>&1
+          -Jwebinsight.report.title="$8" -Jwebinsight.report.rundata=true > "$dir/console.log" 2>&1
     ) &
     DIST_CTL=$!
     DIST_JOBS="$DIST_JOBS $!"
@@ -1556,9 +1557,6 @@ else
         fi
         robust_g "$N27_DIR/results-whole-rows.jtl" "$N27_DIR/g" "$N27_TITLE"
         dist_refer "$N27_DIR" g-vs-whole-rows "$N27_DIR/g/report.json" "$N27_DIR/results-whole-rows.jtl" "$N27_DIR/results-whole-rows.jtl"
-        if file_exists "$N27_DIR/listener/report.json"; then
-            dist_refer "$N27_DIR" listener-vs-a "$N27_DIR/listener/report.json" "$N27_DIR/engine-a.read.csv" "$N27_DIR/engine-a.read.csv"
-        fi
     else
         DIST_SETUP_FAIL="${DIST_SETUP_FAIL:+$DIST_SETUP_FAIL; }the engines' files could not be read (see $N27_DIR/prepare.log)"
     fi

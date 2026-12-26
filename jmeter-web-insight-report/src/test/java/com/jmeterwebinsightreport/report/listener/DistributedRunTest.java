@@ -1,0 +1,408 @@
+package com.jmeterwebinsightreport.report.listener;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jmeterwebinsightreport.report.generator.NonZeroExit;
+import org.apache.jmeter.JMeter;
+import org.apache.jmeter.engine.TreeCloner;
+import org.apache.jmeter.engine.TurnElementsOn;
+import org.apache.jmeter.reporters.ResultCollector;
+import org.apache.jmeter.samplers.SampleEvent;
+import org.apache.jmeter.samplers.SampleResult;
+import org.apache.jmeter.testelement.TestPlan;
+import org.apache.jmeter.util.JMeterUtils;
+import org.apache.jorphan.collections.HashTree;
+import org.apache.jorphan.collections.ListedHashTree;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import java.util.zip.GZIPInputStream;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * One run on several engines is one report over all of them.
+ *
+ * <p>JMeter's controller gives every remote engine a copy of the test plan ({@code ClientJMeterEngine.configure},
+ * {@code new TreeCloner(false)}), and that cloner copies a {@code NoThreadClone} listener too: each engine's events
+ * reach a listener of their own. These tests copy the plan the way the controller does, with JMeter's own classes,
+ * and then call the copies as its RMI threads do: every copy is made before the first engine starts
+ * ({@code DistributedRunner.init}, then {@code start}), and an engine's copy is turned on just before it starts.
+ */
+class DistributedRunTest {
+
+    @TempDir
+    Path work;
+
+    private String failOnErrorBefore;
+    private PrintStream outBefore;
+    private final ByteArrayOutputStream console = new ByteArrayOutputStream();
+    private int inFlightBefore;
+
+    @BeforeAll
+    static void initJMeterProperties() throws IOException {
+        if (JMeterUtils.getJMeterProperties() == null) {
+            File empty = File.createTempFile("wir-test-", ".properties");
+            empty.deleteOnExit();
+            JMeterUtils.loadJMeterProperties(empty.getAbsolutePath());
+        }
+    }
+
+    /** A report this test cannot complete must not arrange a {@code halt(1)} on the test JVM. */
+    @BeforeEach
+    void quietly() {
+        failOnErrorBefore = JMeterUtils.getProperty(NonZeroExit.FAIL_ON_ERROR);
+        JMeterUtils.setProperty(NonZeroExit.FAIL_ON_ERROR, "false");
+        inFlightBefore = WebInsightReportListener.runsInFlight();
+        outBefore = System.out;
+        System.setOut(new PrintStream(console, true, StandardCharsets.UTF_8));
+    }
+
+    @AfterEach
+    void putBack() {
+        System.setOut(outBefore);
+        if (failOnErrorBefore == null) {
+            JMeterUtils.getJMeterProperties().remove(NonZeroExit.FAIL_ON_ERROR);
+        } else {
+            JMeterUtils.setProperty(NonZeroExit.FAIL_ON_ERROR, failOnErrorBefore);
+        }
+    }
+
+    // ---- a controller ----
+
+    private static HashTree planOf(WebInsightReportListener... listeners) {
+        HashTree tree = new ListedHashTree();
+        HashTree inside = tree.add(new TestPlan("plan"));
+        for (WebInsightReportListener listener : listeners) {
+            inside.add(listener);
+        }
+        return tree;
+    }
+
+    /** One engine as the controller holds it: its copy of the plan, and the events of its listeners. */
+    private static final class Engine {
+        final String host;
+        final HashTree plan;
+        final List<WebInsightReportListener> listeners = new ArrayList<>();
+
+        /** {@code ClientJMeterEngine.configure} */
+        Engine(String host, HashTree tree) {
+            this.host = host;
+            TreeCloner copier = new TreeCloner(false);
+            tree.traverse(copier);
+            plan = copier.getClonedTree();
+            for (Object inside : plan.getTree(plan.getArray()[0]).getArray()) {
+                listeners.add((WebInsightReportListener) inside);
+            }
+        }
+
+        /** {@code ClientJMeterEngine.runTest}, up to the call that starts the engine. */
+        Engine turnedOn() {
+            plan.traverse(new TurnElementsOn());
+            return this;
+        }
+
+        /** The engine tells its copy that the test started. */
+        Engine starts() {
+            listeners.forEach(l -> l.testStarted(host));
+            return this;
+        }
+
+        Engine samples(int count, boolean ok) {
+            for (int i = 0; i < count; i++) {
+                SampleResult result = new SampleResult();
+                result.setSampleLabel("GET /" + host);
+                result.setThreadName(host + "-Users 1-1");
+                result.setStampAndTime(1_700_000_000_000L + i * 1000L, 120);
+                result.setSuccessful(ok);
+                result.setResponseCode(ok ? "200" : "500");
+                listeners.forEach(l -> l.sampleOccurred(new SampleEvent(result, "Users")));
+            }
+            return this;
+        }
+
+        void ends() {
+            listeners.forEach(l -> l.testEnded(host));
+        }
+    }
+
+    private WebInsightReportListener listener(String reportFilename) {
+        WebInsightReportListener listener = new WebInsightReportListener();
+        listener.setProperty(WebInsightReportListener.REPORT_OUTPUT_DIR, work.toString());
+        listener.setProperty(WebInsightReportListener.REPORT_FILENAME, reportFilename);
+        return listener;
+    }
+
+    private JsonNode summary(String name) throws IOException {
+        return new ObjectMapper().readTree(work.resolve(name).toFile());
+    }
+
+    /** The reports announced on the console. */
+    private int reports() {
+        return console.toString(StandardCharsets.UTF_8).split("WEB-INSIGHT-REPORT: OK", -1).length - 1;
+    }
+
+    private void assertSamples(String json, long samples, long errors) throws IOException {
+        JsonNode read = summary(json);
+        assertEquals(samples, read.get("totalSamples").asLong(), "samples in " + json);
+        assertEquals(errors, read.get("totalErrors").asLong(), "errors in " + json);
+    }
+
+    // ---- the runs ----
+
+    @Test
+    void twoEnginesMakeOneReportOfBoth() throws IOException {
+        HashTree plan = planOf(listener("report.html"));
+        Engine a = new Engine("10.0.0.1:1099", plan);
+        Engine b = new Engine("10.0.0.2:1099", plan);
+        a.turnedOn().starts();
+        b.turnedOn().starts();
+        assertEquals(inFlightBefore + 1, WebInsightReportListener.runsInFlight(), "two engines, one run");
+        a.samples(5, true);
+        b.samples(3, false);
+        a.ends();
+        assertEquals(0, reports(), "engine b is still running");
+        assertFalse(Files.exists(work.resolve("report.html")));
+        b.samples(2, true);
+        b.ends();
+
+        assertEquals(1, reports(), "one run, one report");
+        assertSamples("report.json", 10, 3);
+        assertEquals(inFlightBefore, WebInsightReportListener.runsInFlight());
+    }
+
+    @Test
+    void anEngineThatEndsBeforeTheNextOneStartedIsStillInTheSameReport() throws IOException {
+        // A short test: engine a is done while engine b, already turned on, still gets its test over the network.
+        HashTree plan = planOf(listener("report.html"));
+        Engine a = new Engine("10.0.0.1:1099", plan);
+        Engine b = new Engine("10.0.0.2:1099", plan);
+        a.turnedOn().starts();
+        b.turnedOn();
+        a.samples(4, true).ends();
+        assertEquals(0, reports(), "engine b has not started yet");
+        b.starts().samples(6, true).ends();
+
+        assertEquals(1, reports());
+        assertSamples("report.json", 10, 0);
+        assertEquals(inFlightBefore, WebInsightReportListener.runsInFlight());
+    }
+
+    @Test
+    void withoutAGuiTheRunWaitsForEveryEngineJMeterConfigured() throws IOException {
+        // The same, with engine b not even turned on when a is done: JMeter turns each on in its turn.
+        String before = System.getProperty(JMeter.JMETER_NON_GUI);
+        System.setProperty(JMeter.JMETER_NON_GUI, "true");
+        try {
+            HashTree plan = planOf(listener("report.html"));
+            Engine a = new Engine("10.0.0.1:1099", plan);
+            Engine b = new Engine("10.0.0.2:1099", plan);
+            a.turnedOn().starts().samples(4, true).ends();
+            assertEquals(0, reports(), "engine b has not started yet");
+            b.turnedOn().starts().samples(6, true).ends();
+            assertEquals(1, reports());
+            assertSamples("report.json", 10, 0);
+
+            // A run on this computer is not held up by a copy that never runs.
+            WebInsightReportListener local = listener("local.html");
+            WebInsightReportListener copy = (WebInsightReportListener) local.clone();
+            local.clone();
+            copy.testStarted("");
+            copy.testEnded("");
+            assertEquals(2, reports());
+        } finally {
+            if (before == null) {
+                System.clearProperty(JMeter.JMETER_NON_GUI);
+            } else {
+                System.setProperty(JMeter.JMETER_NON_GUI, before);
+            }
+        }
+    }
+
+    @Test
+    void aCopyTurnedOnAgainWhileItRunsIsNotWaitedFor() throws IOException {
+        Engine local = new Engine("", planOf(listener("report.html")));
+        local.turnedOn().starts().turnedOn().samples(2, true).ends();
+        assertEquals(1, reports());
+        assertSamples("report.json", 2, 0);
+    }
+
+    @Test
+    void anEngineThatDiesLeavesNoReport() {
+        HashTree plan = planOf(listener("report.html"));
+        Engine a = new Engine("10.0.0.1:1099", plan);
+        Engine b = new Engine("10.0.0.2:1099", plan);
+        a.turnedOn().starts();
+        b.turnedOn().starts();
+        a.samples(5, true);
+        b.samples(3, true);   // and then its JVM is gone: no testEnded
+        a.ends();
+
+        assertEquals(0, reports(), "a report of engine a alone would read as the whole run");
+        assertFalse(Files.exists(work.resolve("report.html")));
+        assertFalse(Files.exists(work.resolve("report.json")));
+        b.ends();   // only so JMeter's own count of open results files is back to 0 for the next test
+    }
+
+    @Test
+    void aRunAfterADeadEngineIsARunOfItsOwn() throws IOException {
+        // The GUI's Remote Start All, pressed again in the same session.
+        HashTree plan = planOf(listener("report.html"));
+        Engine deadB = new Engine("10.0.0.2:1099", plan);
+        Engine a = new Engine("10.0.0.1:1099", plan);
+        deadB.turnedOn().starts().samples(7, true);
+        a.turnedOn().starts().samples(5, true).ends();
+        assertEquals(0, reports());
+
+        Engine again = new Engine("10.0.0.1:1099", plan);
+        Engine againB = new Engine("10.0.0.2:1099", plan);
+        again.turnedOn().starts().samples(2, true);
+        againB.turnedOn().starts().samples(1, true);
+        again.ends();
+        againB.ends();
+        assertEquals(1, reports());
+        assertSamples("report.json", 3, 0);
+        deadB.ends();   // JMeter's own count of open results files, as above
+    }
+
+    @Test
+    void aStartThatFailedOnEveryEngineDoesNotHoldUpTheNextRun() throws IOException {
+        // Every engine was busy: each copy was turned on and none started.
+        HashTree plan = planOf(listener("report.html"));
+        new Engine("10.0.0.1:1099", plan).turnedOn();
+        new Engine("10.0.0.2:1099", plan).turnedOn();
+
+        Engine a = new Engine("10.0.0.1:1099", plan);
+        a.turnedOn().starts().samples(2, true).ends();
+        assertEquals(1, reports());
+        assertSamples("report.json", 2, 0);
+    }
+
+    @Test
+    void twoListenersInOnePlanKeepAReportEach() throws IOException {
+        HashTree plan = planOf(listener("first.html"), listener("second.html"));
+        Engine a = new Engine("10.0.0.1:1099", plan);
+        Engine b = new Engine("10.0.0.2:1099", plan);
+        a.turnedOn().starts();
+        b.turnedOn().starts();
+        a.samples(5, true).ends();
+        b.samples(3, true).ends();
+
+        assertEquals(2, reports());
+        assertSamples("first.json", 8, 0);
+        assertSamples("second.json", 8, 0);
+    }
+
+    @Test
+    void aListenerCopiedInTheEditorDoesNotHoldUpTheRunOfItsOriginal() throws IOException {
+        // Copy and paste clone the element as well; the pasted copy never runs itself.
+        WebInsightReportListener shown = listener("report.html");
+        WebInsightReportListener pasted = (WebInsightReportListener) shown.clone();
+        Engine a = new Engine("10.0.0.1:1099", planOf(shown));
+        a.turnedOn().starts().samples(5, true).ends();
+        assertEquals(1, reports());
+        assertSamples("report.json", 5, 0);
+        assertNotNull(shown.getLastRun());
+        assertNull(pasted.getLastRun());
+
+        // and the pasted one runs on its own, with a run memory of its own
+        pasted.setProperty(WebInsightReportListener.REPORT_FILENAME, "pasted.html");
+        new Engine("10.0.0.1:1099", planOf(pasted)).turnedOn().starts().samples(3, true).ends();
+        assertEquals(2, reports());
+        assertSamples("pasted.json", 3, 0);
+        assertNotNull(pasted.getLastRun());
+    }
+
+    @Test
+    void theOriginalKnowsTheRunOfAllItsEngines() {
+        WebInsightReportListener shown = listener("report.html");
+        HashTree plan = planOf(shown);
+        Engine a = new Engine("10.0.0.1:1099", plan);
+        Engine b = new Engine("10.0.0.2:1099", plan);
+        a.turnedOn().starts();
+        b.turnedOn().starts();
+        a.samples(1, true).ends();
+        assertNull(shown.getLastRun(), "the run is still going");
+        b.samples(1, true).ends();
+        assertNotNull(shown.getLastRun(), "the Rebuild button has a run to rebuild");
+    }
+
+    @Test
+    void theRecordedRunDataHoldsEveryEnginesSamples() throws IOException {
+        String before = JMeterUtils.getProperty("webinsight.report.rundata");
+        JMeterUtils.setProperty("webinsight.report.rundata", "true");
+        try {
+            HashTree plan = planOf(listener("report.html"));
+            Engine a = new Engine("10.0.0.1:1099", plan);
+            Engine b = new Engine("10.0.0.2:1099", plan);
+            a.turnedOn().starts();
+            b.turnedOn().starts();
+            a.samples(5, true).ends();
+            b.samples(3, true).ends();
+        } finally {
+            if (before == null) {
+                JMeterUtils.getJMeterProperties().remove("webinsight.report.rundata");
+            } else {
+                JMeterUtils.setProperty("webinsight.report.rundata", before);
+            }
+        }
+        try (BufferedReader read = new BufferedReader(new InputStreamReader(new GZIPInputStream(
+                Files.newInputStream(work.resolve("report-run-data.jsonl.gz"))), StandardCharsets.UTF_8))) {
+            assertEquals(8, read.lines().filter(line -> line.contains("\"type\":\"sample\"")).count());
+        }
+    }
+
+    /** A results filename that is a function: a new value on every read, as {@code ${__time(HHmmssSSS)}} would be. */
+    public static final class TickingFilename extends WebInsightReportListener {
+        private static final long serialVersionUID = 1L;
+        static Path dir;
+        static int reads;
+
+        @Override
+        public String getPropertyAsString(String key) {
+            if (ResultCollector.FILENAME.equals(key)) {
+                return dir.resolve("results-" + (++reads) + ".jtl").toString();
+            }
+            return super.getPropertyAsString(key);
+        }
+    }
+
+    @Test
+    void theEnginesShareOneResultsFileWhenItsNameIsAFunction() throws IOException {
+        TickingFilename.dir = work;
+        TickingFilename.reads = 0;
+        WebInsightReportListener shown = new TickingFilename();
+        shown.setProperty(WebInsightReportListener.REPORT_OUTPUT_DIR, work.toString());
+        shown.setProperty(WebInsightReportListener.REPORT_FILENAME, "report.html");
+        HashTree plan = planOf(shown);
+        Engine a = new Engine("10.0.0.1:1099", plan);
+        Engine b = new Engine("10.0.0.2:1099", plan);
+        a.turnedOn().starts();
+        b.turnedOn().starts();
+        a.samples(5, true).ends();
+        b.samples(3, true).ends();
+
+        try (Stream<Path> files = Files.list(work)) {
+            List<Path> results = files.filter(p -> p.toString().endsWith(".jtl")).collect(Collectors.toList());
+            assertEquals(1, results.size(), "one run, one results file: " + results);
+            assertEquals(1 + 8, Files.readAllLines(results.get(0)).size(), "the header and a row for every sample");
+            assertEquals(results.get(0).toFile().getAbsoluteFile(), shown.getLastRun().jtl());
+        }
+    }
+}

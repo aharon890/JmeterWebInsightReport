@@ -1641,21 +1641,23 @@ the listener captures:
 ### Distributed Testing
 
 The listener supports distributed runs started as one test — `jmeter -r`, `-R host1,host2`,
-or **Remote Start All** in the GUI. In those modes the controller shares a single test tree,
-so one listener instance sees every host: it counts hosts as they start and generates one
-combined report after the last one ends.
+or **Remote Start All** in the GUI. JMeter's controller gives every engine its own copy of the
+test plan, the listener included. The copies of one run work together: the run is **one report**
+over the samples of every engine, written on the controller after the last engine ends, and one
+recorded run data file (`webinsight.report.rundata=true`). It has the same totals and the same
+`runId` as `jmeter -g` over the controller's results file (`-l`).
 
-**Use Remote Start All, not per-host Remote Start.** Starting workers individually from the
-GUI clones the test tree per action, so each clone gets its own listener with its own host
-count. Each one then generates a report covering only its own host, and they overwrite each
-other at the same output path — leaving a report that silently contains a fraction of the
-load. Give each host a distinct `-Jwebinsight.report.output` if you must start them
-separately.
+**Use Remote Start All, not per-host Remote Start.** An engine started individually from the
+GUI is a run of its own to JMeter, and gets a report covering only its own host; two such runs
+overwrite each other at the same output path, leaving a report that silently contains a fraction
+of the load. Give each run a distinct output directory if you must start them separately.
 
 If a worker dies without reporting `testEnded` — a crashed JVM, a dropped RMI connection —
-the controller never reaches zero active hosts and **no report is generated**. The first time a
-host ends while others are still running, the listener logs a WARN naming how many it is still
-waiting on, so this shows up in `jmeter.log` rather than looking like a hang.
+the controller keeps waiting for it and **no report is generated**, because one without that
+worker's samples would read as the whole run. The first time a host ends while others are still
+running, the listener logs a WARN with how many it is still waiting on and their names, so this
+shows up in `jmeter.log` rather than looking like a hang. JMeter's results file (`-l`) holds every
+sample that reached the controller: `jmeter -g` makes a report of those.
 
 ### Which samplers the headline numbers cover
 
