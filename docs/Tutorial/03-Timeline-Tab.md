@@ -173,7 +173,9 @@ Changing **Granularity** in the filter bar (1s/5s/10s/30s/1min/5min/10min):
 - The time-series line charts and the scatter plot re-render with one point per bucket: a
   sample-weighted average for response times, percentiles and error rates, the bucket's rate for
   throughput and bytes, the maximum for Max
-- The heatmap, the percentile bars and the response-code bars keep their own resolution
+- The Response Codes bars are drawn per bucket too: responses per second in each, as JMeter's Codes Per
+  Second divides each of its windows
+- The heatmap and the percentile bars keep their own resolution
 - Higher granularity = smoother lines, fewer points
 - Underlying data stays at 1-second resolution
 - Default auto-detected based on test duration:
