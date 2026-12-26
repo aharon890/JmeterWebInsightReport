@@ -317,6 +317,14 @@ public class WebInsightReportGenerator {
         // carries a WARNING finding and this records nothing. Decided there, not here, so the one
         // place that knows which gates build is the one that answers.
         artifacts.recordServerMetricsProblem(serverGates.fatalPayloadProblem());
+        // WARN, not ERROR, in the log either way: an ERROR would put "error" in the log of a run that, by decision,
+        // has none. With no assert that needs the data, no marker names it on the console: a file the tester named
+        // and the report does not use is said there as an ignored value is (F-180).
+        if (serverGates.fatalPayloadProblem() != null) {
+            log.warn("{}", serverGates.fatalPayloadProblem());
+        } else if (collected.problem() != null) {
+            configuration.getIgnoredValues().accept(collected.problem());
+        }
 
         // 5. Decide inline vs external, but do not write the payload yet — see step 7.
         boolean useExternalData = configuration.isExternalDataMode();

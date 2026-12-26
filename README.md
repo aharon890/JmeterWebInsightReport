@@ -145,8 +145,9 @@ Anything else **warns and is treated as unset**, so the GUI/JMX field decides wh
 (the JUnit checkbox) and the default decides everywhere else — `failonerror=0` leaves
 `failonerror` on. Treating it as `false` would still void a ticked checkbox, just noisily.
 The warning names the property and its value. On `jmeter -g` and `build-report` it is on the console
-(`WEB-INSIGHT-REPORT: WARNING - …`), like the warning about a number written as a word or a file name that is
-refused. A listener run writes it to `jmeter.log`.
+(`WEB-INSIGHT-REPORT: WARNING - …`), like the warning about a number written as a word, a file name that is
+refused, or server data that cannot be read. `jmeter -g` reads the three `failon…` switches only in a run that has
+something for them to decide, and warns of one only then. A listener run writes the warning to `jmeter.log`.
 
 ### Where the report goes by default
 

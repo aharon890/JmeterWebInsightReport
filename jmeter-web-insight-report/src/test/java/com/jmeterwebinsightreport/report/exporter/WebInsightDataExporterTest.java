@@ -21,7 +21,9 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -406,6 +408,26 @@ class WebInsightDataExporterTest {
         assertTrue(Files.isRegularFile(outputDir.resolve("web-insight-report.html")), "and the report is written");
     }
 
+    /** The server data a run names and cannot use: said once, by the warning or, where an assert needs it, by the marker. */
+    @Test
+    void serverDataThatCannotBeUsedIsSaidOnTheConsoleOnce() throws Exception {
+        String missing = outputDir.resolve("no-such.csv").toString();
+        String unreadable = Files.writeString(outputDir.resolve("broken.json"), "{\"schema\": ").toString();
+        String asserts = new File("../test-plans/goldens/gate-server.server.json").getPath();
+        for (String file : new String[] {missing, unreadable}) {
+            for (boolean needed : new boolean[] {false, true}) {
+                Map<String, String> more = new LinkedHashMap<>();
+                more.put("jmeter.reportgenerator.outputdir", outputDir.resolve(new File(file).getName() + needed).toString());
+                more.put("webinsight.report.serverasserts", needed ? asserts : "");
+                String console = consoleOf(Map.of("webinsight.report.servermetrics", file), more);
+                List<String> lines = console.lines().filter(l -> l.contains(file)).collect(Collectors.toList());
+                assertEquals(1, lines.size(), console);
+                assertTrue(lines.get(0).startsWith(needed ? "WEB-INSIGHT-REPORT: SERVER NOT JUDGED - "
+                        : "WEB-INSIGHT-REPORT: WARNING - the server-metrics payload "), console);
+            }
+        }
+    }
+
     @Test
     void aValueThatIsUsedIsNotSaid() throws Exception {
         assertEquals("", consoleOf(Map.of("webinsight.report.externaldata", "false", "webinsight.report.junit", "TRUE",
@@ -417,7 +439,7 @@ class WebInsightDataExporterTest {
     private String consoleOf(Map<String, String> given, Map<String, String> more) throws Exception {
         Map<String, String> all = new LinkedHashMap<>(given);
         all.putAll(more);
-        all.put("jmeter.reportgenerator.outputdir", outputDir.toString());
+        all.putIfAbsent("jmeter.reportgenerator.outputdir", outputDir.toString());
         Map<String, String> before = new LinkedHashMap<>();
         PrintStream console = System.err;
         ByteArrayOutputStream captured = new ByteArrayOutputStream();

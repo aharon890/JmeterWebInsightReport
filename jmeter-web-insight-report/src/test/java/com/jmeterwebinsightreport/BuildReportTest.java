@@ -123,6 +123,20 @@ class BuildReportTest {
         }
     }
 
+    /** The server data a run names and cannot use, with no assert that needs it: nothing said it here at all (F-180). */
+    @Test
+    void serverDataThatCannotBeUsedIsSaidOnce() throws Exception {
+        File missing = tmp.resolve("no-such.csv").toFile();
+        File unreadable = Files.writeString(tmp.resolve("broken.json"), "{\"schema\": ").toFile();
+        for (File file : new File[] {missing, unreadable}) {
+            assertEquals(0, run("--run-data", jmeterRunData("plain").getPath(), "--out",
+                    tmp.resolve("without-" + file.getName()).toString(), "--servermetrics", file.getPath()), err());
+            List<String> lines = err().lines().filter(l -> l.contains(file.getPath())).collect(Collectors.toList());
+            assertEquals(1, lines.size(), err());
+            assertTrue(lines.get(0).startsWith("WEB-INSIGHT-REPORT: WARNING - the server-metrics payload "), lines.get(0));
+        }
+    }
+
     /** F-180: a value that is ignored is said on the console, once, and by the same marker as on jmeter -g. */
     @Test
     void everyIgnoredValueIsSaidOnce() throws Exception {
