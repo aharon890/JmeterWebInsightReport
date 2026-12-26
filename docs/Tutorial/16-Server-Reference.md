@@ -731,8 +731,9 @@ wir-collect: scrape interval not read from Prometheus (it has no active target) 
 
 `--scrape-interval` skips the question. `--rate-window` and `--step` each win over what was read; with both
 given, nothing is asked. The setting matters for Prometheus and for `--recording`: a recording is replayed
-under the window it was recorded at, so give the scrape interval it was recorded with. A `--csv` names its rows
-by metric, and the window does not change what is read.
+under the window it was recorded at, so give the scrape interval it was recorded with. For a `--csv` it matters
+only to an assert whose own `query` holds `${rateWindow}`: the CSV's `metric` cell must hold that query with the
+window filled in.
 
 The payload records the window as `rateWindow` when it is not `1m`, and the report and the page fill the same
 slot from it, so each assert finds the series that was collected for it. An assert with no `id` and its own
