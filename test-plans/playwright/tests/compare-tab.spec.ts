@@ -410,16 +410,45 @@ async function cutHeadings(page: Page, table: string): Promise<string[]> {
 
 test.describe('The Aggregate Report\'s names, longer than the ones before them, are read whole', () => {
   for (const [id, tab, table] of [['CMP', 'compare', '#comparisonTable'], ['E02', 'samplers', '#samplerTable']]) {
-    for (const width of [1366, 1400]) {
-      test(`${table} at ${width} px: no heading is cut, sorted or not`, async ({ page }) => {
+    for (const width of [1280, 1366, 1400]) {
+      test(`${table} at ${width} px: no heading is cut, whichever column is sorted, up or down`, async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         await loadClean(page, id);
         await switchTab(page, tab);
-        expect(await cutHeadings(page, table)).toEqual([]);
-        await page.locator(`${table} thead th`, { hasText: 'Throughput' }).locator('button').click();
-        await expect(page.locator(`${table} thead th[aria-sort]`)).toHaveCount(1);
-        expect(await cutHeadings(page, table), 'with the sort arrow drawn').toEqual([]);
+        expect(await cutHeadings(page, table), 'unsorted').toEqual([]);
+        const buttons = page.locator(`${table} thead tr:first-child th .wir-sort-btn`);
+        const seen = new Set<string>();
+        for (let i = 0; i < await buttons.count(); i++) {
+          for (let click = 0; click < 2; click++) {
+            await buttons.nth(i).click();
+            const sorted = page.locator(`${table} thead th[aria-sort]`);
+            await expect(sorted).toHaveCount(1);
+            const by = `${(await sorted.textContent())!.trim()} ${await sorted.getAttribute('aria-sort')}`;
+            seen.add(by);
+            expect(await cutHeadings(page, table), `sorted by ${by}`).toEqual([]);
+          }
+        }
+        expect(seen.size, 'every column, both ways').toBe(2 * await buttons.count());
       });
     }
+  }
+
+  for (const width of [1280, 1366, 1400]) {
+    test(`#comparisonTable at ${width} px: the REGRESSION badge stays off the sample count [CMPH]`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await loadClean(page, 'CMPH');
+      await switchTab(page, 'compare');
+      const gaps = await page.$$eval('#comparisonTable tbody tr', (trs) => trs.map((tr) => {
+        const badge = tr.querySelector('.cmp-regression');
+        const at = Array.from(tr.closest('table')!.tHead!.rows[0].cells).findIndex((th) => th.getAttribute('data-col-id') === 'samples');
+        const count = (tr as HTMLTableRowElement).cells[at];
+        if (!badge || !count) return null;
+        const words = document.createRange();
+        words.selectNodeContents(count);
+        return words.getBoundingClientRect().left - badge.getBoundingClientRect().right;
+      }).filter((g) => g !== null));
+      expect(gaps.length, 'rows marked REGRESSION').toBeGreaterThan(0);
+      expect(Math.min(...gaps as number[]), 'px between the badge and the count').toBeGreaterThan(4);
+    });
   }
 });

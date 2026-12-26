@@ -680,8 +680,21 @@ body.col-resizing * {
 #comparisonTable { table-layout: fixed; }
 #comparisonTable th:first-child { width: 24%; }
 #comparisonTable th:last-child { width: 30px; }
-/* The longest word of the headings, which cannot wrap, and its sort arrow. */
-#comparisonTable th[data-col-id="throughput"] { width: 98px; }
+/* In a window of 1240 px or more, a column whose heading has a word that fills it is as wide as that word and the sort
+   arrow, and Status as its REGRESSION badge, which lay over the sample count beside it. The room is the Sampler
+   column's. In a narrower window the columns share what there is. */
+@media (min-width: 1240px) {
+    #comparisonTable th[data-col-id="name"] { width: 20%; }
+    #comparisonTable th[data-col-id="status"] { width: 90px; }
+    #comparisonTable th[data-col-id="samples"] { width: 84px; }
+    #comparisonTable th[data-col-id="mean"] { width: 70px; }
+    #comparisonTable th[data-col-id="median"] { width: 68px; }
+    #comparisonTable th[data-col-id="throughput"] { width: 98px; }
+    #comparisonTable th[data-col-id="recv"] { width: 75px; }
+}
+@media (min-width: 1340px) {
+    #comparisonTable th[data-col-id="name"] { width: 22%; }
+}
 #comparisonTable td:first-child {
     overflow: hidden;
     text-overflow: ellipsis;
