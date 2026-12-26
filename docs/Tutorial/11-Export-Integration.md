@@ -1093,9 +1093,8 @@ For very large tests (chart data above the threshold, 10 MB by default):
 - The page and its `.js` file are published together or not at all. When either cannot be put in place,
   nothing of the run is published, the earlier report in the folder stays whole, and the run ends
   with `WEB-INSIGHT-REPORT: FAILED` and the file's path (exit 1 by default). When it is the page that
-  cannot be replaced, the earlier `.js` file is put back. Two cases are not covered: JMeter killed between
-  the two moves, and a file that cannot be put back either, which the line then names with where the
-  earlier one is.
+  cannot be replaced, the earlier `.js` file is put back. Not covered are a JMeter killed between the two moves, and a
+  `.js` file that cannot be put back, or could not be copied first on a full disk: the line then names it.
 - HTML file stays lightweight while preserving all interactivity
 - Controlled by two real properties:
 

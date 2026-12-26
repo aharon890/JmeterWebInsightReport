@@ -8900,8 +8900,8 @@ WIR.table = (function () {
             btn.appendChild(glyph);
             th.insertBefore(btn, th.firstChild);
             /* A one-line heading beside a two-line one is only as tall as its text, and the rest of its cell sorts too, as
-               the pointer over it says. The cell listens, not the button drawn over all of it: Firefox starts no drag from
-               such a button, and a column is moved by dragging its heading. The resize edge stops its own clicks. */
+               the pointer over it says. The cell listens, not the button drawn over all of it (an ::after): with that,
+               Firefox started no drag of a column by its heading at all. The resize edge stops its own clicks. */
             th.addEventListener('click', function () { if (!th.wirResizing) sortBy(id, col); });
         });
     }

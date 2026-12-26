@@ -1364,8 +1364,8 @@ For very large tests (data exceeding ~10MB), the report automatically switches t
 - The page and its chart data are published together or not at all: when either cannot be put in place,
   nothing of the run is published, an earlier report in the folder stays whole (its chart data is put
   back when it is the page that cannot be replaced), and the run says `WEB-INSIGHT-REPORT: FAILED` with
-  the file and the reason. Two cases are not covered: JMeter killed between the two moves, and a file
-  that cannot be put back either, which the line then names with where the earlier one is
+  the file and the reason. Not covered are a JMeter killed between the two moves, and a chart data
+  file that cannot be put back, or could not be copied first on a full disk: the line then names it
 - This keeps the HTML file lightweight while preserving all interactivity
 - Configurable via `-Jwebinsight.report.externaldata=true` (force) and
   `-Jwebinsight.report.externaldata.threshold=<chars>` (auto-switch point, default

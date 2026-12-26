@@ -434,7 +434,7 @@ test.describe('The Aggregate Report\'s names, longer than the ones before them, 
   }
 
   for (const [id, tab, table, col] of [['CMP', 'compare', '#comparisonTable', 'p95'], ['E02', 'samplers', '#samplerTable', '7']]) {
-    test(`${table}: a click beside a heading's words sorts, and no button lies there: Firefox drags no column by a button`,
+    test(`${table}: a click beside a heading's words sorts, and no button is drawn over it: Firefox then drags no column`,
       async ({ page }) => {
         await page.setViewportSize({ width: 1400, height: 900 });
         await loadClean(page, id);
