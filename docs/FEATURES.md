@@ -38,7 +38,9 @@ The time-series charts support:
 - **Hover tooltips** — exact values at any data point
 - **Zoom** — mouse wheel over the chart to zoom into a time range
 - **Pan** — click-drag a zoomed chart to scroll the view without losing zoom level
-- **Time range slider** — draggable slider at bottom of each chart
+- **Time range slider** — draggable slider at the bottom of each chart, except the charts of an opened Samplers or
+  Server row. A Samplers row's time charts zoom with the wheel, pan by dragging and follow a zoom made on another
+  chart; the Time Range's Reset takes them back to the whole run
 - **Legend toggle** — click legend items to show/hide individual series
 - **Legend truncation** — sampler names longer than 30 characters are cut to 27 and an ellipsis in chart legends; hover tooltip shows full name
 - **Hide/show charts** — hide individual charts via "Hide" button on any tab (Timeline, Errors, Compare); "Show N Hidden Charts" restores them
@@ -46,8 +48,10 @@ The time-series charts support:
 - **Cross-chart synchronization** — hover/zoom one chart, all others follow via echarts.connect()
 - **Timer/Clock toggle** — switch between wall-clock time (14:30:50) and elapsed timer (1:20:15) on all timeline charts. Adaptive precision: seconds shown when zoomed in, hidden for long tests. Time Range selector always shows full date+time.
 - **Smart Y-axis units** — response time axes auto-adapt: ms for fast responses, sec/min/hr for slow ones. Unit determined by the max value in the chart. Tooltips also show human-readable durations (e.g., `5m 50s` instead of `350000 ms`).
-- **PNG export** — download button (the download icon in the chart's toolbox) on each chart
-- **SVG export** — download button next to PNG for vector graphics
+- **PNG export** — the download arrow in the toolbox (top-right) of the Summary chart, the Timeline's charts, the Error
+  Timeline and the Compare tab's charts. The Error Breakdown charts and the charts of an opened Samplers or Server row
+  have no toolbox ([which charts have it](Tutorial/11-Export-Integration.md#chart-pngsvg-export))
+- **SVG export** — the button next to PNG, for vector graphics
 - **CSV export** — every data table downloads the rows and columns it shows (see [Table CSV Export](#table-csv-export))
 - **Fullscreen** — expand any chart to full viewport
 - **Ramp-up marking** — semi-transparent overlay on the ramp-up period (when configured)
@@ -213,7 +217,7 @@ A dropdown in the filter bar lets you adjust the time-series aggregation level: 
 - 1-2 hours → 5min
 - 2+ hours → 10min
 
-Changing granularity instantly re-renders the time-series charts; the heatmap, the percentile bars, the response-code bars and the Compare tab's charts keep their own resolution. The underlying data remains at 1-second resolution — only the display aggregation changes.
+Changing granularity instantly re-renders the time-series charts, the response-code bars included (responses per second in each window, as JMeter's Codes Per Second); the heatmap, the percentile bars and the Compare tab's charts keep their own resolution. The underlying data remains at 1-second resolution — only the display aggregation changes.
 
 ---
 
@@ -376,16 +380,15 @@ The Errors tab provides four views:
    - A long sampler name ends in an ellipsis, with the full text in a native title tooltip
    - **⊕ on the Class cell** — opens the assert editor with an `errorRate:class=…` rule for that
      sampler and class, seeded from the observed rate
-4. **Error Details Table** — the first 500 error records, with time, sampler, code, class,
-   message and thread. A **By time / Grouped** switch beside the heading picks the view, and the
-   choice is remembered: *By time* is one row per error, *Grouped* one row per sampler and
-   type of error, most frequent first, with first and last seen — click a group to list each
-   occurrence's time and thread, or use Expand All / Collapse All
+4. **Error Details Table** — the first 500 error records, one row per error in the order they happened, with time,
+   sampler, code, class, message and thread. **Group by** in its toolbar groups them by sampler and type of error
+   (most frequent first), by error class or by response code, and the choice is remembered; click a group's header
+   to open it, or use Expand all / Collapse all
    - Search filter, column toggle, row hide
    - A long sampler name or message ends in an ellipsis, with the full text in a native title tooltip
 
 ### Expandable Error Rows
-In the By time view, click any error detail row to expand and see:
+Click any error detail row to expand and see:
 - **Request URL** — the URL that failed. Listener mode reads it from the sample; JTL mode reads a
   `URL` column when the file has one (JMeter writes it under `jmeter.save.saveservice.url=true`).
 - **Response Body** — the error response, with JSON auto-formatting and **Copy**, **Wrap** and
@@ -400,8 +403,8 @@ Note: URL and response body are captured in listener mode. When parsing JTL file
 The error charts respect the sampler filter while Σ Total is unticked (ticked, they count every
 sampler's errors) — deselecting a sampler hides its errors from all three, from the two breakdown charts only while the run kept every error's details: past 500
 errors they count every error, the filter not applied, and their caption says so. The two error
-tables do not: they list every error whatever the filter shows, and so does the Error Summary's
-Total row. A table's search narrows it.
+tables follow the checkboxes whether Σ Total is ticked or not: an unticked sampler's rows leave both, and the
+Error Summary's Total adds up the rows left (`Total (3 of 5 rows)`). A table's search narrows it further.
 
 ---
 
@@ -495,7 +498,7 @@ Full reference with the meaning and the fix for each:
   wrong — is `NOT_JUDGED` with a `reason`: `DISABLED`, `NO_MATCH`, `NO_VALUE`, `INVALID_RULE`.
   Four more reasons belong to server asserts only and never appear on a client rule:
   `SOURCE_FAILED` (the series could not be collected: the source refused or never answered it, a
-  placeholder could not be resolved, a catalogue metric has no Prometheus query, or a CSV row of it
+  placeholder could not be resolved, a catalogue metric has no Prometheus query, or the CSV, or a row of it,
   could not be read; the reason says which), `LOW_COVERAGE` (data covered less of the judged time than the
   `collection.coverageFloor` the file sets; with none set it never occurs), `LOAD_NOT_ACHIEVED` (the run did not reach the load its
   `requiresLoad` asks for, or the condition's target matched no sampler; the reason names the
@@ -568,8 +571,8 @@ Full reference with the meaning and the fix for each:
 - **Sampler table** — the worst verdict of the rules judging each sampler, clickable for detail;
   a per-metric verdict marker on every cell a rule judges; ⊕ on every metric cell to seed a rule
   from that number
-- **Summary cards** — beside the whole-run 95% Line and 99% Line cards, the worst verdict of every rule on
-  that metric, whatever it targets (not a verdict on the whole-run figure itself)
+- **Summary cards** — beside the whole-run 95% Line and 99% Line cards, the worst verdict of the rules on the
+  whole run (`scope: "overall"`) that judge that metric; a rule on a sampler never moves it
 - **Chart threshold lines** — every rule on the charted metric, labelled by rule id, draggable
   to retune, with the run aggregate marked beside them. A line is drawn only when the chart is
   showing a sampler the rule judges — a limit on a sampler the filter bar has hidden is a limit
@@ -1135,8 +1138,9 @@ mixed run.
 **DEFAULT** — the verdicts. A run that declared no client rule passes the client half; the server
 half refuses only `serverStatus` `FAIL`. A component that judged nothing (`NOT_EVALUATED`)
 is not refused here. When it judged nothing because a check could not run — `INVALID_RULE`,
-`SOURCE_FAILED`, `LOW_COVERAGE`, or a refused payload an enabled server assert needed — the run
-exits 1 through `failonerror`: pair this line with `failonerror` (the default), or use STRICT. A
+`SOURCE_FAILED`, `LOW_COVERAGE`, or a refused payload an enabled server assert needed — this line
+lets it pass, and the exit code is what stops it: `failonerror` (on by default) for the client side,
+`server.failonerror` (off by default) for the server side. Pair this line with both, or use STRICT. A
 query that matched nothing (`NO_MATCH`), a parked assert (`DISABLED`), a value that could not be
 measured (`NO_VALUE`), a load that was not established (`LOAD_NOT_ACHIEVED`), a window with fewer
 points than the run's minimum (`TOO_FEW_POINTS`) and a component with
@@ -1160,9 +1164,10 @@ jq -e '(.gate.failed // 0) == 0 and (.serverStatus // "PASS") != "FAIL" and (.ga
 ```
 
 `serverStatus` is the verdict, not the health of the check: a component whose judged asserts
-PASS while another of its asserts is `LOW_COVERAGE` reads `PASS`, on a run that exits 1 under
-`failonerror`. The status is the verdict, a configuration or collection error is the exit code,
-and STRICT is the line that refuses both.
+PASS while another of its asserts is `LOW_COVERAGE` reads `PASS`, on a run that prints
+`SERVER NOT JUDGED` and exits 1 under `server.failonerror=true`. The status is the verdict, a
+configuration or collection error is the console line and the exit code, and STRICT is the line that
+refuses both.
 
 Use this JSON in Jenkins/GitLab/GitHub Actions pipelines for automated pass/fail decisions.
 
@@ -1175,8 +1180,11 @@ re-exporting a JTL captured on a Windows workstation derives the same value.
 **Every artifact carries it:** the HTML, `web-insight-data.js`, the `.json` (as its first key)
 and the JUnit XML (as a `<property>` in every testsuite).
 
-The contract is **same JTL ⇒ same runId; distinct executions ⇒ distinct runId**, and two things
-depend on it:
+The contract is **same JTL and same title ⇒ same runId; distinct executions ⇒ distinct runId**. The
+test name in the fingerprint is the report's title, which the JTL does not hold: when the listener's
+**Report Title** field or `-Jwebinsight.report.title` set one, give `jmeter -g` the same title. A results
+file that hides a request's own sub-results ([the cases](#transaction-controller-hierarchy)) gives `-g`
+more samples than the listener counted, and so another id. Two things depend on the contract:
 
 - **The report refuses a foreign chart payload.** See [External Data Mode](#external-data-mode).
 - **Both ingestion paths decide "is the report already here mine?" by identity**, not by
@@ -1198,12 +1206,16 @@ depend on it:
   then, and an earlier report in the folder stays whole), a JMeter that ran out of memory building the
   report, a missing class;
 - **a gate that could not be built from what the file declared** — a rule naming an unknown
-  metric, an unreadable target, no bands at all, or an annotations file that would not load;
-- on the server side, **a server assert that could not run** (`INVALID_RULE` — a defect in the
-  file), and **a collection that failed** — `SOURCE_FAILED`, `LOW_COVERAGE`, or a payload that was
-  missing or refused (another run's, unreadable) while an enabled server assert is declared.
+  metric, an unreadable target, no bands at all, or an annotations file that would not load.
 
-**This is on by default**; `-Jwebinsight.report.failonerror=false` makes these exit 0. The
+The server side has a switch of its own, `webinsight.report.server.failonerror`, **off by default**: a
+server assert that could not run (`INVALID_RULE` — a defect in the file), a collection that failed
+(`SOURCE_FAILED`, `LOW_COVERAGE`), or a payload that was missing or refused (another run's, unreadable)
+while an enabled server assert is declared prints `SERVER NOT JUDGED` and leaves the exit code alone,
+whatever `failonerror` says. With `server.failonerror=true` the same problem is a `CONFIG ERROR` and
+exits 1, also under `failonerror=false`.
+
+**`failonerror` is on by default**; `-Jwebinsight.report.failonerror=false` makes its cases exit 0. The
 opt-out buys back the exit code and nothing else — every marker still prints. One exception: on
 `jmeter -g … -o`, a report that could not be written at all exits 1 whatever `failonerror` says,
 because JMeter itself fails the report-generation step.
@@ -1234,7 +1246,7 @@ environment fault. The payload records what failed; the report decides what that
 It is on by default because, off, a pipeline shaped `jmeter -n -t … && publish-report` stays
 green when the report it publishes was never written.
 
-Six greppable markers, one line each:
+The greppable markers, one line each:
 
 | Marker | Stream | Means |
 |---|---|---|
@@ -1243,6 +1255,7 @@ Six greppable markers, one line each:
 | `WEB-INSIGHT-REPORT: FAILED <reason>` | stderr | no report was published; the reason names what stopped it (an out of memory with the heap setting to raise), the line under it the exception class |
 | `WEB-INSIGHT-REPORT: CONFIG ERROR - <reason>` | stderr | every artifact is there, but the client gate is not the one the file declared (or, under `webinsight.report.server.failonerror=true`, a server check never ran); always an exit 1 unless `failonerror=false` |
 | `WEB-INSIGHT-REPORT: NEXT - <what to do>` | stdout | enabled server asserts are declared and no server data was given: the window to export, the names, the command that adds it. The Server tab shows the same, with a CSV template, and the CI/CD JSON carries `window` and `serverData` |
+| `WEB-INSIGHT-REPORT: SKIPPED - <reason>` | stdout | `-n -t … -e -o` with the listener writing into the same `-o` folder: the run's report is already there, so JMeter's report step wrote no second one |
 | `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - <reason>` | stderr | server checks the file asked for never ran (a failed collection, coverage under the floor, a server assert that cannot run, a refused payload). The report and the client verdict are complete; the exit code is unchanged unless `webinsight.report.server.failonerror=true`, which prints this as `CONFIG ERROR` instead |
 | `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), or a path mangled by single backslashes in a properties file |
 | `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and a gate said FAIL; `-g -o` only (a listener run logs `webinsight.report.failonassert=true and a gate said FAIL — this run will exit 1` to `jmeter.log` instead) |
@@ -1477,7 +1490,7 @@ jmeter.reportgenerator.exporter.webinsight.classname=com.jmeterwebinsightreport.
 
 The Web Insight Report will be generated alongside JMeter's built-in HTML dashboard in the same output directory. Our report is named `web-insight-report.html` (distinct from JMeter's `index.html`).
 
-**With `-J` properties:**
+**With `-J` properties** (in bash or zsh; [the other shells](https://github.com/aharon890/JmeterWebInsightReport#timestamp-in-filename)):
 ```bash
 jmeter -g results.jtl -o report-dir/ \
   -Jwebinsight.report.title="My Load Test" \
@@ -1593,10 +1606,12 @@ All settings can be overridden via JMeter `-J` properties. CLI properties take p
 | `webinsight.report.title` | `JMeter Web Insight Report` |
 | `webinsight.report.baseline` | Auto-detect `baseline.jtl` |
 | `webinsight.report.annotations` | Auto-detect `report-annotations.json` (at WARN — someone else's rules in a shared directory would otherwise decide your gate verdict silently) |
-| `webinsight.report.serverasserts` | none, never auto-detected — a file holding the `serverMetrics` block, judged as if it were in the annotations file but read on its own, so a file that cannot be read costs only its own side; a `serverMetrics` block left in the annotations file is then not read (the listener's **Server Asserts File** field, `build-report --serverasserts`). A `serverMetrics` block in both files is refused: nothing is judged on the server side |
-| `webinsight.report.rampup` | `0` (ms, overlay on charts) |
+| `webinsight.report.serverasserts` | none, never auto-detected — a file holding the `serverMetrics` block, judged as if it were in the annotations file but read on its own, so a file that cannot be read costs only its own side; a `serverMetrics` block left in the annotations file is then not read (the listener's **Server Asserts File** field, `build-report --serverasserts`). A warning then names both files |
+| `webinsight.report.rampup` | `0` (ms) — the overlay on the charts, and the start of the run the server asserts leave out of the time they judge (unless the file sets `collection.excludeRampUp` to `false`) |
 | `webinsight.report.junit` | `false` |
-| `webinsight.report.failonerror` | `true` — an incomplete artifact set, or a gate that could not be built from the file, exits non-zero |
+| `webinsight.report.rundata` | `false` — only `true` turns it on: also writes the run's samples as [run data](Tutorial/18-Run-Data.md) beside the report, in `<name>-run-data.jsonl.gz` |
+| `webinsight.report.failonerror` | `true` — an incomplete artifact set, or a client gate that could not be built from the file, exits non-zero |
+| `webinsight.report.server.failonerror` | `false` — `true` exits non-zero when a server check the file asked for never ran |
 | `webinsight.report.failonassert` | `false` — `true` exits non-zero on a client FAIL or a FAIL on any server component |
 | `webinsight.report.server.minimumpoints` | none — the fewest points (times of the data's own grid in the judged window holding a value) a server assert is judged on; under it the assert is `TOO_FEW_POINTS`, never a failure. Not a whole number of 1 or more: warned about and ignored |
 | `webinsight.report.servermetrics.*` | none — for a CSV given to `-g` or to the listener's Rebuild button: `step`, `clockoffset`, `timezone`, `from`, `layout`, `columns`, `csvcolumns`, `component`, `env`, `scrapeinterval`, `ratewindow`, each the collector's flag of the same name |
@@ -1604,7 +1619,7 @@ All settings can be overridden via JMeter `-J` properties. CLI properties take p
 | `webinsight.report.externaldata` | `false` — `true` always writes the chart data to a sibling `-data.js` (see [External Data Mode](#external-data-mode)) |
 | `webinsight.report.externaldata.threshold` | `10000000` (characters) — the size above which the chart data goes to the sibling file |
 
-`junit`, `externaldata`, `failonerror` and `failonassert` accept only `true` or `false`,
+`junit`, `externaldata`, `failonerror`, `server.failonerror` and `failonassert` accept only `true` or `false`,
 case-insensitively. Anything else warns and is treated as **unset**: on a listener run `junit`
 then falls back to the GUI checkbox, so `-Jwebinsight.report.junit=yes` warns rather than
 silently voiding a ticked box, and on `-g -o`, which has no checkbox, it is off; the others fall
@@ -1622,12 +1637,12 @@ back to their defaults — `failonerror=0` leaves the default `true` in force.
 | Property | Default |
 |----------|---------|
 | `webinsight.compare.p95.threshold` | `10` (%) |
-| `webinsight.compare.errorrate.threshold` | `2` (%) |
+| `webinsight.compare.errorrate.threshold` | `2` (percentage points) |
 | `webinsight.compare.mean.threshold` | `-1` (disabled) |
 | `webinsight.compare.p99.threshold` | `-1` (disabled) |
 | `webinsight.compare.throughput.threshold` | `-1` (disabled) |
 
-**Full CLI example:**
+**Full CLI example** (in bash or zsh; [the other shells](https://github.com/aharon890/JmeterWebInsightReport#timestamp-in-filename)):
 ```bash
 jmeter -n -t test.jmx \
   -Jwebinsight.report.output=/results/reports \
