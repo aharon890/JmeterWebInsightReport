@@ -251,14 +251,19 @@ public final class ArtifactPublication implements AutoCloseable {
             return new Replaced(target.toPath(), null, null);
         }
         Path copy = null;
+        boolean whole = false;
         try {
             copy = AtomicFileWriter.stagingSibling(target);
             copier.copy(target.toPath(), copy);
             Files.setLastModifiedTime(copy, Files.getLastModifiedTime(target.toPath()));
+            whole = true;
             return new Replaced(target.toPath(), copy, null);
         } catch (IOException e) {
-            delete(copy);
             return new Replaced(target.toPath(), null, e);
+        } finally {
+            if (!whole) {
+                delete(copy);
+            }
         }
     }
 

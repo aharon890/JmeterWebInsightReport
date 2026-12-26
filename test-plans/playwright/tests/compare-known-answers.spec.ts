@@ -263,7 +263,7 @@ test('[C] What Changed lists a request that got faster but crossed another thres
   await open(page, FIXTURE);
   await page.evaluate(() => {
     const d = (window as any).globalChartData.comparisonDiffs.find((x: any) => x.name === 'p95 down 10 percent');
-    d.currErrorRate = 6.7; d.deltaErrorRate = 6.7;
+    d.currErrorRate = 6.7; d.deltaErrorRate = 6.7; d.change.errorRate = 6.7;
   });
   await tab(page, 'compare');
   /* only this row and the removed one cross anything, so it is one of the three named */
@@ -289,22 +289,22 @@ function mutant(anchor: string, replacement: string, dir: string, name: string):
   return file;
 }
 
+const JUDGED = "return (figure === 'throughput' ? -change[figure] : change[figure]) > limits[figure];";
+
 const faults: { name: string; anchor: string; replacement: string; check: 'page' | 'apply' | 'whatChanged' }[] = [
-  { name: 'apply-p95-on-its-limit-counted', check: 'apply',
-    anchor: "if (p95Pct > p95Th) crossed.push('p95');", replacement: "if (p95Pct >= p95Th) crossed.push('p95');" },
-  { name: 'apply-error-rate-on-its-limit-counted', check: 'apply',
-    anchor: "if (diff.deltaErrorRate > errTh) crossed.push('errorRate');", replacement: "if (diff.deltaErrorRate >= errTh) crossed.push('errorRate');" },
-  { name: 'apply-mean-on-its-limit-counted', check: 'apply',
-    anchor: "if (meanPct > meanTh) crossed.push('mean');", replacement: "if (meanPct >= meanTh) crossed.push('mean');" },
-  { name: 'apply-p99-on-its-limit-counted', check: 'apply',
-    anchor: "if (p99Pct > p99Th) crossed.push('p99');", replacement: "if (p99Pct >= p99Th) crossed.push('p99');" },
-  { name: 'apply-throughput-on-its-limit-counted', check: 'apply',
-    anchor: "if (tpPct > tpTh) crossed.push('throughput');", replacement: "if (tpPct >= tpTh) crossed.push('throughput');" },
-  { name: 'apply-baseline-of-0-no-change', check: 'apply',
-    anchor: 'return base > 0 ? (delta / base) * 100.0 : (delta > 0 ? 100.0 : 0);', replacement: 'return base > 0 ? (delta / base) * 100.0 : 0;' },
-  { name: 'apply-throughput-rise-read-as-drop', check: 'apply',
-    anchor: 'var tpPct = baseTp > 0 ? ((baseTp - diff.currThroughput) / baseTp) * 100.0 : 0;',
-    replacement: 'var tpPct = baseTp > 0 ? ((diff.currThroughput - baseTp) / baseTp) * 100.0 : 0;' },
+  { name: 'apply-p95-on-its-limit-counted', check: 'apply', anchor: JUDGED,
+    replacement: "var v = figure === 'throughput' ? -change[figure] : change[figure]; return figure === 'p95' ? v >= limits[figure] : v > limits[figure];" },
+  { name: 'apply-error-rate-on-its-limit-counted', check: 'apply', anchor: JUDGED,
+    replacement: "var v = figure === 'throughput' ? -change[figure] : change[figure]; return figure === 'errorRate' ? v >= limits[figure] : v > limits[figure];" },
+  { name: 'apply-mean-on-its-limit-counted', check: 'apply', anchor: JUDGED,
+    replacement: "var v = figure === 'throughput' ? -change[figure] : change[figure]; return figure === 'mean' ? v >= limits[figure] : v > limits[figure];" },
+  { name: 'apply-p99-on-its-limit-counted', check: 'apply', anchor: JUDGED,
+    replacement: "var v = figure === 'throughput' ? -change[figure] : change[figure]; return figure === 'p99' ? v >= limits[figure] : v > limits[figure];" },
+  { name: 'apply-throughput-on-its-limit-counted', check: 'apply', anchor: JUDGED,
+    replacement: "var v = figure === 'throughput' ? -change[figure] : change[figure]; return figure === 'throughput' ? v >= limits[figure] : v > limits[figure];" },
+  { name: 'apply-judges-the-rounded-figures', check: 'apply', anchor: JUDGED,
+    replacement: "return Math.round((figure === 'throughput' ? -change[figure] : change[figure]) * 100) / 100 > limits[figure];" },
+  { name: 'apply-throughput-rise-read-as-drop', check: 'apply', anchor: JUDGED, replacement: 'return change[figure] > limits[figure];' },
   { name: 'throughput-drop-coloured-good', check: 'page',
     anchor: "throughput: [d.deltaThroughput, null, true]", replacement: "throughput: [d.deltaThroughput, null, false]" },
   { name: 'error-pct-change-one-percent-off', check: 'page',
@@ -314,7 +314,7 @@ const faults: { name: string; anchor: string; replacement: string; check: 'page'
   { name: 'what-changed-names-two', check: 'whatChanged',
     anchor: 'var topReg = regressions.slice(0, 3);', replacement: 'var topReg = regressions.slice(0, 2);' },
   { name: 'what-changed-quotes-p95-whatever-crossed', check: 'whatChanged',
-    anchor: 'var crossed = diff.crossed || [];', replacement: "var crossed = ['p95'];" },
+    anchor: 'var crossed = diff.crossed || [], by = ', replacement: "var crossed = ['p95'], by = " },
 ];
 
 test.describe('Compare with known answers: each check sees a planted fault (CMPH)', () => {

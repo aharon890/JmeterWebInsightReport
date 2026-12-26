@@ -165,11 +165,6 @@
     {"test": "page", "candidate": "C-0130", "difference": "\"throughput 10/s to 9/s\" recv change: expected \"-1.00\", read \"-1\""},
     {"test": "page", "candidate": "C-0130", "difference": "\"throughput down 10 percent\" recv change: expected \"-0.56\", read \"-1\""},
     {"test": "page", "candidate": "C-0130", "difference": "\"throughput down 10.7 percent\" recv change: expected \"-1.07\", read \"-1\""},
-    {"test": "page", "candidate": "C-0130", "difference": "Σ Total recv change: expected \"-14.68\", read \"-15\""},
-    {"test": "apply", "candidate": "C-0126", "difference": "Apply the documented defaults: \"errors up 2.004 points\" expected REGRESSION, read OK"},
-    {"test": "apply", "candidate": "C-0126", "difference": "Apply the error rate alone: \"errors up 2.004 points\" expected REGRESSION, read OK"},
-    {"test": "apply", "candidate": "C-0126", "difference": "Apply the thresholds the page opened with: \"errors up 2.004 points\" expected REGRESSION, read OK"},
-    {"test": "apply", "candidate": "C-0126", "difference": "Apply the thresholds the page opened with: \"throughput down 10 percent\" expected OK, read REGRESSION"},
-    {"test": "apply", "candidate": "C-0126", "difference": "Apply the throughput alone: \"throughput down 10 percent\" expected OK, read REGRESSION"}
+    {"test": "page", "candidate": "C-0130", "difference": "Σ Total recv change: expected \"-14.68\", read \"-15\""}
   ]
 }

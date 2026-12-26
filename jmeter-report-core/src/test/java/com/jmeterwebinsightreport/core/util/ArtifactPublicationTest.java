@@ -345,6 +345,14 @@ class ArtifactPublicationTest {
 
         assertEquals("earlier data", read(data));
         assertEquals(0, strayTempFiles());
+
+        ArtifactPublication notCopied = new ArtifactPublication(AtomicFileWriter::publish, (from, to) -> {
+            Files.writeString(to, "half of it");
+            throw new SecurityException("not allowed");
+        });
+        assertThrows(SecurityException.class, () -> publishAReport(notCopied, data, file("report.html"), file("report.json")));
+        assertEquals("earlier data", read(data));
+        assertEquals(0, strayTempFiles(), "nor half a copy");
     }
 
     private static List<ArtifactPublication.Failure> publishAReport(ArtifactPublication publication, File data,
