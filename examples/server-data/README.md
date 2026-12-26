@@ -45,4 +45,5 @@ Point `EXPORT_CMD` at your tool's export, called as `<EXPORT_CMD> <startMillis> 
 server.csv`; it defaults to `node fake-export.js`. `EXPORT_CMD` is split on whitespace, so a path
 containing spaces is not supported: put the tool on `PATH`, or in a folder whose path has none.
 
-See [Getting Server Data In](../../docs/Tutorial/14-Server-Data.md) for the GUI and more.
+See [Getting Server Data In](https://aharon890.github.io/JmeterWebInsightReport/#/Tutorial/14-Server-Data) for the
+GUI and more.
