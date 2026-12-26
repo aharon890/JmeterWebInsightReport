@@ -49,7 +49,7 @@ const cases = {
         const slf4j = read('jmeter-web-insight-report/src/assembly/LICENSE-slf4j').replace(/\s+/g, ' ');
         for (const words of ['QOS.ch', 'The above copyright notice and this permission notice shall be']) assert.ok(slf4j.includes(words), words);
 
-        const names = { 'com.fasterxml.jackson.core': 'Jackson', 'org.slf4j': 'SLF4J', 'org.apache.commons': 'Commons Math 3' };
+        const names = { 'com.fasterxml.jackson.core': 'Jackson', 'org.slf4j': 'SLF4J' };
         const items = [...read('jmeter-web-insight-report/pom.xml').matchAll(/<artifactItem>\s*<groupId>(.*?)<\/groupId>/g)].map(m => m[1]);
         assert.ok(items.length >= 5, `only ${items.length} libraries of the zip read from the pom - the pattern broke`);
         assert.deepStrictEqual(items.filter(g => !names[g]), [], 'a library in the zip that this check does not know: name it and its licence in NOTICE, then here');

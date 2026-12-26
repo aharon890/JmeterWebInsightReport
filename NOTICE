@@ -20,8 +20,7 @@ bundled in the plugin JAR.
 
 The standalone zip (jmeter-web-insight-report-*-standalone.zip), for a machine with no
 JMeter, holds the plugin JAR and a lib/ with unmodified copies of Jackson (Apache
-License 2.0), SLF4J (MIT License, its text in LICENSE-slf4j) and Apache Commons Math 3
-(Apache License 2.0), which no class of the plugin uses.
+License 2.0) and SLF4J (MIT License, its text in LICENSE-slf4j).
 
 -------------------------------------------------------------------------------
 Apache ECharts
