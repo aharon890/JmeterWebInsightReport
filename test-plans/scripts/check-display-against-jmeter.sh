@@ -7,8 +7,9 @@
 #    5.x's documented rules, its header lists the change) opens each page in headless Chromium and holds every point
 #    each of the seven charts draws, at 1 s and at 5 s, 10 s and 1 min, with and without Σ Total, to chartData's
 #    per-second arrays, folded into each view as JMeter folds a window;
-#  - jmeter-vs-web-insight-report.mjs (byte for byte the beds' file) holds those per-second arrays to JMeter's HTML
-#    report at 1 s, built here with jmeter -g, placed as JMeter ships it (by end time) and by start time;
+#  - jmeter-vs-web-insight-report.mjs (the beds' file, reading a page's names of 5.2.1 and the ones since) holds those
+#    per-second arrays to JMeter's HTML report at 1 s, built here with jmeter -g, placed as JMeter ships it (by end
+#    time) and by start time;
 #  - judge-display-check.mjs holds both, and the arrays the comparison does not read, to display-expectations.json,
 #    one result line a check (WIR-W20-001 to -029).
 #

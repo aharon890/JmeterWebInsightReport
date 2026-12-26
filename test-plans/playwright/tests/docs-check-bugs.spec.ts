@@ -165,17 +165,29 @@ test.describe('Errors tab [E05]', () => {
 
 test.describe('Copy that used to say what the code does not [E25]', () => {
 
-  test('Copy Summary copies the P95/P99 labels without the verdict badge', async ({ page }) => {
+  test('Copy Summary copies the 95% and 99% Line labels without the verdict badge', async ({ page }) => {
     await loadClean(page, 'E25');
-    const html = await evaluate(page, () => {
+    // Only a rule on the whole run draws the badge, and no fixture has one: it is put in here, as report.html writes it.
+    // The first copy is of a badge the page does not know as one, so it shows that the check sees a verdict that is kept.
+    const copyWithBadge = (cls: string) => page.evaluate((c: string) => {
+      document.querySelectorAll('.badge-put-in').forEach((b) => b.remove());
+      const labels = Array.from(document.querySelectorAll('#tab-summary .card-label'))
+        .filter((l) => /^9[59]% Line, whole run/.test(l.textContent!.trim()));
+      labels.forEach((l) => l.insertAdjacentHTML('beforeend', `<span class="badge-put-in ${c}">FAIL</span>`));
       let copied = '';
       (window as any).fallbackCopyText = (t: string) => { copied = t; };
       Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
       (window as any).copySummaryAsHtml();
-      return copied;
-    });
-    expect(html).toContain('95% Line, whole run');
-    expect(html).not.toMatch(/P95, whole run\s*(PASS|WARN|FAIL)/);
+      return { badges: labels.length, copied };
+    }, cls);
+    const verdict = /9[59]% Line, whole run\s*(PASS|WARN|FAIL)/g;
+    const kept = await copyWithBadge('no-badge-of-the-page');
+    expect(kept.copied.match(verdict), 'a verdict that is kept is seen on both').toHaveLength(2);
+    const html = await copyWithBadge('assert-badge-mini assert-badge-inline');
+    expect(html.badges).toBe(2);
+    expect(html.copied).toContain('95% Line, whole run');
+    expect(html.copied).toContain('99% Line, whole run');
+    expect(html.copied).not.toMatch(verdict);
   });
 
   test('the shipped page no longer says "nothing is hidden" or "drop it next to the JTL"', async ({ page }) => {

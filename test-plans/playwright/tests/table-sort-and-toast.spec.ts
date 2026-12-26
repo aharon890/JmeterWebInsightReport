@@ -50,10 +50,10 @@ test.describe('Sampler table — text sort', () => {
 
     const samplesColId = await page.evaluate(() => {
       const ths = Array.from(document.querySelectorAll('#samplerTable thead th'));
-      const idx = ths.findIndex((th) => /^Samples/i.test(th.textContent!.trim()));
+      const idx = ths.findIndex((th) => /^# Samples/.test(th.textContent!.trim()));
       return idx >= 0 ? parseInt(ths[idx].getAttribute('data-col-id') || String(idx), 10) : -1;
     });
-    test.skip(samplesColId < 0, 'Samples column not present');
+    expect(samplesColId, 'the "# Samples" column, by its heading').toBeGreaterThanOrEqual(0);
 
     await page.click('#samplerTable-expand-all');      // every transaction open, its requests on screen
     await page.evaluate((id: number) => (window as any).WIR.table.sortBy('samplerTable', String(id)), samplesColId);
