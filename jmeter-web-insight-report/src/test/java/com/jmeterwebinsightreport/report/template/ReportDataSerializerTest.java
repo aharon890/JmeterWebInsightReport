@@ -1074,6 +1074,29 @@ class ReportDataSerializerTest {
         assertEquals("[]", diffs.get(1).path("crossed").toString());
     }
 
+    /** The page's Apply judges again by these: from the rounded figures, 2.004 points over a limit of 2 read as 2. */
+    @Test
+    void aComparedRowCarriesTheExactChangesItIsJudgedBy() throws Exception {
+        ReportData baseline = createFullReportData();
+        ReportData current = createFullReportData();
+        com.jmeterwebinsightreport.core.model.SamplerStatistics was = baseline.getSamplerStatistics().get(0);
+        com.jmeterwebinsightreport.core.model.SamplerStatistics is = current.getSamplerStatistics().get(0);
+        was.setErrorRate(1);
+        is.setErrorRate(3.004);
+        was.setThroughput(0.004);
+        is.setThroughput(0.002);
+        was.setPercentile95(0);
+        is.setPercentile95(7);
+        JsonNode diffs = comparedChartData(baseline, current).get("comparisonDiffs");
+        JsonNode change = diffs.get(0).get("change");
+        assertEquals(2.004, change.get("errorRate").asDouble(), 1e-9);
+        assertEquals(2.0, diffs.get(0).get("deltaErrorRate").asDouble(), 1e-9, "what the page shows");
+        assertEquals(-50, change.get("throughput").asDouble(), 1e-9);
+        assertEquals(100, change.get("p95").asDouble(), 1e-9, "from nothing to something");
+        assertEquals(0, change.get("mean").asDouble(), 1e-9);
+        assertEquals("[\"p95\",\"errorRate\"]", diffs.get(0).path("crossed").toString());
+    }
+
     // --- Spec 004: the payload names the pair's tools ---
 
     private JsonNode comparedChartData(ReportData baseline, ReportData current) throws Exception {

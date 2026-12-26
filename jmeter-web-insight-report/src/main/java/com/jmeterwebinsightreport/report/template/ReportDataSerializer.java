@@ -343,9 +343,12 @@ public class ReportDataSerializer {
         d.put("isNew", diff.isNew());
         d.put("removed", diff.isRemoved());
         d.put("regression", diff.isRegression());
-        // Which figures crossed a threshold, judged here on the exact numbers: the page's are rounded, and an error
-        // rate up 2.004 points reads as 2.00 there, not over a limit of 2
+        // Which figures crossed a threshold, and the exact changes that is judged on: the page's figures are rounded, and
+        // an error rate up 2.004 points reads as 2.00 there, not over a limit of 2
         d.put("crossed", diff.getCrossed());
+        if (!diff.getChanges().isEmpty()) {
+            d.put("change", diff.getChanges());
+        }
 
         SamplerStatistics curr = diff.getCurrent();
         if (curr == null) {

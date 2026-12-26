@@ -38,21 +38,30 @@ test.describe('Compare Apply keeps Java\'s regression rule [CMP]', () => {
     expect(r.summary).not.toContain('Gone sampler ( on the 95% Line)');
   });
 
-  test('a baseline P95 of 0 followed by any increase is +100% on Apply, as in Java', async ({ page }) => {
+  test('Apply judges by the exact changes, not by the rounded figures the page shows', async ({ page }) => {
     await loadClean(page, 'CMP');
     await switchTab(page, 'compare');
-    const regression = await evaluate(page, () => {
+    const rows = await evaluate(page, () => {
       const w = window as any;
       const diffs = w.globalChartData.comparisonDiffs;
       const template = diffs.find((d: any) => !d.isNew && !d.removed);
-      // Java ships p95PctChange 0 when the baseline is 0 (getP95PctChange guards the division)
-      diffs.push(Object.assign({}, template, { name: 'Was zero', currP95: 50, deltaP95: 50,
-        p95PctChange: 0, deltaErrorRate: 0, regression: true }));
-      (document.getElementById('thP95') as HTMLInputElement).value = '10';
+      const same = { p95: 0, errorRate: 0, mean: 0, p99: 0, throughput: 0 };
+      const add = (name: string, change: object, shown: object) => diffs.push(Object.assign({}, template, shown,
+        { name, change: Object.assign({}, same, change), regression: false, crossed: [] }));
+      add('just over the error limit', { errorRate: 2.004 }, { deltaErrorRate: 2 });
+      add('on the error limit', { errorRate: 2 }, { deltaErrorRate: 2 });
+      // 0.004 requests a second down to 0.002: both read 0 with two decimals
+      add('half as fast', { throughput: -50 }, { currThroughput: 0, deltaThroughput: 0 });
+      for (const [field, limit] of [['thP95', 10], ['thErrorRate', 2], ['thMean', -1], ['thP99', -1], ['thThroughput', 20]]) {
+        (document.getElementById(String(field)) as HTMLInputElement).value = String(limit);
+      }
       w.applyComparisonThresholds();
-      return diffs.find((d: any) => d.name === 'Was zero').regression;
+      return ['just over the error limit', 'on the error limit', 'half as fast'].map((name) => {
+        const row = diffs.find((d: any) => d.name === name);
+        return [row.regression, row.crossed.join(), w.regressionFigures(row)];
+      });
     });
-    expect(regression).toBe(true);
+    expect(rows).toEqual([[true, 'errorRate', '+2.0 points Error %'], [false, '', ''], [true, 'throughput', '-50.0% Throughput']]);
   });
 
   test('Samples deltas are neutral, not red [CMP]', async ({ page }) => {

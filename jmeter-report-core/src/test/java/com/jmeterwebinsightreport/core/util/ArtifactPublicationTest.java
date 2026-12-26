@@ -293,6 +293,60 @@ class ArtifactPublicationTest {
         }
     }
 
+    private static final ArtifactPublication.Copier FULL_DISK = (from, to) -> {
+        Files.writeString(to, "half of it");
+        throw new java.nio.file.FileSystemException(to.toString(), null, "No space left on device");
+    };
+
+    /** The new report is written already and is only moved: no room for a copy of the earlier chart data stops nothing. */
+    @Test
+    void aFullDiskThatHasNoRoomForTheCopyDoesNotCostTheReport() throws IOException {
+        File data = file("data.js");
+        File html = file("report.html");
+        File json = file("report.json");
+        Files.writeString(data.toPath(), "earlier data");
+        Files.writeString(html.toPath(), "earlier page");
+
+        assertTrue(publishAReport(new ArtifactPublication(AtomicFileWriter::publish, FULL_DISK), data, html, json).isEmpty());
+
+        assertEquals("new data", read(data));
+        assertEquals("new page", read(html));
+        assertEquals("new summary", read(json));
+        assertEquals(0, strayTempFiles(), "nor does the half copy stay");
+    }
+
+    @Test
+    void chartDataThatWasNotCopiedIsNamedWhenThePageThenFails() throws IOException {
+        File data = file("data.js");
+        File html = file("report.html");
+        Files.writeString(data.toPath(), "earlier data");
+        assertTrue(new File(html, "keep").mkdirs(), "a folder that is not empty where the page goes");
+
+        ArtifactPublication.Failure failure = publishAReport(new ArtifactPublication(AtomicFileWriter::publish, FULL_DISK),
+                data, html, file("report.json")).get(0);
+
+        assertEquals(html, failure.target());
+        assertEquals("new data", read(data));
+        assertTrue(failure.leftBehind().contains(data.getAbsolutePath()), failure.leftBehind());
+        assertTrue(failure.leftBehind().contains("No space left on device"), failure.leftBehind());
+        assertEquals(0, strayTempFiles());
+    }
+
+    /** Not every failure is an IOException: whatever ends the move, the copy of the earlier file goes. */
+    @Test
+    void aMoveThatEndsInAnotherWayLeavesNoCopyOfTheEarlierOne() throws IOException {
+        File data = file("data.js");
+        Files.writeString(data.toPath(), "earlier data");
+        ArtifactPublication publication = new ArtifactPublication((staged, target) -> {
+            throw new SecurityException("not allowed");
+        });
+
+        assertThrows(SecurityException.class, () -> publishAReport(publication, data, file("report.html"), file("report.json")));
+
+        assertEquals("earlier data", read(data));
+        assertEquals(0, strayTempFiles());
+    }
+
     private static List<ArtifactPublication.Failure> publishAReport(ArtifactPublication publication, File data,
                                                                     File html, File json) throws IOException {
         try (ArtifactPublication p = publication) {

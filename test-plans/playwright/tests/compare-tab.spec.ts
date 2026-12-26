@@ -433,6 +433,30 @@ test.describe('The Aggregate Report\'s names, longer than the ones before them, 
     }
   }
 
+  for (const [id, tab, table, col] of [['CMP', 'compare', '#comparisonTable', 'p95'], ['E02', 'samplers', '#samplerTable', '7']]) {
+    test(`${table}: a click beside a heading's words sorts, and no button lies there: Firefox drags no column by a button`,
+      async ({ page }) => {
+        await page.setViewportSize({ width: 1400, height: 900 });
+        await loadClean(page, id);
+        await switchTab(page, tab);
+        const heading = page.locator(`${table} thead tr:first-child th[data-col-id="${col}"]`);
+        await expect(heading).toHaveAttribute('draggable', 'true');
+        const corner = { x: 4, y: 3 };
+        expect(await heading.evaluate((th, at) => {
+          const box = th.getBoundingClientRect();
+          return document.elementFromPoint(box.left + at.x, box.top + at.y) === th;
+        }, corner), 'the corner is the cell\'s own').toBe(true);
+        for (const direction of ['descending', 'ascending']) {
+          await heading.click({ position: corner });
+          await expect(heading).toHaveAttribute('aria-sort', direction);
+        }
+        await heading.locator('.wir-sort-btn').click();
+        await expect(heading, 'one click on the words is one click').toHaveAttribute('aria-sort', 'descending');
+        await heading.locator('.wir-sort-btn').press('Enter');
+        await expect(heading, 'and so is Enter').toHaveAttribute('aria-sort', 'ascending');
+      });
+  }
+
   for (const width of [1280, 1366, 1400]) {
     test(`#comparisonTable at ${width} px: the REGRESSION badge stays off the sample count [CMPH]`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });

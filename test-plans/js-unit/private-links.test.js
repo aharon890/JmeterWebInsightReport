@@ -21,7 +21,7 @@ const PUBLIC_REPOSITORIES = ['JmeterWebInsightReport', 'JmeterLiveInsightDashboa
 
 const PRIVATE = [
     { what: 'a private claude.ai page', re: /claude\.ai\/(?:artifact|chat|project|code\/session)[\w/-]*/gi },
-    { what: 'a repository that is not public', re: /github\.com\/aharon890\/([\w.-]+)/gi, allow: (m) => PUBLIC_REPOSITORIES.indexOf(m[1].replace(/\.git$/, '')) !== -1 },
+    { what: 'a repository that is not public', re: /github\.com\/aharon890\/([\w.-]+)/gi, allow: (m) => PUBLIC_REPOSITORIES.indexOf(m[1].replace(/\.+$/, '').replace(/\.git$/, '')) !== -1 },
 ];
 
 /** Every private address in a text, as "line: what". */
@@ -58,10 +58,11 @@ test('no tracked file links to a page a stranger cannot open', () => {
 test('the check finds each kind, and passes what everyone can open', () => {
     const id = 'x'.repeat(22);
     for (const bad of ['https://claude.ai/artifact/' + id, 'https://claude.ai/code/session_' + id, 'https://claude.ai/chat/' + id,
-        'https://github.com/aharon890/some-private-repo/issues/1']) {
+        'https://github.com/aharon890/some-private-repo/issues/1', 'https://github.com/aharon890/some-private-repo.']) {
         assert.strictEqual(privateLinks('see ' + bad + ' for it').length, 1, bad);
     }
-    for (const good of ['https://claude.ai/code', 'https://github.com/aharon890/JmeterWebInsightReport/issues', 'https://github.com/apache/jmeter']) {
+    for (const good of ['https://claude.ai/code', 'https://github.com/aharon890/JmeterWebInsightReport/issues', 'https://github.com/apache/jmeter',
+        'https://github.com/aharon890/JmeterWebInsightReport.', 'https://github.com/aharon890/JmeterWebInsightReport.git.']) {
         assert.deepStrictEqual(privateLinks('see ' + good), [], good);
     }
 });

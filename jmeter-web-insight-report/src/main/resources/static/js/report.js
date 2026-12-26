@@ -6861,11 +6861,13 @@ function endColumnResize() {
     document.removeEventListener('mousemove', onColumnResizeMove);
     document.removeEventListener('mouseup', endColumnResize);
 
-    /* Restore reorder-drag on the next tick, after the click event that ends
-     * this drag has been and gone. */
-    if (st.wasDraggable) {
-        setTimeout(function () { st.th.setAttribute('draggable', 'true'); }, 0);
-    }
+    /* Restore reorder-drag, and sorting, on the next tick, after the click event that ends this drag has been and gone:
+     * at the smallest width the pointer has left the divider, and that click is the header cell's. */
+    st.th.wirResizing = true;
+    setTimeout(function () {
+        st.th.wirResizing = false;
+        if (st.wasDraggable) st.th.setAttribute('draggable', 'true');
+    }, 0);
 
     saveColumnWidths(st.table.id);
     updateResetWidthsBtn(st.table.id);
@@ -7251,27 +7253,24 @@ function initComparisonTab(data) {
 }
 
 /**
- * A response-time change in percent of the baseline, by ComparisonResult.SamplerDiff's rule: a
- * baseline of 0 followed by any increase is +100%. The payload's p95PctChange/meanPctChange read 0
- * in that case (getP95PctChange guards the division), so Apply re-derives the change from the
- * current value and the delta — otherwise Apply with the run's own thresholds turned REGRESSION
- * into OK.
+ * The figures that cross their limit, as ComparisonResult.SamplerDiff judges them: `change` is a row's own, exact and
+ * worked out by Java (the figures the page shows are rounded, and Apply with the run's own limits then took the mark
+ * off a row whose error rate rose 2.004 points against a limit of 2); a limit below 0, or none, judges nothing.
  */
-function comparisonPctIncrease(curr, delta) {
-    if (curr == null || delta == null) return null;
-    var base = curr - delta;
-    return base > 0 ? (delta / base) * 100.0 : (delta > 0 ? 100.0 : 0);
+function comparisonCrossed(change, limits) {
+    return ['p95', 'errorRate', 'mean', 'p99', 'throughput'].filter(function (figure) {
+        if (!change || change[figure] == null || !(limits[figure] >= 0)) return false;
+        return (figure === 'throughput' ? -change[figure] : change[figure]) > limits[figure];
+    });
 }
 
 function applyComparisonThresholds() {
     /* a pair of two tools is never judged (spec 004, FR-004) */
     if (!globalChartData || !globalChartData.comparisonDiffs || comparisonTwoTools()) return;
 
-    var p95Th = parseFloat(document.getElementById('thP95').value);
-    var errTh = parseFloat(document.getElementById('thErrorRate').value);
-    var meanTh = parseFloat(document.getElementById('thMean').value);
-    var p99Th = parseFloat(document.getElementById('thP99').value);
-    var tpTh = parseFloat(document.getElementById('thThroughput').value);
+    var limit = function (id) { return parseFloat(document.getElementById(id).value); };
+    var limits = { p95: limit('thP95'), errorRate: limit('thErrorRate'), mean: limit('thMean'), p99: limit('thP99'),
+        throughput: limit('thThroughput') };
 
     /* Re-evaluate regression flags client-side: every row, and the Σ Total row by the same rule */
     var judged = globalChartData.comparisonDiffs.slice();
@@ -7285,30 +7284,8 @@ function applyComparisonThresholds() {
         if (diff.removed) { diff.regression = true; return; }
 
         /* the figures that crossed their threshold, as Java names them: What Changed says which */
-        var crossed = diff.crossed;
-
-        var p95Pct = comparisonPctIncrease(diff.currP95, diff.deltaP95);
-        if (p95Th >= 0 && p95Pct != null) {
-            if (p95Pct > p95Th) crossed.push('p95');
-        }
-        if (errTh >= 0 && diff.deltaErrorRate != null) {
-            if (diff.deltaErrorRate > errTh) crossed.push('errorRate');
-        }
-        var meanPct = comparisonPctIncrease(diff.currMean, diff.deltaMean);
-        if (meanTh >= 0 && meanPct != null) {
-            if (meanPct > meanTh) crossed.push('mean');
-        }
-        var p99Pct = comparisonPctIncrease(diff.currP99, diff.deltaP99);
-        if (p99Th >= 0 && p99Pct != null) {
-            if (p99Pct > p99Th) crossed.push('p99');
-        }
-        if (tpTh >= 0 && diff.deltaThroughput != null && diff.currThroughput != null) {
-            var baseTp = diff.currThroughput - diff.deltaThroughput;
-            var tpPct = baseTp > 0 ? ((baseTp - diff.currThroughput) / baseTp) * 100.0 : 0;
-            if (tpPct > tpTh) crossed.push('throughput');
-        }
-
-        diff.regression = crossed.length > 0;
+        diff.crossed = comparisonCrossed(diff.change, limits);
+        diff.regression = diff.crossed.length > 0;
     });
 
     /* Re-render comparison table and What Changed summary */
@@ -7564,18 +7541,18 @@ function whatChangedRequestText(d) {
 /**
  * What made a compared row a regression, as What Changed names it: every figure that crossed its threshold, in the
  * Compare table's column order, the error rate in points and the others in percent of the baseline
- * ("+6.7 points Error %, +12.0% Average, +10.1% on the 95% Line"). The change is read as Apply judges it (comparisonPctIncrease), so a rise from
- * a baseline of 0 is +100%.
+ * ("+6.7 points Error %, +12.0% Average, +10.1% on the 95% Line"). The changes are the exact ones it is judged by
+ * (comparisonCrossed): from the page's rounded figures, half of a very low throughput read as "0.0%".
  */
 function regressionFigures(diff) {
-    var crossed = diff.crossed || [];
+    var crossed = diff.crossed || [], by = diff.change || {};
     var signed = function (v) { return (v > 0 ? '+' : '') + v.toFixed(1); };
     var change = {
-        errorRate: function () { return signed(diff.deltaErrorRate) + ' points ' + figureWord('errorPct'); },
-        mean: function () { return signed(comparisonPctIncrease(diff.currMean, diff.deltaMean)) + '% ' + figureWord('mean'); },
-        p95: function () { return signed(comparisonPctIncrease(diff.currP95, diff.deltaP95)) + '% on the ' + figureWord('p95'); },
-        p99: function () { return signed(comparisonPctIncrease(diff.currP99, diff.deltaP99)) + '% on the ' + figureWord('p99'); },
-        throughput: function () { return signed(comparisonPctIncrease(diff.currThroughput, diff.deltaThroughput)) + '% ' + figureWord('throughput'); }
+        errorRate: function () { return signed(by.errorRate) + ' points ' + figureWord('errorPct'); },
+        mean: function () { return signed(by.mean) + '% ' + figureWord('mean'); },
+        p95: function () { return signed(by.p95) + '% on the ' + figureWord('p95'); },
+        p99: function () { return signed(by.p99) + '% on the ' + figureWord('p99'); },
+        throughput: function () { return signed(by.throughput) + '% ' + figureWord('throughput'); }
     };
     return Object.keys(change).filter(function (m) { return crossed.indexOf(m) !== -1; })
         .map(function (m) { return change[m](); }).join(', ');
@@ -7587,7 +7564,7 @@ function regressionFigures(diff) {
  * as what made it worse). Worst P95 change first, and the best first among the better.
  */
 function whatChangedLists(diffs) {
-    var p95 = function (d) { return comparisonPctIncrease(d.currP95, d.deltaP95) || 0; };
+    var p95 = function (d) { return (d.change && d.change.p95) || 0; };
     var lists = { regressions: [], improvements: [], newSamplers: [] };
     diffs.forEach(function (diff) {
         if (diff.isNew) lists.newSamplers.push(diff);
@@ -8911,7 +8888,7 @@ WIR.table = (function () {
             btn.type = 'button';
             btn.className = 'wir-sort-btn';
             btn.id = id + '-sort-' + col;
-            /* The button covers the header, so the header's own title (what the column is) would never show */
+            /* Over the button the header's own title (what the column is) would not show */
             btn.title = (th.title ? th.title + '\n' : '') + 'Sort by ' + c.label;
             /* the header's content moves into the button; a column-resize handle stays the header's own */
             Array.prototype.slice.call(th.childNodes).forEach(function (n) {
@@ -8922,7 +8899,10 @@ WIR.table = (function () {
             glyph.setAttribute('aria-hidden', 'true');
             btn.appendChild(glyph);
             th.insertBefore(btn, th.firstChild);
-            btn.addEventListener('click', function () { sortBy(id, col); });
+            /* A one-line heading beside a two-line one is only as tall as its text, and the rest of its cell sorts too, as
+               the pointer over it says. The cell listens, not the button drawn over all of it: Firefox starts no drag from
+               such a button, and a column is moved by dragging its heading. The resize edge stops its own clicks. */
+            th.addEventListener('click', function () { if (!th.wirResizing) sortBy(id, col); });
         });
     }
 

@@ -1754,11 +1754,13 @@ n33_expect() {
         N33_STATUS="FAIL"; N33_NOTE="$(append_note "$N33_NOTE" "$what: $n, not $want")"
     fi
 }
+# One summary line every 30 s of the clock and one at the end: a slow or an unluckily timed run has more than one
+n33_summaries="$(grep -c -- "^summary =" "$N33_DIR/console.log")"
 [[ $N33_RC -eq 1 ]] || { N33_STATUS="FAIL"; N33_NOTE="exit $N33_RC, not 1"; }
 n33_expect 1 "FAILED lines that name the memory" "^WEB-INSIGHT-REPORT: FAILED JMeter ran out of memory"
 n33_expect 1 "exit lines" "^WEB-INSIGHT-REPORT: exiting 1 because webinsight.report.failonerror=true"
 n33_expect 0 "OK lines" "^WEB-INSIGHT-REPORT: OK"
-n33_expect 1 "JMeter's own summary lines" "^summary ="
+[[ "$n33_summaries" -ge 1 ]] || { N33_STATUS="FAIL"; N33_NOTE="$(append_note "$N33_NOTE" "no summary line of JMeter's own")"; }
 if file_exists "$N33_DIR/report/web-insight-report.html"; then
     N33_STATUS="FAIL"; N33_NOTE="$(append_note "$N33_NOTE" "a report was written, so the heap was not full")"
 fi

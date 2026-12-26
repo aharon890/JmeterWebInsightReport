@@ -470,7 +470,8 @@ transaction, as JMeter's HTML report counts them.
 
 T and F are JMeter's own, the ones its HTML report uses: `jmeter.reportgenerator.apdex_satisfied_threshold` (500 ms)
 and `jmeter.reportgenerator.apdex_tolerated_threshold` (1500 ms). `-Jwebinsight.apdex.threshold` sets T for this report
-alone; one above F is ignored, with a warning in `jmeter.log`.
+alone; one above F is ignored, with a warning in `jmeter.log`. Every sampler is scored by this one pair: limits for single
+samplers (JMeter's `jmeter.reportgenerator.apdex_per_transaction`) are not read.
 
 An apdex assertion therefore asserts that configuration as much as the score — "apdex fell below
 0.8" means nothing without knowing T and F. The Apdex card on the Summary tab names both, so keep them the same for every

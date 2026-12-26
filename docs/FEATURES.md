@@ -668,6 +668,9 @@ A value that cannot be used is ignored, with a warning in `jmeter.log` that name
   pair to 500 and 1500. For a T above 1500, set F too:
   `-Jwebinsight.apdex.threshold=2000 -Jjmeter.reportgenerator.apdex_tolerated_threshold=8000`
 
+T and F are the same for every sampler. JMeter's `jmeter.reportgenerator.apdex_per_transaction`, which gives single
+samplers limits of their own, is not read: with it set, those samplers' scores differ from JMeter's HTML report.
+
 **Display:** Apdex card in Summary tab, with T and F under the score + Apdex column in Samplers table, whose title
 explains both + `apdex` field in CI/CD JSON.
 

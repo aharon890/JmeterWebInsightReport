@@ -76,14 +76,19 @@ public final class ArtifactPublication implements AutoCloseable {
         }
     }
 
-    /** A file already replaced, and the copy of what was there; {@code earlier} is null when nothing was. */
+    /**
+     * A file that is replaced, and the copy of what was there: {@code earlier} is null when nothing was, and when the
+     * copy could not be made, which {@code notCopied} says.
+     */
     private static final class Replaced {
         private final Path target;
         private final Path earlier;
+        private final IOException notCopied;
 
-        Replaced(Path target, Path earlier) {
+        Replaced(Path target, Path earlier, IOException notCopied) {
             this.target = target;
             this.earlier = earlier;
+            this.notCopied = notCopied;
         }
     }
 
@@ -92,15 +97,26 @@ public final class ArtifactPublication implements AutoCloseable {
         void move(Path staged, Path target) throws IOException;
     }
 
+    /** {@link Files#copy}, or a test's own: a disk with no room left. */
+    interface Copier {
+        void copy(Path from, Path to) throws IOException;
+    }
+
     private final List<Staged> staged = new ArrayList<>(4);
     private final Mover mover;
+    private final Copier copier;
 
     public ArtifactPublication() {
         this(AtomicFileWriter::publish);
     }
 
     ArtifactPublication(Mover mover) {
+        this(mover, Files::copy);
+    }
+
+    ArtifactPublication(Mover mover, Copier copier) {
         this.mover = mover;
+        this.copier = copier;
     }
 
     /**
@@ -166,9 +182,11 @@ public final class ArtifactPublication implements AutoCloseable {
      * that was not there before is gone again. A copy, not a rename of the earlier file: whatever stops
      * the replacement, a read-only file or a folder at its name, must go on stopping it.
      *
-     * <p>Two things this cannot promise. A process killed between the two renames leaves the new chart
-     * data beside the earlier page, and a file that cannot be put back stays as it is, which
-     * {@link Failure#leftBehind()} says.
+     * <p>What this cannot promise. A process killed between the two renames leaves the new chart data beside
+     * the earlier page, and a file that cannot be put back stays as it is, which {@link Failure#leftBehind()}
+     * says. A file that cannot be copied first, as on a disk with no room left, is replaced all the same: the
+     * new report is on the disk already and only has to be moved, and a report that can be had is worth more
+     * than the way back to the earlier one.
      *
      * @param critical the artifacts nothing may outlive; one that was never staged is ignored
      */
@@ -184,14 +202,14 @@ public final class ArtifactPublication implements AutoCloseable {
             for (Staged s : new ArrayList<>(staged)) {
                 boolean isCritical = stopAt.contains(s.target);
                 criticalToCome -= isCritical ? 1 : 0;
-                Path target = s.target.toPath();
-                Path earlier = null;
+                Replaced now = criticalToCome > 0 ? keep(s.target) : null;
+                boolean moved = false;
                 try {
-                    earlier = criticalToCome > 0 ? copyOf(s.target) : null;
-                    mover.move(s.staging, target);
+                    mover.move(s.staging, s.target.toPath());
+                    moved = true;
                     staged.remove(s);
-                    if (criticalToCome > 0) {
-                        replaced.add(new Replaced(target, earlier));
+                    if (now != null) {
+                        replaced.add(now);
                     } else {
                         // The report is complete: nothing after this takes it back
                         for (Replaced r : replaced) {
@@ -200,7 +218,6 @@ public final class ArtifactPublication implements AutoCloseable {
                         replaced.clear();
                     }
                 } catch (IOException e) {
-                    delete(earlier);
                     // Name the TARGET, not the staging file.
                     //
                     // The NIO file exceptions carry the path they failed on, which for a move is the
@@ -215,6 +232,10 @@ public final class ArtifactPublication implements AutoCloseable {
                     if (isCritical) {
                         break;
                     }
+                } finally {
+                    if (!moved && now != null) {
+                        delete(now.earlier);
+                    }
                 }
             }
         } finally {
@@ -224,19 +245,20 @@ public final class ArtifactPublication implements AutoCloseable {
         return failures.isEmpty() ? Collections.emptyList() : failures;
     }
 
-    /** A copy of the file at {@code target}, beside it and as old as it is; null when no file is there. */
-    private static Path copyOf(File target) throws IOException {
+    /** What is at {@code target} before it is replaced: a copy of the file, beside it and as old as it is. */
+    private Replaced keep(File target) {
         if (!target.isFile()) {
-            return null;
+            return new Replaced(target.toPath(), null, null);
         }
-        Path copy = AtomicFileWriter.stagingSibling(target);
+        Path copy = null;
         try {
-            Files.copy(target.toPath(), copy);
+            copy = AtomicFileWriter.stagingSibling(target);
+            copier.copy(target.toPath(), copy);
             Files.setLastModifiedTime(copy, Files.getLastModifiedTime(target.toPath()));
-            return copy;
+            return new Replaced(target.toPath(), copy, null);
         } catch (IOException e) {
             delete(copy);
-            throw e;
+            return new Replaced(target.toPath(), null, e);
         }
     }
 
@@ -244,6 +266,12 @@ public final class ArtifactPublication implements AutoCloseable {
     private String putBack(List<Replaced> replaced) {
         StringBuilder left = new StringBuilder();
         for (Replaced r : replaced) {
+            if (r.notCopied != null) {
+                left.append(left.length() == 0 ? "" : "; ").append(r.target.toAbsolutePath())
+                        .append(" is this run's: the earlier one could not be copied before it was replaced (")
+                        .append(reason(r.notCopied)).append(")");
+                continue;
+            }
             try {
                 if (r.earlier != null) {
                     mover.move(r.earlier, r.target);
