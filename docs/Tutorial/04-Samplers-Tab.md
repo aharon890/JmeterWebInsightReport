@@ -138,9 +138,9 @@ the same line.
 
 ### Column Order and Width
 
-- **Drag a header** onto another to reorder the columns; the order is saved to localStorage
+- **Drag a header** onto another to reorder the columns; the order is remembered for this report
 - **Drag a header's right edge** to resize that column; **double-click** the edge to fit it to its
-  contents. Widths are saved, and **Reset Widths** (shown once a width is set) returns every column
+  contents. Widths are remembered for this report, and **Reset Widths** (shown once a width is set) returns every column
   to its automatic width
 
 ### Row Hiding
@@ -203,7 +203,7 @@ On a k6 run the third slot is **HTTP Timing Parts Over Time** instead: k6 measur
   starting as Throughput Over Time (max 4)
 - **"× Remove Chart"** button, shown while there are 4 slots — removes the 4th (min 3)
 - Changes apply to **all currently expanded rows** (global sync)
-- Configuration saved to localStorage
+- The charts chosen are remembered for this report, in this browser
 
 The chart panel and the [judging-rules row](#assert-badges-on-the-row) are separate: either can be
 open without the other, and both follow their sampler when the table is sorted or filtered.
@@ -229,7 +229,7 @@ When the test has Transaction Controllers (parent/child sampler hierarchy):
 - The table's **Expand all** and **Collapse all** are the same switch: they open or close every
   transaction and tick or untick the checkbox. A transaction's own **▸** opens that one transaction in
   the table only, leaving the switch, the chips and the charts as they are
-- **Default:** OFF (children hidden); the choice is remembered in localStorage
+- **Default:** OFF (children hidden); the choice is remembered for every report opened in the browser
 - **Ticked:**
   - Child samplers appear under their own transaction, a level deeper each time, in the order the
     run first saw them; a sort orders each transaction's rows among themselves

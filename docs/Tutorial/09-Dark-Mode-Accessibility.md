@@ -27,7 +27,7 @@ Toggle via the **moon/sun icon** (☾/☀) in the header.
 - **Toggle:** Click icon → body gets `dark-mode` CSS class
 - **Icon changes:** ☾ (light mode) → ☀ (dark mode)
 - **Charts reinitialize:** ECharts instances rebuild with dark theme
-- **Persistence:** Saved to localStorage; survives page reload
+- **Persistence:** Saved to localStorage for every report opened in the browser; survives page reload
 
 ## Colorblind Mode
 
@@ -57,7 +57,7 @@ Swaps all semantic colors from green/red to blue/orange:
 - **Icon:** a grey eye while off; the button fills with the primary colour while on
 - **Title attribute:** Updates to "Colorblind mode (on)" / "(off)", and reads "(on)" when the mode
   is restored after a reload
-- **Persistence:** Saved to localStorage; survives page reload
+- **Persistence:** Saved to localStorage for every report opened in the browser; survives page reload
 
 ### Combined Modes
 

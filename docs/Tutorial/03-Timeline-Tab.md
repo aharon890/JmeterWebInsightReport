@@ -58,7 +58,7 @@ Every chart has these controls in its header:
 
 | Control | Location | Behavior |
 |---------|----------|----------|
-| **Drag handle** (☰) | Left of title | Drag to reorder charts; order saved to localStorage |
+| **Drag handle** (☰) | Left of title | Drag to reorder charts; the order is remembered for this report |
 | **Hide** | Right of title | Removes the whole chart section; **Show N Hidden Charts** brings it back |
 | **Fullscreen** | Right of title | Expands chart to full viewport; click again to exit |
 | **PNG export** | Chart toolbox (top-right) | Downloads chart as PNG image |
@@ -71,7 +71,7 @@ Every chart has these controls in its header:
 1. Click **Hide** on any chart → the chart is removed from the page
 2. A **"Show N Hidden Charts"** button appears in the toolbar above the charts
 3. Click it → every hidden chart comes back
-4. Hidden chart state and chart order are saved to localStorage
+4. Hidden charts and the chart order are remembered for this report, in this browser
 
 ## Chart Interactions (ECharts)
 

@@ -42,7 +42,7 @@ The time-series charts support:
 - **Legend toggle** — click legend items to show/hide individual series
 - **Legend truncation** — sampler names longer than 30 characters are cut to 27 and an ellipsis in chart legends; hover tooltip shows full name
 - **Hide/show charts** — hide individual charts via "Hide" button on any tab (Timeline, Errors, Compare); "Show N Hidden Charts" restores them
-- **Drag-and-drop reorder** — drag charts by grip handle to rearrange them on the Timeline, Errors and Compare tabs; layout persisted per tab in localStorage
+- **Drag-and-drop reorder** — drag charts by grip handle to rearrange them on the Timeline, Errors and Compare tabs; the layout of each tab is [remembered for this report](#what-a-browser-remembers)
 - **Cross-chart synchronization** — hover/zoom one chart, all others follow via echarts.connect()
 - **Timer/Clock toggle** — switch between wall-clock time (14:30:50) and elapsed timer (1:20:15) on all timeline charts. Adaptive precision: seconds shown when zoomed in, hidden for long tests. Time Range selector always shows full date+time.
 - **Smart Y-axis units** — response time axes auto-adapt: ms for fast responses, sec/min/hr for slow ones. Unit determined by the max value in the chart. Tooltips also show human-readable durations (e.g., `5m 50s` instead of `350000 ms`).
@@ -111,7 +111,7 @@ When samplers are deselected:
 
 ### Filter Presets
 Save and load filter configurations:
-- **Save** — saves current sampler visibility, metric, palette, line thickness, and hidden columns to localStorage
+- **Save** — saves current sampler visibility, metric, palette, line thickness, and hidden columns, [for this report](#what-a-browser-remembers): a preset names its samplers
 - **Presets dropdown** — select a saved preset to load it
 - **Delete** — removes the selected preset
 - **Default** — the dropdown's first entry; resets sampler visibility, metric, palette, line thickness and columns to their initial state
@@ -127,7 +127,7 @@ A **"Filters ▾"** dropdown in the tab navigation bar with per-row visibility t
 - ☑ Time Range / Presets
 - ☑ Samplers
 
-Uncheck any row to fully collapse it and reclaim vertical screen space. Each row is independently toggleable. State persists in localStorage. Hidden rows don't affect active settings — all filters remain applied.
+Uncheck any row to fully collapse it and reclaim vertical screen space. Each row is independently toggleable. The next report opens with the same rows. Hidden rows don't affect active settings — all filters remain applied.
 
 ---
 
@@ -146,7 +146,7 @@ its hue in light mode and a lighter one in dark mode. The swatches keep the pale
 Click the **color dot** next to any sampler name in the filter bar to open a color picker:
 - Grid of swatches from all palettes
 - Native color input (`<input type="color">`) for any custom color
-- Custom colors persist in **localStorage** across page reloads; choosing a palette clears them
+- Custom colors are remembered for this report, across page reloads; choosing a palette clears them
 - The Server tab's **Line colour** dot opens the same picker for the first line of every server chart
   (and the metric picker's chart), and the dot on each legend entry under a server chart opens it for
   that instance, on every chart of its component whose legend shows the same name; a Per instance
@@ -156,7 +156,21 @@ Click the **color dot** next to any sampler name in the filter bar to open a col
 ### Line Thickness
 Toggle between **Thin** (1px), **Medium** (2px), and **Thick** (3px) line widths for all chart lines.
 
-All color and thickness settings persist in localStorage.
+The palette and the line thickness travel to the next report; a custom colour stays with its own.
+
+### What a browser remembers
+
+A report remembers your choices in the browser that opened it (localStorage), never in its own file:
+
+- **For every report, so the next one opens the same way:** the theme, the palette, colour-blind mode, the line
+  thickness, which filter rows are shown, and Show transaction details. These are the reader's own.
+- **For this report alone:** custom sampler colours, filter presets, the charts' order and hidden charts, the charts a
+  Samplers row opens, the column order and widths, and each table's sort, grouping, hidden rows and hidden columns. These
+  come from this run's samplers and columns. The interim report and its rebuild are one run, so they share them.
+
+Up to 5.2.1 the choices of the second group, bar each table's sort, grouping, hidden rows and columns, were kept for every
+report. A newer report does not take them over, as nothing says which report they were made in; a report made by 5.2.1 or
+earlier still shows them.
 
 ---
 
@@ -251,8 +265,8 @@ Full table with columns: Sampler, # Samples, Errors, Error %, Average, Median, 9
   its requests stay under it
 - **A transaction's ▸** — opens that one transaction in the table; Expand all / Collapse all are the filter bar's
   "Show transaction details" switch
-- **Drag-and-drop column reorder** — drag column headers to rearrange; order persisted in localStorage
-- **Column resize** — drag the divider on the right edge of any column header. Double-click a divider to fit the column to its widest value. Widths persist in localStorage and are keyed to the column, so they survive a reorder or a hide/show. Once any column has been resized a "Reset Widths" button appears in the toolbar to return every column to its automatic width. Also available on the error tables and the Compare table.
+- **Drag-and-drop column reorder** — drag column headers to rearrange; the order is remembered for this report
+- **Column resize** — drag the divider on the right edge of any column header. Double-click a divider to fit the column to its widest value. Widths are remembered for this report and are keyed to the column, so they survive a reorder or a hide/show. Once any column has been resized a "Reset Widths" button appears in the toolbar to return every column to its automatic width. Also available on the error tables and the Compare table.
 - **Row hiding** — × on a row hides it and whatever is open under it; "Show N hidden" brings it back
 - **Assert badges** — PASS/WARN/FAIL text badge next to each sampler name, the worst verdict of
   the rules judging that sampler. Click it to list every rule that judged the row, with the
@@ -302,7 +316,7 @@ Click any sampler row to expand an inline detail panel with **configurable mini-
 - **3 default slots** — histogram, response time, bytes
 - **+ Add Chart / × Remove Chart** buttons in the toolbar — adds or removes a 4th slot across all expanded rows
 - **Global sync** — changing a dropdown or adding/removing a slot applies to all currently expanded sampler rows
-- **Persistent** — chart configuration saved in localStorage, survives page refresh
+- **Persistent** — the charts chosen are remembered for this report, across page reloads
 
 ### Transaction Controller Hierarchy
 Transaction Controllers are detected from the sample tree the listener receives — a Transaction
@@ -1403,7 +1417,7 @@ Toggle via the crescent/sun icon in the header. Full dark theme for all componen
 - All UI elements, tables, cards, badges, detail panels adapt
 - Assert badges and per-cell verdict markers use dark-appropriate colors, and the cell markers
   carry a glyph as well as a colour so they survive the colourblind palettes and print
-- Persists in localStorage
+- Persists in localStorage, for every report opened in the browser
 
 ---
 
@@ -1416,7 +1430,7 @@ Toggle via the eye icon in the header. Swaps all semantic colors from green/red 
 - Assert fail lines and their drag handles on the charts, client and server → orange; warn lines
   and handles → fuchsia, so warn and fail stay apart for a red-green colour-blind reader
 - Works independently with dark mode (4 combinations: light, dark, light+cb, dark+cb)
-- Persists in localStorage
+- Persists in localStorage, for every report opened in the browser
 - Chart line palettes not affected (use Okabe-Ito palette option separately for colorblind-friendly chart colors)
 
 ---
