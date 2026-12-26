@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest 4.x release receives fixes. Upgrade to it before reporting.
+Only the latest release receives fixes. Upgrade to it before reporting.
 
 ## Reporting a vulnerability
 
