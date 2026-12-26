@@ -336,8 +336,10 @@ function judge({ out, tag, docker = true, known = KNOWN }) {
     check(18, "the links of the bundle's pages", () => {
         const names = [...tree(at('released-example')).keys()];
         for (const page of names.filter(n => n.endsWith('.md'))) {
-            const r = brokenLinks(page, text('released-example', page), names);
-            if (!r.links) continue;
+            const body = text('released-example', page);
+            // A page whose links all go to the web was read and leads nowhere wrong; an empty one was not a page
+            if (!body.trim()) throw new Error(`the example bundle's ${page} is empty`);
+            const r = brokenLinks(page, body, names);
             add(18, path.posix.basename(page), `the example bundle's ${page}, its ${r.links} link(s) to other files`, 'each leads to a file of the bundle',
                 r.broken.length ? 'leads out of the bundle: ' + r.broken.join(', ') : 'each does', !r.broken.length, 'the files of the released zip');
         }
