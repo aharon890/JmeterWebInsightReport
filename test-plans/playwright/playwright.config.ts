@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 const isCI = !!process.env.CI;
 
-// Screenshots and traces for every one of the 275 tests produced a 397 MB report
+// Screenshots and traces for every test, 275 at the time, produced a 397 MB report
 // directory, which CI uploaded on every run, pass or fail — 461 MiB as stored, against
 // the 500 MB of artifact storage a private repo gets on the Free plan. One green run
 // very nearly filled the account's entire quota, and it was retained for 14 days.
@@ -52,7 +52,7 @@ export default defineConfig({
   expect: { timeout: 5000 },
   fullyParallel: true,        // Each test gets its own browser context (loadClean handles isolation)
 
-  // A stray `test.only` narrows the run from 275 tests to 1 and still exits green —
+  // A stray `test.only` narrows the run from the whole suite to 1 test and still exits green —
   // the same false-pass shape the fixture stamps exist to prevent, so CI refuses it.
   forbidOnly: isCI,
 

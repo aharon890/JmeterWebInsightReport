@@ -5,9 +5,9 @@
 #
 #  --suite selects how much to run:
 #
-#    --suite fixtures   the 11 scenarios Playwright opens         (~2.5 min)
+#    --suite fixtures   the scenarios Playwright opens (FIXTURE_IDS in scripts/lib/common.sh)
 #    --suite smoke      one 5s scenario, just proves JMeter loads (~20 s)
-#    --suite full       all 19, incl. E20 external-data           (~4.5 min)  [default]
+#    --suite full       every scenario here, incl. E20 external-data  [default]
 #    --suite release    full minus what run-regression.sh produces: no fixture and no live
 #                       smoke (E24, E30). run-release.sh runs it beside the regression, so
 #                       the two never write one scenario's directory at once.
@@ -23,7 +23,7 @@
 #
 #  The full set was ~15.5 minutes. Running scenarios concurrently (see below) and
 #  dropping two stress scenarios that asserted only "a file appeared" took it to
-#  ~4.5 without removing a single assertion.
+#  ~4.5, with the 19 scenarios of the time, without removing a single assertion.
 #
 #  Scenario durations are NOT shortened per suite. Several specs assert on
 #  chart granularity and bucket counts, which are derived from test duration —

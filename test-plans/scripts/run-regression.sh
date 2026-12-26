@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Web Insight Report — Regression suite (about 13 min when the fixtures regenerate, measured 2026-11-25:
-#  phase 1 3m42s, phase 2 1m53s, the browser tests 6m57s; the owner's limit is 15)
+#  Web Insight Report — Regression suite (about a quarter of an hour: 13m48s to 16m49s in the runs recorded
+#  in December 2026, 6 to 9 min of it the browser tests; it prints its own time; the owner's limit is 15)
 #
 #  Everything the sanity suite covers, plus the part it deliberately skips:
 #  regenerating the report fixtures from real JMeter runs and then asserting
 #  against them with the full browser suite.
 #
-#  It regenerates only the 9 scenarios Playwright actually opens (E02, E05-E12)
-#  plus the CMP comparison fixture. The other 8 in run-all-tests.sh (E01, E03,
-#  E04, E13, E15, E20, E22, E24) are validated only by "an HTML and a JSON file
-#  appeared" — E20 additionally checks the external-data payload — and all 19
-#  run in ~4½ minutes. Run run-all-tests.sh before a release.
+#  It regenerates only the fixtures Playwright actually opens: FIXTURE_IDS in
+#  scripts/lib/common.sh, the CMP comparison fixtures included. The other scenarios
+#  of run-all-tests.sh (E01, E03, E04 and the rest) are validated by little more than
+#  "an HTML and a JSON file appeared" — E20 additionally checks the external-data
+#  payload. run-release.sh runs them before a release.
 #
 #  Regeneration is skipped when the provenance stamps say the fixtures were built
 #  from exactly the source now in the tree — the common case for a change that
@@ -400,7 +400,7 @@ echo ""
 echo "  Not covered here — run manually before a release:"
 echo "    ./test-plans/scripts/run-all-tests.sh      # + E01/E03/E04/E13/E15/E22 and E20 external-data"
 echo "    ./test-plans/scripts/run-config-tests.sh   # config/property handling"
-echo "    ./test-plans/scripts/run-error-tests.sh    # N01-N33"
-echo "    ./test-plans/scripts/run-docker-tests.sh   # E16, E17"
+echo "    ./test-plans/scripts/run-error-tests.sh    # error handling"
+echo "    ./test-plans/scripts/run-docker-tests.sh   # containerized JMeter"
 
 exit $FAIL

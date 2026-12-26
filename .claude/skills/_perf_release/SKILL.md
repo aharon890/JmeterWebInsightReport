@@ -18,7 +18,7 @@ see step 2. A blind patch default would have cut the 39-merge v1.2.0 as v1.1.1.
 
 Runs to completion without stopping: bumps, tests, merges, tags, **publishes live**.
 There is no confirmation step, so the only window to intervene is during the
-tests (about 15 minutes) — which is why step 2 prints the derived level and the evidence
+tests (step 4) — which is why step 2 prints the derived level and the evidence
 behind it *before* that window opens rather than after.
 
 Stop on the **first** failing tier. Never release around a red suite, and never
@@ -105,29 +105,28 @@ S03/R03 will fail the build if a CRLF blob reappears.
 ### 4. Run the release tier, side by side, in the background
 
 ```bash
-./test-plans/scripts/run-release.sh       # every runner below, in two phases; about 15 minutes
+./test-plans/scripts/run-release.sh       # every release runner, in three phases
 ```
 
-It builds and deploys the JAR once. Phase 1 runs these lanes at the same time (a lane's runners
-one after another); phase 2 runs the browser tests alone, because beside the lanes some of them
-time out. It prints one line per runner with its count and time:
+It builds and deploys the JAR once. Phase 1 runs its lanes at the same time (a lane's runners one
+after another); phase 2 runs the browser tests alone, because beside the lanes some of them time
+out; phase 3 runs the cost tests alone, because anything beside them would move what they measure.
+It prints one line per runner with its count and time:
 
-| Phase, lane | Runners |
+| Phase | Runners |
 |---|---|
-| 1, lane 1 | `run-regression.sh --no-browser-tests`: the mandatory pre-push gate without R05 — unit tests, static checks, fixtures, goldens, both referees |
-| 1, lane 2 | `run-config-tests.sh --stages C01-C23` (C14 waits a minute on purpose) |
-| 1, lane 3 | `run-config-tests.sh --stages C24-C48` |
-| 1, lane 4 | `run-family-g-tests.sh` (Docker), the longest runner in phase 1 |
-| 1, lane 5 | `run-family-ab-tests.sh` |
-| 1, lane 6 | `run-family-e-tests.sh` (concurrency, iterations 4 at a time), `run-error-tests.sh` |
-| 1, lane 7 | `run-title-junit-tests.sh`, `run-family-ij-extra-tests.sh` |
-| 1, lane 8 | `run-docker-tests.sh` (Docker), `run-family-fh-tests.sh` |
-| 1, lane 9 | `run-all-tests.sh --suite release` (the E-scenarios the regression does not produce), `run-family-cd-tests.sh` (the `-n -t -e -o` handshake) |
+| 1 | `run-regression.sh --no-browser-tests`: the mandatory pre-push gate without R05 — unit tests, static checks, fixtures, goldens, both referees |
+| 1 | `run-config-tests.sh`, split over several lanes by `--stages` (C14 waits a minute on purpose) |
+| 1 | `run-error-tests.sh`, `run-title-junit-tests.sh`, `run-docker-tests.sh` (Docker) |
+| 1 | `run-all-tests.sh --suite release` (the E-scenarios the regression does not produce) |
+| 1 | the `run-family-*` runners: `g` (Docker) is the longest, `e` is concurrency (iterations 4 at a time), `cd` the `-n -t -e -o` handshake |
 | 2 | `run-regression.sh --browser-tests-only`: R05, Playwright, alone |
+| 3 | `run-cost-tests.sh`: a long run's build time, memory and first chart, and the listener's overhead, alone |
 
-`LANES` and `BROWSER_PHASE` in `run-release.sh` are the list, and `verify_release_tier` (R03) fails
-when a runner in `test-plans/scripts/` is in no lane, when the lanes leave out the browser tests and
-no phase 2 runs them, or when this skill stops naming `run-release.sh`.
+`LANES`, `BROWSER_PHASE` and `COST_PHASE` in `run-release.sh` are the list, and which runner shares a
+lane with which is only there. `verify_release_tier` (R03) fails when a runner in `test-plans/scripts/`
+is in no lane or phase, when the lanes leave out the browser tests and no phase 2 runs them, or when
+this skill stops naming `run-release.sh`.
 
 **Ranges are deliberately not written here.** `./scripts/list-scenarios.sh` generates them from
 the runners' own `record` calls (`--text`, `--csv`, `--count`), and every hand-kept copy of that
@@ -143,7 +142,7 @@ external-data payload is written and referenced at that size.
 
 Run it in the background and read its summary; it exits with the number of failed runners, and
 each runner's log is `test-results/release/<runner>.log`. One after another the runners took about
-75 minutes (2026-11-24); in two phases, about the slowest lane plus the browser tests alone.
+75 minutes (2026-11-24); in phases, about the slowest lane, then the browser tests and the cost tests.
 
 Do **not** wait with `pgrep` — Git Bash here has no `pgrep`, so `until ! pgrep …` exits
 on the first iteration and reports a still-running suite as finished.
