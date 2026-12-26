@@ -589,13 +589,18 @@ function loadSettings() {
     } catch (e) { /* ignore */ }
 }
 
-function saveSettings() {
-    try {
-        localStorage.setItem(LS_PALETTE, currentPalette);
-        localStorage.setItem(LS_LINE_THICKNESS, String(lineThickness));
-        WIR.reportMemory.write('customColors', customColors);
-        if (columnOrder) WIR.reportMemory.write('columnOrder', columnOrder);
-    } catch (e) { /* ignore */ }
+/* A choice writes its own key and no other: with two reports open, what this page holds of the rest may be older than what
+   the reader has since chosen in the other one. */
+function savePalette() {
+    try { localStorage.setItem(LS_PALETTE, currentPalette); } catch (e) { /* ignore */ }
+}
+
+function saveLineThickness() {
+    try { localStorage.setItem(LS_LINE_THICKNESS, String(lineThickness)); } catch (e) { /* ignore */ }
+}
+
+function saveCustomColors() {
+    WIR.reportMemory.write('customColors', customColors);
 }
 
 function getColorForSampler(name, idx) {
@@ -1259,7 +1264,7 @@ function applyCustomColor(samplerName, color, dotEl, popup) {
     customColors[samplerName] = color;
     dotEl.style.background = color;
     popup.classList.remove('open');
-    saveSettings();
+    saveCustomColors();
     refreshAllCharts();
 }
 
@@ -1281,7 +1286,8 @@ function initPaletteToggle() {
             currentPalette = btn.getAttribute('data-palette');
             CHART_COLORS = PALETTES[currentPalette] || PALETTES['default'];
             customColors = {}; // Reset custom colors on palette change
-            saveSettings();
+            savePalette();
+            saveCustomColors();
             // Rebuild filter bar dots with new colors
             if (globalChartData) initFilterBar(globalChartData);
             refreshAllCharts();
@@ -1305,7 +1311,7 @@ function initLineThicknessToggle() {
             buttons.forEach(function (b) { b.classList.remove('active'); });
             btn.classList.add('active');
             lineThickness = parseInt(btn.getAttribute('data-thickness'), 10) || 2;
-            saveSettings();
+            saveLineThickness();
             refreshAllCharts();
         });
     });
@@ -5634,7 +5640,9 @@ function resetToDefaults() {
     /* Reset column visibility */
     setSamplerHiddenColumns({});
 
-    saveSettings();
+    savePalette();
+    saveLineThickness();
+    saveCustomColors();
     if (globalChartData) initFilterBar(globalChartData);
     refreshAllCharts();
 }
@@ -5669,6 +5677,7 @@ function loadFilterPreset(name) {
     if (preset.currentPalette && PALETTES[preset.currentPalette]) {
         currentPalette = preset.currentPalette;
         CHART_COLORS = PALETTES[currentPalette];
+        savePalette();
         var palToggle = document.getElementById('paletteToggle');
         if (palToggle) {
             palToggle.querySelectorAll('.filter-toggle-btn').forEach(function (btn) {
@@ -5680,6 +5689,7 @@ function loadFilterPreset(name) {
     /* Apply line thickness */
     if (preset.lineThickness) {
         lineThickness = preset.lineThickness;
+        saveLineThickness();
         var ltToggle = document.getElementById('lineThicknessToggle');
         if (ltToggle) {
             ltToggle.querySelectorAll('.filter-toggle-btn').forEach(function (btn) {
@@ -5692,8 +5702,6 @@ function loadFilterPreset(name) {
     if (preset.hiddenColumns) {
         setSamplerHiddenColumns(preset.hiddenColumns);
     }
-
-    saveSettings();
 
     /* Rebuild filter bar and refresh charts */
     if (globalChartData) initFilterBar(globalChartData);
@@ -8123,7 +8131,7 @@ WIR.status = (function () {
  *
  *  Until 5.2.1 those nine were one key each for every report (wir_customColors, wir_filterPresets, ...). They are neither
  *  read, since nothing says which report they were made in, nor deleted, since a report of that age still reads them.
- *  A page with no run id, or in a browser that keeps nothing, works without its memory.
+ *  With no run id, or where the browser refuses its store, this module remembers nothing and throws nothing.
  * ============================================================ */
 WIR.reportMemory = (function () {
     var KEY_PREFIX = 'wir_view_';
@@ -8135,26 +8143,40 @@ WIR.reportMemory = (function () {
         return id ? KEY_PREFIX + id : null;
     }
 
+    function isRecord(value) {
+        return !!value && typeof value === 'object' && !Array.isArray(value);
+    }
+
+    /* What is kept under the key; empty when that is nothing, or no record (half written, or another's). The next choice
+       then writes over it: left as it is, this report would forget every choice from then on. */
+    function recordAt(key) {
+        try {
+            var kept = JSON.parse(localStorage.getItem(key));
+            return isRecord(kept) ? kept : {};
+        } catch (e) {
+            return {};
+        }
+    }
+
     function entry(name) {
         var key = storeKey();
-        if (!key) return null;
-        try {
-            var record = JSON.parse(localStorage.getItem(key) || '{}');
-            return record && typeof record === 'object' && record[name] !== undefined ? record[name] : null;
-        } catch (e) {
-            return null;
-        }
+        var record = key ? recordAt(key) : {};
+        return record[name] !== undefined ? record[name] : null;
     }
 
     function setEntry(name, value) {
         var key = storeKey();
         if (!key) return;
+        var record = recordAt(key);
+        record[name] = value;
         try {
-            var record = JSON.parse(localStorage.getItem(key) || '{}');
-            if (!record || typeof record !== 'object') record = {};
-            record[name] = value;
             localStorage.setItem(key, JSON.stringify(record));
         } catch (e) { /* the page works; it is only not remembered */ }
+    }
+
+    function choices() {
+        var kept = entry(CHOICES);
+        return isRecord(kept) ? kept : {};
     }
 
     return {
@@ -8163,13 +8185,13 @@ WIR.reportMemory = (function () {
         writeView: setEntry,
         /* One of the choices above, by name; null when this report has none. */
         read: function (name) {
-            var choices = entry(CHOICES);
-            return choices && choices[name] !== undefined ? choices[name] : null;
+            var kept = choices();
+            return kept[name] !== undefined ? kept[name] : null;
         },
         write: function (name, value) {
-            var choices = entry(CHOICES) || {};
-            choices[name] = value;
-            setEntry(CHOICES, choices);
+            var kept = choices();
+            kept[name] = value;
+            setEntry(CHOICES, kept);
         }
     };
 })();
@@ -8459,7 +8481,7 @@ WIR.table = (function () {
      * register(id, spec) gives a table its state. The reader's view — sort, Group by, open groups,
      * hidden rows, hidden columns and the table's own choices (`extra`, such as the k6 timings'
      * statistic) — is remembered for this report in this browser, one record per report under
-     * wir_view_<runId> (FR-068, WIR.reportMemory): a page with no storage works without its memory. The
+     * wir_view_<runId> (FR-068, WIR.reportMemory): where nothing is kept, a table opens as built. The
      * search text and the chips are not remembered, as the Asserts tab never remembered its filters:
      * a report reopened next week to "Showing 4 of 15" reads as a bug, not as a filter left on.
      *

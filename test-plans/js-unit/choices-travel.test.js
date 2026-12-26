@@ -42,10 +42,31 @@ const charts = (...ids) => ({
     }))
 });
 
+/** The bar's toggle `id` with one button of `value`, as the page wires it; returns the click on that button. */
+function button(page, id, attribute, value, init) {
+    let click = null;
+    const btn = {
+        getAttribute: (k) => (k === attribute ? String(value) : null),
+        classList: { add() { }, remove() { }, toggle() { } },
+        addEventListener: (type, fn) => { click = fn; }
+    };
+    page.document.getElementById = (asked) => (asked === id ? { querySelectorAll: () => [btn] } : null);
+    page.initFilterBar = () => { };
+    page.refreshAllCharts = () => { };
+    page[init]();
+    return click;
+}
+const pickPalette = (page, name) => button(page, 'paletteToggle', 'data-palette', name, 'initPaletteToggle')();
+const pickThickness = (page, n) => button(page, 'lineThicknessToggle', 'data-thickness', n, 'initLineThicknessToggle')();
+const pickColour = (page, sampler, colour) => {
+    page.refreshAllCharts = () => { };
+    page.applyCustomColor(sampler, colour, { style: {} }, { classList: { remove() { } } });
+};
+
 /** Each choice that stays with its report: how the page makes it, how it reads it back, and what it then reads. */
 const STAYS = {
     'custom sampler colours': {
-        make: (p) => { p.customColors = { 'GET /a': '#ff00ff' }; p.saveSettings(); },
+        make: (p) => pickColour(p, 'GET /a', '#ff00ff'),
         read: (p) => p.customColors, made: { 'GET /a': '#ff00ff' }
     },
     'filter presets': {
@@ -61,15 +82,15 @@ const STAYS = {
         read: (p) => p.getDetailChartConfig(), made: ['throughput']
     },
     'the Samplers table\'s column order': {
-        make: (p) => { p.columnOrder = [1, 0, 2]; p.saveSettings(); },
+        make: (p) => p.WIR.reportMemory.write('columnOrder', [1, 0, 2]),
         read: (p) => p.columnOrder, made: [1, 0, 2]
     }
 };
 
 /** Each choice that travels: the key an earlier version already kept it under, and the page's reading of it. */
 const TRAVELS = {
-    palette: { make: (p) => { p.currentPalette = 'high-contrast'; p.saveSettings(); }, read: (p) => p.currentPalette, made: 'high-contrast' },
-    'line thickness': { make: (p) => { p.lineThickness = 3; p.saveSettings(); }, read: (p) => p.lineThickness, made: 3 },
+    palette: { make: (p) => pickPalette(p, 'high-contrast'), read: (p) => p.currentPalette, made: 'high-contrast' },
+    'line thickness': { make: (p) => pickThickness(p, 3), read: (p) => p.lineThickness, made: 3 },
     'the transaction switch': { make: (p) => p.localStorage.setItem('wir_showTransactionChildren', 'true'),
         read: (p) => p.showTransactionChildren, made: true }
 };
@@ -114,11 +135,60 @@ test('what an earlier version kept for all reports: its preferences are read, it
     assert.deepStrictEqual(plain(page.readColWidthStore()), {});
     assert.ok(page.getDetailChartConfig().length > 1, 'the default charts');
     page.setPresets({ other: {} });
-    page.saveSettings();
+    pickColour(page, 'GET /a', '#00ff00');
+    pickPalette(page, 'default');
     for (const k of ['wir_customColors', 'wir_filterPresets', 'wir_columnOrder', 'wir_columnWidths', 'wir_detailCharts', 'wir_chartLayout']) {
         assert.strictEqual(store.items.get(k), old[k], k + ': a report of the earlier version still reads it');
     }
 });
+
+/* Two reports open at once: A was opened first, so what it holds in its own page is older than what B has chosen since. */
+for (const [choice, make] of [
+    ['a sampler\'s colour', (p) => pickColour(p, 'GET /a', '#ff00ff')],
+    ['a line thickness', (p) => pickThickness(p, 1)],
+    ['a palette', (p) => pickPalette(p, 'okabe-ito')]
+]) {
+    test(choice + ' picked in one open report writes nothing the reader has since chosen in another', () => {
+        const store = browser();
+        const a = open(store, 'aaaa'), b = open(store, 'bbbb');
+        pickPalette(b, 'high-contrast');
+        pickThickness(b, 3);
+        make(a);
+        const next = open(store, 'cccc');
+        assert.deepStrictEqual([next.currentPalette, next.lineThickness],
+            [choice === 'a palette' ? 'okabe-ito' : 'high-contrast', choice === 'a line thickness' ? 1 : 3]);
+    });
+}
+
+test('a preset\'s palette and line thickness, and what Default puts back, are chosen for every report', () => {
+    const store = browser();
+    const page = open(store, 'aaaa');
+    page.document.getElementById = () => null;
+    page.initFilterBar = page.refreshAllCharts = page.setSamplerHiddenColumns = () => { };
+    page.setPresets({ mine: { currentPalette: 'high-contrast', lineThickness: 3 } });
+    page.loadFilterPreset('mine');
+    let next = open(store, 'bbbb');
+    assert.deepStrictEqual([next.currentPalette, next.lineThickness], ['high-contrast', 3]);
+    page.loadFilterPreset('');
+    next = open(store, 'bbbb');
+    assert.deepStrictEqual([next.currentPalette, next.lineThickness], ['default', 2]);
+});
+
+/* What a half-written or foreign value leaves under this report's key. Writing over it is the only way back. */
+for (const [kept, view] of [['{"choices":{"cust', null], ['"text"', null], ['7', null], ['null', null], ['[1,2]', null],
+    ['{"samplerTable":{"group":"x"},"choices":"text"}', { group: 'x' }],
+    ['{"samplerTable":{"group":"x"},"choices":[1]}', { group: 'x' }],
+    ['{"samplerTable":{"group":"x"},"choices":7}', { group: 'x' }]]) {
+    test('a record that holds ' + kept + ' is written over by the next choice, and what is whole in it is kept', () => {
+        const store = browser({ wir_view_aaaa: kept });
+        pickColour(open(store, 'aaaa'), 'GET /a', '#ff00ff');
+        const again = open(store, 'aaaa');
+        assert.deepStrictEqual(plain(again.customColors), { 'GET /a': '#ff00ff' });
+        assert.deepStrictEqual(plain(again.WIR.reportMemory.readView('samplerTable')), view);
+        again.WIR.reportMemory.writeView('errorSummaryTable', { sort: null });
+        assert.deepStrictEqual(plain(open(store, 'aaaa').WIR.reportMemory.readView('errorSummaryTable')), { sort: null });
+    });
+}
 
 test('a table\'s own view and the report\'s choices share one record, and neither writes the other away', () => {
     const store = browser({ wir_view_aaaa: '{"samplerTable":{"sort":{"col":"7","dir":"desc"}}}' });
@@ -130,7 +200,7 @@ test('a table\'s own view and the report\'s choices share one record, and neithe
     assert.deepStrictEqual(Array.from(store.items.keys()), ['wir_view_aaaa'], 'no second record');
 });
 
-test('a report with no run id, or a browser that keeps nothing, works without its memory', () => {
+test('a report with no run id keeps nothing, and where the browser refuses its store the report\'s memory reads empty and throws nothing', () => {
     const store = browser();
     const page = open(store, null);
     page.setPresets({ mine: {} });
@@ -139,7 +209,7 @@ test('a report with no run id, or a browser that keeps nothing, works without it
     const shut = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
     const denied = open(shut, 'aaaa');
     denied.setPresets({ mine: {} });
-    denied.saveSettings();
+    pickColour(denied, 'GET /a', '#00ff00');
     assert.deepStrictEqual(plain(denied.getPresets()), {});
 });
 
