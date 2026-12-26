@@ -189,6 +189,41 @@ class SubResultsBothPathsTest {
         bothCount(8, 1);
     }
 
+    /** A transaction that generates no parent sample is a sample of its own, whatever number its name ends in. */
+    @Test
+    void aTransactionNamedLikeASubResultIsCounted() throws IOException {
+        for (int loop = 0; loop < 3; loop++) {
+            run.add(sample("Pay", "Users 1-1", loop * 100, 60, "500"));
+            SampleResult checkout = sample("Checkout-" + loop, "Users 1-1", loop * 100, 60, "500");
+            checkout.setResponseMessage("Number of samples in transaction : 1, number of failing samples : 1");
+            run.add(checkout);
+        }
+        bothCount(6, 6);
+    }
+
+    /** JMeter's default, no parent sample: a transaction around one request, and one around that. */
+    @Test
+    void transactionsAroundOneRequestAreAllCounted() throws IOException {
+        for (int loop = 0; loop < 2; loop++) {
+            run.add(sample("Login", "Users 1-1", loop * 100, 60, "200"));
+            for (String name : new String[] {"Login", "Flow"}) {
+                SampleResult around = sample(name, "Users 1-1", loop * 100, 60, "200");
+                around.setResponseMessage("Number of samples in transaction : 1, number of failing samples : 0");
+                run.add(around);
+            }
+        }
+        bothCount(6, 0);
+    }
+
+    /** "Item" at 5 ms, then a sampler of the plan named "Item-0" that took no time. */
+    @Test
+    void aFastSamplerNamedLikeAFirstSubResultIsCounted() throws IOException {
+        run.add(sample("Item", "Users 1-1", 0, 5, "200"));
+        run.add(sample("Item-0", "Users 1-1", 5, 0, "200"));
+
+        bothCount(2, 0);
+    }
+
     @Test
     void inATransactionTheyTakeTheirPlaceAmongItsRequests() throws IOException {
         SampleResult flow = sample("Flow", "Users 1-1", 0, 30, "200");
