@@ -128,10 +128,10 @@ See [Asserts](12-Asserts-Tab.md).
 ### Smart Y-Axis Units
 
 Response time axes auto-adapt based on the maximum value:
-- < 1,000 → milliseconds (ms)
-- 1,000–60,000 → seconds (sec)
-- 60,000–3,600,000 → minutes (min)
-- \> 3,600,000 → hours (hr)
+- under 1,000 ms → milliseconds (ms)
+- 1,000 ms to under 60,000 ms → seconds (sec)
+- 60,000 ms to under 3,600,000 ms → minutes (min)
+- 3,600,000 ms and more → hours (hr)
 
 Tooltips show human-readable durations (e.g., "5m 50s" instead of "350000 ms").
 
