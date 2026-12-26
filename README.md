@@ -103,8 +103,11 @@ All settings can be controlled via JMeter properties (`-J` flags). In bash, zsh 
 jmeter -n -t test.jmx \
   -Jwebinsight.report.title="Checkout Load Test" \
   -Jwebinsight.report.filename='report_${timestamp}.html' \
-  -Jwebinsight.report.output=/results/reports
+  -Jwebinsight.report.output=results/reports
 ```
+
+In Git Bash give a relative folder or one with its drive letter (`C:/results`): Git Bash rewrites a value that begins
+with `/`.
 
 Windows PowerShell needs each `-J` argument whole in single quotes (`'-Jwebinsight.report.title=Checkout Load Test'`): it
 splits an unquoted one at the first dot, and quotes around the value alone don't stop that. The same settings in a
@@ -121,7 +124,7 @@ Precedence: **`-J` property > GUI field > default.**
 | `webinsight.report.annotations` | Path to `report-annotations.json` (asserts, server asserts, markers, notes) | auto-detected in the output directory |
 | `webinsight.report.serverasserts` | The server asserts in a file of their own: its `serverMetrics` block is judged as if it were in the annotations file, but read on its own: a file that cannot be read costs only its own side, and a `serverMetrics` block left in the annotations file is not read. The listener's **Server Asserts File** field; `build-report --serverasserts`. See [Server asserts](#server-asserts) | none — never auto-detected |
 | `webinsight.report.servermetrics` | The *actual* numbers the server asserts are judged against: a CSV exported from your monitoring tool, which `jmeter -g` collects itself, or the `server-metrics.json` payload `wir-collect` wrote. Read by the `-g -o` step and by the listener's **Rebuild report with server data** button, where it wins over the **Server data (CSV)** field. The listener writes its own report when the run ends, before the server data exists, so at that point it ignores the property (and says so in `jmeter.log`). One `run.properties` can therefore serve both commands. A relative path missing where JMeter runs is looked up beside the JTL. See [Server asserts](#server-asserts) | none — never auto-detected |
-| `webinsight.report.servermetrics.*` | For a CSV, read by `jmeter -g` and the Rebuild button alike: `step`, `clockoffset`, `timezone`, `from`, `layout`, `columns`, `csvcolumns`, `component`, `env`, `scrapeinterval`, `ratewindow` — each the collector's flag of the same name. The last two change nothing for a CSV, whose rows name their metric | none |
+| `webinsight.report.servermetrics.*` | For a CSV, read by `jmeter -g` and the Rebuild button alike: `step`, `clockoffset`, `timezone`, `from`, `layout`, `columns`, `csvcolumns`, `component`, `env`, `scrapeinterval`, `ratewindow` — each the collector's flag of the same name. The last two change nothing for a catalogue metric. An assert whose own query holds `${rateWindow}` is looked up in the CSV under that query with the window filled in (`[1m]` unless one of the two says otherwise) | none |
 | `webinsight.report.baseline` | Path to a baseline, which enables the Compare tab: a JMeter results file, or run data of any tool (`.jsonl` / `.jsonl.gz`), read by content | auto-detected as `baseline.jtl` in the output directory |
 | `webinsight.report.rampup` | Ramp-up duration in ms: the timeline overlay, and the start of the run the server asserts leave out of the time they judge (unless the file sets `collection.excludeRampUp` to `false`) | none |
 | `webinsight.report.rundata` | Also write the run's samples as [run data](docs/Tutorial/18-Run-Data.md) beside the report, in `<name>-run-data.jsonl.gz`: a file `build-report` rebuilds the report from without JMeter, and another run can be compared with | `false` |
@@ -289,12 +292,16 @@ The quotes keep the shell from reading `${timestamp}` as a variable of its own, 
 | bash, zsh, Git Bash | `-Jwebinsight.report.filename='report_${timestamp}.html'` |
 | Windows cmd | `-Jwebinsight.report.filename=report_${timestamp}.html` |
 | Windows PowerShell | `'-Jwebinsight.report.filename=report_${timestamp}.html'` |
-| Docker Compose, in `command:` | `-Jwebinsight.report.filename='report_$${timestamp}.html'` |
+| Docker Compose, `command:` as one line of text | `-Jwebinsight.report.filename='report_$${timestamp}.html'` |
+| Docker Compose, `command:` as a list | `-Jwebinsight.report.filename=report_$${timestamp}.html`, without the quotes: in a list they become part of the name |
 | A Jenkinsfile's `sh '''…'''` | the bash form |
 | A Jenkinsfile's `sh "…"` | `-Jwebinsight.report.filename='report_\${timestamp}.html'` |
 
-In bash or PowerShell, unquoted or in double quotes, `${timestamp}` becomes nothing before JMeter ever sees it and the
+In bash, zsh or Git Bash, unquoted or in double quotes, `${timestamp}` becomes nothing before JMeter ever sees it and the
 report lands as `report_.html`; so it does inside a double-quoted `sh -c "…"`, where the properties file is the way out.
+PowerShell does the same to an argument that stands whole in double quotes. One that is unquoted, or quoted around the
+value only, it cuts at the first dot: the run then ends with `CONFIG ERROR - JMeter received a property named
+"webinsight"` and exit 1.
 In cmd single quotes are part of the text: the plugin cannot use such a name, warns (`Ignoring report filename`; a
 listener run writes that to `jmeter.log`, not to the console), and writes `web-insight-report.html`, over the previous
 run's.

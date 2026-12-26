@@ -805,6 +805,9 @@ elsewhere:
 java "-Dhttps.proxyHost=proxy.example.internal" "-Dhttps.proxyPort=8080" "-Djavax.net.ssl.trustStore=company-ca.p12" "-Djavax.net.ssl.trustStorePassword=changeit" -jar <JMETER_HOME>/lib/ext/jmeter-web-insight-report-X.Y.Z.jar --jtl results.jtl ...
 ```
 
+In Git Bash give the trust store as a relative path or with its drive letter (`C:/certs/company-ca.p12`): Git Bash
+rewrites a value that begins with `/`.
+
 `keytool`, which comes with Java, makes the trust store from the certificate file your company gives you:
 
 ```
@@ -824,6 +827,13 @@ JAVA_TOOL_OPTIONS="-Dhttps.proxyHost=proxy.example.internal -Dhttps.proxyPort=80
 $env:JAVA_TOOL_OPTIONS = "-Dhttps.proxyHost=proxy.example.internal -Dhttps.proxyPort=8080"
 .\wir-collect.bat --jtl results.jtl ...
 Remove-Item Env:JAVA_TOOL_OPTIONS
+```
+
+```
+rem Windows cmd (in a .bat file: call wir-collect.bat ...)
+set "JAVA_TOOL_OPTIONS=-Dhttps.proxyHost=proxy.example.internal -Dhttps.proxyPort=8080"
+wir-collect.bat --jtl results.jtl ...
+set JAVA_TOOL_OPTIONS=
 ```
 
 Java prints the whole variable at every start (`Picked up JAVA_TOOL_OPTIONS: …`), so a password in it ends up in

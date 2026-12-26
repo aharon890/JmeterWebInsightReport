@@ -26,6 +26,9 @@ The report written by the first command opens on **Add the server data**: the wi
 the names to use. With your own servers, export that window from your monitoring tool as
 `server.csv` instead of running `gen-csv.js`.
 
+To give the report a title, put `webinsight.report.title=...` in `run.properties`, which both commands read.
+`jmeter -g` cannot see a title typed in the listener's **Report Title** field.
+
 ## As a script
 
 After the first command, the hooks do the rest. Linux or macOS:
