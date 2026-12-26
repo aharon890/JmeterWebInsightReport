@@ -831,11 +831,12 @@ Remove-Item Env:JAVA_TOOL_OPTIONS
 ```
 
 ```
-rem Windows cmd (in a .bat file: call wir-collect.bat ...)
-set "JAVA_TOOL_OPTIONS=-Dhttps.proxyHost=proxy.example.internal -Dhttps.proxyPort=8080"
-wir-collect.bat --jtl results.jtl ...
-set JAVA_TOOL_OPTIONS=
+rem Windows cmd, the same at the prompt and in a .bat or .cmd file
+cmd /c "set "JAVA_TOOL_OPTIONS=-Dhttps.proxyHost=proxy.example.internal -Dhttps.proxyPort=8080" && wir-collect.bat --jtl results.jtl ..."
 ```
+
+In cmd keep it one line: the variable ends with it, and the collector's exit code is the line's. A
+`set JAVA_TOOL_OPTIONS=` after the collector can end a script with 0 although the collector failed.
 
 Java prints the whole variable at every start (`Picked up JAVA_TOOL_OPTIONS: …`), so a password in it ends up in
 the build's log.
