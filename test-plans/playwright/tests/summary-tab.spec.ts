@@ -49,8 +49,8 @@ test.describe('Summary Tab — Cards & Metrics', () => {
     expect(p95Text).toContain('ms');
     // B10: the value is the whole-run percentile (overall.getP95()), never an average, so the
     // label must not say "Avg".
-    await expect(allCards.nth(4).locator('.card-label')).toContainText('P95, whole run');
-    await expect(allCards.nth(5).locator('.card-label')).toContainText('P99, whole run');
+    await expect(allCards.nth(4).locator('.card-label')).toContainText('95% Line, whole run');
+    await expect(allCards.nth(5).locator('.card-label')).toContainText('99% Line, whole run');
     await expect(page.locator('.summary-card .card-label', { hasText: /Avg P9/ })).toHaveCount(0);
     const throughputText = await allCards.nth(6).locator('.card-value').textContent();
     expect(throughputText).toContain('/s');
@@ -131,17 +131,17 @@ test.describe('Summary Tab — Top 5 Slowest', () => {
     expect(count).toBeLessThanOrEqual(5);
   });
 
-  test('each row has rank, name, p95 value, mean value', async ({ page }) => {
+  test('each row has rank, name, 95% Line, average', async ({ page }) => {
     await loadClean(page, 'E02');
     const firstRow = page.locator('.top-sampler-row').first();
     await expect(firstRow.locator('.top-sampler-rank')).toHaveText('1');
     const name = await firstRow.locator('.top-sampler-name').textContent();
     expect(name!.length).toBeGreaterThan(0);
     const p95 = await firstRow.locator('.top-sampler-value').textContent();
-    expect(p95).toContain('p95:');
+    expect(p95).toContain('95% Line:');
     expect(p95).toContain('ms');
     const mean = await firstRow.locator('.top-sampler-subvalue').textContent();
-    expect(mean).toContain('mean:');
+    expect(mean).toContain('average:');
   });
 
   test('CSV download button exists and clickable without error', async ({ page }) => {

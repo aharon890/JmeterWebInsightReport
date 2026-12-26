@@ -184,7 +184,7 @@ for (const id of REQUIRED_FIXTURES) {
       await page.locator('#samplerFilterList label[data-sampler-name="σ total"]').click();
       await expect(page.locator('#samplerTable tr.total-sampler-row')).toHaveCount(1);
       const { total } = await samplerRows(page);
-      expect(numberIn(total!['Samples']), 'the Σ Total row\'s Samples').toBe(file.totalSamples);
+      expect(numberIn(total!['# Samples']), 'the Σ Total row\'s # Samples').toBe(file.totalSamples);
       expect(numberIn(total!['Errors']), 'the Σ Total row\'s Errors').toBe(file.totalErrors);
       expectRate(numberIn(total!['Error %']), file.totalErrors, file.totalSamples, 'the Σ Total row\'s Error %');
 
@@ -214,7 +214,7 @@ for (const id of REQUIRED_FIXTURES) {
         .toEqual(file.samplers.map(s => s.name).sort());
       for (const s of file.samplers) {
         const row = rows.get(s.name)!.cells;
-        const samples = numberIn(row['Samples']);
+        const samples = numberIn(row['# Samples']);
         const errors = numberIn(row['Errors']);
         expect(samples, `"${s.name}": Samples`).toBe(s.sampleCount);
         expectRate(s.errorRate, errors, samples, `"${s.name}": the CI/CD file's errorRate beside the row's ${errors} errors`);
@@ -236,7 +236,7 @@ for (const id of REQUIRED_FIXTURES) {
         };
         return Array.from(table.tBodies[0].rows).map(r => ({
           name: r.cells[heads.indexOf((window as any).WIR_WORDS.Sampler)].getAttribute('title') || '',
-          samples: current(r.cells[heads.indexOf('Samples')]),
+          samples: current(r.cells[heads.indexOf('# Samples')]),
           errors: current(r.cells[heads.indexOf('Errors')]),
           rate: current(r.cells[heads.indexOf('Error %')]),
         }));
@@ -246,9 +246,9 @@ for (const id of REQUIRED_FIXTURES) {
       for (const c of present) {
         const row = rows.get(c.name);
         expect(row, `"${c.name}" is on the Compare tab, so it has a row in the Samplers table`).toBeDefined();
-        expect(numberIn(c.samples), `"${c.name}": the Compare tab's current Samples`).toBe(numberIn(row!.cells['Samples']));
+        expect(numberIn(c.samples), `"${c.name}": the Compare tab's current # Samples`).toBe(numberIn(row!.cells['# Samples']));
         expect(numberIn(c.errors), `"${c.name}": the Compare tab's current Errors`).toBe(numberIn(row!.cells['Errors']));
-        expectRate(numberIn(c.rate), numberIn(row!.cells['Errors']), numberIn(row!.cells['Samples']), `"${c.name}": the Compare tab's current Error %`);
+        expectRate(numberIn(c.rate), numberIn(row!.cells['Errors']), numberIn(row!.cells['# Samples']), `"${c.name}": the Compare tab's current Error %`);
       }
     });
 
@@ -280,11 +280,11 @@ for (const id of REQUIRED_FIXTURES) {
         const detailHeads = details ? Array.from(details.tHead!.rows[0].cells).map(c => (c.textContent || '').trim()) : [];
         const records = details ? Array.from(details.tBodies[0].rows).filter(r => r.classList.contains('error-row-main')).map(r => ({
           sampler: (r.cells[detailHeads.indexOf((window as any).WIR_WORDS.Sampler)]?.textContent || '').trim(),
-          message: (r.cells[detailHeads.indexOf('Message')]?.textContent || '').trim(),
+          message: (r.cells[detailHeads.indexOf('Response Message')]?.textContent || '').trim(),
         })) : [];
         return {
-          rows: all.filter(r => r !== total).map(r => ({ sampler: r.getAttribute('data-sampler') || '', count: cell(r, 'Count') })),
-          total: total ? { label: cell(total, (window as any).WIR_WORDS.Sampler), count: cell(total, 'Count'), ofSamples: cell(total, '% of All Samples') } : null,
+          rows: all.filter(r => r !== total).map(r => ({ sampler: r.getAttribute('data-sampler') || '', count: cell(r, 'Number of errors') })),
+          total: total ? { label: cell(total, (window as any).WIR_WORDS.Sampler), count: cell(total, 'Number of errors'), ofSamples: cell(total, '% in all samples') } : null,
           bySampler: bar ? (bar.xAxis[0].data as string[]).map((name, i) => ({ name, value: valueOf(bar.series[0].data[i]) })) : null,
           byCode: pie ? (pie.series[0].data as any[]).map(valueOf) : null,
           records,
@@ -357,7 +357,7 @@ for (const id of REQUIRED_FIXTURES) {
       if (noNesting) {
         expect(listed, 'with no nesting, the Errors tab\'s Total is the whole run\'s failures').toBe(file.totalErrors);
         expectRate(numberIn(errorsTab.total!.ofSamples), file.totalErrors, file.totalSamples,
-          'with no nesting, the Total\'s % of All Samples is the whole run\'s error rate');
+          'with no nesting, the Total\'s % in all samples is the whole run\'s error rate');
       }
 
       // Every sampler the tab names can be found: a chip in the filter bar and a row in the Samplers
@@ -404,8 +404,8 @@ async function sigmaTotalRow(page: Page): Promise<Record<string, string>> {
 }
 
 /* The Compare columns that are a figure of a run, by the Samplers table's titles. */
-const COMPARED = ['Samples', 'Errors', 'Error %', 'Mean (ms)', 'Median (ms)', 'P90 (ms)', 'P95 (ms)', 'P99 (ms)',
-  'Min (ms)', 'Max (ms)', 'Throughput', 'Recv KB/s'];
+const COMPARED = ['# Samples', 'Errors', 'Error %', 'Average (ms)', 'Median (ms)', '90% Line (ms)', '95% Line (ms)', '99% Line (ms)',
+  'Min (ms)', 'Max (ms)', 'Throughput', 'Received KB/sec'];
 
 /*
  * A comparison reads each run's whole run, as a JMeter user reads two Aggregate Reports' TOTAL rows side
@@ -452,22 +452,22 @@ for (const id of ['CMP', 'CMP31', 'CMPK', 'CMPH']) {
         expect(row.cells[column]?.now, `the Compare Σ Total row's ${column} is this run's Samplers Σ Total`).toBe(current[column]);
       }
       // The change beside a count is the two runs' counts apart, exactly
-      for (const column of ['Samples', 'Errors']) {
+      for (const column of ['# Samples', 'Errors']) {
         const apart = numberIn(current[column]) - numberIn(baseline[column]);
         const shown = row.cells[column].change === '' ? 0 : numberIn(row.cells[column].change);
         expect(shown, `the change beside ${column}: ${current[column]} against the baseline's ${baseline[column]}`).toBe(apart);
       }
       // Beside a whole-ms figure, within the rounding of the two rows' own whole ms
-      const p95Apart = numberIn(current['P95 (ms)']) - numberIn(baseline['P95 (ms)']);
-      const p95Shown = row.cells['P95 (ms)'].change === '' ? 0 : numberIn(row.cells['P95 (ms)'].change);
-      expect(Math.abs(p95Shown - p95Apart), `the change beside P95: ${current['P95 (ms)']} against ${baseline['P95 (ms)']}`)
+      const p95Apart = numberIn(current['95% Line (ms)']) - numberIn(baseline['95% Line (ms)']);
+      const p95Shown = row.cells['95% Line (ms)'].change === '' ? 0 : numberIn(row.cells['95% Line (ms)'].change);
+      expect(Math.abs(p95Shown - p95Apart), `the change beside the 95% Line: ${current['95% Line (ms)']} against ${baseline['95% Line (ms)']}`)
         .toBeLessThanOrEqual(1);
       // Judged by the thresholds every row is judged by
       const th = await page.evaluate(() => ({
         p95: Number((document.getElementById('thP95') as HTMLInputElement).value),
         errorRate: Number((document.getElementById('thErrorRate') as HTMLInputElement).value),
       }));
-      const p95Up = (numberIn(current['P95 (ms)']) - numberIn(baseline['P95 (ms)'])) * 100 / numberIn(baseline['P95 (ms)']);
+      const p95Up = (numberIn(current['95% Line (ms)']) - numberIn(baseline['95% Line (ms)'])) * 100 / numberIn(baseline['95% Line (ms)']);
       const errorsUp = numberIn(current['Error %']) - numberIn(baseline['Error %']);
       const regression = (th.p95 >= 0 && p95Up > th.p95 + 0.5) || (th.errorRate >= 0 && errorsUp > th.errorRate + 0.01);
       const clear = (th.p95 < 0 || p95Up < th.p95 - 0.5) && (th.errorRate < 0 || errorsUp < th.errorRate - 0.01);
@@ -511,7 +511,7 @@ test.describe('CMPX: a pair of two tools reads each run\'s whole run on each sid
       expect(row.cells[column]?.base, `the Compare Σ Total row's ${column}: the baseline's Samplers Σ Total`).toBe(baseline[column]);
       expect(row.cells[column]?.now, `the Compare Σ Total row's ${column}: this run's Samplers Σ Total`).toBe(current[column]);
     }
-    for (const column of ['Samples', 'Errors']) {
+    for (const column of ['# Samples', 'Errors']) {
       expect(numberIn(row.cells[column].change), `the difference under ${column}`)
         .toBe(numberIn(current[column]) - numberIn(baseline[column]));
     }

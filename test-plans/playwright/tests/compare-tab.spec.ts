@@ -265,7 +265,7 @@ test.describe('Compare Tab — a k6 run against a k6 baseline (CMPK)', () => {
     await expect(table.locator('.cmp-pair')).toHaveCount(0);
   });
 
-  test('[R] k6 measures no bytes: Recv KB/s reads "not measured", never 0 and never a change', async ({ page }) => {
+  test('[R] k6 measures no bytes: Received KB/sec reads "not measured", never 0 and never a change', async ({ page }) => {
     await loadClean(page, 'CMPK');
     await withSigmaTotal(page);
     await switchTab(page, 'compare');
@@ -389,10 +389,10 @@ test.describe('Compare Tab — a k6 run against a JMeter baseline (CMPX)', () =>
     expect(await box.textContent()).not.toMatch(/Regressions|Improvements|No significant changes/);
     const lines = await box.locator('.what-changed-request').allTextContents();
     expect(lines.length).toBeGreaterThan(0);
-    expect(lines.some(l => /only in the baseline \(\d+ samples, mean \d+ ms\)/.test(l))).toBe(true);
-    expect(lines.some(l => /only in this run \(\d+ samples, mean \d+ ms\)/.test(l))).toBe(true);
+    expect(lines.some(l => /only in the baseline \(\d+ samples, average \d+ ms\)/.test(l))).toBe(true);
+    expect(lines.some(l => /only in this run \(\d+ samples, average \d+ ms\)/.test(l))).toBe(true);
     // one sample is one sample (K2's setup and cleanup requests ran once)
     expect(lines.some(l => /\(1 samples/.test(l)), 'no "1 samples"').toBe(false);
-    expect(lines.some(l => /only in this run \(1 sample, mean \d+ ms\)/.test(l))).toBe(true);
+    expect(lines.some(l => /only in this run \(1 sample, average \d+ ms\)/.test(l))).toBe(true);
   });
 });

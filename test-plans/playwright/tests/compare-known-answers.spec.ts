@@ -68,7 +68,7 @@ async function readTable(page: Page): Promise<Row[]> {
   }));
 }
 
-/** The colour the docs give a change: Samples neutral, Throughput and Recv better up, every other column better down. */
+/** The colour the docs give a change: # Samples neutral, Throughput and Received KB/sec better up, every other column better down. */
 function classOf(column: string, change: string): string {
   if (column === 'samples') return 'delta-neutral';
   const down = change.startsWith('-');

@@ -23,8 +23,8 @@ Checked, exactly:
 
 With --report-html (the report's page): each Samplers row as the page writes it against the text the
 Aggregate Report's own table shows in that row, cell by cell (the referee's shown_* columns, drawn by
-JMeter's own model and renderers): Samples, Median, 90/95/99%, Min, Max, Error %, Throughput and
-Received/Sent KB/s read as JMeter writes them. Two stated exceptions: Mean is the exact mean rounded to
+JMeter's own model and renderers): # Samples, Median, 90/95/99% Line, Min, Max, Error %, Throughput and
+Received/Sent KB/sec read as JMeter writes them. Two stated exceptions: Average is the exact mean rounded to
 whole ms, where the table cuts the decimals off (B8, the owner's decision, 2026-10), and Throughput's unit
 is written "/s" where JMeter writes "/sec" ("/min" and "/hour" alike).
 
@@ -175,16 +175,16 @@ def read_sampler_table(path):
     return parser.titles, parser.rows
 
 
-# The page's column -> the referee's column. Mean and Throughput carry their stated exceptions.
-TABLE_COLUMNS = [('Samples', 'shown_samples'), ('Mean (ms)', 'mean'), ('Median (ms)', 'shown_median'),
-                 ('P90 (ms)', 'shown_p90'), ('P95 (ms)', 'shown_p95'), ('P99 (ms)', 'shown_p99'),
+# The page's column -> the referee's column. Average and Throughput carry their stated exceptions.
+TABLE_COLUMNS = [('# Samples', 'shown_samples'), ('Average (ms)', 'mean'), ('Median (ms)', 'shown_median'),
+                 ('90% Line (ms)', 'shown_p90'), ('95% Line (ms)', 'shown_p95'), ('99% Line (ms)', 'shown_p99'),
                  ('Min (ms)', 'shown_min'), ('Max (ms)', 'shown_max'), ('Error %', 'shown_error_pct'),
-                 ('Throughput', 'shown_throughput'), ('Recv KB/s', 'shown_received_kb'),
-                 ('Sent KB/s', 'shown_sent_kb')]
+                 ('Throughput', 'shown_throughput'), ('Received KB/sec', 'shown_received_kb'),
+                 ('Sent KB/sec', 'shown_sent_kb')]
 
 
 # A Sample field the run's notMeasured can name -> the Samplers column it decides (data-model.md Run.notMeasured)
-NOT_MEASURED_COLUMNS = {'bytes': 'Recv KB/s', 'sentBytes': 'Sent KB/s'}
+NOT_MEASURED_COLUMNS = {'bytes': 'Received KB/sec', 'sentBytes': 'Sent KB/sec'}
 NOT_MEASURED = 'not measured'
 
 
@@ -205,7 +205,7 @@ def read_not_measured(path):
 
 def as_jmeter_writes(column, referee_row):
     """The text the page must show for this column, from the referee's row."""
-    if column == 'Mean (ms)':
+    if column == 'Average (ms)':
         # B8: the exact mean rounded half up to whole ms (FormatUtil.formatMillis); the table truncates
         return str(math.floor(float(referee_row['mean']) + 0.5))
     if column == 'Throughput':
@@ -242,7 +242,7 @@ def compare_table(fixture, titles, page_rows, table, not_measured=frozenset()):
                 continue
             if shown == want:
                 add(name, 'shown ' + column, 'PASS', shown, want, 'written as the Aggregate Report writes it')
-            elif column == 'Mean (ms)':
+            elif column == 'Average (ms)':
                 add(name, 'shown ' + column, 'FAIL', shown, want,
                     f"the mean {referee_row['mean']} rounded (B8); the Aggregate Report's table shows {referee_row['shown_average']}")
             else:

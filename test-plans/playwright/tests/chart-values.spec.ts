@@ -323,9 +323,9 @@ async function topFiveDiffs(page: Page, rows: any[], topLabels: string[]): Promi
     if (String(i + 1) !== row.rank) out.push(`Top 5 row ${i + 1}: ranked "${row.rank}"`);
     if (!r) { out.push(`Top 5 row ${i + 1}: "${row.name}" is no top-level sampler of the run`); return; }
     if (r.p95 !== ranked[i].p95) out.push(`Top 5 row ${i + 1}: ${row.name} has P95 ${r.p95}, where rank ${i + 1} by P95 is ${ranked[i].p95}`);
-    if (row.p95 !== `p95: ${r.p95} ms`) out.push(`Top 5 ${row.name}: "${row.p95}", the results file gives p95: ${r.p95} ms`);
+    if (row.p95 !== `95% Line: ${r.p95} ms`) out.push(`Top 5 ${row.name}: "${row.p95}", the results file gives 95% Line: ${r.p95} ms`);
     const mean = Math.floor(r.mean + 0.5);
-    if (row.mean !== `mean: ${mean} ms`) out.push(`Top 5 ${row.name}: "${row.mean}", the results file gives mean: ${mean} ms`);
+    if (row.mean !== `average: ${mean} ms`) out.push(`Top 5 ${row.name}: "${row.mean}", the results file gives average: ${mean} ms`);
     if ((r.errors > 0) !== (row.errors != null)) out.push(`Top 5 ${row.name}: errors shown "${row.errors}", the results file counts ${r.errors}`);
   });
   const names = listed.map((r) => r.name || '');
@@ -419,7 +419,7 @@ test.describe('Charts draw what the results file says (E33, designed)', () => {
     await page.click('#percentileToggle .filter-toggle-btn[data-metric="responseTime"]');
     diffs.push(...await timelineDiffs(page, rows, 'throughput-chart', 'throughput'));
     diffs.push(...await timelineDiffs(page, rows, 'error-rate-chart', 'errorRate'));
-    diffs.push(...await timelineDiffs(page, rows, 'bytes-throughput-chart', 'receivedBytes', (l) => l + ' (Recv)'));
+    diffs.push(...await timelineDiffs(page, rows, 'bytes-throughput-chart', 'receivedBytes', (l) => l + ' (Received)'));
     diffs.push(...await timelineDiffs(page, rows, 'bytes-throughput-chart', 'sentBytes', (l) => l + ' (Sent)'));
     diffs.push(...await scatterDiffs(page, rows));
     expect(diffs, show(diffs)).toEqual([]);
@@ -611,7 +611,7 @@ test.describe('Planted faults: each check fails on a page that draws one thing w
   }
 
   test('[C] planted: a Top 5 row\'s P95 written one ms low', async ({ page }, testInfo) => {
-    const file = mutant('E33', '<span class="top-sampler-value">p95: 5000 ms</span>', '<span class="top-sampler-value">p95: 4999 ms</span>', testInfo.outputPath('planted'), 'top5-p95');
+    const file = mutant('E33', '<span class="top-sampler-value">95% Line: 5000 ms</span>', '<span class="top-sampler-value">95% Line: 4999 ms</span>', testInfo.outputPath('planted'), 'top5-p95');
     await open(page, file);
     const top = await topFiveDiffs(page, rows, oracle.labelsOf(rows));
     expect(top.diffs.length).toBeGreaterThan(0);

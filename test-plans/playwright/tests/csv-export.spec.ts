@@ -56,23 +56,23 @@ test.describe('CSV Export — Sampler Statistics Table', () => {
     await loadClean(page, 'E02');
     await switchTab(page, 'samplers');
     const { header, rows } = readTable(await downloadCsv(page, page.locator('#samplerTable-csv')));
-    expect(header).toEqual(['Sampler', 'Samples', 'Errors', 'Error %', 'Mean (ms)', 'Median (ms)', 'P90 (ms)', 'P95 (ms)',
-      'P99 (ms)', 'Min (ms)', 'Max (ms)', 'Throughput', 'Recv KB/s', 'Sent KB/s', 'Apdex']);
+    expect(header).toEqual(['Sampler', '# Samples', 'Errors', 'Error %', 'Average (ms)', 'Median (ms)', '90% Line (ms)', '95% Line (ms)',
+      '99% Line (ms)', 'Min (ms)', 'Max (ms)', 'Throughput', 'Received KB/sec', 'Sent KB/sec', 'Apdex']);
 
     const samplers: any[] = await dataOf(page, 'samplers');
     expect(samplers.length).toBeGreaterThan(1);
     expect(rows.map((r) => r['Sampler']).sort()).toEqual(samplers.map((s) => s.name).sort());
     for (const s of samplers) {
       const row = rows.find((r) => r['Sampler'] === s.name)!;
-      expect([row['Samples'], row['Errors']], s.name).toEqual([String(s.count), String(s.errorCount)]);
+      expect([row['# Samples'], row['Errors']], s.name).toEqual([String(s.count), String(s.errorCount)]);
       expectFigure(row['Error %'], (100 * s.errorCount) / s.count, 2, '%', s.name + ' Error %');
-      expectFigure(row['Mean (ms)'], s.exact?.mean ?? s.mean, 0, '', s.name + ' Mean');
-      const whole: [string, number][] = [['Median (ms)', s.median], ['P90 (ms)', s.p90], ['P95 (ms)', s.p95],
-        ['P99 (ms)', s.p99], ['Min (ms)', s.min], ['Max (ms)', s.max]];
+      expectFigure(row['Average (ms)'], s.exact?.mean ?? s.mean, 0, '', s.name + ' Average');
+      const whole: [string, number][] = [['Median (ms)', s.median], ['90% Line (ms)', s.p90], ['95% Line (ms)', s.p95],
+        ['99% Line (ms)', s.p99], ['Min (ms)', s.min], ['Max (ms)', s.max]];
       for (const [column, value] of whole) expectFigure(row[column], value, 0, '', `${s.name} ${column}`);
       expectRate(row['Throughput'], s.throughput, s.name + ' Throughput');
-      expectFigure(row['Recv KB/s'], (s.exact?.receivedBytesPerSec ?? s.receivedBytesPerSec) / 1024, 2, '', s.name + ' Recv KB/s');
-      expectFigure(row['Sent KB/s'], (s.exact?.sentBytesPerSec ?? s.sentBytesPerSec) / 1024, 2, '', s.name + ' Sent KB/s');
+      expectFigure(row['Received KB/sec'], (s.exact?.receivedBytesPerSec ?? s.receivedBytesPerSec) / 1024, 2, '', s.name + ' Received KB/sec');
+      expectFigure(row['Sent KB/sec'], (s.exact?.sentBytesPerSec ?? s.sentBytesPerSec) / 1024, 2, '', s.name + ' Sent KB/sec');
       expectFigure(row['Apdex'], s.apdex, 3, '', s.name + ' Apdex');
     }
   });
@@ -140,16 +140,16 @@ test.describe('CSV Export — Top 5 Slowest', () => {
       samplers.reduce((a: any, b: any) => (b.p95 < a.p95 ? b : a)).mean = 100000;
     });
     const { header, rows } = readTable(await downloadCsv(page, page.locator('#tab-summary .table-csv-btn').first()));
-    expect(header).toEqual(['Rank', 'Sampler', 'P95 (ms)', 'Mean (ms)', 'P99 (ms)', 'Samples', 'Error %']);
+    expect(header).toEqual(['Rank', 'Sampler', '95% Line (ms)', 'Average (ms)', '99% Line (ms)', '# Samples', 'Error %']);
     const samplers: any[] = await dataOf(page, 'samplers');
     expect(rows.map((r) => r['Rank'])).toEqual(['1', '2', '3', '4', '5']);
-    expect(rows.map((r) => Number(r['P95 (ms)']))).toEqual(samplers.map((s) => s.p95).sort((a, b) => b - a).slice(0, 5));
+    expect(rows.map((r) => Number(r['95% Line (ms)']))).toEqual(samplers.map((s) => s.p95).sort((a, b) => b - a).slice(0, 5));
     for (const row of rows) {
       const s = samplers.find((x) => x.name === row['Sampler']);
-      expectFigure(row['P95 (ms)'], s.p95, 2, '', s.name + ' P95');
-      expectFigure(row['Mean (ms)'], s.mean, 2, '', s.name + ' Mean');
-      expectFigure(row['P99 (ms)'], s.p99, 2, '', s.name + ' P99');
-      expect(row['Samples'], s.name).toBe(String(s.count));
+      expectFigure(row['95% Line (ms)'], s.p95, 2, '', s.name + ' 95% Line');
+      expectFigure(row['Average (ms)'], s.mean, 2, '', s.name + ' Average');
+      expectFigure(row['99% Line (ms)'], s.p99, 2, '', s.name + ' 99% Line');
+      expect(row['# Samples'], s.name).toBe(String(s.count));
       expectFigure(row['Error %'], (100 * s.errorCount) / s.count, 2, '', s.name + ' Error %');
     }
   });
@@ -160,15 +160,15 @@ test.describe('CSV Export — the Errors tab', () => {
     await loadClean(page, 'E02');
     await switchTab(page, 'errors');
     const { header, rows } = readTable(await downloadCsv(page, page.locator('#errorDetailsTable-csv')));
-    expect(header).toEqual(['Time', 'Sampler', 'Code', 'Class', 'Message', 'Thread']);
+    expect(header).toEqual(['Time', 'Sampler', 'Response Code', 'Class', 'Response Message', 'Thread Name']);
     const records: any[] = await dataOf(page, 'errorRecords');
     const zone: string = await dataOf(page, 'reportTimeZone');
     expect(records.length).toBeGreaterThan(1);
     expect(rows).toEqual(records.map((r) => ({
       Time: inZone(r.timestamp, zone).slice(11) + '.' + String(r.timestamp % 1000).padStart(3, '0'),
-      Sampler: r.sampler, Code: r.code, Class: r.errorClassLabel,
+      Sampler: r.sampler, 'Response Code': r.code, Class: r.errorClassLabel,
       // a failed 2xx's "OK" says nothing: the type of error stands there (E1)
-      Message: r.messageMeaningless ? r.errorType : r.message, Thread: r.thread,
+      'Response Message': r.messageMeaningless ? r.errorType : r.message, 'Thread Name': r.thread,
     })));
   });
 
@@ -176,7 +176,7 @@ test.describe('CSV Export — the Errors tab', () => {
     await loadClean(page, 'E02');
     await switchTab(page, 'errors');
     const { header, rows } = readTable(await downloadCsv(page, page.locator('#errorSummaryTable-csv')));
-    expect(header).toEqual(['Sampler', 'Response Code', 'Type of error', 'Class', 'Count', '% of Errors', '% of All Samples']);
+    expect(header).toEqual(['Sampler', 'Response Code', 'Type of error', 'Class', 'Number of errors', '% in errors', '% in all samples']);
     // Counted here from the records, which hold every error of this run
     expect(await dataOf(page, 'errorRecordsTruncated')).toBeFalsy();
     const records: any[] = await dataOf(page, 'errorRecords');
@@ -186,13 +186,13 @@ test.describe('CSV Export — the Errors tab', () => {
       const key = JSON.stringify([r.sampler, r.code, r.errorType, r.errorClassLabel]);
       groups.set(key, (groups.get(key) || 0) + 1);
     }
-    const said = rows.map((r) => [JSON.stringify([r['Sampler'], r['Response Code'], r['Type of error'], r['Class']]), Number(r['Count'])]);
+    const said = rows.map((r) => [JSON.stringify([r['Sampler'], r['Response Code'], r['Type of error'], r['Class']]), Number(r['Number of errors'])]);
     expect(Object.fromEntries(said)).toEqual(Object.fromEntries(groups));
     expect(rows.length).toBe(groups.size);
     for (const r of rows) {
-      const n = Number(r['Count']), where = `${r['Sampler']} ${r['Response Code']}`;
-      expectFigure(r['% of Errors'], (100 * n) / records.length, 2, '%', where + ' % of Errors');
-      expectFigure(r['% of All Samples'], (100 * n) / requests, 2, '%', where + ' % of All Samples');
+      const n = Number(r['Number of errors']), where = `${r['Sampler']} ${r['Response Code']}`;
+      expectFigure(r['% in errors'], (100 * n) / records.length, 2, '%', where + ' % in errors');
+      expectFigure(r['% in all samples'], (100 * n) / requests, 2, '%', where + ' % in all samples');
     }
   });
 
@@ -212,14 +212,14 @@ test.describe('CSV Export — the Errors tab', () => {
     const sampler = 'GET /search?q=a,b;"c" \'d\'', message = 'line one, "quoted"\nline two\n""';
     const rows = await errorDetailsWith(page, sampler, message);
     expect(rows.length).toBe((await dataOf(page, 'errorRecords')).length);
-    expect([rows[0]['Sampler'], rows[0]['Message']]).toEqual([sampler, message]);
+    expect([rows[0]['Sampler'], rows[0]['Response Message']]).toEqual([sampler, message]);
   });
 
   test('[C/R] spaces at the ends of a name and a message come back as they were', async ({ page }) => {
     // F-387, open: the error tables' CSV trims each cell. Expected to fail until that is repaired; then drop this line.
     test.fail();
     const rows = await errorDetailsWith(page, ' GET /spaced ', ' spaced out  ');
-    expect([rows[0]['Sampler'], rows[0]['Message']]).toEqual([' GET /spaced ', ' spaced out  ']);
+    expect([rows[0]['Sampler'], rows[0]['Response Message']]).toEqual([' GET /spaced ', ' spaced out  ']);
   });
 });
 
@@ -229,8 +229,8 @@ test.describe('CSV Export — Comparison Table', () => {
     await switchTab(page, 'compare');
     await page.waitForTimeout(300);
     const { header, rows } = readTable(await downloadCsv(page, page.locator('#comparisonTable-csv')));
-    expect(header).toEqual(['Sampler', 'Status', 'Samples', 'Errors', 'Error %', 'Mean (ms)', 'Median (ms)', 'P90 (ms)',
-      'P95 (ms)', 'P99 (ms)', 'Min (ms)', 'Max (ms)', 'Throughput', 'Recv KB/s']);
+    expect(header).toEqual(['Sampler', 'Status', '# Samples', 'Errors', 'Error %', 'Average (ms)', 'Median (ms)', '90% Line (ms)',
+      '95% Line (ms)', '99% Line (ms)', 'Min (ms)', 'Max (ms)', 'Throughput', 'Received KB/sec']);
     const samplers: any[] = await dataOf(page, 'samplers');
     const diffs: any[] = await dataOf(page, 'comparisonDiffs');
     // CMP compares one plan with itself, so both runs have every sampler
@@ -240,16 +240,16 @@ test.describe('CSV Export — Comparison Table', () => {
       const d = diffs.find((x) => x.name === s.name);
       expect(row['Status'], s.name).toBe(d.regression ? 'REGRESSION' : 'OK');
       // The change against the baseline, a small number beside the figure on screen, is not in the cell
-      expect([row['Samples'], row['Errors']], s.name).toEqual([String(s.count), String(s.errorCount)]);
+      expect([row['# Samples'], row['Errors']], s.name).toEqual([String(s.count), String(s.errorCount)]);
       expectFigure(row['Error %'], (100 * s.errorCount) / s.count, 2, '%', s.name + ' Error %');
-      // Mean, throughput and KB/s from the two-decimal figures this table is given, which can read one unit off the
+      // Average, throughput and KB/sec from the two-decimal figures this table is given, which can read one unit off the
       // run's own (F-173, open): compare-known-answers.spec.ts holds that difference, this test the file.
-      expectFigure(row['Mean (ms)'], d.currMean, 0, '', s.name + ' Mean');
-      const whole: [string, number][] = [['Median (ms)', s.median], ['P90 (ms)', s.p90], ['P95 (ms)', s.p95],
-        ['P99 (ms)', s.p99], ['Min (ms)', s.min], ['Max (ms)', s.max]];
+      expectFigure(row['Average (ms)'], d.currMean, 0, '', s.name + ' Average');
+      const whole: [string, number][] = [['Median (ms)', s.median], ['90% Line (ms)', s.p90], ['95% Line (ms)', s.p95],
+        ['99% Line (ms)', s.p99], ['Min (ms)', s.min], ['Max (ms)', s.max]];
       for (const [column, value] of whole) expectFigure(row[column], value, 0, '', `${s.name} ${column}`);
       expectRate(row['Throughput'], d.currThroughput, s.name + ' Throughput');
-      expectFigure(row['Recv KB/s'], d.currRecvKBs, 2, '', s.name + ' Recv KB/s');
+      expectFigure(row['Received KB/sec'], d.currRecvKBs, 2, '', s.name + ' Received KB/sec');
     }
   });
 });

@@ -151,13 +151,13 @@
   "applyRule": "Under each set the rows named in regressions read REGRESSION, 'gone' reads REMOVED and stays a regression, 'new' reads NEW, every other row and the Σ Total row read OK.",
   "whatChanged": {
     "regressionsCount": 8,
-    "firstRegression": "baseline of 0 (+100.0% Mean, +100.0% P95, +100.0% P99)",
-    "secondRegression": "p95 up 10.1 percent (+10.1% P95)",
+    "firstRegression": "baseline of 0 (+100.0% Average, +100.0% on the 95% Line, +100.0% on the 99% Line)",
+    "secondRegression": "p95 up 10.1 percent (+10.1% on the 95% Line)",
     "thirdRegression": "errors up 2.004 points (+2.0 points Error %)",
     "more": "…and 5 more",
-    "improvements": ["p95 down 10 percent (-10.0% P95)"],
+    "improvements": ["p95 down 10 percent (-10.0% on the 95% Line)"],
     "newSamplers": ["new"],
-    "afterP95Alone": { "regressionsCount": 3, "entries": ["baseline of 0 (+100.0% P95)", "p95 up 10.1 percent (+10.1% P95)", "gone (removed)"], "first": "baseline of 0 (+100.0% P95)" }
+    "afterP95Alone": { "regressionsCount": 3, "entries": ["baseline of 0 (+100.0% on the 95% Line)", "p95 up 10.1 percent (+10.1% on the 95% Line)", "gone (removed)"], "first": "baseline of 0 (+100.0% on the 95% Line)" }
   },
   "known": [
     {"test": "page", "candidate": "C-0127", "difference": "\"rounded twice\" mean: expected \"100\", read \"101\""},

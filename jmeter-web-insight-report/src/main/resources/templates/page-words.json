@@ -47,7 +47,7 @@
       "other": "transaction"
     },
     "Thread": {
-      "jmeter": "Thread",
+      "jmeter": "Thread Name",
       "k6": "VU",
       "other": "User"
     },
@@ -97,9 +97,9 @@
       "other": "The Apdex also counts the requests inside a transaction or another request: {samples} samples."
     },
     "meanTitle": {
-      "jmeter": "The mean response time, rounded to the nearest ms. JMeter's Aggregate Report shows the same mean with its decimals cut off (4.86 ms reads 4), its HTML report with two decimals (4.86).",
-      "k6": "The mean response time, rounded to the nearest ms. Numbers follow JMeter's Aggregate Report rules.",
-      "other": "The mean response time, rounded to the nearest ms. Numbers follow JMeter's Aggregate Report rules."
+      "jmeter": "The average response time, rounded to the nearest ms. JMeter's Aggregate Report shows the same average with its decimals cut off (4.86 ms reads 4), its HTML report with two decimals (4.86).",
+      "k6": "The average response time, rounded to the nearest ms. Numbers follow JMeter's Aggregate Report rules.",
+      "other": "The average response time, rounded to the nearest ms. Numbers follow JMeter's Aggregate Report rules."
     },
     "errorsTransactionNote": {
       "jmeter": "This tab counts failed requests, as JMeter's HTML report does: a transaction's own result is left out, because its failure is the failure of a request inside it. The Error Rate on the Summary tab counts failed transactions, as JMeter's Aggregate Report does.",
@@ -172,9 +172,9 @@
       "other": "{tool}'s file has whole-second times: each request's start and end are known to the second only, so the per-second figures and the run's window are approximate."
     },
     "regressionThresholdsTitle": {
-      "jmeter": "Configure when a sampler is flagged as REGRESSION in the comparison table.\n\nEach metric defines a threshold: if the change exceeds it, the sampler is marked REGRESSION.\n\nP95/P99/Mean: percentage increase vs baseline (e.g., 10 = flag if P95 grew by more than 10%).\nError rate: absolute increase in error percentage (e.g., 2 = flag if errors grew by more than 2%).\nThroughput: percentage decrease vs baseline.\n\nSet to -1 to disable a metric. Click Apply to re-evaluate without regenerating the report.",
-      "k6": "Configure when a request is flagged as REGRESSION in the comparison table.\n\nEach metric defines a threshold: if the change exceeds it, the request is marked REGRESSION.\n\nP95/P99/Mean: percentage increase vs baseline (e.g., 10 = flag if P95 grew by more than 10%).\nError rate: absolute increase in error percentage (e.g., 2 = flag if errors grew by more than 2%).\nThroughput: percentage decrease vs baseline.\n\nSet to -1 to disable a metric. Click Apply to re-evaluate without regenerating the report.",
-      "other": "Configure when a request is flagged as REGRESSION in the comparison table.\n\nEach metric defines a threshold: if the change exceeds it, the request is marked REGRESSION.\n\nP95/P99/Mean: percentage increase vs baseline (e.g., 10 = flag if P95 grew by more than 10%).\nError rate: absolute increase in error percentage (e.g., 2 = flag if errors grew by more than 2%).\nThroughput: percentage decrease vs baseline.\n\nSet to -1 to disable a metric. Click Apply to re-evaluate without regenerating the report."
+      "jmeter": "Configure when a sampler is flagged as REGRESSION in the comparison table.\n\nEach metric defines a threshold: if the change exceeds it, the sampler is marked REGRESSION.\n\n95% Line, 99% Line and Average: percentage increase vs baseline (e.g., 10 = flag if the 95% Line grew by more than 10%).\nError rate: absolute increase in error percentage (e.g., 2 = flag if errors grew by more than 2%).\nThroughput: percentage decrease vs baseline.\n\nSet to -1 to disable a metric. Click Apply to re-evaluate without regenerating the report.",
+      "k6": "Configure when a request is flagged as REGRESSION in the comparison table.\n\nEach metric defines a threshold: if the change exceeds it, the request is marked REGRESSION.\n\n95% Line, 99% Line and Average: percentage increase vs baseline (e.g., 10 = flag if the 95% Line grew by more than 10%).\nError rate: absolute increase in error percentage (e.g., 2 = flag if errors grew by more than 2%).\nThroughput: percentage decrease vs baseline.\n\nSet to -1 to disable a metric. Click Apply to re-evaluate without regenerating the report.",
+      "other": "Configure when a request is flagged as REGRESSION in the comparison table.\n\nEach metric defines a threshold: if the change exceeds it, the request is marked REGRESSION.\n\n95% Line, 99% Line and Average: percentage increase vs baseline (e.g., 10 = flag if the 95% Line grew by more than 10%).\nError rate: absolute increase in error percentage (e.g., 2 = flag if errors grew by more than 2%).\nThroughput: percentage decrease vs baseline.\n\nSet to -1 to disable a metric. Click Apply to re-evaluate without regenerating the report."
     },
     "toolThresholds": {
       "jmeter": "Thresholds",
@@ -277,19 +277,19 @@
       "other": "only in this run"
     },
     "compareOneSided": {
-      "jmeter": "{samples} samples, mean {mean} ms",
-      "k6": "{samples} samples, mean {mean} ms",
-      "other": "{samples} samples, mean {mean} ms"
+      "jmeter": "{samples} samples, average {mean} ms",
+      "k6": "{samples} samples, average {mean} ms",
+      "other": "{samples} samples, average {mean} ms"
     },
     "compareOneSidedOne": {
-      "jmeter": "1 sample, mean {mean} ms",
-      "k6": "1 sample, mean {mean} ms",
-      "other": "1 sample, mean {mean} ms"
+      "jmeter": "1 sample, average {mean} ms",
+      "k6": "1 sample, average {mean} ms",
+      "other": "1 sample, average {mean} ms"
     },
     "compareRequestChange": {
-      "jmeter": "mean {meanBase} → {meanCurrent} ms ({meanChange}), P95 {p95Base} → {p95Current} ms ({p95Change})",
-      "k6": "mean {meanBase} → {meanCurrent} ms ({meanChange}), P95 {p95Base} → {p95Current} ms ({p95Change})",
-      "other": "mean {meanBase} → {meanCurrent} ms ({meanChange}), P95 {p95Base} → {p95Current} ms ({p95Change})"
+      "jmeter": "average {meanBase} → {meanCurrent} ms ({meanChange}), 95% Line {p95Base} → {p95Current} ms ({p95Change})",
+      "k6": "average {meanBase} → {meanCurrent} ms ({meanChange}), 95% Line {p95Base} → {p95Current} ms ({p95Change})",
+      "other": "average {meanBase} → {meanCurrent} ms ({meanChange}), 95% Line {p95Base} → {p95Current} ms ({p95Change})"
     },
     "compareBaselineSeries": {
       "jmeter": "{baseline} baseline",

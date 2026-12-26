@@ -3,9 +3,9 @@ import * as fs from 'fs';
 import { loadClean, switchTab, expectNoJsErrors, getReportPath } from './helpers';
 
 const EXPECTED_HEADERS = [
-  'Sampler', 'Samples', 'Errors', 'Error %',
-  'Mean (ms)', 'Median (ms)', 'P90 (ms)', 'P95 (ms)', 'P99 (ms)',
-  'Min (ms)', 'Max (ms)', 'Throughput', 'Recv KB/s', 'Sent KB/s', 'Apdex',
+  'Sampler', '# Samples', 'Errors', 'Error %',
+  'Average (ms)', 'Median (ms)', '90% Line (ms)', '95% Line (ms)', '99% Line (ms)',
+  'Min (ms)', 'Max (ms)', 'Throughput', 'Received KB/sec', 'Sent KB/sec', 'Apdex',
 ];
 
 async function goSamplers(page: Page, testId = 'E02') {
@@ -42,7 +42,7 @@ test.describe('Samplers Tab — Table defaults', () => {
   test('15 column headers present and all visible', async ({ page }) => {
     await goSamplers(page);
     const headers = await visibleHeaders(page);
-    expect(headers.length).toBe(15);   // the Aggregate Report's columns, Sent KB/s included (B8), plus Apdex
+    expect(headers.length).toBe(15);   // the Aggregate Report's columns, Sent KB/sec included (B8), plus Apdex
     for (const name of EXPECTED_HEADERS) {
       expect(headers).toContain(name);
     }
@@ -154,20 +154,20 @@ test.describe('Samplers Tab — Sort CRUD', () => {
 
     const nameBefore = await firstDataRow().getAttribute('data-sampler');
 
-    // Click "Samples" header to sort ascending
-    await page.locator('#samplerTable thead th', { hasText: 'Samples' }).click();
+    // Click "# Samples" header to sort ascending
+    await page.locator('#samplerTable thead th', { hasText: '# Samples' }).click();
     await page.waitForTimeout(300);
     const nameAfterFirst = await firstDataRow().getAttribute('data-sampler');
     // Rows should have reordered (or at least sorting was applied)
     // Note: if data row with fewest samples was already first, name could be same
     // so we check the header got a sort indicator instead
-    const headerSort = await page.locator('#samplerTable thead th', { hasText: 'Samples' }).getAttribute('aria-sort');
+    const headerSort = await page.locator('#samplerTable thead th', { hasText: '# Samples' }).getAttribute('aria-sort');
     expect(headerSort).toBe('ascending');
 
     // Click again to reverse sort
-    await page.locator('#samplerTable thead th', { hasText: 'Samples' }).click();
+    await page.locator('#samplerTable thead th', { hasText: '# Samples' }).click();
     await page.waitForTimeout(300);
-    const headerSortDesc = await page.locator('#samplerTable thead th', { hasText: 'Samples' }).getAttribute('aria-sort');
+    const headerSortDesc = await page.locator('#samplerTable thead th', { hasText: '# Samples' }).getAttribute('aria-sort');
     expect(headerSortDesc).toBe('descending');
 
     // The first row after desc sort should be different from after asc sort

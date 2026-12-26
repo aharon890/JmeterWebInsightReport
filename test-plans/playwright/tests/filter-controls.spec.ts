@@ -135,7 +135,7 @@ test.describe('Line Thickness CRUD', () => {
  * ============================================================ */
 
 test.describe('Metric Toggle CRUD', () => {
-  test('[R] Default: Mean (data-metric="responseTime") is active', async ({ page }) => {
+  test('[R] Default: Average (data-metric="responseTime") is active', async ({ page }) => {
     await loadClean(page, 'E02');
     const meanBtn = page.locator('#percentileToggle .filter-toggle-btn[data-metric="responseTime"]');
     await expect(meanBtn).toHaveClass(/active/);

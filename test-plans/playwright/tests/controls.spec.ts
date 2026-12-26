@@ -682,7 +682,7 @@ async function chooseEverything(page: Page): Promise<void> {
   await page.mouse.down();
   await page.mouse.move(hb.x + 60, hb.y + hb.height / 2, { steps: 5 });
   await page.mouse.up();
-  await page.locator(`${samplersTable} thead th button`, { hasText: 'P95' }).first().click();
+  await page.locator(`${samplersTable} thead th button`, { hasText: '95% Line' }).first().click();
   await page.locator('#samplerTable-columns').click();
   await page.locator('#samplerTable-columns-menu label', { hasText: 'Max (ms)' }).locator('input').uncheck();
   await page.keyboard.press('Escape');

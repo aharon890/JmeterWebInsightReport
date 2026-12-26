@@ -35,7 +35,7 @@ test.describe('Compare Apply keeps Java\'s regression rule [CMP]', () => {
     });
     expect(r.regression).toBe(true);
     expect(r.summary).toContain('Gone sampler (removed)');
-    expect(r.summary).not.toContain('Gone sampler ( P95)');
+    expect(r.summary).not.toContain('Gone sampler ( on the 95% Line)');
   });
 
   test('a baseline P95 of 0 followed by any increase is +100% on Apply, as in Java', async ({ page }) => {
@@ -174,7 +174,7 @@ test.describe('Copy that used to say what the code does not [E25]', () => {
       (window as any).copySummaryAsHtml();
       return copied;
     });
-    expect(html).toContain('P95, whole run');
+    expect(html).toContain('95% Line, whole run');
     expect(html).not.toMatch(/P95, whole run\s*(PASS|WARN|FAIL)/);
   });
 
@@ -183,6 +183,6 @@ test.describe('Copy that used to say what the code does not [E25]', () => {
     const src = await page.content();
     expect(src).not.toContain('nothing is hidden');
     expect(src).not.toContain('drop it next to the JTL');
-    expect(src).toContain('received KB/s and apdex seed as');
+    expect(src).toContain('received KB/sec and apdex seed as');
   });
 });

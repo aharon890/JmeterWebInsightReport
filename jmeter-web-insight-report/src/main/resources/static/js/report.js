@@ -557,6 +557,21 @@ var LS_COL_ORDER = 'wir_columnOrder';
 var LS_FILTER_ROWS = 'wir_filterRowsState';
 var LS_COL_WIDTHS = 'wir_columnWidths';
 
+/* What the page calls each figure: the word JMeter's Aggregate Report uses, with the unit in brackets where the word names
+   none. The one copy for the code: the CSV downloads and Columns menus, the Compare table, What Changed, Generate from run
+   and the ⊕ beside a number read it. The template writes the same words in its headings, and
+   js-unit/column-names.test.js holds the two together and to JMeter's own. */
+var FIGURE_NAMES = {
+    samples: '# Samples', errors: 'Errors', errorPct: 'Error %', mean: 'Average (ms)', median: 'Median (ms)',
+    p90: '90% Line (ms)', p95: '95% Line (ms)', p99: '99% Line (ms)', min: 'Min (ms)', max: 'Max (ms)',
+    throughput: 'Throughput', recv: 'Received KB/sec', sent: 'Sent KB/sec', apdex: 'Apdex'
+};
+
+/* A figure's name in a sentence or beside a number that carries its own unit: "95% Line", never "95% Line (ms)". */
+function figureWord(id) {
+    return FIGURE_NAMES[id].replace(' (ms)', '');
+}
+
 /* Column order for drag-and-drop reorder */
 var columnOrder = null; // null means default order
 
@@ -1798,8 +1813,8 @@ function buildPerSamplerSeries(data, metric, overrideMetric) {
 }
 
 function getMetricLabel() {
-    var labels = { responseTime: 'Mean', p50: 'P50', p90: 'P90', p95: 'P95', p99: 'P99', max: 'Max' };
-    return labels[currentMetric] || 'Mean';
+    var labels = { responseTime: figureWord('mean'), p50: 'P50', p90: 'P90', p95: 'P95', p99: 'P99', max: 'Max' };
+    return labels[currentMetric] || labels.responseTime;
 }
 
 /* ============================================================
@@ -2303,7 +2318,7 @@ function initBytesThroughputChart(data) {
         var recvData = perSampler[name].receivedBytes;
         if (recvData) {
             series.push({
-                name: name + ' (Recv)',
+                name: name + ' (Received)',
                 type: 'line',
                 data: zipTimeSeries(data.timestamps, recvData, aggOptsForMetric('receivedBytes')),
                 smooth: true,
@@ -2333,7 +2348,7 @@ function initBytesThroughputChart(data) {
         var totalRecv = totalSeriesFor(data, 'receivedBytes');
         var totalSent = totalSeriesFor(data, 'sentBytes');
         var hasRecv = !!totalRecv, hasSent = !!totalSent;
-        if (hasRecv) series.push({ name: TOTAL_SAMPLER_NAME + ' (Recv)', type: 'line', data: zipTimeSeries(data.timestamps, totalRecv, aggOptsForMetric('receivedBytes')), smooth: true, symbol: 'none', lineStyle: { width: lineThickness + 1, type: 'dashed' }, itemStyle: { color: getTotalColor() }, z: 10 });
+        if (hasRecv) series.push({ name: TOTAL_SAMPLER_NAME + ' (Received)', type: 'line', data: zipTimeSeries(data.timestamps, totalRecv, aggOptsForMetric('receivedBytes')), smooth: true, symbol: 'none', lineStyle: { width: lineThickness + 1, type: 'dashed' }, itemStyle: { color: getTotalColor() }, z: 10 });
         if (hasSent) series.push({ name: TOTAL_SAMPLER_NAME + ' (Sent)', type: 'line', data: zipTimeSeries(data.timestamps, totalSent, aggOptsForMetric('sentBytes')), smooth: true, symbol: 'none', lineStyle: { width: lineThickness + 1, type: 'dashed', opacity: 0.6 }, itemStyle: { color: getTotalColor() }, z: 10 });
     }
 
@@ -3130,8 +3145,8 @@ function buildErrorSummaryTotalRow() {
         if (c === labelCol) {
             td.textContent = shown.length === rows.length
                 ? 'Total' : 'Total (' + shown.length + ' of ' + rows.length + ' rows)';
-            td.title = 'The sum of the rows shown: % of Errors is their share of all '
-                + errors + ' errors, % of All Samples their share of all '
+            td.title = 'The sum of the rows shown: % in errors is their share of all '
+                + errors + ' errors, % in all samples their share of all '
                 + samples + ' samples. Rows the search, a closed group or a × hides '
                 + 'are not in it.';
         }
@@ -4193,9 +4208,9 @@ function initSamplerTable(data) {
             return typeof v === 'number' && isFinite(v) ? v : null;
         };
     };
-    var column = function (id, label, field) {
+    var column = function (id, named, field) {
         /* ascending first, as the table always sorted and JMeter's dashboard sorts */
-        return { id: String(id), label: label, value: figure(field),
+        return { id: String(id), label: FIGURE_NAMES[named], value: figure(field),
             text: function (tr) { return cellText(tr, String(id)); } };
     };
     var verdict = function (tr) {
@@ -4220,12 +4235,12 @@ function initSamplerTable(data) {
         key: name,
         companions: samplerCompanionRows,
         columns: [{ id: '0', label: W('Sampler'), value: name, text: name },
-            column(1, 'Samples', 'count'), column(2, 'Errors', 'errorCount'), column(3, 'Error %', 'errorRate'),
-            column(4, 'Mean (ms)', 'mean'), column(5, 'Median (ms)', 'median'), column(6, 'P90 (ms)', 'p90'),
-            column(7, 'P95 (ms)', 'p95'), column(8, 'P99 (ms)', 'p99'), column(9, 'Min (ms)', 'min'),
-            column(10, 'Max (ms)', 'max'), column(11, 'Throughput', 'throughput'),
-            column(12, 'Recv KB/s', 'receivedBytesPerSec'), column(13, 'Sent KB/s', 'sentBytesPerSec'),
-            column(14, 'Apdex', 'apdex')],
+            column(1, 'samples', 'count'), column(2, 'errors', 'errorCount'), column(3, 'errorPct', 'errorRate'),
+            column(4, 'mean', 'mean'), column(5, 'median', 'median'), column(6, 'p90', 'p90'),
+            column(7, 'p95', 'p95'), column(8, 'p99', 'p99'), column(9, 'min', 'min'),
+            column(10, 'max', 'max'), column(11, 'throughput', 'throughput'),
+            column(12, 'recv', 'receivedBytesPerSec'), column(13, 'sent', 'sentBytesPerSec'),
+            column(14, 'apdex', 'apdex')],
         search: function (tr) { return samplerRowText(tr); },
         status: verdict,
         statusOrder: ['FAIL', 'WARN', 'PASS'],
@@ -4417,7 +4432,7 @@ function toggleTransactionChildrenVisibility(on) {
 var DETAIL_CHART_TYPES = [
     { key: 'histogram', label: 'Response Time Distribution' },
     { key: 'responseTime', label: 'Response Time Over Time' },
-    { key: 'bytes', label: 'Bytes (Recv / Sent)' },
+    { key: 'bytes', label: 'Bytes (Received / Sent)' },
     { key: 'throughput', label: 'Throughput Over Time' },
     { key: 'errorRate', label: 'Error Rate Over Time' },
     { key: 'connectLatency', label: 'Connect Time & Latency' },
@@ -5117,8 +5132,8 @@ function initErrorTables() {
                     tr.getAttribute('data-error-type')].join(' ');
             },
             columns: [textColumn('sampler', W('Sampler'), { hideable: false }), textColumn('code', 'Response Code'),
-                textColumn('type', 'Type of error'), textColumn('class', 'Class'), numberColumn('count', 'Count'),
-                numberColumn('pctErrors', '% of Errors'), numberColumn('pctSamples', '% of All Samples')],
+                textColumn('type', 'Type of error'), textColumn('class', 'Class'), numberColumn('count', 'Number of errors'),
+                numberColumn('pctErrors', '% in errors'), numberColumn('pctSamples', '% in all samples')],
             search: function (tr) { return tr.textContent; },
             nameOf: function (tr) { return tr.getAttribute('data-sampler'); },
             groupings: {
@@ -5150,8 +5165,8 @@ function initErrorTables() {
                 return out;
             },
             columns: [textColumn('time', 'Time', { value: function (tr) { return Number(tr.getAttribute('data-time')); } }),
-                textColumn('sampler', W('Sampler')), textColumn('code', 'Code'), textColumn('class', 'Class'),
-                textColumn('message', 'Message'), textColumn('thread', W('Thread'))],
+                textColumn('sampler', W('Sampler')), textColumn('code', 'Response Code'), textColumn('class', 'Class'),
+                textColumn('message', 'Response Message'), textColumn('thread', W('Thread'))],
             search: function (tr) { return tr.textContent; },
             nameOf: function (tr) { return tr.getAttribute('data-sampler'); },
             groupings: {
@@ -5284,14 +5299,11 @@ var CMP_VALUE = {
 };
 
 function comparisonColumns() {
-    var labels = { samples: 'Samples', errors: 'Errors', errorPct: 'Error %', mean: 'Mean (ms)', median: 'Median (ms)',
-        p90: 'P90 (ms)', p95: 'P95 (ms)', p99: 'P99 (ms)', min: 'Min (ms)', max: 'Max (ms)', throughput: 'Throughput',
-        recv: 'Recv KB/s' };
     return [{ id: 'name', label: W('Sampler'), hideable: false, value: function (d) { return d.name; }, text: function (d) { return d.name; } },
         { id: 'status', label: 'Status', value: function (d) { return comparisonStatus(d); },
             text: function (d) { return comparisonStatus(d) || ''; } }]
         .concat(CMP_FIGURES.map(function (c) {
-            return { id: c, label: labels[c], firstDir: 'desc',
+            return { id: c, label: FIGURE_NAMES[c], firstDir: 'desc',
                 value: function (d) {
                     if (d.removed) return null;
                     if (c === 'recv' && isNotMeasured('bytes')) return null;
@@ -5777,8 +5789,8 @@ function copySummaryAsHtml() {
         var value = card.querySelector('.card-value');
         var label = card.querySelector('.card-label');
         if (value && label) {
-            /* The P95/P99 labels carry the gate's mini badge, which its own title calls "not a
-               verdict on this whole-run figure"; copied as text it read "P95, whole run FAIL". The
+            /* The 95% and 99% Line labels carry the gate's mini badge, which its own title calls "not a
+               verdict on this whole-run figure"; copied as text it read "95% Line, whole run FAIL". The
                copy is the numbers only — Copy Verdict is the verdict. */
             var bare = label.cloneNode(true);
             bare.querySelectorAll('.assert-badge-mini').forEach(function (b) { b.remove(); });
@@ -5793,7 +5805,7 @@ function copySummaryAsHtml() {
     var top5Html = '';
     if (top5Rows.length > 0) {
         top5Html = '<h3>Top 5 Slowest ' + W('Samplers') + '</h3><table border="1" cellpadding="4" cellspacing="0" style="border-collapse:collapse;">' +
-            '<tr><th>#</th><th>' + W('Sampler') + '</th><th>P95</th><th>Mean</th></tr>';
+            '<tr><th>#</th><th>' + W('Sampler') + '</th><th>' + figureWord('p95') + '</th><th>' + figureWord('mean') + '</th></tr>';
         top5Rows.forEach(function (row) {
             var rank = row.querySelector('.top-sampler-rank');
             var name = row.querySelector('.top-sampler-name');
@@ -7569,18 +7581,18 @@ function whatChangedRequestText(d) {
 /**
  * What made a compared row a regression, as What Changed names it: every figure that crossed its threshold, in the
  * Compare table's column order, the error rate in points and the others in percent of the baseline
- * ("+6.7 points Error %, +12.0% Mean"). The change is read as Apply judges it (comparisonPctIncrease), so a rise from
+ * ("+6.7 points Error %, +12.0% Average, +10.1% on the 95% Line"). The change is read as Apply judges it (comparisonPctIncrease), so a rise from
  * a baseline of 0 is +100%.
  */
 function regressionFigures(diff) {
     var crossed = diff.crossed || [];
     var signed = function (v) { return (v > 0 ? '+' : '') + v.toFixed(1); };
     var change = {
-        errorRate: function () { return signed(diff.deltaErrorRate) + ' points Error %'; },
-        mean: function () { return signed(comparisonPctIncrease(diff.currMean, diff.deltaMean)) + '% Mean'; },
-        p95: function () { return signed(comparisonPctIncrease(diff.currP95, diff.deltaP95)) + '% P95'; },
-        p99: function () { return signed(comparisonPctIncrease(diff.currP99, diff.deltaP99)) + '% P99'; },
-        throughput: function () { return signed(comparisonPctIncrease(diff.currThroughput, diff.deltaThroughput)) + '% Throughput'; }
+        errorRate: function () { return signed(diff.deltaErrorRate) + ' points ' + figureWord('errorPct'); },
+        mean: function () { return signed(comparisonPctIncrease(diff.currMean, diff.deltaMean)) + '% ' + figureWord('mean'); },
+        p95: function () { return signed(comparisonPctIncrease(diff.currP95, diff.deltaP95)) + '% on the ' + figureWord('p95'); },
+        p99: function () { return signed(comparisonPctIncrease(diff.currP99, diff.deltaP99)) + '% on the ' + figureWord('p99'); },
+        throughput: function () { return signed(comparisonPctIncrease(diff.currThroughput, diff.deltaThroughput)) + '% ' + figureWord('throughput'); }
     };
     return Object.keys(change).filter(function (m) { return crossed.indexOf(m) !== -1; })
         .map(function (m) { return change[m](); }).join(', ');
@@ -7643,8 +7655,7 @@ function initWhatChanged(data) {
     var total = data.comparisonTotal;
     var twoTools = comparisonTwoTools(data);
     if (total && total.baselineOverall) {
-        var heads = ['', 'Samples', 'Errors', 'Error %', 'Mean (ms)', 'Median (ms)', 'P90 (ms)', 'P95 (ms)',
-            'P99 (ms)', 'Min (ms)', 'Max (ms)', 'Throughput', 'Recv KB/s'];
+        var heads = [''].concat(CMP_FIGURES.map(function (c) { return FIGURE_NAMES[c]; }));
         /* each run's whole run with its own tool's "not measured": the baseline's tool may not be this run's (spec 004) */
         var runRow = function (run, label, figures, notMeasured) {
             return '<tr data-run="' + run + '"><td>' + escapeHtml(label) + '</td>' +
@@ -7698,7 +7709,7 @@ function initWhatChanged(data) {
         html += '<span class="status-badge badge-pass" style="font-size:0.65rem;padding:2px 8px;margin-right:6px;">Improvements (' + improvements.length + ')</span>';
         var topImp = improvements.slice(0, 3);
         var impNames = topImp.map(function (d) {
-            return escapeHtml(truncateName(d.name)) + ' (' + fmtPct(d.p95PctChange) + ' P95)';
+            return escapeHtml(truncateName(d.name)) + ' (' + fmtPct(d.p95PctChange) + ' on the ' + figureWord('p95') + ')';
         });
         html += impNames.join(', ');
         if (improvements.length > 3) html += ', \u2026and ' + (improvements.length - 3) + ' more';
@@ -7854,7 +7865,7 @@ function exportTop5SlowestCsv() {
     if (!globalChartData || !globalChartData.samplers) return;
     var sorted = globalChartData.samplers.slice().sort(function (a, b) { return (b.p95 || 0) - (a.p95 || 0); });
     var top5 = sorted.slice(0, 5);
-    var headers = ['Rank', W('Sampler'), 'P95 (ms)', 'Mean (ms)', 'P99 (ms)', 'Samples', 'Error %'];
+    var headers = ['Rank', W('Sampler')].concat(['p95', 'mean', 'p99', 'samples', 'errorPct'].map(function (c) { return FIGURE_NAMES[c]; }));
     var rows = top5.map(function (s, i) {
         return [i + 1, s.name, fmtNum(s.p95, 2), fmtNum(s.mean, 2), fmtNum(s.p99, 2),
             s.count, fmtNum(s.errorRate, 2)];
@@ -16096,30 +16107,16 @@ WIR.asserts = (function () {
 
     /* ---------------------------------------------------------------- table cells */
 
-    /* Header text to metric name. Anything absent — Recv KB/s — has no assertable
-       counterpart and gets no button rather than a button that cannot work. */
-    var COLUMN_METRICS = {
-        'Samples': 'sampleCount',
-        'Errors': 'errorCount',
-        'Error %': 'errorRate',
-        'Mean (ms)': 'mean',
-        /* p50, not "median": that is the canonical name MetricRef resolves both spellings
-           to, and the one the editor's metric list offers. Seeding "median" left the form
-           with a metric its own dropdown did not contain. */
-        'Median (ms)': 'p50',
-        'P90 (ms)': 'p90',
-        'P95 (ms)': 'p95',
-        'P99 (ms)': 'p99',
-        'Min (ms)': 'min',
-        'Max (ms)': 'max',
-        'Throughput': 'throughput',
-        /* Now assertable, and named in the unit the column is headed with rather than the bytes
-           the payload carries — see MetricRef.Unit.KILOBYTES_PER_SECOND. This column used to be
-           the documented example of "no assertable counterpart, so no button that cannot work". */
-        'Recv KB/s': 'receivedKbPerSec',
-        'Sent KB/s': 'sentKbPerSec',
-        'Apdex': 'apdex'
-    };
+    /* Header text to metric name. A column absent here gets no button rather than a button that cannot work.
+       median is p50, not "median": that is the canonical name MetricRef resolves both spellings to, and the one
+       the editor's metric list offers. Seeding "median" left the form with a metric its own dropdown did not
+       contain. The byte rates are named in the unit their column is headed with rather than the bytes the payload
+       carries (MetricRef.Unit.KILOBYTES_PER_SECOND). */
+    var COLUMN_METRICS = {};
+    [['samples', 'sampleCount'], ['errors', 'errorCount'], ['errorPct', 'errorRate'], ['mean', 'mean'],
+        ['median', 'p50'], ['p90', 'p90'], ['p95', 'p95'], ['p99', 'p99'], ['min', 'min'], ['max', 'max'],
+        ['throughput', 'throughput'], ['recv', 'receivedKbPerSec'], ['sent', 'sentKbPerSec'], ['apdex', 'apdex']
+    ].forEach(function (c) { COLUMN_METRICS[FIGURE_NAMES[c[0]]] = c[1]; });
 
     /**
      * Put a ⊕ on every assertable metric cell of the samplers table.
@@ -16837,9 +16834,10 @@ WIR.asserts = (function () {
         }).join('');
 
         return '<table class="wir-wz-table" id="wizardSamplerTable">' +
-            '<thead><tr><th></th><th>' + W('Sampler') + '</th><th class="wir-num">Samples</th>' +
-            '<th class="wir-num">Err %</th><th class="wir-num">p95</th>' +
-            '<th class="wir-num">Thr</th></tr></thead><tbody>' +
+            '<thead><tr><th></th><th>' + W('Sampler') + '</th>' +
+            ['samples', 'errorPct', 'p95', 'throughput'].map(function (c) {
+                return '<th class="wir-num">' + figureWord(c) + '</th>';
+            }).join('') + '</tr></thead><tbody>' +
             (rows || '<tr><td colspan="6" class="wir-muted wir-wz-none">' +
                 'No ' + W('sampler') + ' matches that filter.</td></tr>') +
             '</tbody></table>';
@@ -16933,7 +16931,7 @@ WIR.asserts = (function () {
             '</span></div>' +
             '<div class="wir-wz-box" id="wizardMetrics">' + groups + '</div>' +
             '<p class="wir-hint">Every metric the gate can evaluate for a ' + W('sampler') + '. Direction is ' +
-            'inferred: throughput, received KB/s and apdex seed as <em>fail below</em>, ' +
+            'inferred: throughput, received KB/sec and apdex seed as <em>fail below</em>, ' +
             'everything else as ' +
             '<em>fail above</em>.</p>' +
             '</div>';
@@ -18189,6 +18187,8 @@ WIR.asserts = (function () {
         /* The key of the first row whose rule is judged under `id` — for specs, which name rules
            by id while every row handler takes a row key (rowKeys). Null when none is. */
         _keyOf: keyOfId,
+        /* Which metric a Requests column asserts, by its heading: what js-unit holds to the template's headings. */
+        _columnMetrics: COLUMN_METRICS,
         /* The table body the tab draws, as markup: what js-unit reads each row's key and handlers
            from, with no DOM. */
         _rulesBody: function () { return rulesBody(); },

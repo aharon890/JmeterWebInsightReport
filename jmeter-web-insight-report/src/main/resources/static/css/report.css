@@ -567,6 +567,19 @@ label.checked .sampler-checkbox-box {
     vertical-align: bottom;
 }
 
+/* A one-line heading beside a two-line one is only as tall as its text: this makes the rest of its cell the button too,
+   as the pointer over it says. The cell is the containing block (.stats-table thead th), and its resize edge lies above. */
+#samplerTable thead th .wir-sort-btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+}
+
+/* "# Samples" is one word to the reader: never a "#" alone above "Samples". */
+#samplerTable thead th[data-col-id="1"] .wir-sort-btn {
+    white-space: nowrap;
+}
+
 .sampler-name-cell {
     display: flex;
     align-items: center;
