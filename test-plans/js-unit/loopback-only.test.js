@@ -5,7 +5,8 @@
  * an address (JMeter 5.6.3, HttpMirrorServer.java line 143). E36's plan started one, so for the length of every push
  * gate anyone on the same network could reach it, while its log line said 127.0.0.1. The plan opens the socket itself
  * now, on the loopback address, and gives each connection to JMeter's own HttpMirrorThread. This reads every plan, so
- * the class cannot come back, nor a server socket that names no address.
+ * the class cannot come back, nor a server socket that names no address, nor a plan's own words that say the opposite of
+ * what it does: E36's comment still said "every interface" after its mirror had stopped listening there.
  */
 'use strict';
 
@@ -32,6 +33,13 @@ test('no test plan opens a port to the network', () => {
     assert.ok(plans.length > 20, plans.length + ' plans read');
     const bad = plans.flatMap((f) => openToTheNetwork(fs.readFileSync(path.join(PLANS, f), 'utf8')).map((s) => f + ': ' + s));
     assert.deepStrictEqual(bad, []);
+});
+
+test('no plan says in its comment that it listens on every interface', () => {
+    const plans = fs.readdirSync(PLANS).filter((f) => f.endsWith('.jmx'));
+    const comment = (f) => (fs.readFileSync(path.join(PLANS, f), 'utf8').match(/<stringProp name="TestPlan\.comments">([^<]*)</) || [])[1] || '';
+    assert.ok(/mirror/i.test(comment('http-mirror-test.jmx')), 'the comment of http-mirror-test.jmx was not read');
+    assert.deepStrictEqual(plans.filter((f) => /every interface|all interfaces|0\.0\.0\.0/i.test(comment(f))), []);
 });
 
 test('the rule sees each way to do it, and passes the loopback address', () => {
