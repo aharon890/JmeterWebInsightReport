@@ -32,11 +32,14 @@ import java.util.Set;
  * </ol>
  * The rest is {@link Kind#NOT_KNOWN}: the file can be read either way.
  *
- * <p>Each row is decided by itself or by its neighbours, so a file cut short, or one that two runs were written to, does
- * not turn the others over. Times are compared with a millisecond to spare, by which JMeter's clock may step back or
- * forth between two samples. When they are further apart than that, the clock was set or two threads wrote under one name,
- * and only the numbers count. All that is remembered is bounded, but for three bits a row, and for the open ones of more
- * places than {@link #PLACES_REMEMBERED} their line and name.
+ * <p>Each row is decided by itself or by its neighbours, so a file cut short does not turn the others over. A second run
+ * written to such a file can: its first row on a thread then seems to follow a transaction whose steps were cut off, and
+ * so to prove that it held nothing. Where the second run begins is not looked for.
+ *
+ * <p>Times are compared with a millisecond to spare, by which JMeter's clock may step back or forth between two samples.
+ * When they are further apart than that, the clock was set or two threads wrote under one name, and only the numbers
+ * count. All that is remembered is bounded, but for three bits a row, and for the open ones of more places than
+ * {@link #PLACES_REMEMBERED} their line and name.
  *
  * <p>One instance per file, fed every row in file order from the first transaction's on.
  */

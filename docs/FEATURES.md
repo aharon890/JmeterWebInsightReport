@@ -364,14 +364,22 @@ file and is right in all of these cases:
   transaction apart: when all steps are scripts (JSR223, Debug Sampler) that take 0 ms, or when one transaction lies
   right around another one and nothing else, with scripts inside. The latency of requests tells nearly always.
 - **A file without the `IdleTime` column** (`jmeter.save.saveservice.idle_time=false`) does not say how long its
-  transactions waited. That matters only for such script steps: more of their transactions can be read either way.
+  transactions waited. That matters only for such script steps: more of their transactions can be read either way. A
+  failed transaction can also be judged wrongly, so that a few of its steps or the samples after it are lost or counted
+  twice, mostly with the note, not always. Keep `jmeter.save.saveservice.idle_time` on, as it is by default.
 - **A file that was sorted by its time stamps** no longer has the rows in the order JMeter wrote them. WIR sees that when
   several threads ran, or when a transaction stands amid its steps; then only what a transaction's own row says is certain,
   and the note counts the others. A sorted file of one thread whose steps all take about a millisecond shows neither: a few
   samples too many or too few there, and no note.
 - **Two runs, or two computers, mixed row by row in one file under the same thread names** cannot be told apart by the
-  rows. The totals can be wrong, and the note counts only the transactions beside requests that overlap. Files of two runs
-  one after the other are read right.
+  rows. The totals can be wrong, and the note counts only the transactions beside requests that overlap.
+- **A second run written to the results file of one that was cut short** (JMeter adds to a file that is there). Complete
+  runs of a plan one after the other are read right. After a run that was killed, the file has transactions whose steps
+  are missing, and WIR does not see where the second run begins. Steps of transactions with a parent sample can then be
+  counted twice, in both runs and without a note, where one transaction lies right around another with only scripts of a
+  few milliseconds inside. The same can happen when the runs are of two plans that use one transaction name with
+  **Generate parent sample** and without. Give every run a results file of its own, or start it with `jmeter -f`, which
+  deletes the old results file and the old web report folder first.
 - **A sampler that the plan itself names like its request's next sub-result,** right after that request, can be read as
   one when it takes no more than a millisecond: `Login-0` of 0 ms after a `Login` of 0 ms, or `Login-2` of 1 ms after a
   `Login` with one redirect.
