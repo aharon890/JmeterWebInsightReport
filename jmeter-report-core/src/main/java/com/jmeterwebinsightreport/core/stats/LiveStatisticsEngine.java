@@ -578,8 +578,9 @@ public class LiveStatisticsEngine {
         }
         metadata.setTotalSamples(totalSamples.get());
         metadata.setTotalErrors(totalErrors.get());
-        metadata.setSecondRun(secondRunFinder.find());
         ActiveThreads.Total threads = activeThreads.total();
+        // Engines that cannot be told apart count their own threads each: more threads than one count are no sign then
+        metadata.setSecondRun(threads.known ? secondRunFinder.find() : null);
         metadata.setTotalThreads(threads.max);
         metadata.setTotalThreadsKnown(threads.known);
         metadata.setComputersApart(threads.computersApart);

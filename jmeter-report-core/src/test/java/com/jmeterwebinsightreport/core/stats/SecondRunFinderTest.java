@@ -325,6 +325,25 @@ class SecondRunFinderTest {
         }
     }
 
+    /**
+     * The same two, their rows merged by time: a thread's name has two samples at one moment. Before a pause that both make,
+     * the last row is of the one that has a single thread left, and the other one's three come back after it.
+     */
+    @Test
+    void twoJMetersMergedByTime() {
+        SecondRunFinder finder = new SecondRunFinder();
+        for (long jmeter : new long[]{T0, T0 + 50}) {
+            for (int user = 1; user <= 3; user++) {
+                finder.add(3, jmeter + 10 * user, jmeter + 10 * user + 100, null, "Users 1-" + user, false);
+            }
+        }
+        finder.add(1, T0 + 200, T0 + 300, null, "Users 1-1", false);
+        for (int user = 1; user <= 3; user++) {
+            finder.add(3, T0 + 30_000 + 10 * user, T0 + 30_100 + 10 * user, null, "Users 1-" + user, false);
+        }
+        assertNull(finder.find());
+    }
+
     @Test
     void rowsThatNameNoThreadOrCountNoneShowNothing() {
         SecondRunFinder finder = new SecondRunFinder();

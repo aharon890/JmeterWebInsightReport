@@ -67,7 +67,7 @@ final class EnginesByName {
     private static final int ROWS_BETWEEN = 20;
     /** Two times of one JVM may differ by this much from what they should be: rounded, or read at a tick of the clock. */
     private static final long ROUNDED_MS = 2;
-    private static final long TICK_MS = 20;
+    static final long TICK_MS = 20;
     /** Two samples run side by side when it is for a tenth of their time: a small step of the clock cannot look like it. */
     private static final int SHARE = 10;
     /** bzm - Parallel Controller: the parent thread's name stands in front, and {@code allThreads} counts the parent alone. */

@@ -31,6 +31,7 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * The threads of a run on several engines are the threads of all of them together.
@@ -510,6 +511,16 @@ class DistributedThreadsTest {
         assertEquals(false, data.getMetadata().isTotalThreadsKnown());
         assertEquals(NotJudged.NO_VALUE, judged(data, Predicate.Op.LT, 4).notJudged());
         assertEquals(Collections.nCopies(3, 0), new ArrayList<>(line(data).values()).subList(0, 3), "no line either");
+    }
+
+    /** F-859: a pause that both make is no second run. The number of the one's threads says nothing of the other's. */
+    @Test
+    void enginesThatCannotBeToldApartAreNotCalledTwoRuns() throws IOException {
+        ReportData data = read(new Rows()
+                .group("", "Buyers", 1, 3, 3, 0, 4000, 100).group("", "Sellers", 1, 4, 4, 50, 4000, 100)
+                .group("", "Buyers", 1, 3, 3, 34_000, 38_000, 100).group("", "Sellers", 1, 4, 4, 34_050, 38_000, 100));
+        assertNoNumber(data);
+        assertNull(data.getMetadata().getSecondRun());
     }
 
     @Test

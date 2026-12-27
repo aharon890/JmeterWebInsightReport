@@ -407,7 +407,12 @@ file and counts right in all of these cases:
   of one user, one whose users have all started before its first sample ends, when the run before it was killed, and one
   of another plan. A file without the thread counts shows nothing either. Where the names of the thread groups differ in
   front of a dash (`API-Browse` and `Web-Buy`), they can be of several computers, as JMeter puts a remote computer's name
-  there. Each group is then looked at by itself, and a second run can go unseen.
+  there. Each group is then looked at by itself, and a second run can go unseen. Where WIR says that it cannot tell the
+  JMeter engines of a file apart, it says nothing of a second run. The note can be wrong in two rare cases. One is a
+  file with the results of two JMeters that ran at the same time, sorted by time, with the same thread names and no Hostname
+  column, when no two users of one name had a request at the same moment. The other is a run with a pause between its setUp
+  or tearDown Thread Group and another group of the same name: JMeter gives the threads of both the same names, so they look
+  like threads that came back.
 - **A run that ended while users were inside a transaction with a parent sample.** That happens when the test's time is up,
   after Stop or Shutdown, and when a thread stops itself after an error. When the transaction's last step before the end
   took 0 ms (a JSR223 or Debug Sampler), that step can count once more, for each user who was inside one, and no note says

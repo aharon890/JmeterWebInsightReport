@@ -22,7 +22,9 @@ import java.util.stream.Collectors;
  *
  * <p>It is said only when it is certain for one JMeter. Not seen are a second run of one user, one that starts all its users
  * at once behind a run that was killed, and one of another plan: the rows of these are those of a pause. Nothing is said of
- * a file whose threads go back in time either: it holds JMeters that ran side by side, each with a count of its own.
+ * a file whose threads go back in time or have two samples at one moment: it holds JMeters that ran side by side, each with
+ * a count of its own. Two of these whose threads never met are still called two runs, and so is a run whose setUp or
+ * tearDown group has a main one's name, as JMeter numbers the groups of each part from 1.
  */
 final class SecondRunFinder {
 
@@ -55,17 +57,22 @@ final class SecondRunFinder {
             this.number = name.substring(groupName.length() + 1);
         }
 
-        /** @return whether the sample ended before the thread's latest one began */
-        boolean goesBack(long start, long end) {
+        /**
+         * @return whether the sample is of another JMeter than the thread's latest one, as a thread runs one at a time: it
+         * ended before that one began, or each ran for more than a tick of the clock without the other, and both together
+         */
+        boolean isOfAnotherJMeter(long start, long end) {
             firstEnd = Math.min(firstEnd, end);
             lastStart = Math.max(lastStart, start);
             if (start >= sampleStart && end <= sampleEnd) {
                 return false;
             }
-            boolean back = end < sampleStart;
+            boolean another = end < sampleStart
+                    || start > sampleStart + EnginesByName.TICK_MS && start + EnginesByName.TICK_MS < sampleEnd
+                            && end > sampleEnd + EnginesByName.TICK_MS;
             sampleStart = start;
             sampleEnd = end;
-            return back;
+            return another;
         }
 
         /**
@@ -150,7 +157,7 @@ final class SecondRunFinder {
         }
         String computer = hostname == null ? "" : hostname;
         OneThread thread = threads.computeIfAbsent(computer + '\n' + threadName, k -> new OneThread(computer, threadName, dash));
-        if (thread.goesBack(start, end) || threads.size() > MOST_THREADS) {
+        if (thread.isOfAnotherJMeter(start, end) || threads.size() > MOST_THREADS) {
             clear();
             gaveUp = true;
             return;
