@@ -231,6 +231,60 @@ class BuildReportTest {
     }
 
     /**
+     * F-835: three of WIR's settings do nothing here, though the help said "any webinsight.* setting": nothing said so.
+     * One line each, with what to use instead, and the report as without them.
+     */
+    @Test
+    void theThreeSettingsThatDoNothingHereAreEachSaidOnce() throws Exception {
+        String runData = jmeterRunData("plain").getPath();
+        Path out = tmp.resolve("said");
+        String[] settings = {"--property", "webinsight.report.rundata=true", "--property",
+                "webinsight.report.output=" + tmp.resolve("elsewhere"), "--property", "webinsight.error.body.maxsize=10"};
+        assertEquals(0, run(with(settings, "--run-data", runData, "--out", out.toString())), err());
+        List<String> lines = err().lines().collect(Collectors.toList());
+        assertEquals(3, lines.size(), err());
+        for (String line : lines) {
+            assertTrue(line.startsWith("WEB-INSIGHT-REPORT: WARNING - "), line);
+            assertTrue(line.contains(" does nothing on build-report: "), line);
+        }
+        assertTrue(err().contains("webinsight.report.rundata") && err().contains("--run-data"), err());
+        assertTrue(err().contains("webinsight.report.output") && err().contains("--out"), err());
+        assertTrue(err().contains("webinsight.error.body.maxsize"), err());
+        assertFalse(Files.exists(tmp.resolve("elsewhere")));
+
+        // A shared properties file that asks for nothing is not warned about
+        errBytes.reset();
+        File shared = Files.writeString(tmp.resolve("run.properties"), "webinsight.report.rundata=false\n"
+                + "webinsight.report.output=\nwebinsight.error.body.maxsize=\n").toFile();
+        assertEquals(0, run("--run-data", runData, "--out", out.toString(), "--properties", shared.getPath()), err());
+        assertEquals("", err());
+        for (String name : new String[] {"webinsight.report.rundata", "webinsight.report.output", "webinsight.error.body.maxsize"}) {
+            assertTrue(BuildReport.help().contains(name), "the help names " + name);
+        }
+    }
+
+    /** With k6's own files the run data is really missing, and the option that writes it is the one to name. */
+    @Test
+    void withK6sFilesTheRunDataSettingNamesTheOptionThatWritesIt() throws Exception {
+        File k6 = new File("../test-plans/run-data/K1/results.csv.gz");
+        assertTrue(k6.isFile(), "the committed k6 run");
+        String[] k6Run = {"--from", "k6", "--k6-results", k6.getPath(), "--property", "webinsight.report.rundata=true"};
+        assertEquals(0, run(with(k6Run, "--out", tmp.resolve("k6").toString())), err());
+        assertEquals(1, err().lines().count(), err());
+        assertTrue(err().contains("webinsight.report.rundata does nothing on build-report") && err().contains("--write-run-data"),
+                err());
+        errBytes.reset();
+        assertEquals(0, run(with(k6Run, "--write-run-data", "--out", tmp.resolve("k6-kept").toString())), err());
+        assertEquals("", err(), "the option is there, the file is written");
+    }
+
+    private static String[] with(String[] first, String... more) {
+        List<String> all = new java.util.ArrayList<>(java.util.Arrays.asList(first));
+        all.addAll(java.util.Arrays.asList(more));
+        return all.toArray(new String[0]);
+    }
+
+    /**
      * C-0787, found again under F-180: the check of the settings printed its line twice here, and the second line of
      * its one CONFIG ERROR began with "WARNING".
      */

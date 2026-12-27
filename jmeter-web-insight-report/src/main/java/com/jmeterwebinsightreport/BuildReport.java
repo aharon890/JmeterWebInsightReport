@@ -91,6 +91,7 @@ public final class BuildReport {
         Consumer<String> ignored = PropertyCheck.ignoredValues(err, null);
 
         String propertyError = PropertyCheck.emit(PropertyCheck.check(settings), err, null);
+        settingsThatDoNothingHere(o, settings).forEach(ignored);
         boolean failOnError = ExitPolicy.failOnError(props.apply(NonZeroExit.FAIL_ON_ERROR), ignored);
         boolean failOnServerError = ExitPolicy.failOnServerError(props.apply(NonZeroExit.FAIL_ON_SERVER_ERROR), ignored);
         boolean failOnAssert = ExitPolicy.failOnAssert(props.apply(NonZeroExit.FAIL_ON_ASSERT), ignored);
@@ -149,6 +150,28 @@ public final class BuildReport {
     }
 
     /**
+     * Three of WIR's settings belong to a run in JMeter and do nothing here (F-835). Said, each with what to use
+     * instead, wherever the value asks for something: a properties file is often shared with JMeter's own commands.
+     */
+    private static List<String> settingsThatDoNothingHere(Options o, Map<String, String> settings) {
+        List<String> said = new ArrayList<>();
+        String runData = settings.getOrDefault("webinsight.report.rundata", "").trim();
+        if (!runData.isEmpty() && !"false".equalsIgnoreCase(runData) && !o.writeRunData) {
+            said.add("webinsight.report.rundata does nothing on build-report: " + (o.k6Results != null
+                    ? "give --write-run-data, which keeps k6's samples as run data beside the report"
+                    : "the run data is the file --run-data names"));
+        }
+        if (!settings.getOrDefault("webinsight.report.output", "").trim().isEmpty()) {
+            said.add("webinsight.report.output does nothing on build-report: the report goes to the folder --out names");
+        }
+        if (!settings.getOrDefault("webinsight.error.body.maxsize", "").trim().isEmpty()) {
+            said.add("webinsight.error.body.maxsize does nothing on build-report: a response body is cut when the JMeter"
+                    + " run writes it, so set it there");
+        }
+        return said;
+    }
+
+    /**
      * k6's results as run data: beside the report when {@code --write-run-data} asks, else a scratch file. The test
      * name is the report title ({@code webinsight.report.title}, else the default title), which the run's identity
      * hashes: {@code wir-collect --k6-results} must be given the same as {@code --test-name}.
@@ -204,7 +227,10 @@ public final class BuildReport {
                 + "  --baseline FILE       the Compare tab's baseline: a JMeter results file, or run data of any\n"
                 + "                        tool (.jsonl or .jsonl.gz), read by its content\n"
                 + "  --property KEY=VALUE  any webinsight.* setting, or one of JMeter's two Apdex thresholds\n"
-                + "                        (jmeter.reportgenerator.apdex_...); repeatable; wins over --properties\n"
+                + "                        (jmeter.reportgenerator.apdex_...); repeatable; wins over --properties.\n"
+                + "                        Three belong to a JMeter run and do nothing here, which a warning says:\n"
+                + "                        webinsight.report.output (use --out), webinsight.report.rundata (use\n"
+                + "                        --write-run-data) and webinsight.error.body.maxsize\n"
                 + "  --properties FILE     a properties file of webinsight.* settings\n"
                 + "\n"
                 + "The title is the run data's test name: its identity (runId) hashes it, so a different\n"

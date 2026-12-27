@@ -154,7 +154,8 @@ things in two fields of one test plan.
 Anything else **warns and is treated as unset**, so the GUI/JMX field decides where there is one
 (the JUnit checkbox) and the default decides everywhere else — `failonerror=0` leaves
 `failonerror` on. Treating it as `false` would still void a ticked checkbox, just noisily.
-The warning names the property and its value (`build-report` does not read `rundata`, so it says nothing of it).
+The warning names the property and its value. `build-report` does not read `rundata`, `webinsight.report.output` or
+`webinsight.error.body.maxsize`: given one, it says so, with what to use instead.
 On `jmeter -g` and `build-report` it is on the console
 (`WEB-INSIGHT-REPORT: WARNING - …`), like the warning about a number written as a word, a file name that is
 refused, or server data that cannot be read. `jmeter -g` reads the three `failon…` switches only in a run that has
