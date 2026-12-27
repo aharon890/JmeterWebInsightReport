@@ -378,63 +378,6 @@ class TransactionRowsTest {
         assertNull(counted(rows, "TG 1-1", "Item-2", 1009, 1, 2));
     }
 
-    /* A transaction whose steps took 0 ms together: they start where the next sampler may start too. */
-
-    @Test
-    void aTransactionOfNoTimeHoldsItsStepsWhenNothingRanInItBefore() {
-        TransactionRows rows = new TransactionRows();
-        assertNull(parentOf(rows, "TG 1-1", "Prepare", tx(2, 0), 1000, 0, 12), "the thread's first row");
-        assertEquals("Prepare", parentOf(rows, "TG 1-1", "Set variables", "OK", 1012, 0, 0));
-        assertEquals("Prepare", parentOf(rows, "TG 1-1", "Set more", "OK", 1012, 0, 0));
-        assertNull(parentOf(rows, "TG 1-1", "Home", "OK", 1012, 30, 0));
-        assertNull(parentOf(rows, "TG 1-1", "Prepare", tx(1, 0), 1042, 0, 0), "after a request that took time");
-        assertEquals("Prepare", parentOf(rows, "TG 1-1", "Set variables", "OK", 1042, 0, 0));
-        assertNull(parentOf(rows, "TG 1-1", "Visit", tx(2, 0), 1042, 20, 0));
-        assertEquals("Visit", parentOf(rows, "TG 1-1", "Prepare", tx(1, 0), 1042, 0, 0));
-        assertEquals("Prepare", parentOf(rows, "TG 1-1", "Set variables", "OK", 1042, 0, 0), "inside another");
-        assertEquals("Visit", parentOf(rows, "TG 1-1", "Home", "OK", 1042, 20, 0));
-        assertNull(parentOf(rows, "TG 1-1", "Home", "OK", 1062, 20, 0));
-    }
-
-    @Test
-    void aRequestThatStartsWhereATransactionEndedIsNoStepOfIt() {
-        TransactionRows rows = new TransactionRows();
-        assertNull(parentOf(rows, "TG 1-1", "Prepare", tx(1, 0), 1000, 0, 12));
-        assertNull(parentOf(rows, "TG 1-1", "Home", "OK", 1012, 1, 0), "a step ends inside its transaction");
-    }
-
-    @Test
-    void transactionsAroundOneThatTookNoTimeAreNotNestedInEachOther() {
-        // Without parent samples: Send, Login around it, Step around both and Flow around that
-        TransactionRows rows = new TransactionRows();
-        for (long at = 1000; at < 3000; at += 1000) {
-            assertNull(parentOf(rows, "TG 1-1", "Open", "OK", at, 40, 0));
-            assertNull(parentOf(rows, "TG 1-1", "Send", "OK", at + 40, 0, 0));
-            assertNull(parentOf(rows, "TG 1-1", "Login", tx(1, 0), at + 40, 0, 0));
-            assertNull(parentOf(rows, "TG 1-1", "Step", tx(2, 0), at, 40, 0));
-            assertNull(parentOf(rows, "TG 1-1", "Flow", tx(1, 0), at, 40, 0));
-            assertNull(parentOf(rows, "TG 1-1", "Home", "OK", at + 40, 0, 0));
-        }
-    }
-
-    @Test
-    void whenTheTwoRowsDoNotSayATransactionIsReadAsTheLastOneWas() {
-        // Set variables, Prepare and Set more, all in one millisecond: either step may be Prepare's
-        TransactionRows parentSamples = new TransactionRows();
-        assertNull(parentOf(parentSamples, "TG 1-1", "Login", tx(1, 0), 1000, 10, 0));
-        assertEquals("Login", parentOf(parentSamples, "TG 1-1", "Send", "OK", 1000, 10, 0));
-        assertNull(parentOf(parentSamples, "TG 1-1", "Set variables", "OK", 1020, 0, 0));
-        assertNull(parentOf(parentSamples, "TG 1-1", "Prepare", tx(1, 0), 1020, 0, 0));
-        assertEquals("Prepare", parentOf(parentSamples, "TG 1-1", "Set more", "OK", 1020, 0, 0));
-
-        TransactionRows noParentSamples = new TransactionRows();
-        assertNull(parentOf(noParentSamples, "TG 1-1", "Send", "OK", 1000, 10, 0));
-        assertNull(parentOf(noParentSamples, "TG 1-1", "Login", tx(1, 0), 1000, 10, 0));
-        assertNull(parentOf(noParentSamples, "TG 1-1", "Set variables", "OK", 1020, 0, 0));
-        assertNull(parentOf(noParentSamples, "TG 1-1", "Prepare", tx(1, 0), 1020, 0, 0));
-        assertNull(parentOf(noParentSamples, "TG 1-1", "Set more", "OK", 1020, 0, 0));
-    }
-
     /* A file saved without the thread counts, -1 here. */
 
     @Test

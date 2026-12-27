@@ -26,9 +26,6 @@ class ResultsFilesOfRealRunsTest {
         "picture-redirected-in-a-transaction, 2, 0",
         "frame-in-a-transaction, 2, 0",
         "picture-redirected-beside-a-failure, 8, 2",
-        "transaction-of-0-ms, 8, 0",
-        "transaction-of-0-ms-in-a-transaction, 4, 0",
-        "transactions-with-a-last-step-of-0-ms, 6, 6",
     })
     void theWholeRunIsWhatAListenerInThePlanReceived(String file, long samples, long errors)
             throws IOException, URISyntaxException {
