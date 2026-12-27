@@ -132,6 +132,7 @@ public class ThymeleafReportRenderer {
             context.setVariable("comparison", comparison);
             context.setVariable("hasComparison", true);
             context.setVariable("comparisonDiffs", comparison.getSamplerDiffs());
+            context.setVariable("baselineSecondRunNote", PageWords.baselineSecondRunNote(comparison.getBaseline()));
             context.setVariable("hasRegressions", comparison.hasRegressions());
             context.setVariable("baselineTransactionsNote",
                     PageWords.baselineTransactionsNote(comparison.getBaseline()));
@@ -253,6 +254,7 @@ public class ThymeleafReportRenderer {
             context.setVariable("countsTransactionsOnce", stats.stream()
                     .anyMatch(SamplerStatistics::isTransactionController));
 
+            context.setVariable("secondRunNote", PageWords.secondRunNote(reportData.getMetadata()));
             if (overall.getTotalSamples() > 0) {
                 context.setVariable("overallApdex", overall.getApdex());
             }

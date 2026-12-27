@@ -85,6 +85,7 @@ public class LiveStatisticsEngine {
      *  Guarded by the {@code errorRecords} monitor. */
     private long requestErrorsSeen;
     private final ActiveThreads activeThreads = new ActiveThreads();
+    private final SecondRunFinder secondRunFinder = new SecondRunFinder();
     private final AtomicLong firstTimestamp = new AtomicLong(Long.MAX_VALUE);
     private final AtomicLong lastTimestamp = new AtomicLong(Long.MIN_VALUE);
     /** End of the last sample (start + elapsed). The per-sampler throughput window ends
@@ -413,6 +414,17 @@ public class LiveStatisticsEngine {
         keepSecondOf(end);
     }
 
+    /**
+     * A row of a results file, in the file's order, for what shows that the file holds more than one run
+     * ({@link SecondRunFinder}, F-859).
+     *
+     * @param threads the running threads JMeter counted when the sample ended, or 0 when the row does not say
+     * @param end when it ended, its pauses included
+     */
+    public void lookForASecondRun(int threads, long start, long end, String hostname, String threadName, boolean ofItsGroup) {
+        secondRunFinder.add(threads, start, end, hostname, threadName, ofItsGroup);
+    }
+
     /** A thread count can arrive before its sample, or land in a second of its own: that second is in the series. */
     private void keepSecondOf(long timestamp) {
         timeBuckets.computeIfAbsent(ActiveThreads.secondOf(timestamp), TimeBucketAggregator::new);
@@ -566,6 +578,7 @@ public class LiveStatisticsEngine {
         }
         metadata.setTotalSamples(totalSamples.get());
         metadata.setTotalErrors(totalErrors.get());
+        metadata.setSecondRun(secondRunFinder.find());
         ActiveThreads.Total threads = activeThreads.total();
         metadata.setTotalThreads(threads.max);
         metadata.setTotalThreadsKnown(threads.known);
@@ -865,6 +878,7 @@ public class LiveStatisticsEngine {
             requestErrorsSeen = 0;
         }
         activeThreads.clear();
+        secondRunFinder.clear();
         firstTimestamp.set(Long.MAX_VALUE);
         lastTimestamp.set(Long.MIN_VALUE);
         lastSampleEnd.set(Long.MIN_VALUE);

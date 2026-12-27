@@ -96,6 +96,11 @@
       "k6": "The Apdex also counts the requests inside a group: {samples} samples.",
       "other": "The Apdex also counts the requests inside a transaction or another request: {samples} samples."
     },
+    "secondRunNote": {
+      "jmeter": "The results file seems to hold more than one run, one written behind the other. Nothing ran from {from} to {to} ({length}). JMeter's count of running threads right {side} that was only {counted}, and yet {returned} threads, such as {name}, have samples both before and after it: a thread that has ended does not start again within a run. The totals, the duration and the rates are of all of it, as in JMeter's own report. For a report of one run, give each run a results file of its own, or start it with jmeter -f, which deletes the old one first.",
+      "k6": "The data seems to hold more than one run, one written behind the other. Nothing ran from {from} to {to} ({length}). The count of active VUs right {side} that was only {counted}, and yet {returned} VUs, such as {name}, have samples both before and after it: a VU that has ended does not start again within a run. The totals, the duration and the rates are of all of it. For a report of one run, give each run a file of its own.",
+      "other": "The data seems to hold more than one run, one written behind the other. Nothing ran from {from} to {to} ({length}). The count of running threads right {side} that was only {counted}, and yet {returned} threads, such as {name}, have samples both before and after it: a thread that has ended does not start again within a run. The totals, the duration and the rates are of all of it. For a report of one run, give each run a file of its own."
+    },
     "transactionsNote": {
       "jmeter": "For {count} of its transactions and requests the results file does not show whether the samples after them ran inside them (Generate parent sample, or a \"Home-0\" right after \"Home\"), so Total Samples, the error rate and the run id can differ from the listener's report of the run, which knows it.",
       "k6": "For {count} of its groups the data does not show whether the samples after them ran inside them, so the totals can be too low or too high.",
@@ -280,6 +285,11 @@
       "jmeter": "Connection time: {includes}'s times include opening a connection and {excludes}'s do not, so a request that opens one (often the first of each session) reads lower under {excludes}.",
       "k6": "Connection time: {includes}'s times include opening a connection and {excludes}'s do not, so a request that opens one (often the first of each session) reads lower under {excludes}.",
       "other": "Connection time: {includes}'s times include opening a connection and {excludes}'s do not, so a request that opens one (often the first of each session) reads lower under {excludes}."
+    },
+    "baselineSecondRunNote": {
+      "jmeter": "The baseline's results file seems to hold more than one run, one written behind the other. Nothing ran from {from} to {to} ({length}). JMeter's count of running threads right {side} that was only {counted}, and yet {returned} threads, such as {name}, have samples both before and after it: a thread that has ended does not start again within a run. The baseline's figures are of all of it, and a difference to this run can come from that.",
+      "k6": "The baseline's data seems to hold more than one run, one written behind the other. Nothing ran from {from} to {to} ({length}). The count of active VUs right {side} that was only {counted}, and yet {returned} VUs, such as {name}, have samples both before and after it: a VU that has ended does not start again within a run. The baseline's figures are of all of it, and a difference to this run can come from that.",
+      "other": "The baseline's data seems to hold more than one run, one written behind the other. Nothing ran from {from} to {to} ({length}). The count of running threads right {side} that was only {counted}, and yet {returned} threads, such as {name}, have samples both before and after it: a thread that has ended does not start again within a run. The baseline's figures are of all of it, and a difference to this run can come from that."
     },
     "baselineTransactionsNote": {
       "jmeter": "For {count} of the baseline's transactions and requests its results file does not show whether the samples after them ran inside them (Generate parent sample, or a \"Home-0\" right after \"Home\"), so the baseline can have too many samples or too few, and a difference to this run can come from that.",

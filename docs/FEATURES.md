@@ -394,11 +394,18 @@ file and counts right in all of these cases:
   rows. The totals can be wrong, and the note counts only the transactions beside requests that overlap.
 - **A second run written to the results file of one that was cut short** (JMeter adds to a file that is there). Complete
   runs of a plan one after the other are read right. After a run that was killed, the file has transactions whose steps
-  are missing, and WIR does not see where the second run begins. Steps of transactions with a parent sample can then be
-  counted twice, in both runs and without a note, where one transaction lies right around another with only scripts of a
+  are missing, and the first row of the second run can be taken for one of them. Steps of transactions with a parent sample
+  can then be counted twice, in both runs, where one transaction lies right around another with only scripts of a
   few milliseconds inside. The same can happen when the runs are of two plans that use one transaction name with
   **Generate parent sample** and without. Give every run a results file of its own, or start it with `jmeter -f`, which
   deletes the old results file and the old web report folder first.
+- **A file that seems to hold more than one run is named as one,** in a note under the summary and a `WARNING` on the
+  console, and of a baseline on the Compare tab. The report is still of the whole file, as JMeter's own is. A long pause looks
+  the same as the time between two runs, so the note says what was seen: from when to when nothing ran, how many threads
+  have samples both before and after that, and that JMeter counted fewer running threads (`allThreads`) next to it. A
+  thread that has ended does not start again within a run. Not seen, because their rows are those of a pause: a second run
+  of one user, one whose users have all started before its first sample ends, when the run before it was killed, and one
+  of another plan. A file without the thread counts shows nothing either.
 - **A run that ended while users were inside a transaction with a parent sample.** That happens when the test's time is up,
   after Stop or Shutdown, and when a thread stops itself after an error. When the transaction's last step before the end
   took 0 ms (a JSR223 or Debug Sampler), that step can count once more, for each user who was inside one, and no note says
@@ -1342,6 +1349,9 @@ The greppable markers, one line each:
 | `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), a setting whose value is ignored, a baseline that is missing or cannot be read, or server data that cannot be read and that no assert needs (a listener run writes most of these to `jmeter.log`), a path mangled by single backslashes in a properties file, or a properties file that holds text saved as UTF-16 and no setting of this report in it, or a setting lost to its file's encoding that the run has with the same value |
 | `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and a gate said FAIL; `-g -o` only (a listener run logs `webinsight.report.failonassert=true and a gate said FAIL — this run will exit 1` to `jmeter.log` instead) |
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as the process exits 1 over a flag, naming `webinsight.report.failonerror`, `webinsight.report.server.failonerror` or `webinsight.report.failonassert`. Not printed when a `-g -o` run exits 1 over an artifact that was not written: JMeter reports that step's failure itself |
+
+A `WARNING` also says that a results file seems to hold more than one run, one written behind the other, and what shows it
+([when](#transaction-controller-hierarchy)). The report and the exit code stay as they are.
 
 A `WARNING` also says for how many transactions and requests the results file leaves open what ran inside them, in this
 run or in the baseline ([known gaps](#transaction-controller-hierarchy)).

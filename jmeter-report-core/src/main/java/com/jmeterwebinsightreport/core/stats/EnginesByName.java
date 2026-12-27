@@ -206,13 +206,11 @@ final class EnginesByName {
     }
 
     void add(int count, long start, long end, String threadName, String label, boolean unbroken, boolean ofItsGroup) {
-        int dash = threadName == null ? -1 : threadName.lastIndexOf('-');
-        int space = dash < 0 ? -1 : threadName.lastIndexOf(' ', dash);
-        // JMeter's form, "<group> <its number>-<the thread's number>"; any other name says nothing of its engine
-        if (space < 0 || !isNumber(threadName, space + 1, dash) || !isNumber(threadName, dash + 1, threadName.length())
-                || threadName.contains(" - ") && THREAD_OF_A_THREAD.matcher(threadName).find()) {
+        int dash = dashOfJMetersName(threadName);
+        if (dash < 0) {
             return;
         }
+        int space = threadName.lastIndexOf(' ', dash);
         int number = Integer.parseInt(threadName.substring(dash + 1));
         OneThread thread;
         if (tooManyNames) {
@@ -237,6 +235,17 @@ final class EnginesByName {
             groups.clear();
             threads = 0;
         }
+    }
+
+    /**
+     * The dash in front of the thread's number in a name of JMeter's form, {@code <group> <its number>-<the thread's number>};
+     * -1 for any other name, which says nothing of its engine.
+     */
+    static int dashOfJMetersName(String threadName) {
+        int dash = threadName == null ? -1 : threadName.lastIndexOf('-');
+        int space = dash < 0 ? -1 : threadName.lastIndexOf(' ', dash);
+        return space < 0 || !isNumber(threadName, space + 1, dash) || !isNumber(threadName, dash + 1, threadName.length())
+                || threadName.contains(" - ") && THREAD_OF_A_THREAD.matcher(threadName).find() ? -1 : dash;
     }
 
     /** The request it belongs to is there already: its thread's last one, or one of the last rows. */
@@ -550,7 +559,7 @@ final class EnginesByName {
      * The end the two names have in common, from a dash on ({@code -Users}), when what stands in front of it in both can
      * be a host, which has no space in it; else "".
      */
-    private static String shared(String a, String b) {
+    static String shared(String a, String b) {
         int same = 0;
         while (same < Math.min(a.length(), b.length()) - 1
                 && a.charAt(a.length() - 1 - same) == b.charAt(b.length() - 1 - same)) {

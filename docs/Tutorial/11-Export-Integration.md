@@ -750,6 +750,9 @@ reading `jmeter.log`, which by default has no Console appender at all:
 | `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and the client gate or a server component said FAIL. `-g -o` only; the listener writes the same fact to `jmeter.log` |
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as the process exits, naming the flag that turned this run into exit 1: `webinsight.report.failonerror`, `webinsight.report.server.failonerror` or `webinsight.report.failonassert`. Printed only when the plugin arranges the exit itself — on the listener path, for every case; on `-g -o`, for a configuration error and for `failonassert`. An artifact failure on `-g -o` (`FAILED`, or `INCOMPLETE` under `failonerror`) reaches JMeter as an export error, and JMeter exits 1 without this line |
 
+A `WARNING` also says that a results file seems to hold more than one run, one written behind the other, and what shows it
+([when](../FEATURES.md#transaction-controller-hierarchy)). The report and the exit code stay as they are.
+
 A `WARNING` also says for how many transactions and requests the results file leaves open what ran inside them, in this
 run or in the baseline ([known gaps](../FEATURES.md#transaction-controller-hierarchy)).
 
@@ -1103,8 +1106,8 @@ GitHub Actions, gating on the verdict with the DEFAULT line above:
     path: report/
 ```
 
-`rm -f results.jtl` matters because `-l` appends to an existing JTL, and `rm -rf report` because
-`-g -o` requires an empty output directory. On GitLab CI, name the XML under
+`rm -f results.jtl` matters because `-l` appends to an existing JTL: the report is then of both runs, and says so where
+the rows show it. `rm -rf report` matters because `-g -o` requires an empty output directory. On GitLab CI, name the XML under
 `artifacts: reports: junit:` to have it shown on the merge request.
 
 ## External Data Mode
