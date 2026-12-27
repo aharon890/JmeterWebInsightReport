@@ -516,13 +516,21 @@ class BuildReportTest {
         byte[] indented = "\uFEFF  webinsight.report.failonassert = true\r\n".getBytes(StandardCharsets.UTF_16LE);
         String runData = jmeterRunData("plain").getPath();
         String lost = "WEB-INSIGHT-REPORT: CONFIG ERROR - 1 setting never reached the plugin: webinsight.report.failonassert.";
-        for (byte[] bytes : new byte[][] {both, indented}) {
+        // Below another line nothing of an indented setting is left in what Java reads, so the file is read again
+        byte[] below = "\uFEFFsummariser.name=nightly\r\n  webinsight.report.failonassert=true\r\n".getBytes(StandardCharsets.UTF_16LE);
+        for (byte[] bytes : new byte[][] {both, indented, below}) {
             String file = Files.write(tmp.resolve("lost.properties"), bytes).toString();
             errBytes.reset();
             assertEquals(1, run("--run-data", runData, "--out", tmp.resolve("lost").toString(), "--properties", file), err());
             assertTrue(err().contains(lost), err());
         }
         assertFalse(err().contains("has a wrong value"), err());
+        String other = Files.write(tmp.resolve("other.properties"),
+                "\uFEFFsummariser.name=nightly\r\n  summariser.interval=30\r\n".getBytes(StandardCharsets.UTF_16LE)).toString();
+        errBytes.reset();
+        assertEquals(0, run("--run-data", runData, "--out", tmp.resolve("none").toString(), "--properties", other), err());
+        assertFalse(err().contains("CONFIG ERROR"), "no setting of this report in it: " + err());
+        assertTrue(err().contains("WEB-INSIGHT-REPORT: WARNING - a properties file of this run holds text saved as UTF-16"), err());
         String copy = Files.write(tmp.resolve("copy.properties"), indented).toString();
         errBytes.reset();
         assertEquals(0, run("--run-data", runData, "--out", tmp.resolve("copy").toString(), "--properties", copy,

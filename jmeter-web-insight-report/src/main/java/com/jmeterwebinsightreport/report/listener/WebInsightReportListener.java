@@ -16,6 +16,7 @@ import com.jmeterwebinsightreport.report.generator.NonZeroExit;
 import com.jmeterwebinsightreport.report.generator.BooleanSetting;
 import com.jmeterwebinsightreport.report.generator.OutputDirectories;
 import com.jmeterwebinsightreport.report.generator.PropertyCheck;
+import com.jmeterwebinsightreport.report.generator.PropertyFiles;
 import com.jmeterwebinsightreport.report.generator.ReportArtifacts;
 import com.jmeterwebinsightreport.report.generator.ReportConfiguration;
 import com.jmeterwebinsightreport.report.generator.WebInsightReportGenerator;
@@ -957,7 +958,7 @@ public class WebInsightReportListener extends ResultCollector {
             // Same check as the exporter's: a setting under a name nothing reads is said, and the
             // PowerShell -J split and a properties file in another encoding are config errors like any other.
             String propertyError = PropertyCheck.emit(
-                    PropertyCheck.check(JMeterUtils.getJMeterProperties()), log::warn);
+                    PropertyCheck.check(JMeterUtils.getJMeterProperties(), PropertyFiles::ofJMeter), log::warn);
             if (propertyError != null && failOnError()) {
                 failTheRun(NonZeroExit.FAIL_ON_ERROR, new IllegalStateException(propertyError));
             }

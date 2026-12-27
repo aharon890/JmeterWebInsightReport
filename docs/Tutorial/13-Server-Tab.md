@@ -134,6 +134,8 @@ webinsight.report.servermetrics=server.csv
   read a setting in it: the run ends with `CONFIG ERROR - 2 settings never reached the plugin: …` and exit 1. A setting
   the run has with the same value from elsewhere is only a `WARNING`. With another value it is a `CONFIG ERROR` as well,
   also when you gave it with `-J`, because JMeter doesn't say which of the two was meant.
+- Write a letter that is not plain English by its number, `\u00DC` for `Ü`:
+  [typed as it is, it can be lost](14-Server-Data.md#letters-in-a-properties-file).
 - `-o` must be a folder that does not exist yet, or is empty; never the folder the JTL or the CSV is in.
 - The collector's console lines (`wir-collect: OK …`, the run window, unasked series) are printed by
   `jmeter -g`. A CSV whose header or rows cannot be read is a failed source: its asserts read `NOT JUDGED`

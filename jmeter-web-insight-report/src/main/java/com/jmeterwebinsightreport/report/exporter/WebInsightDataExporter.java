@@ -9,6 +9,7 @@ import com.jmeterwebinsightreport.report.generator.NonZeroExit;
 import com.jmeterwebinsightreport.report.generator.BooleanSetting;
 import com.jmeterwebinsightreport.report.generator.OutputDirectories;
 import com.jmeterwebinsightreport.report.generator.PropertyCheck;
+import com.jmeterwebinsightreport.report.generator.PropertyFiles;
 import com.jmeterwebinsightreport.report.generator.ReportArtifacts;
 import com.jmeterwebinsightreport.report.generator.ReportConfiguration;
 import com.jmeterwebinsightreport.report.generator.WebInsightReportGenerator;
@@ -113,7 +114,7 @@ public class WebInsightDataExporter extends AbstractDataExporter {
         // another encoding, a typo) is said before anything is generated, and the first two are config errors
         // like any other.
         String propertyError = PropertyCheck.emit(
-                PropertyCheck.check(JMeterUtils.getJMeterProperties()), log::warn);
+                PropertyCheck.check(JMeterUtils.getJMeterProperties(), PropertyFiles::ofJMeter), log::warn);
         if (propertyError != null && failOnError()) {
             NonZeroExit.arrange(NonZeroExit.FAIL_ON_ERROR, propertyError
                     + " (set -Jwebinsight.report.failonerror=false to exit 0 anyway)");
@@ -154,7 +155,7 @@ public class WebInsightDataExporter extends AbstractDataExporter {
             // name cannot tell "the listener in this very run already wrote this" from
             // "somebody else's report is in the way", and the two answers are opposites: skip
             // versus overwrite. Identity can tell them apart — the contract is that a -g
-            // re-export of a run's own JTL derives the same id as the listener that ran it — but
+            // re-export of a run's own JTL under the same title derives the same id as the listener that ran it — but
             // identity requires the parsed data, so the question has to be asked after the parse
             // rather than before it. Parsing a JTL we may not use costs a fraction of the render
             // it might save, and it buys an answer that is correct.
