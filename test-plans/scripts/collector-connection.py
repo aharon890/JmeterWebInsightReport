@@ -39,6 +39,8 @@ HOST = 'prometheus.test'    # a name nothing resolves but the proxy
 PLANT = os.environ.get('WIR_CONNECTION_PLANT', '')
 TOKEN = secrets.token_urlsafe(24)
 VARIABLE = 'WIR_TEST_PROMETHEUS_TOKEN'
+# Never with what was given: it may be the token itself (F-831)
+NOT_SET = 'the environment variable that --prometheus-token-env names is not set'
 GO_ANSWER = b'HTTP/1.0 400 Bad Request\r\n\r\nClient sent an HTTP request to an HTTPS server.\n'   # Go's net/http, so Prometheus'
 
 
@@ -254,9 +256,9 @@ def cases(ports, trust, password):
              java=proxy('http', 'proxy-unasked') + ['-Dhttp.nonProxyHosts='] if PLANT == 'leaks' else [],
              env={v: 'http://127.0.0.1:%d' % ports['proxy-unasked'] for v in ('HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'ALL_PROXY')}),
         dict(name='token-not-set', url=at('http', '127.0.0.1', 'plain', 'token-not-set'), token=None, series=none,
-             says=VARIABLE + ' is not set', asked={'plain': 0}),
-        dict(name='token-empty', url=at('http', '127.0.0.1', 'plain', 'token-empty'), token='', series=none, says=VARIABLE + ' is not set',
-             asked={'plain': 0}),
+             says=NOT_SET, never=VARIABLE, asked={'plain': 0}),
+        dict(name='token-empty', url=at('http', '127.0.0.1', 'plain', 'token-empty'), token='', series=none,
+             says=NOT_SET, never=VARIABLE, asked={'plain': 0}),
         dict(name='token-refused-for-one', url=at('http', '127.0.0.1', 'plain', 'token-refused-for-one'), token=TOKEN,
              series=['up'], says=r'HTTP 401.*--prometheus-token-env', asked={'plain': 3}, by_token={'plain': 3}),
         dict(name='redirect-same-host', url=at('http', '127.0.0.1', 'plain', 'redirect-same-host'), token=TOKEN, series=all_,
@@ -319,6 +321,8 @@ def judge(case, result, rows):
         hold('the series that came back', sorted(case['series']), came)
     if 'says' in case:
         hold('a line that says /%s/' % case['says'], True, any(re.search(case['says'], line) for line in said))
+    if 'never' in case:
+        hold('lines that repeat what was given', 0, sum(1 for line in said if case['never'] in line))
     mine = [r for r in LOG if r['case'] == name]
     for server, times in case.get('asked', {}).items():
         hold('requests the %s stand-in answered' % server, times, sum(1 for r in mine if r['server'] == server))
