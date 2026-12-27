@@ -751,6 +751,69 @@ function createChart(el) {
     return chart;
 }
 
+/* The names under the bars of By Sampler and of the Percentiles Comparison slant up to their bar, so the
+   first ones reach left of it, past the axis's numbers: containLabel makes room for those only, and a
+   name longer than that started off the canvas, "-04 /payments" for "API-04 /payments" (F-863). */
+var SLANTED_NAME_DEGREES = 30;
+var SLANTED_NAME_SIZE = 10;
+var SLANTED_NAME_MARGIN = 10;   // the grid's left, where the names need no more
+var SLANTED_NAME_APART = 16;    // two names nearer than this along the axis are written over each other
+var SLANTED_NAME_CLEAR = 20;    // left-out names leave the others this far apart: ECharts drops the first one below it
+
+/** A request's name as those axes write it: its beginning and three dots when it is over 25 characters. */
+function slantedName(name) {
+    return name.length > 25 ? name.substring(0, 22) + '...' : name;
+}
+
+function slantedNamesAxis(names) {
+    return { type: 'category', data: names, axisLabel: { rotate: SLANTED_NAME_DEGREES, fontSize: SLANTED_NAME_SIZE, formatter: slantedName } };
+}
+
+/**
+ * Lay the chart out so that every name is drawn, and drawn whole: the plot starts as far right as the names of
+ * the bars in view need, and never past 40% of the chart, so a phone's width keeps its bars. Where the bars stand
+ * too close for a name each, every second (third, ...) one is written. Measured on the chart as it is laid out,
+ * and again whenever its size or the zoom changes.
+ */
+function fitSlantedNames(chart, names) {
+    var slant = SLANTED_NAME_DEGREES * Math.PI / 180;
+    var font = SLANTED_NAME_SIZE + 'px ' + ((chart.getOption().textStyle || {}).fontFamily || 'sans-serif');
+    var reach = names.map(function (name) {
+        return echarts.format.getTextRect(slantedName(name), font).width * Math.cos(slant) + SLANTED_NAME_SIZE * Math.sin(slant);
+    });
+    var laidOut = { left: SLANTED_NAME_MARGIN, interval: null };
+
+    function fit() {
+        var plot = chart.getModel().getComponent('grid', 0).coordinateSystem.getRect();
+        if (!(plot.width > 0)) return;
+        var right = plot.x + plot.width;
+        var first = chart.convertToPixel({ xAxisIndex: 0 }, 0);
+        var apart = names.length > 1 ? chart.convertToPixel({ xAxisIndex: 0 }, 1) - first : plot.width;
+        var left = SLANTED_NAME_MARGIN;
+        reach.forEach(function (width, i) {
+            var bar = first + i * apart;
+            if (bar < plot.x || bar > right) return;   // zoomed out of view
+            /* The plot's right edge stays, so a bar moves by its share of what the left edge does. */
+            left = Math.max(left, laidOut.left + (width + 2 - bar) / ((right - bar) / plot.width));
+        });
+        left = Math.round(Math.min(left, Math.max(SLANTED_NAME_MARGIN, 0.4 * chart.getWidth())));
+        var apartThen = apart * (plot.width - left + laidOut.left) / plot.width;
+        var interval = !(apartThen > 0) || apartThen >= SLANTED_NAME_APART ? 0 : Math.ceil(SLANTED_NAME_CLEAR / apartThen) - 1;
+        if (left === laidOut.left && interval === laidOut.interval) return;
+        laidOut = { left: left, interval: interval };
+        chart.setOption({ grid: { left: left }, xAxis: { axisLabel: { interval: interval } } });
+    }
+
+    fit();
+    var resize = chart.resize;
+    chart.resize = function () {
+        var result = resize.apply(chart, arguments);
+        fit();
+        return result;
+    };
+    chart.on('datazoom', debounce(function () { if (!chart.isDisposed()) fit(); }, 150));
+}
+
 /** Dispose a chart in a DOM element and unregister from chartInstances */
 function disposeChartIn(el) {
     var inst = echarts.getInstanceByDom(el);
@@ -2714,8 +2777,8 @@ function initPercentileBarChart(data) {
             }
         },
         legend: { data: metricDefs.map(function (m) { return m.label; }), bottom: 0, type: 'scroll' },
-        grid: { left: 10, right: 20, top: 30, bottom: 80, containLabel: true },
-        xAxis: { type: 'category', data: names, axisLabel: { rotate: 30, fontSize: 10, formatter: function(value) { return value.length > 25 ? value.substring(0, 22) + '...' : value; } } },
+        grid: { left: SLANTED_NAME_MARGIN, right: 20, top: 30, bottom: 80, containLabel: true },
+        xAxis: slantedNamesAxis(names),
         yAxis: responseTimeYAxis(getMaxFromSeries(series), 'Response Time'),
         dataZoom: [
             { type: 'inside', xAxisIndex: 0 },
@@ -2723,6 +2786,7 @@ function initPercentileBarChart(data) {
         ],
         series: series
     });
+    fitSlantedNames(chart, names);
 }
 
 /* ============================================================
@@ -3308,8 +3372,8 @@ function initErrorBySamplerChart(data) {
                 return escapeHtml(p.name) + '<br/>Errors: <b>' + escapeHtml(p.value) + '</b>';
             }
         },
-        grid: { left: 10, right: 20, top: 10, bottom: 60, containLabel: true },
-        xAxis: { type: 'category', data: names, axisLabel: { rotate: 30, fontSize: 10, formatter: function(value) { return value.length > 25 ? value.substring(0, 22) + '...' : value; } } },
+        grid: { left: SLANTED_NAME_MARGIN, right: 20, top: 10, bottom: 60, containLabel: true },
+        xAxis: slantedNamesAxis(names),
         yAxis: { type: 'value', name: 'Errors' },
         series: [{
             type: 'bar',
@@ -3318,6 +3382,7 @@ function initErrorBySamplerChart(data) {
             barMaxWidth: 50
         }]
     });
+    fitSlantedNames(chart, names);
     appendTruncationNote(chartDom, samplerCounts.full);
 }
 
