@@ -620,5 +620,7 @@ class BuildReportTest {
                 "--property", "--properties"}) {
             assertTrue(help.contains(option), option);
         }
+        // With --run-data the option is refused, so the advice says which files it goes with
+        assertTrue(help.replaceAll("\\s+", " ").contains("webinsight.report.rundata (with --from k6 use --write-run-data)"), help);
     }
 }
