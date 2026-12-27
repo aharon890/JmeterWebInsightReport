@@ -165,7 +165,7 @@ collects a CSV in-process as `jmeter -g` does. See [k6 and other load tools](/Tu
 
 Write every letter that is not plain English as `\u` and its four-digit number: `webinsight.report.title=\u00DCbersicht`
 gives `Übersicht`. That works for every alphabet, in each of the files below. A letter typed as it is depends on how the file was
-saved and on which command reads it, and no message says that it was lost:
+saved and on which command reads it, and in most cases no message says that it was lost:
 
 | The file is saved with | `Übersicht` in `jmeter` | `Übersicht` in `build-report` |
 |---|---|---|
@@ -173,7 +173,8 @@ saved and on which command reads it, and no message says that it was lost:
 | ANSI: Notepad, or `Set-Content` alone in Windows PowerShell | right on a PC set to a Western European language, as are `é`, `ß` and `ñ`; `€` and other alphabets are lost | not right |
 | UTF-8 without BOM | not right: two odd characters for the `Ü` | right |
 
-PowerShell gives a letter's number: `'\u{0:X4}' -f [int][char]'Ü'` prints `\u00DC`.
+PowerShell gives the number: `-join ('Ü'.ToCharArray() | ForEach-Object { '\u{0:X4}' -f [int]$_ })` prints `\u00DC`. An
+emoji takes two numbers, such as `\uD83D\uDE00`, and the same line gives both.
 
 ## Automated: a script or webhook
 
@@ -265,7 +266,7 @@ with the times your monitoring tool shows.
 | `NOT JUDGED` (`SOURCE_FAILED`): "the header has no … column", "the delimiter is ';' and only ',' is read", "… is UTF-16" | the CSV itself could not be read | a header with `time`, `component`, `metric` and `value`, commas between the cells, saved as UTF-8 |
 | the report says nothing was declared, and the console printed `CONFIG ERROR - JMeter received a property named "webinsight"` | PowerShell split a `-J` that was not quoted whole | put the settings in `run.properties`, or put each `-J` argument whole in single quotes: `'-Jwebinsight.report.x=y'` |
 | `CONFIG ERROR - 3 settings never reached the plugin: …` | `run.properties` is saved as UTF-16 or, for one setting, as UTF-8 with a byte order mark | save it as plain text: `Set-Content -Encoding ascii` in PowerShell, ANSI in Notepad, UTF-8 without BOM in an editor that offers it. [Letters that are not plain English](#letters-in-a-properties-file) go in by their number |
-| `CONFIG ERROR - nobody can tell which settings of this report a properties file of this run holds: …` | `run.properties` is saved as UTF-16, and it was moved, changed or deleted before the report was made | the same; and leave it in its place until the report is there |
+| `CONFIG ERROR - nobody can tell which settings of this report a properties file of this run held: …` | `run.properties` was saved as UTF-16 when the run started, and it was repaired, moved or deleted before the report was made | the same, if it is not plain text yet; the next run reads it |
 | `CONFIG ERROR - webinsight.… has a wrong value: …` | PowerShell's `>>` added UTF-16 text to `run.properties`, whose last line had no line end | the same; then put each setting on a line of its own |
 | `CONFIG ERROR - webinsight.… stands twice with different values, …` | one value is in text saved as UTF-16, which JMeter can't read, and the run used the other one | the same; then keep the one you mean |
 | `WARNING — … holds a control character` | a single backslash in a properties-file path | forward slashes |

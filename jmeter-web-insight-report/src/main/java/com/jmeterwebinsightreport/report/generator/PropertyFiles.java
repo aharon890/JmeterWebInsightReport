@@ -17,12 +17,13 @@ import java.util.regex.Pattern;
  * all of them arrive under one empty name, and each overwrites the last, as the line end after it does. What is left is
  * the same whether they held settings of this report or not, so only the files can tell (F-839).
  *
- * @param texts what the files hold, read as the run read them and in the same order: the last one's value counts
- * @param all   whether these are all the files the run read: false where one was not found, or could not be read
+ * @param texts  what the files hold, read as the run read them and in the same order: the last one's value counts
+ * @param unread the names, without their folders, of files that could not be read again. Not every one: an argument that
+ *               only looks like an option leads to no file, and may be any text
  */
-public record PropertyFiles(List<String> texts, boolean all) {
+public record PropertyFiles(List<String> texts, List<String> unread) {
 
-    static final PropertyFiles UNKNOWN = new PropertyFiles(List.of(), false);
+    static final PropertyFiles UNKNOWN = new PropertyFiles(List.of(), List.of());
 
     /**
      * JMeter's options for a properties file, in every form its parser takes: {@code -q f}, {@code -qf}, {@code -q=f},
@@ -32,7 +33,7 @@ public record PropertyFiles(List<String> texts, boolean all) {
 
     /** The one file {@code build-report} is given; null for none. */
     public static PropertyFiles of(File file, Charset charset) {
-        return read(file == null ? List.of() : List.of(file), true, charset);
+        return read(file == null ? List.of() : List.of(file), new ArrayList<>(), charset);
     }
 
     /** JMeter's own: it keeps the text of none, and names them only in its log and on its command line. */
@@ -48,31 +49,35 @@ public record PropertyFiles(List<String> texts, boolean all) {
      * @param main    jmeter.properties, unless {@code -p} names another
      */
     static PropertyFiles ofJMeter(String command, File main, File user) {
-        if (command == null) {
-            return UNKNOWN;
-        }
         List<File> given = new ArrayList<>();
-        boolean all = true;
-        Matcher option = OPTION.matcher(command);
+        List<String> unread = new ArrayList<>();
+        if (command == null) {
+            unread.add("any file given with -q");
+        }
+        Matcher option = OPTION.matcher(command == null ? "" : command);
         while (option.find()) {
-            File file = fileAtTheStartOf(command.substring(option.end()));
-            all &= file != null;
-            if ("p".equals(option.group(1)) || "propfile".equals(option.group(2))) {
+            String text = command.substring(option.end());
+            File file = fileAtTheStartOf(text);
+            if (file == null) {
+                // Up to the next option, and only what ends as such a file does: any other text may be a secret
+                String path = text.split("\\s-", 2)[0];
+                if (path.endsWith(".properties")) {
+                    unread.add(path.substring(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1));
+                }
+            } else if ("p".equals(option.group(1)) || "propfile".equals(option.group(2))) {
                 main = file;
-            } else if (file != null) {
+            } else {
                 given.add(file);
             }
         }
         List<File> files = new ArrayList<>();
-        if (main != null) {
-            files.add(main);
-        }
+        files.add(main);
         // JMeter passes over a user.properties that is not there
         if (user != null && user.canRead()) {
             files.add(user);
         }
         files.addAll(given);
-        return read(files, all, StandardCharsets.ISO_8859_1);
+        return read(files, unread, StandardCharsets.ISO_8859_1);
     }
 
     /** The longest start of the text that names a file: a path may hold blanks, and more options may follow it. */
@@ -86,15 +91,15 @@ public record PropertyFiles(List<String> texts, boolean all) {
         return null;
     }
 
-    private static PropertyFiles read(List<File> files, boolean all, Charset charset) {
+    private static PropertyFiles read(List<File> files, List<String> unread, Charset charset) {
         List<String> texts = new ArrayList<>();
         for (File file : files) {
             try {
                 texts.add(new String(Files.readAllBytes(file.toPath()), charset));
             } catch (IOException e) {
-                all = false;
+                unread.add(file.getName());
             }
         }
-        return new PropertyFiles(texts, all);
+        return new PropertyFiles(texts, unread);
     }
 }

@@ -219,6 +219,9 @@ public final class PropertyCheck {
     /** A line's name, up to what ends one, and its value. */
     private static final Pattern SETTING = Pattern.compile("(webinsight\\.[^=:\\s]+)\\s*[=:]?\\s*(.*)", Pattern.DOTALL);
 
+    /** A file's first line as Java reads it: a backslash before the line's end joins the next one, two are one letter. */
+    private static final Pattern FIRST_LINE = Pattern.compile("(?:[^\\\\\r\n]++|\\\\(?:\r\n|.|$))*+", Pattern.DOTALL);
+
     /**
      * The settings a file's encoding spoiled. A lost name shows in one of three places:
      * <ul>
@@ -228,7 +231,8 @@ public final class PropertyCheck {
      * </ul>
      * One name can hide another: every indented line of UTF-16 has the same empty one, which the next line end takes over
      * as well. That such text was read still shows, so the files are read again, and what they say counts. A WARNING where
-     * they hold no setting of this report; an ERROR where one of them was not found, as a lost gate would end with 0.
+     * the one in UTF-16 holds no setting of this report; an ERROR where none is in UTF-16 any more, as a lost gate would end
+     * with 0. A file that is not there is no reason by itself: JMeter passes over it, and any argument can look like one.
      */
     private static void addLostToTheEncoding(Map<String, String> properties, Set<String> fromTheCommandLine,
                                              Supplier<PropertyFiles> files, List<Problem> problems) {
@@ -257,12 +261,8 @@ public final class PropertyCheck {
                 }
             }
         }
-        boolean allRead = true;
-        if (spoiled) {
-            PropertyFiles again = files.get();
-            allRead = again.all() && again.texts().stream().anyMatch(text -> text.indexOf('\u0000') >= 0);
-            again.texts().forEach(text -> addFile(text, utf16, marked));
-        }
+        PropertyFiles again = spoiled ? files.get() : PropertyFiles.UNKNOWN;
+        again.texts().forEach(text -> addFile(text, utf16, marked));
         Map<String, String> inUse = new TreeMap<>(properties);
         inUse.keySet().removeAll(addedTo);
         addLost(utf16, UTF_16, inUse, fromTheCommandLine, problems);
@@ -272,9 +272,11 @@ public final class PropertyCheck {
                     + " UTF-16 was added to its properties file (Windows PowerShell's >> writes that), so the value runs on into"
                     + " that text. Save the file as plain text" + PLAIN_TEXT));
         }
-        if (mayHide && !allRead) {
+        if (mayHide && again.texts().stream().noneMatch(text -> text.indexOf('\u0000') >= 0)) {
             problems.add(new Problem(Severity.ERROR, "nobody can tell which settings of this report a properties file of this"
-                    + " run holds: it was not found again, and it" + UTF_16 + PLAIN_TEXT));
+                    + " run held: it was saved as UTF-16 when it was read, and it is gone or changed now"
+                    + (again.unread().isEmpty() ? "" : " (could not be read again: " + String.join(", ", again.unread()) + ")")
+                    + ". The next run reads it when it is plain text" + PLAIN_TEXT));
         } else if (mayHide && utf16.isEmpty() && addedTo.isEmpty()) {
             problems.add(new Problem(Severity.WARNING, "a properties file of this run" + UTF_16 + PLAIN_TEXT));
         }
@@ -283,16 +285,16 @@ public final class PropertyCheck {
     /** What a file holds for this report in text of another encoding. Its values replace the ones Java's reader left. */
     private static void addFile(String text, Map<String, Set<String>> utf16, Map<String, Set<String>> marked) {
         StringBuilder inUtf16 = new StringBuilder();
-        String[] lines = text.split("\n");
-        for (String line : lines) {
+        for (String line : text.split("\n")) {
             if (line.indexOf('\u0000') >= 0) {
                 inUtf16.append(plain(added(withoutMark(line)))).append('\n');
             }
         }
         settings(inUtf16.toString()).forEach((name, value) -> utf16.put(name, Collections.singleton(value)));
-        // The mark of UTF-8 takes the first line, and only that
-        if (!withoutMark(text).equals(text) && lines[0].indexOf('\u0000') < 0) {
-            settings(withoutMark(lines[0])).forEach((name, value) -> marked.put(name, Collections.singleton(value)));
+        // The mark of UTF-8 takes the first line, and only that, with the lines that continue it
+        Matcher first = FIRST_LINE.matcher(withoutMark(text));
+        if (!withoutMark(text).equals(text) && first.lookingAt() && first.group().indexOf('\u0000') < 0) {
+            settings(first.group()).forEach((name, value) -> marked.put(name, Collections.singleton(value)));
         }
     }
 

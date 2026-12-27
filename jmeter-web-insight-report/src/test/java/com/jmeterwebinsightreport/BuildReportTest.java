@@ -503,6 +503,25 @@ class BuildReportTest {
     }
 
     /**
+     * The message and Tutorial 14 say to write a letter that is not plain English by its number, because no way of saving
+     * the file is right in both commands: build-report reads UTF-8, JMeter a byte a character.
+     */
+    @Test
+    void aLetterWrittenByItsNumberIsRightHoweverTheFileIsSaved() throws Exception {
+        String runData = jmeterRunData("\u00DCbersicht \u20AC \u4E2D").getPath();
+        String byNumber = "webinsight.report.title=\\u00DCbersicht \\u20AC \\u4E2D\r\n";
+        String asItIs = "webinsight.report.title=\u00DCbersicht \u20AC \u4E2D\r\n";
+        int i = 0;
+        for (Object[] c : new Object[][] {{byNumber, StandardCharsets.US_ASCII, 0}, {asItIs, StandardCharsets.UTF_8, 0},
+                {asItIs, StandardCharsets.US_ASCII, 1}, {asItIs, java.nio.charset.Charset.forName("windows-1252"), 1}}) {
+            String file = Files.write(tmp.resolve(i + ".properties"), ((String) c[0]).getBytes((java.nio.charset.Charset) c[1])).toString();
+            errBytes.reset();
+            assertEquals(c[2], run("--run-data", runData, "--out", tmp.resolve("o" + i++).toString(), "--properties", file), c[1] + err());
+            assertEquals((int) c[2] == 1, err().contains("is not this run's test name"), err());
+        }
+    }
+
+    /**
      * The review of F-839. Two files whose lost setting stands in a value ended with 0 and no word: one that PowerShell's
      * {@code >>} added to after a line with no line end, and one with an indented line. And a lost copy of a setting the
      * run was given with {@code --property} ended with 1, though nothing was missing.
