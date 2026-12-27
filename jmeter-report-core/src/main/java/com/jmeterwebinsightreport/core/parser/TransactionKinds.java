@@ -30,7 +30,9 @@ import java.util.Set;
  *       same transaction that was sure. The same is the same name in the same thread group between the same two rows, as a
  *       name can be used for both kinds; without one, the name.</li>
  * </ol>
- * The rest is {@link Kind#NOT_KNOWN}: the file can be read either way.
+ * The rest is {@link Kind#NOT_KNOWN}: the file can be read either way. So is every transaction that seems to hold the next
+ * rows in a file without the idle times that shows no steps by more than chance, but a transaction that lacks its own: that
+ * file was saved without sub-results.
  *
  * <p>Each row is decided by itself or by its neighbours, so a file cut short does not turn the others over. Nor does the end
  * of a run, which can cut off a transaction in each thread. JMeter writes that one without its message, as many a request, and
@@ -175,6 +177,8 @@ final class TransactionKinds {
      */
     private boolean hasSteps;
     private boolean lacksSteps;
+    /** Whether any row has bytes. A file saved without them has only the times to compare. */
+    private boolean hasBytes;
     private final Map<Place, Place> places = new HashMap<>();
     private final Map<String, Name> kindsOfNames = new HashMap<>();
     private final List<Left> withoutAPlace = new ArrayList<>();
@@ -200,6 +204,7 @@ final class TransactionKinds {
         } else if (row.ranNothing) {
             namesOfThoseThatRanNothing.add(row.label);
         }
+        hasBytes |= row.bytes > 0;
         order.read(row);
         started = Math.min(started, row.start);
         if (row.thread.isEmpty()) {
@@ -423,9 +428,10 @@ final class TransactionKinds {
         Row transaction = attempt.transaction;
         Row first = attempt.first;
         boolean notByChance = transaction.elapsed > 0 || transaction.bytes > 0;
-        Place place = !endsKnown && attempt.times == Times.FIT && transaction.bytes > 0 ? placeOf(transaction, first) : null;
+        Place place = !endsKnown && attempt.times == Times.FIT && notByChance ? placeOf(transaction, first) : null;
         if (place != null) {
             place.addedUp |= !attempt.failed;
+            place.addedUpWithBytes |= !attempt.failed && transaction.bytes > 0;
             place.didNotAddUp |= attempt.failed;
         }
         if (attempt.times == Times.IN_DOUBT) {
@@ -557,7 +563,7 @@ final class TransactionKinds {
         for (Place place : places.keySet()) {
             place.close();
             // Once can be by chance, where a few milliseconds and the same page are all there is to compare
-            hasSteps |= place.addedUp && !place.didNotAddUp;
+            hasSteps |= (hasBytes ? place.addedUpWithBytes : place.addedUp) && !place.didNotAddUp;
         }
         for (Left transaction : withoutAPlace) {
             decide(transaction.line, byName(transaction.group(), transaction.label()));
@@ -889,6 +895,7 @@ final class TransactionKinds {
         private boolean beforeATransaction;
         /** Whether the time and the bytes of the rows after one were its own, and whether those after another were not. */
         private boolean addedUp;
+        private boolean addedUpWithBytes;
         private boolean didNotAddUp;
         private final Leaning leaning = new Leaning();
 

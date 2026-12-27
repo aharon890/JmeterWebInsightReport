@@ -438,6 +438,7 @@ class TransactionKindsTest {
     @Test
     void withoutIdleTimeAndSubResultsTheNextRowIsNoStepByChance() {
         kinds = new TransactionKinds(false, true);
+        row("TG 1-1", "Home", 900, 10, 7);
         int first = transaction("Visit", 1, 1000, 2, 0, 0);
         row("TG 1-1", "Order", 1770, 2, 0);
         transaction("Visit", 1, 1900, 3, 0, 0);
@@ -495,6 +496,22 @@ class TransactionKindsTest {
         row("TG 1-1", "Order", 1905, 1, 0);
         kinds.done();
         assertEquals(HOLDS_THE_NEXT, kinds.of(first));
+    }
+
+    /** Without the bytes too there are only the times: those of "Visit" add up every time, those of "Checkout" do not. */
+    @Test
+    void withoutIdleTimeAndBytesStepsAreKnownByTimesThatAlwaysAddUp() {
+        kinds = new TransactionKinds(false, true);
+        int[] visits = new int[2];
+        for (int i = 0; i < 2; i++) {
+            visits[i] = transaction("Visit", 1, 1000 + 1000 * i, 2 + i, 0, 0);
+            row("TG 1-1", "Order", 1040 + 1000 * i, 2 + i, 0);
+            transaction("Checkout", 1, 1100 + 1000 * i, 2, 0, 0);
+            row("TG 1-1", "Pay", 1140 + 1000 * i, 5, 0);
+        }
+        kinds.done();
+        assertEquals(HOLDS_THE_NEXT, kinds.of(visits[0]));
+        assertEquals(HOLDS_THE_NEXT, kinds.of(visits[1]));
     }
 
     private int checkoutBesideALongRequest(long earlier) {
