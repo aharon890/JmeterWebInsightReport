@@ -22931,9 +22931,14 @@ WIR.serverKpis = (function () {
         return typeof v === 'object' ? null : String(jsonText(v));
     }
 
+    /* Redaction.HOST_AND_PORT: a host, or an IPv6 address in brackets, and a port of digits or a placeholder. */
+    var HOST_AND_PORT = /^(?:\[[^\]]*\]|[^:]*)(?::(?:\d*|.*\$\{.*))?$/;
+
     /* ServerMetricsJson.userInfoSpan: [start, the last '@' of the authority), or null. The
        authority runs from after "://" (or a leading "//", or from the start when there is neither)
-       to the first '/', '?' or '#'; an '@' in the path or the query is not userinfo. */
+       to the first '/', '?' or '#'; an '@' in the path or the query is not userinfo. The one other
+       case is Redaction.loginCutShort's: a password with one of those three in it, unescaped, ends
+       the authority early, so what is left there is no host and port, and the '@' comes after it. */
     function userInfoSpan(url) {
         if (url.indexOf('@') < 0) return null;
         var scheme = url.indexOf('://');
@@ -22947,6 +22952,7 @@ WIR.serverKpis = (function () {
             }
         }
         var at = end > 0 ? url.lastIndexOf('@', end - 1) : -1;
+        if (at < start && scheme >= 0 && !HOST_AND_PORT.test(url.substring(start, end))) at = url.lastIndexOf('@');
         return at < start ? null : [start, at];
     }
 
@@ -23128,6 +23134,12 @@ WIR.serverKpis = (function () {
             .split('${andMatch}').join(m === null ? '' : ',' + m);
     }
 
+    /** CatalogueMetric.template: a match with a topic!="..." or topic!~"..." in it, outside every quoted text. */
+    function excludesTopics(match) {
+        return match !== null && match !== undefined && /(?:^|[^A-Za-z0-9_])topic\s*!/.test(String(match)
+            .replace(/"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\\]*(?:\\.[^'\\]*)*'|`[^`]*`/g, "''"));
+    }
+
     /* CatalogueMetric.identity: what a catalogue metric's series is known by. Its prometheus query,
        the match expanded, when it has one; otherwise the neutral `<type>:<metric>`, the match
        trimmed in braces when it is not blank — a KPI only an exported file can answer (a metric
@@ -23136,7 +23148,8 @@ WIR.serverKpis = (function () {
     function catalogueIdentity(type, metric, match) {
         if (metric.queries && typeof metric.queries.prometheus === 'string') {
             /* The window first, then the match: CatalogueMetric.query's order. */
-            var template = metric.queries.prometheus;
+            var template = metric.queryWhenTopicsExcluded && excludesTopics(match) ? metric.queryWhenTopicsExcluded
+                : metric.queries.prometheus;
             return expandMatch(metric.unit === '/min' ? fillPerMinute(template) : fillRateWindow(template), match);
         }
         var m = match === null || match === undefined || javaTrim(match) === '' ? null : javaTrim(match);
@@ -24026,9 +24039,11 @@ WIR.serverKpis = (function () {
         return valueAt(values, fraction >= 1 ? values.length : Math.round(values.length * fraction));
     }
 
-    /** A breach budget's level: ceil(p/100 * n), so no larger a share is set aside. Divide FIRST, as Java does. */
-    function nearestRank(values, percentile) {
-        return valueAt(values, Math.ceil(percentile / 100.0 * values.length));
+    /** ServerKpiEvaluator.withinBudget's twin: floor(budget * n) of the worst values are set aside, and this is the
+        worst of the others, so a band is breached only when more than the budget's share of the values breaches it. */
+    function withinBudget(values, budget, high) {
+        var aside = Math.floor(fifteenDigits(budget * values.length));
+        return valueAt(values, high ? values.length - aside : aside + 1);
     }
 
     /**
@@ -24128,10 +24143,7 @@ WIR.serverKpis = (function () {
             if (reducer.over.sustainedForMillis > 0) {
                 return sustained(points, reducer.over.sustainedForMillis, step, high);
             }
-            /* breachBudget b on max is the (1 - b) quantile — the level exceeded at most b of
-               the time — and on min the b quantile. */
-            var quantile = high ? (1 - reducer.over.breachBudget) * 100 : reducer.over.breachBudget * 100;
-            return nearestRank(points.map(function (p) { return p[1]; }), quantile);
+            return withinBudget(points.map(function (p) { return p[1]; }), reducer.over.breachBudget, high);
         }
         switch (reducer.kind) {
             case 'max': return extreme(points, true);
@@ -28679,7 +28691,7 @@ WIR.serverKpis = (function () {
         _serverBandFromJson: serverBandFromJson,
         _parseMillis: parseMillis,
         _formatDuration: formatDuration,
-        _nearestRank: nearestRank,
+        _withinBudget: withinBudget,
         _sustained: sustained,
         _slopePerMinute: slopePerMinute,
         _seriesFor2: findSeries,

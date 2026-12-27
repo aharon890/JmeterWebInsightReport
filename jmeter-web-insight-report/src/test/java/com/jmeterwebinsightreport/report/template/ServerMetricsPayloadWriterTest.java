@@ -450,7 +450,7 @@ class ServerMetricsPayloadWriterTest {
         assertEquals(14.0, held.actual(), 0.0, "held for 30 s: 9 + 5 on the last instance, not its 25 spike");
         assertEquals(held.actual(), actualFor(j, p, full, held), 0.0);
         KpiResult budget = j.byId("budget");
-        assertEquals(6.0, budget.actual(), 0.0, "the 40% quantile of the last instance, across max");
+        assertEquals(14.0, budget.actual(), 0.0, "two of the last instance's five points are set aside, its 6 and 6");
         assertEquals(budget.actual(), actualFor(j, p, full, budget), 0.0);
         assertEquals(25.0, j.byId("plain").actual(), 0.0);
         assertEquals(j.byId("plain").actual(), actualOf(j.series("orders-db", "transaction.longest.seconds"),

@@ -57,8 +57,10 @@ class ApdexFollowsJMeterTest {
     private static final String OVERRIDE = "webinsight.apdex.threshold";
     private static final String JMETER_T = "jmeter.reportgenerator.apdex_satisfied_threshold";
     private static final String JMETER_F = "jmeter.reportgenerator.apdex_tolerated_threshold";
-    /** The score is kept at three decimals, as JMeter's report writes it. */
+    /** The JSON file writes a score with three decimals, as JMeter's report shows it. */
     private static final double THREE_DECIMALS = 0.0005 + 1e-9;
+    /** The report data keeps the score itself, as JMeter's report data does: a rule is judged on it (F-117). */
+    private static final double THE_SCORE_ITSELF = 1e-12;
 
     private static JsonNode answers;
     private static JsonNode nested;
@@ -107,14 +109,14 @@ class ApdexFollowsJMeterTest {
         for (SamplerStatistics s : data.getSamplerStatistics()) {
             JsonNode jmeter = a.get("samplers").get(s.getSamplerName());
             boolean same = jmeter == null ? Double.isNaN(s.getApdexScore())
-                    : Math.abs(jmeter.asDouble() - s.getApdexScore()) <= THREE_DECIMALS;
+                    : Math.abs(jmeter.asDouble() - s.getApdexScore()) <= THE_SCORE_ITSELF;
             if (!same) {
                 differences.append('\n').append(s.getSamplerName()).append(": ").append(s.getApdexScore())
                         .append(", JMeter's report ").append(jmeter);
             }
         }
         double run = OverallMetrics.of(data).getApdex();
-        if (Math.abs(a.get("total").asDouble() - run) > THREE_DECIMALS) {
+        if (Math.abs(a.get("total").asDouble() - run) > THE_SCORE_ITSELF) {
             differences.append("\nthe whole run: ").append(run).append(", JMeter's report ").append(a.get("total"));
         }
         assertEquals(a.get("samplers").size() + 1, data.getSamplerStatistics().size(), when
@@ -212,7 +214,7 @@ class ApdexFollowsJMeterTest {
     }
 
     private static <T> T warningsInto(List<String> warnings, Work<T> work) throws Exception {
-        Logger logger = (Logger) LogManager.getLogger(ReportRebuild.class.getName());
+        Logger logger = (Logger) LogManager.getLogger(ReportConfiguration.class.getName());
         AbstractAppender capture = new AbstractAppender("apdex-capture", null, null, true, Property.EMPTY_ARRAY) {
             @Override
             public void append(LogEvent event) {
@@ -245,14 +247,14 @@ class ApdexFollowsJMeterTest {
     private ReportData throughRunData(File results) throws Exception {
         props.put("webinsight.report.rundata", "true");
         ReportConfiguration first = ReportRebuild.configuration(Files.createDirectories(work.resolve("jtl")).toFile(),
-                props::get);
+                props::get, w -> { });
         ReportRebuild.parse(results, first, props::get);
         File runData = first.getRunDataRecorder().publish(first.getOutputDirectory(), "known.html");
         props.clear();
         props.put(JMETER_T, "300");
         props.put(JMETER_F, "1200");
         ReportConfiguration second = ReportRebuild.configuration(Files.createDirectories(work.resolve("run")).toFile(),
-                props::get);
+                props::get, w -> { });
         return ReportRebuild.parseRunData(runData, second, props::get);
     }
 
@@ -287,6 +289,12 @@ class ApdexFollowsJMeterTest {
             given.put(more[i], more[i + 1]);
         }
         Map<String, String> before = new HashMap<>();
+        // What the listener leaves for the exporter of its own JMeter: an export of a later test would read it as its own
+        for (String left : List.of(WebInsightDataExporter.RESOLVED_FILENAME_PROPERTY,
+                WebInsightDataExporter.RESOLVED_TITLE_PROPERTY, WebInsightDataExporter.RESOLVED_ANNOTATIONS_PROPERTY,
+                WebInsightDataExporter.RESOLVED_SERVER_ASSERTS_PROPERTY)) {
+            before.put(left, JMeterUtils.getProperty(left));
+        }
         given.forEach((name, value) -> {
             before.put(name, JMeterUtils.getProperty(name));
             JMeterUtils.setProperty(name, value);
@@ -385,7 +393,7 @@ class ApdexFollowsJMeterTest {
         times.sort(null);
         assertEquals((times.get(8) + times.get(9)) / 2.0, run.getMedian(), 60, "the median of the 18, not of the 42");
         assertEquals(1417, run.getP99(), 60, "the slowest of the 18");
-        assertEquals(answer(nested.get("answers"), 500, 1500).get("total").asDouble(), run.getApdex(), THREE_DECIMALS);
+        assertEquals(answer(nested.get("answers"), 500, 1500).get("total").asDouble(), run.getApdex(), THE_SCORE_ITSELF);
     }
 
     /** What the listener receives inside a sample, JMeter writes to the results file as rows: one run, one score. */
@@ -473,7 +481,7 @@ class ApdexFollowsJMeterTest {
     }
 
     private String page(File results) throws Exception {
-        ReportConfiguration config = ReportRebuild.configuration(work.toFile(), props::get);
+        ReportConfiguration config = ReportRebuild.configuration(work.toFile(), props::get, w -> { });
         ReportData data = ReportRebuild.parse(results, config, props::get);
         ReportArtifacts written = new WebInsightReportGenerator(config).generateReport(data);
         return Files.readString(written.html().toPath(), StandardCharsets.UTF_8);

@@ -433,6 +433,33 @@ def hand_sets():
         'figures': {'api/requests.rate': {'instances': 2, 'points': 39, 'expected': 41, 'gap': [300, 345]}},
     })
 
+    # A topic's first failed writes: five at 130 s. Kafka makes the topic's counter with the first of them, so its first
+    # scrape, at 135 s, holds all five already; the broker's total stood at 2 (the other topic's old failures) all along.
+    s = Series()
+    broker = {'set': 'kafka-first-failures', 'instance': '10.1.0.9:9404'}
+    all_t = every(-300, 600, 15)
+    failed, messages = ('kafka_server_brokertopicmetrics_%s_total' % n for n in ('failedproducerequests', 'messagesin'))
+    s.add(failed, broker, [(t, 7 if t > 130 else 2) for t in all_t])
+    s.add(failed, dict(broker, topic='payments'), [(t, 2) for t in all_t])
+    s.add(failed, dict(broker, topic='orders'), [(t, 5) for t in all_t if t > 130])
+    for topic, a_second in ((None, 3), ('orders', 1), ('payments', 2)):
+        s.add(messages, dict(broker, topic=topic) if topic else broker, [(t, 1000 + a_second * (t + 300)) for t in all_t])
+    total = [(t, 7 if t > 130 else 2) for t in all_t]
+    out.append({
+        'name': 'kafka-first-failures', 'scrape': 15, 'targets': ['15s'], 'series': s,
+        'origin': 'hand-made: five writes to a topic fail at 2:10, the first of that topic, between two scrapes; Kafka '
+                  'makes the topic\'s counter with them, and the broker\'s total was there before',
+        'components': [('kafka', 'kafka', 'set="kafka-first-failures"'),
+                       ('orders', 'kafka', 'set="kafka-first-failures",topic="orders"')],
+        'byHand': {
+            'kafka/requests.produce.failed max': [5 * 60 / 45.0, 'the broker\'s total from 2 to 7: 5 in 45 s, stretched to the minute'],
+            'orders/requests.produce.failed max': [0.0, 'the topic\'s counter holds 5 at its first scrape and stays there: '
+                                                  'what came before a series\' first sample is not counted'],
+            'kafka/messages.in.rate max': [3.0, '1 a second to orders and 2 to payments, the broker\'s own total not added'],
+        },
+        'rules': {'kafka/requests.produce.failed max': 60 * max(rates(total, 60))},
+    })
+
     # Other scrape intervals than 15 s; in the first three it changed at minute 5. Prometheus' targets report only today's.
     def interval(name, times, scrape, targets, origin, by_hand, figures, flags=None):
         s = Series()

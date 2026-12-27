@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 /**
@@ -149,7 +150,7 @@ public class WebInsightReportGenerator {
         // minute boundary sitting between them.
         File outputDir = configuration.getOutputDirectory();
         String htmlFilename = resolveFilename(configuration.getReportFilename(), REPORT_FILENAME,
-                timestamp(), true);
+                timestamp(), configuration.getIgnoredValues());
         ReportArtifacts artifacts = new ReportArtifacts(
                 outputDir,
                 htmlFilename,
@@ -316,6 +317,14 @@ public class WebInsightReportGenerator {
         // carries a WARNING finding and this records nothing. Decided there, not here, so the one
         // place that knows which gates build is the one that answers.
         artifacts.recordServerMetricsProblem(serverGates.fatalPayloadProblem());
+        // WARN, not ERROR, in the log either way: an ERROR would put "error" in the log of a run that, by decision,
+        // has none. With no assert that needs the data, no marker names it on the console: a file the tester named
+        // and the report does not use is said there as an ignored value is (F-180).
+        if (serverGates.fatalPayloadProblem() != null) {
+            log.warn("{}", serverGates.fatalPayloadProblem());
+        } else if (collected.problem() != null) {
+            configuration.getIgnoredValues().accept(collected.problem());
+        }
 
         // 5. Decide inline vs external, but do not write the payload yet — see step 7.
         boolean useExternalData = configuration.isExternalDataMode();
@@ -637,7 +646,7 @@ public class WebInsightReportGenerator {
      * containing a path separator that falls back to the default.
      */
     public static String resolveReportFilename(String configured) {
-        return resolveFilename(configured, REPORT_FILENAME, timestamp(), true);
+        return resolveFilename(configured, REPORT_FILENAME, timestamp(), log::warn);
     }
 
     /**
@@ -648,7 +657,7 @@ public class WebInsightReportGenerator {
         // Quiet: this is a QUESTION ("what would the listener have called it?"), not an act of
         // resolution. The exporter asks it on every run, so warning here duplicated every
         // rejection message — once for the query and once for the real write.
-        return resolveFilename(configured, REPORT_FILENAME, "*", false);
+        return resolveFilename(configured, REPORT_FILENAME, "*", null);
     }
 
     /**
@@ -757,9 +766,10 @@ public class WebInsightReportGenerator {
      *                             {@link #SAFE_FILENAME}, and the previous implementation had to
      *                             smuggle a control-character sentinel through the validator to
      *                             build a glob — which an allowlist would reject outright.
+     * @param ignored              where a name that is not used is said, or null to say nothing
      */
     private static String resolveFilename(String configured, String defaultName,
-                                          String timestampReplacement, boolean warn) {
+                                          String timestampReplacement, Consumer<String> ignored) {
         if (configured == null || configured.isEmpty()) {
             return defaultName;
         }
@@ -804,10 +814,10 @@ public class WebInsightReportGenerator {
                 || toValidate.startsWith("..\\");
         boolean unsafeChars = !toValidate.isEmpty() && !SAFE_FILENAME.matcher(toValidate).matches();
         if (hasSeparator || isParentRef || unsafeChars) {
-            if (warn) {
-                log.warn("Ignoring report filename '{}': it must be a plain file name — letters, "
+            if (ignored != null) {
+                ignored.accept("Ignoring report filename '" + configured + "': it must be a plain file name — letters, "
                         + "digits, dot, underscore, hyphen and space only, with no path "
-                        + "separators. Using '{}' instead.", configured, defaultName);
+                        + "separators. Using '" + defaultName + "' instead.");
             }
             return withHtmlSuffix(defaultName);
         }
@@ -818,21 +828,21 @@ public class WebInsightReportGenerator {
         // separator and colon checks already exist to close.
         if (!toValidate.isEmpty()
                 && (toValidate.endsWith(" ") || toValidate.endsWith("."))) {
-            if (warn) {
-                log.warn("Ignoring report filename '{}': a name may not end with a dot or a "
+            if (ignored != null) {
+                ignored.accept("Ignoring report filename '" + configured + "': a name may not end with a dot or a "
                         + "space — Windows silently strips both, so the file would not be where "
-                        + "you asked for it. Using '{}' instead.", configured, defaultName);
+                        + "you asked for it. Using '" + defaultName + "' instead.");
             }
             return withHtmlSuffix(defaultName);
         }
 
         if (typedLength.length() > MAX_FILENAME_LENGTH) {
-            if (warn) {
-                log.warn("Ignoring report filename '{}': it is {} characters and the limit is {}. "
+            if (ignored != null) {
+                ignored.accept("Ignoring report filename '" + configured + "': it is " + typedLength.length()
+                        + " characters and the limit is " + MAX_FILENAME_LENGTH + ". "
                         + "Most filesystems cap one path component at 255 bytes, and the .json, "
-                        + ".xml and -data.js siblings are derived from this name. Using '{}' "
-                        + "instead.", configured, typedLength.length(), MAX_FILENAME_LENGTH,
-                        defaultName);
+                        + ".xml and -data.js siblings are derived from this name. Using '" + defaultName
+                        + "' instead.");
             }
             return withHtmlSuffix(defaultName);
         }
@@ -841,20 +851,18 @@ public class WebInsightReportGenerator {
         String base = baseName(resolved).toLowerCase(Locale.ROOT);
 
         if (RESERVED_DASHBOARD_NAMES.contains(base)) {
-            if (warn) {
-                log.warn("Ignoring report filename '{}': '{}' is a name JMeter's own HTML "
+            if (ignored != null) {
+                ignored.accept("Ignoring report filename '" + configured + "': '" + resolved + "' is a name JMeter's own HTML "
                         + "dashboard writes into the output directory, so the report (or its "
-                        + ".json sibling) would overwrite it. Using '{}' instead.",
-                        configured, resolved, defaultName);
+                        + ".json sibling) would overwrite it. Using '" + defaultName + "' instead.");
             }
             return withHtmlSuffix(defaultName);
         }
 
         if (isReservedDeviceName(base)) {
-            if (warn) {
-                log.warn("Ignoring report filename '{}': '{}' resolves to a Windows device rather "
-                        + "than a file, in any directory. Using '{}' instead.",
-                        configured, resolved, defaultName);
+            if (ignored != null) {
+                ignored.accept("Ignoring report filename '" + configured + "': '" + resolved + "' resolves to a Windows device rather "
+                        + "than a file, in any directory. Using '" + defaultName + "' instead.");
             }
             return withHtmlSuffix(defaultName);
         }
@@ -950,7 +958,8 @@ public class WebInsightReportGenerator {
      * JMeter properties override annotation values.
      */
     private ComparisonThresholds buildComparisonThresholds(ReportAnnotations annotations) {
-        return ComparisonThresholdResolver.resolve(annotations, configuration.getProperties());
+        return ComparisonThresholdResolver.resolve(annotations, configuration.getProperties(),
+                configuration.getIgnoredValues());
     }
 
     /**

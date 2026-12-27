@@ -259,11 +259,16 @@ public final class CsvSource implements SeriesSource {
         // and coverage counts them. Clipping exactly read the same data as less covered than the
         // Prometheus backend did (98% against 100% on E26's own series).
         long slack = Math.max(0, source.stepMillis());
+        long runStart = window == null ? Long.MIN_VALUE : window.getStart() - source.clockOffsetMs();
+        long runEnd = window == null ? Long.MAX_VALUE : window.getEnd() - source.clockOffsetMs();
         for (Map.Entry<String, TreeMap<Long, Double>> e : byInstance.entrySet()) {
             // Converted over the whole instance, before the window: a counter's first rate in the
             // run is the difference from the row before it, which the window drops.
             TreeMap<Long, Double> rows = readAs == null ? e.getValue()
-                    : Conversion.toCatalogueUnit(e.getValue(), readAs.kind(), readAs.scale(), source.stepMillis());
+                    : readAs.perMinute() ? Conversion.countInTheMinute(e.getValue(), readAs.kind(), readAs.scale(),
+                            source.stepMillis(), source.stepFrom(), runStart, runEnd)
+                    : Conversion.toCatalogueUnit(e.getValue(), readAs.kind(), readAs.scale(), source.stepMillis(),
+                            source.stepFrom());
             List<ServerMetricsPayload.Point> points = new ArrayList<>();
             for (Map.Entry<Long, Double> p : rows.entrySet()) {
                 long ts = p.getKey() + source.clockOffsetMs();

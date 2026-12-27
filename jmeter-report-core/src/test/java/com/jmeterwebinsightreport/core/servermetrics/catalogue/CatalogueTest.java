@@ -185,13 +185,22 @@ class CatalogueTest {
     /**
      * Spec 010 (US2): today's identity of every catalogue metric, with no match and with two, as the code of
      * 4.10.0 resolved it before the rate window became the {@code ${rateWindow}} placeholder. Generated once from
-     * the unchanged tree; never regenerated for this feature. A metric added since is not in it.
+     * the unchanged tree; never regenerated for this feature. A metric added since is not in it, and the one question
+     * that changed since (F-703: the brokers' total, or else the topics' sum it was) is written here.
      */
     private static com.fasterxml.jackson.databind.JsonNode identitiesAt15s() throws Exception {
         try (java.io.InputStream in = CatalogueTest.class.getResourceAsStream(
                 "/servermetrics/catalogue-identities-at-15s.json")) {
             assertNotNull(in, "the snapshot of today's identities is missing");
-            return new ObjectMapper().readTree(in);
+            com.fasterxml.jackson.databind.JsonNode snapshot = new ObjectMapper().readTree(in);
+            com.fasterxml.jackson.databind.node.ArrayNode failed = (com.fasterxml.jackson.databind.node.ArrayNode)
+                    snapshot.get("identities").get("kafka.requests.produce.failed");
+            for (int i = 0; i < failed.size(); i++) {
+                String topics = failed.get(i).asText();
+                failed.set(i, com.fasterxml.jackson.databind.node.TextNode.valueOf(
+                        topics.replace("topic!=\"\"", "topic=\"\"") + " or " + topics));
+            }
+            return snapshot;
         }
     }
 
@@ -282,7 +291,7 @@ class CatalogueTest {
                 }
             }
         }
-        assertEquals(100, windows, "the catalogue's rate windows (iteration 17 counted 100)");
+        assertEquals(101, windows, "the catalogue's rate windows (iteration 17 counted 100, F-703 added one)");
     }
 
     /** Every window of the type files is the placeholder now; none is written as a fixed minute. */
@@ -306,13 +315,34 @@ class CatalogueTest {
                 }
             }
         }
-        assertEquals(100, placeholders);
+        assertEquals(103, placeholders, "the queries' 101, and Kafka's failed writes asked in two more ways");
     }
 
     /** Today's query at another window: an increase() over it is divided back to a minute, a rate() needs nothing. */
     private static String atWindow(String today, String window, int seconds) {
         return today.replaceAll("(increase\\([^()]*\\[)1m]\\)", "$1" + window + "]) * 60 / " + seconds)
                 .replace("[1m]", "[" + window + "]");
+    }
+
+    /** F-700: {@code Conversion} counts a metric in {@code /min} over a minute, which needs a kind that counts and scale 60. */
+    @Test
+    void aToolsNameForACountPerMinuteCountsAndNoOtherIsReadPerMinute() {
+        int perMinute = 0;
+        for (CatalogueType type : catalogue.types().values()) {
+            for (CatalogueMetric m : type.metrics().values()) {
+                for (String tool : Catalogue.TOOLS) {
+                    ToolName name = m.name(tool);
+                    if (name == null) {
+                        continue;
+                    }
+                    boolean count = name.kind() != ToolName.Kind.GAUGE && name.scale() == 60;
+                    assertEquals("/min".equals(m.unit()), name.perMinute(), type.key() + "." + m.name() + ": " + name);
+                    assertEquals(name.perMinute(), count, type.key() + "." + m.name() + ": " + name);
+                    perMinute += count ? 1 : 0;
+                }
+            }
+        }
+        assertEquals(38, perMinute, "the names F-700's retest counted");
     }
 
     /**
@@ -586,6 +616,82 @@ class CatalogueTest {
                             + " all-topics total together with its per-topic series, twice the real rate: " + q);
                 }
             }
+        }
+    }
+
+    /**
+     * F-703: Kafka makes a topic's failure counter with its first failure, holding it, and {@code increase()} counts
+     * nothing of a series' first sample: five writes failed and the topics' sum read 0, PASS. The broker's own total
+     * stands at 0 from the start ("Omitting 'topic=(...)' will yield the all-topic rate", Kafka's documentation, 6.6
+     * Monitoring), so a component that is the whole cluster reads it. One matched to a topic has no such total, and
+     * reads the topic. test-plans/server-recordings/kafka-first-failures holds what a real Prometheus answers.
+     */
+    @Test
+    void failedProduceRequestsReadTheBrokersTotalAndOneTopicWhereTheMatchNamesIt() {
+        CatalogueMetric failed = catalogue.type("kafka").metric("requests.produce.failed");
+        String counter = "kafka_server_brokertopicmetrics_failedproducerequests_total";
+        assertEquals("sum(increase(" + counter + "{topic=\"\"}[1m])) or sum(increase(" + counter + "{topic!=\"\"}[1m]))",
+                failed.identity(null));
+        assertEquals("sum(increase(" + counter + "{topic=\"\",topic=\"orders\"}[1m]))"
+                + " or sum(increase(" + counter + "{topic!=\"\",topic=\"orders\"}[1m]))", failed.identity("topic=\"orders\""));
+        // A recording made by 5.2.1 or earlier holds the old question's answer, and is told apart by it.
+        assertEquals("sum(increase(" + counter + "{topic!=\"\"}[1m]))",
+                failed.earlierIdentity(null, com.jmeterwebinsightreport.core.servermetrics.RateWindow.DEFAULT));
+    }
+
+    /**
+     * A match that leaves topics out, the audit topic or Kafka's own, is no whole cluster. The brokers' total has no
+     * topic label, and Prometheus says such a series matches a negative matcher ("Label matchers that match empty label
+     * values also select all time series that do not have the specific label set at all", Querying basics), so the total,
+     * the left-out topics' failures in it, would answer. Only the topics are asked, as the versions before did.
+     */
+    @Test
+    void failedProduceRequestsLeaveOutTheTopicsTheMatchLeavesOut() {
+        CatalogueMetric failed = catalogue.type("kafka").metric("requests.produce.failed");
+        String counter = "kafka_server_brokertopicmetrics_failedproducerequests_total";
+        com.jmeterwebinsightreport.core.servermetrics.RateWindow at60 =
+                com.jmeterwebinsightreport.core.servermetrics.RateWindow.forScrapeInterval(60_000);
+        for (String match : new String[] {"topic!=\"audit\"", "topic!~\"__.*\"", "topic !~ '__.*'", "topic!=\"\"",
+                "cluster=\"a\",topic!=\"audit\"", "topic=~\"a.*\", topic!=\"audit\""}) {
+            String topics = "sum(increase(" + counter + "{topic!=\"\"," + match + "}[1m]))";
+            assertEquals(topics, failed.identity(match), match);
+            assertEquals(topics.replace("[1m])", "[4m]) * 60 / 240"), failed.identity(match, at60), match);
+            assertNull(failed.earlierIdentity(match, com.jmeterwebinsightreport.core.servermetrics.RateWindow.DEFAULT),
+                    "the question 5.2.1 asked, so its recordings still answer: " + match);
+        }
+        // Every other match has the total first: another label, a topic by name, and text that only looks like a matcher.
+        for (String match : new String[] {"cluster!=\"a\"", "topic=\"orders\"", "topic=~\"orders|audit\"", "sub_topic!=\"a\"",
+                "cluster=\"a,topic!=b\"", "cluster='topic!=\\'a'", "cluster=\"\\\"topic!=\""}) {
+            assertEquals("sum(increase(" + counter + "{topic=\"\"," + match + "}[1m])) or sum(increase(" + counter
+                    + "{topic!=\"\"," + match + "}[1m]))", failed.identity(match), match);
+        }
+    }
+
+    /**
+     * F-708: a counter some servers make with its first event starts at that event, and Prometheus counts nothing of a
+     * series' first sample: InfluxDB 2's first five failed writes read 0 % and PASS under a limit that fails above 1 %.
+     * No query sees them, so each such failure check says it in its own words, which the picker shows, and Tutorial 15
+     * names them all. InfluxDB 3 is not one: it shows its failure counters at 0 from the start.
+     */
+    @Test
+    void aFailureCheckWhoseCounterBeginsWithTheFirstFailureSaysSo() throws Exception {
+        String tutorial = new String(java.nio.file.Files.readAllBytes(
+                repoFile("docs/Tutorial/15-Server-Catalogue.md")), java.nio.charset.StandardCharsets.UTF_8).replace("\r", "");
+        int from = tutorial.indexOf("#### A counter that begins with its first event");
+        assertTrue(from > 0, "Tutorial 15 has the section");
+        String section = tutorial.substring(from, tutorial.indexOf("\n#### ", from + 1));
+        for (String name : new String[] {"http-service errors.5xx.pct", "influxdb2 write.errors.pct", "influxdb2 query.errors.pct"}) {
+            String[] n = name.split(" ");
+            String said = catalogue.type(n[0]).metric(n[1]).description();
+            assertTrue(said.contains("are not counted: they start its series."), name + ": " + said);
+            assertTrue(section.contains("`" + n[1] + "`"), n[1] + " in " + section);
+        }
+        for (String metric : new String[] {"`requests.produce.failed`", "`compactions.failed`", "`gc.pauses.rate`",
+            "`gc.pause.time.pct`", "created-timestamp-zero-ingestion"}) {
+            assertTrue(section.contains(metric), metric + " in " + section);
+        }
+        for (String name : new String[] {"write.errors.pct", "query.errors.pct"}) {
+            assertFalse(catalogue.type("influxdb3").metric(name).description().contains("start its series"), name);
         }
     }
 

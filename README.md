@@ -144,14 +144,19 @@ Precedence: **`-J` property > GUI field > default.**
 
 ### Boolean properties accept only `true` or `false`
 
-`junit`, `externaldata`, `failonerror` and `failonassert` are parsed case-insensitively as exactly
-those two words. Not `yes`, not `1`, not `on` — JMeter's own `getPropertyAsBoolean` is
+`junit`, `externaldata`, `rundata`, `failonerror`, `server.failonerror` and `failonassert` are parsed
+case-insensitively as exactly those two words. Not `yes`, not `1`, not `on` — JMeter's own `getPropertyAsBoolean` is
 `Boolean.parseBoolean`, so a wider vocabulary here would mean the same value did two different
 things in two fields of one test plan.
 
 Anything else **warns and is treated as unset**, so the GUI/JMX field decides where there is one
 (the JUnit checkbox) and the default decides everywhere else — `failonerror=0` leaves
 `failonerror` on. Treating it as `false` would still void a ticked checkbox, just noisily.
+The warning names the property and its value (`build-report` does not read `rundata`, so it says nothing of it).
+On `jmeter -g` and `build-report` it is on the console
+(`WEB-INSIGHT-REPORT: WARNING - …`), like the warning about a number written as a word, a file name that is
+refused, or server data that cannot be read. `jmeter -g` reads the three `failon…` switches only in a run that has
+something for them to decide, and warns of one only then. A listener run writes the warning to `jmeter.log`.
 
 ### Where the report goes by default
 
@@ -231,7 +236,7 @@ These markers are what a pipeline should grep rather than parsing the block abov
 | `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - <reason>` | stderr | server checks the file asked for never ran (a failed collection, coverage under the floor, a server assert that cannot run, a refused payload). The report and the client verdict are complete; the exit code is unchanged unless `webinsight.report.server.failonerror=true`, which prints this as `CONFIG ERROR` instead |
 | `WEB-INSIGHT-REPORT: NEXT - <what to do>` | stdout | enabled server asserts are declared and no server data was given to this report: the window to export, the names, and the command that adds it |
 | `WEB-INSIGHT-REPORT: SKIPPED - <reason>` | stdout | `-n -t … -e -o` with the listener writing into the same `-o` folder: the run's report is already there, so JMeter's report step wrote no second one |
-| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), or a path mangled by single backslashes in a properties file |
+| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), a setting whose value is ignored (`junit=yes`, a word for a number; a listener run writes most of these to `jmeter.log`), or a path mangled by single backslashes in a properties file |
 | `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and the client gate or a server component said FAIL (`-g -o` only; the listener writes it to `jmeter.log`) |
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as JMeter exits, naming the flag that turned this run into exit 1 |
 

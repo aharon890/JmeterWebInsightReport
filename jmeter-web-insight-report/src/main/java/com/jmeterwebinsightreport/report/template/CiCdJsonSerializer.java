@@ -225,7 +225,7 @@ public class CiCdJsonSerializer {
                 s.put("p99", round2(stat.getPercentile99()));
                 s.put("errorRate", round2(stat.getErrorRate()));
                 s.put("throughput", rateOf(stat.getThroughput()));
-                s.put("apdex", ReportDataSerializer.valueOrAbsent(stat.getApdexScore()));
+                s.put("apdex", ReportDataSerializer.apdexOrAbsent(stat.getApdexScore()));
                 if (assertResults != null && assertResults.containsKey(stat.getSamplerName())) {
                     s.put("assertStatus",
                             assertResults.get(stat.getSamplerName()).getOverallStatus().name());
@@ -616,6 +616,10 @@ public class CiCdJsonSerializer {
             Map<String, Object> entry = new LinkedHashMap<>();
             entry.put("id", kpi.id());
             putServerDeclaration(entry, kpi);
+            // The page has it on the series
+            if (!forPage && result.readAs() != null) {
+                entry.put("readAs", result.readAs());
+            }
             entry.put("status", result.status().wireName());
             putNotJudged(entry, result);
             double actual = result.actual();

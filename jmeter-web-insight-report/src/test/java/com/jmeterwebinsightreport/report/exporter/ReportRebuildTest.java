@@ -380,14 +380,14 @@ class ReportRebuildTest {
         File outputDir = Files.createDirectories(work.resolve("config")).toFile();
         Function<String, String> property = name -> "webinsight.report.serverasserts".equals(name) ? "s.json"
                 : WebInsightDataExporter.RESOLVED_SERVER_ASSERTS_PROPERTY.equals(name) ? "listener.json" : null;
-        assertEquals(new File("s.json"), ReportRebuild.configuration(outputDir, property).getServerAssertsFile(),
+        assertEquals(new File("s.json"), ReportRebuild.configuration(outputDir, property, w -> { }).getServerAssertsFile(),
                 "-J first, as for the annotations file");
         Function<String, String> resolvedOnly = name ->
                 WebInsightDataExporter.RESOLVED_SERVER_ASSERTS_PROPERTY.equals(name) ? "listener.json" : null;
         assertEquals(new File("listener.json"),
-                ReportRebuild.configuration(outputDir, resolvedOnly).getServerAssertsFile(),
+                ReportRebuild.configuration(outputDir, resolvedOnly, w -> { }).getServerAssertsFile(),
                 "then the file the listener judged against in this JVM (a GUI field the exporter cannot see)");
-        assertNull(ReportRebuild.configuration(outputDir, name -> null).getServerAssertsFile(),
+        assertNull(ReportRebuild.configuration(outputDir, name -> null, w -> { }).getServerAssertsFile(),
                 "never auto-detected");
     }
 

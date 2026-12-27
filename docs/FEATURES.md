@@ -640,7 +640,8 @@ change it.
 
 Apdex (Application Performance Index) is computed per sampler and overall, as JMeter's HTML report computes it:
 
-**Apdex = (Satisfied + Tolerating/2) / Total**, per sampler, to three decimals; the overall score
+**Apdex = (Satisfied + Tolerating/2) / Total**, per sampler, shown to three decimals (a rule judges the score
+itself); the overall score
 is the same formula over every row of the results file, as JMeter's HTML report counts them
 - Satisfied: a successful sample with response time <= T, JMeter's *toleration threshold*
 - Tolerating: a successful sample with response time > T and <= F, JMeter's *frustration threshold*
@@ -672,7 +673,8 @@ on every way a report is made:
 | F | `jmeter.reportgenerator.apdex_tolerated_threshold` | `1500` (ms) |
 | T, for this report alone | `webinsight.apdex.threshold` | none: JMeter's T |
 
-A value that cannot be used is ignored, with a warning in `jmeter.log` that names it and says which T and F are used:
+A value that cannot be used is ignored, with a warning (on the console with `jmeter -g` and `build-report`, in
+`jmeter.log` on a listener run) that names it and says which T and F are used:
 - not a number above 0: the next one in line is used (JMeter's T for `webinsight.apdex.threshold`, the default for
   one of JMeter's)
 - a T above F, which leaves no tolerating band: `webinsight.apdex.threshold` gives way to JMeter's T, and JMeter's own
@@ -767,7 +769,8 @@ when the two disagree.
   `--scrape-interval` or `--rate-window`, and filled the same way in an assert's own
   query; the payload records it as `rateWindow` when it is not `1m`, and the report and the page fill from it. The
   catalogue's counts in `/min` (restarts, deadlocks, GC pauses) are divided back to one minute,
-  `increase(x[4m]) * 60 / 240`, and never taken over less than one. `--env NAME`
+  `increase(x[4m]) * 60 / 240`, and never taken over less than one; from another tool's export they are the events
+  its rows hold in the 60 seconds before each. `--env NAME`
   picks the `serverMetrics.environments` entry `${env.*}` placeholders are resolved from (default:
   the file's `defaultEnv`), `--max-wait` sets how long a source may take to settle (default `10m`),
   and `--no-wait` takes what the sources hold now. Connection details are never in the file.
@@ -1232,7 +1235,7 @@ asked" and "the plugin checked, and here is the answer".
 | `INVALID_RULE` on a client rule, or an annotations file that is not JSON | 1 | `failonerror=false` → 0 |
 | `INVALID_RULE` on a server assert, `SOURCE_FAILED` / `LOW_COVERAGE`, a `serverMetrics` block that does not read, or a missing or refused payload while a server assert is declared | 0, said as `SERVER NOT JUDGED` | `webinsight.report.server.failonerror=true` → 1 |
 | An unquoted `-Jwebinsight.report.x=y` split by PowerShell into a property named `webinsight` | 1 | `failonerror=false` → 0 |
-| A refused payload with no enabled server assert declared | 0 (a WARNING finding) | none |
+| A refused payload with no enabled server assert declared | 0 (a WARNING finding, and the `WARNING` marker) | none |
 | The report written but its `.json` or `.xml` not | 1 | `failonerror=false` → 0 |
 | No report written at all | 1 | listener run: `failonerror=false` → 0; `-g -o`: none |
 
@@ -1257,7 +1260,7 @@ The greppable markers, one line each:
 | `WEB-INSIGHT-REPORT: NEXT - <what to do>` | stdout | enabled server asserts are declared and no server data was given: the window to export, the names, the command that adds it. The Server tab shows the same, with a CSV template, and the CI/CD JSON carries `window` and `serverData` |
 | `WEB-INSIGHT-REPORT: SKIPPED - <reason>` | stdout | `-n -t … -e -o` with the listener writing into the same `-o` folder: the run's report is already there, so JMeter's report step wrote no second one |
 | `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - <reason>` | stderr | server checks the file asked for never ran (a failed collection, coverage under the floor, a server assert that cannot run, a refused payload). The report and the client verdict are complete; the exit code is unchanged unless `webinsight.report.server.failonerror=true`, which prints this as `CONFIG ERROR` instead |
-| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), or a path mangled by single backslashes in a properties file |
+| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), a setting whose value is ignored or server data that cannot be read and that no assert needs (a listener run writes most of these to `jmeter.log`), or a path mangled by single backslashes in a properties file |
 | `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and a gate said FAIL; `-g -o` only (a listener run logs `webinsight.report.failonassert=true and a gate said FAIL — this run will exit 1` to `jmeter.log` instead) |
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as the process exits 1 over a flag, naming `webinsight.report.failonerror`, `webinsight.report.server.failonerror` or `webinsight.report.failonassert`. Not printed when a `-g -o` run exits 1 over an artifact that was not written: JMeter reports that step's failure itself |
 
@@ -1584,7 +1587,8 @@ A name must be a plain file name: letters, digits, dot, underscore, hyphen and s
 path separators, not ending in a dot or a space, and at most 180 characters (not counting
 `${timestamp}`). `index` and `statistics` (the names JMeter's own dashboard writes) and Windows
 device names (`CON`, `NUL`, `COM1` …) are refused too. A name that breaks a rule is ignored with
-a WARN in `jmeter.log`, and the default `web-insight-report.html` is used.
+a warning (on the console with `jmeter -g` and `build-report`, in `jmeter.log` on a listener run), and the
+default `web-insight-report.html` is used.
 
 **Report Title field:**
 
@@ -1619,8 +1623,8 @@ All settings can be overridden via JMeter `-J` properties. CLI properties take p
 | `webinsight.report.externaldata` | `false` — `true` always writes the chart data to a sibling `-data.js` (see [External Data Mode](#external-data-mode)) |
 | `webinsight.report.externaldata.threshold` | `10000000` (characters) — the size above which the chart data goes to the sibling file |
 
-`junit`, `externaldata`, `failonerror`, `server.failonerror` and `failonassert` accept only `true` or `false`,
-case-insensitively. Anything else warns and is treated as **unset**: on a listener run `junit`
+`junit`, `externaldata`, `rundata`, `failonerror`, `server.failonerror` and `failonassert` accept only `true` or
+`false`, case-insensitively. Anything else warns and is treated as **unset**: on a listener run `junit`
 then falls back to the GUI checkbox, so `-Jwebinsight.report.junit=yes` warns rather than
 silently voiding a ticked box, and on `-g -o`, which has no checkbox, it is off; the others fall
 back to their defaults — `failonerror=0` leaves the default `true` in force.

@@ -559,7 +559,9 @@ fatal only under `webinsight.report.server.failonerror=true`, so it must be coun
 **`serverAsserts[]`** is one entry per server assert, in declaration order: what was declared, what
 it decided, and the one number it decided on. `component` names its component; `metric` appears
 when the assert names a catalogue metric, and `query` is then the catalogue's query with the
-component's `match` expanded.
+component's `match` expanded. `readAs` appears when the numbers came from another tool's export instead
+(`wir-collect --csv FILE --from TOOL`): `{"tool": "telegraf", "metric": "postgresql.deadlocks", "kind": "counter",
+"scale": 60}`. The JUnit file says the same under its `query:` line, `read as: postgresql.deadlocks (telegraf, counter, x60)`.
 
 ```json
 "serverAsserts": [
@@ -738,7 +740,7 @@ reading `jmeter.log`, which by default has no Console appender at all:
 | `WEB-INSIGHT-REPORT: NEXT - <what to do>` | stdout | enabled server asserts are declared and no server data was given to this report: the window to export, the component/metric names, and the command that adds it |
 | `WEB-INSIGHT-REPORT: SKIPPED - <reason>` | stdout | `-n -t … -e -o` with the listener writing into the same `-o` folder: the run's report is already there, so the exporter wrote no second one ([Two report generation paths](#two-report-generation-paths)). A server data file the command named was not read, and the line says so |
 | `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - <reason>` | stderr | server checks the file asked for never ran — a failed collection, coverage under the floor, a server assert that cannot run, a refused payload. The report and the client verdict are complete and the exit code is unchanged |
-| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (a typo, with the nearest name), or a path a properties file mangled (single backslashes) |
+| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (a typo, with the nearest name), a setting whose value is ignored (`junit=yes`, a threshold that is no number, a file name that is refused, server data that cannot be read and that no assert needs; on `-g -o` and `build-report`, while a listener run writes most of these to `jmeter.log`), or a path a properties file mangled (single backslashes) |
 | `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and the client gate or a server component said FAIL. `-g -o` only; the listener writes the same fact to `jmeter.log` |
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as the process exits, naming the flag that turned this run into exit 1: `webinsight.report.failonerror`, `webinsight.report.server.failonerror` or `webinsight.report.failonassert`. Printed only when the plugin arranges the exit itself — on the listener path, for every case; on `-g -o`, for a configuration error and for `failonassert`. An artifact failure on `-g -o` (`FAILED`, or `INCOMPLETE` under `failonerror`) reaches JMeter as an export error, and JMeter exits 1 without this line |
 

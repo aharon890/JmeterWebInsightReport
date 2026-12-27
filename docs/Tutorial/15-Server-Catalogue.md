@@ -78,6 +78,28 @@ and `elections.unclean` from the controllers, not the brokers: scrape them too. 
 brokers alone, those three find no series, and their asserts are NOT_JUDGED (no match): skipped,
 not failed, and not a configuration error, so the run says nothing louder than the skip.
 
+#### A counter that begins with its first event
+
+Some servers make a counter when the first event it counts happens, not when they start. Prometheus takes a new series'
+first sample as the point to count from, so **whatever the counter held at its first scrape is not counted**: a first
+burst of failures that ends before the next scrape reads 0, and PASS. Failures that go on past that scrape are counted
+from there. It starts over when the server restarts. In the catalogue it touches:
+
+- **`http-service` `errors.5xx.pct`**: a 5xx status the service had not returned since it started, on that path.
+- **`influxdb2` `write.errors.pct` and `query.errors.pct`**: InfluxDB 2 counts per client, path and response code, so the
+  first 5xx of each. Before any 5xx the checks have no series and are NOT_JUDGED (no match). `influxdb2`
+  `compactions.failed` has the gap for a failed write of the cache to disk. InfluxDB 3 shows its failure counters at 0 from
+  the start and has no such gap.
+- **`kafka` `requests.produce.failed`** on a component whose `match` names a topic, or leaves some out
+  (`topic!~"__.*"`). Without one it reads the brokers' own total over all topics, which Kafka keeps from the start, so
+  nothing is lost: judge it there.
+- **`jvm` `gc.pauses.rate` and `gc.pause.time.pct`**: the first pause of a GC cause the JVM had not had.
+
+Two ways round it. Prometheus can take such a counter as starting from 0 where the server says when it made it: start
+Prometheus with `--enable-feature=created-timestamp-zero-ingestion` (it worked for every InfluxDB 2 failure tried).
+Or cause one failure before the run, so that the series is there when it starts. `whenNoData` is not one: `pass` passes
+a run with no failure and one with a first burst alike.
+
 #### aws-ec2: four KPIs computed with metric math
 
 Four `aws-ec2` KPIs are each two to five CloudWatch metrics, with no single one to name, so the
@@ -221,9 +243,8 @@ renamed (`management.observations.http.server.requests.name`) names these otherw
   decays over 2 minutes: every scrape sees the slowest request, or the longest pause, since about two
   minutes before it, so the run's first scrapes can carry one from before the run.
 - **A series starts the first time its tags occur.** Micrometer creates a timer for a tag set the
-  first time it records one: a 5xx status the service had not returned since it started, or a GC
-  cause the JVM had not had. `rate()` takes the new series' first count as its baseline, so those
-  first 5xx, or that first pause, are not counted. `errors.5xx.pct` reads 0 when requests came in
+  first time it records one, so the first 5xx of a status, or the first pause of a GC cause, is not counted
+  ([above](#a-counter-that-begins-with-its-first-event)). `errors.5xx.pct` reads 0 when requests came in
   and none was a 5xx, on a service that has returned no 5xx at all. With no request at all in the rate
   window it reads nothing (0 over 0), so the assert is not judged (`NO_VALUE`), or FAILs under
   `whenNoData: fail`.
@@ -284,7 +305,7 @@ administrator, and more on its administrative interface.
 Every tool names a KPI its own way, and the catalogue holds each tool's name for each metric — its
 `names` block, per tool (`telegraf`, `datadog`, `otel`, `cloudwatch`): the `metric` to look for, the
 `kind` of number the tool hands over (`gauge`, `counter`, `rate` or `sum-per-period`), an optional
-`scale` (100 for a fraction the catalogue reads as %, 60 for a rate it reads per minute) and an
+`scale` (100 for a fraction the catalogue reads as %, 60 for a number per second it reads per minute) and an
 optional `note`. `--csv FILE --from TOOL` reads the file by those names and converts each value
 (see `--from` under [Where the metrics come from](16-Server-Reference.md#where-the-metrics-come-from)). A name is written
 the way that tool's
@@ -333,7 +354,8 @@ query, and the payload still keeps their series apart by component.
 one step and one scrape when that is wider: `[1m]` at 15 s, `[4m]` at 1 m. `wir-collect` reads the interval from Prometheus, or takes `--scrape-interval`
 or `--rate-window` ([The rate window](16-Server-Reference.md#the-rate-window)). A metric in `/min` counts events over that
 window, or over one minute where the window is shorter, and is divided back to one minute. It is Prometheus' estimate, so one
-event can read 1.33: see that section before you write a limit above 0.
+event can read 1.33: see that section before you write a limit above 0. From another tool's export (`--from`) the events are
+counted from its rows instead: one reads 1, but for the exports that Tutorial 16 names under `--from`.
 
 ## A JVM on another library, and a host metric the type lacks: custom queries
 

@@ -38,6 +38,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * with {@code -Dwir.baseline.write=true}) and every later build is held to them: every row, the whole run, the time
  * buckets, the errors (response bodies included), the transaction hierarchy and {@code RunIdentity}. Only the time
  * the report was generated is left out, because it is the clock's, not the run's.
+ *
+ * <p>Written again since for the Apdex alone, each time because it was meant to change: JMeter's thresholds T and F,
+ * the rows the run's score counts, and the score itself in place of its three decimals (F-117), which is JMeter's own
+ * number ({@code ApdexFollowsJMeterTest}).
  */
 class PreChangeBaselineTest {
 

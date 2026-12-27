@@ -517,6 +517,21 @@ class ReportDataSerializerTest {
     }
 
     @Test
+    void anApdexIsCarriedExactBesideTheThreeDecimalsTheTablesShow() throws JsonProcessingException {
+        // F-117: 0.948333 against `lt 0.9483` passes the build, so the page must be able to judge the same score.
+        ReportData data = reportDataWithSamplers();
+        double score = (1101 + 74 / 2.0) / 1200;
+        data.getSamplerStatistics().get(0).setApdexScore(score);
+        data.setWholeRun(data.getSamplerStatistics().get(0));
+
+        JsonNode json = objectMapper.readTree(ChartDataJson.of(data));
+        for (JsonNode row : new JsonNode[] {json.get("samplers").get(0), json.get("overall")}) {
+            assertEquals(0.948, row.get("apdex").asDouble(), 0.0, "shown, as JMeter's HTML report writes it");
+            assertEquals(score, row.path("exact").path("apdex").asDouble(), 0.0, "and judged");
+        }
+    }
+
+    @Test
     void aRunOfWholeNumbersCarriesNoExactBlock() throws JsonProcessingException {
         JsonNode sampler = objectMapper.readTree(ChartDataJson.of(reportDataWithSamplers()))
                 .get("samplers").get(0);

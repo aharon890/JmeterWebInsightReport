@@ -466,6 +466,25 @@ class ServerMetricsMapperTest {
         assertFalse(ServerMetricsJson.authorityHasUserInfo("https://prom.corp/api?match=a@b"));
     }
 
+    /** A password with an unescaped "/", "?" or "#" ends the authority before its "@" (the retest of F-731). */
+    @Test
+    void aLoginWhosePasswordEndsTheAuthorityEarlyIsFoundAndMasked() {
+        for (String login : new String[] {"https://bob:orange/lamp@prom.corp:9090/api", "https://bob:orange?lamp@prom.corp:9090/api",
+                "https://bob:orange#lamp@prom.corp:9090/api"}) {
+            assertTrue(ServerMetricsJson.authorityHasUserInfo(login), login);
+            assertNotNull(ServerMetricsJson.varCredential(login), login);
+            assertEquals("https://***@prom.corp:9090/api", ServerMetricsJson.maskUserInfo(login));
+        }
+        // None of these holds a login: a port, a placeholder, an IPv6 host, a query with a ratio of recorded series.
+        for (String plain : new String[] {"https://prom.corp:9090/api?owner=ops@corp.example", "https://prom.corp:9090/@team/api",
+                "http://${env.HOST}:${env.PORT}/api?owner=ops@corp.example", "http://[::1]:9090/api?owner=ops@corp.example",
+                "job:errors:rate5m / job:requests:rate5m @ end()"}) {
+            assertFalse(ServerMetricsJson.authorityHasUserInfo(plain), plain);
+            assertNull(ServerMetricsJson.varCredential(plain), plain);
+            assertEquals(plain, ServerMetricsJson.maskUserInfo(plain));
+        }
+    }
+
     @Test
     void userInfoIsMaskedTextuallyAndOnlyInTheAuthority() {
         assertEquals("https://***@h/p", ServerMetricsJson.maskUserInfo("https://u:p@h/p"));

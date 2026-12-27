@@ -1136,6 +1136,20 @@ class WirCollectTest {
         assertEquals("orders-db/up points are 7.5s apart but --step is 1s - coverage counts 1s slots; pass --step 7.5s",
                 WirCollect.spacingWarning("orders-db/up", every.apply(7_500), 1_000));
 
+        // F-700: events a minute, from a rate or a sum, go by the step too: too short a one reads a rate too low. Rows as
+        // far apart as the events are no coarser export, though, and the wider step would spread each event over it. A raw
+        // total has a row for every period.
+        String count = "orders-db/up points are 180s apart but --step is 10s - coverage counts 10s slots, and the count per"
+                + " minute may go by them; pass --step 180s, or keep 10s if the file leaves out the periods with no event";
+        s.setReadAs(new ServerMetricsPayload.ReadAs("datadog", "postgresql.deadlocks", "rate", 60));
+        assertEquals(count, WirCollect.spacingWarning("orders-db/up", every.apply(180_000), 10_000));
+        s.setReadAs(new ServerMetricsPayload.ReadAs("datadog", "oom_kill.oom_process.count", "sum-per-period", 60));
+        assertEquals(count, WirCollect.spacingWarning("orders-db/up", every.apply(180_000), 10_000));
+        s.setReadAs(new ServerMetricsPayload.ReadAs("telegraf", "postgresql.deadlocks", "counter", 60));
+        assertEquals("orders-db/up points are 180s apart but --step is 10s - coverage counts 10s slots; pass --step 180s",
+                WirCollect.spacingWarning("orders-db/up", every.apply(180_000), 10_000));
+        s.setReadAs(null);
+
         // Above the step and within 1.5 x it, said when it cost the series coverage: 20 s rows, a common
         // panel interval, in 15 s slots cover three slots in four - 75%, PARTIAL (spec 007: the collector
         // writes no INSUFFICIENT; a series it found short is PARTIAL), for a reason no other line gives.
@@ -1558,6 +1572,70 @@ class WirCollectTest {
         assertEquals(-30_000L, WirCollect.collectionSource(WirCollect.parseArgs(
                 concat(base, new String[] {"--clock-offset", "-30s"}))).clockOffsetMs());
         assertEquals(0L, WirCollect.collectionSource(WirCollect.parseArgs(base)).clockOffsetMs());
+    }
+
+    /** The whole program over the goldens' run and a Prometheus address: its two streams and the payload it wrote, or none. */
+    private String[] collectFrom(String address, String tokenVariable, Map<String, String> environment, int expectedExit)
+            throws Exception {
+        File out = dir.resolve("from-an-address.json").toFile();
+        Files.deleteIfExists(out.toPath());
+        String[] args = {"--jtl", PLAIN_JTL.getPath(), "--annotations", annotations(null).getPath(), "--out", out.getPath(),
+                "--no-wait", "--prometheus-url", address};
+        Streams s = new Streams();
+        int exit = WirCollect.run(tokenVariable == null ? args
+                : concat(args, new String[] {"--prometheus-token-env", tokenVariable}), s.outStream(), s.errStream(), environment);
+        assertEquals(expectedExit, exit, s.out() + s.err());
+        return new String[] {s.out(), s.err(),
+                out.isFile() ? new String(Files.readAllBytes(out.toPath()), StandardCharsets.UTF_8) : null};
+    }
+
+    /** No piece of eight characters of the made-up secret is in any of the texts. */
+    private static void assertNoPieceOf(String secret, String... texts) {
+        for (String text : texts) {
+            for (int i = 0; text != null && i + 8 <= secret.length(); i++) {
+                assertFalse(text.contains(secret.substring(i, i + 8)), "a piece of the secret: " + text);
+            }
+        }
+    }
+
+    /** F-692, F-696: a request Java refuses was a stack trace that quoted the secret, exit 1 and no payload. */
+    @Test
+    void aRequestJavaRefusesIsAFailedSourceTheSecretOnNoSurface() throws Exception {
+        String secret = "marker-not-a-secret-orange-lamp";
+        Map<String, String> env = new java.util.LinkedHashMap<>();
+        env.put("MARK", secret);
+        env.put("PADDED", secret + "\r\n");
+        env.put("BROKEN", secret + "\n" + secret);
+
+        String[] underscore = collectFrom("http://some_host:48999/api/v1?token=${secret.MARK}", null, env, 0);
+        assertNotNull(underscore[2], "the payload is written, the source FAILED");
+        assertTrue(underscore[2].contains("http://some_host:48999/api/v1?token=*** cannot be asked"), underscore[2]);
+        assertTrue(underscore[0].contains("wir-collect: FAILED bus/max(lag)"), underscore[0]);
+        assertNoPieceOf(secret, underscore);
+
+        String[] broken = collectFrom("http://127.0.0.1:9/api/v1", "BROKEN", env, 0);
+        assertTrue(broken[2].contains("the bearer token in the environment variable BROKEN cannot be sent"), broken[2]);
+        assertNoPieceOf(secret, broken);
+
+        // Read from a file: the line break is not the token's, and the request is made as with the ordinary token.
+        String[] padded = collectFrom("http://127.0.0.1:9/api/v1", "PADDED", env, 0);
+        assertTrue(padded[2].contains(" failed: "), padded[2]);
+        assertFalse(padded[2].contains("cannot be sent"), padded[2]);
+        assertNoPieceOf(secret, padded);
+    }
+
+    /** F-696, the retest of F-731: a "/" in the password ends the authority, and the refusal of a login passed it by. */
+    @Test
+    void aLoginIsRefusedWhateverItsPasswordHolds() throws Exception {
+        for (String password : new String[] {"orange-lamp-word", "orange/lamp-word", "orange?lamp-word", "orange#lamp-word",
+                "orange@lamp/word-more"}) {
+            String[] said = collectFrom("http://probe-user:" + password + "@127.0.0.1:9/api/v1", null,
+                    Collections.<String, String>emptyMap(), 1);
+            assertTrue(said[1].contains("--prometheus-url carries credentials (user:password@...)"), said[1]);
+            assertNull(said[2], "nothing is written");
+            assertNoPieceOf(password, said);
+            assertFalse(said[1].contains("probe-user"), said[1]);
+        }
     }
 
     private static String[] concat(String[] a, String[] b) {

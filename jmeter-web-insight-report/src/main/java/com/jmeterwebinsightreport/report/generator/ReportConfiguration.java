@@ -2,7 +2,11 @@ package com.jmeterwebinsightreport.report.generator;
 
 import com.jmeterwebinsightreport.core.filter.SamplerFilterConfig;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.File;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -10,6 +14,23 @@ import java.util.function.Function;
  * Populated from JMeter properties or GUI configuration panel.
  */
 public class ReportConfiguration {
+
+    private static final Logger log = LoggerFactory.getLogger(ReportConfiguration.class);
+
+    /** Where a setting's value that is ignored is said. */
+    private Consumer<String> ignoredValues = log::warn;
+
+    /**
+     * Where a setting's value that is ignored is said: jmeter.log, the listener's channel, unless the route reads its
+     * settings where the console is what the tester sees ({@link PropertyCheck#ignoredValues}).
+     */
+    public Consumer<String> getIgnoredValues() {
+        return ignoredValues;
+    }
+
+    public void setIgnoredValues(Consumer<String> ignoredValues) {
+        this.ignoredValues = ignoredValues;
+    }
 
     /**
      * The properties this run was configured from: the command line's outside JMeter, JMeter's inside it. Never
@@ -138,9 +159,20 @@ public class ReportConfiguration {
         this.runDataProblem = runDataProblem;
     }
 
-    /** {@code webinsight.report.rundata}: whether the run's samples are written beside the report (decision 9). */
-    public static boolean writesRunData(Function<String, String> props) {
-        return BooleanSetting.parse(props.apply("webinsight.report.rundata")).orElse(false);
+    /**
+     * {@code webinsight.report.rundata}: whether the run's samples are written beside the report (decision 9).
+     *
+     * @param ignored where a value that is neither {@code true} nor {@code false} is said (F-093). The sentence names
+     *                no GUI field to fall back to, as this setting has none.
+     */
+    public static boolean writesRunData(Function<String, String> props, Consumer<String> ignored) {
+        String raw = props.apply("webinsight.report.rundata");
+        String warning = BooleanSetting.warningFor("webinsight.report.rundata", raw,
+                "so this run's data is not written beside the report");
+        if (warning != null) {
+            ignored.accept(warning);
+        }
+        return BooleanSetting.parse(raw).orElse(false);
     }
 
     /**

@@ -164,9 +164,8 @@ function same(a, b) {
 const KNOWN = {
     refusal: 'C-0141', // on -g, a refused reader option prints wir-collect's usage text; the four durations name no value
     //                      (the flag in the sentence is by design: Tutorial 16, "The reader options as properties")
-    rampup: 'C-0140',  // a ramp-up that cannot be used falls back to its default without a word
+    rampup: 'C-0140',  // a ramp-up below 0 falls back to its default without a word
     query: 'C-0139',   // the CI/CD JSON's serverAsserts[].query keeps ${env.*} unresolved
-    console: 'C-0142', // on -g, a bad value of six properties is warned about only in jmeter.log
 };
 const resolvedQuery = (want) => Object.assign(e.json('up-max query in the CI/CD JSON, resolved (Tutorial 13: "the resolved query stays ... in the CI/CD JSON\'s serverAsserts[]")',
     (r) => assertOf(r, 'up-max').query, want), { known: KNOWN.query });
@@ -500,7 +499,7 @@ function defineCases(ctx) {
         add(Object.assign(one('rampup-negative', [[RP, '-5000']], long()), { row: 'WIR-P-007', property: RP, value: '-5000', control: `C49-rampup-given-${ds.id}`,
             expect: [e.exit(0)].concat(judged(base), [Object.assign(e.warned(RP), { known: KNOWN.rampup })]) }));
         add(Object.assign(one('rampup-bad', [[RP, 'ten seconds']], long()), { row: 'WIR-P-007', property: RP, value: 'ten seconds', control: `C49-rampup-given-${ds.id}`,
-            expect: [e.exit(0)].concat(judged(base), [Object.assign(e.warned(RP), { known: KNOWN.rampup })]) }));
+            expect: [e.exit(0)].concat(judged(base), [e.warned(RP)]) }));
     }
 
     // ---------------------------------------------------------------- C50: the other properties a tester sets
@@ -525,18 +524,18 @@ function defineCases(ctx) {
             add(c50('externaldata-true' + sfx, [[ED, 'true']], { ds, row: 'WIR-P-025', property: ED, value: 'true', control: 'C50-base' + sfx, expect: [e.exit(0)].concat(sidecar) }));
             add(c50('externaldata-upper' + sfx, [[ED, 'TRUE']], { ds, row: 'WIR-P-025', property: ED, value: 'TRUE', control: 'C50-base' + sfx, expect: [e.exit(0)].concat(sidecar) }));
             add(c50('externaldata-word' + sfx, [[ED, 'yes']], { ds, row: 'WIR-P-025', property: ED, value: 'yes', control: 'C50-externaldata-true' + sfx,
-                expect: [e.exit(0), e.file('web-insight-data.js', false), Object.assign(e.warned(ED), { known: KNOWN.console })] }));
+                expect: [e.exit(0), e.file('web-insight-data.js', false), e.warned(ED)] }));
             // threshold: 1 character is exceeded by any payload; a value that is no number warns and keeps the default.
             const TH = 'webinsight.report.externaldata.threshold';
             add(c50('threshold-one' + sfx, [[TH, '1']], { ds, row: 'WIR-P-026', property: TH, value: '1', control: 'C50-base' + sfx, expect: [e.exit(0)].concat(sidecar) }));
             add(c50('threshold-bad' + sfx, [[TH, 'big']], { ds, row: 'WIR-P-026', property: TH, value: 'big', control: 'C50-threshold-one' + sfx,
-                expect: [e.exit(0), e.file('web-insight-data.js', false), Object.assign(e.warned(TH), { known: KNOWN.console })] }));
+                expect: [e.exit(0), e.file('web-insight-data.js', false), e.warned(TH)] }));
             // rundata: true writes <name>-run-data.jsonl.gz beside the report; another word warns and is off.
             const RD = 'webinsight.report.rundata';
             add(c50('rundata-true' + sfx, [[RD, 'true']], { ds, row: 'WIR-P-027', property: RD, value: 'true', control: 'C50-base' + sfx,
                 expect: [e.exit(0), e.file(NAME + '-run-data.jsonl.gz')] }));
             add(c50('rundata-word' + sfx, [[RD, 'yes']], { ds, row: 'WIR-P-027', property: RD, value: 'yes', control: 'C50-rundata-true' + sfx,
-                expect: [e.exit(0), e.file(NAME + '-run-data.jsonl.gz', false), Object.assign(e.warned(RD), { known: 'F-093' })] }));
+                expect: [e.exit(0), e.file(NAME + '-run-data.jsonl.gz', false), e.warned(RD)] }));
             // Apdex: each sampler's score by FEATURES' rule at the T and F given, JMeter's two properties and the
             // plugin's own over T; a T that is no positive number, or above F, warns and gives way to JMeter's.
             const AP = 'webinsight.apdex.threshold';
@@ -548,7 +547,7 @@ function defineCases(ctx) {
             add(c50('apdex-jmeter' + sfx, [[JT, '300'], [JF, '1200']], { ds, row: 'WIR-P-028', property: JT, value: '300, F 1200', control: 'C50-base' + sfx, expect: [e.exit(0)].concat(apdexAt(300, 1200)) }));
             add(c50('apdex-over-jmeter' + sfx, [[AP, '250'], [JT, '300'], [JF, '400']], { ds, row: 'WIR-P-028', property: AP, value: '250 over JMeter 300, F 400', control: 'C50-apdex-jmeter' + sfx, expect: [e.exit(0)].concat(apdexAt(250, 400)) }));
             for (const [k, v] of [['zero', '0'], ['negative', '-5'], ['bad', 'fast'], ['above-tolerated', '2000']]) {
-                add(c50('apdex-' + k + sfx, [[AP, v]], { ds, row: 'WIR-P-028', property: AP, value: v, control: 'C50-apdex-given' + sfx, expect: [e.exit(0)].concat(apdexAt(500), [Object.assign(e.warned(AP), { known: KNOWN.console })]) }));
+                add(c50('apdex-' + k + sfx, [[AP, v]], { ds, row: 'WIR-P-028', property: AP, value: v, control: 'C50-apdex-given' + sfx, expect: [e.exit(0)].concat(apdexAt(500), [e.warned(AP)]) }));
             }
         }
         // minimum points: documented "not a whole number of 1 or more: warned about and ignored"; above the points the
@@ -582,11 +581,11 @@ function defineCases(ctx) {
         add(Object.assign(cmp('compare-p99-given', 'webinsight.compare.p99.threshold', '10'), { row: 'WIR-P-033', property: 'webinsight.compare.p99.threshold', value: '10',
             expect: [e.exit(0), thresholds(Object.assign({}, DEFAULT_LIMITS, { p99PctChange: 10 }))] }));
         add(Object.assign(cmp('compare-p99-bad', 'webinsight.compare.p99.threshold', 'abc'), { row: 'WIR-P-033', property: 'webinsight.compare.p99.threshold', value: 'abc', control: 'C50-compare-p99-given',
-            expect: [e.exit(0), thresholds(DEFAULT_LIMITS), Object.assign(e.warned('webinsight.compare.p99.threshold'), { known: KNOWN.console })] }));
+            expect: [e.exit(0), thresholds(DEFAULT_LIMITS), e.warned('webinsight.compare.p99.threshold')] }));
         add(Object.assign(cmp('compare-throughput-given', 'webinsight.compare.throughput.threshold', '10'), { row: 'WIR-P-034', property: 'webinsight.compare.throughput.threshold', value: '10',
             expect: [e.exit(0), thresholds(Object.assign({}, DEFAULT_LIMITS, { throughputPctChange: 10 }))] }));
         add(Object.assign(cmp('compare-throughput-infinite', 'webinsight.compare.throughput.threshold', 'Infinity'), { row: 'WIR-P-034', property: 'webinsight.compare.throughput.threshold', value: 'Infinity', control: 'C50-compare-throughput-given',
-            expect: [e.exit(0), thresholds(DEFAULT_LIMITS), Object.assign(e.warned('webinsight.compare.throughput.threshold'), { known: KNOWN.console })] }));
+            expect: [e.exit(0), thresholds(DEFAULT_LIMITS), e.warned('webinsight.compare.throughput.threshold')] }));
         // the other three limits, and the file's comparisonThresholds under -J (defaults, then the file, then -J:
         // FEATURES "Configuration precedence", ComparisonThresholdResolver).
         for (const [key, prop, field, v] of [['p95', 'webinsight.compare.p95.threshold', 'p95PctChange', '4'], ['errorrate', 'webinsight.compare.errorrate.threshold', 'errorRateChange', '1'],
@@ -625,7 +624,7 @@ function defineCases(ctx) {
         // a switch set to another word: warned about, and the default stands.
         for (const [ds, sfx] of [[DS1, ''], [sets[1], '-DS2']]) {
         add(c50('junit-word' + sfx, [['webinsight.report.junit', 'yes']], { ds, row: 'WIR-P-039', property: 'webinsight.report.junit', value: 'yes', control: 'C50-junit-true' + sfx,
-            expect: [e.exit(0), e.file(NAME + '.xml', false), Object.assign(e.warned('webinsight.report.junit'), { known: KNOWN.console })] }));
+            expect: [e.exit(0), e.file(NAME + '.xml', false), e.warned('webinsight.report.junit')] }));
         add(c50('junit-true' + sfx, [['webinsight.report.junit', 'true']], { ds, row: 'WIR-P-008', property: 'webinsight.report.junit', value: 'true', control: 'C50-base' + sfx,
             expect: [e.exit(0), e.file(NAME + '.xml')] }));
         }

@@ -1178,7 +1178,7 @@ The exit code is the first gate, and it needs nothing extra:
 | A component with no server asserts yet | 0 |
 | No payload given (step 1) | 0. The server asserts are not evaluated and `serverComponents` is omitted. JUnit's `serverMetrics` suite says so with a `<skipped>` |
 | A payload given and refused (missing, another run's, unreadable) while an enabled server assert is declared | 0, said as `SERVER NOT JUDGED`; 1 with `webinsight.report.server.failonerror=true`. Either way the ERROR finding `serverMetrics.payload`, and the same sentence as a JUnit `<failure>` |
-| The same with no enabled server assert declared | 0, with a warning |
+| The same with no enabled server assert declared | 0, with a warning that names the file: on `jmeter -g` and `build-report` on the console, `WEB-INSIGHT-REPORT: WARNING - …` |
 
 To gate on the CI/CD JSON, copy one of these two lines. Both are tested on every build. Both treat a run with no client rule as passing the client half, and a run with no server block as
 passing the server half.

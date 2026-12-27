@@ -6,6 +6,7 @@ import com.jmeterwebinsightreport.core.model.PercentileSource;
 import com.jmeterwebinsightreport.core.model.ReportData;
 import com.jmeterwebinsightreport.core.model.SamplerStatistics;
 import com.jmeterwebinsightreport.core.model.TestMetadata;
+import com.jmeterwebinsightreport.core.stats.LiveStatisticsEngine;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -79,6 +80,48 @@ class ClientJudgeEdgesTest {
     }
 
     // ---- the number a rule judges -----------------------------------------------------------------
+
+    /**
+     * F-117: an Apdex is judged on the score itself, (satisfied + tolerating / 2) / samples, not on the three
+     * decimals it is shown with (JMeter's HTML report writes toFixed(3), its dashboard.js). Each row is one sampler's
+     * run, which is the whole run too, on its limit and just beside it.
+     */
+    @Test
+    void anApdexIsJudgedOnTheScoreItselfNotOnTheThreeDecimalsShown() {
+        Object[][] cases = {
+            // satisfied, tolerating, frustrated, the band, its value, breached
+            {19, 0, 1, Predicate.Op.LT, 0.95, false},     // 0.95, on its floor: lt does not breach
+            {19, 0, 1, Predicate.Op.LTE, 0.95, true},     // and lte does
+            {207, 0, 11, Predicate.Op.LT, 0.95, true},    // 207 / 218 = 0.949541, shown 0.950
+            {96, 0, 5, Predicate.Op.LTE, 0.95, false},    // 96 / 101 = 0.950495, shown 0.950
+            {2, 0, 1, Predicate.Op.LT, 0.667, true},      // 0.666667, shown 0.667
+            {2, 0, 1, Predicate.Op.LT, 0.6666, false},
+            {6, 0, 1, Predicate.Op.LTE, 0.857, false},    // 6 / 7 = 0.857143, shown 0.857
+            {1101, 74, 25, Predicate.Op.LT, 0.9483, false},   // (1101 + 74 / 2) / 1200 = 0.948333, shown 0.948
+            {1101, 74, 25, Predicate.Op.LT, 0.9484, true},
+        };
+        for (Object[] c : cases) {
+            LiveStatisticsEngine engine = new LiveStatisticsEngine();
+            long at = 1_700_000_000_000L;
+            int[] milliseconds = {100, 1000, 5000};
+            for (int kind = 0; kind < 3; kind++) {
+                for (int i = 0; i < (Integer) c[kind]; i++) {
+                    engine.recordSample("A", milliseconds[kind], true, 10, 10, at++, 1, 1);
+                }
+            }
+            ReportData run = engine.buildReportData("t");
+            for (AssertionTarget target : Arrays.asList(AssertionTarget.sampler("A"), AssertionTarget.overall())) {
+                for (boolean warns : new boolean[] {false, true}) {
+                    AssertionRule.Builder rule = AssertionRule.builder(target, "apdex").id("score");
+                    Predicate band = band((Predicate.Op) c[3], (Double) c[4]);
+                    AssertionStatus breached = warns ? AssertionStatus.WARN : AssertionStatus.FAIL;
+                    assertEquals((Boolean) c[5] ? breached : AssertionStatus.PASS,
+                            judge(run, (warns ? rule.warn(band) : rule.fail(band)).build()).status(),
+                            Arrays.toString(c) + " on " + target);
+                }
+            }
+        }
+    }
 
     @Test
     void eachPercentileOfASamplerIsItsOwnStoredValue() {

@@ -1,5 +1,7 @@
 package com.jmeterwebinsightreport.core.servermetrics;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jmeterwebinsightreport.core.assertion.AssertionRule;
 import com.jmeterwebinsightreport.core.assertion.AssertionStatus;
 import com.jmeterwebinsightreport.core.assertion.AssertionTarget;
@@ -11,6 +13,8 @@ import com.jmeterwebinsightreport.core.servermetrics.collect.Coverage;
 import com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -92,13 +96,41 @@ class ServerJudgeEdgesTest {
     @Test
     void aBreachBudgetSetsAsideThatShareOfTheWorstPointsInEitherDirection() {
         ServerMetricsPayload p = payload(1000, null, points(0, 1000, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10));
-        // 30 % of 10 points may be worse: the 7th smallest for a maximum, the 3rd smallest for a minimum (nearest rank)
+        // 30 % of 10 points may be worse: three are set aside, so the 4th largest for a maximum, the 4th smallest for a minimum
         assertEquals(7, ServerKpiEvaluator.judgedActual(null, p, only(p), MAX.over(Reducer.Over.breachBudget(0.3)), Across.MAX), 0);
-        assertEquals(3, ServerKpiEvaluator.judgedActual(null, p, only(p), MIN.over(Reducer.Over.breachBudget(0.3)), Across.MIN), 0);
+        assertEquals(4, ServerKpiEvaluator.judgedActual(null, p, only(p), MIN.over(Reducer.Over.breachBudget(0.3)), Across.MIN), 0);
         assertEquals(10, ServerKpiEvaluator.judgedActual(null, p, only(p), MAX.over(Reducer.Over.breachBudget(0)), Across.MAX), 0);
         assertEquals(1, ServerKpiEvaluator.judgedActual(null, p, only(p), MAX.over(Reducer.Over.breachBudget(1)), Across.MAX), 0);
         assertThrows(IllegalArgumentException.class, () -> Reducer.Over.breachBudget(-0.01));
         assertThrows(IllegalArgumentException.class, () -> Reducer.Over.breachBudget(1.01));
+    }
+
+    /** The vectors' budgetCases, which server-judge-edges.test.js runs over the page's judge too. */
+    @Test
+    void aBreachBudgetIsSpentOnlyWhenMoreThanThatShareOfThePointsIsInBreach() throws IOException {
+        JsonNode cases;
+        try (InputStream in = getClass().getResourceAsStream("/servermetrics/server-parity-vectors.json")) {
+            cases = new ObjectMapper().readTree(in).get("budgetCases");
+        }
+        assertTrue(cases.size() >= 24, "the budget cases are gone");
+        List<String> wrong = new ArrayList<>();
+        for (JsonNode c : cases) {
+            for (boolean high : new boolean[] {true, false}) {
+                double[] values = new double[c.get(0).asInt()];
+                for (int i = 0; i < values.length; i++) {
+                    boolean inBreach = i < c.get(1).asInt();
+                    values[i] = inBreach == high ? 95 : 10;
+                }
+                ServerKpi kpi = kpi((high ? MAX : MIN).over(Reducer.Over.breachBudget(c.get(2).asDouble())))
+                        .fail(Predicate.of(high ? Predicate.Op.GT : Predicate.Op.LT, 50)).build();
+                AssertionStatus expected = c.get(3).asBoolean() ? AssertionStatus.FAIL : AssertionStatus.PASS;
+                AssertionStatus status = judge(kpi, payload(1000, null, points(0, 1000, values)), null).status();
+                if (status != expected) {
+                    wrong.add(c + (high ? " on max " : " on min ") + status);
+                }
+            }
+        }
+        assertEquals(Collections.emptyList(), wrong);
     }
 
     private static double percentile(double p, double... values) {
@@ -142,7 +174,7 @@ class ServerJudgeEdgesTest {
 
     @Test
     void noPointsIsNoNumberAndTwoPointsAreASlope() {
-        assertTrue(Double.isNaN(ServerKpiEvaluator.nearestRank(new ArrayList<>(), 95)));
+        assertTrue(Double.isNaN(ServerKpiEvaluator.withinBudget(new ArrayList<>(), 0.05, true)));
         assertTrue(Double.isNaN(ServerKpiEvaluator.slopePerMinute(points(0, 1000, 5))), "one point has no slope");
         assertTrue(Double.isNaN(ServerKpiEvaluator.slopePerMinute(points(0, 0, 5, 7))), "two values at one moment");
         assertEquals(120, ServerKpiEvaluator.slopePerMinute(points(0, 1000, 5, 7)), 1e-9, "2 a second");

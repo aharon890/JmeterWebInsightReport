@@ -64,7 +64,7 @@ public final class FileSource implements SeriesSource {
         if (earlier != null && !new File(directory(source), filenameFor(request.resolvedQuery())).isFile()
                 && new File(directory(source), filenameFor(earlier)).isFile()) {
             return Answer.failed("only an earlier version's recording of " + request.metricKey() + " is there, of "
-                    + earlier + ", which does not count per minute - record it again");
+                    + earlier + ", which reads another number - record it again");
         }
         return SeriesSource.super.collect(source, request, window);
     }

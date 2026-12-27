@@ -6,6 +6,12 @@ import com.jmeterwebinsightreport.report.listener.rebuild.LastRun;
 import org.apache.jmeter.samplers.SampleEvent;
 import org.apache.jmeter.samplers.SampleResult;
 import org.apache.jmeter.util.JMeterUtils;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.Logger;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Property;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -14,7 +20,13 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -200,6 +212,65 @@ class WebInsightReportListenerTest {
         sample(listener);
         endQuietly(listener);
         assertNotNull(listener.getLastRun());
+    }
+
+    /** F-093: a listener's run says a word its run data switch cannot use in jmeter.log, as it says externaldata's. */
+    @Test
+    void aSwitchWithAWordItCannotUseIsSaidInTheLogOnce() throws Exception {
+        for (String wrong : new String[] {"yes", "1"}) {
+            List<String> said = warningsOfARun(wrong);
+            for (String setting : new String[] {"webinsight.report.externaldata", "webinsight.report.rundata"}) {
+                assertEquals(1, said.stream().filter(w -> w.startsWith("Ignoring " + setting + "='" + wrong + "': a"
+                        + " boolean property accepts only 'true' or 'false'.")).count(), setting + " in " + said);
+            }
+            assertFalse(Files.exists(work.resolve("web-insight-report-run-data.jsonl.gz")), "off");
+        }
+        for (String right : new String[] {"false", " ", " TRUE "}) {
+            assertEquals(List.of(), warningsOfARun(right), "'" + right + "'");
+        }
+        assertTrue(Files.exists(work.resolve("web-insight-report-run-data.jsonl.gz")), "the last value turned it on");
+    }
+
+    /** What a run logs as a warning about its settings, with both switches set to {@code value}. */
+    private List<String> warningsOfARun(String value) {
+        List<String> warnings = Collections.synchronizedList(new ArrayList<>());
+        AbstractAppender capture = new AbstractAppender("switch-capture", null, null, true, Property.EMPTY_ARRAY) {
+            @Override
+            public void append(LogEvent event) {
+                if (event.getLevel() == Level.WARN && event.getMessage().getFormattedMessage().startsWith("Ignoring ")) {
+                    warnings.add(event.getMessage().getFormattedMessage());
+                }
+            }
+        };
+        capture.start();
+        Logger logger = (Logger) LogManager.getLogger(WebInsightReportListener.class.getName());
+        Level was = logger.getLevel();
+        Map<String, String> before = new HashMap<>();
+        for (String setting : new String[] {"webinsight.report.externaldata", "webinsight.report.rundata"}) {
+            before.put(setting, JMeterUtils.getProperty(setting));
+            JMeterUtils.setProperty(setting, value);
+        }
+        logger.addAppender(capture);
+        logger.setLevel(Level.WARN);
+        try {
+            WebInsightReportListener listener = new WebInsightReportListener();
+            listener.setProperty(WebInsightReportListener.REPORT_OUTPUT_DIR, work.toString());
+            listener.testStarted("");
+            sample(listener);
+            endQuietly(listener);
+        } finally {
+            logger.removeAppender(capture);
+            logger.setLevel(was);
+            capture.stop();
+            before.forEach((setting, old) -> {
+                if (old == null) {
+                    JMeterUtils.getJMeterProperties().remove(setting);
+                } else {
+                    JMeterUtils.setProperty(setting, old);
+                }
+            });
+        }
+        return warnings;
     }
 
     /** A results filename that is a function: a new value on every read, as {@code ${__time(HHmmssSSS)}} would be. */

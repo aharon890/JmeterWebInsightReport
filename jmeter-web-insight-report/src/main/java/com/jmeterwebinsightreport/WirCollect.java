@@ -15,6 +15,7 @@ import com.jmeterwebinsightreport.core.servermetrics.ServerGate;
 import com.jmeterwebinsightreport.core.servermetrics.ServerMetricsConfig;
 import com.jmeterwebinsightreport.core.servermetrics.ServerSource;
 import com.jmeterwebinsightreport.core.servermetrics.catalogue.Catalogue;
+import com.jmeterwebinsightreport.core.servermetrics.catalogue.ToolName;
 import com.jmeterwebinsightreport.core.servermetrics.collect.Collector;
 import com.jmeterwebinsightreport.core.servermetrics.collect.Coverage;
 import com.jmeterwebinsightreport.core.servermetrics.collect.CsvColumns;
@@ -617,7 +618,7 @@ public final class WirCollect {
             return null;
         }
         long spacing = Coverage.spacingMillis(s.getInstances());
-        return tooCoarse(spacing, stepMillis, s) ? spacingSentence(name, spacing, stepMillis) : null;
+        return tooCoarse(spacing, stepMillis, s) ? spacingSentence(name, spacing, stepMillis, s) : null;
     }
 
     /**
@@ -631,9 +632,18 @@ public final class WirCollect {
                 || spacing * 100 > stepMillis * 101 && s.collectionStatus() == CollectionStatus.PARTIAL;
     }
 
-    private static String spacingSentence(String name, long spacing, long stepMillis) {
+    /**
+     * {@link #spacingWarning}'s sentence. A count per minute read from a rate or a sum (scale 60) goes by the step too
+     * where the rows don't tell the period, and a step too short reads a rate too low. But the file may leave out the
+     * periods with no event: its rows are then as far apart as the events, and the step is right (F-700).
+     */
+    private static String spacingSentence(String name, long spacing, long stepMillis, ServerMetricsPayload.SeriesRecord s) {
+        ServerMetricsPayload.ReadAs as = s.getReadAs();
+        boolean count = as != null && as.getScale() == 60 && !ToolName.Kind.COUNTER.key().equals(as.getKind());
         return name + " points are " + stepText(spacing) + " apart but --step is " + stepText(stepMillis)
-                + " - coverage counts " + stepText(stepMillis) + " slots; pass --step " + stepText(spacing);
+                + " - coverage counts " + stepText(stepMillis) + " slots"
+                + (count ? ", and the count per minute may go by them" : "") + "; pass --step " + stepText(spacing)
+                + (count ? ", or keep " + stepText(stepMillis) + " if the file leaves out the periods with no event" : "");
     }
 
     /**
@@ -659,7 +669,7 @@ public final class WirCollect {
             return lines;
         }
         if (rowsCoarse) {
-            lines.add(spacingSentence(name, rowSpacing, stepMillis));
+            lines.add(spacingSentence(name, rowSpacing, stepMillis, s));
         }
         lines.add(name + " has " + blank + " row" + (blank == 1 ? "" : "s") + " with no value (an empty cell or NaN)"
                 + " - gaps in the export" + (rowsCoarse ? "" : ", not a coarser interval"));

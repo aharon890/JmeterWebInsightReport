@@ -278,7 +278,9 @@
       "dimension": "per cluster",
       "recommended": true,
       "safeDefault": { "warn": { "gt": 0 } },
-      "queries": { "prometheus": "sum(increase(kafka_server_brokertopicmetrics_failedproducerequests_total{topic!=\"\"${andMatch}}[${rateWindow}]))" },
+      "queries": { "prometheus": "sum(increase(kafka_server_brokertopicmetrics_failedproducerequests_total{topic=\"\"${andMatch}}[${rateWindow}])) or sum(increase(kafka_server_brokertopicmetrics_failedproducerequests_total{topic!=\"\"${andMatch}}[${rateWindow}]))" },
+      "queryWhenTopicsExcluded": "sum(increase(kafka_server_brokertopicmetrics_failedproducerequests_total{topic!=\"\"${andMatch}}[${rateWindow}]))",
+      "earlierQuery": "sum(increase(kafka_server_brokertopicmetrics_failedproducerequests_total{topic!=\"\"${andMatch}}[${rateWindow}]))",
       "names": {
         "datadog": { "metric": "kafka.request.produce.failed.rate", "kind": "rate", "scale": 60, "note": "one series per broker: export the sum over brokers" },
         "otel": { "metric": "kafka.request.failed", "kind": "counter", "scale": 60, "note": "type=produce; jmxreceiver with target_system kafka, one series per broker: export the sum over brokers" },

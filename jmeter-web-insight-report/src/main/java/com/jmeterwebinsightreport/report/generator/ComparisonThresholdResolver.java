@@ -2,9 +2,8 @@ package com.jmeterwebinsightreport.report.generator;
 
 import com.jmeterwebinsightreport.core.comparison.ComparisonThresholds;
 import com.jmeterwebinsightreport.report.annotation.ReportAnnotations;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
+import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
 import java.util.function.Function;
 
@@ -20,8 +19,6 @@ import java.util.function.Function;
  */
 final class ComparisonThresholdResolver {
 
-    private static final Logger log = LoggerFactory.getLogger(ComparisonThresholdResolver.class);
-
     static final String P95_PROPERTY = "webinsight.compare.p95.threshold";
     static final String ERROR_RATE_PROPERTY = "webinsight.compare.errorrate.threshold";
     static final String MEAN_PROPERTY = "webinsight.compare.mean.threshold";
@@ -31,7 +28,7 @@ final class ComparisonThresholdResolver {
     private ComparisonThresholdResolver() {}
 
     static ComparisonThresholds resolve(ReportAnnotations annotations,
-                                        Function<String, String> lookup) {
+                                        Function<String, String> lookup, Consumer<String> ignored) {
         ComparisonThresholds t = new ComparisonThresholds(); // defaults: p95>10%, errorRate>2%
 
         // Layer 1: from annotations JSON
@@ -49,11 +46,11 @@ final class ComparisonThresholdResolver {
         // All five reads used to share a single try/catch, so the FIRST malformed value
         // abandoned every property after it: -Jwebinsight.compare.p95.threshold=abc silently
         // dropped mean, p99 and throughput as well, and the operator was told nothing.
-        apply(lookup, P95_PROPERTY, t::setP95PctChangeThreshold);
-        apply(lookup, ERROR_RATE_PROPERTY, t::setErrorRateChangeThreshold);
-        apply(lookup, MEAN_PROPERTY, t::setMeanPctChangeThreshold);
-        apply(lookup, P99_PROPERTY, t::setP99PctChangeThreshold);
-        apply(lookup, THROUGHPUT_PROPERTY, t::setThroughputPctChangeThreshold);
+        apply(lookup, P95_PROPERTY, t::setP95PctChangeThreshold, ignored);
+        apply(lookup, ERROR_RATE_PROPERTY, t::setErrorRateChangeThreshold, ignored);
+        apply(lookup, MEAN_PROPERTY, t::setMeanPctChangeThreshold, ignored);
+        apply(lookup, P99_PROPERTY, t::setP99PctChangeThreshold, ignored);
+        apply(lookup, THROUGHPUT_PROPERTY, t::setThroughputPctChangeThreshold, ignored);
 
         return t;
     }
@@ -61,13 +58,14 @@ final class ComparisonThresholdResolver {
     /**
      * Apply one property if it is set and parses to a finite number. An unset, empty,
      * unparseable or non-finite value leaves whatever the annotations or the defaults already
-     * put there.
+     * put there, and a value that is not used is said to {@code ignored}.
      *
      * <p>Non-finite is refused as malformed (L5): {@code Double.parseDouble} reads "Infinity",
      * "-Infinity" and "NaN" as text and overflows "1e400" to Infinity, and a threshold of any of
      * them flags nothing whatever the two runs did — a comparison asked for and never made.
      */
-    private static void apply(Function<String, String> lookup, String property, DoubleConsumer setter) {
+    private static void apply(Function<String, String> lookup, String property, DoubleConsumer setter,
+                              Consumer<String> ignored) {
         String raw;
         try {
             raw = lookup.apply(property);
@@ -83,13 +81,13 @@ final class ComparisonThresholdResolver {
         try {
             value = Double.parseDouble(raw.trim());
         } catch (NumberFormatException e) {
-            log.warn("Ignoring invalid {} '{}' — keeping the configured or default threshold",
-                    property, raw);
+            ignored.accept("Ignoring invalid " + property + " '" + raw + "' — keeping the configured or default"
+                    + " threshold");
             return;
         }
         if (!Double.isFinite(value)) {
-            log.warn("Ignoring invalid {} '{}': it is not a finite number — keeping the configured"
-                    + " or default threshold", property, raw);
+            ignored.accept("Ignoring invalid " + property + " '" + raw + "': it is not a finite number — keeping"
+                    + " the configured or default threshold");
             return;
         }
         setter.accept(value);

@@ -155,7 +155,7 @@
     "alsoRunsInside" : [ ],
     "apdexSampleCount" : 15,
     "apdexSatisfied" : 13.0,
-    "apdexScore" : 0.867,
+    "apdexScore" : 0.8666666666666667,
     "apdexTolerating" : 0.0,
     "childSamplerNames" : null,
     "errorCount" : 2,
