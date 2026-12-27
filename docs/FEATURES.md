@@ -407,13 +407,13 @@ file and counts right in all of these cases:
   two runs, so the note says what was seen: from when to when nothing ran, how many threads have samples both before and
   after that, and that JMeter counted fewer running threads (`allThreads`) next to it. A thread that has ended does not
   start again within a run. Not seen, because their rows are those of a pause: a second run of one user, one whose users
-  have all started before its first sample ends, when the run before it was killed, and one of another plan. A file
-  without the thread counts shows nothing either. Where the names of the thread groups differ in front of a dash
+  have all started before its first sample ends, when the run before it was killed or its users ended together, and one
+  of another plan. A file without the thread counts shows nothing either. Where the names of the thread groups differ in front of a dash
   (`API-Browse` and `Web-Buy`), they can be of several computers, as JMeter puts a remote computer's name there. Each
   group is then looked at by itself, and a second run can go unseen. Where WIR says that it cannot tell the JMeter engines
   of a file apart, it says nothing of a second run. The note can be wrong in two rare cases. One is a file with the
   results of two JMeters that ran at the same time, sorted by time, with the same thread names and no Hostname column,
-  when no two users of one name had a request at the same moment. The other is a run with a pause between its setUp or
+  when no two users of one name had requests that overlapped by more than 20 ms. The other is a run with a pause between its setUp or
   tearDown Thread Group and another group of the same name: JMeter gives the threads of both the same names, so they look
   like threads that came back.
 - **A run that ended while users were inside a transaction with a parent sample.** That happens when the test's time is up,
