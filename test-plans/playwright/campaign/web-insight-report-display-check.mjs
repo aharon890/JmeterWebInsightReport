@@ -17,7 +17,8 @@
 //      each second), Max and Max Active Threads are the max. A point whose window holds no data of its own series, a
 //      point not at its window's start, a data second no point stands for, and a point past the x axis are reported;
 //   3. with the Sigma Total checkbox ticked the total lines must equal chartData's totals;
-//   4. three points per chart are hovered and the tooltip text must equal the expected value formatted as the page does;
+//   4. three points per chart are hovered, at the default granularity and, where that is 1 s, at the first view above it too,
+//      and the tooltip text must equal the expected value formatted as the page does (Response Codes: the same number);
 //   5. level C: a screenshot of every WIR Timeline chart at its default view, and of JMeter's matching chart from the
 //      case's jmeter-html-report-1s.
 // Output: <caseDir>/comparison/display/display-check.json and the PNG files beside it.
@@ -41,7 +42,9 @@
 //     failed samples of the first 500 error records, per 1 s whatever the granularity;
 //   - Sigma Total is the top-level samplers pooled (chartData.totalSeries, meanResponseTimes, sampleCounts): its bytes
 //     and its Connect/Latency/Processing too. Was every sampler summed, transaction controllers beside their requests;
-//   - a duration in a tooltip is written as the page writes it from 5.2.0 on: "1.50 s", "2m 5s". Was "1.50s".
+//   - a duration in a tooltip is written as the page writes it from 5.2.0 on: "1.50 s", "2m 5s". Was "1.50s";
+//   - a Response Codes tooltip is held to the rate per second worked out here, at the digits the page shows (F-209). Was the
+//     drawn value rounded to a whole number, read at the default view only, where 1 s makes every rate whole.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -174,8 +177,15 @@ const FORMATTERS = {
   requests_per_second: v => v.toFixed(1) + '/s',
   error_percent: v => v.toFixed(2) + '%',
   bytes_per_second: v => formatBytesPerSecond(v),
-  count: v => String(Math.round(v)),
+  plain_number: v => String(v), // what the page writes today for ECharts' default tooltip; held as a number, see sameRate
 };
+/** The text shows this rate: the same number at the digits it shows, and a whole number only for a whole rate. How many
+ *  digits, and whether "/s" stands behind them, is the page's choice (F-254); "1" for a rate of 0.5 is not (F-209). */
+function sameRate(text, rate) {
+  const m = /^(\d+(?:\.(\d+))?)(?: ?\/s)?$/.exec(text || '');
+  if (!m) return false;
+  return Math.abs(Number(m[1]) - rate) <= (m[2] ? 0.5 * 10 ** -m[2].length : 0) + 1e-9;
+}
 function sameNumber(a, b) {
   if (a == null || b == null) return a == null && b == null;
   return Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
@@ -613,14 +623,15 @@ async function checkTooltips(page, readCharts, expectedValues, granularity, tool
     for (let si = 0; si < chart.series.length && !picked; si++) {
       const s = chart.series[si];
       const values = expectedValues.get(chart.id + '|' + si);
-      const usable = s.data.map((p, k) => k).filter(k => s.data[k][1] != null && (chart.id === 'response-codes-chart' ? s.data[k][1] > 0 : values && values.get(k) != null));
+      const usable = s.data.map((p, k) => k).filter(k => s.data[k][1] != null && values && values.get(k) != null && (chart.id !== 'response-codes-chart' || s.data[k][1] > 0));
       if (usable.length >= 3) picked = { si, s, values, ks: [usable[Math.floor(usable.length / 4)], usable[Math.floor(usable.length / 2)], usable[Math.floor(3 * usable.length / 4)]] };
     }
     if (!picked) continue;
     for (const k of picked.ks) {
-      const [x, y] = picked.s.data[k];
-      const format = chart.id === 'response-codes-chart' ? 'count' : formatsByChart[chart.id].get(picked.s.name);
-      const expectedValue = chart.id === 'response-codes-chart' ? y : picked.values.get(k);
+      const [x] = picked.s.data[k];
+      // Response Codes has no tooltip of WIR's own: its bars are responses per second, a rate per window, written as they are
+      const format = chart.id === 'response-codes-chart' ? 'plain_number' : formatsByChart[chart.id].get(picked.s.name);
+      const expectedValue = picked.values.get(k);
       const expectedText = FORMATTERS[format](expectedValue);
       const record = { chart: def.chart, series: picked.s.name, granularity_ms: granularity, x, x_time: clock(x), expected_text: expectedText, tooltip_text: null };
       tooltips.checked++;
@@ -663,7 +674,7 @@ async function checkTooltips(page, readCharts, expectedValues, granularity, tool
       record.method = method;
       tooltips.by_method[method.startsWith('mouse') ? 'mouse_hover' : 'show_tip'] = (tooltips.by_method[method.startsWith('mouse') ? 'mouse_hover' : 'show_tip'] || 0) + 1;
       if (tooltips.examples.length < 8) tooltips.examples.push({ chart: record.chart, series: record.series, x_time: record.x_time, expected_text: expectedText, tooltip_value: shown, method });
-      if (shown === expectedText) tooltips.equal++;
+      if (format === 'plain_number' ? sameRate(shown, expectedValue) : shown === expectedText) tooltips.equal++;
       else { record.problem = text ? 'tooltip value differs' : 'no tooltip appeared'; tooltips.issues.push(record); }
     }
   }
@@ -783,8 +794,10 @@ async function main() {
     const ids = CHARTS.map(c => c.id);
     const passes = [];
     const others = options.granularities || (defaultGranularity === 1000 ? [10000, 60000] : [1000, defaultGranularity === 60000 ? 10000 : 60000]);
-    passes.push({ granularity: defaultGranularity, total: false, defaultView: true });
-    for (const g of others) if (g !== defaultGranularity) passes.push({ granularity: g, total: false });
+    // A run that opens at 1 s would leave every tooltip above it unread, and there a rate is no whole number (F-209)
+    const widerView = defaultGranularity === 1000 ? others.find(g => g > 1000) : undefined;
+    passes.push({ granularity: defaultGranularity, total: false, defaultView: true, tooltips: true });
+    for (const g of others) if (g !== defaultGranularity) passes.push({ granularity: g, total: false, tooltips: g === widerView });
     passes.push({ granularity: 1000, total: true });
     passes.push({ granularity: defaultGranularity === 1000 ? 10000 : defaultGranularity, total: true });
 
@@ -812,8 +825,8 @@ async function main() {
             } catch (e) { out.screenshot_errors.push('WIR ' + def.chart + ': ' + e.message.split('\n')[0]); }
           }
         }
-        if (options.tooltips) await checkTooltips(page, drawn, expectedValues, pass.granularity, out.tooltips);
       }
+      if (options.tooltips && pass.tooltips) await checkTooltips(page, drawn, expectedValues, pass.granularity, out.tooltips);
     }
     if (options.screenshots) {
       const jmeterShots = await screenshotJmeterCharts(browser, out.screenshot_errors);

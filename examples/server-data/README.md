@@ -26,6 +26,9 @@ The report written by the first command opens on **Add the server data**: the wi
 the names to use. With your own servers, export that window from your monitoring tool as
 `server.csv` instead of running `gen-csv.js`.
 
+To give the report a title, put `webinsight.report.title=...` in `run.properties`, which both commands read.
+`jmeter -g` cannot see a title typed in the listener's **Report Title** field.
+
 ## As a script
 
 After the first command, the hooks do the rest. Linux or macOS:
@@ -45,4 +48,5 @@ Point `EXPORT_CMD` at your tool's export, called as `<EXPORT_CMD> <startMillis> 
 server.csv`; it defaults to `node fake-export.js`. `EXPORT_CMD` is split on whitespace, so a path
 containing spaces is not supported: put the tool on `PATH`, or in a folder whose path has none.
 
-See [Getting Server Data In](../../docs/Tutorial/14-Server-Data.md) for the GUI and more.
+See [Getting Server Data In](https://aharon890.github.io/JmeterWebInsightReport/#/Tutorial/14-Server-Data) for the
+GUI and more.

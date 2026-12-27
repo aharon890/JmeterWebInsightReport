@@ -1,8 +1,8 @@
 # Output Artifact & Configuration Scenarios — method and grounding
 
 **The scenario list is not a file — it is the runners.** Run
-`./scripts/list-scenarios.sh` to see every scenario that executes, read from the `record`
-calls themselves; `--csv` if you want it in a spreadsheet.
+`./scripts/list-scenarios.sh` to see every scenario that executes, read from the runners'
+own calls; `--csv` if you want it in a spreadsheet.
 
 There used to be a `tmp/SCENARIO-MATRIX.csv` here, 127 rows with `Actual` and `Verdict`
 filled in by hand. It is gone, and the reason is worth keeping: it drifted. **43 of its rows
