@@ -812,8 +812,8 @@ remove it (`dropKey`); a draft record without `keysCarried` gets them back on re
 (`withCarriedKeys`).
 
 **The golden harness is `test-plans/scripts/run-goldens.sh` (R06).** It drives a committed,
-fixed JTL (`test-plans/goldens/plain.jtl`) through the `-g -o` exporter with eight annotation
-cases — G1 none, G2 `gate-mixed.json`, G3 `gate-broken.json`, G4 `gate-server.json` (client rules
+fixed JTL (`test-plans/goldens/plain.jtl`) through the `-g -o` exporter with the annotation
+cases of its `CASES` list, the first of them G1 none, G2 `gate-mixed.json`, G3 `gate-broken.json`, G4 `gate-server.json` (client rules
 plus a `kafka` and a `db` component) over a committed `server-metrics.json` payload, collected
 with `wir-collect --csv` from the committed `server-metrics.csv` (how to rebuild it is in
 `test-plans/goldens/server-metrics.md`), and three server-only shapes over the same payload: G5
