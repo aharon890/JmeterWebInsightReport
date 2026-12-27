@@ -118,7 +118,6 @@ Low:
   - `ci.yml:4` ("three cheap consistency guards"; it runs many more) and `:16-18`, which quotes a
     CLAUDE.md sentence that no longer exists
   - the hook headers (`.githooks/pre-commit:14`, `.githooks/pre-push:7`), which say there is no CI
-- `list-scenarios.sh` misses the `run_test` scenarios.
 - `plans/asserts-future.md` and `plans/stabilization-2026-08-09.md` list finished work as open.
 
 ## Tests

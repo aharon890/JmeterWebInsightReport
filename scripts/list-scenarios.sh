@@ -40,28 +40,37 @@ MODE="${1:---text}"
 # second list. Reading `record` alone missed every row a helper records: the title runner's
 # T01-T14, T17, T18, T20 and T24 ran in every release and were listed as never automated.
 #
-# A helper call is any command word followed by an id and a LITERAL quoted name; a quoted
-# argument that starts with $ (`run_case T01 "$BLANK_JMX"`) is a path or a variable, not a
-# name, and is not read as one.
+# A helper call is any command word followed by an id and a LITERAL quoted name, in either
+# quotes; an argument in double quotes that starts with $ (`run_case T01 "$BLANK_JMX"`) is a
+# path or a variable, not a name, and is not read as one. The call may follow a condition on
+# its line (`wanted E16 && run_docker_test E16 "Docker Basic Test" ...`), and a line that ends
+# in a backslash is read with the next. An id or a name that stands in a variable cannot be read
+# here: js-unit/list-scenarios.test.js fails on such a call and names its line.
 emit_rows() {
-    local file base
+    local file base tab=$'\t'   # sed on macOS writes a \t of its replacement as the letter t
+    local id="[\"']?[A-Z]+[0-9]+[a-z]?[\"']?" name="(\"([^\"\\$]|\\\\.)([^\"\\]|\\\\.)*\"|'[^']+')"
     for file in "$RUNNERS"/run-*.sh; do
         [[ -f "$file" ]] || continue
         base="$(basename "$file")"
         # record E24 "Minimal Data" PASS   |   record "C19" "Output dir is a file" ...
         # assert_title T01 "Default title" "$D" ...   |   run_test E01 "Happy Path Smoke" ...
-        grep -oE '^[[:space:]]*[a-z_][a-z0-9_]*[[:space:]]+"?[A-Z][0-9]{2}[a-z]?"?[[:space:]]+"[^"$][^"]*"' "$file" \
-            | grep -vE '^[[:space:]]*(echo|printf)[[:space:]]' \
-            | sed -E 's/^[[:space:]]*[a-z_][a-z0-9_]*[[:space:]]+"?([A-Z][0-9]{2}[a-z]?)"?[[:space:]]+"(.*)"$/\1\t\2/' \
-            | while IFS=$'\t' read -r id name; do
-                  printf '%s\t%s\t%s\n' "$id" "$base" "$name"
+        awk '/^[[:space:]]*#/ { next }
+             { while (/\\$/ && (getline more) > 0 && more !~ /^[[:space:]]*#/) { sub(/\\$/, ""); $0 = $0 more } print }' "$file" \
+            | grep -oE "(^|&&|;)[[:space:]]*[a-z_][a-z0-9_]*[[:space:]]+$id[[:space:]]+$name" \
+            | sed -E 's/^(&&|;)?[[:space:]]*//' \
+            | grep -vE '^(echo|printf)[[:space:]]' \
+            | sed -E -e '/"$/s/\\(["\\$`])/\1/g' \
+                -e "s/^[a-z_][a-z0-9_]*[[:space:]]+[\"']?([A-Z]+[0-9]+[a-z]?)[\"']?[[:space:]]+[\"'](.*)[\"']\$/\\1$tab\\2/" \
+            | while IFS=$'\t' read -r scenario title; do
+                  printf '%s\t%s\t%s\n' "$scenario" "$base" "$title"
               done
     done
 }
 
-# Sorted and de-duplicated: a scenario recorded twice in one runner (a second
-# assertion on the same ID) is one scenario, not two.
-ROWS="$(emit_rows | sort -u -t$'\t' -k1,1)"
+# One row per runner and ID: a scenario recorded twice in one runner (a second assertion on
+# the same ID) is one scenario, not two, under the name it is recorded by first. An ID two
+# runners use is two scenarios, one of each (the family runners' C01-C08 and E01-E07).
+ROWS="$(emit_rows | awk -F'\t' '!seen[$1 FS $2]++' | sort -t$'\t' -k1,1 -k2,2)"
 
 case "$MODE" in
     --count)
@@ -75,7 +84,7 @@ case "$MODE" in
         done
         ;;
     *)
-        printf '%s\n' "$ROWS" | awk -F'\t' '
+        printf '%s\n' "$ROWS" | sort -t$'\t' -k2,2 -k1,1 | awk -F'\t' '
             $2 != last { if (last != "") print ""; print "  " $2; last = $2 }
             { printf "    %-6s %s\n", $1, $3 }
         '

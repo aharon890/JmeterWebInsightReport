@@ -285,7 +285,7 @@ step_run_data() {
 }
 
 # What the Timeline and Summary charts draw, held to JMeter's own HTML report over the same results
-# file: the test beds' display check and JMeter comparison over E33, E26 and E02, then three planted
+# file: the test beds' display check and JMeter comparison over E33, E26 and E02, then four planted
 # faults each must catch (check-display-against-jmeter.sh, M-WIR-DISPLAY-02). Every other stage holds
 # the charts to the report's own data or to a second reading of the JTL; this one to JMeter.
 step_charts_against_jmeter() {
