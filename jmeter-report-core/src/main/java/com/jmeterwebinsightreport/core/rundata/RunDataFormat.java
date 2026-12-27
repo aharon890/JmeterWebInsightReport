@@ -11,7 +11,7 @@ public final class RunDataFormat {
     /**
      * The version this release writes. A minor version only adds optional fields or record types: 1.1 (spec 002) adds
      * a threshold's statistic, measured value and metric type, and the run record's trend statistics; 1.2 a sample's
-     * engine.
+     * engine and hostname, and in the run record whether the engines are known.
      */
     public static final String VERSION = "1.2";
 

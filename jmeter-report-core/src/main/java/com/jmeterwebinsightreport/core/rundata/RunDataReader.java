@@ -333,6 +333,10 @@ public final class RunDataReader {
         s.connect = longOrNull(r, "connect");
         s.threads = r.hasNonNull("threads") ? r.get("threads").asInt() : null;
         s.engine = text(r, "engine");
+        if (s.engine == null && result.header.enginesKnown) {
+            s.engine = "";
+        }
+        s.hostname = text(r, "hostname");
         s.url = text(r, "url");
         s.method = text(r, "method");
         JsonNode timings = r.get("timings");
@@ -405,6 +409,7 @@ public final class RunDataReader {
             h.trendStatistics = new ArrayList<>();
             r.get("trendStatistics").forEach(s -> h.trendStatistics.add(s.asText()));
         }
+        h.enginesKnown = r.path("enginesKnown").asBoolean();
         if (h.toolName == null || h.testName == null) {
             throw new IOException("Run data without " + (h.toolName == null ? "tool.name" : "testName")
                     + " in its run record: " + file);

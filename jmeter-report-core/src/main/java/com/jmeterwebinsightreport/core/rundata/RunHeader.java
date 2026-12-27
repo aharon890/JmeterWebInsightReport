@@ -29,6 +29,11 @@ public final class RunHeader {
      * tool did not say.
      */
     public List<String> trendStatistics;
+    /**
+     * Since format 1.2: the producer knows which engine ran each sample. One without an {@code engine} ran on the
+     * computer that started the run.
+     */
+    public boolean enginesKnown;
 
     public RunHeader() {
     }

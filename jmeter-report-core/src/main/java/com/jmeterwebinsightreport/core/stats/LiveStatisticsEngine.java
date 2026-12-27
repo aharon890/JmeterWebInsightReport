@@ -391,11 +391,24 @@ public class LiveStatisticsEngine {
      * JMeter's Active Threads Over Time keys it (T7). The engines of a distributed run are added up
      * ({@link ActiveThreads}).
      *
-     * @param threadName the thread's name as JMeter gives it, a remote engine's host in front, or null
-     * @param engine the engine that ran it, as far as the producer knows, or null
+     * @param engine the engine, which the producer knows: a remote one's name, or "" for the computer that started the run
      */
-    public void recordThreads(int threads, long start, long end, String threadName, String engine) {
-        activeThreads.add(threads, start, end, threadName, engine);
+    public void recordThreads(int threads, long start, long end, String engine) {
+        activeThreads.add(threads, start, end, engine);
+        keepSecondOf(end);
+    }
+
+    /**
+     * The same from a results file, which may not say which engine it was.
+     *
+     * @param hostname the row's Hostname, or null
+     * @param threadName the thread's name, as JMeter or a script gave it, or null
+     * @param label the row's label
+     * @param unbroken the sample ran from {@code start} to {@code end}: it is no transaction and held no pause
+     */
+    public void recordThreadsOfAFile(int threads, long start, long end, String hostname, String threadName, String label,
+                                     boolean unbroken) {
+        activeThreads.addFromAFile(threads, start, end, hostname, threadName, label, unbroken);
         keepSecondOf(end);
     }
 

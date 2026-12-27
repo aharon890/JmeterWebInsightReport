@@ -111,8 +111,8 @@ public class WebInsightReportListener extends ResultCollector {
     /** The copy that keeps the run this one is part of, itself on one engine; null before the run started. */
     private transient volatile WebInsightReportListener runKeeper;
 
-    /** The remote engine whose samples reach this copy, by JMeter's name for it, or null on this computer. */
-    private transient volatile String remoteEngine;
+    /** The engine whose samples reach this copy: a remote one by JMeter's name for it, or "" on this computer. */
+    private transient volatile String samplesEngine = "";
 
     /** What this element's last run resolved, published once by its run-clone (or itself under -n). */
     private transient volatile LastRun lastRun;
@@ -316,7 +316,7 @@ public class WebInsightReportListener extends ResultCollector {
 
     @Override
     public void testStarted(String host) {
-        remoteEngine = host == null || host.isEmpty() ? null : host;
+        samplesEngine = host == null ? "" : host;
         WebInsightReportListener keeper = engineCopies == null ? this : engineCopies.keeperFor(this);
         runKeeper = keeper;
         keeper.openRun();
@@ -648,7 +648,7 @@ public class WebInsightReportListener extends ResultCollector {
         WebInsightReportListener keeper = runKeeper();
         LiveStatisticsEngine engine = keeper.statsEngine;
         if (engine != null) {
-            keeper.processSampleResult(engine, result, true, remoteEngine);
+            keeper.processSampleResult(engine, result, true, samplesEngine);
         }
     }
 
@@ -666,8 +666,9 @@ public class WebInsightReportListener extends ResultCollector {
             } catch (Exception | LinkageError e) {
                 // no version to name
             }
-            return RunDataRecorder.open(new RunHeader(RunHeader.TOOL_JMETER, version, config.getReportTitle()),
-                    engine.getMaxResponseBodyLength());
+            RunHeader header = new RunHeader(RunHeader.TOOL_JMETER, version, config.getReportTitle());
+            header.enginesKnown = true;
+            return RunDataRecorder.open(header, engine.getMaxResponseBodyLength());
         } catch (java.io.IOException e) {
             log.warn("webinsight.report.rundata=true, but the run data cannot be recorded: {}", e.getMessage());
             return null;
@@ -680,11 +681,11 @@ public class WebInsightReportListener extends ResultCollector {
      *
      * @param topLevel true for the result the event carried, false for its sub-results: the whole
      *        run counts the samples a listener in the plan received, a transaction's requests inside it
-     * @param remoteEngine the engine that sent it ({@link #remoteEngine} of the copy that received it), or null
+     * @param engine the engine that sent it ({@link #samplesEngine} of the copy that received it)
      */
     private void processSampleResult(LiveStatisticsEngine statsEngine, SampleResult result, boolean topLevel,
-                                     String remoteEngine) {
-        processSampleResult(statsEngine, result, topLevel, remoteEngine, null, false, null);
+                                     String engine) {
+        processSampleResult(statsEngine, result, topLevel, engine, null, false, null);
     }
 
     /**
@@ -693,10 +694,10 @@ public class WebInsightReportListener extends ResultCollector {
      *        always nests so its time is not counted twice, but only a real controller is presented as one
      */
     private void processSampleResult(LiveStatisticsEngine statsEngine, SampleResult result, boolean topLevel,
-                                     String remoteEngine, String parentLabel, boolean parentIsTransactionController,
+                                     String engine, String parentLabel, boolean parentIsTransactionController,
                                      String parentId) {
         RunSample sample = toRunSample(result, topLevel, parentIsTransactionController);
-        sample.engine = remoteEngine;
+        sample.engine = engine;
         SampleFeed.feed(statsEngine, sample, parentLabel);
         RunDataRecorder recorder = runDataRecorder;
         if (recorder != null) {
@@ -718,7 +719,7 @@ public class WebInsightReportListener extends ResultCollector {
         if (subResults != null && subResults.length > 0) {
             boolean fromTransactionController = TransactionController.isFromTransactionController(result);
             for (SampleResult sub : subResults) {
-                processSampleResult(statsEngine, sub, false, remoteEngine, result.getSampleLabel(), fromTransactionController,
+                processSampleResult(statsEngine, sub, false, engine, result.getSampleLabel(), fromTransactionController,
                         sample.id);
             }
         }

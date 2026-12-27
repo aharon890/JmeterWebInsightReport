@@ -13,6 +13,7 @@ import com.jmeterwebinsightreport.report.annotation.AnnotationLoader;
 import com.jmeterwebinsightreport.report.annotation.ReportAnnotations;
 import com.jmeterwebinsightreport.report.template.JunitXmlWriter;
 import com.jmeterwebinsightreport.report.template.ObjectLiteralWriter;
+import com.jmeterwebinsightreport.report.template.PageWords;
 import com.jmeterwebinsightreport.report.template.ReportDataSerializer;
 import com.jmeterwebinsightreport.report.template.ThymeleafReportRenderer;
 import org.slf4j.Logger;
@@ -194,6 +195,13 @@ public class WebInsightReportGenerator {
                                 .read(configuration.getServerMetricsFile(), runId);
         com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload serverMetrics =
                 collected.payload();
+
+        // The page has this note under its summary. A rule on the threads decides nothing then, so the terminal and
+        // the log say it too: whoever reads only the exit code sees 0 (F-290).
+        if (reportData.getMetadata() != null && !reportData.getMetadata().isTotalThreadsKnown()) {
+            configuration.getIgnoredValues().accept(
+                    PageWords.forTool(reportData.getMetadata().getToolName()).get("enginesNote"));
+        }
 
         // 2. Load baseline for comparison if configured
         ComparisonResult comparison = null;

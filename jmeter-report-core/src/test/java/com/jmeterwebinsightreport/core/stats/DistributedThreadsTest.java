@@ -36,8 +36,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  *
  * <p>JMeter's {@code allThreads} is a counter inside one JVM, so a remote engine's row carries that engine's threads
  * alone, and the engine is known by the name in front of its threads' names ({@code -R host1:port,host2} gives
- * {@code host1:port-Users 1-1}), or by the Hostname column where it was saved. The rows here have the form JMeter 5.6.3
- * writes; test-plans/goldens/distributed.jtl is a real run of two engines.
+ * {@code host1:port-Users 1-1}) once the samples prove that there are several, or by the Hostname column where it was
+ * saved. The rows here have the form JMeter 5.6.3 writes; test-plans/goldens/distributed.jtl is a real run of two
+ * engines. What one engine reads, whatever its threads are called: {@link RenamedThreadsTest}.
  */
 class DistributedThreadsTest {
 
@@ -163,8 +164,10 @@ class DistributedThreadsTest {
     @Test
     void enginesWhoseNamesShareTheirLastPartAreEachCounted() throws IOException {
         Rows rows = new Rows();
+        int later = 0;
         for (String host : new String[]{"eu-1", "eu-2", "us-1", "us-2"}) {
-            rows.group(host, "Users", 1, 2, 3, 0, 3000, 100).group(host, "Buyers", 2, 1, 3, 0, 3000, 100);
+            rows.group(host, "Users", 1, 2, 3, later, 4000, 100).group(host, "Buyers", 2, 1, 3, later, 4000, 100);
+            later += 20;
         }
         assertThreads(12, read(rows));
     }
@@ -175,9 +178,10 @@ class DistributedThreadsTest {
         for (String[] groups : new String[][]{{"setup-shop", "browse-shop", "buy-shop"},
                 {"Set up - Shop", "Browse - Shop", "Buy - Shop"}}) {
             Rows rows = new Rows();
-            for (String host : new String[]{"10.0.0.1", "10.0.0.2"}) {
-                rows.group(host, groups[0], 1, 1, 1, 0, 1000, 100)
-                        .group(host, groups[1], 1, 2, 5, 1000, 4000, 100).group(host, groups[2], 2, 3, 5, 1000, 4000, 100);
+            for (int later : new int[]{0, 30}) {
+                String host = later == 0 ? "10.0.0.1" : "10.0.0.2";
+                rows.group(host, groups[0], 1, 1, 1, later, 1000 + later, 100)
+                        .group(host, groups[1], 1, 2, 5, 1000 + later, 5000, 100).group(host, groups[2], 2, 3, 5, 1000 + later, 5000, 100);
             }
             assertThreads(10, read(rows));
             // and with one engine lost in the set up, whose other groups have no second name to compare
@@ -188,8 +192,59 @@ class DistributedThreadsTest {
     }
 
     @Test
-    void oneFastRequestOnEachEngineIsEnough() throws IOException {
-        assertThreads(2, read(new Rows().row("load-1", "Users 1-1", 1, 1, 0, 40).row("load-2", "Users 1-1", 1, 1, 30, 40)));
+    void enginesWithRareRequestsAreProvenByTheOnesThatMeet() throws IOException {
+        // 5 threads an engine, a request of about 100 ms every 2 s, for 5 minutes: seldom more than two requests at once
+        Random random = new Random(290);
+        Rows rows = new Rows();
+        for (String host : new String[]{"10.0.0.1:1099", "10.0.0.2:1099"}) {
+            for (int thread = 1; thread <= 5; thread++) {
+                for (long at = random.nextInt(2000); at < 300_000; at += 1000 + random.nextInt(2000)) {
+                    rows.row(host, "Users 1-" + thread, 5, 5, at, 80 + random.nextInt(40));
+                }
+            }
+        }
+        assertThreads(10, read(rows));
+    }
+
+    @Test
+    void enginesWhoseRequestsMeetOnlyNowAndThenAreProvenByTheLongOnes() throws IOException {
+        // One request of a second every 20 s, on each engine
+        Rows rows = new Rows();
+        for (long at = 0; at < 200_000; at += 20_000) {
+            rows.row("load-1", "Users 1-1", 1, 1, at, 1000).row("load-2", "Users 1-1", 1, 1, at + 300, 1000);
+        }
+        assertThreads(2, read(rows));
+    }
+
+    @Test
+    void imagesDownloadedInParallelAreTheirRequestsThread() throws IOException {
+        // Embedded resources: one thread's name on requests side by side, inside its page. A JMeter older than 5 gives
+        // them a label of their own
+        for (String image : new String[]{"GET /a-0", "logo.png"}) {
+            Rows rows = new Rows();
+            for (int engine = 1; engine <= 2; engine++) {
+                for (int thread = 1; thread <= 25; thread++) {
+                    for (long at = engine * 30; at < 5000; at += 100) {
+                        String name = "load-" + engine + "-Users 1-" + thread;
+                        rows.row("", name, 25, 25, at, 100);
+                        for (int part = 0; part < 3; part++) {
+                            rows.rows.add(String.join(",", "" + (T0 + at + 30 + part * 10), "40", image, "200", "OK", name, "true", "25", "25"));
+                        }
+                    }
+                }
+            }
+            assertThreads(50, read(rows));
+            // and in a file that somebody sorted by its time stamps: many rows between a page and its images
+            Collections.sort(rows.rows);
+            assertThreads(50, read(rows));
+        }
+    }
+
+    @Test
+    void anEngineWithThreadsThatSendNothingCountsThemToo() throws IOException {
+        // 3 threads with requests and 2 without: the rows count 5 an engine, and more requests run at once than that
+        assertThreads(10, read(new Rows()
+                .group("load-1", "Users", 1, 3, 5, 0, 4000, 100).group("load-2", "Users", 1, 3, 5, 30, 4000, 100)));
     }
 
     // ---- engines that do not run side by side all the time ----
@@ -198,12 +253,20 @@ class DistributedThreadsTest {
     void anEngineCountsFromItsFirstSampleToItsLast() throws IOException {
         ReportData data = read(new Rows()
                 .group("10.0.0.1:1099", "Users", 1, 3, 3, 0, 8000, 100)
-                .group("10.0.0.2:1099", "Users", 1, 4, 4, 3000, 11_000, 100));
+                .group("10.0.0.2:1099", "Users", 1, 4, 4, 3030, 11_000, 100));
         assertThreads(7, data);
         Map<Long, Integer> line = line(data);
         assertEquals(3, line.get(1L), "the first engine alone");
         assertEquals(7, line.get(5L), "both");
         assertEquals(4, line.get(9L), "the first engine is done, or dead: its rows stop");
+    }
+
+    @Test
+    void aRowWhoseNameSaysNothingStillCounts() throws IOException {
+        // A script called the last sample's thread "alice": it is one of an engine's, and no other row ends in its second
+        assertEquals(3, line(read(new Rows()
+                .group("load-1", "Users", 1, 3, 3, 0, 4000, 100).group("load-2", "Users", 1, 3, 3, 30, 4000, 100)
+                .row("", "alice", 3, 3, 5500, 100))).get(5L));
     }
 
     @Test
@@ -219,34 +282,33 @@ class DistributedThreadsTest {
     @Test
     void anEngineThatSendsNothingForAWhileStillCounts() throws IOException {
         ReportData data = read(new Rows()
-                .group("10.0.0.1:1099", "Users", 1, 3, 3, 0, 10_000, 100)
-                .group("10.0.0.2:1099", "Users", 1, 4, 4, 0, 1000, 500).group("10.0.0.2:1099", "Users", 1, 4, 4, 9000, 10_000, 500));
+                .group("10.0.0.1:1099", "Users", 1, 3, 3, 0, 15_000, 100)
+                .group("10.0.0.2:1099", "Users", 1, 4, 4, 30, 4000, 100).group("10.0.0.2:1099", "Users", 1, 4, 4, 14_030, 15_000, 100));
         assertThreads(7, data);
-        assertEquals(Collections.nCopies(10, 7), new ArrayList<>(line(data).values()).subList(0, 10));
+        assertEquals(Collections.nCopies(15, 7), new ArrayList<>(line(data).values()).subList(0, 15));
     }
 
     @Test
-    void oneLongRequestAThreadIsEnough() throws IOException {
-        // Each engine's only rows end at another time than the other's, while both ran side by side
-        Rows rows = new Rows();
-        for (int thread = 1; thread <= 3; thread++) {
-            rows.row("10.0.0.1:1099", "Users 1-" + thread, 3, 3, 0, 5000 + thread);
-        }
-        for (int thread = 1; thread <= 4; thread++) {
-            rows.row("10.0.0.2:1099", "Users 1-" + thread, 4, 4, 200, 7000 + thread);
-        }
-        assertThreads(7, read(rows));
+    void enginesWhoseLongRequestsEndAtOtherTimesCountTogether() throws IOException {
+        assertThreads(7, read(new Rows()
+                .group("10.0.0.1:1099", "Users", 1, 3, 3, 0, 30_000, 5001).group("10.0.0.2:1099", "Users", 1, 4, 4, 200, 36_000, 7002)));
     }
 
     @Test
     void theHighestCountsOfTwoEnginesAtDifferentTimesAreNotAddedUp() throws IOException {
         // An engine's count goes up and down in one second: 5 and 1, then 1 and 5, never 10
         Rows rows = new Rows();
-        for (int second = 0; second < 3; second++) {
+        for (int second = 0; second < 4; second++) {
             for (int tenth = 0; tenth < 10; tenth++) {
-                int first = tenth < 5 ? 5 : 1;
-                rows.row("10.0.0.1:1099", "Users 1-1", first, first, second * 1000 + tenth * 100, 50);
-                rows.row("10.0.0.2:1099", "Users 1-1", 6 - first, 6 - first, second * 1000 + tenth * 100, 50);
+                for (int thread = 1; thread <= 5; thread++) {
+                    int first = tenth < 5 ? 5 : 1;
+                    if (thread <= first) {
+                        rows.row("10.0.0.1:1099", "Users 1-" + thread, first, first, second * 1000 + tenth * 100, 60);
+                    }
+                    if (thread <= 6 - first) {
+                        rows.row("10.0.0.2:1099", "Users 1-" + thread, 6 - first, 6 - first, second * 1000 + tenth * 100 + 30, 60);
+                    }
+                }
             }
         }
         assertThreads(6, read(rows));
@@ -282,7 +344,7 @@ class DistributedThreadsTest {
         assertThreads(5, read(new Rows()
                 .group("", "Set up - Shop", 1, 1, 1, 0, 1000, 100).group("", "Browse - Shop", 1, 5, 5, 985, 4000, 100)));
         assertThreads(5, read(new Rows()
-                .group("", "Set up", 1, 1, 1, 0, 1000, 100).group("", "Browse", 1, 5, 5, 985, 4000, 100)));
+                .group("", "setup-shop", 1, 1, 1, 0, 1000, 100).group("", "browse-shop", 1, 5, 5, 999, 4000, 100)));
     }
 
     @Test
@@ -300,13 +362,60 @@ class DistributedThreadsTest {
 
     // ---- engines the data cannot tell apart ----
 
+    /** Not known, so not judged: no figure, no line, and a rule that decides nothing. */
+    private static void assertNoNumber(ReportData data) {
+        assertEquals(false, data.getMetadata().isTotalThreadsKnown());
+        assertEquals(NotJudged.NO_VALUE, judged(data, Predicate.Op.LT, 4).notJudged());
+        assertEquals(Collections.nCopies(3, 0), new ArrayList<>(line(data).values()).subList(0, 3), "no line either");
+    }
+
     @Test
     void enginesThatCannotBeToldApartGiveNoNumber() throws IOException {
         // Two results files of two test plans put together: both have a thread 1-1 at the same time, so the rows are of
         // two JVMs at least, and nothing in them says how many
-        ReportData data = read(new Rows()
-                .group("", "Buyers", 1, 3, 3, 0, 3000, 100).group("", "Sellers", 1, 4, 4, 50, 3000, 100));
-        assertEquals(NotJudged.NO_VALUE, judged(data, Predicate.Op.LT, 4).notJudged());
-        assertEquals(Collections.nCopies(3, 0), new ArrayList<>(line(data).values()).subList(0, 3), "no line either");
+        assertNoNumber(read(new Rows()
+                .group("", "Buyers", 1, 3, 3, 0, 4000, 100).group("", "Sellers", 1, 4, 4, 50, 4000, 100)));
+        // what stands in front of "- Shop" is no host: a host has no space in its name
+        assertNoNumber(read(new Rows()
+                .group("", "North - Shop", 1, 3, 3, 0, 4000, 100).group("", "South - Shop", 1, 4, 4, 50, 4000, 100)));
+    }
+
+    @Test
+    void enginesThatEachRunAGroupOfTheirOwnGiveNoNumber() throws IOException {
+        // An If Controller, or a thread count by a property: no number runs on both. 9 requests at once where the
+        // rows count 5 at most is more than one JVM, and nothing says which group is whose
+        assertNoNumber(read(new Rows()
+                .group("10.0.0.1:1099", "Load", 1, 5, 5, 0, 4000, 100).group("10.0.0.2:1099", "Check", 2, 4, 4, 30, 4000, 100)));
+    }
+
+    @Test
+    void threadsAScriptRenamedOnTwoEnginesGiveNoNumber() throws IOException {
+        Rows rows = new Rows();
+        for (int engine = 1; engine <= 2; engine++) {
+            for (int thread = 1; thread <= 3; thread++) {
+                for (int sample = 0; sample < 50; sample++) {
+                    rows.row("user" + (sample * 3 + thread) % 20 + "-10.0.0." + engine, "Users 1-" + thread, 3, 3, sample * 100 + engine * 30, 100);
+                }
+            }
+        }
+        assertNoNumber(read(rows));
+        // and a name for every sample: more names than are kept, and more requests at once than the rows count
+        for (int i = 0; i < rows.rows.size(); i++) {
+            rows.rows.set(i, rows.rows.get(i).replaceAll("user\\d+-", "user" + i + "-"));
+        }
+        for (int engine = 1; engine <= 2; engine++) {
+            for (int sample = 0; sample < 600; sample++) {
+                rows.row("user" + (engine * 1000 + sample) + "-10.0.0." + engine, "Users 1-1", 3, 3, 5000 + sample * 100, 100);
+            }
+        }
+        assertNoNumber(read(rows));
+    }
+
+    @Test
+    void aFileTooShortToProveTwoEnginesReadsTheBusiestOne() throws IOException {
+        // The limit of a results file: its names alone prove nothing. With the Hostname column it does tell
+        Rows rows = new Rows().row("load-1", "Users 1-1", 1, 1, 0, 40).row("load-2", "Users 1-1", 1, 1, 30, 40);
+        assertThreads(1, read(rows));
+        assertThreads(2, read(",Hostname", List.of(rows.rows.get(0) + ",load-1", rows.rows.get(1) + ",load-2")));
     }
 }

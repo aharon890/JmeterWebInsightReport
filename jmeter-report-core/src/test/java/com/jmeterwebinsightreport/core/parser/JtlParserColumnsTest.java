@@ -91,7 +91,8 @@ class JtlParserColumnsTest {
             assertEquals(15L, s.connect, at);
             assertEquals(6, s.samples, at);
             assertEquals(2L, s.errors, at);
-            assertEquals("load-1", s.engine, at);
+            assertEquals("load-1", s.hostname, at);
+            assertNull(s.engine, at + ": a computer may run several");
         }
     }
 

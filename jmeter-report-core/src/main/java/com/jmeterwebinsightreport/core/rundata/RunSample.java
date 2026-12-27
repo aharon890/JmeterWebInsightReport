@@ -63,10 +63,12 @@ public final class RunSample {
     /** Active threads when it ended, in the engine that ran it. Null: none reported, and the statistics are not told. */
     public Integer threads;
     /**
-     * The engine that ran it, in a run on several: the remote host as JMeter's controller names it, or a results file's
-     * Hostname column. Null: one engine, or not known.
+     * The engine that ran it, where the producer knows: a remote engine by the name JMeter's controller has for it, or ""
+     * for the computer that started the run. Null: not known, as in a results file.
      */
     public String engine;
+    /** A results file's Hostname column: the computer the engine ran on, which may run several. Null: not written. */
+    public String hostname;
     public String url;
     public String method;
     /**

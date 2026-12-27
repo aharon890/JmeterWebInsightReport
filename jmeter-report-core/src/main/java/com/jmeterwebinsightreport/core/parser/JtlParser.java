@@ -130,7 +130,7 @@ public class JtlParser {
             int colAllThreads = headers.getOrDefault("allThreads", -1);
             int colGrpThreads = headers.getOrDefault("grpThreads", -1);
             int colThreads = colAllThreads >= 0 ? colAllThreads : colGrpThreads;
-            // The computer the engine ran on (jmeter.save.saveservice.hostname=true): each engine counts its own threads
+            // The computer the engine ran on (jmeter.save.saveservice.hostname=true)
             int colHostname = headers.getOrDefault("Hostname", -1);
             int colConnect = headers.getOrDefault("Connect", -1);
             int colLatency = headers.getOrDefault("Latency", -1);
@@ -414,7 +414,7 @@ public class JtlParser {
             s.samples = samples;
             s.errors = errors >= 0 ? errors : null;
             s.threads = threads > 0 ? threads : null;
-            s.engine = hostname;
+            s.hostname = hostname;
             // A transaction row is known by its message; a controller cut off by the test's end has none and stays a
             // request that still nests its requests (TransactionRows)
             s.kind = LiveStatisticsEngine.isTransactionRow(message) ? RunSample.Kind.TRANSACTION : RunSample.Kind.REQUEST;

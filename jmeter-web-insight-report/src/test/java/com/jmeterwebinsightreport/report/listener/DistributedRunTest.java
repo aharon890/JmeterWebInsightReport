@@ -6,6 +6,7 @@ import com.jmeterwebinsightreport.core.model.ReportData;
 import com.jmeterwebinsightreport.core.model.TimeSeriesBucket;
 import com.jmeterwebinsightreport.report.exporter.ReportRebuild;
 import com.jmeterwebinsightreport.report.generator.NonZeroExit;
+import com.jmeterwebinsightreport.report.generator.ReportConfiguration;
 import org.apache.jmeter.JMeter;
 import org.apache.jmeter.engine.TreeCloner;
 import org.apache.jmeter.engine.TurnElementsOn;
@@ -566,6 +567,64 @@ class DistributedRunTest {
         ReportData runData = ReportRebuild.parseRunData(work.resolve("report-run-data.jsonl.gz").toFile(),
                 ReportRebuild.configuration(work.toFile(), name -> null, ignored -> { }), name -> null);
         assertEquals(7, runData.getMetadata().getTotalThreads(), "from run data");
+    }
+
+    /** A run on this computer whose script gives each request a user's name ({@code prev.setThreadName}). */
+    @Test
+    void aRunOnOneJMeterCountsItsOwnThreadsWhateverTheyAreCalled() throws IOException {
+        Path rules = Path.of("../test-plans/goldens/gate-distributed.json").toAbsolutePath();
+        Map<String, String> given = Map.of("webinsight.report.rundata", "true", "webinsight.report.annotations", rules.toString());
+        given.forEach(JMeterUtils::setProperty);
+        WebInsightReportListener shown = listener("report.html");
+        shown.setFilename(work.resolve("results.jtl").toString());
+        try {
+            Engine local = new Engine("", planOf(shown));
+            local.turnedOn().starts();
+            for (int i = 0; i < 1000; i++) {
+                SampleResult result = SampleResult.createTestSample(1_700_000_000_000L + i / 5 * 100 + i % 5 * 7,
+                        1_700_000_000_100L + i / 5 * 100 + i % 5 * 7);
+                result.setSampleLabel("GET /a");
+                result.setSuccessful(true);
+                result.setThreadName("user" + (i % 20 + 1) + "-Users 1-" + (i % 5 + 1));
+                result.setGroupThreads(5);
+                result.setAllThreads(5);
+                local.listeners.forEach(l -> l.sampleOccurred(new SampleEvent(result, "Users")));
+            }
+            local.ends();
+        } finally {
+            given.keySet().forEach(name -> JMeterUtils.getJMeterProperties().remove(name));
+        }
+        assertEquals("FAIL", summary("report.json").get("assertions").get(0).get("status").asText(), "5 threads on fail lt 7");
+        assertTrue(Files.readString(work.resolve("report.html")).contains("<div class=\"card-value\">5</div>"), "the Max Threads card");
+        ReportConfiguration config = ReportRebuild.configuration(work.toFile(), name -> null, ignored -> { });
+        assertEquals(5, ReportRebuild.parse(work.resolve("results.jtl").toFile(), config, name -> null)
+                .getMetadata().getTotalThreads(), "from the results file");
+        assertEquals(5, ReportRebuild.parseRunData(work.resolve("report-run-data.jsonl.gz").toFile(), config, name -> null)
+                .getMetadata().getTotalThreads(), "from run data");
+    }
+
+    /** Whoever reads only the terminal or the JUnit report learns why the rule decided nothing: the exit code is 0. */
+    @Test
+    void theTerminalAndTheJunitReportSayWhyThereIsNoCount() throws IOException {
+        List<String> rows = new ArrayList<>(List.of("timeStamp,elapsed,label,responseCode,threadName,success,allThreads"));
+        for (int i = 0; i < 360; i++) {
+            boolean first = i % 9 < 5;
+            rows.add((1_700_000_000_000L + i / 9 * 100 + (first ? 0 : 30)) + ",100,GET /a,200," + (first
+                    ? "10.0.0.1:1099-Load 1-" + (i % 9 + 1) + ",true,5" : "10.0.0.2:1099-Check 2-" + (i % 9 - 4) + ",true,4"));
+        }
+        Path file = Files.write(work.resolve("own-groups.jtl"), rows);
+        Map<String, String> settings = Map.of("webinsight.report.junit", "true", "webinsight.report.filename", "report.html",
+                "webinsight.report.annotations", Path.of("../test-plans/goldens/gate-distributed.json").toAbsolutePath().toString());
+        List<String> said = new ArrayList<>();
+        ReportConfiguration config = ReportRebuild.configuration(work.toFile(), settings::get, said::add);
+        ReportRebuild.generateAndAnnounce(config, ReportRebuild.parse(file.toFile(), config, settings::get), null, System.out, null);
+
+        assertEquals(1, said.size(), () -> "one warning: " + said);
+        assertTrue(said.get(0).startsWith("The samples come from several JMeter engines that the data does not tell apart"), said.get(0));
+        String junit = Files.readString(work.resolve("report.xml"));
+        assertTrue(junit.contains("<skipped message=\"rule could not be measured in this run: the samples come from several engines "
+                + "that the data does not tell apart, so their threads cannot be added up\""), junit);
+        assertEquals("NOT_JUDGED", summary("report.json").get("assertions").get(0).get("status").asText());
     }
 
     private static List<Integer> threads(ReportData data) {
