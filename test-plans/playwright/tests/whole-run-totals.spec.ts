@@ -171,6 +171,8 @@ async function expectTimelineLines(page: Page, file: CiCd): Promise<void> {
 for (const id of REQUIRED_FIXTURES) {
   test.describe(`${id}: every tab shows the run's own counts`, () => {
     test('the Summary tiles, the Σ Total row and the Timeline\'s Σ Total lines show the whole run of the CI/CD file', async ({ page }) => {
+      // The largest reports need 26 of the usual 30 s on a calm PC
+      test.setTimeout(90000);
       const file = ciCdFile(id);
       expectRate(file.errorRate, file.totalErrors, file.totalSamples, 'the CI/CD file\'s errorRate');
       await loadClean(page, id);

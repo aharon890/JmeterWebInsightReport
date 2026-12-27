@@ -223,7 +223,7 @@ class ReportRebuildTest {
         Set<String> after = scratchPayloads();
         after.removeAll(before);
         // The folder is the computer's: a report that another process builds from a server CSV at this moment (the
-        // regression's goldens G10 and G13 do) has its own file there, and takes it away. One of this JVM stays.
+        // regression's goldens and fixtures do) has its own file there, and takes it away. One of this JVM stays.
         for (long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30); !after.isEmpty()
                 && System.nanoTime() < until; after.retainAll(scratchPayloads())) {
             Thread.sleep(100);
@@ -401,7 +401,8 @@ class ReportRebuildTest {
     private static Set<String> scratchPayloads() {
         String[] names = new File(System.getProperty("java.io.tmpdir"))
                 .list((dir, name) -> name.startsWith("wir-server-metrics-"));
-        return new HashSet<>(names == null ? Collections.<String>emptyList() : Arrays.asList(names));
+        assertNotNull(names, "the temporary folder could not be read");
+        return new HashSet<>(Arrays.asList(names));
     }
 
     /**
