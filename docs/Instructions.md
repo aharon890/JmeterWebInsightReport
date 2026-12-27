@@ -230,7 +230,7 @@ mvn test -pl jmeter-report-core -Dtest=JtlParserTest
 | core | KpiUsabilityTest | Which server asserts can decide anything |
 | core | CatalogueTest | The server metric catalogue's type files |
 | core | CsvSourceTest | The collector's `--csv` backend and its per-line errors |
-| core | RunIdentityTest | `runId`: same JTL, same id; distinct runs, distinct ids |
+| core | RunIdentityTest | `runId`: same JTL and same title, same id; distinct runs, distinct ids |
 | report | AnnotationLoaderTest | JSON loading, validation, thresholds |
 | report | AnnotationsSchemaTest | The shipped JSON Schema against the beans the loader binds |
 | report | MapperParityTest | The production rule mapper against the parity vectors |
