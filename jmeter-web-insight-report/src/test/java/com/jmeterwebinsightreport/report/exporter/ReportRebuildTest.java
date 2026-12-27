@@ -529,9 +529,9 @@ class ReportRebuildTest {
         assertFalse(report.anyGateFailsBuild());
 
         assertEquals(2, said.size(), () -> "one line of the run and one of the baseline: " + said);
-        assertTrue(said.get(0).contains("a huge negative time for it: Order (3 rows). That makes the average, the minimum and"
-                + " the standard deviation of each of them and of the whole run wrong"), said.get(0));
-        assertTrue(said.get(1).startsWith("The baseline's test ended") && said.get(1).contains("Order (3 rows)"), said.get(1));
+        String wrong = " average, minimum and standard deviation of Order (3 rows) and the whole run are wrong";
+        assertTrue(said.get(0).startsWith("The" + wrong + ": JMeter wrote a huge negative time for each user"), said.get(0));
+        assertTrue(said.get(1).startsWith("The baseline's" + wrong + ", and so is the difference to this run: JMeter"), said.get(1));
         String page = Files.readString(work.resolve("report.html")).replace("&#39;", "'");
         assertTrue(page.contains("id=\"noEndNote\">" + said.get(0) + "</p>"), "under the summary");
         assertTrue(page.contains("id=\"baselineNoEndNote\">" + said.get(1) + "</p>"), "on the Compare tab");
@@ -573,6 +573,7 @@ class ReportRebuildTest {
         ReportRebuild.generateAndAnnounce(config, ReportRebuild.parse(file.toFile(), config, name -> null), null, System.out, null);
 
         assertTrue(said.size() == 1 && said.get(0).contains(
-                "for it: Flow 5 (6 rows), Flow 4 (5 rows), Flow 3 (4 rows), Flow 2 (3 rows), Flow 1 (2 rows) and 2 more. That"), said.toString());
+                " of Flow 5 (6 rows), Flow 4 (5 rows), Flow 3 (4 rows), Flow 2 (3 rows), Flow 1 (2 rows), 2 more and the whole run are"),
+                said.toString());
     }
 }

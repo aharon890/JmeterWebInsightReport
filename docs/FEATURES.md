@@ -413,16 +413,18 @@ file and counts right in all of these cases:
   run, as in a run of a few loops; the note counts these requests, and a part that none of its name shows to be one. A
   `Login-2` of 1 ms after a `Login` with one redirect is too, without a note.
 
-**An average of minus some billion milliseconds** comes from JMeter itself, in the run's own report as well. When a test
-ends while a user waits at the start of a transaction that begins with another transaction, both with **Generate parent
+**An average of minus some billion milliseconds** comes from JMeter itself, in the run's own report as well. When a user
+is stopped before the first step of a transaction that begins with another transaction, both with **Generate parent
 sample**, JMeter gives the outer one no end and writes its time as 0 minus its start, about minus 1.8 trillion ms. The
+end of the test can do that, and so can a plan that stops the user there, for example with a Flow Control Action. The
 report shows the numbers as JMeter's reports do. So the average, the minimum and the standard deviation of that
 transaction are wrong, and those of the whole run too when no other transaction with a parent sample is around it. One
 such row is enough, however long the test was. A note under the summary and a `WARNING` on the console name each such
 transaction and its number of rows; of a baseline, the Compare tab and the console say it. An assert judges the number
-that the report shows: a limit such as "average at most 500 ms" then passes whatever the run did and stops no build, also
-with `webinsight.report.failonassert=true`. The warning does not change the exit code. Put such a limit on the median or a
-percentile, which a few of these rows hardly move.
+that the report shows: a limit such as "average at most 500 ms" then passes whatever the run did and stops no build,
+also with `webinsight.report.failonassert=true`. The warning does not change the exit code. Put such a limit on the
+median or a percentile, which a few of these rows hardly move. When many of a transaction's rows are like this, as in a
+short run, its median and percentiles are wrong as well.
 
 When transactions are nested,
 the Summary tab says that each one counts once, as JMeter's Aggregate Report in the test plan counts it:
@@ -1355,8 +1357,8 @@ The greppable markers, one line each:
 
 A `WARNING` also says for how many transactions and requests the results file leaves open what ran inside them, in this
 run or in the baseline ([known gaps](#transaction-controller-hierarchy)). Another one names the transactions for which
-JMeter wrote a huge negative time because the test ended at their start: the average is wrong then, an assert on it can
-pass that should fail, and the warning does not change the exit code. A listener run has that one on the console too.
+JMeter wrote a huge negative time because users were stopped at their start: the average is wrong then, an assert on it
+can pass that should fail, and the warning does not change the exit code. A listener run has that one on the console too.
 
 `CONFIG ERROR` deliberately arrives with a complete report rather than instead of one — the
 report is where you diagnose the config, and its Asserts tab opens on a banner naming each rule

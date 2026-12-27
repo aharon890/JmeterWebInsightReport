@@ -98,15 +98,21 @@ public final class PageWords {
         if (of == null || of.getSamplesWithNoEnd().isEmpty()) {
             return null;
         }
-        String names = of.getSamplesWithNoEnd().entrySet().stream()
+        List<String> names = of.getSamplesWithNoEnd().entrySet().stream()
                 .sorted(Map.Entry.<String, Long>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
                 .limit(NAMES_IN_A_NOTE)
                 .map(e -> e.getKey() + " (" + FormatUtil.formatNumber(e.getValue()) + (e.getValue() == 1 ? " row)" : " rows)"))
-                .collect(Collectors.joining(", "));
+                .collect(Collectors.toCollection(ArrayList::new));
         int more = of.getSamplesWithNoEnd().size() - NAMES_IN_A_NOTE;
+        if (more > 0) {
+            names.add(more + " more");
+        }
+        if (of.isWholeRunHasOneWithNoEnd()) {
+            names.add("the whole run");
+        }
+        String last = names.remove(names.size() - 1);
         return forTool(of.getToolName()).get(words)
-                .replace("{rows}", of.isWholeRunHasOneWithNoEnd() ? "each of them and of the whole run" : "each of them")
-                .replace("{names}", more > 0 ? names + " and " + more + " more" : names);
+                .replace("{names}", names.isEmpty() ? last : String.join(", ", names) + " and " + last);
     }
 
     /** The words as the page's script reads them: a JSON object. */

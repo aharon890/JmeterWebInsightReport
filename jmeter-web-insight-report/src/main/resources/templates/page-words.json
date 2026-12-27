@@ -102,9 +102,9 @@
       "other": "For {count} of its transactions the data does not show whether the samples after them ran inside them, so the totals can be too low or too high."
     },
     "noEndNote": {
-      "jmeter": "The test ended while users waited at the start of a transaction, and JMeter wrote a huge negative time for it: {names}. That makes the average, the minimum and the standard deviation of {rows} wrong, as in JMeter's own reports, and an assert on one of these can pass that should fail. Read the median and the percentiles instead.",
-      "k6": "The data has a huge negative time for a group that has no end: {names}. That makes the average, the minimum and the standard deviation of {rows} wrong, and an assert on one of these can pass that should fail. Read the median and the percentiles instead.",
-      "other": "The data has a huge negative time for a transaction that has no end: {names}. That makes the average, the minimum and the standard deviation of {rows} wrong, and an assert on one of these can pass that should fail. Read the median and the percentiles instead."
+      "jmeter": "The average, minimum and standard deviation of {names} are wrong: JMeter wrote a huge negative time for each user who was stopped there before the first step, for example by the end of the test. An assert on these numbers can pass when it should fail. Read the median and the percentiles instead, as long as only a few of the rows are like this.",
+      "k6": "The average, minimum and standard deviation of {names} are wrong: the data has a huge negative time for each group that has no end. An assert on these numbers can pass when it should fail. Read the median and the percentiles instead, as long as only a few of the rows are like this.",
+      "other": "The average, minimum and standard deviation of {names} are wrong: the data has a huge negative time for each transaction that has no end. An assert on these numbers can pass when it should fail. Read the median and the percentiles instead, as long as only a few of the rows are like this."
     },
     "enginesNote": {
       "jmeter": "The samples look like those of several JMeter engines that the data does not tell apart, so their threads cannot be added up: no max threads and no active threads line, and an assert on maxThreads is not judged. Save the Hostname column (jmeter.save.saveservice.hostname=true) to tell the computers apart, or use the listener's report, which knows the engines.",
@@ -292,9 +292,9 @@
       "other": "For {count} of the baseline's transactions its data does not show whether the samples after them ran inside them, so the baseline can have too many samples or too few, and a difference to this run can come from that."
     },
     "baselineNoEndNote": {
-      "jmeter": "The baseline's test ended while users waited at the start of a transaction, and JMeter wrote a huge negative time for it: {names}. That makes the baseline's average, minimum and standard deviation of {rows} wrong, and the difference to this run's. Read the median and the percentiles instead.",
-      "k6": "The baseline's data has a huge negative time for a group that has no end: {names}. That makes the baseline's average, minimum and standard deviation of {rows} wrong, and the difference to this run's. Read the median and the percentiles instead.",
-      "other": "The baseline's data has a huge negative time for a transaction that has no end: {names}. That makes the baseline's average, minimum and standard deviation of {rows} wrong, and the difference to this run's. Read the median and the percentiles instead."
+      "jmeter": "The baseline's average, minimum and standard deviation of {names} are wrong, and so is the difference to this run: JMeter wrote a huge negative time for each user who was stopped there before the first step, for example by the end of the test. Read the median and the percentiles instead, as long as only a few of the rows are like this.",
+      "k6": "The baseline's average, minimum and standard deviation of {names} are wrong, and so is the difference to this run: its data has a huge negative time for each group that has no end. Read the median and the percentiles instead, as long as only a few of the rows are like this.",
+      "other": "The baseline's average, minimum and standard deviation of {names} are wrong, and so is the difference to this run: its data has a huge negative time for each transaction that has no end. Read the median and the percentiles instead, as long as only a few of the rows are like this."
     },
     "compareOnlyInBaseline": {
       "jmeter": "only in the baseline",

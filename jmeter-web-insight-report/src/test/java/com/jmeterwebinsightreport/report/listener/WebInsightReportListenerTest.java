@@ -227,9 +227,9 @@ class WebInsightReportListenerTest {
                 System.setErr(before);
             }
             String page = java.nio.file.Files.readString(work.resolve("cut-off-" + cutOff).resolve("web-insight-report.html"));
-            assertEquals(cutOff, console.toString("UTF-8").contains("WEB-INSIGHT-REPORT: WARNING - The test ended while users waited"
-                    + " at the start of a transaction, and JMeter wrote a huge negative time for it: Order (1 row). That"), console.toString("UTF-8"));
-            assertEquals(cutOff, page.contains("id=\"noEndNote\">The test ended while users waited"), "the page");
+            assertEquals(cutOff, console.toString("UTF-8").contains("WEB-INSIGHT-REPORT: WARNING - The average, minimum and standard"
+                    + " deviation of Order (1 row) and the whole run are wrong: JMeter"), console.toString("UTF-8"));
+            assertEquals(cutOff, page.contains("id=\"noEndNote\">The average, minimum and standard deviation of Order (1 row)"), "the page");
         }
     }
 

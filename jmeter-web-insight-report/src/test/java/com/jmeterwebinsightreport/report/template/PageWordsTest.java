@@ -1,6 +1,7 @@
 package com.jmeterwebinsightreport.report.template;
 
 import com.jmeterwebinsightreport.core.assertion.SamplerWords;
+import com.jmeterwebinsightreport.core.model.TestMetadata;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -15,6 +16,7 @@ import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -101,6 +103,19 @@ class PageWordsTest {
         Set<String> missing = new TreeSet<>(used);
         missing.removeAll(PageWords.keys());
         assertEquals(Set.of(), missing, "words the page asks for and the table does not have");
+    }
+
+    /** F-871: the whole run is named only when one of the rows is a sample of its own, not a step of another transaction. */
+    @Test
+    void theNoteOnRowsWithNoEndNamesWhatIsWrong() {
+        TestMetadata run = new TestMetadata();
+        assertNull(PageWords.noEndNote(run));
+        run.setSamplesWithNoEnd(Map.of("Order", 3L), false);
+        assertTrue(PageWords.noEndNote(run).startsWith(
+                "The average, minimum and standard deviation of Order (3 rows) are wrong: JMeter wrote"), PageWords.noEndNote(run));
+        run.setSamplesWithNoEnd(Map.of("Order", 3L, "Pay", 1L), true);
+        assertTrue(PageWords.noEndNote(run).startsWith(
+                "The average, minimum and standard deviation of Order (3 rows), Pay (1 row) and the whole run are wrong"), PageWords.noEndNote(run));
     }
 
     @Test
