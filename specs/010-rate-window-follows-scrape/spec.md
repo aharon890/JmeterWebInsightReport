@@ -57,8 +57,10 @@ same, and fills it in from what Prometheus itself reports.
 4. **The report uses the window the collection used.** The payload records it, `"rateWindow": "4m"` at its top level
    after `window`, **only when it is not `1m`**. The report's mapper fills from it, and the page reads the same
    key from its copy of the payload (`chartData.serverMetrics.rateWindow`, also only when present). A payload with a
-   `rateWindow` that is not a Prometheus duration is refused as unreadable. Without a payload (the interim report) the
-   window is the default.
+   `rateWindow` that is not a Prometheus duration is refused as unreadable. Without a payload (the first report) the
+   window is the one its settings give a collection, `ratewindow`, else four times `scrapeinterval`, else the default,
+   so the rows it names are the rows the rebuild looks for (the owner, 2026-12-27; it was always the default, and a
+   file filled in as told was then not judged).
 5. **Decided while building (2026-12-11).**
    - The console line, one per collection that is told or reads something (nothing given and no Prometheus: no line,
      so a CSV collection's console is as before):

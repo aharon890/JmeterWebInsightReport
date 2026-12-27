@@ -10,7 +10,7 @@ Complete documentation of the Web Insight Report features and behavior. Each pag
 | 2 | [Summary Tab](Tutorial/02-Summary-Tab.md) | Gate strip, server card, metric cards, Apdex, response time chart, Top 5 slowest, Copy Summary and Copy Verdict |
 | 3 | [Timeline Tab](Tutorial/03-Timeline-Tab.md) | 9 chart types, chart controls, threshold lines, hide/show, fullscreen, heatmap, granularity |
 | 4 | [Samplers Tab](Tutorial/04-Samplers-Tab.md) | Statistics table, 14 columns, assert badges and cell markers, ⊕ to add an assert, sort/search/column toggle, detail expansion, transaction controllers |
-| 5 | [Errors Tab](Tutorial/05-Errors-Tab.md) | Error classes, error charts, summary table, detail table by time or grouped, expandable rows |
+| 5 | [Errors Tab](Tutorial/05-Errors-Tab.md) | Error classes, error charts, summary table, detail table with Group by, expandable rows |
 | 6 | [Compare Tab](Tutorial/06-Compare-Tab.md) | Baseline comparison, regression detection, threshold controls |
 | 7 | [Notes Tab](Tutorial/07-Notes-Tab.md) | Markdown notes, timeline markers, annotation editor |
 | 8 | [Filter Bar](Tutorial/08-Filter-Bar.md) | Palette, line thickness, metric toggle, granularity, sampler filter, presets |
@@ -22,6 +22,8 @@ Complete documentation of the Web Insight Report features and behavior. Each pag
 | 14 | [Getting Server Data In](Tutorial/14-Server-Data.md) | Step by step: a CSV from your monitoring tool into the report — in the JMeter GUI, from any terminal on Windows, macOS or Linux, and from a script; lining the data up with the run; troubleshooting by symptom |
 | 15 | [Server Asserts for Common Components](Tutorial/15-Server-Catalogue.md) | The metric catalogue: every component type, its metrics, queries and per-tool names |
 | 16 | [Server Data Reference](Tutorial/16-Server-Reference.md) | `wir-collect` for Prometheus and recordings, every option, and every key of the `serverMetrics` block and the payload |
+| 17 | [k6 and Other Load Tools](Tutorial/17-Other-Load-Tools.md) | `build-report`: the same report for a k6 run or any other tool's, with no JMeter |
+| 18 | [Run Data: Any Load Tool](Tutorial/18-Run-Data.md) | The format a tool writes its samples in, to get this report |
 
 ## Screenshots
 

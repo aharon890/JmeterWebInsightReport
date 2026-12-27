@@ -128,6 +128,23 @@ test('a payload collected at 60 s fills every catalogue query and an own query w
     assert.strictEqual(identityOn(SK, 'host-linux', 'cpu.busy.pct', null).indexOf('[4m]') > 0, true);
 });
 
+test('with no server data yet the page names the rows by the window the build was given (F-837)', () => {
+    const firstReport = (serverRateWindow) => {
+        const data = {
+            runId: 'rate-window', runWindow: { start: 1700000000000, end: 1700000030000 },
+            annotationsDocument: { serverMetrics: { components: { web: { type: 'custom' } },
+                asserts: [{ id: 'reqs', component: 'web', query: CUSTOM, reduce: { kind: 'max' }, fail: { gt: 1000 } }] } },
+            serverFindings: [], serverCatalogue: loadCatalogue(), samplers: [], overall: { totalSamples: 0 }
+        };
+        if (serverRateWindow) data.serverRateWindow = serverRateWindow;
+        return loadReportPage(data).serverKpis;
+    };
+    const names = (SK) => SK._csvTemplateText().split('\n')[1].split(',')[2];
+    assert.strictEqual(names(firstReport('4m')), 'sum(rate(http_requests_total[4m]))');
+    assert.ok(firstReport('4m')._finishHtml().indexOf('<code>sum(rate(http_requests_total[4m]))</code>') > 0, 'the table');
+    assert.strictEqual(names(firstReport(null)), 'sum(rate(http_requests_total[1m]))');
+});
+
 test('a count per minute is per minute at every window, as Java writes it', () => {
     const catalogue = loadCatalogue();
     const counts = [];

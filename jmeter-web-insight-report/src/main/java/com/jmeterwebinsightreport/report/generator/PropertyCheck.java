@@ -14,7 +14,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The {@code webinsight.*} JMeter properties this run received, checked for the mistakes that
@@ -22,13 +26,18 @@ import java.util.function.Consumer;
  *
  * <p>Every property is read by its exact name, so a property that arrives under any other name is
  * simply never read — and the run then reports, correctly as far as it knows, that nothing was
- * declared. Three ways that happens, each seen in a real run:
+ * declared. Four ways that happens, each seen in a real run:
  *
  * <ul>
  *   <li><b>PowerShell splits {@code -Jwebinsight.report.x=y} at the first dot</b> (Windows
  *       PowerShell 5.1 hands {@code ["-Jwebinsight", ".report.x=y"]} to a native program). JMeter
  *       then sets one property literally named {@code webinsight}. The annotations and the server
  *       data are lost, the report says nothing was declared, and the run exits 0. An ERROR.</li>
+ *   <li><b>A properties file saved as UTF-16, or as UTF-8 with a byte order mark</b> (Windows PowerShell's
+ *       {@code >}, {@code >>} and {@code Out-File}; Notepad). JMeter reads the file a byte a character, so
+ *       every name of a UTF-16 file arrives with a NUL beside each letter, and the mark of UTF-8 joins the
+ *       file's first name. The same loss as the split, so an ERROR as well (F-839), unless the run has
+ *       the same value from elsewhere.</li>
  *   <li><b>A typo in a name</b> ({@code webinsight.report.servermetric}). A WARNING with the
  *       nearest known name.</li>
  *   <li><b>A Windows path in a {@code -q} properties file written with single backslashes.</b>
@@ -142,7 +151,16 @@ public final class PropertyCheck {
 
     /** The rule itself, over plain names and values — what the tests drive. */
     public static List<Problem> check(Map<String, String> properties) {
+        return check(properties, Collections.emptySet());
+    }
+
+    /**
+     * The same where the names given on the command line are known, as in {@code build-report}: their values win over
+     * every file's. JMeter merges {@code -J} and the files into one set and keeps no word of which is which.
+     */
+    public static List<Problem> check(Map<String, String> properties, Set<String> fromTheCommandLine) {
         List<Problem> problems = new ArrayList<>();
+        addLostToTheEncoding(properties, fromTheCommandLine, problems);
         for (Map.Entry<String, String> e : properties.entrySet()) {
             String name = e.getKey();
             String value = e.getValue() == null ? "" : e.getValue();
@@ -150,9 +168,10 @@ public final class PropertyCheck {
                 problems.add(new Problem(Severity.ERROR, "JMeter received a property named \"webinsight\" "
                         + "with the value \"" + value + "\". That is what Windows PowerShell makes of an "
                         + "unquoted -Jwebinsight.report." + afterDot(value) + ": it splits the argument at "
-                        + "the first dot, so the setting never reached the plugin. Quote each -J argument "
-                        + "(\"-Jwebinsight.report.annotations=a.json\"), or put the settings in a properties "
-                        + "file and pass -q run.properties"));
+                        + "the first dot, so the setting never reached the plugin. Put each whole -J argument in "
+                        + "single quotes ('-Jwebinsight.report.annotations=a.json'; in double quotes PowerShell "
+                        + "empties ${timestamp}), or put the settings in a properties file and pass "
+                        + "-q run.properties, which works in every shell"));
                 continue;
             }
             if (!name.startsWith("webinsight.")) {
@@ -175,6 +194,143 @@ public final class PropertyCheck {
             }
         }
         return problems;
+    }
+
+    /** What the start of a file in another encoding looks like, read a byte a character or (build-report) as UTF-8. */
+    private static final String[] BYTE_ORDER_MARKS = {
+        "\u00FF\u00FE", "\u00FE\u00FF", "\u00EF\u00BB\u00BF", "\uFEFF", "\uFFFD\uFFFD"};
+
+    private static final String UTF_16 = " holds text saved as UTF-16, which Windows PowerShell's >, >> and Out-File write and JMeter"
+            + " cannot read. Save it as plain text";
+    private static final String UTF_8_MARK = " is saved as UTF-8 with a byte order mark, which becomes part of the file's first"
+            + " name. Save it without the mark";
+    /** ANSI is right in every Notepad: an older one writes a mark with what it calls UTF-8. */
+    private static final String PLAIN_TEXT = ": Set-Content -Encoding ascii in PowerShell, ANSI in Notepad, UTF-8 without BOM"
+            + " in an editor that offers it";
+
+    /** A line's name, up to what ends one, and its value. */
+    private static final Pattern SETTING = Pattern.compile("(webinsight\\.[^=:\\s]+)\\s*[=:]?\\s*(.*)", Pattern.DOTALL);
+
+    /**
+     * The settings a file's encoding spoiled. A lost name shows in one of three places:
+     * <ul>
+     *   <li>in the name: a NUL beside each letter, or the mark before the first one;</li>
+     *   <li>in the value of an empty name: a blank before a name ends it (an indented line);</li>
+     *   <li>in the value of a good one: {@code >>} onto a file whose last line has no line end adds to that line.</li>
+     * </ul>
+     * Where none shows, the empty name a line end of UTF-16 makes still tells that such text was read: a WARNING.
+     */
+    private static void addLostToTheEncoding(Map<String, String> properties, Set<String> fromTheCommandLine,
+                                             List<Problem> problems) {
+        Map<String, Set<String>> utf16 = new TreeMap<>();
+        Map<String, Set<String>> marked = new TreeMap<>();
+        Set<String> addedTo = new TreeSet<>();
+        boolean textInUtf16 = false;
+        for (Map.Entry<String, String> e : properties.entrySet()) {
+            String name = e.getKey();
+            String value = e.getValue() == null ? "" : e.getValue();
+            String meant = plain(name);
+            int nul = value.indexOf('\u0000');
+            if (meant.trim().isEmpty() && !meant.equals(name)) {
+                textInUtf16 |= name.indexOf('\u0000') >= 0;
+                addLine(value, nul >= 0 ? utf16 : marked);
+            } else if (!meant.equals(name)) {
+                // A blank before the "=" ended the name, and the "=" is then the value's first letter
+                addLine(meant + "=" + plain(value).trim().replaceFirst("^[=:]\\s*", ""),
+                        name.indexOf('\u0000') >= 0 ? utf16 : marked);
+            } else if (nul >= 0) {
+                // PowerShell writes a letter before its NUL, so the added text begins one character before the first NUL
+                addLine(value.substring(Math.max(0, nul - 1)), utf16);
+                if (name.startsWith("webinsight.")) {
+                    addedTo.add(name);
+                }
+            }
+        }
+        Map<String, String> inUse = new TreeMap<>(properties);
+        inUse.keySet().removeAll(addedTo);
+        addLost(utf16, UTF_16, inUse, fromTheCommandLine, problems);
+        addLost(marked, UTF_8_MARK, inUse, fromTheCommandLine, problems);
+        for (String name : addedTo) {
+            problems.add(new Problem(Severity.ERROR, name + " has a wrong value: its line had no line end when text saved as"
+                    + " UTF-16 was added to its properties file (Windows PowerShell's >> writes that), so the value runs on into"
+                    + " that text. Save the file as plain text" + PLAIN_TEXT));
+        }
+        if (textInUtf16 && utf16.isEmpty() && addedTo.isEmpty()) {
+            problems.add(new Problem(Severity.WARNING, "a properties file of this run" + UTF_16 + PLAIN_TEXT));
+        }
+    }
+
+    /** The setting of this report a line of the spoiled text gives, when it gives one, with its value. */
+    private static void addLine(String line, Map<String, Set<String>> lost) {
+        Matcher m = SETTING.matcher(plain(line).trim());
+        if (m.lookingAt()) {
+            lost.computeIfAbsent(m.group(1), name -> new TreeSet<>()).add(m.group(2));
+        }
+    }
+
+    /** The text without what another encoding put beside its letters: NULs, and the mark at its start. */
+    private static String plain(String text) {
+        String plain = text.replace("\u0000", "");
+        for (String mark : BYTE_ORDER_MARKS) {
+            if (plain.startsWith(mark)) {
+                plain = plain.substring(mark.length());
+                break;
+            }
+        }
+        return plain;
+    }
+
+    /**
+     * What a lost line means for the run. An ERROR where the run has no value for the setting, and where it has another
+     * one: JMeter keeps no word of which file, or {@code -J}, a value came from, so nobody can tell whether the lost one
+     * was meant to win, and a gate switched on behind an older "false" let a run end with 0. A WARNING where it has the
+     * same value, or where the command line is known to have given it.
+     */
+    private static void addLost(Map<String, Set<String>> settings, String why, Map<String, String> inUse,
+                                Set<String> fromTheCommandLine, List<Problem> problems) {
+        List<String> lost = new ArrayList<>();
+        List<String> same = new ArrayList<>();
+        List<String> overruled = new ArrayList<>();
+        List<Problem> twice = new ArrayList<>();
+        settings.forEach((name, values) -> {
+            if (!inUse.containsKey(name)) {
+                lost.add(name);
+            } else if (values.equals(Collections.singleton(inUse.get(name)))) {
+                same.add(name);
+            } else if (fromTheCommandLine.contains(name)) {
+                overruled.add(name);
+            } else {
+                twice.add(new Problem(Severity.ERROR, name + " stands twice with different values, and nobody can tell which"
+                        + " one was meant: the run uses " + shown(name, inUse.get(name)) + ". The other one is in a"
+                        + " properties file that" + why + PLAIN_TEXT));
+            }
+        });
+        if (!lost.isEmpty()) {
+            boolean one = lost.size() == 1;
+            problems.add(new Problem(Severity.ERROR, lost.size() + (one ? " setting" : " settings") + " never reached the"
+                    + " plugin: " + String.join(", ", lost) + ". " + (one ? "Its" : "Their") + " properties file" + why + PLAIN_TEXT));
+        }
+        problems.addAll(twice);
+        addCopies(same, " has the same value in the run, so it is not lost.",
+                " have the same values in the run, so they are not lost.", why, problems);
+        addCopies(overruled, ": the value of the command line counts.", ": the values of the command line count.", why, problems);
+    }
+
+    private static void addCopies(List<String> names, String one, String more, String why, List<Problem> problems) {
+        if (!names.isEmpty()) {
+            problems.add(new Problem(Severity.WARNING, String.join(", ", names) + (names.size() == 1
+                    ? one + " A properties file it also stands in" : more + " A properties file they also stand in")
+                    + why + PLAIN_TEXT));
+        }
+    }
+
+    /**
+     * A value in use, for the sentence. Not one that may hold a secret: a name the plugin doesn't know can be anything's,
+     * and an address can carry a login or a key. Nor one with a line break, which would split the line.
+     */
+    private static String shown(String name, String value) {
+        return KNOWN.contains(name) && !value.contains("://") && !value.contains("@") && !hasControlCharacter(value)
+                ? "\"" + value + "\"" : "the one that could be read";
     }
 
     /**

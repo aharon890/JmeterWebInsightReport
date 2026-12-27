@@ -78,7 +78,7 @@ import java.util.function.Function;
  *
  * <p><b>Exit codes (D27).</b> <b>0 whenever the payload was written</b>, whatever each series'
  * status: the payload records FAILED, EMPTY and INSUFFICIENT, and the <em>report</em> decides
- * what each one means under {@code failonerror}.
+ * what each one means under {@code webinsight.report.server.failonerror}.
  * <b>1</b> when nothing was written: a usage, input or environment fault (bad arguments, an
  * unreadable JTL or annotations file, a file with nothing to collect, an undeclared
  * {@code --env} or {@code --component}, no reader for a source type, an unwritable
@@ -109,12 +109,14 @@ import java.util.function.Function;
  */
 public final class WirCollect {
 
-    static final String USAGE = "usage: wir-collect (--jtl <results.jtl> | --run-data <run-data.jsonl.gz>)"
+    static final String USAGE = "usage: wir-collect (--jtl <results.jtl> | --run-data <run-data.jsonl.gz>"
+            + " | --k6-results <results.csv.gz>)"
             + " --annotations <report-annotations.json>"
             + " --out <server-metrics.json> (--prometheus-url URL [--prometheus-token-env NAME] | --recording DIR"
             + " | --csv FILE [--from TOOL] [--layout wide [--columns MAP]] [--csv-columns SPEC] [--component ID]"
             + " [--time-zone ZONE])"
-            + " [--step 15s] [--scrape-interval 15s] [--rate-window 1m] [--clock-offset 0s] [--env NAME] [--test-name NAME] [--rampup MILLIS] [--max-wait 10m] [--no-wait]";
+            + " [--step 15s] [--scrape-interval 15s] [--rate-window 1m] [--clock-offset 0s] [--env NAME] [--test-name NAME] [--rampup MILLIS] [--max-wait 10m] [--no-wait]"
+            + " [--collected-at TIME]";
 
     /** What {@code --time-zone} reads, for the sentences that refuse one. */
     private static final String ZONE_GRAMMAR = "an IANA id such as Europe/Berlin, UTC, or an offset such as +03:00";
@@ -277,8 +279,7 @@ public final class WirCollect {
         // a live Prometheus says its own (step 3).
         RateWindow windowGiven = opts.containsKey("rate-window") ? RateWindow.parse(opts.get("rate-window").trim()) : null;
         Long scrapeGiven = opts.containsKey("scrape-interval") ? Durations.parseMillis(opts.get("scrape-interval")) : null;
-        RateWindow rateWindow = windowGiven != null ? windowGiven
-                : scrapeGiven != null ? RateWindow.forScrapeInterval(scrapeGiven) : RateWindow.DEFAULT;
+        RateWindow rateWindow = RateWindow.given(opts.get("rate-window"), opts.get("scrape-interval"));
         ServerMetricsMapper.Result mapped = new ServerMetricsMapper().map(loaded.annotations().getServerMetrics(),
                 rateWindow);
         for (AssertionValidator.Finding f : mapped.findings()) {
@@ -417,9 +418,9 @@ public final class WirCollect {
         ServerMetricsPayload payload;
         try {
             payload = new Collector(readers, environment).collect(config, opts.get("env"), run,
-                    // --collected-at: the time to stamp, for jmeter -g collecting in-process (the CSV's
-                    // own time), so a rebuild from the same file keeps its collectionId - and the
-                    // reader's server drafts. Not in --help: the report passes it, a person does not.
+                    // --collected-at: the time to stamp. jmeter -g collecting in-process gives the CSV's
+                    // own time, so a rebuild from the same file keeps its collectionId - and the
+                    // reader's server drafts. Written as given: the help asks for ISO 8601.
                     opts.containsKey("collected-at") ? opts.get("collected-at") : Instant.now().toString());
         } catch (Collector.CollectionException e) {
             println(err, "wir-collect: " + e.getMessage());
@@ -815,8 +816,10 @@ public final class WirCollect {
                 + "                        assert's own query (default: four scrape intervals, or one step and\n"
                 + "                        one scrape interval when that is wider). A Prometheus\n"
                 + "                        duration such as 1m, 90s or 2m30s. Matters for --prometheus-url and\n"
-                + "                        --recording (replayed under the window it was recorded at); a\n"
-                + "                        --csv names its rows by metric, whatever the window\n"
+                + "                        --recording (replayed under the window it was recorded at). In a --csv\n"
+                + "                        it changes nothing for a catalogue metric; the row of a query with\n"
+                + "                        ${rateWindow} is named by the filled query, [1m] unless this or\n"
+                + "                        --scrape-interval says otherwise\n"
                 + "  --clock-offset DURATION\n"
                 + "                        added to every timestamp, e.g. -30s when the servers' clocks run\n"
                 + "                        30 s ahead of the load generator (default 0)\n"
@@ -836,7 +839,7 @@ public final class WirCollect {
                 + "Exit codes:\n"
                 + "  0  the payload was written, whatever each series' status. A source that failed or a\n"
                 + "     query that matched nothing is recorded in it, and step 3 decides what that means\n"
-                + "     (failonerror).\n"
+                + "     (webinsight.report.server.failonerror).\n"
                 + "  1  nothing was written: a usage, input or environment fault, or a file with nothing\n"
                 + "     to collect (no server assert, and no component of type "
                 + String.join(" or ", Catalogue.builtIn().types().keySet()) + ").\n"

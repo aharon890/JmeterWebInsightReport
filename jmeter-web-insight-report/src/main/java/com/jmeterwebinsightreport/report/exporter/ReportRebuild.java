@@ -73,7 +73,8 @@ public final class ReportRebuild {
             {"step", "--step"}, {"clockoffset", "--clock-offset"}, {"timezone", "--time-zone"}, {"from", "--from"},
             {"layout", "--layout"}, {"columns", "--columns"}, {"csvcolumns", "--csv-columns"},
             {"component", "--component"}, {"env", "--env"},
-            // Spec 010: the window every catalogue rate query reads. Asked of nothing on -g: a CSV names its rows by metric.
+            // Spec 010: the window every rate query reads. In a CSV a catalogue metric's row is found by its name whatever
+            // the window, and the row of an assert's own ${rateWindow} query by the query filled with it.
             {"scrapeinterval", "--scrape-interval"}, {"ratewindow", "--rate-window"}};
 
     /**

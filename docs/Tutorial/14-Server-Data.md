@@ -21,8 +21,9 @@ Two things decide whether it works, and the report tells you both:
 1. **The time window.** The CSV must cover the run. The first report prints the run's start and
    end in UTC, in the report's own clock (the time zone of the machine that built it) and in epoch
    milliseconds.
-2. **The names.** Each CSV row names a `component` and a `metric` exactly as the annotations file
-   does. The first report lists them, and offers a CSV template.
+2. **The names.** Each CSV row names a `component` and a `metric` as the annotations file does, a query of your own
+   with its `${rateWindow}` filled in. The first report lists them exactly as the CSV must write them, and offers a CSV
+   template.
 
 Server data never fails the build by default: the client report and its verdict always stand, and
 every server problem is said on the page, the console and the JSON
@@ -38,7 +39,9 @@ time,component,metric,instance,value
 
 - `time`: ISO 8601 with `Z` or an offset, or epoch milliseconds.
 - `component`, `metric`: as the annotations file writes them (a catalogue metric's name, or a custom
-  assert's query text).
+  assert's query text). A query that holds `${rateWindow}` is written with the window filled in: `rate(errors_total[1m])`,
+  or the window `webinsight.report.servermetrics.ratewindow` or `.scrapeinterval` gives. Keep such a setting in the
+  `run.properties` both commands read: the first report then names the row as the second one looks for it.
 - `instance`: optional; `value`: a number with a `.` decimal point.
 - A row is matched by its `component` and `metric` names, never by the component's `match` or the
   query: after editing a component's `match`, export the file again. The old file still reads, and
@@ -137,6 +140,9 @@ jmeter -g run/results.jtl -o run/report -q run/run.properties
   `-Jwebinsight.report.x=y` at the first dot (the plugin catches it and says so). There a `-J` argument goes
   whole in single quotes, `'-Jwebinsight.report.x=y'`; quotes around the value alone don't stop the split. A
   relative CSV name is found beside the JTL.
+- Save `run.properties` as plain text: ANSI in Notepad, UTF-8 without BOM in an editor that offers it,
+  `Set-Content -Encoding ascii` in Windows PowerShell, whose `>`, `>>` and `Out-File` write UTF-16. JMeter can't read a setting in such a file, the line that
+  registers the exporter included: without that one no Web Insight report is written, and nothing says why.
 - Between the two commands the first prints `WEB-INSIGHT-REPORT: NEXT - …` with the window and the
   names: export the CSV then.
 - `-o` must be a folder that does not exist yet (or is empty), never the run folder itself.
@@ -203,8 +209,12 @@ flock "$RUN/.rebuild.lock" sh -c "jmeter -g '$RUN/results.jtl' -o '$RUN/report.n
 
 ## Lining up the data with the run
 
-The run's window is from its earliest sample's start to its latest sample's end. A row more than one
-`step` outside it is not used. What happens when the times do not line up:
+The run's window is from its earliest sample's start to its latest sample's end, and the rows judged are those whose
+time lies in it, after the ramp-up where that is left out. A row up to one `step` outside it is drawn on the chart but not
+judged; one further out is not used. What a row at either end stands for depends on the tool that wrote it:
+[CloudWatch](16-Server-Reference.md#from-cloudwatch) and [Datadog](16-Server-Reference.md#from-datadog) stamp the
+beginning of a period, [Prometheus](16-Server-Reference.md#the-rate-window) looks back from the time it writes. What
+happens when the times do not line up:
 
 | The CSV | What the report says | Fix |
 |---|---|---|
@@ -239,6 +249,9 @@ with the times your monitoring tool shows.
 | chip `Server NOT JUDGED`, its tooltip saying the payload was refused | the payload belongs to another run, the file is empty, or the collector refused it (a reader option it cannot use, such as a `step` that is no duration) | the tab says which |
 | `NOT JUDGED` (`SOURCE_FAILED`): "the header has no … column", "the delimiter is ';' and only ',' is read", "… is UTF-16" | the CSV itself could not be read | a header with `time`, `component`, `metric` and `value`, commas between the cells, saved as UTF-8 |
 | the report says nothing was declared, and the console printed `CONFIG ERROR - JMeter received a property named "webinsight"` | PowerShell split a `-J` that was not quoted whole | put the settings in `run.properties`, or put each `-J` argument whole in single quotes: `'-Jwebinsight.report.x=y'` |
+| `CONFIG ERROR - 3 settings never reached the plugin: …` | `run.properties` is saved as UTF-16 or, for one setting, as UTF-8 with a byte order mark | save it as plain text: `Set-Content -Encoding ascii` in PowerShell, ANSI in Notepad, UTF-8 without BOM in an editor that offers it |
+| `CONFIG ERROR - webinsight.… has a wrong value: …` | PowerShell's `>>` added UTF-16 text to `run.properties`, whose last line had no line end | the same; then put each setting on a line of its own |
+| `CONFIG ERROR - webinsight.… stands twice with different values, …` | one value is in text saved as UTF-16, which JMeter can't read, and the run used the other one | the same; then keep the one you mean |
 | `WARNING — … holds a control character` | a single backslash in a properties-file path | forward slashes |
 | JMeter: "Cannot write to '…' as folder is not empty" | Tools › Generate HTML report's output folder, or `jmeter -g`'s `-o`, already holds files (the Rebuild button writes over its report and needs no new folder) | a new folder |
-| only JMeter's own dashboard (`index.html`) in the output folder | the Web Insight exporter is not registered | the `jmeter.reportgenerator.exporter.webinsight.classname` line in `run.properties` |
+| only JMeter's own dashboard (`index.html`) in the output folder | the Web Insight exporter is not registered | the `jmeter.reportgenerator.exporter.webinsight.classname` line in `run.properties`; if it is there, save the file as plain text, not as UTF-16 |

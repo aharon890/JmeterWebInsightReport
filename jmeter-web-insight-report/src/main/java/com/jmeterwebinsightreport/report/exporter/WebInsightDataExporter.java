@@ -109,8 +109,9 @@ public class WebInsightDataExporter extends AbstractDataExporter {
             throws ExportException {
         log.info("Web Insight Data Exporter: starting report generation from JTL: {}", jtlFile);
 
-        // A setting that arrived under a name nothing reads (the PowerShell -J split, a typo) is
-        // said before anything is generated, and the split is a config error like any other.
+        // A setting that arrived under a name nothing reads (the PowerShell -J split, a properties file in
+        // another encoding, a typo) is said before anything is generated, and the first two are config errors
+        // like any other.
         String propertyError = PropertyCheck.emit(
                 PropertyCheck.check(JMeterUtils.getJMeterProperties()), log::warn);
         if (propertyError != null && failOnError()) {

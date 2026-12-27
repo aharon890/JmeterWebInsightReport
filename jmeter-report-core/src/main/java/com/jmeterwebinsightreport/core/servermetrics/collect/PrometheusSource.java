@@ -590,7 +590,10 @@ public final class PrometheusSource implements SeriesSource {
     private String secret(Map<String, String> auth, String reference) {
         String value = credential(secrets, reference, auth.get(reference));
         if (value == null || value.isEmpty()) {
-            throw new IllegalArgumentException("environment variable " + auth.get(reference) + " is not set");
+            // Never the name that was given: the token itself, typed where its variable's name belongs, went into the
+            // build log, the payload and the report (F-831), and nothing tells one from a mistyped name.
+            throw new IllegalArgumentException("the environment variable that "
+                    + ("bearerTokenEnv".equals(reference) ? "--prometheus-token-env" : reference) + " names is not set");
         }
         return value;
     }

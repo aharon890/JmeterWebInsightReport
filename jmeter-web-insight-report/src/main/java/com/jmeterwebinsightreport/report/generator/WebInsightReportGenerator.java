@@ -212,10 +212,11 @@ public class WebInsightReportGenerator {
         // 2. Load baseline for comparison if configured
         ComparisonResult comparison = null;
         // An explicitly configured baseline that isn't there is a mistake worth reporting:
-        // silently skipping it produces a report with no Compare tab and no explanation.
+        // silently skipping it produces a report with no Compare tab and no explanation. Said where an ignored
+        // setting is: jmeter -g and build-report have the console for it, and only the log said it (F-180).
         if (configuration.getBaselineJtlFile() != null && !configuration.getBaselineJtlFile().exists()) {
-            log.warn("Baseline JTL not found, comparison skipped: {}",
-                    configuration.getBaselineJtlFile().getAbsolutePath());
+            configuration.getIgnoredValues().accept("Baseline JTL not found, comparison skipped: "
+                    + configuration.getBaselineJtlFile().getAbsolutePath());
         }
         if (configuration.getBaselineJtlFile() != null && configuration.getBaselineJtlFile().exists()) {
             // A JMeter results file or run data of any tool, read by what its first bytes are (spec 004)
@@ -229,10 +230,10 @@ public class WebInsightReportGenerator {
                     configuration.getIgnoredValues().accept(baselineNote);
                 }
             } catch (BaselineReader.NotABaseline e) {
-                log.warn("Baseline not read, comparison skipped: {}", e.getMessage());
+                configuration.getIgnoredValues().accept("Baseline not read, comparison skipped: " + e.getMessage());
             } catch (Exception e) {
-                log.warn("Failed to load baseline {}: {}", configuration.getBaselineJtlFile().getName(),
-                        e.getMessage());
+                configuration.getIgnoredValues().accept("Failed to load baseline "
+                        + configuration.getBaselineJtlFile().getName() + ": " + e.getMessage());
             }
         }
 
@@ -321,7 +322,10 @@ public class WebInsightReportGenerator {
         // hands the generator, as the comparison thresholds are; a bad value is ignored (PropertyCheck says so).
         com.jmeterwebinsightreport.report.gate.ServerGateEvaluation serverGates =
                 com.jmeterwebinsightreport.report.gate.ServerGateEvaluation.of(annotations, collected,
-                        reportData, MinimumPoints.parse(configuration.getProperties().apply(MinimumPoints.PROPERTY)));
+                        reportData, MinimumPoints.parse(configuration.getProperties().apply(MinimumPoints.PROPERTY)),
+                        com.jmeterwebinsightreport.core.servermetrics.RateWindow.given(
+                                configuration.getProperties().apply("webinsight.report.servermetrics.ratewindow"),
+                                configuration.getProperties().apply("webinsight.report.servermetrics.scrapeinterval")));
         artifacts.recordServerGates(serverGates);
         artifacts.recordServerAssertsFile(configuration.getServerAssertsFile() != null);
         if (reportData.getMetadata() != null && reportData.getMetadata().getStartTime() != null

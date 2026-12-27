@@ -7,6 +7,7 @@ import com.jmeterwebinsightreport.core.assertion.NotJudged;
 import com.jmeterwebinsightreport.core.model.ReportData;
 import com.jmeterwebinsightreport.core.servermetrics.KpiResult;
 import com.jmeterwebinsightreport.core.servermetrics.KpiUsability;
+import com.jmeterwebinsightreport.core.servermetrics.RateWindow;
 import com.jmeterwebinsightreport.core.servermetrics.ServerGate;
 import com.jmeterwebinsightreport.core.servermetrics.ServerKpi;
 import com.jmeterwebinsightreport.core.servermetrics.ServerKpiEvaluator;
@@ -234,7 +235,7 @@ public final class ServerGateEvaluation {
      */
     public static ServerGateEvaluation of(ReportAnnotations annotations, ServerMetricsPayload payload,
                                           ReportData run) {
-        return of(annotations, payload, null, run, null);
+        return of(annotations, payload, null, run, null, null);
     }
 
     /**
@@ -245,7 +246,7 @@ public final class ServerGateEvaluation {
      */
     public static ServerGateEvaluation of(ReportAnnotations annotations, ServerMetricsPayload payload,
                                           ReportData run, Integer minimumPoints) {
-        return of(annotations, payload, null, run, minimumPoints);
+        return of(annotations, payload, null, run, minimumPoints, null);
     }
 
     /**
@@ -259,25 +260,31 @@ public final class ServerGateEvaluation {
      */
     public static ServerGateEvaluation of(ReportAnnotations annotations, ServerMetricsPayloadLoader.Result collected,
                                           ReportData run) {
-        return of(annotations, collected, run, null);
+        return of(annotations, collected, run, null, null);
     }
 
-    /** The generator's entry point, under the run's {@code webinsight.report.server.minimumpoints} (spec 006, C7). */
+    /**
+     * The generator's entry point, under the run's {@code webinsight.report.server.minimumpoints} (spec 006, C7).
+     *
+     * @param rateWindow the window the run's settings give a collection, which fills {@code ${rateWindow}} while there
+     *                   is no payload to say its own; null for the default
+     */
     public static ServerGateEvaluation of(ReportAnnotations annotations, ServerMetricsPayloadLoader.Result collected,
-                                          ReportData run, Integer minimumPoints) {
-        return of(annotations, collected == null ? null : collected.payload(), collected, run, minimumPoints);
+                                          ReportData run, Integer minimumPoints, RateWindow rateWindow) {
+        return of(annotations, collected == null ? null : collected.payload(), collected, run, minimumPoints, rateWindow);
     }
 
     private static ServerGateEvaluation of(ReportAnnotations annotations, ServerMetricsPayload payload,
                                            ServerMetricsPayloadLoader.Result collected, ReportData run,
-                                           Integer minimumPoints) {
+                                           Integer minimumPoints, RateWindow rateWindow) {
         if (annotations == null || annotations.getServerMetrics() == null) {
             return notDeclared(collected);
         }
         // Under the rate window the collection used (spec 010), so every catalogue query, and every assert's own that
-        // writes ${rateWindow}, is the text the collector asked for and recorded. No payload: the default.
+        // writes ${rateWindow}, is the text the collector asked for and recorded. No payload: the window the next
+        // rebuild under these settings looks for, so the names requiredSeries() tells the tester are found (F-837).
         ServerMetricsMapper.Result mapped = new ServerMetricsMapper().map(annotations.getServerMetrics(),
-                payload == null ? null : payload.rateWindow());
+                payload == null ? rateWindow : payload.rateWindow());
         // The run's word for a sampler, for the client judge a requiresLoad condition is judged by (contracts/page-words.md).
         ServerKpiEvaluator evaluator = new ServerKpiEvaluator(PageWords.samplerWords(run), minimumPoints);
         ServerMetricsConfig config = mapped.config();

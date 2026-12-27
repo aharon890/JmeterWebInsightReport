@@ -31,12 +31,11 @@
 #  break those specs for reasons unrelated to the code under test.
 #
 #  Scenarios run CONCURRENTLY instead (WIR_JOBS, default 4), which shortens the
-#  wall clock without touching a single duration. The fixture set is ~470s of
-#  scenario time serial; run 4-up the critical path is E02 alone (120s + 20s
-#  rampup), so the stage drops from ~8.6 min to ~3.
+#  wall clock without touching a single duration.
 #
-#  This is safe because of what these plans are: NO test plan contains an HTTP
-#  sampler. They are timer-driven simulations, so there is no shared target to
+#  This is safe because of what these plans are: none sends a request to a
+#  server outside its own JMeter. They are timer-driven simulations (E36's HTTP
+#  samplers call a mirror inside its JMeter), so there is no shared target to
 #  contend for, each scenario owns its own test-results/<ID>/ directory, and the
 #  JVMs spend most of their life asleep. The assert scenarios have ~100x headroom
 #  either side of their thresholds (E10 passes at mean <= 3000ms, E11 fails at
@@ -336,8 +335,8 @@ run_test E15 "Response Code Grouping" configuration response-code-grouping-test.
 run_test E19 "External Data (listener)" configuration single-sampler-test.jmx "-Jthreads=5 -Jduration=20 -Jrampup=2 -Jwebinsight.report.externaldata=true"
 # E18 (100 threads / 120s) and E19 (20 threads / 60s) were removed. They cost ~3½
 # minutes between them and asserted "an HTML and a JSON file appeared" — no Playwright
-# spec opened either one. The thread counts bought nothing real: with no HTTP sampler
-# in any test plan there is no load being generated, only more rows, and neither run
+# spec opened either one. The thread counts bought nothing real: with no server under
+# test in any test plan there is no load being generated, only more rows, and neither run
 # came within reach of the 10 MB external-data threshold that would have made the volume
 # meaningful. E20 below covers that path properly. E22 stays as the one scenario
 # larger than a fixture.
@@ -357,7 +356,7 @@ run_test E25 "Assertion Rules"         configuration asserts-scenario-test.jmx  
 # runs it, plus transactions a timed thread group leaves open at the end. R07 holds its counts to
 # JMeter's own; the Samplers-table specs read its transaction hierarchy.
 run_test E31 "Nested Transactions"     functional    transaction-alone-and-nested-test.jmx ""
-# Real HTTP samples (M-WIR-CALCULATIONS-01): the one plan with HTTP samplers, against JMeter's own HTTP Mirror
+# Real HTTP samples (M-WIR-CALCULATIONS-01): the one plan here with HTTP samplers, against JMeter's own HTTP Mirror
 # Server, which its setUp thread group starts inside this JMeter on the first free port from 45000 and its
 # tearDown group stops (no other process and no shared target; the mirror listens on 127.0.0.1 only, where every
 # request goes, F-420). Real connect times, a followed redirect, embedded resources (sub-results), a transaction

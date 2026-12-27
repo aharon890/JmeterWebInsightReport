@@ -14,12 +14,14 @@ component of a catalogue type and keeps the ones that returned data, which is wh
 file that declares catalogue components and no assert yet is collected too.
 
 ```text
-usage: wir-collect --jtl <results.jtl> --annotations <report-annotations.json> --out <server-metrics.json> (--prometheus-url URL [--prometheus-token-env NAME] | --recording DIR | --csv FILE [--from TOOL] [--layout wide [--columns MAP]] [--csv-columns SPEC] [--component ID] [--time-zone ZONE]) [--step 15s] [--scrape-interval 15s] [--rate-window 1m] [--clock-offset 0s] [--env NAME] [--test-name NAME] [--rampup MILLIS] [--max-wait 10m] [--no-wait]
+usage: wir-collect (--jtl <results.jtl> | --run-data <run-data.jsonl.gz> | --k6-results <results.csv.gz>) --annotations <report-annotations.json> --out <server-metrics.json> (--prometheus-url URL [--prometheus-token-env NAME] | --recording DIR | --csv FILE [--from TOOL] [--layout wide [--columns MAP]] [--csv-columns SPEC] [--component ID] [--time-zone ZONE]) [--step 15s] [--scrape-interval 15s] [--rate-window 1m] [--clock-offset 0s] [--env NAME] [--test-name NAME] [--rampup MILLIS] [--max-wait 10m] [--no-wait] [--collected-at TIME]
 ```
 
 | Option | |
 |---|---|
 | `--jtl FILE` | The finished run. Its first and last sample are the window |
+| `--run-data FILE` | Or the run as [run data](18-Run-Data.md), of any tool, instead of `--jtl`. Its test name is the file's |
+| `--k6-results FILE` | Or k6's own `--out csv` file, instead of `--jtl`. Its test name is `--test-name`: give the report's title |
 | `--annotations FILE` | The file that declares `serverMetrics`: components and server asserts |
 | `--out FILE` | Where the payload is written, e.g. `server-metrics.json` |
 | `--prometheus-url URL` | A Prometheus HTTP API, e.g. `https://prometheus.example/api/v1` |
@@ -42,9 +44,11 @@ usage: wir-collect --jtl <results.jtl> --annotations <report-annotations.json> -
 | `--rampup MILLIS` | Leave the first MILLIS of the run out of the judged window. The same number as `-Jwebinsight.report.rampup` |
 | `--max-wait DURATION` | How long a source may take to settle, all its series together. Default `10m` |
 | `--no-wait` | Take what the source holds now. Right for a re-collection long after the run, a recording or a CSV |
+| `--collected-at TIME` | The time to stamp the collection with, in ISO 8601 (`2026-10-02T15:04:05Z`). Default: now. The `collectionId` hashes it, so a payload collected again from the same file keeps its id under the same time; `jmeter -g` passes the CSV's own time |
 | `--help`, `-h` | The options, the exit codes and the plain `java -jar` command |
 
-Exactly one of `--prometheus-url`, `--recording` and `--csv` is required; two are refused.
+Exactly one of `--jtl`, `--run-data` and `--k6-results` is required, and exactly one of `--prometheus-url`,
+`--recording` and `--csv`; two are refused.
 `--key=value` works too. An unknown or repeated option is refused, because a misspelt
 `--test_name` that was quietly ignored would change the run's identity. `--recording` and `--csv`
 paths are relative to where the command runs, and are written into the payload as typed.
@@ -102,7 +106,9 @@ wir-collect: WARNING bus/\u00a0lag: the query has an invisible character at its 
 **`--prometheus-url URL`** queries a live Prometheus. The token is never on the command line:
 `--prometheus-token-env PROM_TOKEN` names the environment variable that holds it. Blanks, line breaks
 and invisible characters at the token's ends are left out, as Prometheus leaves them out of a token it reads
-from a file; with one inside it, the token cannot be sent and the source is `FAILED`. A URL with
+from a file; with one inside it, the token cannot be sent and the source is `FAILED`. A variable that is not set is
+said without its name, for `${secret.NAME}` below too: a token given in the name's place stays out of the build log,
+the payload and the report. A URL with
 userinfo (`https://bob:secret@…`) is refused. A query parameter whose name contains `token`, `key`,
 `secret`, `password`, `passwd`, `auth`, `credential` or `sig` (`api_key`, `access_token`) must take
 its value from `${secret.NAME}`,
@@ -631,6 +637,15 @@ time,component,metric,instance,value
   as it stands. `--start-time` is inclusive and `--end-time` exclusive: give the run's window (14:00 to
   15:00 here), beginning one period before it, a minute at least. The CLI fetches every page of a long
   answer itself.
+- **A row stands for the period after its time**, because CloudWatch stamps a statistic with the beginning of its
+  period, and the rows judged are those whose time lies in the run. So the run's two ends lie the other way round than
+  with [Prometheus](#the-rate-window). For a run from 14:00:30 to 14:05:30, with a row a minute, the rows of 14:01 to
+  14:05 are judged, and they cover 14:01 to 14:06:
+  - an event in the run's first part-minute is not seen: a status check that fails at 14:00:50 is in the row of 14:00;
+  - an event just after the run can count: one that fails at 14:05:50 is in the row of 14:05.
+
+  At a period of 300 seconds each end is up to five minutes. No reading of a row a minute tells an event just before
+  the run from one just after its start, so look at an event at either end in CloudWatch itself.
 - **`--step` is the period**, and one collection has one: 60 s here, because status checks and
   `AWS/EBS` are 1-minute data. `cpu.credit.balance` is 5-minute data whatever the monitoring, so a
   file that asserts on it is exported with `"Period": 300` throughout and collected at `--step 300s`.
@@ -704,6 +719,10 @@ time,component,metric,instance,value
   point comes back as `[milliseconds, value]`, and the script writes the milliseconds as the time,
   which `--csv` reads as epoch milliseconds. The script leaves out a point whose value is `null`: a
   gap, never a zero.
+- **A row stands for the interval after its time**, as in Datadog's own graphs, and the rows judged are those whose
+  time lies in the run. As with [CloudWatch](#from-cloudwatch), an event in the run's first part-minute is not seen, and
+  one just after the run can count: for a run from 14:00:30 to 14:05:30 a deadlock at 14:00:50 is in the row of 14:00,
+  which is not judged, and one at 14:05:50 in the row of 14:05, which is.
 - **`.rollup(<aggregator>, 60)` sets the spacing to `--step`.** Without it the API picks the interval
   from the range, 10 s for half an hour and 20 s for an hour, and coverage counts one slot per `--step`.
   The Agent's 15 s check doesn't fit those, and a rate can then read a third too low: 8 instead of 12, or
@@ -766,7 +785,8 @@ on Prometheus 3.12:
   single one. Put a larger limit a third above the count you mean. Another tool's export is counted from its rows instead
   (`--from`, above): one event reads 1 there, but for the exports named there.
 - **An event before the run can count.** The first judged point looks back over its whole window, so at a minute's
-  window an event up to a minute before the run started is in it, at 5 and 10 s as at 15 s.
+  window an event up to a minute before the run started is in it, at 5 and 10 s as at 15 s. A row of
+  [CloudWatch](#from-cloudwatch) or [Datadog](#from-datadog) looks forward: there both ends are the other way round.
 - **An event at the very end of the run is not seen**, and the count reads 0 for it. The last judged point reads the newest
   scrape before it, so about one scrape interval before the end is unseen, two at most, and more under a `--step` wider
   than the scrape interval. Nor is an event before the first scrape of a new series (a container that has just started)
@@ -805,7 +825,7 @@ wir-collect: scrape interval not read from Prometheus (it has no active target) 
 given, nothing is asked. The setting matters for Prometheus and for `--recording`: a recording is replayed
 under the window it was recorded at, so give the scrape interval it was recorded with. For a `--csv` it matters
 only to an assert whose own `query` holds `${rateWindow}`: the CSV's `metric` cell must hold that query with the
-window filled in.
+window filled in. The first report lists that name, under the settings it was given: give both reports the same ones.
 
 The payload records the window as `rateWindow` when it is not `1m`, and the report and the page fill the same
 slot from it, so each assert finds the series that was collected for it. An assert with no `id` and its own

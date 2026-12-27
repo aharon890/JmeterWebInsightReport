@@ -103,6 +103,124 @@ test('R3-11 + R3-10: a gap marker ends a stretch', () => {
         [[0, 2000], [60000, 61000]]);
 });
 
+/* ---- what lies outside the judged time (F-836) ----------------------------------------------- */
+
+/* A run from 14:00:30 to 14:05:30 with a row a minute, as CloudWatch writes them: the row of 14:00 and the one of
+   14:06 are shipped (up to one step either side is), drawn, and judged by nothing. */
+const MINUTE = 60000;
+const JUDGED = { start: 30000, end: 5 * MINUTE + 30000 };
+const minutes = (values) => values.map((v, i) => [i * MINUTE, v]);
+
+test('F-836: a value outside the judged time paints nothing red, before the run or after it', () => {
+    const before = minutes([1, 0, 0, 0, 0, 0, 0]);
+    const after = minutes([0, 0, 0, 0, 0, 0, 1]);
+    for (const [name, points] of [['before', before], ['after', after]]) {
+        assert.deepStrictEqual(spans(SK._breachAreasAcross([points], { gt: 0 }, MINUTE, JUDGED.end, JUDGED.start)), [], name);
+    }
+    // "less than" is the same rule, and so is a run whose ramp-up is left out (the start is then the ramp-up's end).
+    assert.deepStrictEqual(spans(SK._breachAreasAcross([minutes([5, 99, 99, 99, 99, 99, 5])], { lt: 90 }, MINUTE, JUDGED.end, JUDGED.start)), []);
+    assert.deepStrictEqual(spans(SK._breachAreasAcross([minutes([97, 97, 97, 40, 40, 40, 40])], { gt: 90 }, MINUTE, JUDGED.end, 2 * MINUTE + 30000)), []);
+});
+
+test('F-836: a judged value that breaks the limit is red at its own time, whatever stands outside', () => {
+    // A FAIL at 14:03 was also red at 14:00:30, for a row that did not count.
+    assert.deepStrictEqual(spans(SK._breachAreasAcross([minutes([1, 0, 0, 1, 0, 0, 1])], { gt: 0 }, MINUTE, JUDGED.end, JUDGED.start)),
+        [[3 * MINUTE, 4 * MINUTE]]);
+    // The first and the last judged value: from their own time, never from the row outside, and to the axis' end.
+    assert.deepStrictEqual(spans(SK._breachAreasAcross([minutes([1, 1, 0, 0, 0, 1, 1])], { gt: 0 }, MINUTE, JUDGED.end, JUDGED.start)),
+        [[MINUTE, 2 * MINUTE], [5 * MINUTE, JUDGED.end]]);
+    // A judged value on the very end of the time is still seen (R3-10), with a row after it as without one.
+    for (const points of [[[0, 0], [1000, 0], [2000, 9]], [[0, 0], [1000, 0], [2000, 9], [3000, 0]]]) {
+        assert.deepStrictEqual(spans(SK._breachAreas(points, { gt: 5 }, 1000, 2000, 0)), [[1000, 2000]]);
+    }
+});
+
+test('F-836: the piece of a line that hangs on a value outside the judged time is named, with that value', () => {
+    const points = minutes([1, 0, 0, 0, 0, 0, 2]);
+    assert.deepStrictEqual(plain(SK._outsidePieces(points, JUDGED)), [
+        { from: 30000, to: MINUTE, at: 0, value: 1, before: true },
+        { from: 5 * MINUTE, to: JUDGED.end, at: 6 * MINUTE, value: 2, before: false }]);
+    // Nothing hangs outside: no row there, a row on the very start, or a gap between (no line is drawn over it).
+    assert.deepStrictEqual(plain(SK._outsidePieces(points.slice(1, 6), JUDGED)), []);
+    assert.deepStrictEqual(plain(SK._outsidePieces([[0, 1], [30000, 0], [MINUTE, 0]], JUDGED)), []);
+    assert.deepStrictEqual(plain(SK._outsidePieces([[0, 1], [20000, null], [MINUTE, 0]], JUDGED)), []);
+    assert.deepStrictEqual(plain(SK._outsidePieces([], JUDGED)), []);
+    assert.deepStrictEqual(plain(SK._outsidePieces(points, null)), [], 'no window is known, so nothing is outside it');
+    // Of a ramp-up left out, only the last value before the judged time draws a line into the chart.
+    assert.deepStrictEqual(plain(SK._outsidePieces(points, { start: 2 * MINUTE + 30000, end: JUDGED.end })).map((p) => p.at),
+        [2 * MINUTE, 6 * MINUTE]);
+});
+
+test('F-836: grey where a line hangs on such a value, over all lines, and never under a red stretch', () => {
+    const grey = (lines, red) => plain(SK._notJudgedSpans(lines, JUDGED, red || []));
+    assert.deepStrictEqual(grey([minutes([1, 0, 0, 0, 0, 0, 0])]), [[30000, MINUTE], [5 * MINUTE, JUDGED.end]]);
+    assert.deepStrictEqual(grey([minutes([1, 0, 0, 0, 0, 0]), [[20000, 0], [80000, 0]]]), [[30000, 80000]], 'two lines, one area');
+    assert.deepStrictEqual(grey([minutes([0, 0, 0, 0, 0, 0]).slice(1)]), []);
+    // The last judged value breaks the limit: its red runs to the end, and what is red is not grey.
+    const last = minutes([0, 0, 0, 0, 0, 1, 0]);
+    const red = SK._breachAreasAcross([last], { gt: 0 }, MINUTE, JUDGED.end, JUDGED.start);
+    assert.deepStrictEqual(grey([last], red), [[30000, MINUTE]]);
+    assert.deepStrictEqual(grey([[[0, 0], [2 * MINUTE, 0]]], [[{ xAxis: 50000 }, { xAxis: 70000 }]]), [[30000, 50000], [70000, 2 * MINUTE]]);
+});
+
+test('F-836: "Not judged" never stands over a judged value', () => {
+    // For each grey piece of these lines: does it carry the words?
+    const named = (lines, w) => plain(SK._notJudgedSpans(lines, w || JUDGED, []))
+        .map((s) => SK._isGreyNamed(s, lines, w || JUDGED));
+    assert.deepStrictEqual(named([minutes([1, 0, 0, 0, 0, 0, 0])]), [true, false], 'at the start, up to the first judged value');
+    // A run of 40 s with a row a minute: one value is judged, and both its neighbours hang outside. The two pieces are one.
+    const short = { start: 40000, end: 80000 };
+    assert.deepStrictEqual(plain(SK._notJudgedSpans([minutes([0, 7, 0])], short, [])), [[40000, 80000]]);
+    assert.deepStrictEqual(named([minutes([0, 7, 0])], short), [false]);
+    assert.deepStrictEqual(named([[[0, 0], [80000, 7]]], short), [false], 'the one judged value is on the very end');
+    assert.deepStrictEqual(named([[[0, 0], [120000, 7]]], short), [true], 'no value is judged at all');
+    // Another line's judged value lies in it, or on its start
+    assert.deepStrictEqual(named([[[0, 0], [2 * MINUTE, 0]], [[50000, 3], [3 * MINUTE, 3]]]), [false]);
+    assert.deepStrictEqual(named([[[0, 0], [2 * MINUTE, 0]], [[30000, 3], [3 * MINUTE, 3]]]), [false]);
+    assert.deepStrictEqual(named([[[0, 0], [2 * MINUTE, 0]], [[50000, null], [3 * MINUTE, 3]]]), [true], 'a gap is no value');
+});
+
+test('F-836: a coarser rung folds no value from after the judged time into a judged bucket', () => {
+    // At 2 min the last bucket holds 14:04:30 to 14:06:30: the 9 of 14:06 is not the run's, the 1 of 14:05 is.
+    const line = (rung, mode) => plain(SK._linePoints({ points: minutes([7, 1, 1, 1, 1, 1, 9]) }, rung, mode, JUDGED, MINUTE));
+    assert.deepStrictEqual(line(2 * MINUTE, 'max').slice(1), [[30000, 1], [30000 + 2 * MINUTE, 1], [30000 + 4 * MINUTE, 1]]);
+    assert.deepStrictEqual(line(0, 'max'), minutes([7, 1, 1, 1, 1, 1, 9]), 'at the collection\'s step every row is drawn');
+});
+
+test('F-836: the note under the chart names the value outside the judged time, and when it was', () => {
+    const kpi = (band) => SK.kpisFromDocument({ components: COMP, asserts: [Object.assign(
+        { id: 'deadlocks', component: 'c', query: 'dl', unit: '/min', reduce: { kind: 'max' } }, band)] })[0];
+    const state = SK._state;
+    const before = state.metrics;
+    const passed = { status: 'PASS' };
+    const note = (instances, band, v) => String(SK._seriesNote(kpi(band || { fail: { gt: 0 } }),
+        { instances, instanceCount: instances.length }, v === undefined ? passed : v)).replace(/<[^>]*>/g, '');
+    const T = 1700000000000;
+    const at = (values) => values.map((v, i) => [T + i * MINUTE, v]);
+    try {
+        state.metrics = { window: { start: T + 30000, end: T + JUDGED.end }, sources: [], series: [] };
+        // The page names no zone here, so its clock is this machine's.
+        const clock = (i) => ((d) => [d.getHours(), d.getMinutes(), d.getSeconds()]
+            .map((n) => String(n).padStart(2, '0')).join(':'))(new Date(T + i * MINUTE));
+        const one = note([{ points: at([1, 0, 0, 0, 0, 0, 3]) }]);
+        assert.ok(one.includes('not judged: 1 /min at ' + clock(0) + ', before the judged time, and 3 /min at '
+            + clock(6) + ', after it'), one);
+        assert.ok(!note([{ points: at([1, 0, 0, 0, 0, 0]).slice(1) }]).includes('not judged'), 'nothing outside, nothing said');
+        // Several lines: the one furthest past the limit, by the limit's own direction, with its name.
+        const pods = [{ labels: { pod: 'p1' }, points: at([4, 0]) }, { labels: { pod: 'p2' }, points: at([8, 0]) }];
+        assert.ok(note(pods).includes('not judged: 8 /min at ' + clock(0) + ' (pod=p2, the highest of 2 instances), before'), note(pods));
+        assert.ok(note(pods, { fail: { lt: 5 } }).includes('4 /min at ' + clock(0) + ' (pod=p1, the lowest of 2 instances)'),
+            note(pods, { fail: { lt: 5 } }));
+        const hostile = note([{ labels: { pod: '<b>x' }, points: at([4, 0]) }, { labels: { pod: 'y' }, points: at([1, 0]) }]);
+        assert.ok(hostile.includes('pod=&lt;b&gt;x'), hostile);
+        // A row that decided nothing says that, once.
+        const undecided = note([{ points: at([1, 0, 0]) }], null, { status: 'NOT_JUDGED', notJudged: 'NO_VALUE' });
+        assert.strictEqual(undecided.split('not judged').length, 2, undecided);
+    } finally {
+        state.metrics = before;
+    }
+});
+
 /* ---- gaps ---------------------------------------------------------------------------------- */
 
 const outage = [[0, 10], [1000, 12], [2000, 11], [120000, 90], [121000, 91]];

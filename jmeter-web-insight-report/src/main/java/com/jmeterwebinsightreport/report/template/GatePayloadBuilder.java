@@ -135,6 +135,11 @@ final class GatePayloadBuilder {
         chartData.put("serverDeclared", server.declared());
         chartData.put("serverEvaluated", server.evaluated());
         chartData.put("serverFindings", findingEntries(server.findings()));
+        // The window the names of the rows to export are written with while no payload says its own (F-837), only when
+        // it is not 1m, as the payload's own is.
+        if (server.payload() == null && !server.config().rateWindow().isDefault()) {
+            chartData.put("serverRateWindow", server.config().rateWindow().text());
+        }
         // A payload that was configured and refused (D12: not embedded) still has to reach the
         // tab as a refusal with its reason. Without it the tab could only say "no collected
         // payload was given", which is false, and whose remedy - run wir-collect - re-runs the
