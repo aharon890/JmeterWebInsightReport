@@ -1,8 +1,6 @@
 package com.jmeterwebinsightreport.report.template;
 
 import com.jmeterwebinsightreport.core.assertion.SamplerWords;
-import com.jmeterwebinsightreport.core.model.ReportData;
-import com.jmeterwebinsightreport.core.model.SecondRun;
 import com.jmeterwebinsightreport.core.model.TestMetadata;
 import org.junit.jupiter.api.Test;
 
@@ -41,8 +39,8 @@ class PageWordsTest {
     @Test
     void aK6RunIsNeverCalledTwoRuns() {
         TestMetadata run = new TestMetadata();
-        run.setSecondRun(new SecondRun(0, 60_000, 3, "Users 1-1", 1, true));
-        ReportData baseline = new ReportData();
+        run.setSecondRun(new com.jmeterwebinsightreport.core.model.SecondRun(0, 60_000, 3, "Users 1-1", 1, true));
+        com.jmeterwebinsightreport.core.model.ReportData baseline = new com.jmeterwebinsightreport.core.model.ReportData();
         baseline.setMetadata(run);
         for (String tool : new String[]{null, "demo"}) {
             run.setToolName(tool);
@@ -108,7 +106,7 @@ class PageWordsTest {
         assertEquals("sampler/samplers", jmeter.toString());
         assertEquals("request/requests", PageWords.samplerWords("k6").toString());
         assertEquals("request/requests", PageWords.samplerWords("gatling").toString());
-        assertEquals("sampler/samplers", PageWords.samplerWords((ReportData) null)
+        assertEquals("sampler/samplers", PageWords.samplerWords((com.jmeterwebinsightreport.core.model.ReportData) null)
                 .toString(), "no run in hand is JMeter's");
     }
 
