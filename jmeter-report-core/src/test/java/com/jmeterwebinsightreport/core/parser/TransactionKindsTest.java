@@ -131,6 +131,51 @@ class TransactionKindsTest {
         assertEquals(NOT_KNOWN, kinds.of(checkout));
     }
 
+    @Test
+    void aRequestThatOutlastsTheTransactionIsItsStepOnlyWhenTheNumbersAddUp() {
+        // Two engines wrote under the same thread names: the other one's request began in the transaction's time
+        row("TG 1-1", "Home", 900, 10, 7);
+        int checkout = transaction("Checkout", 1, 1029, 23, 0, 9);
+        row("TG 1-1", "Search", 1030, 69, 9);
+        kinds.done();
+        assertEquals(HOLDS_NOTHING, kinds.of(checkout));
+
+        // The computer's clock was set by 8 ms after the transaction began
+        kinds = new TransactionKinds(true, true);
+        row("TG 1-1", "Home", 900, 10, 7);
+        checkout = transaction("Checkout", 2, 1000, 30, 0, 9);
+        row("TG 1-1", "Cart", 1008, 28, 4);
+        row("TG 1-1", "Pay", 1036, 2, 5);
+        kinds.done();
+        assertEquals(HOLDS_THE_NEXT, kinds.of(checkout));
+        assertEquals(0, kinds.notKnown());
+    }
+
+    @Test
+    void stepsThatAddUpAreKnownAlthoughTheClockWasSetBack() {
+        row("TG 1-1", "Home", 1000, 100, 7);
+        int checkout = transaction("Checkout", 2, 1095, 30, 0, 9);
+        row("TG 1-1", "Cart", 1095, 10, 4);
+        row("TG 1-1", "Pay", 1105, 20, 5);
+        kinds.done();
+        assertEquals(HOLDS_THE_NEXT, kinds.of(checkout));
+        assertEquals(0, kinds.notKnown());
+    }
+
+    @Test
+    void aFileOfOneThreadIsKnownToBeSortedByATransactionAmidItsSteps() {
+        row("TG 1-1", "Cart", 1000, 10, 4);
+        int amid = transaction("Checkout", 2, 1000, 20, 0, 9);
+        row("TG 1-1", "Pay", 1010, 10, 5);
+        // Its first step began a millisecond after it, so it stands before both, as with a parent sample
+        int first = transaction("Checkout", 2, 1030, 20, 1, 9);
+        row("TG 1-1", "Cart", 1031, 10, 4);
+        row("TG 1-1", "Pay", 1041, 10, 5);
+        kinds.done();
+        assertEquals(HOLDS_NOTHING, kinds.of(amid));
+        assertEquals(NOT_KNOWN, kinds.of(first));
+    }
+
     /** Sorted by its time stamps, a file has every transaction before its steps, one without a parent sample too. */
     @Test
     void theOrderOfTheRowsProvesNothingInAFileThatWasSortedByItsTimeStamps() {

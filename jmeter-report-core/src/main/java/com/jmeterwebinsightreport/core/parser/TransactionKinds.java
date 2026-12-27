@@ -34,7 +34,9 @@ import java.util.Set;
  *
  * <p>Each row is decided by itself or by its neighbours, so a file cut short, or one that two runs were written to, does
  * not turn the others over. Times are compared with a millisecond to spare, by which JMeter's clock may step back or
- * forth between two samples. All that is remembered is bounded, but for two bits a transaction.
+ * forth between two samples. When they are further apart than that, the clock was set or two threads wrote under one name,
+ * and only the numbers count. All that is remembered is bounded, but for three bits a row, and for the open ones of more
+ * places than {@link #PLACES_REMEMBERED} their line and name.
  *
  * <p>One instance per file, fed every row in file order from the first transaction's on.
  */
@@ -131,7 +133,7 @@ final class TransactionKinds {
     private final BitSet notKnown = new BitSet();
     private final Map<Place, Place> places = new HashMap<>();
     private final Map<String, Name> kindsOfNames = new HashMap<>();
-    private final List<Row> withoutAPlace = new ArrayList<>();
+    private final List<Left> withoutAPlace = new ArrayList<>();
 
     /**
      * @param idleTimes    whether the file has the IdleTime column: a transaction's pauses, which its elapsed leaves out
@@ -207,38 +209,55 @@ final class TransactionKinds {
     private void forget(Map<String, ThreadRows> some) {
         someForgotten |= !some.isEmpty();
         for (ThreadRows thread : some.values()) {
-            for (Attempt attempt : thread.attempts) {
-                open(attempt.transaction, attempt.first, 0);
-            }
+            thread.attempts.forEach(this::notTried);
+        }
+    }
+
+    private void notTried(Attempt attempt) {
+        if (attempt.times == Times.IN_DOUBT) {
+            decide(attempt.transaction.line, Kind.NOT_KNOWN);
+        } else {
+            open(attempt.transaction, attempt.first, 0);
         }
     }
 
     /** The row after a transaction's on its thread: it may be the transaction's first step. */
     private void next(ThreadRows thread, Row transaction, Row row) {
-        if (thread.doubtful > 0 && !transaction.saysItself()) {
-            decide(transaction.line, Kind.NOT_KNOWN);
-            return;
-        }
         long startsLater = row.start - transaction.start;
         long endsEarlier = transaction.end - row.end;
         boolean inside = row.start < transaction.end - CLOCK_MILLIS;
+        boolean itsStepsCameBefore = transaction.saysNone || ranItsRequest(transaction);
+        if (inside && itsStepsCameBefore) {
+            order.stepsOnBothSides();
+        }
+        if (thread.doubtful > 0 && !transaction.saysItself()) {
+            if (startsLater >= 0 && row.start < transaction.end && nothingRanInItBefore(transaction)) {
+                attempt(thread, transaction, row, Times.IN_DOUBT);
+            } else {
+                decide(transaction.line, Kind.NOT_KNOWN);
+            }
+            return;
+        }
         boolean after = endsKnown && row.start > transaction.end + CLOCK_MILLIS;
         boolean before = startsKnown && startsLater < -CLOCK_MILLIS;
-        if (transaction.saysNone || row.saysNone || transaction.success && !row.success || after || before
-                || ranItsRequest(transaction)) {
+        boolean outlasts = endsKnown && endsEarlier < -CLOCK_MILLIS || row.elapsed > transaction.elapsed + CLOCK_MILLIS;
+        if (row.saysNone || transaction.success && !row.success || after || before || itsStepsCameBefore) {
             sure(transaction, row, Kind.HOLDS_NOTHING);
+        } else if (inside && outlasts) {
+            // It began in the transaction's time and ended after it. One thread does that only when the clock was set
+            attempt(thread, transaction, row, Times.APART);
         } else if (!row.transaction || transaction.saysParent) {
             if (inside) {
                 sure(transaction, row, Kind.HOLDS_THE_NEXT);
             } else {
-                attempt(thread, transaction, row);
+                attempt(thread, transaction, row, Times.FIT);
             }
         } else if (endsKnown && endsEarlier < -CLOCK_MILLIS) {
             sure(transaction, row, Kind.HOLDS_NOTHING);
         } else if (inside && (startsKnown && startsLater > CLOCK_MILLIS || endsKnown && endsEarlier > CLOCK_MILLIS)) {
             sure(transaction, row, Kind.HOLDS_THE_NEXT);
         } else {
-            attempt(thread, transaction, row);
+            attempt(thread, transaction, row, Times.FIT);
         }
     }
 
@@ -255,29 +274,38 @@ final class TransactionKinds {
                 && (request.success || transaction.failing > 0);
     }
 
-    private void attempt(ThreadRows thread, Row transaction, Row first) {
+    /** Whether the last request before the transaction's row cannot have been a step of it. */
+    private boolean nothingRanInItBefore(Row transaction) {
+        Row request = transaction.requestBefore;
+        return transaction.noRequestBefore || request != null && !canHaveRun(transaction, request);
+    }
+
+    private void attempt(ThreadRows thread, Row transaction, Row first, Times times) {
         if (thread.attempts.size() == ATTEMPTS_AT_ONCE) {
-            Attempt oldest = thread.attempts.remove(0);
-            open(oldest.transaction, oldest.first, 0);
+            notTried(thread.attempts.remove(0));
         }
-        thread.attempts.add(new Attempt(transaction, first));
+        thread.attempts.add(new Attempt(transaction, first, times));
     }
 
     /** The next rows added up to what the transaction's row says, or they did not. */
     private void tried(Attempt attempt) {
         Row transaction = attempt.transaction;
         Row first = attempt.first;
-        if (attempt.failed) {
+        boolean notByChance = transaction.elapsed > 0 || transaction.bytes > 0;
+        if (attempt.times == Times.IN_DOUBT) {
+            // Its neighbours are in doubt too, so it says nothing of the others
+            decide(transaction.line, !attempt.failed && notByChance ? Kind.HOLDS_THE_NEXT : Kind.NOT_KNOWN);
+        } else if (attempt.failed) {
             sure(transaction, first, Kind.HOLDS_NOTHING);
         } else if (transaction.saysParent) {
             sure(transaction, first, Kind.HOLDS_THE_NEXT);
         } else if (first.transaction) {
             // One is inside the other, and they took the same time: the one that began first or ended last is the outer
             long longer = first.start - transaction.start + (endsKnown && startsKnown ? transaction.end - first.end : 0);
-            if (attempt.aStepWaited || transaction.steps > 1 && (transaction.elapsed > 0 || transaction.bytes > 0)) {
+            if (attempt.aStepWaited || attempt.times == Times.FIT && transaction.steps > 1 && notByChance) {
                 sure(transaction, first, Kind.HOLDS_THE_NEXT);
             } else {
-                open(transaction, first, Long.signum(longer));
+                open(transaction, first, attempt.times == Times.FIT ? Long.signum(longer) : 0);
             }
         } else {
             open(transaction, first, leaning(transaction, first));
@@ -286,10 +314,10 @@ final class TransactionKinds {
 
     /** How much speaks for a parent sample, above 0, or against one, when both can be. */
     private int leaning(Row transaction, Row first) {
-        Row before = transaction.requestBefore;
-        if (transaction.noRequestBefore || before != null && !canHaveRun(transaction, before)) {
+        if (nothingRanInItBefore(transaction)) {
             return BY_MORE_THAN_THE_CLOCK;
         }
+        Row before = transaction.requestBefore;
         int leaning = 0;
         if (before != null && startsKnown) {
             leaning += before.start < transaction.start ? 1 : before.end > transaction.start ? -1 : 0;
@@ -348,7 +376,7 @@ final class TransactionKinds {
     private void open(Row transaction, Row next, int leaning) {
         Place place = placeOf(transaction, next);
         if (place == null) {
-            withoutAPlace.add(transaction);
+            withoutAPlace.add(new Left(transaction.line, groupOf(transaction.thread), transaction.label));
         } else {
             place.open(transaction.line, leaning);
         }
@@ -364,8 +392,8 @@ final class TransactionKinds {
         for (Place place : places.keySet()) {
             place.close();
         }
-        for (Row transaction : withoutAPlace) {
-            decide(transaction.line, byName(groupOf(transaction.thread), transaction.label));
+        for (Left transaction : withoutAPlace) {
+            decide(transaction.line, byName(transaction.group(), transaction.label()));
         }
         withoutAPlace.clear();
         places.clear();
@@ -409,14 +437,16 @@ final class TransactionKinds {
 
     /**
      * In which order the rows of the file stand. JMeter writes a row when its sample ends, so with several threads the time
-     * stamps, their starts, go back. In a file that was sorted by them they never do, and the ends go back instead. There a
-     * transaction's row comes before its steps, with a parent sample or without, and rows that follow it prove nothing.
+     * stamps, their starts, go back. In a file that was sorted by them they never do, and the ends go back instead, or a
+     * transaction stands amid its steps. There a transaction's row comes before its steps, with a parent sample or without,
+     * and rows that follow it prove nothing.
      */
     private static final class Order {
         private long lastStart = Long.MIN_VALUE;
         private boolean startsGoBack;
         private Row endedLast;
         private boolean endsGoBack;
+        private boolean stepsOnBothSides;
 
         void read(Row row) {
             if (startsGoBack) {
@@ -433,9 +463,28 @@ final class TransactionKinds {
             }
         }
 
-        boolean isByTheStarts() {
-            return !startsGoBack && endsGoBack;
+        /** A transaction's row had steps before it and after it. JMeter writes them all before it, or all after it. */
+        void stepsOnBothSides() {
+            stepsOnBothSides = true;
         }
+
+        boolean isByTheStarts() {
+            return !startsGoBack && (endsGoBack || stepsOnBothSides);
+        }
+    }
+
+    /** An open transaction of which no more than that is remembered. */
+    private record Left(int line, String group, String label) {
+    }
+
+    /** What the times of a transaction's next row say of it. */
+    private enum Times {
+        /** They are those of its first step, or can be. */
+        FIT,
+        /** It cannot have run in the transaction by them, as the clock was set, or it is another thread's. */
+        APART,
+        /** Nothing: requests of this thread overlapped a few rows ago. */
+        IN_DOUBT
     }
 
     /** What is remembered of a thread. */
@@ -495,6 +544,7 @@ final class TransactionKinds {
     private final class Attempt {
         final Row transaction;
         final Row first;
+        final Times times;
         private final Deque<Sum> sums = new ArrayDeque<>(2);
         private boolean failed;
         /**
@@ -503,10 +553,11 @@ final class TransactionKinds {
          */
         private boolean aStepWaited;
 
-        Attempt(Row transaction, Row first) {
+        Attempt(Row transaction, Row first, Times times) {
             this.transaction = transaction;
             this.first = first;
-            sums.addLast(new Sum(transaction));
+            this.times = times;
+            sums.addLast(new Sum(transaction, times));
         }
 
         boolean isDone() {
@@ -517,7 +568,7 @@ final class TransactionKinds {
             aStepWaited |= sums.peekLast().transaction == first && !row.transaction && row.latency > 0;
             failed = !sums.peekLast().add(row) || row.saysNone;
             if (row.transaction) {
-                sums.addLast(new Sum(row));
+                sums.addLast(new Sum(row, times));
             }
             while (!failed && !sums.isEmpty() && sums.peekLast().steps == 0) {
                 failed = !sums.removeLast().isItsTransactions();
@@ -531,6 +582,7 @@ final class TransactionKinds {
      */
     private final class Sum {
         private final Row transaction;
+        private final Times times;
         private int steps;
         private int failing;
         private boolean itsCode;
@@ -538,8 +590,9 @@ final class TransactionKinds {
         private long bytes;
         private long end;
 
-        Sum(Row transaction) {
+        Sum(Row transaction, Times times) {
             this.transaction = transaction;
+            this.times = times;
             steps = transaction.steps;
             failing = transaction.failing;
             elapsed = transaction.elapsed;
@@ -556,15 +609,20 @@ final class TransactionKinds {
             elapsed -= row.elapsed;
             bytes -= row.bytes;
             end = row.end;
-            return (row.success || !transaction.success) && elapsed >= 0 && bytes >= 0
-                    && (!startsKnown || row.start >= transaction.start - CLOCK_MILLIS)
-                    && (!endsKnown || row.end <= transaction.end + CLOCK_MILLIS);
+            return (row.success || !transaction.success) && elapsed >= 0 && bytes >= 0 && (times != Times.FIT
+                    || (!startsKnown || row.start >= transaction.start - CLOCK_MILLIS)
+                    && (!endsKnown || row.end <= transaction.end + CLOCK_MILLIS));
         }
 
-        /** Whether the steps read are all of the transaction: with its timers included it took from the first to the end of the last. */
+        /** Whether the steps read are all of the transaction. */
         boolean isItsTransactions() {
             return failing <= 0 && (itsCode || transaction.failing == 0) && bytes == 0
-                    && (elapsed == 0 || transaction.noPause && Math.abs(transaction.end - end) <= CLOCK_MILLIS);
+                    && (elapsed == 0 || transaction.noPause && canHaveTimers());
+        }
+
+        /** With its timers included a transaction took from its start to the end of its last step. */
+        private boolean canHaveTimers() {
+            return times == Times.APART || times == Times.FIT && Math.abs(transaction.end - end) <= CLOCK_MILLIS;
         }
     }
 
