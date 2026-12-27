@@ -21,8 +21,9 @@ Two things decide whether it works, and the report tells you both:
 1. **The time window.** The CSV must cover the run. The first report prints the run's start and
    end in UTC, in the report's own clock (the time zone of the machine that built it) and in epoch
    milliseconds.
-2. **The names.** Each CSV row names a `component` and a `metric` exactly as the annotations file
-   does. The first report lists them, and offers a CSV template.
+2. **The names.** Each CSV row names a `component` and a `metric` as the annotations file does, a query of your own
+   with its `${rateWindow}` filled in. The first report lists them exactly as the CSV must write them, and offers a CSV
+   template.
 
 Server data never fails the build by default: the client report and its verdict always stand, and
 every server problem is said on the page, the console and the JSON
@@ -38,7 +39,9 @@ time,component,metric,instance,value
 
 - `time`: ISO 8601 with `Z` or an offset, or epoch milliseconds.
 - `component`, `metric`: as the annotations file writes them (a catalogue metric's name, or a custom
-  assert's query text).
+  assert's query text). A query that holds `${rateWindow}` is written with the window filled in: `rate(errors_total[1m])`,
+  or the window `webinsight.report.servermetrics.ratewindow` or `.scrapeinterval` gives. Keep such a setting in the
+  `run.properties` both commands read: the first report then names the row as the second one looks for it.
 - `instance`: optional; `value`: a number with a `.` decimal point.
 - A row is matched by its `component` and `metric` names, never by the component's `match` or the
   query: after editing a component's `match`, export the file again. The old file still reads, and

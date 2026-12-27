@@ -807,7 +807,7 @@ wir-collect: scrape interval not read from Prometheus (it has no active target) 
 given, nothing is asked. The setting matters for Prometheus and for `--recording`: a recording is replayed
 under the window it was recorded at, so give the scrape interval it was recorded with. For a `--csv` it matters
 only to an assert whose own `query` holds `${rateWindow}`: the CSV's `metric` cell must hold that query with the
-window filled in.
+window filled in. The first report lists that name, under the settings it was given: give both reports the same ones.
 
 The payload records the window as `rateWindow` when it is not `1m`, and the report and the page fill the same
 slot from it, so each assert finds the series that was collected for it. An assert with no `id` and its own

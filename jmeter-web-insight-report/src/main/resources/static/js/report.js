@@ -18729,9 +18729,11 @@ WIR.serverKpis = (function () {
         state.refused = (data && data.serverPayloadRefused) || null;
         state.metrics = (data && data.serverMetrics) || null;
         /* The window the collection filled ${rateWindow} with (spec 010), absent at 1m: read before the
-           declared asserts are parsed, so each resolves to the text the collector asked for. */
-        runRateWindow = state.metrics && typeof state.metrics.rateWindow === 'string'
-            ? state.metrics.rateWindow : DEFAULT_RATE_WINDOW;
+           declared asserts are parsed, so each resolves to the text the collector asked for. With nothing
+           collected, the window the run's settings give the next one, so the names to export are the names it
+           looks for (F-837). */
+        var givenWindow = state.metrics ? state.metrics.rateWindow : data && data.serverRateWindow;
+        runRateWindow = typeof givenWindow === 'string' ? givenWindow : DEFAULT_RATE_WINDOW;
         runCache = Object.create(null);
         state.excludeRampUp = readExcludeRampUp(data);
         /* webinsight.report.server.minimumpoints, as the build read it (spec 006, C7): a property of the
@@ -23211,7 +23213,7 @@ WIR.serverKpis = (function () {
     /** RateWindow.DEFAULT's text: four scrapes of 15 s, the window every catalogue query had before the slot. */
     var DEFAULT_RATE_WINDOW = '1m';
 
-    /** The window this page fills ${rateWindow} with: its payload's rateWindow (readPayload), else 1m. */
+    /** The window this page fills ${rateWindow} with: its payload's, or the run's settings' before there is one, else 1m. */
     var runRateWindow = DEFAULT_RATE_WINDOW;
 
     /**
@@ -28360,6 +28362,7 @@ WIR.serverKpis = (function () {
             URL.revokeObjectURL(a.href);
         },
         _csvTemplateText: function () { return csvTemplateText(); },
+        _finishHtml: function () { return finishHtml(); },
 
         /* Every collected series nothing declares, as a KPI seeded from what it actually did.
            A seeded KPI PASSes on this run by construction — that is what a threshold derived

@@ -277,8 +277,7 @@ public final class WirCollect {
         // a live Prometheus says its own (step 3).
         RateWindow windowGiven = opts.containsKey("rate-window") ? RateWindow.parse(opts.get("rate-window").trim()) : null;
         Long scrapeGiven = opts.containsKey("scrape-interval") ? Durations.parseMillis(opts.get("scrape-interval")) : null;
-        RateWindow rateWindow = windowGiven != null ? windowGiven
-                : scrapeGiven != null ? RateWindow.forScrapeInterval(scrapeGiven) : RateWindow.DEFAULT;
+        RateWindow rateWindow = RateWindow.given(opts.get("rate-window"), opts.get("scrape-interval"));
         ServerMetricsMapper.Result mapped = new ServerMetricsMapper().map(loaded.annotations().getServerMetrics(),
                 rateWindow);
         for (AssertionValidator.Finding f : mapped.findings()) {
@@ -815,8 +814,10 @@ public final class WirCollect {
                 + "                        assert's own query (default: four scrape intervals, or one step and\n"
                 + "                        one scrape interval when that is wider). A Prometheus\n"
                 + "                        duration such as 1m, 90s or 2m30s. Matters for --prometheus-url and\n"
-                + "                        --recording (replayed under the window it was recorded at); a\n"
-                + "                        --csv names its rows by metric, whatever the window\n"
+                + "                        --recording (replayed under the window it was recorded at). In a --csv\n"
+                + "                        it changes nothing for a catalogue metric; the row of a query with\n"
+                + "                        ${rateWindow} is named by the filled query, [1m] unless this or\n"
+                + "                        --scrape-interval says otherwise\n"
                 + "  --clock-offset DURATION\n"
                 + "                        added to every timestamp, e.g. -30s when the servers' clocks run\n"
                 + "                        30 s ahead of the load generator (default 0)\n"

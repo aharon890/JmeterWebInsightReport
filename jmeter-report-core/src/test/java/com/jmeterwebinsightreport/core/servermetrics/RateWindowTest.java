@@ -107,6 +107,19 @@ class RateWindowTest {
         assertNull(RateWindow.parse(null));
     }
 
+    /** The window the reader's two settings ask for: the window as given, else four times the scrape interval, else 1m. */
+    @Test
+    void theTwoSettingsGiveOneWindow() {
+        assertEquals("4m", RateWindow.given("4m", null).text());
+        assertEquals("60s", RateWindow.given(" 60s ", "").text(), "as it was written: the names are compared as text");
+        assertEquals("4m", RateWindow.given(null, "60s").text());
+        assertEquals("2m", RateWindow.given("", "30s").text());
+        assertEquals("2m", RateWindow.given("2m", "60s").text(), "the window wins");
+        assertEquals(RateWindow.DEFAULT, RateWindow.given(null, null));
+        assertEquals(RateWindow.DEFAULT, RateWindow.given("a while", "often"), "neither can be read");
+        assertEquals("4m", RateWindow.given("a while", "60s").text());
+    }
+
     /** A count over the window, brought to one minute: whole seconds, or milliseconds when the window has a part of one. */
     @Test
     void aCountOverTheWindowIsBroughtToOneMinute() {

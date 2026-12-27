@@ -285,6 +285,60 @@ class BuildReportTest {
     }
 
     /**
+     * F-837: with a rate window or a scrape interval set, the first report named an own ${rateWindow} query with [1m]
+     * in all four places, and the file filled in exactly as told was not judged under the same setting. Each name is
+     * read off the JSON, filled in, and the report rebuilt with the same setting: 5 over a limit of 1 is a FAIL.
+     */
+    @Test
+    void theFirstReportNamesTheRowsAsTheRebuildLooksForThem() throws Exception {
+        File runData = jmeterRunData("plain");
+        File rules = Files.writeString(tmp.resolve("rate-rules.json"), "{\"serverMetrics\": {\"components\": {\"shop\":"
+                + " {\"type\": \"custom\"}, \"db\": {\"type\": \"postgres\"}}, \"asserts\": [{\"id\": \"errors\", \"component\":"
+                + " \"shop\", \"query\": \"sum(rate(http_errors_total[${rateWindow}]))\", \"reduce\": {\"kind\": \"max\"},"
+                + " \"fail\": {\"gt\": 1}}, {\"id\": \"commits\", \"component\": \"db\", \"metric\": \"throughput.commits\","
+                + " \"fail\": {\"gt\": 1}}]}}").toFile();
+        String prefix = "webinsight.report.servermetrics.";
+        String[][] cases = {{"1m"}, {"4m", "ratewindow=4m"}, {"4m", "scrapeinterval=60s"}, {"2m", "scrapeinterval=30s"},
+                {"60s", "ratewindow=60s"}, {"2m", "ratewindow=2m", "scrapeinterval=60s"},
+                {"1m", "ratewindow=1m", "scrapeinterval=15s", "step=60s"}};
+        for (String[] c : cases) {
+            List<String> args = new ArrayList<>(List.of("--run-data", runData.getPath(), "--annotations", rules.getPath()));
+            for (int i = 1; i < c.length; i++) {
+                args.add("--property");
+                args.add(prefix + c[i]);
+            }
+            String what = String.join(" ", c);
+            String name = "sum(rate(http_errors_total[" + c[0] + "]))";
+            File first = tmp.resolve("first-" + what.replaceAll("\\W", "-")).toFile();
+            outBytes.reset();
+            errBytes.reset();
+            assertEquals(0, run(with(args.toArray(new String[0]), "--out", first.getPath())), err());
+            assertTrue(outBytes.toString(StandardCharsets.UTF_8).contains("component/metric names: shop/" + name + ", db/throughput.commits. "), what + ": " + outBytes.toString(StandardCharsets.UTF_8));
+            JsonNode series = json(first).get("serverData").get("series");
+            assertEquals(name, series.get(0).get("metric").asText(), what);
+            assertEquals("throughput.commits", series.get(1).get("metric").asText(), what);
+            String page = Files.readString(first.toPath().resolve("web-insight-report.html"));
+            assertEquals(!"1m".equals(c[0]), page.contains("\\\"serverRateWindow\\\":\\\"" + c[0] + "\\\""), what + ": the page's window");
+
+            StringBuilder csv = new StringBuilder("time,component,metric,instance,value\n");
+            long start = json(first).get("window").get("startMillis").asLong();
+            for (int i = 0; i < 9; i++) {
+                for (JsonNode s : series) {
+                    csv.append(start + i * 5000L).append(',').append(s.get("component").asText()).append(',')
+                            .append(s.get("metric").asText()).append(",,5\n");
+                }
+            }
+            File filled = Files.writeString(tmp.resolve("filled.csv"), csv).toFile();
+            File rebuilt = new File(first, "rebuilt");
+            assertEquals(0, run(with(args.toArray(new String[0]), "--out", rebuilt.getPath(), "--servermetrics",
+                    filled.getPath())), err());
+            for (JsonNode judged : json(rebuilt).get("serverAsserts")) {
+                assertEquals("FAIL", judged.get("status").asText(), what + ": " + judged);
+            }
+        }
+    }
+
+    /**
      * C-0787, found again under F-180: the check of the settings printed its line twice here, and the second line of
      * its one CONFIG ERROR began with "WARNING".
      */

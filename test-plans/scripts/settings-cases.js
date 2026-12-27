@@ -492,6 +492,20 @@ function defineCases(ctx) {
         add(Object.assign(one('ratewindow-bad', [[P('ratewindow'), 'a while']], rate, { annotations: rateAnn }), { row: 'WIR-P-024', property: P('ratewindow'), value: 'a while', control: `C49-ratewindow-given-${ds.id}`,
             expect: refused('a while', /rate-window|ratewindow/, { value: KNOWN.refusal, usage: KNOWN.refusal }) }));
 
+        // F-837: the first report, with no server data yet, names the rows as a rebuild under the same setting looks for
+        // them, on the console and in the JSON (the cases above are those rebuilds).
+        const first = (key, value) => {
+            const c = one(key, value, rate, { annotations: rateAnn });
+            return Object.assign(c, { args: c.args.filter((a) => a.indexOf('-J' + SM + '=') !== 0) });
+        };
+        const names = (metric) => [e.exit(0), e.json('serverData.series[0].metric', (r) => r.json.serverData.series[0].metric, metric),
+            e.pred('the NEXT line', 'names db/' + metric, (r) => { const l = (r.console.match(/^WEB-INSIGHT-REPORT: NEXT .*$/m) || ['none'])[0]; return { ok: l.indexOf('names: db/' + metric + '.') > 0, actual: l.slice(0, 400) }; })];
+        add(Object.assign(first('first-report', []), { row: 'WIR-P-024', property: P('ratewindow'), value: '(none, no server data yet)', expect: names('rate(req[1m])') }));
+        add(Object.assign(first('first-report-ratewindow', [[P('ratewindow'), '2m']]), { row: 'WIR-P-024', property: P('ratewindow'), value: '2m, no server data yet', control: `C49-first-report-${ds.id}`,
+            expect: names('rate(req[2m])') }));
+        add(Object.assign(first('first-report-scrapeinterval', [[P('scrapeinterval'), '30s']]), { row: 'WIR-P-023', property: P('scrapeinterval'), value: '30s, no server data yet', control: `C49-first-report-${ds.id}`,
+            expect: names('rate(req[2m])') }));
+
         // rampup: the judged window starts that many ms into the run (excludeRampUp is on by default).
         const RP = 'webinsight.report.rampup';
         add(Object.assign(one('rampup-given', [[RP, '5000']], long()), { row: 'WIR-P-007', property: RP, value: '5000', control: ctl,

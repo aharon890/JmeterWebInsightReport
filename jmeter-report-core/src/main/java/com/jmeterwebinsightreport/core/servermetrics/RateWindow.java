@@ -82,6 +82,20 @@ public final class RateWindow {
     }
 
     /**
+     * The window two settings ask for: {@code window} as it is written, else four times {@code scrapeInterval}, else
+     * the default. One that is absent, blank or no duration says nothing here; who reads it for a collection refuses
+     * a bad one itself.
+     */
+    public static RateWindow given(String window, String scrapeInterval) {
+        RateWindow asWritten = window == null ? null : parse(window.trim());
+        if (asWritten != null) {
+            return asWritten;
+        }
+        Long scrape = scrapeInterval == null ? null : Durations.parseMillis(scrapeInterval.trim());
+        return scrape != null && scrape > 0 ? forScrapeInterval(scrape) : DEFAULT;
+    }
+
+    /**
      * Milliseconds of a Prometheus duration — {@code 15s}, {@code 1m30s}, {@code 500ms}, {@code 1d}, as a
      * target's {@code scrapeInterval} is written — or {@code null} when the text is not one, or is zero.
      * No space, no fraction, no sign: Prometheus refuses each.

@@ -314,7 +314,10 @@ public class WebInsightReportGenerator {
         // hands the generator, as the comparison thresholds are; a bad value is ignored (PropertyCheck says so).
         com.jmeterwebinsightreport.report.gate.ServerGateEvaluation serverGates =
                 com.jmeterwebinsightreport.report.gate.ServerGateEvaluation.of(annotations, collected,
-                        reportData, MinimumPoints.parse(configuration.getProperties().apply(MinimumPoints.PROPERTY)));
+                        reportData, MinimumPoints.parse(configuration.getProperties().apply(MinimumPoints.PROPERTY)),
+                        com.jmeterwebinsightreport.core.servermetrics.RateWindow.given(
+                                configuration.getProperties().apply("webinsight.report.servermetrics.ratewindow"),
+                                configuration.getProperties().apply("webinsight.report.servermetrics.scrapeinterval")));
         artifacts.recordServerGates(serverGates);
         artifacts.recordServerAssertsFile(configuration.getServerAssertsFile() != null);
         if (reportData.getMetadata() != null && reportData.getMetadata().getStartTime() != null
