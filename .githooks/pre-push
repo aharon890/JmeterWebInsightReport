@@ -5,8 +5,8 @@
 #  Install with: ./scripts/install-hooks.sh   (sets core.hooksPath to .githooks)
 #
 #  There is no CI, and this hook deliberately runs no tests. The GitHub workflows
-#  were deleted: a full regression cost 15m48s on a shared 2-core runner against
-#  ~1½ minutes locally, so verification happens where it is fast — BEFORE the
+#  were deleted: a full regression took about ten times as long on a shared 2-core
+#  runner as locally, so verification happens where it is fast — BEFORE the
 #  push, driven by the run-tests skill (.claude/skills/run-tests/), which runs
 #  the full regression when a feature or fix is finished. The accepted trade-off:
 #  a push made without that step reaches the remote untested. The hook stays out

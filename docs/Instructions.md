@@ -139,10 +139,10 @@ they are enforced; locally, `test-plans/js-unit/jq-gate.test.js` runs a JavaScri
 each line over the same goldens and refuses to pass once a line in the file no longer matches the
 text it was translated from.
 
-**There is deliberately no `regression.yml`.** Even with the fixture stage parallelised, a
-full regression took **15m48s** on a GitHub runner against ~1½ minutes locally, because the
-scenarios are wall-clock bound and a shared 2-core runner cannot overlap them the way a
-developer machine can. That tier runs where it is fast — before the push, via the `run-tests`
+**There is deliberately no `regression.yml`.** Measured when it was removed (2026-07-27), with the
+fixture stage already parallelised, a full regression took about ten times as long on a GitHub
+runner as on a developer machine, because the scenarios are wall-clock bound and a shared 2-core
+runner cannot overlap them the same way. That tier runs where it is fast — before the push, via the `run-tests`
 skill — and no required status check may be slower than the fast job.
 
 The consequence worth knowing: nothing that needs JMeter, a fixture or a browser runs on the
