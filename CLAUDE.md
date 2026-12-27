@@ -590,7 +590,8 @@ end one after another, under one static lock (`ONE_RUN_AFTER_ANOTHER`), always t
 `DistributedRunTest` copies a plan with JMeter's own classes; N26 and N27 run real engines.
 
 **Threads are per engine.** JMeter's `allThreads` counts inside one JVM; `core/stats/ActiveThreads` adds the engines up for
-the tile, the line and `maxThreads`, on both paths. The listener names the engine (`RunSample.engine`). In a results file two
+the tile, the line and `maxThreads`, on both paths. The listener names the engine (`RunSample.engine`, the receiving
+copy's own `samplesEngine`, not the keeper's). In a results file two
 Hostnames are added up only when their samples show that they ran together (one file can hold several runs of a computer
 whose name changed), and names alone prove nothing, as a script may rename its threads: `EnginesByName` splits only
 what the samples prove, gives no number for several engines it cannot tell apart, and reads the busiest engine's count where

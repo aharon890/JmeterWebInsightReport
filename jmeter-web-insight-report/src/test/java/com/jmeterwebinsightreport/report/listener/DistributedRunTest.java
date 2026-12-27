@@ -752,6 +752,47 @@ class DistributedRunTest {
                 "the page draws " + threads(results));
     }
 
+    /** F-290 and F-288 together: a run that waits, the next one, and an engine that starts the first run after all. */
+    @Test
+    void eachRunCountsTheThreadsOfItsOwnEngines() throws IOException {
+        List<String> rows = Files.readAllLines(Path.of("../test-plans/goldens/distributed.jtl"));
+        WebInsightReportListener shown = listener("first.html");
+        HashTree plan = planOf(shown);
+        Engine busy = new Engine("127.0.0.1:47301", plan);
+        Engine four = new Engine("127.0.0.1:47311", plan);
+        busy.turnedOn();
+        four.turnedOn().starts().receives(rows);
+        four.ends();
+        assertEquals(0, reports(), "the busy engine may still start");
+
+        shown.setProperty(WebInsightReportListener.REPORT_FILENAME, "second.html");
+        HashTree nextPlan = planOf(shown);
+        Engine threeAgain = new Engine("127.0.0.1:47301", nextPlan);
+        Engine fourAgain = new Engine("127.0.0.1:47311", nextPlan);
+        threeAgain.turnedOn().starts();
+        assertEquals(1, reports(), "the first run's report, before the next run begins");
+        assertMaxThreads(4, "first.html");
+        threeAgain.receives(rows);
+        fourAgain.turnedOn().starts();
+        busy.starts();   // a run of its own now, beside the second one and under the same engine's name
+        busy.receives(rows);
+        fourAgain.receives(rows);
+        threeAgain.ends();
+        fourAgain.ends();
+        assertMaxThreads(7, "second.html");
+        assertMaxThreads(4, "first.html");
+        busy.ends();
+        assertMaxThreads(3, "first.html");
+        assertMaxThreads(7, "second.html");
+        assertEquals(3, reports());
+    }
+
+    private void assertMaxThreads(int expected, String report) throws IOException {
+        String html = Files.readString(work.resolve(report));
+        assertTrue(html.contains("<div class=\"card-value\">" + expected + "</div>"), "the Max Threads card of " + report);
+        assertTrue(html.replace("\\\"", "\"").contains("\"maxThreads\":" + expected + ","), "the asserts' number of " + report);
+    }
+
     /** The listener knows which engine sent a sample, so it needs no names, and its run data says it too. */
     @Test
     void enginesWhoseThreadsAScriptRenamedAreStillCounted() throws IOException {

@@ -218,6 +218,32 @@ class RenamedThreadsTest {
     }
 
     @Test
+    void redirectedPicturesDownloadedInParallel() throws IOException {
+        // JMeter's rows of such a page: what a picture's redirects wrote has no thread, or a download thread, and counts 0
+        for (String hostname : new String[]{null, "laptop"}) {
+            for (String user : new String[]{"", "user%d-"}) {
+                Run run = new Run();
+                run.hostname = hostname;
+                for (int page = 0; page < 200; page++) {
+                    for (int thread = 1; thread <= 5; thread++) {
+                        long at = T0 + thread * 37 + page * 100;
+                        String own = "Users 1-" + thread;
+                        String download = "ResDownload-Thread-" + (page + thread) % 8;
+                        run.add(String.format(user, (page + thread) % 9) + own, "Page", "OK", at, 78, 5);
+                        run.add(own, "Page-0", "OK", at, 37, 5);
+                        run.add(own, "Page-1", "OK", at + 40, 30, 5);
+                        run.add(own, "Page-2", "OK", at + 41, 37, 5);
+                        run.add("", "Page-0", "Found", at + 41, 12, 0);
+                        run.add(download, "Page-1", "Found", at + 53, 12, 0);
+                        run.add(download, "Page-2", "OK", at + 65, 13, 0);
+                    }
+                }
+                assertAsJMeterCounted("pages, host name " + hostname + ", users '" + user + "'", run);
+            }
+        }
+    }
+
+    @Test
     void aFileThatHoldsTheTimeEachSampleEnded() throws IOException {
         // sampleresult.timestamp.start=false. One thread at a time, a long request and then a short one: read as starts,
         // the stamps say that both ran at once

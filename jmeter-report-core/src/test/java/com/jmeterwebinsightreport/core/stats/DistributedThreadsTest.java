@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -159,6 +160,29 @@ class DistributedThreadsTest {
         ReportData rebuilt = BaselineReader.read(runData);
         assertThreads(8, rebuilt);
         assertEquals(line(data), line(rebuilt));
+    }
+
+    @Test
+    void aFileWithTransactionsIsReadTwiceAndCountedOnce() throws IOException {
+        // Engines of 3 and 4 threads, each thread one transaction after the other with its two requests inside
+        List<String> rows = new ArrayList<>();
+        for (int at = 0; at < 10_000; at += 200) {
+            for (int engine = 1; engine <= 2; engine++) {
+                for (int thread = 1; thread <= engine + 2; thread++) {
+                    String who = ",10.0.0." + engine + ":1099-Users 1-" + thread + ",true," + (engine + 2) + "," + (engine + 2);
+                    long start = T0 + at + engine * 30;
+                    rows.add(start + ",200,Buy,200,\"Number of samples in transaction : 2, number of failing samples : 0\"" + who);
+                    rows.add(start + ",120,Cart,200,OK" + who);
+                    rows.add((start + 120) + ",80,Pay,200,OK" + who);
+                }
+            }
+        }
+        List<String> withHostname = rows.stream().map(r -> r + ",computer-" + (r.contains("10.0.0.1") ? 1 : 2)).collect(Collectors.toList());
+        for (ReportData data : List.of(read("", rows), read(",Hostname", withHostname))) {
+            assertThreads(7, data);
+            assertEquals(350, data.getTopLevelSampleCount(), "the transactions, each with its requests inside");
+            assertEquals(1050, data.getMetadata().getTotalSamples(), "and every row once");
+        }
     }
 
     @Test
