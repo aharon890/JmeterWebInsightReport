@@ -117,7 +117,7 @@ class PropertyFilesTest {
         Files.delete(file.toPath());
         List<PropertyCheck.Problem> gone = PropertyCheck.check(jmeter, () -> of(arguments));
         assertEquals(1, gone.size(), gone.toString());
-        assertTrue(gone.get(0).message().startsWith(said + " (could not be read again: my run.properties). The next run reads it when it is plain"
+        assertTrue(gone.get(0).message().startsWith(said + " (could not be read again: run.properties). The next run reads it when it is plain"
                 + " text: Set-Content"), gone.get(0).message());
         // What only looks like an option may be any text, a secret too: named is only what ends as such a file does
         List<PropertyCheck.Problem> other = PropertyCheck.check(jmeter,
@@ -125,14 +125,21 @@ class PropertyFilesTest {
         assertEquals(1, other.size(), other.toString());
         assertTrue(other.get(0).message().startsWith(said + ". The next run"), other.get(0).message());
         assertFalse(gone.toString().contains("not-a-secret") || other.toString().contains("secret"), other.toString());
+        // The password joined to MySQL's -p, inside another argument: the name is the last word only
+        for (String between : List.of(" ", "\t", ";", ",", "=")) {
+            List<PropertyCheck.Problem> joined = PropertyCheck.check(jmeter,
+                    () -> of("-Jmysql.args=-u root -pnot-a-secret" + between + "client.properties"));
+            assertFalse(joined.toString().contains("not-a-secret"), joined.toString());
+            assertTrue(joined.get(0).message().contains(" (could not be read again: client.properties). "), joined.toString());
+        }
     }
 
     @Test
-    void aFileThatIsNotFoundIsNamedWithoutItsFolder() throws Exception {
+    void aFileThatIsNotFoundIsNamedByItsLastWord() throws Exception {
         for (String gone : List.of("gone.properties", "a b/gone one.properties", "C:\\my runs\\gone.properties")) {
             for (String option : List.of("-q ", "--addprop=", "-p ")) {
                 PropertyFiles files = of(option + gone + " -g in.jtl -Jx=y.properties");
-                assertEquals(List.of(gone.replaceAll(".*[/\\\\]", "")), files.unread(), option + gone);
+                assertEquals(List.of(gone.replaceAll(".*[/\\\\ ]", "")), files.unread(), option + gone);
                 assertEquals(List.of("main", "user"), files.texts(), option + gone);
             }
         }

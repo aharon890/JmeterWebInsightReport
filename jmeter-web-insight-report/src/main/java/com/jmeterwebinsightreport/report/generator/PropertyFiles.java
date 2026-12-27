@@ -18,8 +18,9 @@ import java.util.regex.Pattern;
  * the same whether they held settings of this report or not, so only the files can tell (F-839).
  *
  * @param texts  what the files hold, read as the run read them and in the same order: the last one's value counts
- * @param unread the names, without their folders, of files that could not be read again. Not every one: an argument that
- *               only looks like an option leads to no file, and may be any text
+ * @param unread the names, without their folders, of files that could not be read again; of a file that is not there the
+ *               last word of its name. Not every one: an argument that only looks like an option leads to no file, and may
+ *               be any text
  */
 public record PropertyFiles(List<String> texts, List<String> unread) {
 
@@ -59,10 +60,12 @@ public record PropertyFiles(List<String> texts, List<String> unread) {
             String text = command.substring(option.end());
             File file = fileAtTheStartOf(text);
             if (file == null) {
-                // Up to the next option, and only what ends as such a file does: any other text may be a secret
-                String path = text.split("\\s-", 2)[0];
-                if (path.endsWith(".properties")) {
-                    unread.add(path.substring(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1));
+                // Up to the next option, and of that the last word only, when it ends as such a file does: any other text
+                // may be a secret, as in "-Jmysql.args=-u root -psecret client.properties"
+                String[] words = text.split("\\s-", 2)[0].split("[\\s/\\\\,;:=]");
+                String last = words.length == 0 ? "" : words[words.length - 1];
+                if (last.endsWith(".properties")) {
+                    unread.add(last);
                 }
             } else if ("p".equals(option.group(1)) || "propfile".equals(option.group(2))) {
                 main = file;

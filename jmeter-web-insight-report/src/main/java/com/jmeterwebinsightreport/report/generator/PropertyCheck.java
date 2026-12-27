@@ -310,7 +310,8 @@ public final class PropertyCheck {
         Map<String, String> ours = new TreeMap<>();
         for (String name : read.stringPropertyNames()) {
             if (name.startsWith("webinsight.")) {
-                ours.put(name, read.getProperty(name).trim());
+                // A backslash before the "=" makes the value a part of the name, and a value is never said
+                ours.put(name.split("[=:\\s]", 2)[0], read.getProperty(name).trim());
             }
         }
         return ours;

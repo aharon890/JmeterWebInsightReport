@@ -257,6 +257,19 @@ class PropertyCheckTest {
         assertSaid(PropertyCheck.Severity.ERROR, "1 setting never reached the plugin: webinsight.report.junit. Its", p.get(0));
     }
 
+    /** A backslash before the sign that ends a name makes the value a part of it: not of the name that is said. */
+    @Test
+    void aValueThatIsPartOfALostNameIsNotShown() throws Exception {
+        for (String end : new String[] {"\\=", "\\:", "\\ "}) {
+            String line = "  webinsight.report.annotations" + end + "not-a-secret.json\r\n";
+            for (byte[][] file : new byte[][][] {{LE_MARK, line.getBytes(LE)}, {BE_MARK, line.getBytes(BE)}, {UTF8_MARK, line.getBytes(ASCII)}}) {
+                List<PropertyCheck.Problem> p = checkFile(file);
+                assertEquals(1, p.size(), end + p);
+                assertSaid(PropertyCheck.Severity.ERROR, "1 setting never reached the plugin: webinsight.report.annotations. Its", p.get(0));
+            }
+        }
+    }
+
     /** Two files with the mark and an indented first line: both names are the mark alone, and the second hid the first. */
     @Test
     void theFirstSettingOfEachFileWithAMarkIsNamed() throws Exception {
