@@ -220,7 +220,9 @@ final class TransactionRows {
         }
 
         Pending transaction = pending.remove(thread);
-        boolean childrenCameFirst = transactionRow && last != null && last.ranInside(start, realEnd);
+        // One around this one that was cut off ran in the same time, and its row comes first too: the kind knows it
+        boolean childrenCameFirst = transactionRow && kind != TransactionKinds.Kind.HOLDS_THE_NEXT && last != null
+                && last.ranInside(start, realEnd);
         if (transaction != null && !childrenCameFirst && start >= transaction.start && start < transaction.realEnd) {
             open.computeIfAbsent(thread, k -> new ArrayDeque<>())
                     .addLast(new Open(transaction.label, transaction.children, transaction.start, transaction.realEnd, false));

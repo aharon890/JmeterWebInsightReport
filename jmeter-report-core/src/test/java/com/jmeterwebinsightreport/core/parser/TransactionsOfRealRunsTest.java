@@ -43,6 +43,13 @@ class TransactionsOfRealRunsTest {
         "names-used-once, 32, 0",
         // Its rows sorted by their time stamps afterwards: a transaction's row then stands before its steps in any case
         "sorted-by-time, 100, 26",
+        // Users stopped in the middle of a transaction around another one, that had finished as its first, a middle or its
+        // last step: a transaction that was cut off is no step of the one inside it. Two and three of them, all with a
+        // parent sample: the thread groups' duration was over, Shutdown, StopTestNow, and "Stop Thread" after an error
+        "ended-by-time, 21, 0",
+        "ended-by-shutdown, 21, 2",
+        "ended-by-stoptestnow, 21, 3",
+        "ended-by-stop-thread, 21, 6",
     })
     void theWholeRunIsWhatAListenerInThePlanReceived(String file, long samples, long errors)
             throws IOException, URISyntaxException {

@@ -75,6 +75,59 @@ class TransactionKindsTest {
         assertEquals(0, kinds.notKnown());
     }
 
+    private int withoutAMessage(String label, String code, long start, long elapsed, long idle) {
+        kinds.read(new TransactionKinds.Row(++line, "TG 1-1", label, "", code, true, 1, start, start + elapsed + idle, elapsed,
+                idle, 0, 20));
+        return line;
+    }
+
+    @Test
+    void aTransactionThatWasCutOffIsNoStepOfTheOneInsideIt() {
+        // The run ended in the pause after "Prepare", the first thing in "Visit": JMeter writes "Visit" with a code, no message
+        withoutAMessage("Visit", "200", 1000, 20, 0);
+        int prepare = transaction("Prepare", 2, 1000, 20, 0, 20);
+        row("TG 1-1", "Cart", 1000, 9, 10);
+        row("TG 1-1", "Pay", 1009, 11, 10);
+        kinds.done();
+        assertEquals(HOLDS_THE_NEXT, kinds.of(prepare));
+        assertEquals(0, kinds.notKnown());
+    }
+
+    @Test
+    void norDoesItLeaveTheOrderOfTheRowsInDoubt() {
+        withoutAMessage("Visit", "200", 1000, 60, 20);
+        row("TG 1-1", "Cart", 1000, 30, 5);
+        int prepare = transaction("Prepare", 1, 1040, 20, 0, 10);
+        row("TG 1-1", "Pay", 1041, 19, 10);
+        kinds.done();
+        assertEquals(HOLDS_THE_NEXT, kinds.of(prepare));
+        assertEquals(0, kinds.notKnown());
+    }
+
+    @Test
+    void aRequestWithACodeAndNoMessageRanInTheTransactionWhenItsThreadGoesOnAfterIt() {
+        // A Java Request says no message. No row of a thread begins after a transaction that the end of the run cut off
+        withoutAMessage("Login", "200", 1000, 20, 0);
+        int login = transaction("Login", 1, 1000, 20, 0, 20);
+        withoutAMessage("Home", "200", 1021, 0, 0);
+        kinds.done();
+        assertEquals(HOLDS_NOTHING, kinds.of(login));
+        assertEquals(0, kinds.notKnown());
+    }
+
+    @Test
+    void aRequestWithACodeAndNoMessageIsReadAsAStepAndCountedWhereItMayBeATransaction() {
+        // Two plans that JMeter writes the same rows for: a "Login" without a parent sample around a Java Request "Visit", and
+        // then "Home", which begins in the millisecond in which they end; or a "Visit" that was cut off, around a "Login"
+        // with a parent sample, its timers included, that waited before its only step "Home"
+        withoutAMessage("Visit", "200", 1000, 20, 0);
+        int login = transaction("Login", 1, 1000, 20, 0, 20);
+        withoutAMessage("Home", "200", 1020, 0, 0);
+        kinds.done();
+        assertEquals(NOT_KNOWN, kinds.of(login));
+        assertEquals(1, kinds.notKnown());
+    }
+
     @Test
     void aTransactionWhoseStepsAreNotInTheFileHoldsNothing() {
         // The next request begins a millisecond before the transaction's end, by JMeter's clock (F-277)

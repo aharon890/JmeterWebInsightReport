@@ -384,10 +384,13 @@ file and is right in all of these cases:
   few milliseconds inside. The same can happen when the runs are of two plans that use one transaction name with
   **Generate parent sample** and without. Give every run a results file of its own, or start it with `jmeter -f`, which
   deletes the old results file and the old web report folder first.
-- **A run stopped in the middle of a transaction with a parent sample:** when the transaction's last step before the stop
-  took 0 ms (a JSR223 or Debug Sampler), that step can count once more, for each user who was stopped there, and no note
-  says so. You see it in Total Samples: the report made during the run, or an Aggregate Report in the test plan, has the
-  right total, and the `-g` report a few more.
+- **A run that ends in the middle of a transaction with a parent sample:** the thread group's duration is over, somebody
+  presses Shutdown or Stop, or "Stop Thread" ends a user after an error. When the transaction's last step before that
+  took 0 ms (a JSR223 or Debug Sampler), that step can count once more, for each user who was inside, and one that failed
+  is then two failures. So can a transaction inside another one, in which nothing had run yet, and all steps of a
+  transaction that no user finished in the whole run. One without a parent sample inside one with it, both cut off, can be
+  missing instead. No note says so. You see it in Total Samples: the report made during the run, or an Aggregate Report in
+  the test plan, has the right total, and the `-g` report a few more or fewer.
 - **A sampler that the plan itself names like its request's next sub-result,** right after that request, can be read as
   one when it takes no more than a millisecond: `Login-0` of 0 ms after a `Login` of 0 ms, or `Login-2` of 1 ms after a
   `Login` with one redirect.

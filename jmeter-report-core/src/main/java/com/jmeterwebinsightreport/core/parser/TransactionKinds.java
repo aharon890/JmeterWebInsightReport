@@ -79,6 +79,11 @@ final class TransactionKinds {
         private boolean saysParent;
         /** So is a failed one without a code, unless its first failed step had none either. */
         private final boolean failedWithoutACode;
+        /**
+         * So does JMeter write a transaction that the end of the run cut off: with a code, and without the message. Of the
+         * requests only some do, as a Java Request that was given a code.
+         */
+        private final boolean mayBeCutOff;
 
         /** For a transaction's row: of its thread, the last request before it, and the label of the row before it. */
         private Row requestBefore;
@@ -102,6 +107,7 @@ final class TransactionKinds {
             this.steps = TransactionRows.childrenIn(message);
             this.transaction = steps > 0;
             this.failedWithoutACode = !success && code.isEmpty();
+            this.mayBeCutOff = !transaction && (message == null || message.isEmpty()) && !code.isEmpty();
             if (transaction) {
                 failing = TransactionRows.failingIn(message);
                 noPause = idle <= 0;
@@ -112,6 +118,11 @@ final class TransactionKinds {
 
         private boolean saysItself() {
             return saysNone || saysParent;
+        }
+
+        /** Whether this may be a transaction that was cut off, and the other row's sample ran inside it. */
+        private boolean mayBeAround(Row other) {
+            return mayBeCutOff && start <= other.start + CLOCK_MILLIS && end >= other.end - CLOCK_MILLIS;
         }
     }
 
@@ -232,7 +243,7 @@ final class TransactionKinds {
         long startsLater = row.start - transaction.start;
         long endsEarlier = transaction.end - row.end;
         boolean inside = row.start < transaction.end - CLOCK_MILLIS;
-        boolean itsStepsCameBefore = transaction.saysNone || ranItsRequest(transaction);
+        boolean itsStepsCameBefore = transaction.saysNone || ranItsRequest(transaction, row);
         if (inside && itsStepsCameBefore) {
             order.stepsOnBothSides();
         }
@@ -270,10 +281,15 @@ final class TransactionKinds {
         }
     }
 
-    /** Whether the last request before the transaction's row ran inside it: only one without a parent sample comes after it. */
-    private boolean ranItsRequest(Row transaction) {
+    /**
+     * Whether the last request before the transaction's row ran inside it: only one without a parent sample comes after it.
+     * What looks like such a request can be a transaction around this one that was cut off. Then nothing on the thread begins
+     * after its end, so the row after the transaction's can tell.
+     */
+    private boolean ranItsRequest(Row transaction, Row next) {
         Row request = transaction.requestBefore;
-        return request != null && request.end > transaction.start + CLOCK_MILLIS && canHaveRun(transaction, request);
+        return request != null && request.end > transaction.start + CLOCK_MILLIS && canHaveRun(transaction, request)
+                && !(request.mayBeAround(transaction) && (!endsKnown || next.start <= request.end));
     }
 
     private boolean canHaveRun(Row transaction, Row request) {
@@ -332,7 +348,7 @@ final class TransactionKinds {
         }
         Row before = transaction.requestBefore;
         int leaning = 0;
-        if (before != null && startsKnown) {
+        if (before != null && startsKnown && !before.mayBeAround(transaction)) {
             leaning += before.start < transaction.start ? 1 : before.end > transaction.start ? -1 : 0;
         }
         if (endsKnown) {
@@ -522,7 +538,7 @@ final class TransactionKinds {
         void overlaps(Row row) {
             doubtful--;
             if (!row.transaction && request != null && row.start < request.end - CLOCK_MILLIS && row.end > request.start + CLOCK_MILLIS
-                    && TransactionRows.numberOf(row.label) < 0) {
+                    && !request.mayBeAround(row) && TransactionRows.numberOf(row.label) < 0) {
                 doubtful = ROWS_IN_DOUBT;
             }
         }
