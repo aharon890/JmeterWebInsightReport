@@ -37,6 +37,8 @@ class TransactionsOfRealRunsTest {
         "no-idle-time-with-a-parent, 9, 0",
         // A Response Assertion on a transaction, for its "sub-samples only", fails its steps after JMeter counted them
         "steps-failed-by-an-assertion, 16, 8",
+        // The same with a Java Request without a response code: a failed step without a code, in a transaction with one
+        "steps-without-a-code-failed-by-an-assertion, 20, 10",
         // "Order 2-31": no other row says what the last one of each thread is, whose thread ended before two more rows
         "names-used-once, 32, 0",
         // Its rows sorted by their time stamps afterwards: a transaction's row then stands before its steps in any case

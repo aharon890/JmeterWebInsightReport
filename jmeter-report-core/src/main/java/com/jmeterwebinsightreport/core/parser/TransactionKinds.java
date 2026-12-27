@@ -245,7 +245,7 @@ final class TransactionKinds {
         boolean before = startsKnown && startsLater < -CLOCK_MILLIS;
         boolean outlasts = endsKnown && endsEarlier < -CLOCK_MILLIS || row.elapsed > transaction.elapsed + CLOCK_MILLIS;
         boolean isAroundIt = row.transaction && !transaction.saysParent && endsKnown && endsEarlier < -CLOCK_MILLIS;
-        boolean hasAnotherCode = row.failedWithoutACode && !transaction.code.isEmpty();
+        boolean hasAnotherCode = row.transaction && row.failedWithoutACode && !transaction.code.isEmpty();
         if (row.saysNone || transaction.success && !row.success || hasAnotherCode || after || before || isAroundIt
                 || itsStepsCameBefore) {
             sure(transaction, row, Kind.HOLDS_NOTHING);
