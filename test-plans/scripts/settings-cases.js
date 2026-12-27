@@ -833,21 +833,31 @@ function defineCases(ctx) {
             expect: [e.exit(0), e.json('testName', (r) => r.json.testName, 'FromTheFile'), e.file(NAME + '.xml'), e.noConsole(/CONFIG ERROR/, 'no CONFIG ERROR')] });
         qFile('C51-q-file-utf16', 'UTF-16 LE, as Out-File writes it', Buffer.from('\ufeff' + settings, 'utf16le'), { control: 'C51-q-file-plain',
             expect: [e.exit(1), e.report(), e.file(NAME + '.xml', false),
-                e.console(/^WEB-INSIGHT-REPORT: CONFIG ERROR - 2 settings never reached the plugin: webinsight\.report\.junit, webinsight\.report\.title\. Their properties file is saved as UTF-16.*$/m, 'CONFIG ERROR naming both settings and UTF-16')] });
+                e.console(/^WEB-INSIGHT-REPORT: CONFIG ERROR - 2 settings never reached the plugin: webinsight\.report\.junit, webinsight\.report\.title\. Their properties file holds text saved as UTF-16.*$/m, 'CONFIG ERROR naming both settings and UTF-16')] });
         qFile('C51-q-file-utf8-mark', 'UTF-8 with a byte order mark', '\ufeff' + settings, { control: 'C51-q-file-plain',
             expect: [e.exit(1), e.report(), e.file(NAME + '.xml'),
                 e.console(/^WEB-INSIGHT-REPORT: CONFIG ERROR - 1 setting never reached the plugin: webinsight\.report\.title\. Its properties file is saved as UTF-8 with a byte order mark.*$/m, 'CONFIG ERROR naming the first setting and the mark')] });
-        // The review of F-839: >> onto a line with no line end puts the lost name into that line's value; and a setting
-        // that -J gives as well is not lost, so its copy in the broken file fails no run.
+        // The review of F-839: >> onto a line with no line end puts the lost name into that line's value. A setting the
+        // run has with the same value is not lost; with another value nobody can tell which one was meant, -J's included,
+        // because JMeter merges -J and the files into one set.
         qFile('C51-q-file-utf16-added', 'UTF-16 added by >> to a last line with no line end',
             Buffer.concat([Buffer.from('webinsight.report.title=FromTheFile'), Buffer.from('webinsight.report.junit=true\r\n', 'utf16le')]), { control: 'C51-q-file-plain',
                 expect: [e.exit(1), e.report(), e.file(NAME + '.xml', false),
-                    e.console(/^WEB-INSIGHT-REPORT: CONFIG ERROR - 1 setting never reached the plugin: webinsight\.report\.junit\. Its properties file is saved as UTF-16.*$/m, 'CONFIG ERROR naming the setting that was added'),
+                    e.console(/^WEB-INSIGHT-REPORT: CONFIG ERROR - 1 setting never reached the plugin: webinsight\.report\.junit\. Its properties file holds text saved as UTF-16.*$/m, 'CONFIG ERROR naming the setting that was added'),
                     e.console(/^WEB-INSIGHT-REPORT: CONFIG ERROR - webinsight\.report\.title has a wrong value: .*$/m, 'CONFIG ERROR naming the setting it was added to')] });
-        qFile('C51-q-file-utf16-copy', 'UTF-16, and both settings with -J', Buffer.from('\ufeff' + settings, 'utf16le'), { control: 'C51-q-file-utf16',
-            expect: [e.exit(0), e.json('testName', (r) => r.json.testName, 'FromTheCommand'), e.file(NAME + '.xml'), e.noConsole(/CONFIG ERROR/, 'no CONFIG ERROR'),
-                e.console(/^WEB-INSIGHT-REPORT: WARNING - webinsight\.report\.junit, webinsight\.report\.title were given to the run another way.*$/m, 'WARNING naming both settings')] },
-            '-Jwebinsight.report.title=FromTheCommand', '-Jwebinsight.report.junit=true');
+        qFile('C51-q-file-utf16-behind', 'junit=false, then junit=true added in UTF-16 by >>',
+            Buffer.concat([Buffer.from('webinsight.report.title=FromTheFile\r\nwebinsight.report.junit=false\r\n'), Buffer.from('webinsight.report.junit=true\r\n', 'utf16le')]), { control: 'C51-q-file-plain',
+                expect: [e.exit(1), e.json('testName', (r) => r.json.testName, 'FromTheFile'), e.file(NAME + '.xml', false),
+                    e.console(/^WEB-INSIGHT-REPORT: CONFIG ERROR - webinsight\.report\.junit stands twice with different values, and nobody can tell which one was meant: the run uses "false"\. .*$/m, 'CONFIG ERROR naming the setting and the value in use')] });
+        qFile('C51-q-file-utf16-other', 'UTF-16, the title with -J and another value', Buffer.from('\ufeff' + settings, 'utf16le'), { control: 'C51-q-file-utf16',
+            expect: [e.exit(1), e.json('testName', (r) => r.json.testName, 'FromTheCommand'),
+                e.console(/^WEB-INSIGHT-REPORT: CONFIG ERROR - 1 setting never reached the plugin: webinsight\.report\.junit\. .*$/m, 'CONFIG ERROR naming the lost setting'),
+                e.console(/^WEB-INSIGHT-REPORT: CONFIG ERROR - webinsight\.report\.title stands twice with different values, and nobody can tell which one was meant: the run uses "FromTheCommand"\. .*$/m, 'CONFIG ERROR naming the setting with two values')] },
+            '-Jwebinsight.report.title=FromTheCommand');
+        qFile('C51-q-file-utf16-copy', 'UTF-16, and both settings with -J and the same values', Buffer.from('\ufeff' + settings, 'utf16le'), { control: 'C51-q-file-utf16',
+            expect: [e.exit(0), e.json('testName', (r) => r.json.testName, 'FromTheFile'), e.file(NAME + '.xml'), e.noConsole(/CONFIG ERROR/, 'no CONFIG ERROR'),
+                e.console(/^WEB-INSIGHT-REPORT: WARNING - webinsight\.report\.junit, webinsight\.report\.title have the same values in the run.*$/m, 'WARNING naming both settings')] },
+            '-Jwebinsight.report.title=FromTheFile', '-Jwebinsight.report.junit=true');
     }
     return cases;
 }
