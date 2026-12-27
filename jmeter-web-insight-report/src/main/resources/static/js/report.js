@@ -456,18 +456,22 @@ var DARK_PALETTES = {
                       '#00CCCC', '#ff4d94', '#a6a600', '#6fcf6f', '#ff7070']
 };
 
-/* The other way round, on a light chart: a colour under 3:1 on the white card, WCAG's floor for a
-   line or a bar, and the darker shade of its hue drawn there instead. One table for the palettes'
-   colours and for the ones a chart fixes itself, since they share some. A shade is chosen so that no
-   two colours of one chart come nearer to each other than the published ones are, for a deuteranope
-   and a protanope too (js-unit/chart-style.test.js holds both rules). */
+/* The other way round, on a light chart: a colour under 3:1, WCAG's floor for a line or a bar, on the
+   white card or on #f8fafc, the ground of an opened request's charts and of the dots in the filter
+   bar, and the darker shade of its hue drawn there instead. One table for the palettes' colours and
+   for the ones a chart fixes itself, since they share some, and the same as JMeter Live Insight
+   Dashboard's, so a request looks alike in both. A shade is chosen so that no two colours of one chart
+   come nearer to each other than the published ones are, for a deuteranope and a protanope too
+   (js-unit/chart-style.test.js holds both rules). */
 var LIGHT_SHADES = {
     /* the default palette */
     '#91cc75': '#488f42', '#fac858': '#b48a1f', '#73c0de': '#439bad', '#fc8452': '#d05d28', '#ea7ccc': '#b74d9c',
+    '#ee6666': '#ec6565',
     /* Okabe-Ito */
     '#e69f00': '#8e5a01', '#56b4e9': '#30789f', '#f0e442': '#9b932d', '#999999': '#909090',
+    '#cc79a7': '#c877a4', '#6699cc': '#6395c6',
     /* high contrast */
-    '#ff8800': '#d27c47', '#00cccc': '#1ba0a0',
+    '#ff8800': '#d17b47', '#00cccc': '#1ba0a0', '#00aa00': '#00a800',
     /* fixed for one chart: error codes, a sampler's own charts, markers */
     '#f59e0b': '#c38120', '#f97316': '#bf4601', '#14b8a6': '#04a29a', '#06b6d4': '#039ecb', '#eab308': '#b0870d',
     '#22c55e': '#10a64c', '#94a3b8': '#606982'

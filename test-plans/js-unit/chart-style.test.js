@@ -9,7 +9,7 @@
  *     alpha reaches 3:1; and every palette, in its dark variant, keeps its series at 3:1 on a dark
  *     chart — high-contrast's blue, purple, crimson, olive, dark green and maroon did not, nor
  *     Okabe-Ito's blue and black.
- *   - The same on a light chart: a colour under 3:1 on white, in a palette or fixed for one chart, is
+ *   - The same on a light chart: a colour under 3:1 on its ground, in a palette or fixed for one chart, is
  *     drawn in a darker shade of its hue there, and no two colours of one chart come nearer to each
  *     other by it, for a colour-blind reader either.
  *   - SF35: layoutHandles keeps a handle at the axis minimum inside the plot, and moves only its
@@ -19,8 +19,9 @@
  *   - SF38: a stamp's zone is "UTC±hh:mm", from that instant's own offset.
  *   - SF42: Value over time's granularity rungs are spelled as the client filter bar's are.
  *
- * The backgrounds are the ones a chart sits on now that it is transparent (SF37): white in light
- * mode; #111827 behind a Server-tab card and #1e293b behind a report section in dark.
+ * The backgrounds are the ones a chart sits on now that it is transparent (SF37). In light mode white, and
+ * #f8fafc behind an opened request's charts, as behind the dots of the filter bar's buttons; #111827 behind a
+ * Server-tab card and an opened request's charts and #1e293b behind a report section in dark.
  *
  * The rule for what belongs here is asserts-pure.test.js's: no DOM, no fixture, no browser.
  */
@@ -69,6 +70,9 @@ function ratio(color, background) {
 }
 
 const LIGHT = ['#ffffff'];
+const OPENED_ROW = '#f8fafc';
+/* A sampler's colour is drawn on both. */
+const LIGHT_GROUNDS = LIGHT.concat(OPENED_ROW);
 const DARK = ['#111827', '#1e293b'];
 
 // ---------------------------------------------------------------- SF37: band colours
@@ -182,7 +186,9 @@ test('the palettes themselves stay as published: they are what the reader picks 
 
 // ---------------------------------------------------------------- the light shades
 
-/* The colours a chart draws whatever the palette, by the chart that puts them side by side. */
+/* The colours a chart draws whatever the palette, by the chart that puts them side by side. The three of a
+   sampler or a request stand in its opened row; the others on a white card. */
+const IN_OPENED_ROW = ['a sampler\'s connect and latency', 'a sampler\'s percentiles', 'a request\'s timing parts'];
 const FIXED_SETS = {
     'Connect, latency, processing': ['#5470c6', '#fac858', '#91cc75'],
     'Response Time Percentiles': ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de'],
@@ -194,23 +200,30 @@ const FIXED_SETS = {
     'the timeline markers': ['#f59e0b', '#ef4444', '#3b82f6', '#8b5cf6', '#94a3b8'],
 };
 
-test('every palette keeps its series at 3:1 on a light chart', () => {
+/* One table of shades for every chart, so a colour is left alone only where it passes on both light grounds. */
+const passesInLight = (c) => LIGHT_GROUNDS.every((bg) => ratio(c, bg) >= 3);
+
+test('every palette keeps its series at 3:1 on a light chart, an opened request\'s and its dot in the filter bar too', () => {
     const under = [];
     for (const name of Object.keys(CS.palettes)) {
         CS.paletteFor(name, false).forEach((c, i) => {
-            if (ratio(c, LIGHT[0]) < 3) under.push(`${name}[${i}] ${c} is ${ratio(c, LIGHT[0]).toFixed(2)}:1`);
+            for (const bg of LIGHT_GROUNDS) {
+                if (ratio(c, bg) < 3) under.push(`${name}[${i}] ${c} is ${ratio(c, bg).toFixed(2)}:1 on ${bg}`);
+            }
         });
     }
-    assert.deepStrictEqual(under, [], under.length + ' palette colours are under 3:1 on white');
+    assert.deepStrictEqual(under, [], under.join(', '));
 });
 
 test('a colour fixed for one chart is at 3:1 on a light chart too, and unchanged on a dark one', () => {
     assert.strictEqual(typeof CS.themeColor, 'function', 'report.js has no function that shades a fixed colour for the theme');
+    assert.deepStrictEqual(IN_OPENED_ROW.filter((chart) => !FIXED_SETS[chart]), [], 'a chart of the opened row has another name');
     for (const [chart, set] of Object.entries(FIXED_SETS)) {
+        const ground = IN_OPENED_ROW.includes(chart) ? OPENED_ROW : LIGHT[0];
         for (const c of set) {
             const light = CS.themeColor(c, false);
-            assert.ok(ratio(light, LIGHT[0]) >= 3, `${chart}: ${c} is drawn in ${light}, ${ratio(light, LIGHT[0]).toFixed(2)}:1 on white`);
-            if (ratio(c, LIGHT[0]) >= 3) assert.strictEqual(light, c, `${chart}: ${c} passes on white and was swapped anyway`);
+            assert.ok(ratio(light, ground) >= 3, `${chart}: ${c} is drawn in ${light}, ${ratio(light, ground).toFixed(2)}:1 on ${ground}`);
+            if (passesInLight(c)) assert.strictEqual(light, c, `${chart}: ${c} passes and was swapped anyway`);
             assert.strictEqual(CS.themeColor(c, true), c, `${chart}: ${c} changed on a dark chart`);
         }
     }
@@ -222,7 +235,7 @@ test('a light variant swaps only what fails, by the one table of shades, so the 
         const light = CS.paletteFor(name, false);
         assert.strictEqual(light.length, picked.length, name);
         picked.forEach((c, i) => {
-            if (ratio(c, LIGHT[0]) >= 3) assert.strictEqual(light[i], c, `${name}[${i}] passes on white and was swapped anyway`);
+            if (passesInLight(c)) assert.strictEqual(light[i], c, `${name}[${i}] passes and was swapped anyway`);
             assert.strictEqual(light[i], CS.themeColor(c, false), `${name}[${i}] and a fixed ${c} are two shades`);
         });
         assert.strictEqual(new Set(light.map((c) => c.toLowerCase())).size, light.length, `${name} repeats a colour`);
