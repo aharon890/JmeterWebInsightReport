@@ -11,7 +11,7 @@
  *     Okabe-Ito's blue and black.
  *   - The same on a light chart: a colour under 3:1 on its ground, in a palette or fixed for one chart, is
  *     drawn in a darker shade of its hue there, and no two colours of one chart come nearer to each
- *     other by it, for a colour-blind reader either.
+ *     other by it, for a colour-blind reader either. The palettes are held to that in both themes.
  *   - SF35: layoutHandles keeps a handle at the axis minimum inside the plot, and moves only its
  *     rect, never its anchor; two close Per instance labels sit on opposite sides of their lines.
  *   - U10a / L18: layoutChartLabels puts the Asserts tab's rule labels and the run aggregate's beside
@@ -276,6 +276,60 @@ test('no chart\'s colours come nearer to each other by the light shades, for a c
                 + `where the nearest as published, ${before.pair}, are ${before.d.toFixed(1)}`);
         }
     }
+});
+
+/* CIEDE2000, the standard that followed CIE76 (deltaE above). CIE76 overstates how far two strong blues are apart: it passed
+   the Okabe-Ito shades that drew the 2nd and the 5th request in two blues hard to tell apart (F-866). */
+function ciede2000([L1, a1, b1], [L2, a2, b2]) {
+    const rad = Math.PI / 180, p7 = 25 ** 7;
+    const Cm0 = (Math.hypot(a1, b1) + Math.hypot(a2, b2)) / 2;
+    const G = 0.5 * (1 - Math.sqrt(Cm0 ** 7 / (Cm0 ** 7 + p7)));
+    const C1 = Math.hypot((1 + G) * a1, b1), C2 = Math.hypot((1 + G) * a2, b2);
+    const hue = (a, b) => (a === 0 && b === 0 ? 0 : (Math.atan2(b, a) / rad + 360) % 360);
+    const h1 = hue((1 + G) * a1, b1), h2 = hue((1 + G) * a2, b2);
+    const grey = C1 * C2 === 0, far = Math.abs(h1 - h2) > 180;
+    const dh = grey ? 0 : h2 - h1 + (!far ? 0 : h2 > h1 ? -360 : 360);
+    const hm = grey ? h1 + h2 : (h1 + h2 + (!far ? 0 : h1 + h2 < 360 ? 360 : -360)) / 2;
+    const Lm = (L1 + L2) / 2, Cm = (C1 + C2) / 2;
+    const T = 1 - 0.17 * Math.cos((hm - 30) * rad) + 0.24 * Math.cos(2 * hm * rad)
+        + 0.32 * Math.cos((3 * hm + 6) * rad) - 0.20 * Math.cos((4 * hm - 63) * rad);
+    const l = (L2 - L1) / (1 + 0.015 * (Lm - 50) ** 2 / Math.sqrt(20 + (Lm - 50) ** 2));
+    const c = (C2 - C1) / (1 + 0.045 * Cm);
+    const h = 2 * Math.sqrt(C1 * C2) * Math.sin(dh / 2 * rad) / (1 + 0.015 * Cm * T);
+    const turn = -2 * Math.sqrt(Cm ** 7 / (Cm ** 7 + p7)) * Math.sin(60 * rad * Math.exp(-(((hm - 275) / 25) ** 2)));
+    return Math.sqrt(l * l + c * c + h * h + turn * c * h);
+}
+
+test('a palette keeps its requests as far apart as published in both themes, for a colour-blind reader too', () => {
+    // The meter first, on four pairs of Sharma, Wu and Dalal's published test data.
+    for (const [a, b, want] of [[[50, 2.6772, -79.7751], [50, 0, -82.7485], 2.0425], [[50, 2.5, 0], [73, 25, -18], 27.1492],
+        [[2.0776, 0.0795, -1.1350], [0.9033, -0.0636, -0.5514], 0.9082], [[50, -1, 2], [50, 0, 0], 2.3669]]) {
+        assert.ok(Math.abs(ciede2000(a, b) - want) < 5e-5, 'CIEDE2000 gives ' + ciede2000(a, b) + ', not ' + want);
+    }
+    const nearest = (colors, m) => {
+        let best = { d: Infinity };
+        colors.forEach((a, i) => colors.slice(i + 1).forEach((b, k) => {
+            const seen = [a, b].map((c) => lab(m ? simulate(c, m) : rgb(c).slice(0, 3)));
+            const d = ciede2000(seen[0], seen[1]);
+            if (d < best.d) best = { d, pair: `${i + 1} ${a} and ${i + k + 2} ${b}` };
+        }));
+        return best;
+    };
+    const nearer = [];
+    for (const name of Object.keys(CS.palettes)) {
+        for (const [eyes, m] of [['normal', null]].concat(Object.entries(CVD))) {
+            const bar = nearest(CS.palettes[name], m);
+            for (const dark of [false, true]) {
+                const drawn = nearest(CS.paletteFor(name, dark), m);
+                // To the tenth: Default's gold and its orange are 0.09 nearer for a deuteranope than its nearest published pair.
+                if (drawn.d < bar.d - 0.1) {
+                    nearer.push(`${name} ${dark ? 'dark' : 'light'}, ${eyes}: ${drawn.pair} are ${drawn.d.toFixed(1)} apart, `
+                        + `the nearest as published ${bar.d.toFixed(1)}`);
+                }
+            }
+        }
+    }
+    assert.deepStrictEqual(nearer, [], nearer.join('; '));
 });
 
 test('SF37: a dark variant swaps only what fails, so the series keep their order and their hues', () => {

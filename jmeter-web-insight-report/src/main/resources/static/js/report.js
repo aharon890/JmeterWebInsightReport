@@ -450,7 +450,7 @@ var PALETTES = {
    1.44). PALETTES stays what the reader picked and what the swatches show; every colour of the
    default palette already passes. */
 var DARK_PALETTES = {
-    'okabe-ito': ['#E69F00', '#56B4E9', '#009E73', '#F0E442', '#2b8fd6',
+    'okabe-ito': ['#E69F00', '#56B4E9', '#009E73', '#F0E442', '#0578b9',
                   '#D55E00', '#CC79A7', '#999999', '#e0e0e0', '#6699CC'],
     'high-contrast': ['#6b7bff', '#FF0000', '#00AA00', '#FF8800', '#b866f2',
                       '#00CCCC', '#ff4d94', '#a6a600', '#6fcf6f', '#ff7070']
@@ -468,7 +468,7 @@ var LIGHT_SHADES = {
     '#91cc75': '#488f42', '#fac858': '#b48a1f', '#73c0de': '#439bad', '#fc8452': '#d05d28', '#ea7ccc': '#b74d9c',
     '#ee6666': '#ec6565',
     /* Okabe-Ito */
-    '#e69f00': '#8e5a01', '#56b4e9': '#30789f', '#f0e442': '#9b932d', '#999999': '#909090',
+    '#e69f00': '#7a4a00', '#56b4e9': '#466e82', '#f0e442': '#707044', '#999999': '#909090',
     '#cc79a7': '#c877a4', '#6699cc': '#6395c6',
     /* high contrast */
     '#ff8800': '#d17b47', '#00cccc': '#1ba0a0', '#00aa00': '#00a800',
