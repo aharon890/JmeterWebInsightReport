@@ -527,6 +527,8 @@ test.describe('Assert from chart', () => {
    * these heights is a level someone could point at, and none of them may be inert.
    */
   test('clicking anywhere on the plot places a threshold, lines included', async ({ page }) => {
+    // It opens the report five times: 22 s of the usual 30 s on a calm PC, 30.3 s and red on a busy one (2026-12-27).
+    test.setTimeout(90000);
     const box0 = await (async () => {
       await openTimeline(page, 'p95');
       return page.locator('#response-time-chart').boundingBox();

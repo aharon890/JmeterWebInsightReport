@@ -142,7 +142,7 @@ const tableOnly = text => text.split('\n').filter(l => l.startsWith('|')).join('
 for (const [list, text] of [['docs/README.md, the table', tableOnly(fs.readFileSync(path.join(DOCS, 'README.md'), 'utf8'))],
     ['docs/_sidebar.md', fs.readFileSync(path.join(DOCS, '_sidebar.md'), 'utf8')]]) {
     for (const page of tutorials) {
-        if (!new RegExp('\\]\\(/?Tutorial/' + page.replace(/\./g, '\\.') + '\\)').test(text)) {
+        if (!['](Tutorial/', '](/Tutorial/'].some(start => text.includes(start + page + ')'))) {
             problems.push(`${list} — has no link to Tutorial/${page}`);
         }
     }

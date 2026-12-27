@@ -347,7 +347,8 @@ async function topFiveCsvDiffs(page: Page, rows: any[], listNames: string[] | nu
     const w = whole[c[1]];
     if (!w) { out.push(`Top 5 CSV row ${i + 1}: "${c[1]}" is no sampler of the run`); return; }
     if (Number(c[2]) !== p95s[i]) out.push(`Top 5 CSV row ${i + 1}: ${c[1]} at P95 ${c[2]}, rank ${i + 1} by P95 is ${p95s[i]}`);
-    const want = [String(i + 1), c[1], w.p95.toFixed(2), w.mean.toFixed(2), w.p99.toFixed(2), String(w.n), ((w.errors / w.n) * 100).toFixed(2)];
+    // The mean and the error % are held to the unrounded value: 53257 / 40 is 1331.425, and 1331.42 and 1331.43 are both as near as two decimals can be.
+    const want = [i + 1, c[1], w.p95, w.mean, w.p99, w.n, (w.errors / w.n) * 100];
     want.forEach((v, k) => { if (k > 1 && Math.abs(Number(c[k]) - Number(v)) > (k === 3 || k === 6 ? 0.005 + 1e-9 : 0)) out.push(`Top 5 CSV ${c[1]} ${cells[0][k]}: "${c[k]}", the results file gives ${v}`); });
   });
   if (listNames && body.map((c: string[]) => c[1]).join('|') !== listNames.join('|')) out.push(`Top 5 CSV names ${body.map((c: string[]) => c[1]).join(', ')}; the list above it names ${listNames.join(', ')}`);

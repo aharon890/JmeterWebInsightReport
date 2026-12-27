@@ -193,8 +193,10 @@ test('F-836: the note under the chart names the value outside the judged time, a
     const state = SK._state;
     const before = state.metrics;
     const passed = { status: 'PASS' };
-    const note = (instances, band, v) => String(SK._seriesNote(kpi(band || { fail: { gt: 0 } }),
-        { instances, instanceCount: instances.length }, v === undefined ? passed : v)).replace(/<[^>]*>/g, '');
+    // What a reader sees of it: each piece after a tag's end
+    const words = (html) => html.split('<').map((s, i) => (i ? s.slice(s.indexOf('>') + 1) : s)).join('');
+    const note = (instances, band, v) => words(String(SK._seriesNote(kpi(band || { fail: { gt: 0 } }),
+        { instances, instanceCount: instances.length }, v === undefined ? passed : v)));
     const T = 1700000000000;
     const at = (values) => values.map((v, i) => [T + i * MINUTE, v]);
     try {
