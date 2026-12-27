@@ -362,8 +362,8 @@ file and is right in all of these cases:
 - **Transactions one inside the other can give too few samples,** failed ones among them, so a verdict can turn from
   FAIL to PASS. The outer one can be read as a step of the inner one, and samplers after it too. Where transactions
   without a parent sample lie around a step of 0 ms, this happens often with a pause (a Flow Control Action) beside the
-  step, and now and then without one. Where a transaction with a parent sample lies around two or more without, it can
-  happen whatever their steps take.
+  step, and now and then without one. Whatever the steps take, it can happen where a transaction with a parent sample
+  lies around two or more without, and when JMeter's clock moves by a millisecond.
 - **A file saved without sub-results** (`jmeter.save.saveservice.subresults=false`) can give too few samples in the
   same way. Mostly this happens where a transaction without a parent sample lies around one with it: its row comes
   right after the inner one's and starts with it, so it and the rows after it are read as the inner one's steps. Now and
