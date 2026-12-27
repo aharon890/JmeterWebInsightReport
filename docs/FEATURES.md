@@ -405,7 +405,9 @@ file and counts right in all of these cases:
   have samples both before and after that, and that JMeter counted fewer running threads (`allThreads`) next to it. A
   thread that has ended does not start again within a run. Not seen, because their rows are those of a pause: a second run
   of one user, one whose users have all started before its first sample ends, when the run before it was killed, and one
-  of another plan. A file without the thread counts shows nothing either.
+  of another plan. A file without the thread counts shows nothing either. Where the names of the thread groups differ in
+  front of a dash (`API-Browse` and `Web-Buy`), they can be of several computers, as JMeter puts a remote computer's name
+  there. Each group is then looked at by itself, and a second run can go unseen.
 - **A run that ended while users were inside a transaction with a parent sample.** That happens when the test's time is up,
   after Stop or Shutdown, and when a thread stops itself after an error. When the transaction's last step before the end
   took 0 ms (a JSR223 or Debug Sampler), that step can count once more, for each user who was inside one, and no note says

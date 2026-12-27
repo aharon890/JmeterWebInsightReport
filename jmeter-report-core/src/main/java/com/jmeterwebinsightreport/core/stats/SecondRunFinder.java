@@ -2,7 +2,6 @@ package com.jmeterwebinsightreport.core.stats;
 
 import com.jmeterwebinsightreport.core.model.SecondRun;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -33,13 +32,12 @@ final class SecondRunFinder {
     private static final int MOST_SILENCES = 10_000;
     private static final int LOOKED_AT = 1000;
     private static final int MOST_THREADS = 100_000;
-    private static final int MOST_GROUPS = 1000;
 
     private static final class OneThread {
         final String computer;
         final String name;
         /** Its group's name with a remote host in front, and that with the group's number: {@code 10.0.0.1:1099-Users 1}. */
-        final String groupName;
+        private final String groupName;
         final String group;
         /** Its number in its JVM, {@code 1-3}. */
         final String number;
@@ -70,8 +68,14 @@ final class SecondRunFinder {
             return back;
         }
 
-        String groupNumber() {
-            return group.substring(groupName.length() + 1);
+        /**
+         * What stands in front of the last dash before its group's first space, where JMeter puts a remote host:
+         * {@code 10.0.0.1:1099} of {@code 10.0.0.1:1099-Users 1}, or "".
+         */
+        String front() {
+            int space = groupName.indexOf(' ');
+            int dash = (space < 0 ? groupName : groupName.substring(0, space)).lastIndexOf('-');
+            return dash < 0 ? "" : groupName.substring(0, dash);
         }
     }
 
@@ -260,25 +264,12 @@ final class SecondRunFinder {
     }
 
     /**
-     * Two groups of one number whose names differ only in front of a dash ({@code 10.0.0.1:1099-Users 1}) can be of two
-     * engines, each with a count of its own. Only the threads of one group are held against a count then.
+     * Groups with different names in front of a dash ({@code 10.0.0.1:1099-Browse 1} and {@code 10.0.0.2:1099-Buy 2}) can be
+     * of several engines, each with a count of its own, whatever their numbers are. Only the threads of one group are held
+     * against a count then. One JMeter's groups can have such names as well: of these a second run may be missed, and never
+     * one said that is none.
      */
     private boolean areOfSeveralEngines() {
-        Map<String, List<String>> byNumber = new HashMap<>();
-        threads.values().stream().collect(Collectors.toMap(t -> t.group, t -> t, (a, b) -> a)).values()
-                .forEach(t -> byNumber.computeIfAbsent(t.groupNumber(), k -> new ArrayList<>()).add(t.groupName));
-        for (List<String> names : byNumber.values()) {
-            if (names.size() > MOST_GROUPS) {
-                return true;
-            }
-            for (int i = 0; i < names.size(); i++) {
-                for (int j = i + 1; j < names.size(); j++) {
-                    if (!EnginesByName.shared(names.get(i), names.get(j)).isEmpty()) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
+        return threads.values().stream().map(OneThread::front).filter(front -> !front.isEmpty()).distinct().limit(2).count() > 1;
     }
 }

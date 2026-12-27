@@ -559,7 +559,7 @@ final class EnginesByName {
      * The end the two names have in common, from a dash on ({@code -Users}), when what stands in front of it in both can
      * be a host, which has no space in it; else "".
      */
-    static String shared(String a, String b) {
+    private static String shared(String a, String b) {
         int same = 0;
         while (same < Math.min(a.length(), b.length()) - 1
                 && a.charAt(a.length() - 1 - same) == b.charAt(b.length() - 1 - same)) {

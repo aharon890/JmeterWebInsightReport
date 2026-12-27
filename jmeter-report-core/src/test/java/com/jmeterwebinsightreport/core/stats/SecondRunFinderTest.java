@@ -215,6 +215,13 @@ class SecondRunFinderTest {
         List<Row> killed = new ArrayList<>(new Run().group("Users 1", 4, T0, 0, 50, 200, 500, 0, new Random(1)).written().subList(0, 50));
         killed.addAll(new Run().group("Users 1", 4, T0 + 100_000, 0, 5, 200, 500, 0, new Random(1)).written());
         assertNull(look(killed), "all users at once behind a run that was killed");
+
+        List<Row> twoGroups = new ArrayList<>();
+        for (long at : new long[]{T0, T0 + 100_000}) {
+            twoGroups.addAll(new Run().group("API-Browse 1", 1, at, 0, 5, 200, 500, 0, new Random(1))
+                    .group("Web-Buy 2", 1, at + 5000, 0, 5, 200, 500, 0, new Random(2)).written());
+        }
+        assertNull(look(twoGroups), "one user in each group, and the names could be of two engines");
     }
 
     /** Every engine counts its own threads, and the numbers are the same on each. */
@@ -239,6 +246,31 @@ class SecondRunFinderTest {
             said += look(twice) != null ? 1 : 0;
         }
         assertEquals(200, said, "two runs of them are two runs");
+    }
+
+    /** Each engine runs a group of its own, so the groups' numbers differ too, and each counts its own threads alone. */
+    @Test
+    void enginesWithAGroupEachAreOneRun() {
+        for (String host : new String[]{"10.0.0.%d:1099", "load-%d", "eu-west-%d.example"}) {
+            String browse = String.format(host, 1) + "-Browse 1-";
+            String buy = String.format(host, 2) + "-Buy 2-";
+            SecondRunFinder finder = new SecondRunFinder();
+            for (long at : new long[]{T0, T0 + 30_000}) {
+                finder.add(2, at, at + 100, null, browse + 1, false);
+                finder.add(2, at + 10, at + 120, null, browse + 2, false);
+                finder.add(2, at + 20, at + 130, null, buy + 1, false);
+                finder.add(2, at + 30, at + 140, null, buy + 2, false);
+            }
+            assertNull(finder.find(), () -> "a pause: " + browse);
+
+            // Another run an hour later: the first engine counts one thread, and its second one starts after that
+            finder.add(1, T0 + 3_600_000, T0 + 3_600_100, null, browse + 1, false);
+            finder.add(2, T0 + 3_600_200, T0 + 3_600_300, null, browse + 2, false);
+            SecondRun seen = finder.find();
+            assertNotNull(seen, () -> "a second run: " + browse);
+            assertEquals(2, seen.getThreads());
+            assertEquals(1, seen.getCounted());
+        }
     }
 
     @Test
