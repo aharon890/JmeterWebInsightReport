@@ -354,7 +354,8 @@ query, and the payload still keeps their series apart by component.
 one step and one scrape when that is wider: `[1m]` at 15 s, `[4m]` at 1 m. `wir-collect` reads the interval from Prometheus, or takes `--scrape-interval`
 or `--rate-window` ([The rate window](16-Server-Reference.md#the-rate-window)). A metric in `/min` counts events over that
 window, or over one minute where the window is shorter, and is divided back to one minute. It is Prometheus' estimate, so one
-event can read 1.33: see that section before you write a limit above 0.
+event can read 1.33: see that section before you write a limit above 0. From another tool's export (`--from`) the events are
+counted from its rows instead: one reads 1, but for the exports that Tutorial 16 names under `--from`.
 
 ## A JVM on another library, and a host metric the type lacks: custom queries
 

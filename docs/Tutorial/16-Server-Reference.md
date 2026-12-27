@@ -763,7 +763,8 @@ on Prometheus 3.12:
 - **A limit above 0 needs room.** These are Prometheus' estimates (`increase()`, the same numbers Grafana draws), not
   whole counts: one event reads up to 1.33, and more than 2 in the first minute after Prometheus began to scrape that
   series. To fail on more than one event, at a scrape of 15 s or faster, write `"gte": 2`, not `"gt": 1`, which fails on a
-  single one. Put a larger limit a third above the count you mean.
+  single one. Put a larger limit a third above the count you mean. Another tool's export is counted from its rows instead
+  (`--from`, above): one event reads 1 there, but for the exports named there.
 - **An event before the run can count.** The first judged point looks back over its whole window, so at a minute's
   window an event up to a minute before the run started is in it, at 5 and 10 s as at 15 s.
 - **An event at the very end of the run is not seen**, and the count reads 0 for it. The last judged point reads the newest
