@@ -140,8 +140,8 @@ jmeter -g run/results.jtl -o run/report -q run/run.properties
   `-Jwebinsight.report.x=y` at the first dot (the plugin catches it and says so). There a `-J` argument goes
   whole in single quotes, `'-Jwebinsight.report.x=y'`; quotes around the value alone don't stop the split. A
   relative CSV name is found beside the JTL.
-- Save `run.properties` as plain text: UTF-8 or ANSI in Notepad, `Set-Content -Encoding ascii` in Windows
-  PowerShell, whose `>`, `>>` and `Out-File` write UTF-16. JMeter can't read a setting in such a file, the line that
+- Save `run.properties` as plain text: ANSI in Notepad, UTF-8 without BOM in an editor that offers it,
+  `Set-Content -Encoding ascii` in Windows PowerShell, whose `>`, `>>` and `Out-File` write UTF-16. JMeter can't read a setting in such a file, the line that
   registers the exporter included: without that one no Web Insight report is written, and nothing says why.
 - Between the two commands the first prints `WEB-INSIGHT-REPORT: NEXT - …` with the window and the
   names: export the CSV then.
@@ -249,7 +249,9 @@ with the times your monitoring tool shows.
 | chip `Server NOT JUDGED`, its tooltip saying the payload was refused | the payload belongs to another run, the file is empty, or the collector refused it (a reader option it cannot use, such as a `step` that is no duration) | the tab says which |
 | `NOT JUDGED` (`SOURCE_FAILED`): "the header has no … column", "the delimiter is ';' and only ',' is read", "… is UTF-16" | the CSV itself could not be read | a header with `time`, `component`, `metric` and `value`, commas between the cells, saved as UTF-8 |
 | the report says nothing was declared, and the console printed `CONFIG ERROR - JMeter received a property named "webinsight"` | PowerShell split a `-J` that was not quoted whole | put the settings in `run.properties`, or put each `-J` argument whole in single quotes: `'-Jwebinsight.report.x=y'` |
-| `CONFIG ERROR - 3 settings never reached the plugin: …` | `run.properties` is saved as UTF-16 or, for one setting, as UTF-8 with a byte order mark | save it as plain text: `Set-Content -Encoding ascii` in PowerShell, UTF-8 or ANSI in Notepad |
+| `CONFIG ERROR - 3 settings never reached the plugin: …` | `run.properties` is saved as UTF-16 or, for one setting, as UTF-8 with a byte order mark | save it as plain text: `Set-Content -Encoding ascii` in PowerShell, ANSI in Notepad, UTF-8 without BOM in an editor that offers it |
+| `CONFIG ERROR - webinsight.… has a wrong value: …` | PowerShell's `>>` added UTF-16 text to `run.properties`, whose last line had no line end | the same; then put each setting on a line of its own |
+| `CONFIG ERROR - webinsight.… stands twice with different values, …` | one value is in text saved as UTF-16, which JMeter can't read, and the run used the other one | the same; then keep the one you mean |
 | `WARNING — … holds a control character` | a single backslash in a properties-file path | forward slashes |
 | JMeter: "Cannot write to '…' as folder is not empty" | Tools › Generate HTML report's output folder, or `jmeter -g`'s `-o`, already holds files (the Rebuild button writes over its report and needs no new folder) | a new folder |
 | only JMeter's own dashboard (`index.html`) in the output folder | the Web Insight exporter is not registered | the `jmeter.reportgenerator.exporter.webinsight.classname` line in `run.properties`; if it is there, save the file as plain text, not as UTF-16 |

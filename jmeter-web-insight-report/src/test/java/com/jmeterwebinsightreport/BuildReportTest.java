@@ -502,6 +502,50 @@ class BuildReportTest {
         }
     }
 
+    /**
+     * The review of F-839. Two files whose lost setting stands in a value ended with 0 and no word: one that PowerShell's
+     * {@code >>} added to after a line with no line end, and one with an indented line. And a lost copy of a setting the
+     * run was given with {@code --property} ended with 1, though nothing was missing.
+     */
+    @Test
+    void whatEndsTheRunIsASettingLostAndNotALostCopyOfOne() throws Exception {
+        byte[] added = "webinsight.report.failonassert=true\r\n".getBytes(StandardCharsets.UTF_16LE);
+        byte[] good = "webinsight.report.filename=checkout.html".getBytes(StandardCharsets.US_ASCII);
+        byte[] both = java.util.Arrays.copyOf(good, good.length + added.length);
+        System.arraycopy(added, 0, both, good.length, added.length);
+        byte[] indented = "\uFEFF  webinsight.report.failonassert = true\r\n".getBytes(StandardCharsets.UTF_16LE);
+        String runData = jmeterRunData("plain").getPath();
+        String lost = "WEB-INSIGHT-REPORT: CONFIG ERROR - 1 setting never reached the plugin: webinsight.report.failonassert.";
+        for (byte[] bytes : new byte[][] {both, indented}) {
+            String file = Files.write(tmp.resolve("lost.properties"), bytes).toString();
+            errBytes.reset();
+            assertEquals(1, run("--run-data", runData, "--out", tmp.resolve("lost").toString(), "--properties", file), err());
+            assertTrue(err().contains(lost), err());
+        }
+        assertFalse(err().contains("has a wrong value"), err());
+        String copy = Files.write(tmp.resolve("copy.properties"), indented).toString();
+        errBytes.reset();
+        assertEquals(0, run("--run-data", runData, "--out", tmp.resolve("copy").toString(), "--properties", copy,
+                "--property", "webinsight.report.failonassert=true"), err());
+        assertFalse(err().contains("CONFIG ERROR"), err());
+        assertTrue(err().contains("WEB-INSIGHT-REPORT: WARNING - webinsight.report.failonassert has the same value in the run"), err());
+        // --property wins over every file, so another value there is an answer, not a doubt
+        errBytes.reset();
+        assertEquals(0, run("--run-data", runData, "--out", tmp.resolve("other").toString(), "--properties", copy,
+                "--property", "webinsight.report.failonassert=false"), err());
+        assertTrue(err().contains("WEB-INSIGHT-REPORT: WARNING - webinsight.report.failonassert: the value of the command line counts."),
+                err());
+        // The gate switched on behind an older "false": the run used the "false" and ended with 0
+        byte[] off = "webinsight.report.failonassert=false\r\n".getBytes(StandardCharsets.US_ASCII);
+        byte[] twice = java.util.Arrays.copyOf(off, off.length + added.length);
+        System.arraycopy(added, 0, twice, off.length, added.length);
+        errBytes.reset();
+        assertEquals(1, run("--run-data", runData, "--out", tmp.resolve("twice").toString(), "--properties",
+                Files.write(tmp.resolve("twice.properties"), twice).toString()), err());
+        assertTrue(err().contains("WEB-INSIGHT-REPORT: CONFIG ERROR - webinsight.report.failonassert stands twice with different"
+                + " values, and nobody can tell which one was meant: the run uses \"false\"."), err());
+    }
+
     @Test
     void aTitleThatIsNotTheRunsTestNameIsRefused() throws Exception {
         // It would give the report another run's identity (A1)
@@ -591,5 +635,7 @@ class BuildReportTest {
                 "--property", "--properties"}) {
             assertTrue(help.contains(option), option);
         }
+        // With --run-data the option is refused, so the advice says which files it goes with
+        assertTrue(help.replaceAll("\\s+", " ").contains("webinsight.report.rundata (with --from k6 use --write-run-data)"), help);
     }
 }

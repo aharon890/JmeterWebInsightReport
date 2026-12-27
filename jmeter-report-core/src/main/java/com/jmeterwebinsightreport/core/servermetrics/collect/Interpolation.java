@@ -11,8 +11,9 @@ import java.util.regex.Pattern;
 /**
  * {@code ${env.*}}, {@code ${run.*}} and {@code ${secret.*}} inside a source URL or a query.
  *
- * <p>No sentence here repeats what stands inside a {@code ${secret.*}}: it may be the secret itself, put where its
- * variable's name belongs, and every sentence reaches the console, the payload and the report (F-831).
+ * <p>No sentence here repeats what stands inside a {@code ${secret.*}}, however it is misspelt, nor in a URL inside any
+ * placeholder nobody knows: it may be the secret itself, put where its variable's name belongs, and every sentence
+ * reaches the console, the payload and the report (F-831).
  *
  * <p>Three scopes, three rules:
  * <ul>
@@ -40,6 +41,9 @@ public final class Interpolation {
     private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{(env|run|secret)\\.([A-Za-z0-9_.-]+)}");
     /** Whatever still looks like a placeholder once the three scopes have been resolved. */
     private static final Pattern LEFTOVER = Pattern.compile("\\$\\{[^}]*}");
+
+    /** What was meant as {@code ${secret.NAME}}: {@code ${Secret.x}}, {@code ${secrets.x}}, {@code ${secret:x}}. */
+    private static final Pattern MEANT_AS_SECRET = Pattern.compile("\\$\\{\\s*secret", Pattern.CASE_INSENSITIVE);
 
     /** The values one collection resolves against. */
     public static final class Scope {
@@ -126,11 +130,19 @@ public final class Interpolation {
         m.appendTail(out);
         Matcher left = LEFTOVER.matcher(out);
         if (left.find()) {
-            String shown = left.group().startsWith("${secret.") ? "a ${secret.NAME} whose name holds another character than letters, digits, _, . or -" : left.group();
+            String shown = left.group().startsWith("${secret.")
+                    ? "a ${secret.NAME} whose name holds another character than letters, digits, _, . or -"
+                    : site == Site.URL || MEANT_AS_SECRET.matcher(left.group()).lookingAt()
+                    ? "a ${...} that is not repeated here, because it may hold a secret," : left.group();
             return new Result(null, shown + " is not a placeholder this collector resolves "
                     + "(${env.*}, ${run.*}, ${secret.*}, and ${rateWindow} in a query); left in place it would reach the "
                     + "source as a "
                     + "literal and match nothing", secretsUsed);
+        }
+        // With its brace forgotten a placeholder is none, and the address would be written with what stands in it
+        if (site == Site.URL ? out.indexOf("${") >= 0 : MEANT_AS_SECRET.matcher(out).find()) {
+            return new Result(null, "a ${...} has no closing brace; it is not repeated here, because it may hold a secret",
+                    secretsUsed);
         }
         return new Result(out.toString(), null, secretsUsed);
     }

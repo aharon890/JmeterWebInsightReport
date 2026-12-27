@@ -172,13 +172,47 @@ class CollectorSecretsTest {
             assertEquals("FAILED", url.status);
             // The source's address is written as it was given; every sentence about it leaves the name out.
             assertNoPieceOf(token, url.error + "\n" + url.scrape, "a sentence");
-            Interpolation.Result query = Interpolation.resolve("up{t=\"${secret." + token + "}\"}",
-                    new Interpolation.Scope(new LinkedHashMap<>(), new LinkedHashMap<>(), new LinkedHashMap<>()),
+            Interpolation.Result query = Interpolation.resolve("up{t=\"${secret." + token + "}\"}", nothingDeclared(),
                     Interpolation.Site.QUERY);
             assertNoPieceOf(token, query.problem(), "the refused query's sentence");
         }
         assertEquals("url: the environment variable that a ${secret.NAME} placeholder names is not set",
                 collect("http://127.0.0.1:9/${secret.T}/api/v1", new LinkedHashMap<>(), null).error);
+    }
+
+    /** The review of F-831: ${Secret.<token>} was no placeholder, and the sentence that said so repeated it. */
+    @Test
+    void aTokenInAPlaceholderThatIsAlmostRightIsNotRepeatedEither() throws Exception {
+        for (String almost : new String[] {"Secret.", "SECRET.", "secrets.", "secret:", "secret ", " secret.", "secret", "secret.a b", ""}) {
+            String placeholder = "${" + almost + MARKER + "}";
+            Written url = collect("http://127.0.0.1:9/" + placeholder + "/api/v1", new LinkedHashMap<>(), null);
+            assertEquals("FAILED", url.status, placeholder);
+            assertNoPieceOf(MARKER, url.error + "\n" + url.scrape, placeholder + ", a sentence");
+            assertTrue(url.error.contains("is not a placeholder this collector resolves"), url.error);
+            if (!almost.isEmpty()) {
+                Interpolation.Result query = Interpolation.resolve("up{t=\"" + placeholder + "\"}", nothingDeclared(),
+                        Interpolation.Site.QUERY);
+                assertNoPieceOf(MARKER, query.problem(), placeholder + ", the refused query's sentence");
+            }
+        }
+        // The closing brace forgotten: the address is no URL then, and the sentence that said so held it whole (F-831)
+        for (String address : new String[] {"http://127.0.0.1:9/${secret.%s/api/v1", "http://127.0.0.1:9/api/v1/${secret.%s",
+                "http://127.0.0.1:9/${Secret.%s/api/v1", "http://127.0.0.1:9/${%s/api/v1", "http://${secret.%s:9/api/v1",
+                "${secret.%s/api/v1", "http://127.0.0.1:9/${secret.%s/${run.runId}/api/v1"}) {
+            Written url = collect(String.format(address, MARKER), new LinkedHashMap<>(), null);
+            assertEquals("FAILED", url.status, address);
+            assertNoPieceOf(MARKER, url.all(), address);
+            assertTrue(url.error.contains("has no closing brace"), url.error);
+        }
+        assertNoPieceOf(MARKER, String.valueOf(Interpolation.resolve("up{t=\"${secret." + MARKER + "\"}", nothingDeclared(),
+                Interpolation.Site.QUERY).problem()), "the refused query's sentence");
+        // A query's own mistake is still named: it stands in the rules file, and no token belongs there
+        assertTrue(Interpolation.resolve("up{c=\"${evn.cluster}\"}", nothingDeclared(), Interpolation.Site.QUERY).problem()
+                .startsWith("${evn.cluster} is not a placeholder"));
+    }
+
+    private static Interpolation.Scope nothingDeclared() {
+        return new Interpolation.Scope(new LinkedHashMap<>(), new LinkedHashMap<>(), new LinkedHashMap<>());
     }
 
     /** F-697: the server gets the token without its blank, and a refusal that repeats it repeats the token itself. */

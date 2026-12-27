@@ -31,7 +31,7 @@ java -jar jmeter-web-insight-report-<v>.jar build-report
 | `--serverasserts FILE` | The server asserts in a file of their own (spec 005), as `webinsight.report.serverasserts` on `-g`. Never auto-detected. |
 | `--servermetrics FILE` | A server payload, or a CSV collected in-process, exactly as `webinsight.report.servermetrics` on `-g`. |
 | `--baseline FILE` | The Compare tab's baseline, as today (a JTL), on JMeter runs. On any other tool a baseline, given or found in `--out`, is refused with a sentence naming decision 6 (Compare across tools comes later), and the report is built without Compare. *Note, 2026-11-26: spec 004 replaced this: a baseline is a JMeter results file or run data of any tool, read by its content, on a run of any tool.* |
-| `--property key=value`, `--properties FILE` | Any `webinsight.*` setting. `--property` wins over the file, and the file over the defaults. Three belong to a JMeter run and do nothing here, which one WARNING each says: `webinsight.report.output` (use `--out`), `webinsight.report.rundata` (use `--write-run-data`) and `webinsight.error.body.maxsize`. |
+| `--property key=value`, `--properties FILE` | Any `webinsight.*` setting. `--property` wins over the file, and the file over the defaults. Three belong to a JMeter run and do nothing here, which one WARNING each says: `webinsight.report.output` (use `--out`), `webinsight.report.rundata` (with `--from k6` use `--write-run-data`) and `webinsight.error.body.maxsize`. |
 | `--write-run-data` | With `--from k6`, also write the run data beside the report (`<report name>-run-data.jsonl.gz`). |
 
 **Exit codes**: as `jmeter -g` today.

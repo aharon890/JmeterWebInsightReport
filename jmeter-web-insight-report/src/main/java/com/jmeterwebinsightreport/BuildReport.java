@@ -90,7 +90,7 @@ public final class BuildReport {
         // The console is all there is here: no log beside it, so each is said once
         Consumer<String> ignored = PropertyCheck.ignoredValues(err, null);
 
-        String propertyError = PropertyCheck.emit(PropertyCheck.check(settings), err, null);
+        String propertyError = PropertyCheck.emit(PropertyCheck.check(settings, o.fromTheCommandLine().keySet()), err, null);
         settingsThatDoNothingHere(o, settings).forEach(ignored);
         boolean failOnError = ExitPolicy.failOnError(props.apply(NonZeroExit.FAIL_ON_ERROR), ignored);
         boolean failOnServerError = ExitPolicy.failOnServerError(props.apply(NonZeroExit.FAIL_ON_SERVER_ERROR), ignored);
@@ -229,8 +229,9 @@ public final class BuildReport {
                 + "  --property KEY=VALUE  any webinsight.* setting, or one of JMeter's two Apdex thresholds\n"
                 + "                        (jmeter.reportgenerator.apdex_...); repeatable; wins over --properties.\n"
                 + "                        Three belong to a JMeter run and do nothing here, which a warning says:\n"
-                + "                        webinsight.report.output (use --out), webinsight.report.rundata (use\n"
-                + "                        --write-run-data) and webinsight.error.body.maxsize\n"
+                + "                        webinsight.report.output (use --out), webinsight.report.rundata\n"
+                + "                        (with --from k6 use --write-run-data) and\n"
+                + "                        webinsight.error.body.maxsize\n"
                 + "  --properties FILE     a properties file of webinsight.* settings\n"
                 + "\n"
                 + "The title is the run data's test name: its identity (runId) hashes it, so a different\n"
@@ -342,6 +343,13 @@ public final class BuildReport {
                     m.put(k, p.getProperty(k));
                 }
             }
+            m.putAll(fromTheCommandLine());
+            return m;
+        }
+
+        /** What the options that name files and each --property give: these win over the properties file. */
+        Map<String, String> fromTheCommandLine() {
+            Map<String, String> m = new LinkedHashMap<>();
             if (annotations != null) {
                 m.put("webinsight.report.annotations", annotations.getPath());
             }

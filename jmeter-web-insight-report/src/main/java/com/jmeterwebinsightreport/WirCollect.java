@@ -418,9 +418,9 @@ public final class WirCollect {
         ServerMetricsPayload payload;
         try {
             payload = new Collector(readers, environment).collect(config, opts.get("env"), run,
-                    // --collected-at: the time to stamp, for jmeter -g collecting in-process (the CSV's
-                    // own time), so a rebuild from the same file keeps its collectionId - and the
-                    // reader's server drafts. Not in --help: the report passes it, a person does not.
+                    // --collected-at: the time to stamp. jmeter -g collecting in-process gives the CSV's
+                    // own time, so a rebuild from the same file keeps its collectionId - and the
+                    // reader's server drafts. Written as given: the help asks for ISO 8601.
                     opts.containsKey("collected-at") ? opts.get("collected-at") : Instant.now().toString());
         } catch (Collector.CollectionException e) {
             println(err, "wir-collect: " + e.getMessage());

@@ -21852,6 +21852,19 @@ WIR.serverKpis = (function () {
         return out;
     }
 
+    /* Whether the grey piece `s` carries its words: only at the start (the end is where the bands'
+       handles sit), over a tenth of the chart, and never over a judged value: on a run shorter than
+       the source's step the pieces before and after the one judged value meet, and another line may
+       have one here. The note under the chart always says it. */
+    function isGreyNamed(s, seriesPoints, w) {
+        if (s[0] !== w.start || (s[1] - s[0]) * 10 < w.end - w.start) return false;
+        return !seriesPoints.some(function (points) {
+            return points.some(function (p) {
+                return typeof p[1] === 'number' && p[0] >= s[0] && (p[0] < s[1] || (s[1] === w.end && p[0] === w.end));
+            });
+        });
+    }
+
     /* The note's words for them: "not judged: 97 % at 14:00:00, before the judged time". Of several
        lines the value furthest past the limit, by the limit's own direction, with its line's name. */
     function outsideText(k, series) {
@@ -22068,10 +22081,7 @@ WIR.serverKpis = (function () {
             : [];
         if (!undecided) {
             areas = areas.concat(notJudgedSpans(drawnPoints, w, areas).map(function (s) {
-                /* The word only where there is room for it: at the start, over a tenth of the chart (the
-                   end is where the bands' handles sit). The note under the chart always says it. */
-                return [greyAreaFrom(s[0], 'Not judged',
-                    s[0] === w.start && (s[1] - s[0]) * 10 >= w.end - w.start), { xAxis: s[1] }];
+                return [greyAreaFrom(s[0], 'Not judged', isGreyNamed(s, drawnPoints, w)), { xAxis: s[1] }];
             }));
         }
         if (areas.length && drawn.length) {
@@ -28839,6 +28849,7 @@ WIR.serverKpis = (function () {
         _linePoints: linePoints,
         _outsidePieces: outsidePieces,
         _notJudgedSpans: notJudgedSpans,
+        _isGreyNamed: isGreyNamed,
         _bandAxisBounds: bandAxisBounds,
         _serverTimeAxis: serverTimeAxis,
         _orderBars: orderBars,
