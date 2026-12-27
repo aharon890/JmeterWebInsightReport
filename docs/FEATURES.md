@@ -411,6 +411,9 @@ file and counts right in all of these cases:
   one when it takes no more than a millisecond. A `Login-0` is, when it never took longer or started later in the whole
   run, as in a run of a few loops; the note counts these requests, and a part that none of its name shows to be one. A
   `Login-2` of 1 ms after a `Login` with one redirect is too, without a note.
+- **The hint "Also runs inside" can name one request too many** for a part of a page (a picture in a frame, a redirect of
+  one) when several users load pages at the same moment, because the file does not say whose page such a part belongs to;
+  every number is right, and the report made during the run names the right requests.
 
 **An average of minus some billion milliseconds** comes from JMeter itself, in the run's own report as well. When a user
 is stopped before the first step of a transaction that begins with another transaction, both with **Generate parent
