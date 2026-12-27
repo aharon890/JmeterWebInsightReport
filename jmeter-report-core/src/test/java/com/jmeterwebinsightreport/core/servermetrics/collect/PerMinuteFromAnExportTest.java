@@ -50,6 +50,13 @@ class PerMinuteFromAnExportTest {
         {"a steady 4 a minute", 4, IntStream.range(-4, 20).mapToDouble(i -> 7.5 + 15 * i).toArray()},
     };
 
+    /** As a job that runs by the clock leaves them. */
+    private static final double[] EVERY_MINUTE = {125, 185, 245, 305, 365};
+
+    /** No step said, or one read from another series of the file. */
+    private static final Object[][] UNSAID = {{ServerSource.STEP_ASSUMED, 15_000L}, {ServerSource.STEP_MEASURED, 10_000L},
+            {ServerSource.STEP_MEASURED, 300_000L}};
+
     @TempDir
     Path dir;
 
@@ -292,13 +299,16 @@ class PerMinuteFromAnExportTest {
         double[][] files = {
             {125}, {125, 305}, {125, 175, 305}, {125, 305, 340, 505},
             // As far from each other every time, as a job that runs by the clock.
-            {125, 305, 485}, {125, 185, 245, 305, 365}, {5, 305}, {185, 185, 185, 425},
+            {125, 305, 485}, EVERY_MINUTE, {5, 305}, {185, 185, 185, 425},
             DoubleStream.concat(DoubleStream.of(twelveAt(5)), DoubleStream.of(twelveAt(185))).toArray(),
         };
         StringBuilder wrong = new StringBuilder();
         for (double[] events : files) {
             for (String tool : new String[] {"datadog, no empty rows", "cloudwatch, no empty rows"}) {
                 for (int spacing : new int[] {10, 15, 20, 30, 60}) {
+                    if (tool.startsWith("datadog") && Arrays.equals(events, EVERY_MINUTE) && spacing < 60) {
+                        continue;   // aRateOfEventsAsFarApartReadsAsACoarserExport
+                    }
                     for (String stepFrom : new String[] {ServerSource.STEP_GIVEN, null}) {
                         Export export = new Export(tool, events, spacing, -300, 660);
                         export.stepFrom = stepFrom;
@@ -310,21 +320,46 @@ class PerMinuteFromAnExportTest {
         assertEquals("", wrong.toString());
     }
 
-    /** The same with no step said: 15 s stands in, as often as Datadog's Agent runs a check, and a sum needs none. */
+    /** The same with no step said: 15 s stands in, and a sum is the count of its period, however long that is. */
     @Test
-    void aFileWithoutItsEmptyPeriodsAndNoStepSaidCountsTheEventsToo() throws Exception {
+    void aSumWithoutItsEmptyPeriodsAndNoStepSaidCountsTheEventsToo() throws Exception {
         StringBuilder wrong = new StringBuilder();
         for (double[] events : new double[][] {{125}, {125, 305}, {125, 170, 305}, {125, 305, 345, 505}, {185, 185, 185, 425}}) {
             for (int spacing : new int[] {10, 15, 20, 30, 60}) {
-                for (String tool : new String[] {"datadog, no empty rows", "cloudwatch, no empty rows"}) {
-                    // Rows at 180, 360 and 540 s look like an export every 3 minutes: only --step can say otherwise.
-                    boolean asOneEvery3Minutes = events.length == 4 && events[1] == 305 && spacing == 60;
-                    if (tool.startsWith("cloudwatch") && !asOneEvery3Minutes || spacing == 15) {
-                        Export export = new Export(tool, events, spacing, -300, 660);
-                        export.step = ServerSource.DEFAULT_STEP_MILLIS;
-                        export.stepFrom = ServerSource.STEP_ASSUMED;
-                        wrong.append(notAPlainCount(export, 600, Arrays.toString(events)));
-                    }
+                if (events.length == 4 && events[1] == 305 && spacing == 60) {
+                    continue;   // rows at 180, 360 and 540 s look like an export every 3 minutes: only --step can say otherwise
+                }
+                Export export = new Export("cloudwatch, no empty rows", events, spacing, -300, 660);
+                export.step = ServerSource.DEFAULT_STEP_MILLIS;
+                export.stepFrom = ServerSource.STEP_ASSUMED;
+                wrong.append(notAPlainCount(export, 600, Arrays.toString(events)));
+            }
+        }
+        assertEquals("", wrong.toString());
+    }
+
+    /**
+     * How long a rate was held is not in the file where no step is said, so it is a guess. It must not be a short one: a
+     * count read too low passes a run that should fail, and nobody sees it. Events at random, no rows for the empty periods.
+     */
+    @Test
+    void aRateNobodySaidTheStepOfIsNeverReadTooLow() throws Exception {
+        java.util.Random random = new java.util.Random(700);
+        StringBuilder wrong = new StringBuilder();
+        for (int i = 0; i < 100; i++) {
+            double[] events = random.doubles(1 + random.nextInt(12), 0, 600).map(Math::ceil).map(e -> e - 0.5).sorted().toArray();
+            for (int spacing : new int[] {10, 15, 20, 30, 60}) {
+                for (Object[] step : UNSAID) {
+                    Export export = new Export("datadog, no empty rows", events, spacing, -300, 660);
+                    export.stepFrom = (String) step[0];
+                    export.step = (Long) step[1];
+                    inTheRun(collect(export, 660, config(export, null, null)), 660).forEach((t, read) -> {
+                        int right = countAt(events, t) - countAt(events, t - 60);
+                        if (read < right) {
+                            wrong.append("a row every ").append(spacing).append(" s, step ").append(step[1]).append(' ').append(step[0])
+                                    .append(", row ").append(t).append(": ").append(read).append(", not ").append(right).append('\n');
+                        }
+                    });
                 }
             }
         }
@@ -332,8 +367,97 @@ class PerMinuteFromAnExportTest {
     }
 
     /**
+     * What a rate without its empty rows can't tell from a coarser export, --step or not: events of which half are as far
+     * apart, up to a minute. Read as the coarser export it is a false alarm; read the other way, a steady count would pass
+     * unseen. With its empty rows as 0 it is a plain count.
+     */
+    @Test
+    void aRateOfEventsAsFarApartReadsAsACoarserExport() throws Exception {
+        Predicate moreThanOne = Predicate.of(Predicate.Op.GT, 1);
+        assertEquals("FAIL 6.0", judge(new Export("datadog, no empty rows", EVERY_MINUTE, 10, -300, 660), 600, reducer("max"), moreThanOne));
+        // 40, 160, 40 and 180 s apart, 2 in a minute at the most: a row is 0.1/s for 40 s, and the minute to 90 s holds the
+        // 4 of its last row and half of the 4 before.
+        double[] atRandom = {45, 85, 245, 285, 465};
+        assertEquals("FAIL 6.0", judge(new Export("datadog, no empty rows", atRandom, 10, -300, 660), 600, reducer("max"), moreThanOne));
+        assertEquals("FAIL 2.0", judge(new Export("datadog", atRandom, 10, -300, 660), 600, reducer("max"), moreThanOne));
+        assertEquals("PASS 1.0", judge(new Export("datadog", EVERY_MINUTE, 10, -300, 660), 600, reducer("max"), moreThanOne));
+        assertEquals("PASS 1.0", judge(new Export("cloudwatch, no empty rows", EVERY_MINUTE, 10, -300, 660), 600, reducer("max"), moreThanOne));
+    }
+
+    /**
+     * A steady 12 a minute, a row a minute and never 0, reads 12 whatever is said of the step: one shorter than the rows'
+     * distance, one read from another series, and blank cells between the rows, as Grafana's wide file has them for another
+     * column every 10 seconds. A rate taken to be held for that short a time read 2, and "more than 10" passed.
+     */
+    @Test
+    void aSteadyCountIsNotReadTooLowByAShorterStepOrBlankCells() throws Exception {
+        double[] steady = IntStream.range(-80, 140).mapToDouble(i -> 2.5 + 5 * i).toArray();
+        StringBuilder wrong = new StringBuilder();
+        for (String tool : new String[] {"datadog", "cloudwatch"}) {
+            for (int blankFrom : new int[] {-1, 0, 30}) {   // -1: none; 30: the other column at half past the minute
+                for (Object[] step : new Object[][] {{ServerSource.STEP_GIVEN, 60_000L}, {ServerSource.STEP_GIVEN, 30_000L},
+                        {ServerSource.STEP_GIVEN, 20_000L}, {ServerSource.STEP_GIVEN, 15_000L}, {ServerSource.STEP_GIVEN, 10_000L},
+                        {ServerSource.STEP_MEASURED, 60_000L}, {ServerSource.STEP_MEASURED, 10_000L},
+                        {ServerSource.STEP_ASSUMED, 15_000L}}) {
+                    for (int run : new int[] {60, 600}) {
+                        boolean twoRows = run == 60;
+                        if (twoRows && ServerSource.STEP_GIVEN.equals(step[0]) && !step[1].equals(60_000L)) {
+                            continue;   // two rows keep no distance, and the tester's word is all there is
+                        }
+                        Export export = new Export(tool, steady, 60, twoRows ? 0 : -60, run);
+                        export.stepFrom = (String) step[0];
+                        export.step = (Long) step[1];
+                        export.blankFrom = blankFrom;
+                        String read = judge(export, run, reducer("max"), Predicate.of(Predicate.Op.GT, 10))
+                                + ", " + judge(export, run, reducer("min"), Predicate.of(Predicate.Op.GTE, 12))
+                                + ", " + judge(export, run, reducer("max"), Predicate.of(Predicate.Op.GT, 12));
+                        if (!read.equals("FAIL 12.0, FAIL 12.0, PASS 12.0")) {
+                            wrong.append(tool).append(", run ").append(run).append(" s, step ").append(step[1]).append(' ').append(step[0])
+                                    .append(blankFrom < 0 ? "" : ", blank cells from " + blankFrom + " s").append(": ").append(read).append('\n');
+                        }
+                    }
+                }
+            }
+        }
+        assertEquals("", wrong.toString());
+    }
+
+    /** One or two rows are all a short run's file may hold, also with a row every 2 or 5 minutes: a rate is held all that time. */
+    @Test
+    void aRateOfOneOrTwoRowsReadsItsPaceWhereNoStepIsSaid() throws Exception {
+        double[] steady = IntStream.range(-140, 140).mapToDouble(i -> 2.5 + 5 * i).toArray();
+        for (int spacing : new int[] {60, 120, 300}) {
+            for (Object[] step : UNSAID) {
+                for (int rows = 1; rows <= 2; rows++) {
+                    Export export = new Export("datadog", steady, spacing, 0, spacing * (rows - 1));
+                    export.stepFrom = (String) step[0];
+                    export.step = (Long) step[1];
+                    assertEquals("PASS 12.0", judge(export, 300, reducer("min"), Predicate.of(Predicate.Op.GT, 12)),
+                            rows + " rows every " + spacing + " s, step " + step[1] + " " + step[0]);
+                }
+            }
+        }
+    }
+
+    /** A single 0 shows no period: two OOM kills, 5 minutes apart, and the 0 the tool sent once. */
+    @Test
+    void aSingleEmptyRowDoesNotTakeTheStepsWordAway() throws Exception {
+        for (String tool : new String[] {"datadog, no empty rows", "cloudwatch, no empty rows"}) {
+            for (int spacing : new int[] {10, 60}) {
+                Export export = new Export(tool, new double[] {175, 475}, spacing, -300, 660);
+                IntPredicate gone = export.gone;
+                export.gone = t -> t != 600 && gone.test(t);
+                export.stepFrom = ServerSource.STEP_GIVEN;
+                assertEquals("FAIL 1.0", judge(export, 600, reducer("max"), Predicate.of(Predicate.Op.GTE, 1)), tool + spacing);
+                assertEquals("PASS 1.0", judge(export, 600, reducer("max"), Predicate.of(Predicate.Op.GT, 1)), tool + spacing);
+            }
+        }
+    }
+
+    /**
      * A file with every row in it reads a plain count at every row, whatever is known of its step: said, read from the
-     * rows, not said (15 s), or said wrongly where a row of 0 shows that the file writes its empty periods.
+     * rows, not said (15 s), or said wrongly: up to a minute, and beyond it where a row of 0 shows that the file writes its
+     * empty periods.
      */
     @Test
     void aFileWithEveryRowReadsAPlainCountWhateverTheStep() throws Exception {
@@ -353,14 +477,15 @@ class PerMinuteFromAnExportTest {
                 for (int spacing : new int[] {5, 10, 15, 30, 60, 120}) {
                     for (String tool : new String[] {"telegraf", "datadog", "cloudwatch"}) {
                         Object[][] steps = {{ServerSource.STEP_GIVEN, spacing * 1000L}, {ServerSource.STEP_MEASURED, spacing * 1000L},
-                                {ServerSource.STEP_ASSUMED, 15_000L}, {ServerSource.STEP_GIVEN, 5_000L}};
+                                {ServerSource.STEP_ASSUMED, 15_000L}, {ServerSource.STEP_GIVEN, 5_000L}, {ServerSource.STEP_MEASURED, 5_000L}};
                         for (Object[] step : steps) {
                             Export export = new Export(tool, events, spacing, -360, run + 60);
                             export.stepFrom = (String) step[0];
                             export.step = (Long) step[1];
                             boolean anEmptyRow = IntStream.rangeClosed(-360 / spacing, (run + 60) / spacing)
                                     .anyMatch(i -> countAt(events, i * spacing) == countAt(events, (i - 1) * spacing));
-                            if (export.step == spacing * 1000L || export.stepFrom.equals(ServerSource.STEP_ASSUMED) || anEmptyRow) {
+                            if (spacing <= 60 || !export.stepFrom.equals(ServerSource.STEP_GIVEN) || export.step == spacing * 1000L
+                                    || anEmptyRow) {
                                 wrong.append(notAPlainCount(export, run, Arrays.toString(events)));
                                 checked++;
                             }
@@ -563,6 +688,7 @@ class PerMinuteFromAnExportTest {
         private long step;           // the source's, and who said it
         private String stepFrom;
         private IntUnaryOperator off = t -> 0;   // how many ms a row lies off its time
+        private int blankFrom = -1;              // blank cells every 10 or 60 s, for another column's rows; -1: none
 
         Export(String tool, double[] events, int spacing, int from, int to) {
             this.tool = tool;
@@ -643,6 +769,12 @@ class PerMinuteFromAnExportTest {
                     rows.append("Requests,,").append(grown);
             }
             rows.append('\n');
+        }
+        for (int t = export.blankFrom; export.blankFrom >= 0 && t <= export.to; t += export.blankFrom == 0 ? 10 : 60) {
+            if (t % export.spacing != 0) {
+                rows.append(START + t * 1000L).append(",web,").append(export.tool().equals("datadog") ? "shop.requests" : "Requests")
+                        .append(",,\n");
+            }
         }
         Files.writeString(dir.resolve("export.csv"), rows);
         Map<ServerSource.Type, SeriesSource> readers = new EnumMap<>(ServerSource.Type.class);

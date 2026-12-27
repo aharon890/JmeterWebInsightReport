@@ -280,10 +280,19 @@ row every 10, 15, 30 or 60 seconds. What follows from that:
   5 and at 35 seconds, then read 2 from the first of them on, and 1 and later 2 with the minute before in the file. And the
   first row of a running total has nothing before it to count from: a deadlock at 3 seconds is not seen in a file whose
   first row is at 7.
-- **Give `--step` when the file leaves out the periods with no event** (or have them written as 0). The rows of such a file
-  are as far apart as its events, so only `--step` says how long a period is: the `60` of Datadog's `.rollup(sum, 60)`.
-  Keep it when `wir-collect` says that the points are further apart. Without it the period is a guess: the distance
-  between the events where it is always the same, else 15 seconds. In the first minute such a file begins at its first row.
+- **Have the periods with no event written as 0, and give `--step`.** A file that leaves them out has rows as far apart as
+  its events, so only `--step` says how long a period is: the `60` of Datadog's `.rollup(sum, 60)`. Without it a rate
+  goes by the distance between its events and reads too high: one deadlock reads 6 from rows of 10 seconds. A sum can read
+  too low, where its events are evenly far apart or another metric of the file has a longer period. In the first minute
+  such a file begins at its first row.
+- One kind of export can't be told apart even with `--step`: a rate without those periods, where at least two of the
+  distances between its rows, and half of them all, are the same and no longer than a minute. One slow query every 60
+  seconds, from rows of 10 seconds, looks like an export of a row a minute and reads 6 instead of 1. A handful of events at
+  random can fall like that too. The number is then too high, never too low. Export the periods with no event too, as 0; a
+  blank cell is not enough.
+- **A `--step` shorter than the export's period** can read a rate too low, where the rows are more than a minute apart or
+  there are only two: 15 seconds, given for a row every 5 minutes, read 3 instead of 12. `wir-collect` says when the points
+  are further apart than `--step`. Keep yours only if the file leaves out the periods with no event.
 - A gap in the rows of a rate or a sum counts as no event. A running total has the gap's events in the next row, spread
   evenly over the gap.
 - An event counts for the minute after it, so one in the last minute of the ramp-up is still in the first judged rows.

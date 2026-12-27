@@ -171,35 +171,50 @@ class ConversionTest {
         String assumed = ServerSource.STEP_ASSUMED;
         // One spacing at least twice and in at least half of the gaps: whatever the step says.
         TreeMap<Long, Double> kept = rows(0, 1, 20_000, 1, 40_000, 1, 90_000, 1);
-        assertPeriods(20_000, 20_000, kept, given, 15_000);
-        assertPeriods(20_000, 20_000, kept, assumed, 15_000);
-        // Two rows 3 minutes apart, and three that keep no spacing: the step.
+        assertPeriods(20_000, 10_000, 20_000, kept, given, 10_000);
+        assertPeriods(20_000, 20_000, 20_000, kept, given, 15_000);
+        assertPeriods(20_000, 20_000, 20_000, kept, assumed, 15_000);
+        assertPeriods(20_000, 20_000, 20_000, kept, measured, 10_000);
+        // Two rows 3 minutes apart, and three that keep no spacing: the step the tester gave.
         TreeMap<Long, Double> two = rows(0, 1, 180_000, 1);
         TreeMap<Long, Double> three = rows(0, 1, 50_000, 1, 180_000, 1);
-        for (String from : new String[] {given, measured, null}) {
-            assertPeriods(10_000, 10_000, two, from, 10_000);
-            assertPeriods(10_000, 10_000, three, from, 10_000);
+        for (String from : new String[] {given, null}) {
+            assertPeriods(10_000, 10_000, 10_000, two, from, 10_000);
+            assertPeriods(10_000, 10_000, 10_000, three, from, 10_000);
         }
-        // Nobody said it: a rate per second takes the rows' word still, a count no more than a minute of it.
-        assertPeriods(15_000, 180_000, two, assumed, 15_000);
-        assertPeriods(15_000, 50_000, three, assumed, 15_000);
-        assertPeriods(60_000, 60_000, rows(0, 1, 60_000, 1), assumed, 15_000);
-        assertPeriods(60_000, 60_000, rows(0, 1, 60_000, 1), null, 0);
-        assertPeriods(59_990, 59_990, rows(0, 1, 59_990, 1, 120_001, 1), assumed, 15_000);
-        assertPeriods(10_000, 10_004, rows(0, 1, 10_004, 1, 20_008, 0), given, 10_000);
+        // Nobody said it: a rate and a sum per second take the rows' word still, a sum's count no more than a minute of it.
+        assertPeriods(180_000, 15_000, 180_000, two, assumed, 15_000);
+        assertPeriods(50_000, 15_000, 50_000, three, assumed, 15_000);
+        assertPeriods(60_000, 60_000, 60_000, rows(0, 1, 60_000, 1), assumed, 15_000);
+        assertPeriods(60_000, 60_000, 60_000, rows(0, 1, 60_000, 1), null, 0);
+        assertPeriods(59_990, 59_990, 59_990, rows(0, 1, 59_990, 1, 120_001, 1), assumed, 15_000);
+        // Read from another series: no word on this rate, which must not read too low.
+        assertPeriods(180_000, 10_000, 10_000, two, measured, 10_000);
+        assertPeriods(50_000, 10_000, 10_000, three, measured, 10_000);
+        assertPeriods(10_000, 10_000, 10_004, rows(0, 1, 10_004, 1, 20_008, 0), given, 10_000);
+        // One row alone: the step the tester gave; else a minute for a rate.
+        assertPeriods(20_000, 20_000, 20_000, rows(0, 1), given, 20_000);
+        assertPeriods(60_000, 15_000, 15_000, rows(0, 1), assumed, 15_000);
         // A 0 or an empty cell: the file writes the periods with no event, so its rows are its periods.
-        assertPeriods(180_000, 180_000, rows(0, 1, 180_000, 0), given, 10_000);
-        assertPeriods(60_000, 60_000, rows(0, 1, 60_000, null, 180_000, 1), given, 10_000);
-        // As far apart every time: the step the tester gave, if the distance is a whole number of steps.
+        assertPeriods(180_000, 180_000, 180_000, rows(0, 1, 180_000, 0), assumed, 15_000);
+        assertPeriods(180_000, 60_000, 60_000, rows(0, 1, 60_000, null, 180_000, 1), measured, 10_000);
+        // An empty cell is one of the export's periods for a sum; for a rate it may be another column's.
+        assertPeriods(60_000, 10_000, 10_000, rows(0, 1, 10_000, null, 20_000, null, 60_000, 1, 120_000, 1), given, 30_000);
+        // As far apart every time: the step the tester gave, beyond a minute, if the distance is a whole number of steps
+        // and no row is empty.
         TreeMap<Long, Double> even = rows(0, 1, 180_000, 1, 360_000, 1);
-        assertPeriods(10_000, 180_000, even, given, 10_000);
-        assertPeriods(180_000, 180_000, even, given, 25_000);
-        assertPeriods(180_000, 180_000, even, given, 300_000);
-        assertPeriods(180_000, 180_000, even, measured, 10_000);
-        assertPeriods(180_000, 180_000, rows(0, 1, 180_000, 1, 360_000, 0), given, 10_000);
+        assertPeriods(10_000, 10_000, 180_000, even, given, 10_000);
+        assertPeriods(180_000, 180_000, 180_000, even, given, 25_000);
+        assertPeriods(180_000, 180_000, 180_000, even, given, 300_000);
+        assertPeriods(180_000, 180_000, 180_000, even, measured, 10_000);
+        assertPeriods(180_000, 180_000, 180_000, rows(0, 1, 180_000, 1, 360_000, 0), given, 10_000);
+        // A single 0 shows no period where the rows keep no spacing.
+        assertPeriods(10_000, 10_000, 120_000, rows(0, 1, 300_000, 1, 420_000, 0), given, 10_000);
     }
 
-    private static void assertPeriods(long count, long perSecond, TreeMap<Long, Double> rows, String stepFrom, long step) {
+    /** The period of a rate's count, of a sum's count and of a sum per second. */
+    private static void assertPeriods(long rate, long count, long perSecond, TreeMap<Long, Double> rows, String stepFrom, long step) {
+        assertEquals(rate, Conversion.ratePeriod(rows, step, stepFrom), "a rate's, step " + step + " " + stepFrom);
         assertEquals(count, Conversion.period(rows, step, stepFrom, true), "a count's, step " + step + " " + stepFrom);
         assertEquals(perSecond, Conversion.period(rows, step, stepFrom, false), "a sum's per second, step " + step + " " + stepFrom);
     }

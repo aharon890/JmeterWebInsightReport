@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
+import java.util.Objects;
 import java.util.TreeMap;
 
 /**
@@ -125,7 +126,8 @@ final class Conversion {
      */
     static TreeMap<Long, Double> countInTheMinute(NavigableMap<Long, Double> rows, ToolName.Kind kind, double scale,
                                                   long step, String stepFrom, long runStart, long runEnd) {
-        long period = kind == ToolName.Kind.COUNTER ? 0 : period(rows, step, stepFrom, true);
+        long period = kind == ToolName.Kind.RATE ? ratePeriod(rows, step, stepFrom)
+                : kind == ToolName.Kind.COUNTER ? 0 : period(rows, step, stepFrom, true);
         if (kind == ToolName.Kind.GAUGE || (kind != ToolName.Kind.COUNTER && period <= 0)) {
             return toCatalogueUnit(rows, kind, scale, step, stepFrom);
         }
@@ -208,35 +210,62 @@ final class Conversion {
     }
 
     /**
-     * The export's period for one instance, in milliseconds. Its rows tell it, by the spacing they keep, where the file
-     * has a row for a period with no event (a 0 or a gap's), or where one spacing is at least half of all
+     * The period of an export of sums for one instance, in milliseconds. Its rows tell it, by the spacing they keep, where
+     * the file has a row for a period with no event (a 0 or a gap's), or where one spacing is at least half of all
      * ({@link Coverage#readableSpacingMillis}). A file that leaves those periods out has rows as far apart as its events:
-     * two deadlocks 3 minutes apart don't make a period of 3 minutes, and a rate held for that long read 6. The step is
-     * the period then.
+     * two of them 3 minutes apart don't make a period of 3 minutes. The step is the period then.
      *
      * <p>For a {@code count}, a step the tester gave also wins where the rows are only {@linkplain #aHair a hair} off it,
-     * and over a spacing of several steps when no row is empty: events as far apart every time, as a job run by the clock
-     * leaves them. Where nobody said the step (15 s stands in), the spacing is still taken for the period, for a count only
-     * up to a minute and if every row keeps it: the two rows of a short run.
+     * where they keep no spacing (a single 0 among them shows none), and over a spacing of several steps when no row is
+     * empty: events as far apart every time, as a job run by the clock leaves them. Where nobody said the step (15 s stands
+     * in), the spacing is still taken for the period, for a count only up to a minute and if every row keeps it: the two
+     * rows of a short run.
      */
     static long period(NavigableMap<Long, Double> rows, long step, String stepFrom, boolean count) {
         long spacing = Coverage.mostCommonSpacing(rows.keySet());   // 0 with fewer than two rows
         if (spacing <= 0) {
             return step;
         }
-        boolean said = count && step > 0 && (stepFrom == null || ServerSource.STEP_GIVEN.equals(stepFrom));
-        if (said && Math.abs(spacing - step) <= aHair(step)) {
+        boolean said = count && given(step, stepFrom);
+        long kept = Coverage.readableSpacingMillis(Collections.singletonList(rows.keySet()));
+        if (said && (kept == 0 || Math.abs(spacing - step) <= aHair(step))) {
             return step;
         }
         if (rows.values().stream().anyMatch(v -> v == null || v == 0)) {
             return spacing;
         }
-        long kept = Coverage.readableSpacingMillis(Collections.singletonList(rows.keySet()));
         if (kept > 0) {
             return said && step < kept && kept % step == 0 ? step : kept;
         }
         boolean even = rows.lastKey() - rows.firstKey() <= (rows.size() - 1) * (spacing + aHair(spacing));
         boolean unsaid = step <= 0 || ServerSource.STEP_ASSUMED.equals(stepFrom);
         return unsaid && (!count || (spacing <= A_MINUTE && even)) ? spacing : step;
+    }
+
+    /**
+     * How long a rate's row stands for, in milliseconds, for a count: a rate times a time that is too short is a count too
+     * low, and a run that should fail passes unseen. So the spacing its rows with a value keep is the period up to a minute,
+     * whatever the step says: a step of 10 s on a row a minute read 2 for 12. A blank cell says nothing, as Grafana's wide
+     * file has one in every row of another column. In a file without its empty periods, events half of which are as far
+     * apart can't be told from such an export, and read too high.
+     *
+     * <p>Beyond a minute, and where the rows keep no spacing, the step the tester gave is the period, as in
+     * {@link #period}: two deadlocks 3 minutes apart read 6 by their distance. Where the tester gave none it is the rows'
+     * spacing, and a minute for one row alone: too high rather than too low.
+     */
+    static long ratePeriod(NavigableMap<Long, Double> rows, long step, String stepFrom) {
+        TreeMap<Long, Double> read = new TreeMap<>(rows);
+        read.values().removeIf(Objects::isNull);
+        long kept = Coverage.readableSpacingMillis(Collections.singletonList(read.keySet()));
+        if (given(step, stepFrom)) {
+            return kept > 0 && kept <= A_MINUTE && Math.abs(kept - step) > aHair(step) ? kept : period(read, step, stepFrom, true);
+        }
+        long spacing = Coverage.mostCommonSpacing(read.keySet());
+        return spacing > 0 ? spacing : A_MINUTE;
+    }
+
+    /** Whether the step is the tester's word. A source that doesn't say who gave it is taken to hold that ({@link Coverage#spacingFor}). */
+    private static boolean given(long step, String stepFrom) {
+        return step > 0 && (stepFrom == null || ServerSource.STEP_GIVEN.equals(stepFrom));
     }
 }

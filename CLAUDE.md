@@ -1226,9 +1226,10 @@ tool: a catalogue metric is looked up under the tool's name first and converted 
 `names` entry (`collect/Conversion`: `gauge`, `counter`, `rate` or `sum-per-period`, times `scale`,
 per instance and before the window is clipped, so a counter's first rate uses the row before the
 run; a `/min` metric is counted over the 60 s before each row, `countInTheMinute`, never a speed multiplied up; in the
-run's first minute that reaches back before the run, up to what the first minute held; a file that leaves out the periods
-with no event takes its period from the step, `Conversion.period`; `PerMinuteFromAnExportTest` holds all of it against a
-plain count of the events), then under the catalogue's own name, unconverted. With neither, a tool the catalogue declares
+run's first minute that reaches back before the run, up to what the first minute held; an export's period is the
+spacing its rows keep, else the step the tester gave (`Conversion.period`, and for a rate `ratePeriod`: what isn't known
+must not read too low, a pass nobody sees); `PerMinuteFromAnExportTest` holds it against a plain count of the events),
+then under the catalogue's own name, unconverted. With neither, a tool the catalogue declares
 `null` for, or does not name, fails the series by name. A custom query is never converted. The
 payload records `sources[].from` and `series[].readAs`, and the tool enters the `collectionId`
 only when present, so a collection without `--from` keeps its id.

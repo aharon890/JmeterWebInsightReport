@@ -633,15 +633,16 @@ public final class WirCollect {
     }
 
     /**
-     * {@link #spacingWarning}'s sentence. A count per minute read from a rate or a sum (scale 60) may come from a file
-     * that leaves out the periods with no event: its rows are then as far apart as the events, and the step is right
-     * (F-700).
+     * {@link #spacingWarning}'s sentence. A count per minute read from a rate or a sum (scale 60) goes by the step too
+     * where the rows don't tell the period, and a step too short reads a rate too low. But the file may leave out the
+     * periods with no event: its rows are then as far apart as the events, and the step is right (F-700).
      */
     private static String spacingSentence(String name, long spacing, long stepMillis, ServerMetricsPayload.SeriesRecord s) {
         ServerMetricsPayload.ReadAs as = s.getReadAs();
         boolean count = as != null && as.getScale() == 60 && !ToolName.Kind.COUNTER.key().equals(as.getKind());
         return name + " points are " + stepText(spacing) + " apart but --step is " + stepText(stepMillis)
-                + " - coverage counts " + stepText(stepMillis) + " slots; pass --step " + stepText(spacing)
+                + " - coverage counts " + stepText(stepMillis) + " slots"
+                + (count ? ", and the count per minute may go by them" : "") + "; pass --step " + stepText(spacing)
                 + (count ? ", or keep " + stepText(stepMillis) + " if the file leaves out the periods with no event" : "");
     }
 
