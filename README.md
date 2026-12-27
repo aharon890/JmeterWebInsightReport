@@ -248,7 +248,7 @@ A `WARNING` also says for how many transactions and requests the results file le
 run or in the baseline ([known gaps](docs/FEATURES.md#transaction-controller-hierarchy)). Another one names the
 transactions for which JMeter wrote a huge negative time because users were stopped at their start: the average is wrong
 then, an assert on it can pass that should fail, and the warning does not change the exit code. A listener run has that one on the
-console too.
+console too, but the baseline's only in `jmeter.log`.
 
 `INCOMPLETE`, `FAILED` and a client `CONFIG ERROR` exit non-zero by default, `SERVER NOT JUDGED` never
 does; `-Jwebinsight.report.failonerror=false` makes them exit 0. A server problem has its own switch:

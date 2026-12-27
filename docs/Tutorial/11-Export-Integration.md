@@ -754,7 +754,7 @@ A `WARNING` also says for how many transactions and requests the results file le
 run or in the baseline ([known gaps](../FEATURES.md#transaction-controller-hierarchy)). Another one names the
 transactions for which JMeter wrote a huge negative time because users were stopped at their start: the average is wrong
 then, an assert on it can pass that should fail, and the warning does not change the exit code. A listener run has that one on the
-console too.
+console too, but the baseline's only in `jmeter.log`.
 
 Every line WIR prints on the console spells its typography in ASCII, so a Windows console's code page cannot turn
 it into a byte a CI log cannot read: a reason's em dash prints as ` - `, `≥` as `>=` and the criteria's middle dot

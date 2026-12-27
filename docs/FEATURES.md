@@ -420,11 +420,12 @@ end of the test can do that, and so can a plan that stops the user there, for ex
 report shows the numbers as JMeter's reports do. So the average, the minimum and the standard deviation of that
 transaction are wrong, and those of the whole run too when no other transaction with a parent sample is around it. One
 such row is enough, however long the test was. A note under the summary and a `WARNING` on the console name each such
-transaction and its number of rows; of a baseline, the Compare tab and the console say it. An assert judges the number
-that the report shows: a limit such as "average at most 500 ms" then passes whatever the run did and stops no build,
-also with `webinsight.report.failonassert=true`. The warning does not change the exit code. Put such a limit on the
-median or a percentile, which a few of these rows hardly move. When many of a transaction's rows are like this, as in a
-short run, its median and percentiles are wrong as well.
+transaction and its number of rows (the Rebuild button writes the warning to `jmeter.log`). The Compare tab says the
+same of a baseline, and so does a `WARNING`: on the console of `jmeter -g`, and otherwise in `jmeter.log`. An assert
+judges the number that the report shows: a limit such as "average at most 500 ms" then passes whatever the run did and
+stops no build, also with `webinsight.report.failonassert=true`. The warning does not change the exit code. Put such a
+limit on the median or a percentile, which a few of these rows hardly move. When many of a transaction's rows are like
+this, as in a short run, its median and percentiles are wrong as well.
 
 When transactions are nested,
 the Summary tab says that each one counts once, as JMeter's Aggregate Report in the test plan counts it:
@@ -1358,7 +1359,8 @@ The greppable markers, one line each:
 A `WARNING` also says for how many transactions and requests the results file leaves open what ran inside them, in this
 run or in the baseline ([known gaps](#transaction-controller-hierarchy)). Another one names the transactions for which
 JMeter wrote a huge negative time because users were stopped at their start: the average is wrong then, an assert on it
-can pass that should fail, and the warning does not change the exit code. A listener run has that one on the console too.
+can pass that should fail, and the warning does not change the exit code. A listener run has that one on the console too, but
+the baseline's only in `jmeter.log`.
 
 `CONFIG ERROR` deliberately arrives with a complete report rather than instead of one — the
 report is where you diagnose the config, and its Asserts tab opens on a banner naming each rule
