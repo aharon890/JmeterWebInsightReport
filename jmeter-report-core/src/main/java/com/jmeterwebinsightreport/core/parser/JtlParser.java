@@ -8,8 +8,8 @@ import com.jmeterwebinsightreport.core.stats.LiveStatisticsEngine;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.*;
-import java.nio.charset.StandardCharsets;
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -39,9 +39,6 @@ public class JtlParser {
      *  header, or validateHeaders rejects the file with a misleading "Missing required JTL
      *  column: timeStamp". Written as a code point so the source encoding cannot alter it. */
     private static final char BOM = (char) 0xFEFF;
-
-    /** Safety valve: an unbalanced quote in a malformed file must not swallow the whole file. */
-    private static final int MAX_LINES_PER_RECORD = 1000;
 
     /** How many skipped rows to name individually before summarising. */
     private static final int MAX_REPORTED_ERRORS = 3;
@@ -120,18 +117,18 @@ public class JtlParser {
         int transactionsNotKnown;
         List<String> firstErrors = new ArrayList<>(MAX_REPORTED_ERRORS);
 
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(new FileInputStream(jtlFile), StandardCharsets.UTF_8))) {
+        try (RecordReader reader = new RecordReader(jtlFile)) {
 
-            String headerLine = readRecord(reader);
-            if (headerLine == null) {
+            List<String> header = reader.next();
+            if (header == null) {
                 throw new IOException("Empty JTL file: " + jtlFile);
             }
-            headerLine = stripBom(headerLine);
+            String headerLine = stripBom(RecordReader.joined(header));
             rejectXmlJtl(headerLine, jtlFile);
 
             Map<String, Integer> headers = parseHeaders(headerLine);
             validateHeaders(headers);
+            reader.setHeaders(headers);
 
             int colTimestamp = headers.get("timeStamp");
             int colElapsed = headers.get("elapsed");
@@ -169,7 +166,7 @@ public class JtlParser {
             int expectedColumns = headers.size();
             List<String> physicalLines;
             long recordNum = 1;
-            while ((physicalLines = readRecordLines(reader)) != null) {
+            while ((physicalLines = reader.next()) != null) {
                 String record = String.join("\n", physicalLines);
                 long firstLineNum = recordNum + 1;
                 recordNum += physicalLines.size();
@@ -501,14 +498,6 @@ public class JtlParser {
     }
 
     /**
-     * Read one logical CSV record. A quoted field may contain newlines (JMeter writes
-     * multi-line assertion text and response messages), in which case the record spans
-     * several physical lines; reading line-by-line split those into phantom samples whose
-     * columns were all shifted.
-     *
-     * @return the record with embedded newlines preserved, or null at end of file
-     */
-    /**
      * The transactions' rows of the file and which of them generated a parent sample, and which rows are a part of the request
      * before them: a first reading of the file. It splits no record long before the first that may be one of those.
      */
@@ -516,18 +505,18 @@ public class JtlParser {
             throws IOException {
         TransactionKinds kinds = new TransactionKinds(headers.containsKey("IdleTime"), timestampIsStart);
         KindsColumns columns = new KindsColumns(headers, timestampIsStart);
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(new FileInputStream(jtlFile), StandardCharsets.UTF_8))) {
-            readRecordLines(reader);   // the header
+        try (RecordReader reader = new RecordReader(jtlFile)) {
+            reader.next();   // the header
+            reader.setHeaders(headers);
             boolean found = false;
             // The last records before it: among them is the request that it is named after
             Deque<List<String>> before = new ArrayDeque<>();
             int line = 1;
             List<String> lines;
-            while ((lines = readRecordLines(reader)) != null) {
+            while ((lines = reader.next()) != null) {
                 line += lines.size();
                 if (!found) {
-                    String record = joined(lines);
+                    String record = RecordReader.joined(lines);
                     found = record.contains(TransactionRows.MARKER) || FirstSubResults.mayBeIn(record);
                     before.addLast(lines);
                     if (!found) {
@@ -589,7 +578,7 @@ public class JtlParser {
 
         /** The record of these lines, or the record of each when they are none together. */
         void read(List<String> lines, int first, TransactionKinds kinds) {
-            TransactionKinds.Row row = read(joined(lines), first);
+            TransactionKinds.Row row = read(RecordReader.joined(lines), first);
             if (row != null) {
                 kinds.read(row);
             } else if (lines.size() > 1) {
@@ -622,58 +611,6 @@ public class JtlParser {
                 return null;
             }
         }
-    }
-
-    private static String readRecord(BufferedReader reader) throws IOException {
-        List<String> lines = readRecordLines(reader);
-        return lines == null ? null : joined(lines);
-    }
-
-    private static String joined(List<String> lines) {
-        return lines.size() == 1 ? lines.get(0) : String.join("\n", lines);
-    }
-
-    /**
-     * Read the physical lines that make up one logical CSV record.
-     *
-     * <p>The caller gets the individual lines, not just the joined text, because the join is a
-     * heuristic: a line with an odd number of quotes is <em>assumed</em> to open a quoted field
-     * that a later line closes. A single stray quote in an otherwise ordinary row therefore
-     * absorbs the following well-formed rows. Handing back the lines lets the caller parse them
-     * separately when the joined record turns out not to be a record at all, instead of
-     * discarding hundreds of valid samples as "one malformed row".
-     *
-     * @return the record's physical lines, or null at end of file
-     */
-    private static List<String> readRecordLines(BufferedReader reader) throws IOException {
-        String line = reader.readLine();
-        if (line == null) {
-            return null;
-        }
-        List<String> lines = new ArrayList<>(1);
-        lines.add(line);
-        if (isBalanced(line)) {
-            return lines;
-        }
-
-        String next;
-        while (lines.size() < MAX_LINES_PER_RECORD && (next = reader.readLine()) != null) {
-            lines.add(next);
-            if (!isBalanced(next)) {
-                // This line closes the open quote (an odd count flips the state back).
-                break;
-            }
-        }
-        return lines;
-    }
-
-    /** True when the line has an even number of quote characters, i.e. no field left open. */
-    private static boolean isBalanced(String line) {
-        int quotes = 0;
-        for (int i = 0; i < line.length(); i++) {
-            if (line.charAt(i) == '"') quotes++;
-        }
-        return (quotes & 1) == 0;
     }
 
     private Map<String, Integer> parseHeaders(String headerLine) {

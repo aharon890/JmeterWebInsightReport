@@ -479,6 +479,62 @@ class JtlParserTest {
         assertNotNull(findSampler(data, "GET /before"));
     }
 
+    /**
+     * F-865: a JMeter that is killed leaves half a line, and the next run with the same results file goes on in it. Wherever
+     * the line is cut, every whole row behind it is read, one with a message of several lines too, and each once.
+     */
+    @Test
+    void parse_aRowCutByAKilledRunCostsNoOtherRow() throws IOException {
+        String transaction = "\"Number of samples in transaction : 2, number of failing samples : 0\"";
+        String cut = row(1700000001000L, "CUT", transaction);
+        String glued = row(1700000060000L, "GLUED", transaction);
+        String longMessage = "\"expected \"\"a, b\"\"\nbut was\n\"\"c\"\"\"";
+        for (String next : new String[]{"OK", transaction, longMessage}) {
+            for (int at = 1; at < cut.length(); at++) {
+                StringBuilder jtl = new StringBuilder(HEADER).append("\n");
+                jtl.append(row(1700000000000L, "GOOD", transaction)).append("\n");
+                jtl.append(cut, 0, at).append(glued).append("\n");
+                jtl.append(row(1700000061000L, "GOOD", next)).append("\n");
+                for (int i = 0; i < 6; i++) {
+                    jtl.append(row(1700000062000L + 3 * i, "GOOD", "OK")).append("\n");
+                    jtl.append(row(1700000062001L + 3 * i, "GOOD", transaction)).append("\n");
+                    jtl.append(row(1700000062002L + 3 * i, "GOOD", i % 2 == 0 ? longMessage : "OK")).append("\n");
+                }
+                String where = "cut at " + at + ", then " + next + ": " + cut.substring(0, at);
+
+                ReportData data = new JtlParser().parse(writeJtl("killed.jtl", jtl.toString()), "Killed");
+
+                long good = data.getSamplerStatistics().stream().filter(r -> r.getSamplerName().equals("GOOD"))
+                        .mapToLong(SamplerStatistics::getSampleCount).sum();
+                assertEquals(20, good, where);
+                assertTrue(data.getSamplerStatistics().stream().mapToLong(SamplerStatistics::getSampleCount).sum() <= 21, where);
+            }
+        }
+    }
+
+    /** Two of them one behind the other, and one as the last line of the file. */
+    @Test
+    void parse_severalRowsCutInsideTheirQuotes() throws IOException {
+        String half = "1700000001000,100,CUT,200,\"Number of samples in transaction : 1, number of ";
+        StringBuilder jtl = new StringBuilder(HEADER).append("\n");
+        jtl.append(row(1700000000000L, "GOOD", "OK")).append("\n");
+        jtl.append(half).append(row(1700000060000L, "GLUED", "OK")).append("\n");
+        jtl.append(half).append(row(1700000060000L, "GLUED", "OK")).append("\n");
+        for (int i = 0; i < 1500; i++) {
+            jtl.append(row(1700000062000L + i, "GOOD", i % 7 == 0 ? "\"a, b\"" : "OK")).append("\n");
+        }
+        jtl.append(half).append(row(1700000070000L, "GLUED", "OK")).append("\n");
+        for (int i = 0; i < 10; i++) {
+            jtl.append(row(1700000072000L + i, "GOOD", "OK")).append("\n");
+        }
+        jtl.append(half);
+
+        ReportData data = new JtlParser().parse(writeJtl("killed-often.jtl", jtl.toString()), "Killed");
+
+        assertEquals(1511, findSampler(data, "GOOD").getSampleCount());
+        assertTrue(data.getMetadata().getTotalSamples() <= 1514, "and " + data.getMetadata().getTotalSamples() + " in all");
+    }
+
     @Test
     void parse_genuineMultilineFieldIsStillOneRecord() throws IOException {
         // The recovery path must not break the case the line joining exists for.
