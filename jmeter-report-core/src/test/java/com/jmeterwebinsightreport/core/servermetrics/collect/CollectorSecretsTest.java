@@ -195,6 +195,17 @@ class CollectorSecretsTest {
                 assertNoPieceOf(MARKER, query.problem(), placeholder + ", the refused query's sentence");
             }
         }
+        // The closing brace forgotten: the address is no URL then, and the sentence that said so held it whole (F-831)
+        for (String address : new String[] {"http://127.0.0.1:9/${secret.%s/api/v1", "http://127.0.0.1:9/api/v1/${secret.%s",
+                "http://127.0.0.1:9/${Secret.%s/api/v1", "http://127.0.0.1:9/${%s/api/v1", "http://${secret.%s:9/api/v1",
+                "${secret.%s/api/v1", "http://127.0.0.1:9/${secret.%s/${run.runId}/api/v1"}) {
+            Written url = collect(String.format(address, MARKER), new LinkedHashMap<>(), null);
+            assertEquals("FAILED", url.status, address);
+            assertNoPieceOf(MARKER, url.all(), address);
+            assertTrue(url.error.contains("has no closing brace"), url.error);
+        }
+        assertNoPieceOf(MARKER, String.valueOf(Interpolation.resolve("up{t=\"${secret." + MARKER + "\"}", nothingDeclared(),
+                Interpolation.Site.QUERY).problem()), "the refused query's sentence");
         // A query's own mistake is still named: it stands in the rules file, and no token belongs there
         assertTrue(Interpolation.resolve("up{c=\"${evn.cluster}\"}", nothingDeclared(), Interpolation.Site.QUERY).problem()
                 .startsWith("${evn.cluster} is not a placeholder"));

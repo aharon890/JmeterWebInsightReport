@@ -139,6 +139,11 @@ public final class Interpolation {
                     + "source as a "
                     + "literal and match nothing", secretsUsed);
         }
+        // With its brace forgotten a placeholder is none, and the address would be written with what stands in it
+        if (site == Site.URL ? out.indexOf("${") >= 0 : MEANT_AS_SECRET.matcher(out).find()) {
+            return new Result(null, "a ${...} has no closing brace; it is not repeated here, because it may hold a secret",
+                    secretsUsed);
+        }
         return new Result(out.toString(), null, secretsUsed);
     }
 }
