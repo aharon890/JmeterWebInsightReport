@@ -545,6 +545,22 @@ class TransactionKindsTest {
         assertEquals(HOLDS_THE_NEXT, kinds.of(others[1]));
     }
 
+    /** Without the bytes too there are only the times: those of "Visit" add up every time, those of "Checkout" do not. */
+    @Test
+    void withoutIdleTimeAndBytesStepsAreKnownByTimesThatAlwaysAddUp() {
+        kinds = new TransactionKinds(false, true);
+        int[] visits = new int[2];
+        for (int i = 0; i < 2; i++) {
+            visits[i] = transaction("Visit", 1, 1000 + 1000 * i, 2 + i, 0, 0);
+            row("TG 1-1", "Order", 1040 + 1000 * i, 2 + i, 0);
+            transaction("Checkout", 1, 1100 + 1000 * i, 2, 0, 0);
+            row("TG 1-1", "Pay", 1140 + 1000 * i, 5, 0);
+        }
+        kinds.done();
+        assertEquals(HOLDS_THE_NEXT, kinds.of(visits[0]));
+        assertEquals(HOLDS_THE_NEXT, kinds.of(visits[1]));
+    }
+
     private int checkoutBesideALongRequest(long earlier) {
         row("TG 1-2", "Search", 900, 600, 7);
         int checkout = transaction("Checkout", 2, 1000, 20, 1, 9);

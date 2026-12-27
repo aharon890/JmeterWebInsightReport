@@ -383,7 +383,9 @@ file and counts right in all of these cases:
   (`jmeter.save.saveservice.subresults=false`), a file does not have the steps of a transaction with a parent sample. WIR
   sees that when more transactions lack their steps than seem to have them, so not always: where the next row mostly took as
   long as the transaction and has as many bytes, as when all of them take 0 ms, that row is read as its step and is missing
-  from the totals, mostly without a note. Keep both settings on, as they are by default.
+  from the totals, mostly without a note. The other way round, a file that has the steps can be taken for one without them,
+  and they are counted twice, with the note: when transactions that include their timers run inside one with a parent sample
+  that does not, and a timer or a pause comes before its first request. Keep both settings on, as they are by default.
 - **A file that was sorted by its time stamps** no longer has the rows in the order JMeter wrote them. WIR sees that when
   several threads ran, or when a transaction stands amid its steps; then only what a transaction's own row says is certain,
   and the note counts the others. A sorted file of one thread whose steps all take about a millisecond shows neither: a few
