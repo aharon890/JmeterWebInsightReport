@@ -74,6 +74,8 @@ final class TransactionKinds {
         /** What the row says by itself: only a transaction without a parent sample is written so, or only one with. */
         private boolean saysNone;
         private boolean saysParent;
+        /** So is a failed one without a code, unless its first failed step had none either. */
+        private final boolean failedWithoutACode;
 
         /** For a transaction's row: of its thread, the last request before it, and the label of the row before it. */
         private Row requestBefore;
@@ -96,6 +98,7 @@ final class TransactionKinds {
             this.bytes = bytes;
             this.steps = TransactionRows.childrenIn(message);
             this.transaction = steps > 0;
+            this.failedWithoutACode = !success && code.isEmpty();
             if (transaction) {
                 failing = TransactionRows.failingIn(message);
                 noPause = idle <= 0;
@@ -241,19 +244,22 @@ final class TransactionKinds {
         boolean after = endsKnown && row.start > transaction.end + CLOCK_MILLIS;
         boolean before = startsKnown && startsLater < -CLOCK_MILLIS;
         boolean outlasts = endsKnown && endsEarlier < -CLOCK_MILLIS || row.elapsed > transaction.elapsed + CLOCK_MILLIS;
-        if (row.saysNone || transaction.success && !row.success || after || before || itsStepsCameBefore) {
+        boolean isAroundIt = row.transaction && !transaction.saysParent && endsKnown && endsEarlier < -CLOCK_MILLIS;
+        boolean hasAnotherCode = row.failedWithoutACode && !transaction.code.isEmpty();
+        if (row.saysNone || transaction.success && !row.success || hasAnotherCode || after || before || isAroundIt
+                || itsStepsCameBefore) {
             sure(transaction, row, Kind.HOLDS_NOTHING);
-        } else if (inside && outlasts) {
+        } else if (inside && outlasts && (!row.transaction || transaction.saysParent)) {
             // It began in the transaction's time and ended after it. One thread does that only when the clock was set
             attempt(thread, transaction, row, Times.APART);
+        } else if (transaction.failedWithoutACode) {
+            attempt(thread, transaction, row, Times.FIT);
         } else if (!row.transaction || transaction.saysParent) {
             if (inside) {
                 sure(transaction, row, Kind.HOLDS_THE_NEXT);
             } else {
                 attempt(thread, transaction, row, Times.FIT);
             }
-        } else if (endsKnown && endsEarlier < -CLOCK_MILLIS) {
-            sure(transaction, row, Kind.HOLDS_NOTHING);
         } else if (inside && (startsKnown && startsLater > CLOCK_MILLIS || endsKnown && endsEarlier > CLOCK_MILLIS)) {
             sure(transaction, row, Kind.HOLDS_THE_NEXT);
         } else {

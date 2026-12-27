@@ -27,8 +27,11 @@ class TransactionsOfRealRunsTest {
         "one-in-another, 72, 24",
         // Without parent samples inside one with it
         "none-in-a-parent, 64, 13",
+        "one-parent-around-others, 40, 7",
         // Saved without sub-results: the steps of the transactions with a parent sample are not in the file (F-277)
         "steps-not-saved, 30, 2",
+        // The same with failed steps: a transaction with a parent sample has their code, and one around it has none
+        "steps-not-saved-and-failed, 36, 28",
         // Saved without the IdleTime column (F-845)
         "no-idle-time, 30, 2",
         "no-idle-time-with-a-parent, 9, 0",

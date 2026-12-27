@@ -53,6 +53,29 @@ class TransactionKindsTest {
     }
 
     @Test
+    void aTransactionWithACodeIsNotAroundOneThatFailedWithoutOne() {
+        // Saved without their steps. The code of a parent sample is that of its first failed step, and "Outer" has none
+        int inner = transaction("Inner", 1, 1, "500", false, 1000, 20, 8, 0, 0);
+        int outer = transaction("Outer", 1, 1, "", false, 1000, 20, 16, 0, 0);
+        row("TG 1-1", "Home", 1040, 5, 7);
+        kinds.done();
+        assertEquals(HOLDS_NOTHING, kinds.of(inner));
+        assertEquals(HOLDS_NOTHING, kinds.of(outer));
+        assertEquals(0, kinds.notKnown());
+    }
+
+    @Test
+    void aFailedParentSampleHasNoCodeWhenItsFailedStepHasNone() {
+        // A Java sampler that only says "failed". So a missing code by itself is no sign of a transaction without one
+        int buy = transaction("Buy", 2, 1, "", false, 1000, 30, 0, 0, 0);
+        kinds.read(new TransactionKinds.Row(++line, "TG 1-1", "Java", "", "", false, 1, 1000, 1010, 10, 0, 0, 0));
+        row("TG 1-1", "Next", 1010, 20, 0);
+        kinds.done();
+        assertEquals(HOLDS_THE_NEXT, kinds.of(buy));
+        assertEquals(0, kinds.notKnown());
+    }
+
+    @Test
     void aTransactionWhoseStepsAreNotInTheFileHoldsNothing() {
         // The next request begins a millisecond before the transaction's end, by JMeter's clock (F-277)
         int checkout = transaction("Checkout", 2, 1000, 72, 0, 882);
