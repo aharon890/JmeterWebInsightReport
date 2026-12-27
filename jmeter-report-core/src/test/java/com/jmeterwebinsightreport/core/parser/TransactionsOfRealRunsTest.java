@@ -1,0 +1,51 @@
+package com.jmeterwebinsightreport.core.parser;
+
+import com.jmeterwebinsightreport.core.model.ReportData;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import java.io.File;
+import java.io.IOException;
+import java.net.URISyntaxException;
+import java.util.Objects;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/**
+ * Transactions in results files JMeter 5.6.3 wrote, cut to a few loops of their threads. Each is held to the samples and
+ * errors a listener in the test plan received: a transaction with a parent sample is one, and one without is a sample
+ * beside its steps (F-844, F-277, F-845).
+ */
+class TransactionsOfRealRunsTest {
+
+    @ParameterizedTest(name = "{0}: {1} samples, {2} errors")
+    @CsvSource({
+        // Transactions inside each other, none with a parent sample, around steps that took no time (F-844)
+        "three-levels, 60, 12",
+        "steps-of-0-ms, 20, 5",
+        // The same, each with a parent sample
+        "one-in-another, 72, 24",
+        // Without parent samples inside one with it
+        "none-in-a-parent, 64, 13",
+        // Saved without sub-results: the steps of the transactions with a parent sample are not in the file (F-277)
+        "steps-not-saved, 30, 2",
+        // Saved without the IdleTime column (F-845)
+        "no-idle-time, 30, 2",
+        "no-idle-time-with-a-parent, 9, 0",
+        // A Response Assertion on a transaction, for its "sub-samples only", fails its steps after JMeter counted them
+        "steps-failed-by-an-assertion, 16, 8",
+        // "Order 2-31": no other row says what the last one of each thread is, whose thread ended before two more rows
+        "names-used-once, 32, 0",
+        // Its rows sorted by their time stamps afterwards: a transaction's row then stands before its steps in any case
+        "sorted-by-time, 100, 26",
+    })
+    void theWholeRunIsWhatAListenerInThePlanReceived(String file, long samples, long errors)
+            throws IOException, URISyntaxException {
+        File jtl = new File(Objects.requireNonNull(getClass().getResource("/jtl/transactions-" + file + ".jtl")).toURI());
+
+        ReportData data = new JtlParser().parse(jtl, file);
+
+        assertEquals(samples, data.getWholeRun().getSampleCount(), "samples");
+        assertEquals(errors, data.getWholeRun().getErrorCount(), "errors");
+    }
+}

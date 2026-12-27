@@ -1,0 +1,144 @@
+package com.jmeterwebinsightreport.core.parser;
+
+import org.junit.jupiter.api.Test;
+
+import static com.jmeterwebinsightreport.core.parser.TransactionKinds.Kind.HOLDS_NOTHING;
+import static com.jmeterwebinsightreport.core.parser.TransactionKinds.Kind.HOLDS_THE_NEXT;
+import static com.jmeterwebinsightreport.core.parser.TransactionKinds.Kind.NOT_KNOWN;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/** The first reading of a results file: which transactions' rows are followed by their steps' (F-844, F-277, F-845). */
+class TransactionKindsTest {
+
+    private TransactionKinds kinds = new TransactionKinds(true, true);
+    private int line = 1;
+
+    private int row(String thread, String label, long start, long elapsed, long bytes) {
+        kinds.read(new TransactionKinds.Row(++line, thread, label, "OK", "200", true, 1, start, start + elapsed, elapsed, 0, 0, bytes));
+        return line;
+    }
+
+    private int transaction(String label, int steps, long start, long elapsed, long idle, long bytes) {
+        return transaction(label, steps, 0, "200", true, start, elapsed, idle, 0, bytes);
+    }
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    private int transaction(String label, int steps, int failing, String code, boolean success, long start, long elapsed,
+                            long idle, long latency, long bytes) {
+        kinds.read(new TransactionKinds.Row(++line, "TG 1-1", label,
+                "Number of samples in transaction : " + steps + ", number of failing samples : " + failing, code, success, 1,
+                start, start + elapsed + idle, elapsed, idle, latency, bytes));
+        return line;
+    }
+
+    @Test
+    void theLatencyOfItsStepsIsWrittenOnlyInATransactionWithoutAParentSample() {
+        int checkout = transaction("Checkout", 1, 0, "200", true, 1000, 5, 0, 3, 10);
+        row("TG 1-1", "Home", 1002, 3, 10);
+        kinds.done();
+        assertEquals(HOLDS_NOTHING, kinds.of(checkout), "although the next row begins inside it");
+    }
+
+    @Test
+    void theCodeOfAFailedStepIsWrittenOnlyInATransactionWithAParentSample() {
+        // Everything took no time and ran in one millisecond: only the code tells
+        row("TG 1-1", "Set", 1000, 0, 0);
+        int parent = transaction("Checkout", 1, 1, "500", false, 1000, 0, 0, 0, 0);
+        kinds.read(new TransactionKinds.Row(++line, "TG 1-1", "Set", "made to fail", "500", false, 1, 1000, 1000, 0, 0, 0, 0));
+        int none = transaction("Checkout", 1, 1, "", false, 1000, 0, 0, 0, 0);
+        kinds.read(new TransactionKinds.Row(++line, "TG 1-1", "Set", "made to fail", "500", false, 1, 1000, 1000, 0, 0, 0, 0));
+        kinds.done();
+        assertEquals(HOLDS_THE_NEXT, kinds.of(parent));
+        assertEquals(HOLDS_NOTHING, kinds.of(none));
+    }
+
+    @Test
+    void aTransactionWhoseStepsAreNotInTheFileHoldsNothing() {
+        // The next request begins a millisecond before the transaction's end, by JMeter's clock (F-277)
+        int checkout = transaction("Checkout", 2, 1000, 72, 0, 882);
+        row("TG 1-1", "Browse", 1071, 27, 189);
+        row("TG 1-1", "Item", 1098, 31, 444);
+        kinds.done();
+        assertEquals(HOLDS_NOTHING, kinds.of(checkout));
+    }
+
+    @Test
+    void theNearestRowOfTheSamePlaceDecidesWhatOneRowCannot() {
+        // Steps of 0 ms after a transaction that is over in the same millisecond, and once with a pause that tells
+        int[] same = new int[3];
+        for (int i = 0; i < 3; i++) {
+            row("TG 1-1", "Set", 1000 + i, 0, 0);
+            same[i] = transaction("Checkout", 1, 1000 + i, 0, 0, 0);
+        }
+        row("TG 1-1", "Set", 2000, 5, 0);
+        int told = transaction("Checkout", 1, 2000, 5, 0, 0);
+        row("TG 1-1", "Set", 3000, 0, 0);
+        kinds.done();
+        assertEquals(HOLDS_NOTHING, kinds.of(told));
+        for (int i : same) {
+            assertEquals(HOLDS_NOTHING, kinds.of(i));
+        }
+        assertEquals(0, kinds.notKnown());
+    }
+
+    @Test
+    void aTransactionAroundOneOfTheSameTimeIsNotKnownUnlessAStepHadALatency() {
+        // Parent samples inside each other, or the first one without a parent sample inside the second: the same rows
+        int outer = transaction("Outer", 1, 1000, 20, 0, 50);
+        int inner = transaction("Inner", 1, 1000, 20, 0, 50);
+        row("TG 1-1", "Script", 1000, 20, 50);
+        kinds.done();
+        assertEquals(NOT_KNOWN, kinds.of(outer));
+        assertEquals(HOLDS_THE_NEXT, kinds.of(inner));
+        assertEquals(1, kinds.notKnown());
+
+        // Without a parent sample it would have the latency of the request
+        kinds = new TransactionKinds(true, true);
+        outer = transaction("Outer", 1, 1000, 20, 0, 50);
+        transaction("Inner", 1, 1000, 20, 0, 50);
+        kinds.read(new TransactionKinds.Row(++line, "TG 1-1", "Request", "OK", "200", true, 1, 1000, 1020, 20, 0, 9, 50));
+        kinds.done();
+        assertEquals(HOLDS_THE_NEXT, kinds.of(outer));
+    }
+
+    @Test
+    void withoutIdleTimesTheStepsHaveToAddUp() {
+        kinds = new TransactionKinds(false, true);
+        // A timer before the first step: it begins after start + elapsed, which is all the file says of the end
+        row("TG 1-1", "Home", 900, 10, 7);
+        kinds.read(new TransactionKinds.Row(++line, "TG 1-1", "Buy", "Number of samples in transaction : 2, number of failing samples : 0",
+                "200", true, 1, 1000, 1011, 11, 0, 0, 30));
+        int parent = line;
+        row("TG 1-1", "Login", 1100, 5, 10);
+        row("TG 1-1", "Pay", 1200, 6, 20);
+        row("TG 1-1", "Home", 1300, 10, 7);
+        kinds.read(new TransactionKinds.Row(++line, "TG 1-1", "Browse", "Number of samples in transaction : 1, number of failing samples : 0",
+                "200", true, 1, 1290, 1300, 10, 0, 0, 7));
+        int none = line;
+        row("TG 1-1", "Home", 1400, 10, 7);
+        kinds.done();
+        assertEquals(HOLDS_THE_NEXT, kinds.of(parent));
+        assertEquals(HOLDS_NOTHING, kinds.of(none), "the next row adds up too, but the last one ran inside it");
+    }
+
+    @Test
+    void theOrderOfTheRowsProvesNothingWhereTwoThreadsWroteUnderOneName() {
+        row("TG 1-1", "Home", 1000, 100, 7);
+        row("TG 1-1", "Home", 1050, 100, 7);
+        int checkout = transaction("Checkout", 1, 1200, 50, 0, 9);
+        row("TG 1-1", "Pay", 1210, 40, 9);
+        kinds.done();
+        assertEquals(NOT_KNOWN, kinds.of(checkout));
+    }
+
+    @Test
+    void theNextRunInTheFileTakesNoPlaceOfATransactionThatWasCutOff() {
+        TransactionRows rows = new TransactionRows(java.util.Set.of("Checkout"));
+        String message = "Number of samples in transaction : 3, number of failing samples : 0";
+        rows.parentOf("TG 1-1", "Checkout", message, 1000, 300, 0, 1, HOLDS_THE_NEXT);
+        assertEquals("Checkout", rows.parentOf("TG 1-1", "Cart", "OK", 1000, 100, 0, 1).parent);
+        // The engine was killed here; the next run has the same thread names
+        assertEquals(null, rows.parentOf("TG 1-1", "Home", "OK", 90_000, 100, 0, 1));
+        assertEquals(null, rows.parentOf("TG 1-1", "Home", "OK", 90_100, 100, 0, 1));
+    }
+}

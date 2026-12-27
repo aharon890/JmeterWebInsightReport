@@ -1,0 +1,670 @@
+package com.jmeterwebinsightreport.core.parser;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.BitSet;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Says, for every transaction's row of a results file, whether the rows after it are its steps: a first reading of the
+ * whole file, for {@link TransactionRows} to nest the rows by in the second.
+ *
+ * <p>A transaction with a parent sample has its row written before its steps' and one without after them; when its steps'
+ * rows are not in the file (saved without sub-results), one with a parent sample holds nothing either. What tells:
+ * <ol>
+ *   <li>The row itself. JMeter adds the latencies of the steps up in a transaction without a parent sample alone
+ *       ({@code TransactionController.sampleOccurred}), and gives the response code of the first failed step to one with a
+ *       parent sample alone ({@code TransactionSampler.addSubSamplerResult}): the other one has 0 and no code.</li>
+ *   <li>The rows beside it on its thread, by their times. When the last request before it ran inside it, that was a step,
+ *       and the ones that follow are none. When the next request begins well inside it, that is one.</li>
+ *   <li>Its own numbers. With a parent sample its number of steps, failed steps, bytes and elapsed time are those of the
+ *       next rows added up, to the last digit. So rows that do not add up are not its steps. This needs no IdleTime.</li>
+ *   <li>For what is still open (steps that took no time, or one transaction right around another): the nearest row of the
+ *       same transaction that was sure. The same is the same name in the same thread group between the same two rows, as a
+ *       name can be used for both kinds; without one, the name.</li>
+ * </ol>
+ * The rest is {@link Kind#NOT_KNOWN}: the file can be read either way.
+ *
+ * <p>Each row is decided by itself or by its neighbours, so a file cut short, or one that two runs were written to, does
+ * not turn the others over. Times are compared with a millisecond to spare, by which JMeter's clock may step back or
+ * forth between two samples. All that is remembered is bounded, but for two bits a transaction.
+ *
+ * <p>One instance per file, fed every row in file order from the first transaction's on.
+ */
+final class TransactionKinds {
+
+    /** What a transaction's row has to do with the rows of its thread that follow it. */
+    enum Kind {
+        /** It generated a parent sample, and its steps' rows follow it. */
+        HOLDS_THE_NEXT,
+        /** Its steps' rows came before it, or are not in the file. */
+        HOLDS_NOTHING,
+        /** The file can be read either way. */
+        NOT_KNOWN
+    }
+
+    /** One row of the file, with what JMeter wrote about it. */
+    static final class Row {
+        /** The number of its line in the file. */
+        final int line;
+        final String thread;
+        final String label;
+        final int threads;
+        final String code;
+        final boolean success;
+        final long start;
+        final long end;
+        final long elapsed;
+        final long latency;
+        final long bytes;
+        /** The N of a transaction's row. One of none is a sample like any other: nothing can be inside it. */
+        private final int steps;
+        private final boolean transaction;
+        private int failing;
+        private boolean noPause;
+        /** What the row says by itself: only a transaction without a parent sample is written so, or only one with. */
+        private boolean saysNone;
+        private boolean saysParent;
+
+        /** For a transaction's row: of its thread, the last request before it, and the label of the row before it. */
+        private Row requestBefore;
+        private boolean noRequestBefore;
+        private String labelBefore;
+
+        @SuppressWarnings("checkstyle:ParameterNumber")
+        Row(int line, String thread, String label, String message, String code, boolean success, int threads,
+                long start, long end, long elapsed, long idle, long latency, long bytes) {
+            this.line = line;
+            this.thread = thread;
+            this.label = label;
+            this.threads = threads;
+            this.code = code;
+            this.success = success;
+            this.start = start;
+            this.end = end;
+            this.elapsed = elapsed;
+            this.latency = latency;
+            this.bytes = bytes;
+            this.steps = TransactionRows.childrenIn(message);
+            this.transaction = steps > 0;
+            if (transaction) {
+                failing = TransactionRows.failingIn(message);
+                noPause = idle <= 0;
+                saysNone = latency > 0 || success && code.isEmpty();
+                saysParent = !success && !code.isEmpty();
+            }
+        }
+
+        private boolean saysItself() {
+            return saysNone || saysParent;
+        }
+    }
+
+    private static final long CLOCK_MILLIS = 1;
+    private static final int PLACES_REMEMBERED = 10_000;
+    private static final int ATTEMPTS_AT_ONCE = 32;
+    /** What cannot be the clock's millisecond weighs as much as so many that can. */
+    private static final int BY_MORE_THAN_THE_CLOCK = 3;
+    private static final int TIMES_AS_MANY = 4;
+    /** For how many rows of a thread an overlap leaves the order of its rows in doubt. */
+    private static final int ROWS_IN_DOUBT = 50;
+
+    private final boolean startsKnown;
+    private final boolean endsKnown;
+    private Map<String, ThreadRows> threads = new HashMap<>();
+    private Map<String, ThreadRows> earlierThreads = new HashMap<>();
+    private int rowsRemembered;
+    /** Whether a thread that has written nothing yet, as far as remembered, may have written something. */
+    private boolean someForgotten;
+
+    private final Order order = new Order();
+    private final BitSet sayingThemselves = new BitSet();
+    private final Set<String> names = new HashSet<>();
+    private final BitSet holding = new BitSet();
+    private final BitSet notKnown = new BitSet();
+    private final Map<Place, Place> places = new HashMap<>();
+    private final Map<String, Name> kindsOfNames = new HashMap<>();
+    private final List<Row> withoutAPlace = new ArrayList<>();
+
+    /**
+     * @param idleTimes    whether the file has the IdleTime column: a transaction's pauses, which its elapsed leaves out
+     * @param stampIsStart whether a row's time stamp is its start, or its end
+     */
+    TransactionKinds(boolean idleTimes, boolean stampIsStart) {
+        startsKnown = idleTimes || stampIsStart;
+        endsKnown = idleTimes || !stampIsStart;
+    }
+
+    /** Rows went by that were not read. */
+    void skipped() {
+        someForgotten = true;
+    }
+
+    void read(Row row) {
+        if (row.transaction) {
+            names.add(row.label);
+            sayingThemselves.set(row.line, row.saysItself());
+        }
+        order.read(row);
+        if (row.thread.isEmpty()) {
+            return;
+        }
+        ThreadRows thread = threadOf(row.thread);
+        if (thread.isASubResult(row)) {
+            thread.request = row;
+            return;
+        }
+        thread.overlaps(row);
+        if (thread.transaction != null) {
+            next(thread, thread.transaction, row);
+            thread.transaction = null;
+        }
+        for (Iterator<Attempt> attempts = thread.attempts.iterator(); attempts.hasNext();) {
+            Attempt attempt = attempts.next();
+            attempt.add(row);
+            if (attempt.failed || attempt.isDone()) {
+                attempts.remove();
+                tried(attempt);
+            }
+        }
+        if (row.transaction) {
+            row.requestBefore = thread.request;
+            row.noRequestBefore = thread.request == null && !thread.mayHaveOne;
+            row.labelBefore = thread.label;
+            thread.transaction = row;
+        } else {
+            thread.request = row;
+        }
+        thread.label = row.label;
+    }
+
+    private ThreadRows threadOf(String name) {
+        if (++rowsRemembered > TransactionRows.ROWS_REMEMBERED) {
+            rowsRemembered = 1;
+            forget(earlierThreads);
+            earlierThreads = threads;
+            threads = new HashMap<>();
+        }
+        ThreadRows thread = threads.get(name);
+        if (thread == null) {
+            thread = earlierThreads.remove(name);
+            if (thread == null) {
+                thread = new ThreadRows(someForgotten);
+            }
+            threads.put(name, thread);
+        }
+        return thread;
+    }
+
+    /** The rows after some transactions did not come to an end: those that came say nothing of them. */
+    private void forget(Map<String, ThreadRows> some) {
+        someForgotten |= !some.isEmpty();
+        for (ThreadRows thread : some.values()) {
+            for (Attempt attempt : thread.attempts) {
+                open(attempt.transaction, attempt.first, 0);
+            }
+        }
+    }
+
+    /** The row after a transaction's on its thread: it may be the transaction's first step. */
+    private void next(ThreadRows thread, Row transaction, Row row) {
+        if (thread.doubtful > 0 && !transaction.saysItself()) {
+            decide(transaction.line, Kind.NOT_KNOWN);
+            return;
+        }
+        long startsLater = row.start - transaction.start;
+        long endsEarlier = transaction.end - row.end;
+        boolean inside = row.start < transaction.end - CLOCK_MILLIS;
+        boolean after = endsKnown && row.start > transaction.end + CLOCK_MILLIS;
+        boolean before = startsKnown && startsLater < -CLOCK_MILLIS;
+        if (transaction.saysNone || row.saysNone || transaction.success && !row.success || after || before
+                || ranItsRequest(transaction)) {
+            sure(transaction, row, Kind.HOLDS_NOTHING);
+        } else if (!row.transaction || transaction.saysParent) {
+            if (inside) {
+                sure(transaction, row, Kind.HOLDS_THE_NEXT);
+            } else {
+                attempt(thread, transaction, row);
+            }
+        } else if (endsKnown && endsEarlier < -CLOCK_MILLIS) {
+            sure(transaction, row, Kind.HOLDS_NOTHING);
+        } else if (inside && (startsKnown && startsLater > CLOCK_MILLIS || endsKnown && endsEarlier > CLOCK_MILLIS)) {
+            sure(transaction, row, Kind.HOLDS_THE_NEXT);
+        } else {
+            attempt(thread, transaction, row);
+        }
+    }
+
+    /** Whether the last request before the transaction's row ran inside it: only one without a parent sample comes after it. */
+    private boolean ranItsRequest(Row transaction) {
+        Row request = transaction.requestBefore;
+        return request != null && request.end > transaction.start + CLOCK_MILLIS && canHaveRun(transaction, request);
+    }
+
+    private boolean canHaveRun(Row transaction, Row request) {
+        return (!startsKnown || request.start >= transaction.start - CLOCK_MILLIS)
+                && (!endsKnown || request.end <= transaction.end + CLOCK_MILLIS)
+                && request.elapsed <= transaction.elapsed + CLOCK_MILLIS && request.bytes <= transaction.bytes
+                && (request.success || transaction.failing > 0);
+    }
+
+    private void attempt(ThreadRows thread, Row transaction, Row first) {
+        if (thread.attempts.size() == ATTEMPTS_AT_ONCE) {
+            Attempt oldest = thread.attempts.remove(0);
+            open(oldest.transaction, oldest.first, 0);
+        }
+        thread.attempts.add(new Attempt(transaction, first));
+    }
+
+    /** The next rows added up to what the transaction's row says, or they did not. */
+    private void tried(Attempt attempt) {
+        Row transaction = attempt.transaction;
+        Row first = attempt.first;
+        if (attempt.failed) {
+            sure(transaction, first, Kind.HOLDS_NOTHING);
+        } else if (transaction.saysParent) {
+            sure(transaction, first, Kind.HOLDS_THE_NEXT);
+        } else if (first.transaction) {
+            // One is inside the other, and they took the same time: the one that began first or ended last is the outer
+            long longer = first.start - transaction.start + (endsKnown && startsKnown ? transaction.end - first.end : 0);
+            if (attempt.aStepWaited || transaction.steps > 1 && (transaction.elapsed > 0 || transaction.bytes > 0)) {
+                sure(transaction, first, Kind.HOLDS_THE_NEXT);
+            } else {
+                open(transaction, first, Long.signum(longer));
+            }
+        } else {
+            open(transaction, first, leaning(transaction, first));
+        }
+    }
+
+    /** How much speaks for a parent sample, above 0, or against one, when both can be. */
+    private int leaning(Row transaction, Row first) {
+        Row before = transaction.requestBefore;
+        if (transaction.noRequestBefore || before != null && !canHaveRun(transaction, before)) {
+            return BY_MORE_THAN_THE_CLOCK;
+        }
+        int leaning = 0;
+        if (before != null && startsKnown) {
+            leaning += before.start < transaction.start ? 1 : before.end > transaction.start ? -1 : 0;
+        }
+        if (endsKnown) {
+            leaning += first.start < transaction.end ? 1 : first.start > transaction.end ? -1 : 0;
+        }
+        return leaning;
+    }
+
+    private Place placeOf(Row transaction, Row next) {
+        Place place = new Place(groupOf(transaction.thread), transaction.label, transaction.labelBefore, next.label);
+        Place known = places.get(place);
+        if (known == null && places.size() < PLACES_REMEMBERED) {
+            places.put(place, place);
+            known = place;
+        }
+        return known;
+    }
+
+    private static String groupOf(String thread) {
+        int end = thread.lastIndexOf('-');
+        return end < 0 ? thread : thread.substring(0, end);
+    }
+
+    /** A transaction's name in its thread group, then in the whole file, as far as remembered. */
+    private List<Name> namesOf(String group, String label, boolean add) {
+        List<Name> found = new ArrayList<>(2);
+        for (String key : List.of(group + '\n' + label, label)) {
+            Name name = kindsOfNames.get(key);
+            if (name == null && add && kindsOfNames.size() < 2 * PLACES_REMEMBERED) {
+                name = new Name();
+                kindsOfNames.put(key, name);
+            }
+            if (name != null) {
+                found.add(name);
+            }
+        }
+        return found;
+    }
+
+    private void sure(Row transaction, Row next, Kind kind) {
+        if (kind == Kind.HOLDS_THE_NEXT) {
+            holding.set(transaction.line);
+        }
+        Place place = placeOf(transaction, next);
+        if (place != null) {
+            place.sure(transaction.line, kind);
+        }
+        for (Name name : namesOf(groupOf(transaction.thread), transaction.label, true)) {
+            name.holds |= kind == Kind.HOLDS_THE_NEXT;
+            name.holdsNothing |= kind == Kind.HOLDS_NOTHING;
+        }
+    }
+
+    private void open(Row transaction, Row next, int leaning) {
+        Place place = placeOf(transaction, next);
+        if (place == null) {
+            withoutAPlace.add(transaction);
+        } else {
+            place.open(transaction.line, leaning);
+        }
+        for (Name name : namesOf(groupOf(transaction.thread), transaction.label, true)) {
+            name.leaning.add(leaning);
+        }
+    }
+
+    /** The whole file was read. */
+    void done() {
+        forget(earlierThreads);
+        forget(threads);
+        for (Place place : places.keySet()) {
+            place.close();
+        }
+        for (Row transaction : withoutAPlace) {
+            decide(transaction.line, byName(groupOf(transaction.thread), transaction.label));
+        }
+        withoutAPlace.clear();
+        places.clear();
+        if (order.isByTheStarts()) {
+            BitSet byTheOrder = (BitSet) holding.clone();
+            byTheOrder.andNot(sayingThemselves);
+            holding.andNot(byTheOrder);
+            notKnown.or(byTheOrder);
+        }
+    }
+
+    private void decide(int line, Kind kind) {
+        holding.set(line, kind == Kind.HOLDS_THE_NEXT);
+        notKnown.set(line, kind == Kind.NOT_KNOWN);
+    }
+
+    private Kind byName(String group, String label) {
+        for (Name name : namesOf(group, label, false)) {
+            Kind kind = name.kind();
+            if (kind != Kind.NOT_KNOWN) {
+                return kind;
+            }
+        }
+        return Kind.NOT_KNOWN;
+    }
+
+    /** The kind of the transaction's row on the line given. */
+    Kind of(int line) {
+        return notKnown.get(line) ? Kind.NOT_KNOWN : holding.get(line) ? Kind.HOLDS_THE_NEXT : Kind.HOLDS_NOTHING;
+    }
+
+    /** Every label a transaction's row carries anywhere in the file. */
+    Set<String> names() {
+        return names;
+    }
+
+    /** How many transactions' rows the file can be read either way. */
+    int notKnown() {
+        return notKnown.cardinality();
+    }
+
+    /**
+     * In which order the rows of the file stand. JMeter writes a row when its sample ends, so with several threads the time
+     * stamps, their starts, go back. In a file that was sorted by them they never do, and the ends go back instead. There a
+     * transaction's row comes before its steps, with a parent sample or without, and rows that follow it prove nothing.
+     */
+    private static final class Order {
+        private long lastStart = Long.MIN_VALUE;
+        private boolean startsGoBack;
+        private Row endedLast;
+        private boolean endsGoBack;
+
+        void read(Row row) {
+            if (startsGoBack) {
+                return;
+            }
+            startsGoBack = row.start < lastStart;
+            lastStart = row.start;
+            if (row.threads != 0 && !row.thread.startsWith(TransactionRows.DOWNLOAD_THREAD)) {
+                if (endedLast == null || row.end > endedLast.end) {
+                    endedLast = row;
+                } else {
+                    endsGoBack |= row.end < endedLast.end - CLOCK_MILLIS && !row.thread.equals(endedLast.thread);
+                }
+            }
+        }
+
+        boolean isByTheStarts() {
+            return !startsGoBack && endsGoBack;
+        }
+    }
+
+    /** What is remembered of a thread. */
+    private static final class ThreadRows {
+        /** Its last request, or the last sub-result of it. */
+        private Row request;
+        /** Whether it may have run one that is not remembered. */
+        private final boolean mayHaveOne;
+        private String label = "";
+        /** Above 0 when two of its last requests overlapped: then two threads wrote under its name. */
+        private int doubtful;
+        /** The transaction's row just read, until the next row. */
+        private Row transaction;
+        private final List<Attempt> attempts = new ArrayList<>(2);
+        /** While there are attempts: the request whose sub-results may come next. */
+        private TransactionRows.Request sampled;
+
+        ThreadRows(boolean mayHaveOne) {
+            this.mayHaveOne = mayHaveOne;
+        }
+
+        void overlaps(Row row) {
+            doubtful--;
+            if (!row.transaction && request != null && row.start < request.end - CLOCK_MILLIS && row.end > request.start + CLOCK_MILLIS
+                    && TransactionRows.numberOf(row.label) < 0) {
+                doubtful = ROWS_IN_DOUBT;
+            }
+        }
+
+        /** Only looked at while an attempt counts the rows: elsewhere a sub-result says the same as its request. */
+        boolean isASubResult(Row row) {
+            if (row.transaction || attempts.isEmpty() && transaction == null) {
+                sampled = null;
+                return false;
+            }
+            if (sampled != null) {
+                TransactionRows.Request request = sampled.request();
+                if (row.threads == 0 && request.threads > 0) {
+                    return true;
+                }
+                TransactionRows.Request its = TransactionRows.holding(sampled, row.label, row.start, row.end, row.threads);
+                if (its != null) {
+                    sampled = its.take(row.label, row.start, row.end, row.threads);
+                    return true;
+                }
+                if (row.start < request.realEnd && row.end <= request.realEnd + CLOCK_MILLIS
+                        && TransactionRows.numberOf(row.label) >= 0) {
+                    return true;
+                }
+            }
+            sampled = new TransactionRows.Request(row.thread, row.label, row.threads, null, null, row.start, row.end, true);
+            return false;
+        }
+    }
+
+    /** The next rows of a transaction's thread, added up as if they were its steps. */
+    private final class Attempt {
+        final Row transaction;
+        final Row first;
+        private final Deque<Sum> sums = new ArrayDeque<>(2);
+        private boolean failed;
+        /**
+         * Whether a step inside the first row, itself a transaction, has a latency. The one around it has none, and would
+         * have the step's if it were one without a parent sample inside the first row's.
+         */
+        private boolean aStepWaited;
+
+        Attempt(Row transaction, Row first) {
+            this.transaction = transaction;
+            this.first = first;
+            sums.addLast(new Sum(transaction));
+        }
+
+        boolean isDone() {
+            return sums.isEmpty();
+        }
+
+        void add(Row row) {
+            aStepWaited |= sums.peekLast().transaction == first && !row.transaction && row.latency > 0;
+            failed = !sums.peekLast().add(row) || row.saysNone;
+            if (row.transaction) {
+                sums.addLast(new Sum(row));
+            }
+            while (!failed && !sums.isEmpty() && sums.peekLast().steps == 0) {
+                failed = !sums.removeLast().isItsTransactions();
+            }
+        }
+    }
+
+    /**
+     * What is left of a transaction's own numbers after the steps read so far. It failed with the response code of the first
+     * step that did; an assertion of its own on the "sub-samples" may have failed more of them after it was counted.
+     */
+    private final class Sum {
+        private final Row transaction;
+        private int steps;
+        private int failing;
+        private boolean itsCode;
+        private long elapsed;
+        private long bytes;
+        private long end;
+
+        Sum(Row transaction) {
+            this.transaction = transaction;
+            steps = transaction.steps;
+            failing = transaction.failing;
+            elapsed = transaction.elapsed;
+            bytes = transaction.bytes;
+        }
+
+        /** Whether the row can be a step. */
+        boolean add(Row row) {
+            steps--;
+            if (!row.success) {
+                failing--;
+                itsCode |= row.code.equals(transaction.code);
+            }
+            elapsed -= row.elapsed;
+            bytes -= row.bytes;
+            end = row.end;
+            return (row.success || !transaction.success) && elapsed >= 0 && bytes >= 0
+                    && (!startsKnown || row.start >= transaction.start - CLOCK_MILLIS)
+                    && (!endsKnown || row.end <= transaction.end + CLOCK_MILLIS);
+        }
+
+        /** Whether the steps read are all of the transaction: with its timers included it took from the first to the end of the last. */
+        boolean isItsTransactions() {
+            return failing <= 0 && (itsCode || transaction.failing == 0) && bytes == 0
+                    && (elapsed == 0 || transaction.noPause && Math.abs(transaction.end - end) <= CLOCK_MILLIS);
+        }
+    }
+
+    /**
+     * What the rows say that are not sure: one began a millisecond before the other where all was over within that
+     * millisecond. JMeter reads its clock anew every 5 seconds, so it is seldom the clock's, unless it is told to read it
+     * for every sample; then as many lean either way, and they say nothing.
+     */
+    private static final class Leaning {
+        private long towards;
+        private long against;
+
+        void add(int leaning) {
+            towards += Math.max(0, leaning);
+            against += Math.max(0, -leaning);
+        }
+
+        Kind kind() {
+            return towards > TIMES_AS_MANY * against ? Kind.HOLDS_THE_NEXT
+                    : against > TIMES_AS_MANY * towards ? Kind.HOLDS_NOTHING : Kind.NOT_KNOWN;
+        }
+    }
+
+    /** What the sure rows of a transaction's name say. */
+    private static final class Name {
+        private boolean holds;
+        private boolean holdsNothing;
+        private final Leaning leaning = new Leaning();
+
+        Kind kind() {
+            if (holds != holdsNothing) {
+                return holds ? Kind.HOLDS_THE_NEXT : Kind.HOLDS_NOTHING;
+            }
+            return holds ? Kind.NOT_KNOWN : leaning.kind();
+        }
+    }
+
+    /** Where in the test plan a transaction is: its thread group, its name, and the rows beside its own. */
+    private final class Place {
+        private final String group;
+        private final String label;
+        private final String before;
+        private final String after;
+        private Kind lastSure;
+        private int lastSureLine;
+        /** The lines of the open ones since. */
+        private int[] open = new int[4];
+        private int opened;
+        private final Leaning leaning = new Leaning();
+
+        Place(String group, String label, String before, String after) {
+            this.group = group;
+            this.label = label;
+            this.before = before;
+            this.after = after;
+        }
+
+        void open(int line, int leaning) {
+            if (opened == open.length) {
+                open = Arrays.copyOf(open, opened * 2);
+            }
+            open[opened++] = line;
+            this.leaning.add(leaning);
+        }
+
+        /** The nearest one that is sure decides the open ones. */
+        void sure(int line, Kind kind) {
+            for (int i = 0; i < opened; i++) {
+                boolean thisOne = lastSure == null || line - open[i] < open[i] - lastSureLine;
+                decide(open[i], thisOne ? kind : lastSure);
+            }
+            opened = 0;
+            lastSure = kind;
+            lastSureLine = line;
+        }
+
+        void close() {
+            if (opened > 0) {
+                Kind kind = lastSure;
+                if (kind == null) {
+                    kind = leaning.kind();
+                }
+                if (kind == Kind.NOT_KNOWN) {
+                    kind = byName(group, label);
+                }
+                for (int i = 0; i < opened; i++) {
+                    decide(open[i], kind);
+                }
+            }
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Place && label.equals(((Place) other).label) && before.equals(((Place) other).before)
+                    && after.equals(((Place) other).after) && group.equals(((Place) other).group);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * (31 * (31 * label.hashCode() + before.hashCode()) + after.hashCode()) + group.hashCode();
+        }
+    }
+}

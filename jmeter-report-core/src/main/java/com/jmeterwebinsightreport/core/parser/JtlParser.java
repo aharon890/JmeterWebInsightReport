@@ -144,11 +144,9 @@ public class JtlParser {
             int colIdle = headers.getOrDefault("IdleTime", -1);
             // The first failed assertion's message: a 2xx failure's type of error (E1)
             int colFailure = failureMessageTypesErrors ? headers.getOrDefault("failureMessage", -1) : -1;
-            // Every name a transaction row carries anywhere in the file, before any row is read: a
-            // transaction the test end or a "Stop Thread" cut off is written without the message, and
-            // it can come before the first one that completed (TransactionRows)
-            Rows transactions = new Rows(new TransactionRows(
-                    transactionNames(jtlFile, colLabel, colMessage, headers.size())), sampleTap, colAllThreads < 0);
+            // Which transactions of the file generated a parent sample, before any row is read (TransactionKinds)
+            TransactionKinds kinds = kindsOfTransactions(jtlFile, headers, timestampIsStart);
+            Rows transactions = new Rows(kinds, colIdle >= 0 || !timestampIsStart, sampleTap, colAllThreads < 0);
 
             int expectedColumns = headers.size();
             List<String> physicalLines;
@@ -159,7 +157,7 @@ public class JtlParser {
                 recordNum += physicalLines.size();
                 if (record.trim().isEmpty()) continue;
 
-                if (consume(engine, record, timestampIsStart, expectedColumns, colTimestamp, colElapsed,
+                if (consume(engine, record, (int) firstLineNum, timestampIsStart, expectedColumns, colTimestamp, colElapsed,
                         colLabel, colCode, colSuccess, colBytes, colSentBytes, colConnect, colLatency,
                         colThreads, colMessage, colThread, colUrl, colSampleCount, colErrorCount, colIdle,
                         colFailure, colHostname, transactions)) {
@@ -175,9 +173,11 @@ public class JtlParser {
                 int recovered = 0;
                 int lost = 0;
                 if (physicalLines.size() > 1) {
+                    int line = (int) firstLineNum - 1;
                     for (String physical : physicalLines) {
+                        line++;
                         if (physical.trim().isEmpty()) continue;
-                        if (consume(engine, physical, timestampIsStart, expectedColumns,
+                        if (consume(engine, physical, line, timestampIsStart, expectedColumns,
                                 colTimestamp, colElapsed, colLabel, colCode, colSuccess, colBytes,
                                 colSentBytes, colConnect, colLatency, colThreads, colMessage,
                                 colThread, colUrl, colSampleCount, colErrorCount, colIdle, colFailure,
@@ -225,7 +225,7 @@ public class JtlParser {
      * @throws IllegalStateException when the engine fails on a record that parsed
      */
     @SuppressWarnings("checkstyle:ParameterNumber")
-    private static boolean consume(LiveStatisticsEngine engine, String record, boolean timestampIsStart,
+    private static boolean consume(LiveStatisticsEngine engine, String record, int line, boolean timestampIsStart,
                                    int expectedColumns, int colTimestamp, int colElapsed, int colLabel, int colCode,
                                    int colSuccess, int colBytes, int colSentBytes, int colConnect,
                                    int colLatency, int colThreads, int colMessage, int colThread,
@@ -260,7 +260,8 @@ public class JtlParser {
         }
         long realStart = sample.timestamp;
         TransactionRows.Nesting parent = transactions.nesting.parentOf(sample.thread, sample.label, sample.message,
-                realStart, sample.elapsed, sample.idle, colThreads >= 0 ? sample.threads : -1);
+                realStart, sample.elapsed, sample.idle, colThreads >= 0 ? sample.threads : -1,
+                transactions.kinds.of(line));
         try {
             // A row is the whole run's when a listener in the plan received it itself: nested in
             // nothing, as JMeter's Aggregate Report in the plan counts it
@@ -333,6 +334,7 @@ public class JtlParser {
      * thread with the parent's name, which JMeter writes before its children (TransactionRows).
      */
     private static final class Rows {
+        final TransactionKinds kinds;
         final TransactionRows nesting;
         final Consumer<RunSample> tap;
         /** The file has no allThreads: a row's threads are its thread group's. */
@@ -340,8 +342,9 @@ public class JtlParser {
         private final Map<String, Map<String, String>> latestByThread = new java.util.HashMap<>();
         private long next;
 
-        Rows(TransactionRows nesting, Consumer<RunSample> tap, boolean threadsOfItsGroup) {
-            this.nesting = nesting;
+        Rows(TransactionKinds kinds, boolean endsKnown, Consumer<RunSample> tap, boolean threadsOfItsGroup) {
+            this.kinds = kinds;
+            this.nesting = new TransactionRows(kinds.names(), endsKnown);
             this.tap = tap;
             this.threadsOfItsGroup = threadsOfItsGroup;
         }
@@ -482,36 +485,99 @@ public class JtlParser {
      * @return the record with embedded newlines preserved, or null at end of file
      */
     /**
-     * The labels of every row in the file whose message marks a Transaction Controller's own result.
-     * A second read of the file, which splits only the records that carry the marker.
+     * The transactions' rows of the file and which of them generated a parent sample: a first reading of the file, which
+     * splits no record before the first transaction's.
      */
-    private static java.util.Set<String> transactionNames(File jtlFile, int colLabel, int colMessage,
-                                                         int expectedColumns) throws IOException {
-        java.util.Set<String> names = new java.util.HashSet<>();
-        if (colMessage < 0) {
-            return names;
+    private static TransactionKinds kindsOfTransactions(File jtlFile, Map<String, Integer> headers, boolean timestampIsStart)
+            throws IOException {
+        TransactionKinds kinds = new TransactionKinds(headers.containsKey("IdleTime"), timestampIsStart);
+        if (!headers.containsKey("responseMessage")) {
+            return kinds;
         }
+        KindsColumns columns = new KindsColumns(headers, timestampIsStart);
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(new FileInputStream(jtlFile), StandardCharsets.UTF_8))) {
             readRecordLines(reader);   // the header
+            boolean found = false;
+            int line = 1;
             List<String> lines;
             while ((lines = readRecordLines(reader)) != null) {
-                String record = String.join("\n", lines);
-                if (!record.contains(TransactionRows.MARKER)) {
+                int first = line + 1;
+                line += lines.size();
+                String record = lines.size() == 1 ? lines.get(0) : String.join("\n", lines);
+                if (!found && !record.contains(TransactionRows.MARKER)) {
+                    kinds.skipped();
                     continue;
                 }
-                String[] fields;
-                try {
-                    fields = parseCsvLine(record);
-                } catch (RuntimeException e) {
-                    continue;
-                }
-                if (fields.length >= expectedColumns && TransactionRows.childrenIn(fields[colMessage]) > 0) {
-                    names.add(fields[colLabel]);
+                found = true;
+                TransactionKinds.Row row = columns.read(record, first);
+                if (row != null) {
+                    kinds.read(row);
+                } else if (lines.size() > 1) {
+                    for (int i = 0; i < lines.size(); i++) {
+                        row = columns.read(lines.get(i), first + i);
+                        if (row != null) {
+                            kinds.read(row);
+                        }
+                    }
                 }
             }
         }
-        return names;
+        kinds.done();
+        return kinds;
+    }
+
+    /** The columns the first reading looks at. */
+    private static final class KindsColumns {
+        private final int columns;
+        private final int start;
+        private final int elapsed;
+        private final int label;
+        private final int code;
+        private final int message;
+        private final int thread;
+        private final int success;
+        private final int bytes;
+        private final int threads;
+        private final int idle;
+        private final int latency;
+        private final boolean timestampIsStart;
+
+        KindsColumns(Map<String, Integer> headers, boolean timestampIsStart) {
+            columns = headers.size();
+            start = headers.get("timeStamp");
+            elapsed = headers.get("elapsed");
+            label = headers.get("label");
+            code = headers.get("responseCode");
+            message = headers.get("responseMessage");
+            thread = headers.getOrDefault("threadName", -1);
+            success = headers.get("success");
+            bytes = headers.getOrDefault("bytes", -1);
+            threads = headers.getOrDefault("allThreads", headers.getOrDefault("grpThreads", -1));
+            idle = headers.getOrDefault("IdleTime", -1);
+            latency = headers.getOrDefault("Latency", -1);
+            this.timestampIsStart = timestampIsStart;
+        }
+
+        /** The record as {@link #consume} reads it, or null when it is none. */
+        TransactionKinds.Row read(String record, int line) {
+            String[] fields = parseCsvLine(record);
+            if (fields.length < columns) {
+                return null;
+            }
+            try {
+                long stamp = Long.parseLong(fields[start].trim());
+                long took = Long.parseLong(fields[elapsed].trim());
+                long idled = idle < 0 ? 0 : Math.max(0, parseLongSafe(fields[idle]));
+                return new TransactionKinds.Row(line, thread < 0 ? "" : fields[thread], fields[label], fields[message],
+                        fields[code], Boolean.parseBoolean(fields[success].trim()), threads < 0 ? -1 : parseIntSafe(fields[threads]),
+                        timestampIsStart ? stamp : stamp - took - idled,
+                        timestampIsStart ? stamp + Math.max(0, took) + idled : stamp,
+                        took, idled, latency < 0 ? 0 : parseLongSafe(fields[latency]), bytes < 0 ? 0 : parseLongSafe(fields[bytes]));
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
     }
 
     private static String readRecord(BufferedReader reader) throws IOException {
