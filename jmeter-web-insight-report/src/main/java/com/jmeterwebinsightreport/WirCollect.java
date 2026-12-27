@@ -54,7 +54,8 @@ import java.util.function.Function;
  *
  * <pre>
  *   jmeter -n -t plan.jmx -l results.jtl                       # 1. the run (interim report, client gate)
- *   wir-collect --jtl results.jtl --annotations a.json --out server-metrics.json   # 2. this
+ *   wir-collect --jtl results.jtl --annotations a.json --out server-metrics.json \
+ *          --prometheus-url https://prometheus.example/api/v1                    # 2. this
  *   jmeter -g results.jtl -o out -Jwebinsight.report.annotations=a.json \
  *          -Jwebinsight.report.servermetrics=server-metrics.json                # 3. the report that gates
  * </pre>
@@ -754,7 +755,9 @@ public final class WirCollect {
                 + "Collects what a report-annotations.json serverMetrics block asks for, over the window of\n"
                 + "the finished run in --jtl, into one payload file. It is step 2 of 3:\n"
                 + "  1. jmeter -n -t plan.jmx -l results.jtl\n"
-                + "  2. wir-collect --jtl results.jtl --annotations report-annotations.json --out server-metrics.json\n"
+                + "  2. wir-collect --jtl results.jtl --annotations report-annotations.json --out server-metrics.json"
+                + " --prometheus-url https://prometheus.example/api/v1\n"
+                + "        (or --recording DIR, or --csv FILE)\n"
                 + "  3. jmeter -g results.jtl -o report -q run.properties\n"
                 + "        where run.properties holds webinsight.report.annotations=report-annotations.json\n"
                 + "        and webinsight.report.servermetrics=server-metrics.json (forward slashes in paths)\n"

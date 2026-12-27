@@ -244,8 +244,15 @@ if (between(T16, 'usage: wir-collect', '\n') !== usageOf('WirCollect')) {
 if (/wir-collect --from k6/.test(read(CONTRACT)) || /--from k6/.test(read(CONTRACT).split('## wir-collect')[1])) {
     problems['W27-007'].push(`${CONTRACT} names wir-collect --from k6, which the command refuses`);
 }
-if (!/--(prometheus-url|recording|csv) /.test(between('scripts/wir-collect.sh', '#   wir-collect.sh --jtl', '#   wir-collect.sh --help'))) {
-    problems['W27-007'].push("scripts/wir-collect.sh's example names no source of the numbers, and the command asks for one");
+// The two examples of the command itself are copied as they stand (F-838, F-870); "(or ...)" under one is another way, not part of it
+const EXAMPLES = {
+    "scripts/wir-collect.sh's example": between('scripts/wir-collect.sh', '#   wir-collect.sh --jtl', '#   wir-collect.sh --help'),
+    'step 2 of its --help': between(JAVA + 'WirCollect.java', '"  2. wir-collect --jtl', '\\n'),
+};
+for (const [where, example] of Object.entries(EXAMPLES)) {
+    if (!/--(prometheus-url|recording|csv) [^\s"]/.test(example.replace(/\(or [^)]*\)/, ''))) {
+        problems['W27-007'].push(`wir-collect: ${where} names no source of the numbers, and the command asks for one`);
+    }
 }
 
 // A docs tree this check could not see would pass on nothing.
