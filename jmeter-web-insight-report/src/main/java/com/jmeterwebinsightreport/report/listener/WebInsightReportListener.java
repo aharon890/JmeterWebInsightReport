@@ -39,6 +39,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * JMeter Listener that collects sample results during test execution and generates
@@ -80,6 +81,23 @@ public class WebInsightReportListener extends ResultCollector {
      * time is the other half, and reaches 0 only once every results file is closed.
      */
     private static final AtomicInteger RUNS_IN_FLIGHT = new AtomicInteger();
+
+    /**
+     * Held while a run begins and while one ends, its report included, across every Web Insight listener in this JVM.
+     * So an older run's report is written, and known to the panel, before a newer run begins, and never takes the
+     * newer one's place. Taken before any other lock here, and by no sampler thread.
+     */
+    private static final Object ONE_RUN_AFTER_ANOTHER = new Object();
+    /**
+     * The runs whose engines have ended and that still wait for one that may start, each with the thread that waits.
+     * By identity, see {@link #source}. Guarded by {@link #ONE_RUN_AFTER_ANOTHER}, as the number after it is.
+     */
+    private static final Map<WebInsightReportListener, Thread> WAITING_RUNS = new IdentityHashMap<>();
+    /** When the copies of the newest run that began were made, by {@link #ORDER}. */
+    private static long newestRunMadeAt;
+    private static final String NEW_RUN = "a new run started";
+    /** Numbers the copies made and the runs begun, in their order: a newer run's copies are made after a run began. */
+    private static final AtomicLong ORDER = new AtomicLong();
 
     /**
      * The element this one was cloned from - its <b>direct</b> source, never followed further.
@@ -148,8 +166,8 @@ public class WebInsightReportListener extends ResultCollector {
     private transient boolean runSetUp;
     /** So the "a stuck host means no report" caution is logged once, not per deferral. */
     private transient boolean deferralWarningLogged;
-    /** What waits for an engine that may still start, once every engine that did start has ended; else null. */
-    private transient Object waitForAStart;
+    /** When the run this element keeps began, by {@link #ORDER}. */
+    private transient long begunAt;
 
     /**
      * How long an engine that was given the test has to start it, in the GUI. JMeter gives a busy engine the test like
@@ -202,6 +220,8 @@ public class WebInsightReportListener extends ResultCollector {
         private WebInsightReportListener keeper;
         /** Whether one of the copies was turned on or started: the ones made from now on are another run's. */
         private boolean underWay;
+        /** When the last of the copies was made, by {@link #ORDER}. */
+        private long madeAt;
         /** The copies that have not started yet, and when JMeter turned each on ({@code nanoTime}): null for not yet. */
         private final Map<WebInsightReportListener, Long> notStarted = new IdentityHashMap<>();
 
@@ -210,7 +230,12 @@ public class WebInsightReportListener extends ResultCollector {
         }
 
         synchronized void made(WebInsightReportListener copy) {
+            madeAt = ORDER.incrementAndGet();
             notStarted.put(copy, null);
+        }
+
+        synchronized long madeAt() {
+            return madeAt;
         }
 
         /** Ignored for a copy that started: nothing is left to wait for. */
@@ -313,22 +338,32 @@ public class WebInsightReportListener extends ResultCollector {
 
     @Override
     public void testStarted(String host) {
-        WebInsightReportListener keeper = engineCopies == null ? this : engineCopies.keeperFor(this);
-        runKeeper = keeper;
-        keeper.openRun();
-        super.testStarted(host);
-        keeper.hostStarted(host);
-        if (engineCopies != null) {
-            // After the host counts as started: in between, the run must not look over to one that ends now.
-            engineCopies.started(this);
+        synchronized (ONE_RUN_AFTER_ANOTHER) {
+            long madeAt = engineCopies == null ? ORDER.incrementAndGet() : engineCopies.madeAt();
+            newestRunMadeAt = Math.max(newestRunMadeAt, madeAt);
+            endWaitingRuns(NEW_RUN, true);
+            WebInsightReportListener keeper = engineCopies == null ? this : engineCopies.keeperFor(this);
+            runKeeper = keeper;
+            keeper.openRun();
+            super.testStarted(host);
+            keeper.hostStarted(host);
+            if (engineCopies != null) {
+                engineCopies.started(this);
+            }
         }
+    }
+
+    /** Whether another run began since this one did: not another engine of this run, whose copy is older than it. */
+    private boolean aNewerRunBegan() {
+        return newestRunMadeAt > begunAt;
     }
 
     /** Before {@code super.testStarted}, which opens the results file through {@link #getFilename()}. */
     private synchronized void openRun() {
-        waitForAStart = null;
+        WAITING_RUNS.remove(this);
         if (!runOpen) {
             runOpen = true;
+            begunAt = ORDER.incrementAndGet();
             runSetUp = false;
             activeHosts = new ArrayList<>();
             deferralWarningLogged = false;
@@ -781,7 +816,7 @@ public class WebInsightReportListener extends ResultCollector {
     }
 
     private void hostEnded(String host) {
-        synchronized (this) {
+        synchronized (ONE_RUN_AFTER_ANOTHER) {
             if (activeHosts != null) {
                 activeHosts.remove(host);
             }
@@ -790,6 +825,11 @@ public class WebInsightReportListener extends ResultCollector {
             boolean everyCopyRuns = host != null && !host.isEmpty() && JMeter.isNonGUI();
             int toStart = engineCopies == null ? 0 : engineCopies.stillToStart(everyCopyRuns);
             int waitingFor = running + toStart;
+            boolean onlyForAStart = running == 0 && toStart > 0 && !everyCopyRuns;
+            if (onlyForAStart && aNewerRunBegan()) {
+                endRunWithoutWaiting(NEW_RUN);
+                return;
+            }
             if (waitingFor > 0) {
                 log.info("Web Insight Report Listener: host {} ended, {} still running{}, {} still to start — "
                         + "deferring report", host, running, running == 0 ? "" : " " + activeHosts, toStart);
@@ -805,19 +845,17 @@ public class WebInsightReportListener extends ResultCollector {
                             + "arrives and no report is generated for this run.", waitingFor,
                             activeHosts.isEmpty() ? "" : " " + activeHosts);
                 }
-                if (running == 0 && !everyCopyRuns) {
+                if (onlyForAStart) {
                     waitForAStart();
                 }
                 return; // generate only after the last host ends
             }
+            endRun();
         }
-        endRun();
     }
 
     /** Every engine that started has ended: end the run, unless one of the others starts in its time. */
-    private synchronized void waitForAStart() {
-        Object wait = new Object();
-        waitForAStart = wait;
+    private void waitForAStart() {
         long millis = Math.max(1, engineCopies.millisToTheLastStart());
         Thread waiting = new Thread(() -> {
             try {
@@ -825,20 +863,44 @@ public class WebInsightReportListener extends ResultCollector {
             } catch (InterruptedException e) {
                 return;
             }
-            synchronized (this) {
-                if (waitForAStart != wait) {
-                    return;   // one started after all, and the run ends with it
+            synchronized (ONE_RUN_AFTER_ANOTHER) {
+                if (WAITING_RUNS.get(this) != Thread.currentThread()) {
+                    return;   // one started after all, and the run ends with it; or the run is over already
                 }
                 if (engineCopies.stillToStart(false) > 0) {
                     waitForAStart();   // JMeter turned another one on in the meantime
                     return;
                 }
-                waitForAStart = null;
+                endRun();
             }
-            endRun();
         }, "Web Insight Report: waiting for an engine to start");
         waiting.setDaemon(true);
+        WAITING_RUNS.put(this, waiting);
         waiting.start();
+        NonZeroExit.whenTheJvmEnds(WebInsightReportListener::jmeterCloses);
+    }
+
+    /** JMeter is closed while a run waits: its report is written now, or it never is. */
+    static void jmeterCloses() {
+        endWaitingRuns("JMeter was closed", false);
+    }
+
+    /** @param onlyOlder leave the runs that began after the newest run's copies were made: that run is one of them */
+    private static void endWaitingRuns(String why, boolean onlyOlder) {
+        synchronized (ONE_RUN_AFTER_ANOTHER) {
+            for (WebInsightReportListener waiting : new ArrayList<>(WAITING_RUNS.keySet())) {
+                if (!onlyOlder || waiting.aNewerRunBegan()) {
+                    waiting.endRunWithoutWaiting(why);
+                }
+            }
+        }
+    }
+
+    private void endRunWithoutWaiting(String why) {
+        log.warn("Web Insight Report Listener: {} while an ended run still waited for {} remote engine(s) that got the "
+                + "test and did not start it. That run's report is written now and covers the engines that ran.",
+                why, engineCopies.stillToStart(false) + engineCopies.neverStarted());
+        writeReportAndEndRun();
     }
 
     /** The report over every engine that ran, and the end of the run. */
@@ -848,6 +910,11 @@ public class WebInsightReportListener extends ResultCollector {
             log.warn("Web Insight Report Listener: {} remote engine(s) got the test and never started it - JMeter's own "
                     + "message says which, and why. The report covers the engines that ran.", neverStarted);
         }
+        writeReportAndEndRun();
+    }
+
+    private void writeReportAndEndRun() {
+        WAITING_RUNS.remove(this);
         // The run is out of flight once its report is written or has failed to be, whichever way
         // reportAtEnd leaves: the panel's Rebuild must not wait on a run that returned early.
         try {

@@ -582,7 +582,9 @@ empty and then populated, RPT-13). Preserve that shape when adding config.
 `activeHosts` holds the started-but-not-ended hosts: the engine is created on the first start and
 the report generated only after the last end. The run also waits for a copy that has not started
 (`EngineCopies.stillToStart`): a short test can end on one engine before the next one has it. In the GUI
-it waits 30 s at most (`millisToStart`): a busy engine is given the test too, and never starts.
+it waits 30 s at most (`millisToStart`): a busy engine is given the test too, and never starts. A run that waits
+is ended at once, its report written, when a newer run begins or JMeter closes (`endWaitingRuns`): runs begin and
+end one after another, under one static lock (`ONE_RUN_AFTER_ANOTHER`), always taken before any other.
 `DistributedRunTest` copies a plan with JMeter's own classes; N26 and N27 run real engines.
 
 ### Rendering: server-side and client-side, split down the middle

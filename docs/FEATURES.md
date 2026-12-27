@@ -1700,7 +1700,11 @@ sample that reached the controller: `jmeter -g` makes a report of those.
 An engine that never started is another matter. **Remote Start All** gives a busy engine the test,
 shows JMeter's own error for it, and runs on the others. The report is over the engines that ran. It
 waits up to 30 seconds after JMeter gave an engine the test for it to start, and then logs a WARN that
-it did not.
+it did not. Start another run in that time, on any engine or on this computer, and the first run's report is
+written at once, before the new run begins (which can take a few seconds), with a WARN that says so. So the
+newer run's report is never replaced by the older one's, and the Rebuild button takes the newer run. Two runs
+with the same output path still share it: the newer report replaces the older one, and a second WARN names the
+file. When JMeter is closed in that time, the report is written then.
 
 ### Which samplers the headline numbers cover
 
