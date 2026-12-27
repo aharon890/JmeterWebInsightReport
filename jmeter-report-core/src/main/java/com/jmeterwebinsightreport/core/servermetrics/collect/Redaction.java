@@ -164,7 +164,7 @@ public final class Redaction {
 
     /**
      * {@code text} with every one of {@code secrets} replaced by {@link #MASK}, wherever it
-     * occurs, in every {@linkplain #spellings spelling} a server repeats it in. Every non-empty value is masked
+     * occurs, in the usual {@linkplain #spellings spellings} only: base64, say, stays readable. Every non-empty value is masked
      * whatever its length: a one-character secret would
      * mask every occurrence of that character in a URL, which is a cosmetic cost on display text
      * — the alternative is a secret in every artifact the run produces. The longest first: a secret
