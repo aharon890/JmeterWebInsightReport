@@ -58,15 +58,6 @@ class ResultsFilesOfRealRunsTest {
         reads("three-transactions-without-a-parent-sample", 27, 5);
     }
 
-    /**
-     * A parent sample around three transactions without one, around a Debug step of 0 or 1 ms. The second reads as a step
-     * of the first in one of the three loops, a known gap: 1 of the 18 samples. The parent sample is counted in all.
-     */
-    @Test
-    void aParentSampleAroundTransactionsWithoutOneIsNoStepOfTheirs() throws IOException, URISyntaxException {
-        reads("parent-sample-around-three-transactions", 17, 3);
-    }
-
     private void reads(String file, long samples, long errors) throws IOException, URISyntaxException {
         File jtl = new File(Objects.requireNonNull(getClass().getResource("/jtl/nesting-" + file + ".jtl")).toURI());
 

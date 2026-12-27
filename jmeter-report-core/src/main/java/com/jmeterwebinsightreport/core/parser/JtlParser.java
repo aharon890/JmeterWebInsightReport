@@ -147,17 +147,17 @@ public class JtlParser {
             // it can come before the first one that completed (TransactionRows)
             int expectedColumns = headers.size();
             java.util.Set<String> names = transactionNames(jtlFile, colLabel, colMessage, expectedColumns);
-            TransactionRows nesting = new TransactionRows(names, false);
+            boolean childrenAreSaved = false;
             if (!names.isEmpty()) {
                 // Whether the file holds the transactions' children: only all of its rows together say so
-                Rows firstReading = new Rows(nesting, null);
+                Rows firstReading = new Rows(new TransactionRows(names, false), null);
                 forEveryRecord(jtlFile, record -> consume(null, record, timestampIsStart, expectedColumns, colTimestamp,
                         colElapsed, colLabel, colCode, colSuccess, colBytes, colSentBytes, colConnect, colLatency,
                         colThreads, colMessage, colThread, colUrl, colSampleCount, colErrorCount, colIdle,
                         colFailure, firstReading));
-                nesting = nesting.forTheSecondReading();
+                childrenAreSaved = firstReading.nesting.showsChildren();
             }
-            Rows transactions = new Rows(nesting, sampleTap);
+            Rows transactions = new Rows(new TransactionRows(names, childrenAreSaved), sampleTap);
 
             List<String> physicalLines;
             long recordNum = 1;
