@@ -240,7 +240,7 @@ class DistributedThreadsTest {
     @Test
     void computersWhoseRequestsNeverOverlapAreAddedUpWhenTheyComeClose() throws IOException {
         List<String> rows = new ArrayList<>();
-        for (int at = 0; at < 60_000; at += 2000) {
+        for (int at = 0; at < 10_000; at += 2000) { // nine turns: too few to count by themselves
             rows.add(new Rows().row("", "Users 1-1", 3, 3, at, 100).rows.get(0) + ",computer-1");
             rows.add(new Rows().row("", "Users 1-1", 4, 4, at + 400, 100).rows.get(0) + ",computer-2");
         }
