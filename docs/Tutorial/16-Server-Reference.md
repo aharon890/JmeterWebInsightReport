@@ -109,10 +109,12 @@ its value from `${secret.NAME}`,
 an environment variable the collector resolves and masks wherever the URL is written. The URL may
 also carry `${env.*}` placeholders.
 
-A secret, the token included, is also masked where the server's answer repeats it: as it is, percent-encoded or decoded,
-or escaped in HTML or JSON. Where a secret holds the address or a piece of it (`http://${secret.REST}`), the login, host,
-path steps and parameter values it gave are each masked in that answer too, and in Java's own error text. Not recognised is
-a secret the server cuts short, encodes twice or writes in another case.
+A secret, the token included, is also masked where the server's refusal or error repeats it: as it is, percent-encoded or
+decoded, or escaped in HTML or JSON. Where a secret holds the address or a piece of it (`http://${secret.REST}`), the
+login, host, path steps and parameter values it gave are each masked there too, and in Java's own error text. Not
+recognised is a secret the server cuts short, encodes twice or writes in another case. The labels of a good answer are
+written as the server sent them: Prometheus's own `instance` label, say, holds a host. A secret of one or two characters
+is masked wherever those stand, in `wir-collect`'s own words as well (`HTTP 40***`), so keep such a value out of `${secret.*}`.
 
 An address Java's HTTP client cannot use is a `FAILED` source, said in a sentence, and the payload is written: a
 host name with an underscore (Docker Compose allows one, Java does not: give the service a name or a network alias

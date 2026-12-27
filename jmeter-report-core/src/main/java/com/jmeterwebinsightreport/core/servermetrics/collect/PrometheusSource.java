@@ -23,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 
 /**
  * A {@code prometheus} source: {@code GET <url>/query_range?query&start&end&step}, with the
@@ -250,9 +251,8 @@ public final class PrometheusSource implements SeriesSource {
                 }
                 PrometheusResponse.Parsed parsed = PrometheusResponse.parse(r.body(), source.clockOffsetMs());
                 if (parsed.failed()) {
-                    // Read again with the secrets masked: the parser quotes the start of what it could not read.
-                    PrometheusResponse.Parsed said = PrometheusResponse.parse(masked(source, r).body(), 0);
-                    return Answer.failed(said.failed() ? said.error() : "response is not JSON");
+                    String said = quoting(source, r, body -> PrometheusResponse.parse(body, 0).error());
+                    return Answer.failed(said != null ? said : "response is not JSON");
                 }
                 last = parsed.instances();
 
@@ -317,6 +317,26 @@ public final class PrometheusSource implements SeriesSource {
     /** An answer whose body is about to be quoted: masked first, because a quote is cut short and re-spaced. */
     private static Response masked(ServerSource source, Response r) {
         return new Response(r.status(), Redaction.answer(r.body(), source.url(), source.secretValues()));
+    }
+
+    /**
+     * What {@code reason} says of an answer that is of no use. It quotes the answer, the start of what it could not read
+     * included, so it is given the masked one. A short number in a secret address ({@code ?orgId=1}) is masked in the
+     * answer's bare numbers too, and that copy is no JSON any more: then the reason is the real answer's, masked itself.
+     */
+    private static String quoting(ServerSource source, Response r, UnaryOperator<String> reason) {
+        String masked = masked(source, r).body();
+        return isJson(masked) || !isJson(r.body()) ? reason.apply(masked)
+                : Redaction.answer(reason.apply(r.body()), source.url(), source.secretValues());
+    }
+
+    private static boolean isJson(String body) {
+        try {
+            JSON.readTree(body == null ? "" : body);
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     /**
@@ -394,7 +414,7 @@ public final class PrometheusSource implements SeriesSource {
                 return ScrapeIntervals.unknown(httpFailure(masked(source, r), shown));
             }
             ScrapeIntervals read = targetsAnswer(r.body());
-            return read.known() ? read : targetsAnswer(masked(source, r).body());   // its reason quotes the answer
+            return read.known() ? read : ScrapeIntervals.unknown(quoting(source, r, body -> targetsAnswer(body).problem()));
         } catch (IOException e) {
             return ScrapeIntervals.unknown("GET " + shown + " failed: " + describe(source, e));
         }

@@ -331,6 +331,31 @@ class CollectorSecretsTest {
                 + " (ConnectException) - nothing is listening at that address, or it is unreachable from here", w.error);
     }
 
+    /** A part "1" is masked in the answer's bare numbers too, and that copy is no JSON; the answer was, and its reason is told. */
+    @Test
+    void aShortNumberInASecretAddressChangesNoReason() throws Exception {
+        String quoted = ", \"error\": \"tenant 1 of " + MARKER + "\"}";
+        String[][] answers = {
+                {"{\"status\":\"error\",\"code\":1,\"errorType\":\"bad_data\"" + quoted,
+                        "source answered status=error bad_data: tenant *** of ***",
+                        "Prometheus answered tenant *** of ***"},
+                {"{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1700000001,\"1\"]}]}}",
+                        "resultType is 'vector', not 'matrix' - query_range, not query", "it has no active target"},
+                {"{\"status\":\"success\",\"data\":{\"resultType\":\"matrix\",\"result\":[],\"activeTargets\":[{\"scrapeUrl\":"
+                        + "\"http://" + MARKER + "\",\"lastScrapeDuration\":0.0113}]}}",
+                        "null", "no active target reports a scrapeInterval; an older Prometheus does not"},
+                // No JSON as it came: the reason quotes the masked copy.
+                {MARKER + " 1", "response is not JSON: Unexpected character ('*'", "the targets answer is not JSON"}};
+        for (String[] answer : answers) {
+            withServer(200, answer[0], (base, seen) -> {
+                Written w = collect("${secret.S}", environment("S", base + "/api/v1?orgId=1&token=" + MARKER), null);
+                assertTrue(String.valueOf(w.error).startsWith(answer[1]), w.error);
+                assertEquals(answer[2], w.scrape);
+                assertNoPieceOf(MARKER, w.all(), answer[0]);
+            });
+        }
+    }
+
     /** What Java's own exception says of a secret address, and a 200 that is no answer, are masked by its parts too. */
     @Test
     void aPartOfASecretAddressIsMaskedInJavasWordsAndInARefusalSentAsOk() throws Exception {
