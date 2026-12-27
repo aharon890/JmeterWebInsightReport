@@ -1,5 +1,7 @@
 package com.jmeterwebinsightreport.core.parser;
 
+import com.jmeterwebinsightreport.core.stats.LiveStatisticsEngine;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -41,10 +43,13 @@ import java.util.Set;
  * can turn others over: its first row on a thread then seems to follow a transaction whose steps were cut off, and so to prove
  * that it held nothing. Where the second run begins is not looked for.
  *
+ * <p>What the end of its thread cut off is found as well ({@link CutOff}): it holds every row after its own on its thread, also a
+ * step of no time that begins in the millisecond in which it ends (F-860).
+ *
  * <p>Times are compared with a millisecond to spare, by which JMeter's clock may step back or forth between two samples.
  * When they are further apart than that, the clock was set or two threads wrote under one name, and only the numbers
- * count. All that is remembered is bounded, but for three bits a row, and for the open ones of more places than
- * {@link #PLACES_REMEMBERED} their line and name.
+ * count. All that is remembered is bounded, but for four bits a row, and for the open ones of more places than
+ * {@link #PLACES_REMEMBERED} their line and name, and the rows that may be cut off.
  *
  * <p>One instance per file, fed every row in file order from the first transaction's on.
  */
@@ -57,7 +62,9 @@ final class TransactionKinds {
         /** Its steps' rows came before it, or are not in the file. */
         HOLDS_NOTHING,
         /** The file can be read either way. */
-        NOT_KNOWN
+        NOT_KNOWN,
+        /** The end of its thread cut it off: whatever its thread wrote after its row ran inside it. */
+        HOLDS_THE_REST
     }
 
     /** One row of the file, with what JMeter wrote about it. */
@@ -88,6 +95,8 @@ final class TransactionKinds {
         private final boolean failedWithoutACode;
         /** So does JMeter write a transaction that was cut off. So does it a request whose server or sampler says none. */
         private final boolean withoutAMessage;
+        /** Whether its type of data was saved and is empty. */
+        private boolean withoutADataType;
         /** Whether it may be such a transaction, by the rows after it on its thread. */
         private boolean mayBeCutOff;
         /** Whether no row on its thread began after its end. */
@@ -129,8 +138,23 @@ final class TransactionKinds {
             }
         }
 
+        Row withDataType(String dataType) {
+            withoutADataType = dataType != null && dataType.isEmpty();
+            return this;
+        }
+
+        /** JMeter writes such a one with neither message, type of data nor latency. Nearly every request has one of them. */
+        private boolean mayBeCutOffByTheEnd() {
+            return withoutAMessage && (withoutADataType && latency == 0 || hasNoEnd());
+        }
+
         private boolean saysItself() {
             return saysNone || saysParent;
+        }
+
+        /** JMeter gave it no end, so its time is 0 minus its start: only a transaction that was cut off can be so. */
+        private boolean hasNoEnd() {
+            return LiveStatisticsEngine.hasNoEnd(start, elapsed);
         }
 
         /** Whether the other row's sample, written before this one, may have run inside this one. This needs no end. */
@@ -184,6 +208,8 @@ final class TransactionKinds {
     private final Map<Place, Place> places = new HashMap<>();
     private final Map<String, Name> kindsOfNames = new HashMap<>();
     private final List<Left> withoutAPlace = new ArrayList<>();
+    private final List<CutOff> cutOffs = new ArrayList<>();
+    private final BitSet holdingTheRest = new BitSet();
 
     /**
      * @param idleTimes    whether the file has the IdleTime column: a transaction's pauses, which its elapsed leaves out
@@ -210,6 +236,10 @@ final class TransactionKinds {
             return;
         }
         ThreadRows thread = threadOf(row.thread);
+        thread.cutOffs.removeIf(cutOff -> !cutOff.isLeftOpenBy(row));
+        if (row.mayBeCutOffByTheEnd() && thread.cutOffs.size() < ROWS_HELD) {
+            thread.cutOffs.add(new CutOff(row));
+        }
         thread.held.addLast(row);
         while (!thread.held.isEmpty() && (!thread.held.peekFirst().withoutAMessage || thread.held.size() > ROWS_HELD
                 || row.start > thread.held.peekFirst().end + TWO_READINGS)) {
@@ -254,6 +284,9 @@ final class TransactionKinds {
         }
         thread.attempts.forEach(this::notTried);
         thread.attempts.clear();
+        thread.cutOffs.removeIf(cutOff -> !cutOff.hasAStep);
+        cutOffs.addAll(thread.cutOffs);
+        thread.cutOffs.clear();
     }
 
     /**
@@ -606,7 +639,15 @@ final class TransactionKinds {
             byTheOrder.andNot(sayingThemselves);
             holding.andNot(byTheOrder);
             notKnown.or(byTheOrder);
+        } else {
+            for (CutOff cutOff : cutOffs) {
+                if (cutOff.row.hasNoEnd() || hasTheNameOfAParentSample(cutOff.row)) {
+                    holdingTheRest.set(cutOff.row.line);
+                    cutOff.transactionsInside.forEach(line -> decide(line, Kind.HOLDS_THE_NEXT));
+                }
+            }
         }
+        cutOffs.clear();
     }
 
     private void decide(int line, Kind kind) {
@@ -631,6 +672,9 @@ final class TransactionKinds {
 
     /** The kind of the transaction's row on the line given. */
     Kind of(int line) {
+        if (holdingTheRest.get(line)) {
+            return Kind.HOLDS_THE_REST;
+        }
         return notKnown.get(line) ? Kind.NOT_KNOWN : holding.get(line) ? Kind.HOLDS_THE_NEXT : Kind.HOLDS_NOTHING;
     }
 
@@ -691,6 +735,40 @@ final class TransactionKinds {
     private record Left(int line, String group, String label) {
     }
 
+    /**
+     * A row that may be a transaction's which the end of its thread cut off, while nothing its thread wrote after it says
+     * otherwise. JMeter writes such a one when it stops the thread, and the thread begins nothing after that. So every
+     * request after its row ran inside it and ended with it, give or take two readings of the clock. A finished transaction
+     * among them had a parent sample as well; one after the last of them has none and is around it, as its row is written when
+     * it ends. The name has to say that it is a transaction, unless JMeter gave it no end: then nothing else can be so.
+     */
+    private static final class CutOff {
+        private final Row row;
+        private boolean hasAStep;
+        /** Whether a transaction around it was finished since: its thread went on if it writes one more request. */
+        private boolean isOver;
+        /** The lines of the finished transactions inside it, and of those since its last request. */
+        private final List<Integer> transactionsInside = new ArrayList<>(0);
+        private final List<Integer> transactionsSince = new ArrayList<>(0);
+
+        CutOff(Row row) {
+            this.row = row;
+        }
+
+        /** The thread wrote this row next. */
+        boolean isLeftOpenBy(Row next) {
+            if (next.transaction) {
+                transactionsSince.add(next.line);
+                isOver |= next.saysNone;
+                return next.start <= row.end + TWO_READINGS;
+            }
+            hasAStep = true;
+            transactionsInside.addAll(transactionsSince);
+            transactionsSince.clear();
+            return !isOver && next.end <= row.end + TWO_READINGS;
+        }
+    }
+
     /** What the times of a transaction's next row say of it. */
     private enum Times {
         /** They are those of its first step, or can be. */
@@ -717,6 +795,8 @@ final class TransactionKinds {
         private final Deque<Row> transactions = new ArrayDeque<>(2);
         /** The rows from one without a message on, until its thread went on after it or ended. */
         private final Deque<Row> held = new ArrayDeque<>(4);
+        /** Those of its rows that may be a transaction which the end of the thread cut off, the outermost first. */
+        private final List<CutOff> cutOffs = new ArrayList<>(0);
         /** While there are attempts: the request whose sub-results may come next. */
         private TransactionRows.Request sampled;
 

@@ -2,6 +2,9 @@ package com.jmeterwebinsightreport.core.parser;
 
 import org.junit.jupiter.api.Test;
 
+import static com.jmeterwebinsightreport.core.parser.TransactionKinds.Kind.HOLDS_NOTHING;
+import static com.jmeterwebinsightreport.core.parser.TransactionKinds.Kind.HOLDS_THE_NEXT;
+import static com.jmeterwebinsightreport.core.parser.TransactionKinds.Kind.HOLDS_THE_REST;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** B5: which rows of a results file a Transaction Controller wrote as its parent sample's children. */
@@ -121,6 +124,34 @@ class TransactionRowsTest {
         parentOf(rows, "TG 1-1", "Search", "", 1200, 150, 0);
         assertEquals("Search", parentOf(rows, "TG 1-1", "A", "OK", 1200, 150, 0));
         assertNull(parentOf(rows, "TG 1-1", "Late", "OK", 1350, 10, 0), "it starts at the span's end");
+    }
+
+    private static String stopped(TransactionRows rows, String label, String message, long start, long elapsed,
+                                  TransactionKinds.Kind kind) {
+        TransactionRows.Nesting n = rows.parentOf("TG 1-1", label, message, start, elapsed, 0, 1, kind);
+        return n == null ? null : n.parent;
+    }
+
+    @Test
+    void whatTheEndOfTheThreadCutOffHoldsEveryRowAfterIt() {
+        TransactionRows rows = new TransactionRows();
+        assertNull(stopped(rows, "Buy", "", 1000, 30, HOLDS_THE_REST));
+        assertEquals("Buy", stopped(rows, "Look", tx(2, 0), 1000, 10, HOLDS_THE_NEXT));
+        assertEquals("Look", stopped(rows, "Set", "OK", 1000, 10, HOLDS_NOTHING));
+        assertEquals("Look", stopped(rows, "Check", "OK", 1010, 0, HOLDS_NOTHING));
+        assertEquals("Buy", stopped(rows, "Cart", "OK", 1010, 20, HOLDS_NOTHING), "Look had its two");
+        assertEquals("Buy", stopped(rows, "Pay", "", 1030, 0, HOLDS_THE_REST), "it was cut off in its first pause");
+        assertEquals("Pay", stopped(rows, "Card", "OK", 1030, 0, HOLDS_NOTHING), "it took no time, at the very end");
+        assertEquals("Pay", stopped(rows, "Card", "OK", 1032, 0, HOLDS_NOTHING), "two readings of the clock");
+        assertNull(stopped(rows, "Home", "OK", 1040, 5, HOLDS_NOTHING), "another run's thread of the same name");
+    }
+
+    @Test
+    void aTransactionAroundTheOneThatWasCutOffIsNoneOfItsSteps() {
+        TransactionRows rows = new TransactionRows();
+        assertNull(stopped(rows, "Buy", "", 1000, 30, HOLDS_THE_REST));
+        assertEquals("Buy", stopped(rows, "Cart", "OK", 1000, 30, HOLDS_NOTHING));
+        assertNull(stopped(rows, "Visit", tx(1, 0), 1000, 30, HOLDS_NOTHING), "it generates no parent sample");
     }
 
     @Test

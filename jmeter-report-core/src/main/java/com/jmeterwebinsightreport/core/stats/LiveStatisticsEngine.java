@@ -394,7 +394,7 @@ public class LiveStatisticsEngine {
      * that the average is wrong. Half its start, because a file's start can be another time zone's, and Statistical mode
      * adds other samples' times to it.
      */
-    private static boolean hasNoEnd(long start, long elapsed) {
+    public static boolean hasNoEnd(long start, long elapsed) {
         return elapsed < 0 && elapsed <= -(start / 2);
     }
 

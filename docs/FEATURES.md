@@ -400,15 +400,14 @@ file and counts right in all of these cases:
   **Generate parent sample** and without. Give every run a results file of its own, or start it with `jmeter -f`, which
   deletes the old results file and the old web report folder first.
 - **A run that ended while users were inside a transaction with a parent sample.** That happens when the test's time is up,
-  after Stop or Shutdown, and when a thread stops itself after an error. When the transaction's last step before the end
-  took 0 ms (a JSR223 or Debug Sampler), that step can count once more, for each user who was inside one, and no note says
-  so. If the step had failed, its failure counts twice too, and the error rate is too high. A transaction inside another
-  one that was stopped in its first pause, before any step, counts too, and so does each one between it and the outermost;
-  JMeter can write such a one with a huge negative time, of which a note tells (the paragraph below this list). All steps of
-  a transaction that no user finished in the whole run can count too. One without a parent sample that had just finished
-  inside one that was cut off can be missing, or the outer one is and a request counts in its place. You see most of these
-  in Total Samples: the report made during the run, or an Aggregate Report in the test plan, has the right total, and the
-  `-g` report a few more or fewer.
+  after Stop or Shutdown, and when a thread stops itself after an error. JMeter then writes the transaction without the
+  message that says how many steps it had. WIR knows it by its name, when a user finished it at another time in the run,
+  and by the rows after it, and counts its steps with it. So the steps of a transaction that no user finished in the whole
+  run still count as samples of their own, and no note says so. A file that was saved without the `dataType` column
+  (`jmeter.save.saveservice.data_type=false`) or sorted by its time stamps does not say it as clearly: there the last step
+  can count once more when it took 0 ms (a JSR223 or Debug Sampler), and if it had failed, its failure too. And when a
+  transaction without a parent sample had just finished inside the one that was cut off, the outer one can be missing. You
+  see these in Total Samples: the report made during the run, or an Aggregate Report in the test plan, has the right total.
 - **A sampler that the plan itself names like its request's next sub-result,** right after that request, can be read as
   one when it takes no more than a millisecond. A `Login-0` is, when it never took longer or started later in the whole
   run, as in a run of a few loops; the note counts these requests, and a part that none of its name shows to be one. A

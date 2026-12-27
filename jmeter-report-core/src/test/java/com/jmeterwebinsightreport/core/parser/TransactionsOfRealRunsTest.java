@@ -66,6 +66,12 @@ class TransactionsOfRealRunsTest {
         // pause after them. No whole visit shows which of two is the outer one, and the last one says it of itself alone
         "each-the-first-in-the-next, 15, 0",
         "each-the-first-in-the-next-without-codes, 15, 0",
+        // Users stopped inside transactions with a parent sample whose last step, a script, took 0 ms: it begins when the
+        // transaction ends (F-860). Three of them inside each other after StopTestNow, and one after Shutdown whose script failed
+        "ended-in-a-step-of-0-ms, 15, 3",
+        "ended-in-a-failed-step-of-0-ms, 8, 4",
+        // Stopped in the pause before the first step of "Pay" in "Order" in "Visit": "Order" has a huge negative time
+        "ended-before-its-first-step, 9, 0",
     })
     void theWholeRunIsWhatAListenerInThePlanReceived(String file, long samples, long errors)
             throws IOException, URISyntaxException {
