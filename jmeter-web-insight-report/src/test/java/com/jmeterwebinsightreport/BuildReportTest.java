@@ -528,7 +528,22 @@ class BuildReportTest {
         assertEquals(0, run("--run-data", runData, "--out", tmp.resolve("copy").toString(), "--properties", copy,
                 "--property", "webinsight.report.failonassert=true"), err());
         assertFalse(err().contains("CONFIG ERROR"), err());
-        assertTrue(err().contains("WEB-INSIGHT-REPORT: WARNING - webinsight.report.failonassert was given to the run another way"), err());
+        assertTrue(err().contains("WEB-INSIGHT-REPORT: WARNING - webinsight.report.failonassert has the same value in the run"), err());
+        // --property wins over every file, so another value there is an answer, not a doubt
+        errBytes.reset();
+        assertEquals(0, run("--run-data", runData, "--out", tmp.resolve("other").toString(), "--properties", copy,
+                "--property", "webinsight.report.failonassert=false"), err());
+        assertTrue(err().contains("WEB-INSIGHT-REPORT: WARNING - webinsight.report.failonassert: the value of the command line counts."),
+                err());
+        // The gate switched on behind an older "false": the run used the "false" and ended with 0
+        byte[] off = "webinsight.report.failonassert=false\r\n".getBytes(StandardCharsets.US_ASCII);
+        byte[] twice = java.util.Arrays.copyOf(off, off.length + added.length);
+        System.arraycopy(added, 0, twice, off.length, added.length);
+        errBytes.reset();
+        assertEquals(1, run("--run-data", runData, "--out", tmp.resolve("twice").toString(), "--properties",
+                Files.write(tmp.resolve("twice.properties"), twice).toString()), err());
+        assertTrue(err().contains("WEB-INSIGHT-REPORT: CONFIG ERROR - webinsight.report.failonassert stands twice with different"
+                + " values, and nobody can tell which one was meant: the run uses \"false\"."), err());
     }
 
     @Test

@@ -90,7 +90,7 @@ public final class BuildReport {
         // The console is all there is here: no log beside it, so each is said once
         Consumer<String> ignored = PropertyCheck.ignoredValues(err, null);
 
-        String propertyError = PropertyCheck.emit(PropertyCheck.check(settings), err, null);
+        String propertyError = PropertyCheck.emit(PropertyCheck.check(settings, o.fromTheCommandLine().keySet()), err, null);
         settingsThatDoNothingHere(o, settings).forEach(ignored);
         boolean failOnError = ExitPolicy.failOnError(props.apply(NonZeroExit.FAIL_ON_ERROR), ignored);
         boolean failOnServerError = ExitPolicy.failOnServerError(props.apply(NonZeroExit.FAIL_ON_SERVER_ERROR), ignored);
@@ -343,6 +343,13 @@ public final class BuildReport {
                     m.put(k, p.getProperty(k));
                 }
             }
+            m.putAll(fromTheCommandLine());
+            return m;
+        }
+
+        /** What the options that name files and each --property give: these win over the properties file. */
+        Map<String, String> fromTheCommandLine() {
+            Map<String, String> m = new LinkedHashMap<>();
             if (annotations != null) {
                 m.put("webinsight.report.annotations", annotations.getPath());
             }
