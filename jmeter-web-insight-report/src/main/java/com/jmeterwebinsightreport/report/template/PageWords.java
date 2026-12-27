@@ -65,7 +65,8 @@ public final class PageWords {
 
     /**
      * The note on a results file that seems to hold more than one run (F-859), with what shows it, or null: the page has it
-     * under the summary, and the terminal and the log say it too.
+     * under the summary, and the terminal and the log say it too. Never on a k6 run: the sign is a thread that comes back,
+     * and k6 uses its VUs again.
      */
     public static String secondRunNote(TestMetadata run) {
         return secondRunNote("secondRunNote", run);
@@ -78,7 +79,8 @@ public final class PageWords {
 
     private static String secondRunNote(String words, TestMetadata of) {
         SecondRun seen = of == null ? null : of.getSecondRun();
-        return seen == null ? null : forTool(of.getToolName()).get(words)
+        String text = seen == null ? "" : forTool(of.getToolName()).get(words);
+        return text.isEmpty() ? null : text
                 .replace("{from}", FormatUtil.formatTimestamp(Instant.ofEpochMilli(seen.getSilentFrom())))
                 .replace("{to}", FormatUtil.formatTimestamp(Instant.ofEpochMilli(seen.getSilentTo())))
                 .replace("{length}", FormatUtil.formatDuration(seen.getSilentTo() - seen.getSilentFrom()))

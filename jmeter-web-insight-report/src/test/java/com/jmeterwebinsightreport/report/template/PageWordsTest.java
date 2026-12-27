@@ -1,6 +1,9 @@
 package com.jmeterwebinsightreport.report.template;
 
 import com.jmeterwebinsightreport.core.assertion.SamplerWords;
+import com.jmeterwebinsightreport.core.model.ReportData;
+import com.jmeterwebinsightreport.core.model.SecondRun;
+import com.jmeterwebinsightreport.core.model.TestMetadata;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -15,6 +18,7 @@ import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -28,8 +32,26 @@ class PageWordsTest {
         for (String column : PageWords.columns()) {
             Map<String, String> words = PageWords.column(column);
             assertEquals(PageWords.keys(), words.keySet(), column + ": every key, and no other");
-            words.forEach((k, v) -> assertFalse(v == null || v.trim().isEmpty(), column + "." + k + " is empty"));
+            Set<String> neverShown = column.equals("k6") ? Set.of("secondRunNote", "baselineSecondRunNote") : Set.of();
+            words.forEach((k, v) -> assertEquals(neverShown.contains(k), v == null || v.trim().isEmpty(), column + "." + k + ": " + v));
         }
+    }
+
+    /** F-859: the sign of a second run is a thread that comes back, and k6 uses its VUs again within one run. */
+    @Test
+    void aK6RunIsNeverCalledTwoRuns() {
+        TestMetadata run = new TestMetadata();
+        run.setSecondRun(new SecondRun(0, 60_000, 3, "Users 1-1", 1, true));
+        ReportData baseline = new ReportData();
+        baseline.setMetadata(run);
+        for (String tool : new String[]{null, "demo"}) {
+            run.setToolName(tool);
+            assertTrue(PageWords.secondRunNote(run).contains("3 threads, such as Users 1-1"), PageWords.secondRunNote(run));
+            assertTrue(PageWords.baselineSecondRunNote(baseline).startsWith("The baseline's "), tool);
+        }
+        run.setToolName("k6");
+        assertNull(PageWords.secondRunNote(run));
+        assertNull(PageWords.baselineSecondRunNote(baseline));
     }
 
     @Test
@@ -86,7 +108,7 @@ class PageWordsTest {
         assertEquals("sampler/samplers", jmeter.toString());
         assertEquals("request/requests", PageWords.samplerWords("k6").toString());
         assertEquals("request/requests", PageWords.samplerWords("gatling").toString());
-        assertEquals("sampler/samplers", PageWords.samplerWords((com.jmeterwebinsightreport.core.model.ReportData) null)
+        assertEquals("sampler/samplers", PageWords.samplerWords((ReportData) null)
                 .toString(), "no run in hand is JMeter's");
     }
 

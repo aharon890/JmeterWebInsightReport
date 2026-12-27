@@ -3,7 +3,8 @@
     "The page's words per tool (spec 001, decision 7, contracts/page-words.md). One column per tool: jmeter is",
     "today's text, exactly; k6 is k6's words; other is any other tool's, with {tool} its name. ThymeleafReportRenderer",
     "puts the run's column in the template's context and in window.WIR_WORDS for report.js. A tool added later",
-    "(Gatling) adds a column here, with no other change. PageWordsTest holds every key to every column."
+    "(Gatling) adds a column here, with no other change. PageWordsTest holds every key to every column. An empty text is",
+    "one that a run of that tool never shows: the notes on a second run go by JMeter's thread names, which no VU has."
   ],
   "columns": [
     "jmeter",
@@ -98,7 +99,7 @@
     },
     "secondRunNote": {
       "jmeter": "The results file seems to hold more than one run, one written behind the other. Nothing ran from {from} to {to} ({length}). JMeter's count of running threads right {side} that was only {counted}, and yet {returned} threads, such as {name}, have samples both before and after it: a thread that has ended does not start again within a run. The totals, the duration and the rates are of all of it, as in JMeter's own report. For a report of one run, give each run a results file of its own, or start it with jmeter -f, which deletes the old one first.",
-      "k6": "The data seems to hold more than one run, one written behind the other. Nothing ran from {from} to {to} ({length}). The count of active VUs right {side} that was only {counted}, and yet {returned} VUs, such as {name}, have samples both before and after it: a VU that has ended does not start again within a run. The totals, the duration and the rates are of all of it. For a report of one run, give each run a file of its own.",
+      "k6": "",
       "other": "The data seems to hold more than one run, one written behind the other. Nothing ran from {from} to {to} ({length}). The count of running threads right {side} that was only {counted}, and yet {returned} threads, such as {name}, have samples both before and after it: a thread that has ended does not start again within a run. The totals, the duration and the rates are of all of it. For a report of one run, give each run a file of its own."
     },
     "transactionsNote": {
@@ -288,7 +289,7 @@
     },
     "baselineSecondRunNote": {
       "jmeter": "The baseline's results file seems to hold more than one run, one written behind the other. Nothing ran from {from} to {to} ({length}). JMeter's count of running threads right {side} that was only {counted}, and yet {returned} threads, such as {name}, have samples both before and after it: a thread that has ended does not start again within a run. The baseline's figures are of all of it, and a difference to this run can come from that.",
-      "k6": "The baseline's data seems to hold more than one run, one written behind the other. Nothing ran from {from} to {to} ({length}). The count of active VUs right {side} that was only {counted}, and yet {returned} VUs, such as {name}, have samples both before and after it: a VU that has ended does not start again within a run. The baseline's figures are of all of it, and a difference to this run can come from that.",
+      "k6": "",
       "other": "The baseline's data seems to hold more than one run, one written behind the other. Nothing ran from {from} to {to} ({length}). The count of running threads right {side} that was only {counted}, and yet {returned} threads, such as {name}, have samples both before and after it: a thread that has ended does not start again within a run. The baseline's figures are of all of it, and a difference to this run can come from that."
     },
     "baselineTransactionsNote": {
