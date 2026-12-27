@@ -204,6 +204,10 @@ public class WebInsightReportGenerator {
             configuration.getIgnoredValues().accept(PageWords.forTool(run.getToolName())
                     .get(run.isTotalThreadsKnown() ? "computersNote" : "enginesNote"));
         }
+        String transactionsNote = PageWords.transactionsNote(run);
+        if (transactionsNote != null) {
+            configuration.getIgnoredValues().accept(transactionsNote);
+        }
 
         // 2. Load baseline for comparison if configured
         ComparisonResult comparison = null;

@@ -16,6 +16,7 @@ public class TestMetadata {
     private int totalThreads;
     private boolean totalThreadsKnown = true;
     private boolean computersApart;
+    private int transactionsNotKnown;
     /** long, not int: (int) casting the engine's AtomicLong overflowed silently past
      *  2^31 samples — reachable on a multi-day soak at high rate. */
     private long totalSamples;
@@ -105,6 +106,19 @@ public class TestMetadata {
 
     public void setComputersApart(boolean computersApart) {
         this.computersApart = computersApart;
+    }
+
+    /**
+     * For how many of its transactions a results file does not show whether the samples after them ran inside them: they
+     * may be counted twice, or not at all.
+     */
+    @JsonIgnore
+    public int getTransactionsNotKnown() {
+        return transactionsNotKnown;
+    }
+
+    public void setTransactionsNotKnown(int transactionsNotKnown) {
+        this.transactionsNotKnown = transactionsNotKnown;
     }
 
     public long getTotalSamples() {

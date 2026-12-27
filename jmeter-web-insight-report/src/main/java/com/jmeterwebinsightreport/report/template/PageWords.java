@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jmeterwebinsightreport.core.assertion.SamplerWords;
 import com.jmeterwebinsightreport.core.model.ReportData;
+import com.jmeterwebinsightreport.core.model.TestMetadata;
+import com.jmeterwebinsightreport.core.util.FormatUtil;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -57,6 +59,15 @@ public final class PageWords {
     /** {@link #samplerWords(String)} for the tool that recorded {@code run}: JMeter's when there is none. */
     public static SamplerWords samplerWords(ReportData run) {
         return samplerWords(run == null || run.getMetadata() == null ? null : run.getMetadata().getToolName());
+    }
+
+    /**
+     * The note on a results file that does not show for some transactions whether the samples after them ran inside them
+     * (F-844, F-845), or null: the page has it under the summary, and the terminal and the log say it too.
+     */
+    public static String transactionsNote(TestMetadata run) {
+        return run == null || run.getTransactionsNotKnown() == 0 ? null : forTool(run.getToolName()).get("transactionsNote")
+                .replace("{count}", FormatUtil.formatNumber(run.getTransactionsNotKnown()));
     }
 
     /** The words as the page's script reads them: a JSON object. */

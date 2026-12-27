@@ -102,6 +102,7 @@ public class JtlParser {
 
         long recordsParsed = 0;
         long recordsSkipped = 0;
+        int transactionsNotKnown;
         List<String> firstErrors = new ArrayList<>(MAX_REPORTED_ERRORS);
 
         try (BufferedReader reader = new BufferedReader(
@@ -146,6 +147,7 @@ public class JtlParser {
             int colFailure = failureMessageTypesErrors ? headers.getOrDefault("failureMessage", -1) : -1;
             // Which transactions of the file generated a parent sample, before any row is read (TransactionKinds)
             TransactionKinds kinds = kindsOfTransactions(jtlFile, headers, timestampIsStart);
+            transactionsNotKnown = kinds.notKnown();
             Rows transactions = new Rows(kinds, colIdle >= 0 || !timestampIsStart, sampleTap, colAllThreads < 0);
 
             int expectedColumns = headers.size();
@@ -208,7 +210,13 @@ public class JtlParser {
         reportSkippedRecords(jtlFile, recordsParsed, recordsSkipped, firstErrors);
 
         log.info("Parsed {} samples from JTL file: {}", recordsParsed, jtlFile.getName());
-        return engine.buildReportData(testName);
+        ReportData data = engine.buildReportData(testName);
+        if (transactionsNotKnown > 0) {
+            log.warn("{} does not show for {} of its transactions whether the samples after them ran inside them",
+                    jtlFile.getName(), transactionsNotKnown);
+            data.getMetadata().setTransactionsNotKnown(transactionsNotKnown);
+        }
+        return data;
     }
 
     /**

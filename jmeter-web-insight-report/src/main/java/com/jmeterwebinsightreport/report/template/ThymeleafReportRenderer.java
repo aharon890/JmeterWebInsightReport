@@ -254,6 +254,7 @@ public class ThymeleafReportRenderer {
             if (overall.getTotalSamples() > 0) {
                 context.setVariable("overallApdex", overall.getApdex());
             }
+            context.setVariable("transactionsNote", PageWords.transactionsNote(reportData.getMetadata()));
             // The limits the scores were counted against, named where a score is read
             context.setVariable("apdexThresholds", reportData.apdexThresholds().inShort());
             context.setVariable("apdexTitle", reportData.apdexThresholds().inWords());

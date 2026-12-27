@@ -453,4 +453,27 @@ class ReportRebuildTest {
             assertFalse(ReportRebuild.failureMessageTypesErrors(no), no);
         }
     }
+
+    /**
+     * F-844, F-845: transactions around each other that took no time. Nothing in the file tells one with a parent sample
+     * from one without inside the next: the report says how many, once on the terminal and once under the summary.
+     */
+    @Test
+    void theTerminalSaysThatSomeTransactionsCanBeReadTwoWays() throws IOException {
+        List<String> rows = new ArrayList<>(List.of("timeStamp,elapsed,label,responseCode,responseMessage,threadName,success,bytes,Latency,IdleTime"));
+        String one = ",200,\"Number of samples in transaction : 1, number of failing samples : 0\",Users 1-1,true,0,0,0";
+        for (long at = 1_700_000_000_000L; rows.size() < 40; at += 20) {
+            rows.addAll(List.of(at + ",0,Outer" + one, at + ",0,Inner" + one, at + ",0,Set,200,OK,Users 1-1,true,0,0,0",
+                    at + ",10,GET /a,200,OK,Users 1-1,true,9,9,0"));
+        }
+        Path file = Files.write(work.resolve("two-ways.jtl"), rows);
+        List<String> said = new ArrayList<>();
+        Map<String, String> settings = Map.of("webinsight.report.filename", "report.html");
+        ReportConfiguration config = ReportRebuild.configuration(work.toFile(), settings::get, said::add);
+        ReportRebuild.generateAndAnnounce(config, ReportRebuild.parse(file.toFile(), config, settings::get), null, System.out, null);
+
+        assertEquals(1, said.size(), () -> "one line: " + said);
+        assertTrue(said.get(0).startsWith("For 10 of its transactions the results file does not show whether"), said.get(0));
+        assertTrue(Files.readString(work.resolve("report.html")).contains("id=\"transactionsNote\">" + said.get(0).substring(0, 40)), "the page");
+    }
 }

@@ -327,10 +327,13 @@ Click any sampler row to expand an inline detail panel with **configurable mini-
 ### Transaction Controller Hierarchy
 Transaction Controllers are detected from the sample tree the listener receives — a Transaction
 Controller's sample and the sub-samples inside it — never guessed from sampler names. A `-g` report
-rebuilds the same tree from the JTL: a transaction row (response message `Number of samples in
-transaction : N, ...`) whose thread's next row starts inside it generated a parent sample, and its
-thread's next N rows are its children, as JMeter writes them. Both reports of one run therefore count
-the same totals (B5). A request's own sub-results (redirect hops, embedded resources) are nested under
+rebuilds the same tree from the JTL. JMeter writes the row of a transaction with a parent sample first and the rows
+of its N requests after it (its response message is `Number of samples in transaction : N, ...`), and the row of one
+without a parent sample after its requests. Which of the two a transaction is, WIR finds out from the whole file before
+it counts: by what the row itself says (only one without a parent sample has the latency of its requests, only one with
+it has the response code of a failed one), by the times of the rows beside it, and by its numbers, as the requests, the
+failed ones, the bytes and the elapsed times after it have to add up to its own. What one row leaves open, the nearest
+row of the same transaction decides. Both reports of one run therefore count the same totals (B5). A request's own sub-results (redirect hops, embedded resources) are nested under
 that request as the listener nests them, inside a transaction or outside one, and count neither among
 the transaction's N nor as samples of the run. JMeter writes them right after their request, as
 `<request>-0`, `<request>-1`, with times inside the request's own; a sampler the plan itself names
@@ -354,24 +357,15 @@ baseline is read: a sub-result of a sub-result can now and then count as a sampl
 
 **Known gaps of a `-g` report, and of a baseline read from a results file.** The run's own report does not read the
 file and is right in all of these cases:
-- **Steps that take 0 ms (a JSR223 or Debug Sampler) can count once more.** The file holds times in whole
-  milliseconds, so such a step can start where its transaction ended, just as the test plan's next sampler can. It then
-  counts as a sample of its own, and the report has more samples than the test plan had, failed ones too when the step
-  failed. This happens to the steps of a transaction with a parent sample that took 0 ms in all, and to a step of 0 ms at
-  the very end of one with a parent sample in which a page had a redirected picture or a frame with pictures.
-- **Transactions one inside the other can give too few samples,** failed ones among them, so a verdict can turn from
-  FAIL to PASS. The outer one can be read as a step of the inner one, and samplers after it too. Where transactions
-  without a parent sample lie around a step of 0 ms, this happens often with a pause (a Flow Control Action) beside the
-  step, and now and then without one. Whatever the steps take, it can happen where a transaction with a parent sample
-  lies around two or more without, and when JMeter's clock moves by a millisecond.
-- **A file saved without sub-results** (`jmeter.save.saveservice.subresults=false`) can give too few samples in the
-  same way. Mostly this happens where a transaction without a parent sample lies around one with it: its row comes
-  right after the inner one's and starts with it, so it and the rows after it are read as the inner one's steps. Now and
-  then JMeter's clock does the same: it moves by a millisecond, and the sample after a transaction seems to start inside
-  it.
+- **Some transactions can be read either way, and the report says how many,** in a note under the summary and in a line on
+  the console. For these the report takes the next request for a step when it begins inside the transaction, and can have
+  too many samples or too few, failed ones among them. It happens where nothing in the file tells the two kinds of
+  transaction apart: when all steps are scripts (JSR223, Debug Sampler) that take 0 ms, or when one transaction lies
+  right around another one and nothing else, with scripts inside. The latency of requests tells nearly always.
 - **A file without the `IdleTime` column** (`jmeter.save.saveservice.idle_time=false`) does not say how long its
-  transactions waited. Timers or pauses in a transaction with a parent sample then give too many samples, and in
-  transactions without one that lie one inside the other too few.
+  transactions waited. That matters only for such script steps: more of their transactions can be read either way.
+- **A file that was sorted by its time stamps,** or in which two runs were mixed under the same thread names, no longer has
+  the rows in the order JMeter wrote them. Only what each row says by itself still counts there; the note names the rest.
 - **A sampler that the plan itself names like its request's next sub-result,** right after that request, can be read as
   one when it takes no more than a millisecond: `Login-0` of 0 ms after a `Login` of 0 ms, or `Login-2` of 1 ms after a
   `Login` with one redirect.
