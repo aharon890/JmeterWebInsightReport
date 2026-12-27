@@ -32,9 +32,12 @@ import java.util.Set;
  * </ol>
  * The rest is {@link Kind#NOT_KNOWN}: the file can be read either way.
  *
- * <p>Each row is decided by itself or by its neighbours, so a file cut short does not turn the others over. A second run
- * written to such a file can: its first row on a thread then seems to follow a transaction whose steps were cut off, and
- * so to prove that it held nothing. Where the second run begins is not looked for.
+ * <p>Each row is decided by itself or by its neighbours, so a file cut short does not turn the others over. Nor does the end
+ * of a run, which can cut off a transaction in each thread. JMeter writes that one without its message, as many a request, and
+ * before its steps' rows (C-0808). So the rows from such a one on wait until their thread wrote one that began after its end,
+ * or ended, and a finished transaction inside it is decided for itself alone. A second run written to a file that was cut short
+ * can turn others over: its first row on a thread then seems to follow a transaction whose steps were cut off, and so to prove
+ * that it held nothing. Where the second run begins is not looked for.
  *
  * <p>Times are compared with a millisecond to spare, by which JMeter's clock may step back or forth between two samples.
  * When they are further apart than that, the clock was set or two threads wrote under one name, and only the numbers
@@ -79,11 +82,12 @@ final class TransactionKinds {
         private boolean saysParent;
         /** So is a failed one without a code, unless its first failed step had none either. */
         private final boolean failedWithoutACode;
-        /**
-         * So does JMeter write a transaction that the end of the run cut off: with a code, and without the message. Of the
-         * requests only some do, as a Java Request that was given a code.
-         */
-        private final boolean mayBeCutOff;
+        /** So does JMeter write a transaction that was cut off. So does it a request whose server or sampler says none. */
+        private final boolean withoutAMessage;
+        /** Whether it may be such a transaction, by the rows after it on its thread. */
+        private boolean mayBeCutOff;
+        /** Whether no row on its thread began after its end. */
+        private boolean endsItsThread;
 
         /** For a transaction's row: of its thread, the last request before it, and the label of the row before it. */
         private Row requestBefore;
@@ -107,7 +111,7 @@ final class TransactionKinds {
             this.steps = TransactionRows.childrenIn(message);
             this.transaction = steps > 0;
             this.failedWithoutACode = !success && code.isEmpty();
-            this.mayBeCutOff = !transaction && (message == null || message.isEmpty()) && !code.isEmpty();
+            this.withoutAMessage = !transaction && (message == null || message.isEmpty());
             if (transaction) {
                 failing = TransactionRows.failingIn(message);
                 noPause = idle <= 0;
@@ -122,11 +126,18 @@ final class TransactionKinds {
 
         /** Whether this may be a transaction that was cut off, and the other row's sample ran inside it. */
         private boolean mayBeAround(Row other) {
-            return mayBeCutOff && start <= other.start + CLOCK_MILLIS && end >= other.end - CLOCK_MILLIS;
+            return mayBeCutOff && isAround(other);
+        }
+
+        private boolean isAround(Row other) {
+            return start <= other.start + CLOCK_MILLIS && end >= other.end - CLOCK_MILLIS;
         }
     }
 
     private static final long CLOCK_MILLIS = 1;
+    /** So far do two samples lie apart when the clock stepped twice: at the end of a run, and in its first second. */
+    private static final long TWO_READINGS = 2;
+    private static final long FIRST_SECOND = 1_000;
     private static final int PLACES_REMEMBERED = 10_000;
     private static final int ATTEMPTS_AT_ONCE = 32;
     /** What cannot be the clock's millisecond weighs as much as so many that can. */
@@ -134,6 +145,8 @@ final class TransactionKinds {
     private static final int TIMES_AS_MANY = 4;
     /** For how many rows of a thread an overlap leaves the order of its rows in doubt. */
     private static final int ROWS_IN_DOUBT = 50;
+    /** How many rows of a thread wait at most for the one that began after the first of them ended. */
+    private static final int ROWS_HELD = 100;
 
     private final boolean startsKnown;
     private final boolean endsKnown;
@@ -142,6 +155,9 @@ final class TransactionKinds {
     private int rowsRemembered;
     /** Whether a thread that has written nothing yet, as far as remembered, may have written something. */
     private boolean someForgotten;
+
+    /** When the first sample of the file started. */
+    private long started = Long.MAX_VALUE;
 
     private final Order order = new Order();
     private final FirstSubResults firstSubResults = new FirstSubResults();
@@ -173,10 +189,68 @@ final class TransactionKinds {
             sayingThemselves.set(row.line, row.saysItself());
         }
         order.read(row);
+        started = Math.min(started, row.start);
         if (row.thread.isEmpty()) {
             return;
         }
         ThreadRows thread = threadOf(row.thread);
+        thread.held.addLast(row);
+        while (!thread.held.isEmpty() && (!thread.held.peekFirst().withoutAMessage || thread.held.size() > ROWS_HELD
+                || row.start > thread.held.peekFirst().end + TWO_READINGS)) {
+            wentOn(thread);
+        }
+    }
+
+    /**
+     * The thread wrote a row that began after its first one held ended. So that one was a request, or a transaction that the
+     * end of the run cut off, and the row is the next run's in this file. Then a step follows the transaction inside it.
+     */
+    private void wentOn(ThreadRows thread) {
+        Row row = thread.held.removeFirst();
+        if (row.withoutAMessage && endsKnown) {
+            boolean transaction = false;
+            for (Row after : thread.held) {
+                if (after.start > row.end || transaction && !after.transaction) {
+                    row.mayBeCutOff = after.start <= row.end && isWrittenLikeOneThatWasCutOff(row);
+                    break;
+                }
+                transaction |= after.transaction;
+            }
+        }
+        take(thread, row);
+    }
+
+    /** The thread wrote nothing more: a transaction that was cut off is one after whose end nothing on its thread began. */
+    private void ended(ThreadRows thread) {
+        long last = Long.MIN_VALUE;
+        boolean request = false;
+        boolean aStepAfterATransaction = false;
+        for (Iterator<Row> rows = thread.held.descendingIterator(); rows.hasNext();) {
+            Row row = rows.next();
+            row.endsItsThread = last <= row.end + TWO_READINGS;
+            row.mayBeCutOff = row.endsItsThread && aStepAfterATransaction && isWrittenLikeOneThatWasCutOff(row);
+            last = Math.max(last, row.start);
+            request |= !row.transaction;
+            aStepAfterATransaction |= row.transaction && request;
+        }
+        while (!thread.held.isEmpty()) {
+            take(thread, thread.held.removeFirst());
+        }
+        thread.attempts.forEach(this::notTried);
+        thread.attempts.clear();
+    }
+
+    /**
+     * JMeter writes a transaction that was cut off without its message and with the code of its last step. That has none when
+     * it is a Java Request as JMeter gives it, or a transaction in which nothing had run yet. Such a request looks the same,
+     * so then the name has to say that it is a transaction.
+     */
+    private boolean isWrittenLikeOneThatWasCutOff(Row row) {
+        return row.withoutAMessage && (!row.code.isEmpty() || hasTheNameOfAParentSample(row));
+    }
+
+    /** The next row of the thread, once it is known what it can be. */
+    private void take(ThreadRows thread, Row row) {
         if (!row.transaction && thread.transaction == null && thread.request != null) {
             firstSubResults.read(thread.request, row);
         }
@@ -230,7 +304,7 @@ final class TransactionKinds {
     private void forget(Map<String, ThreadRows> some) {
         someForgotten |= !some.isEmpty();
         for (ThreadRows thread : some.values()) {
-            thread.attempts.forEach(this::notTried);
+            ended(thread);
         }
     }
 
@@ -247,7 +321,7 @@ final class TransactionKinds {
         long startsLater = row.start - transaction.start;
         long endsEarlier = transaction.end - row.end;
         boolean inside = row.start < transaction.end - CLOCK_MILLIS;
-        boolean itsStepsCameBefore = transaction.saysNone || ranItsRequest(transaction, row);
+        boolean itsStepsCameBefore = transaction.saysNone || ranItsRequest(transaction);
         if (inside && itsStepsCameBefore) {
             order.stepsOnBothSides();
         }
@@ -287,13 +361,22 @@ final class TransactionKinds {
 
     /**
      * Whether the last request before the transaction's row ran inside it: only one without a parent sample comes after it.
-     * What looks like such a request can be a transaction around this one that was cut off. Then nothing on the thread begins
-     * after its end, so the row after the transaction's can tell.
+     * What looks like such a request can be a transaction around this one that was cut off.
      */
-    private boolean ranItsRequest(Row transaction, Row next) {
+    private boolean ranItsRequest(Row transaction) {
         Row request = transaction.requestBefore;
         return request != null && request.end > transaction.start + CLOCK_MILLIS && canHaveRun(transaction, request)
-                && !(request.mayBeAround(transaction) && (!endsKnown || next.start <= request.end));
+                && !request.mayBeAround(transaction);
+    }
+
+    /**
+     * Whether the transaction ran in one that was cut off, and so has a parent sample as that one has: with one its row comes
+     * before its steps'. The others of its name must not say otherwise.
+     */
+    private boolean isInOneThatWasCutOff(Row transaction) {
+        Row around = transaction.requestBefore;
+        return around != null && around.endsItsThread && around.mayBeAround(transaction) && hasTheNameOfAParentSample(around)
+                && byName(groupOf(transaction.thread), transaction.label) != Kind.HOLDS_NOTHING;
     }
 
     private boolean canHaveRun(Row transaction, Row request) {
@@ -330,6 +413,12 @@ final class TransactionKinds {
             decide(transaction.line, transaction.saysParent ? Kind.NOT_KNOWN : Kind.HOLDS_NOTHING);
         } else if (attempt.failed) {
             sure(transaction, first, Kind.HOLDS_NOTHING);
+        } else if (isInOneThatWasCutOff(transaction)) {
+            // Its thread ended in that one, so this says nothing of the others
+            decide(transaction.line, Kind.HOLDS_THE_NEXT);
+        } else if (attempt.fitsByTwoReadings) {
+            // That can be the clock's or not, so it is no proof of either kind
+            open(transaction, first, 0);
         } else if (transaction.saysParent) {
             sure(transaction, first, Kind.HOLDS_THE_NEXT);
         } else if (first.transaction) {
@@ -443,6 +532,11 @@ final class TransactionKinds {
         notKnown.set(line, kind == Kind.NOT_KNOWN);
     }
 
+    /** Whether the transactions of that name read so far had a parent sample. */
+    private boolean hasTheNameOfAParentSample(Row row) {
+        return names.contains(row.label) && byName(groupOf(row.thread), row.label) == Kind.HOLDS_THE_NEXT;
+    }
+
     private Kind byName(String group, String label) {
         for (Name name : namesOf(group, label, false)) {
             Kind kind = name.kind();
@@ -537,6 +631,8 @@ final class TransactionKinds {
         /** The transaction's row just read, until the next row. */
         private Row transaction;
         private final List<Attempt> attempts = new ArrayList<>(2);
+        /** The rows from one without a message on, until its thread went on after it or ended. */
+        private final Deque<Row> held = new ArrayDeque<>(4);
         /** While there are attempts: the request whose sub-results may come next. */
         private TransactionRows.Request sampled;
 
@@ -547,7 +643,7 @@ final class TransactionKinds {
         void overlaps(Row row) {
             doubtful--;
             if (!row.transaction && request != null && row.start < request.end - CLOCK_MILLIS && row.end > request.start + CLOCK_MILLIS
-                    && !request.mayBeAround(row) && TransactionRows.numberOf(row.label) < 0) {
+                    && !(request.withoutAMessage && request.isAround(row)) && TransactionRows.numberOf(row.label) < 0) {
                 doubtful = ROWS_IN_DOUBT;
             }
         }
@@ -595,6 +691,8 @@ final class TransactionKinds {
          * have the step's if it were one without a parent sample inside the first row's.
          */
         private boolean aStepWaited;
+        /** Whether a step lay further outside than the clock's millisecond. */
+        private boolean fitsByTwoReadings;
 
         Attempt(Row transaction, Row first, Times times) {
             this.transaction = transaction;
@@ -608,8 +706,10 @@ final class TransactionKinds {
         }
 
         void add(Row row) {
-            aStepWaited |= sums.peekLast().transaction == first && !row.transaction && row.latency > 0;
-            failed = !sums.peekLast().add(row) || row.saysNone;
+            Sum its = sums.peekLast();
+            aStepWaited |= its.transaction == first && !row.transaction && row.latency > 0;
+            failed = !its.add(row) || row.saysNone;
+            fitsByTwoReadings |= its.outside > CLOCK_MILLIS;
             if (row.transaction) {
                 sums.addLast(new Sum(row, times));
             }
@@ -632,6 +732,8 @@ final class TransactionKinds {
         private long elapsed;
         private long bytes;
         private long end;
+        /** How far outside the transaction a step lay. */
+        private long outside;
 
         Sum(Row transaction, Times times) {
             this.transaction = transaction;
@@ -652,9 +754,12 @@ final class TransactionKinds {
             elapsed -= row.elapsed;
             bytes -= row.bytes;
             end = row.end;
-            return (row.success || !transaction.success) && elapsed >= 0 && bytes >= 0 && (times != Times.FIT
-                    || (!startsKnown || row.start >= transaction.start - CLOCK_MILLIS)
-                    && (!endsKnown || row.end <= transaction.end + CLOCK_MILLIS));
+            if (times == Times.FIT) {
+                outside = Math.max(outside, startsKnown ? transaction.start - row.start : 0);
+                outside = Math.max(outside, endsKnown ? row.end - transaction.end : 0);
+            }
+            return (row.success || !transaction.success) && elapsed >= 0 && bytes >= 0
+                    && outside <= (transaction.start < started + FIRST_SECOND ? TWO_READINGS : CLOCK_MILLIS);
         }
 
         /** Whether the steps read are all of the transaction. */

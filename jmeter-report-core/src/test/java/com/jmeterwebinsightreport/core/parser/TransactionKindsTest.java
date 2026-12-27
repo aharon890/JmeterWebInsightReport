@@ -94,6 +94,17 @@ class TransactionKindsTest {
     }
 
     @Test
+    void norDoesItLeaveTheOrderOfTheRowsInDoubt() {
+        withoutAMessage("Visit", "200", 1000, 60, 20);
+        row("TG 1-1", "Cart", 1000, 30, 5);
+        int prepare = transaction("Prepare", 1, 1040, 20, 0, 10);
+        row("TG 1-1", "Pay", 1041, 19, 10);
+        kinds.done();
+        assertEquals(HOLDS_THE_NEXT, kinds.of(prepare));
+        assertEquals(0, kinds.notKnown());
+    }
+
+    @Test
     void aPartAtTheEndOfAStepIsNoStep() {
         // All in two milliseconds: only the numbers tell, and the step has those of its part
         int buy = transaction("Buy", 2, 1000, 1, 0, 30);
@@ -106,15 +117,89 @@ class TransactionKindsTest {
         assertEquals(1, kinds.notKnown(), "the request, of which nothing else shows whether \"Order-0\" is a part");
     }
 
+    /** Three transactions, each the first thing in the one around it, of 20 ms and then a pause in the outer one. */
+    private int[] visit(long start) {
+        transaction("Visit", 2, start, 30, 100, 40);
+        int order = transaction("Order", 1, start, 20, 0, 20);
+        int prepare = transaction("Prepare", 1, start, 20, 0, 20);
+        row("TG 1-1", "Check", start, 20, 20);
+        row("TG 1-1", "Pay", start + 120, 10, 20);
+        return new int[] {order, prepare};
+    }
+
+    private int[] visitThatWasCutOff(String code, long start) {
+        withoutAMessage("Visit", code, start, 20, 0);
+        int order = transaction("Order", 1, start, 20, 0, 20);
+        int prepare = transaction("Prepare", 1, start, 20, 0, 20);
+        row("TG 1-1", "Check", start, 20, 20);
+        return new int[] {order, prepare};
+    }
+
     @Test
-    void norDoesItLeaveTheOrderOfTheRowsInDoubt() {
-        withoutAMessage("Visit", "200", 1000, 60, 20);
-        row("TG 1-1", "Cart", 1000, 30, 5);
-        int prepare = transaction("Prepare", 1, 1040, 20, 0, 10);
-        row("TG 1-1", "Pay", 1041, 19, 10);
+    void aTransactionThatWasCutOffSaysWhatTheOneInsideItIsAndNothingOfTheOthers() {
+        // No row of the whole visits shows by itself whether "Order" holds "Prepare", or the other way round (C-0808)
+        int[] whole = visit(1000);
+        int[] cutOff = visitThatWasCutOff("200", 2000);
         kinds.done();
-        assertEquals(HOLDS_THE_NEXT, kinds.of(prepare));
+        assertEquals(HOLDS_THE_NEXT, kinds.of(cutOff[0]));
+        assertEquals(HOLDS_THE_NEXT, kinds.of(cutOff[1]));
+        assertEquals(NOT_KNOWN, kinds.of(whole[0]));
+    }
+
+    @Test
+    void aTransactionThatWasCutOffHasNoCodeWhenItsLastStepHadNone() {
+        // A Java Request that was given no code, or a transaction in which nothing had run yet
+        visit(1000);
+        int[] cutOff = visitThatWasCutOff("", 2000);
+        kinds.done();
+        assertEquals(HOLDS_THE_NEXT, kinds.of(cutOff[0]));
+        assertEquals(HOLDS_THE_NEXT, kinds.of(cutOff[1]));
+    }
+
+    @Test
+    void aRequestWithNeitherACodeNorAMessageRanInTheTransaction() {
+        // A Java Request as JMeter gives it. No transaction of the file has its name
+        withoutAMessage("Pay", "", 1000, 20, 0);
+        int buy = transaction("Buy", 1, 1000, 20, 0, 20);
+        row("TG 1-1", "Home", 1020, 20, 20);
+        kinds.done();
+        assertEquals(HOLDS_NOTHING, kinds.of(buy));
         assertEquals(0, kinds.notKnown());
+    }
+
+    @Test
+    void aStepTwoMillisecondsOutsideItsTransactionIsNoProof() {
+        // JMeter's clock was read twice in the run's first second: "Check" ended at 1048, and "Order" at 1046
+        int order = transaction("Order", 1, 1000, 6, 40, 20);
+        transaction("Prepare", 1, 1000, 6, 40, 20);
+        row("TG 1-1", "Check", 1042, 6, 20);
+        int next = transaction("Order", 1, 2000, 6, 0, 20);
+        transaction("Prepare", 1, 2000, 6, 0, 20);
+        row("TG 1-1", "Check", 2000, 6, 20);
+        kinds.done();
+        assertEquals(NOT_KNOWN, kinds.of(order));
+        assertEquals(NOT_KNOWN, kinds.of(next), "the first one is no proof for the others");
+    }
+
+    @Test
+    void aTransactionThatWasCutOffIsNoRequestWhenAnotherRunFollowsInTheFile() {
+        visit(1000);
+        int[] cutOff = visitThatWasCutOff("200", 2000);
+        visit(90_000);
+        kinds.done();
+        assertEquals(NOT_KNOWN, kinds.of(cutOff[0]), "only what ran in it would make it one without a parent sample");
+    }
+
+    @Test
+    void aRequestWithTheNameOfATransactionIsNoneWhenItsThreadGoesOn() {
+        // All in one millisecond: a "Visit" that is a Java Request, in a "Login" without a parent sample, and then "Home"
+        visit(1000);
+        withoutAMessage("Visit", "", 2000, 0, 0);
+        int login = transaction("Login", 1, 2000, 0, 0, 20);
+        withoutAMessage("Home", "", 2000, 0, 0);
+        row("TG 1-1", "Next", 2100, 5, 7);
+        kinds.done();
+        assertEquals(NOT_KNOWN, kinds.of(login));
     }
 
     @Test
@@ -123,6 +208,7 @@ class TransactionKindsTest {
         withoutAMessage("Login", "200", 1000, 20, 0);
         int login = transaction("Login", 1, 1000, 20, 0, 20);
         withoutAMessage("Home", "200", 1021, 0, 0);
+        withoutAMessage("Cart", "200", 1100, 9, 0);
         kinds.done();
         assertEquals(HOLDS_NOTHING, kinds.of(login));
         assertEquals(0, kinds.notKnown());

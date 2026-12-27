@@ -50,6 +50,10 @@ class TransactionsOfRealRunsTest {
         "ended-by-shutdown, 21, 2",
         "ended-by-stoptestnow, 21, 3",
         "ended-by-stop-thread, 21, 6",
+        // Three and four transactions, each the first or the only thing in the one around it, whose users were stopped in the
+        // pause after them. No whole visit shows which of two is the outer one, and the last one says it of itself alone
+        "each-the-first-in-the-next, 15, 0",
+        "each-the-first-in-the-next-without-codes, 15, 0",
     })
     void theWholeRunIsWhatAListenerInThePlanReceived(String file, long samples, long errors)
             throws IOException, URISyntaxException {
