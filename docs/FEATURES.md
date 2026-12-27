@@ -1681,7 +1681,7 @@ are known by the host JMeter puts before a remote thread's name (`10.0.0.1:1099-
 column (`jmeter.save.saveservice.hostname=true`). When the rows are of several engines and neither tells them apart, as in
 results files of two test plans put together, Max Threads reads N/A with a note, the line is left out and a `maxThreads`
 assert is not judged. Files with the same thread names in both read as one engine, so save the column before you put
-such files together.
+such files together. The engines' samples carry the times of their own computers, so keep those clocks in step.
 
 **Use Remote Start All, not per-host Remote Start.** An engine started individually from the
 GUI is a run of its own to JMeter, and gets a report covering only its own host; two such runs

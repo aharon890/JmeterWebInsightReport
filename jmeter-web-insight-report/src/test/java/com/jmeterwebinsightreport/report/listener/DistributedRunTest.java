@@ -531,9 +531,9 @@ class DistributedRunTest {
         // The same run rebuilt: from the results file, as jmeter -g and the Rebuild button do, and from run data
         Function<String, String> settings = name -> null;
         ReportData results = ReportRebuild.parse(work.resolve("results.jtl").toFile(),
-                ReportRebuild.configuration(work.toFile(), settings), settings);
+                ReportRebuild.configuration(work.toFile(), settings, ignored -> { }), settings);
         ReportData runData = ReportRebuild.parseRunData(work.resolve("report-run-data.jsonl.gz").toFile(),
-                ReportRebuild.configuration(work.toFile(), settings), settings);
+                ReportRebuild.configuration(work.toFile(), settings, ignored -> { }), settings);
         assertEquals(7, results.getMetadata().getTotalThreads(), "from the results file");
         assertEquals(7, runData.getMetadata().getTotalThreads(), "from run data");
         assertEquals(List.of(7, 7, 7), threads(results).subList(0, 3), "the line, second by second");
@@ -564,7 +564,7 @@ class DistributedRunTest {
         }
         assertTrue(Files.readString(work.resolve("report.html")).contains("<div class=\"card-value\">7</div>"), "the Max Threads card");
         ReportData runData = ReportRebuild.parseRunData(work.resolve("report-run-data.jsonl.gz").toFile(),
-                ReportRebuild.configuration(work.toFile(), name -> null), name -> null);
+                ReportRebuild.configuration(work.toFile(), name -> null, ignored -> { }), name -> null);
         assertEquals(7, runData.getMetadata().getTotalThreads(), "from run data");
     }
 

@@ -32,6 +32,8 @@ interface Vectors {
   wholeRun?: any;
   /** A second run, where a name runs both on its own and inside a transaction. */
   mixedNameRun?: Vectors;
+  /** A third run, whose engines the data does not tell apart: it has no max threads. */
+  enginesNotToldApartRun?: Vectors;
 }
 
 const vectors: Vectors = JSON.parse(fs.readFileSync(VECTORS, 'utf-8'));
@@ -145,11 +147,12 @@ function ruleFrom(r: any) {
 
 test.describe('Client evaluator parity with the Java engine', () => {
 
-  /* The vectors' run, and the second one where a name runs both on its own and inside a
-     transaction: AssertionParityTest runs both, each over its own run. */
+  /* The vectors' run, a second one where a name runs both on its own and inside a transaction, and a
+     third whose engines are not told apart: AssertionParityTest runs all three, each over its own run. */
   const runs = [
     { cases: vectors.cases, run: vectors, prefix: '' },
     { cases: vectors.mixedNameRun!.cases, run: vectors.mixedNameRun!, prefix: 'mixed-name run: ' },
+    { cases: vectors.enginesNotToldApartRun!.cases, run: vectors.enginesNotToldApartRun!, prefix: 'engines not told apart: ' },
   ];
   for (const { cases, run, prefix } of runs) for (const c of cases) {
     test(`case — ${prefix}${c.name}`, async ({ page }) => {
