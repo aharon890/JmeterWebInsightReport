@@ -434,6 +434,69 @@ class TransactionKindsTest {
         assertEquals(0, kinds.notKnown());
     }
 
+    /** Saved with neither: a request of a few milliseconds after a transaction can be taken for its only step by chance. */
+    @Test
+    void withoutIdleTimeAndSubResultsTheNextRowIsNoStepByChance() {
+        kinds = new TransactionKinds(false, true);
+        int first = transaction("Visit", 1, 1000, 2, 0, 0);
+        row("TG 1-1", "Order", 1770, 2, 0);
+        transaction("Visit", 1, 1900, 3, 0, 0);
+        row("TG 1-1", "Order", 1905, 1, 0);
+        kinds.done();
+        assertEquals(NOT_KNOWN, kinds.of(first), "read by the next row's time, and counted for the note");
+        assertEquals(1, kinds.notKnown());
+    }
+
+    /** The same where every page has the same size: once in a while the time and the bytes add up by chance too. */
+    @Test
+    void withoutIdleTimeAndSubResultsOneThatAddsUpAmongOthersIsNoProof() {
+        kinds = new TransactionKinds(false, true);
+        for (long elapsed : new long[] {2, 3, 1}) {
+            row("TG 1-1", "Home", 1000 * elapsed, 1, 9);
+            transaction("Visit", 1, 1000 * elapsed + 5, elapsed, 0, 9);
+            row("TG 1-1", "Order", 1000 * elapsed + 20, 2, 9);
+        }
+        int buy = transaction("Buy", 1, 4000, 0, 0, 0);
+        row("TG 1-1", "Account", 4040, 0, 0);
+        kinds.done();
+        assertEquals(NOT_KNOWN, kinds.of(buy));
+    }
+
+    /** "Buy" runs twice: the first time with a request, whose row is not in the file, the second time with nothing. */
+    @Test
+    void withoutIdleTimeAndSubResultsATransactionIsNoStepOfOneOfItsName() {
+        kinds = new TransactionKinds(false, true);
+        int buy = transaction("Buy", 1, 1000, 0, 0, 0);
+        transaction("Buy", 0, 1224, 0, 0, 0);
+        kinds.done();
+        assertEquals(NOT_KNOWN, kinds.of(buy));
+    }
+
+    /** "Open shop" is known to be a transaction by an earlier row: this one was cut off, and is around "Visit". */
+    @Test
+    void withoutIdleTimeAndSubResultsOneThatWasCutOffIsNoStepOfTheOneInIt() {
+        kinds = new TransactionKinds(false, true);
+        transaction("Open shop", 0, 1000, 0, 0, 0);
+        int visit = transaction("Visit", 1, 2000, 57, 0, 9);
+        kinds.read(new TransactionKinds.Row(++line, "TG 1-1", "Open shop", "", "200", true, 1, 2000, 2058, 58, 0, 0, 9));
+        kinds.done();
+        assertEquals(NOT_KNOWN, kinds.of(visit));
+    }
+
+    /** One transaction, "Buy", has its step in the file: so the steps were saved, and "Order" can be the one of "Visit". */
+    @Test
+    void withoutIdleTimeTheNextRowIsAStepWhereTheFileHasSteps() {
+        kinds = new TransactionKinds(false, true);
+        int first = transaction("Visit", 1, 1000, 2, 0, 0);
+        row("TG 1-1", "Order", 1770, 2, 0);
+        transaction("Buy", 1, 1800, 40, 0, 9);
+        row("TG 1-1", "Pay", 1810, 40, 9);
+        transaction("Visit", 1, 1900, 3, 0, 0);
+        row("TG 1-1", "Order", 1905, 1, 0);
+        kinds.done();
+        assertEquals(HOLDS_THE_NEXT, kinds.of(first));
+    }
+
     private int checkoutBesideALongRequest(long earlier) {
         row("TG 1-2", "Search", 900, 600, 7);
         int checkout = transaction("Checkout", 2, 1000, 20, 1, 9);

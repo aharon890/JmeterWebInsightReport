@@ -368,7 +368,7 @@ JMeter stops in the same way at a file without the thread counts (`grpThreads`, 
 baseline is read: a sub-result of a sub-result can now and then count as a sample then.
 
 **Known gaps of a `-g` report, and of a baseline read from a results file.** The run's own report does not read the
-file and is right in all of these cases:
+file and counts right in all of these cases:
 - **Some transactions, and some requests, can be read either way, and the report says how many,** in a note under the
   summary and in a line on the console, also when it is built from the run data `-g` wrote. The Compare tab says it of the
   baseline. For these transactions the
@@ -379,8 +379,11 @@ file and is right in all of these cases:
 - **A file without the `IdleTime` column** (`jmeter.save.saveservice.idle_time=false`) does not say how long its
   transactions waited. More of them can then be read either way, above all one right around another one, also with HTTP
   requests inside. A failed transaction can also be judged wrongly, so that a few of its steps or the samples after it are
-  lost or counted twice, mostly with the note, not always. Keep `jmeter.save.saveservice.idle_time` on, as it is by
-  default.
+  lost or counted twice, mostly with the note, not always. Saved without sub-results as well
+  (`jmeter.save.saveservice.subresults=false`), a file does not have the steps of a transaction with a parent sample. WIR
+  sees that by the other rows, but not always: where every time the next row took as long as the transaction and has as many
+  bytes, as when all of them take 0 ms, that row is read as its step and is missing from the totals, mostly without a note.
+  Keep both settings on, as they are by default.
 - **A file that was sorted by its time stamps** no longer has the rows in the order JMeter wrote them. WIR sees that when
   several threads ran, or when a transaction stands amid its steps; then only what a transaction's own row says is certain,
   and the note counts the others. A sorted file of one thread whose steps all take about a millisecond shows neither: a few
@@ -399,11 +402,11 @@ file and is right in all of these cases:
   took 0 ms (a JSR223 or Debug Sampler), that step can count once more, for each user who was inside one, and no note says
   so. If the step had failed, its failure counts twice too, and the error rate is too high. A transaction inside another
   one that was stopped in its first pause, before any step, counts too, and so does each one between it and the outermost;
-  JMeter can write such a one with a huge negative time, which spoils the mean. All steps of a transaction that no user
-  finished in the whole run can count too. One without a parent sample that had just finished inside one that was cut off
-  can be missing, or the outer one is and a request counts in its place. You see most of these in Total Samples: the report
-  made during the run, or an Aggregate Report in the test plan, has the right total, and the `-g` report a few more or
-  fewer.
+  JMeter can write such a one with a huge negative time, which spoils the mean (in the run's own report too). All steps of
+  a transaction that no user finished in the whole run can count too. One without a parent sample that had just finished
+  inside one that was cut off can be missing, or the outer one is and a request counts in its place. You see most of these
+  in Total Samples: the report made during the run, or an Aggregate Report in the test plan, has the right total, and the
+  `-g` report a few more or fewer.
 - **A sampler that the plan itself names like its request's next sub-result,** right after that request, can be read as
   one when it takes no more than a millisecond. A `Login-0` is, when it never took longer or started later in the whole
   run, as in a run of a few loops; the note counts these requests, and a part that none of its name shows to be one. A
