@@ -318,7 +318,7 @@ class TransactionKindsTest {
     }
 
     @Test
-    void withoutIdleTimesTheNameSaysNothingOfOneBeforeATransaction() {
+    void withoutIdleTimesOnlyThoseBeforeTheSameTransactionTell() {
         // "Visit" without a parent sample around "Visit" with one, around "Buy"
         kinds = new TransactionKinds(false, true);
         int inner = transaction("Visit", 1, 1000, 20, 0, 9);
@@ -329,6 +329,18 @@ class TransactionKindsTest {
         kinds.done();
         assertEquals(HOLDS_NOTHING, kinds.of(outer));
         assertEquals(NOT_KNOWN, kinds.of(inner));
+
+        // One before the same transaction does: the second "Token" began before "Login", so "Login" was not around it
+        kinds = new TransactionKinds(false, true);
+        int first = transaction("Login", 1, 1000, 2, 0, 9);
+        transaction("Token", 1, 1000, 2, 0, 9);
+        row("TG 1-1", "Set", 1000, 2, 9);
+        row("TG 1-1", "Home", 1030, 5, 7);
+        transaction("Login", 1, 1101, 0, 0, 9);
+        transaction("Token", 1, 1100, 0, 0, 9);
+        row("TG 1-1", "Set", 1101, 0, 9);
+        kinds.done();
+        assertEquals(HOLDS_NOTHING, kinds.of(first));
     }
 
     @Test

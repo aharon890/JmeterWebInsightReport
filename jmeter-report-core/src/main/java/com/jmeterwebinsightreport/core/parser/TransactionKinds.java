@@ -484,6 +484,19 @@ final class TransactionKinds {
         return found;
     }
 
+    /** Without the idle times the row is also remembered together with the transaction after it. */
+    private List<Name> namesOf(Row transaction, Row next) {
+        List<Name> found = namesOf(groupOf(transaction.thread), transaction.label, true);
+        if (!endsKnown && next.transaction) {
+            found.addAll(namesOf(groupOf(transaction.thread), bothLabels(transaction.label, next.label), true));
+        }
+        return found;
+    }
+
+    private static String bothLabels(String label, String next) {
+        return label + '\n' + next;
+    }
+
     private void sure(Row transaction, Row next, Kind kind) {
         if (kind == Kind.HOLDS_THE_NEXT) {
             holding.set(transaction.line);
@@ -492,7 +505,7 @@ final class TransactionKinds {
         if (place != null) {
             place.sure(transaction.line, kind);
         }
-        for (Name name : namesOf(groupOf(transaction.thread), transaction.label, true)) {
+        for (Name name : namesOf(transaction, next)) {
             name.holds |= kind == Kind.HOLDS_THE_NEXT;
             name.holdsNothing |= kind == Kind.HOLDS_NOTHING;
         }
@@ -506,7 +519,7 @@ final class TransactionKinds {
             place.open(transaction.line, leaning);
             place.beforeATransaction |= next.transaction;
         }
-        for (Name name : namesOf(groupOf(transaction.thread), transaction.label, true)) {
+        for (Name name : namesOf(transaction, next)) {
             name.leaning.add(leaning);
         }
     }
@@ -874,8 +887,9 @@ final class TransactionKinds {
                 if (kind == Kind.NOT_KNOWN) {
                     kind = byName(group, label);
                     if (kind == Kind.HOLDS_NOTHING && beforeATransaction && !endsKnown) {
-                        // One of that name without a parent sample can be around this one with it
-                        kind = Kind.NOT_KNOWN;
+                        // One of that name without a parent sample can be around this one with it, so only those before the
+                        // same transaction tell
+                        kind = byName(group, bothLabels(label, after));
                     }
                 }
                 for (int i = 0; i < opened; i++) {
