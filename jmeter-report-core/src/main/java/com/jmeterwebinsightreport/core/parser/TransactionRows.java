@@ -533,14 +533,8 @@ final class TransactionRows {
             if (rowStart >= start && rowStart < realEnd) {
                 return true;
             }
-            if (children == UNTIL_ITS_SPAN_ENDS) {
-                return false;
-            }
-            if (mayHaveHadItsChildren) {
-                return otherwise && rowStart == realEnd && rowEnd == realEnd;
-            }
-            // They are still to come. Its end is read from the clock after they ended, theirs from their own reading
-            return rowStart >= start - CLOCK_MILLIS && rowEnd <= realEnd + CLOCK_MILLIS;
+            return rowStart == realEnd && rowEnd == realEnd && children != UNTIL_ITS_SPAN_ENDS
+                    && (!mayHaveHadItsChildren || otherwise);
         }
     }
 
