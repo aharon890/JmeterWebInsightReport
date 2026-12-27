@@ -1,0 +1,31 @@
+timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,bytes,sentBytes,grpThreads,allThreads,URL,Latency,IdleTime,Connect
+1798349491375,0,Set token,200,OK,TG 1-1,text,true,,0,0,4,4,null,0,0,0
+1798349491375,0,Inner,200,"Number of samples in transaction : 2, number of failing samples : 0",TG 1-1,,true,,0,0,4,4,null,0,24,0
+1798349491375,0,Outer,200,"Number of samples in transaction : 2, number of failing samples : 0",TG 1-1,,true,,0,0,4,4,null,0,24,0
+1798349491375,0,Top,200,"Number of samples in transaction : 2, number of failing samples : 0",TG 1-1,,true,,0,0,4,4,null,0,25,0
+1798349491400,6,After,500,made to fail,TG 1-1,text,false,,0,0,4,4,null,0,0,0
+1798349491407,0,Set token,200,OK,TG 1-1,text,true,,0,0,4,4,null,0,0,0
+1798349491406,0,Inner,200,"Number of samples in transaction : 2, number of failing samples : 0",TG 1-1,,true,,0,0,4,4,null,0,24,0
+1798349491406,0,Outer,200,"Number of samples in transaction : 2, number of failing samples : 0",TG 1-1,,true,,0,0,4,4,null,0,24,0
+1798349491406,0,Top,200,"Number of samples in transaction : 2, number of failing samples : 0",TG 1-1,,true,,0,0,4,4,null,0,24,0
+1798349491430,6,After,500,made to fail,TG 1-1,text,false,,0,0,4,4,null,0,0,0
+1798349491436,1,Set token,200,OK,TG 1-1,text,true,,0,0,4,4,null,0,0,0
+1798349491436,1,Inner,200,"Number of samples in transaction : 2, number of failing samples : 0",TG 1-1,,true,,0,0,4,4,null,0,24,0
+1798349491436,1,Outer,200,"Number of samples in transaction : 2, number of failing samples : 0",TG 1-1,,true,,0,0,4,4,null,0,24,0
+1798349491436,1,Top,200,"Number of samples in transaction : 2, number of failing samples : 0",TG 1-1,,true,,0,0,4,4,null,0,24,0
+1798349491461,7,After,500,made to fail,TG 1-1,text,false,,0,0,4,4,null,0,0,0
+1798349491468,1,Set token,200,OK,TG 1-1,text,true,,0,0,4,4,null,0,0,0
+1798349491468,1,Inner,200,"Number of samples in transaction : 2, number of failing samples : 0",TG 1-1,,true,,0,0,4,4,null,0,23,0
+1798349491468,1,Outer,200,"Number of samples in transaction : 2, number of failing samples : 0",TG 1-1,,true,,0,0,4,4,null,0,23,0
+1798349491468,1,Top,200,"Number of samples in transaction : 2, number of failing samples : 0",TG 1-1,,true,,0,0,4,4,null,0,23,0
+1798349491492,5,After,500,made to fail,TG 1-1,text,false,,0,0,4,4,null,0,0,0
+1798349491497,1,Set token,200,OK,TG 1-1,text,true,,0,0,4,4,null,0,0,0
+1798349491497,1,Inner,200,"Number of samples in transaction : 2, number of failing samples : 0",TG 1-1,,true,,0,0,4,4,null,0,25,0
+1798349491497,1,Outer,200,"Number of samples in transaction : 2, number of failing samples : 0",TG 1-1,,true,,0,0,4,4,null,0,25,0
+1798349491497,1,Top,200,"Number of samples in transaction : 2, number of failing samples : 0",TG 1-1,,true,,0,0,4,4,null,0,25,0
+1798349491523,5,After,500,made to fail,TG 1-1,text,false,,0,0,4,4,null,0,0,0
+1798349491529,0,Set token,200,OK,TG 1-1,text,true,,0,0,4,4,null,0,0,0
+1798349491528,0,Inner,200,"Number of samples in transaction : 2, number of failing samples : 0",TG 1-1,,true,,0,0,4,4,null,0,26,0
+1798349491528,0,Outer,200,"Number of samples in transaction : 2, number of failing samples : 0",TG 1-1,,true,,0,0,4,4,null,0,26,0
+1798349491528,0,Top,200,"Number of samples in transaction : 2, number of failing samples : 0",TG 1-1,,true,,0,0,4,4,null,0,26,0
+1798349491554,6,After,500,made to fail,TG 1-1,text,false,,0,0,4,4,null,0,0,0

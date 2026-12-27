@@ -48,6 +48,16 @@ class ResultsFilesOfRealRunsTest {
         reads("transaction-of-0-ms", 12, 0);
     }
 
+    /**
+     * A known gap: three transactions in each other, none with a parent sample, around a script step and a pause. Where
+     * the step took 0 ms, the file reads as if the inner transaction held the outer ones and the sampler right after:
+     * once in these six loops, 3 of the 30 samples and 1 of the 6 errors. The loops after it are read right.
+     */
+    @Test
+    void transactionsWithoutAParentSampleAroundAStepOf0MsCostTheirOwnLoopOnly() throws IOException, URISyntaxException {
+        reads("three-transactions-without-a-parent-sample", 27, 5);
+    }
+
     private void reads(String file, long samples, long errors) throws IOException, URISyntaxException {
         File jtl = new File(Objects.requireNonNull(getClass().getResource("/jtl/nesting-" + file + ".jtl")).toURI());
 
