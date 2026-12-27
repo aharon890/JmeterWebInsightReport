@@ -163,6 +163,23 @@ test('F-836: grey where a line hangs on such a value, over all lines, and never 
     assert.deepStrictEqual(grey([[[0, 0], [2 * MINUTE, 0]]], [[{ xAxis: 50000 }, { xAxis: 70000 }]]), [[30000, 50000], [70000, 2 * MINUTE]]);
 });
 
+test('F-836: "Not judged" never stands over a judged value', () => {
+    // For each grey piece of these lines: does it carry the words?
+    const named = (lines, w) => plain(SK._notJudgedSpans(lines, w || JUDGED, []))
+        .map((s) => SK._isGreyNamed(s, lines, w || JUDGED));
+    assert.deepStrictEqual(named([minutes([1, 0, 0, 0, 0, 0, 0])]), [true, false], 'at the start, up to the first judged value');
+    // A run of 40 s with a row a minute: one value is judged, and both its neighbours hang outside. The two pieces are one.
+    const short = { start: 40000, end: 80000 };
+    assert.deepStrictEqual(plain(SK._notJudgedSpans([minutes([0, 7, 0])], short, [])), [[40000, 80000]]);
+    assert.deepStrictEqual(named([minutes([0, 7, 0])], short), [false]);
+    assert.deepStrictEqual(named([[[0, 0], [80000, 7]]], short), [false], 'the one judged value is on the very end');
+    assert.deepStrictEqual(named([[[0, 0], [120000, 7]]], short), [true], 'no value is judged at all');
+    // Another line's judged value lies in it, or on its start
+    assert.deepStrictEqual(named([[[0, 0], [2 * MINUTE, 0]], [[50000, 3], [3 * MINUTE, 3]]]), [false]);
+    assert.deepStrictEqual(named([[[0, 0], [2 * MINUTE, 0]], [[30000, 3], [3 * MINUTE, 3]]]), [false]);
+    assert.deepStrictEqual(named([[[0, 0], [2 * MINUTE, 0]], [[50000, null], [3 * MINUTE, 3]]]), [true], 'a gap is no value');
+});
+
 test('F-836: a coarser rung folds no value from after the judged time into a judged bucket', () => {
     // At 2 min the last bucket holds 14:04:30 to 14:06:30: the 9 of 14:06 is not the run's, the 1 of 14:05 is.
     const line = (rung, mode) => plain(SK._linePoints({ points: minutes([7, 1, 1, 1, 1, 1, 9]) }, rung, mode, JUDGED, MINUTE));
