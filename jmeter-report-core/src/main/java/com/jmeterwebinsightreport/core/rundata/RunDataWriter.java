@@ -99,9 +99,9 @@ public final class RunDataWriter implements Closeable {
 
     private void headerFirst() throws IOException {
         if (run != null) {
-            RunHeader header = run;
+            // Forgotten only when it is written: a file without it is no run data, and would be published as if it were
+            header(run);
             run = null;
-            header(header);
         }
     }
 
