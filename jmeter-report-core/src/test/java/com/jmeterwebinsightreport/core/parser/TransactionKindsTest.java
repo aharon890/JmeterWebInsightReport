@@ -152,6 +152,30 @@ class TransactionKindsTest {
     }
 
     @Test
+    void aRequestOfAnotherThreadSaysNothingOfTheOtherTransactions() {
+        row("TG 1-1", "Home", 1000, 10, 7);
+        int parent = transaction("Checkout", 1, 1100, 0, 0, 0);
+        row("TG 1-1", "Pay", 1100, 0, 0);
+        // The same place in the plan, and next to it the other engine's request
+        row("TG 1-1", "Home", 1200, 10, 7);
+        int beside = transaction("Checkout", 1, 1300, 23, 0, 9);
+        row("TG 1-1", "Pay", 1301, 69, 9);
+        kinds.done();
+        assertEquals(HOLDS_NOTHING, kinds.of(beside));
+        assertEquals(HOLDS_THE_NEXT, kinds.of(parent));
+    }
+
+    @Test
+    void aTransactionWithTheCodeOfAFailedStepIsNotSaidToHoldNothing() {
+        row("TG 1-1", "Home", 900, 10, 7);
+        int checkout = transaction("Checkout", 1, 1, "500", false, 1029, 23, 0, 0, 9);
+        row("TG 1-1", "Search", 1030, 69, 9);
+        kinds.done();
+        assertEquals(NOT_KNOWN, kinds.of(checkout), "read as before, and counted for the note");
+        assertEquals(1, kinds.notKnown());
+    }
+
+    @Test
     void stepsThatAddUpAreKnownAlthoughTheClockWasSetBack() {
         row("TG 1-1", "Home", 1000, 100, 7);
         int checkout = transaction("Checkout", 2, 1095, 30, 0, 9);

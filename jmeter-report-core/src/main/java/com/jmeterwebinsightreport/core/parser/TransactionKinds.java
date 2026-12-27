@@ -295,6 +295,10 @@ final class TransactionKinds {
         if (attempt.times == Times.IN_DOUBT) {
             // Its neighbours are in doubt too, so it says nothing of the others
             decide(transaction.line, !attempt.failed && notByChance ? Kind.HOLDS_THE_NEXT : Kind.NOT_KNOWN);
+        } else if (attempt.failed && attempt.times == Times.APART) {
+            // The next row may be another thread's, so it says nothing of the others. A transaction that says itself that it
+            // had a parent sample still had one: its steps come later, or are not in the file
+            decide(transaction.line, transaction.saysParent ? Kind.NOT_KNOWN : Kind.HOLDS_NOTHING);
         } else if (attempt.failed) {
             sure(transaction, first, Kind.HOLDS_NOTHING);
         } else if (transaction.saysParent) {
