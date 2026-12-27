@@ -526,6 +526,23 @@ class PrintAssertsTest {
         }
     }
 
+    /** F-869: as wir-collect says it, the place of a word that no option takes, and never the word. */
+    @Test
+    void aWordWhereNoneBelongsIsNeverRepeated() {
+        String[][] typed = {
+                {"after --annotations", "--annotations", "my", "stray-word"},
+                {"after --serverasserts", "--annotations", "a.json", "--serverasserts", "my", "stray-word"},
+                {"at the start", "stray-word"},
+        };
+        for (String[] line : typed) {
+            Printed p = print(Arrays.copyOfRange(line, 1, line.length));
+            assertEquals(1, p.code);
+            assertTrue(p.err.startsWith("print-asserts: unexpected argument " + line[0]
+                    + ": every file follows --annotations or --serverasserts, and a path with a blank in it goes in quotes"), p.err);
+            assertFalse(p.err.contains("stray-word"), p.err);
+        }
+    }
+
     @Test
     void helpExitsZeroForPerfHubsProbeAndStatesTheExitCodes() {
         Printed p = print("--help");
