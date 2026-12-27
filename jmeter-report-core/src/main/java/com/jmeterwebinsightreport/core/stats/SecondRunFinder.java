@@ -5,6 +5,7 @@ import com.jmeterwebinsightreport.core.model.SecondRun;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -143,7 +144,7 @@ final class SecondRunFinder {
             withoutARowAfter = new Silence(lastEnd, start, last);
             silences.put(lastEnd, withoutARowAfter);
             if (silences.size() > 2 * MOST_SILENCES) {
-                silences.values().retainAll(longest(MOST_SILENCES));
+                silences.values().retainAll(new HashSet<>(longest(MOST_SILENCES)));
             }
         } else if (start < lastEnd) {
             // Written when it ended, so a long sample can fill what looked like a silence
