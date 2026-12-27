@@ -54,7 +54,7 @@ class ComparisonThresholdResolverTest {
     }
 
     private static ComparisonThresholds resolve(ReportAnnotations a, Map<String, String> p) {
-        return ComparisonThresholdResolver.resolve(a, p::get);
+        return ComparisonThresholdResolver.resolve(a, p::get, w -> { });
     }
 
     // ---- defaults ------------------------------------------------------------
@@ -231,7 +231,7 @@ class ComparisonThresholdResolverTest {
         // JMeterUtils is absent in standalone mode; the report is still worth having.
         ComparisonThresholds t = ComparisonThresholdResolver.resolve(
                 annotationsWith(8.0, null, null, null, null),
-                key -> { throw new IllegalStateException("JMeterUtils not initialised"); });
+                key -> { throw new IllegalStateException("JMeterUtils not initialised"); }, w -> { });
 
         assertEquals(8.0, t.getP95PctChangeThreshold());
         assertEquals(2.0, t.getErrorRateChangeThreshold());

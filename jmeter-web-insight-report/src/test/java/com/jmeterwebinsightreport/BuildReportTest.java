@@ -18,7 +18,10 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -117,6 +120,46 @@ class BuildReportTest {
             String console = outBytes.toString(StandardCharsets.UTF_8) + err();
             assertTrue(console.contains(c[2]), c[0] + " " + c[1] + ":\n" + console);
             assertFalse(console.contains("—"), c[0] + " " + c[1] + " printed an em dash:\n" + console);
+        }
+    }
+
+    /** The server data a run names and cannot use, with no assert that needs it: nothing said it here at all (F-180). */
+    @Test
+    void serverDataThatCannotBeUsedIsSaidOnce() throws Exception {
+        File missing = tmp.resolve("no-such.csv").toFile();
+        File unreadable = Files.writeString(tmp.resolve("broken.json"), "{\"schema\": ").toFile();
+        for (File file : new File[] {missing, unreadable}) {
+            assertEquals(0, run("--run-data", jmeterRunData("plain").getPath(), "--out",
+                    tmp.resolve("without-" + file.getName()).toString(), "--servermetrics", file.getPath()), err());
+            List<String> lines = err().lines().filter(l -> l.contains(file.getPath())).collect(Collectors.toList());
+            assertEquals(1, lines.size(), err());
+            assertTrue(lines.get(0).startsWith("WEB-INSIGHT-REPORT: WARNING - the server-metrics payload "), lines.get(0));
+        }
+    }
+
+    /** F-180: a value that is ignored is said on the console, once, and by the same marker as on jmeter -g. */
+    @Test
+    void everyIgnoredValueIsSaidOnce() throws Exception {
+        String[][] given = {
+            {"webinsight.report.externaldata", "yes"}, {"webinsight.report.externaldata.threshold", "0"},
+            {"webinsight.apdex.threshold", "fast"}, {"webinsight.compare.p95.threshold", "abc"},
+            {"webinsight.report.junit", "yes"}, {"webinsight.report.rampup", "ten"},
+            {"webinsight.report.failonerror", "yes"}, {"webinsight.report.failonassert", "1"},
+            {"webinsight.report.server.failonerror", "on"}, {"webinsight.report.server.minimumpoints", "many"},
+            {"webinsight.report.titel", "x"}, {"webinsight.report.filename", "../escape.html"},
+        };
+        List<String> args = new ArrayList<>(List.of("--run-data", jmeterRunData("plain").getPath(),
+                "--out", tmp.resolve("ignored").toString(), "--baseline", "../test-plans/goldens/baseline.jtl"));
+        for (String[] g : given) {
+            args.addAll(List.of("--property", g[0] + "=" + g[1]));
+        }
+        assertEquals(0, run(args.toArray(new String[0])), err());
+        for (String[] g : given) {
+            String named = g[0].endsWith(".filename") ? "report filename" : g[0];
+            List<String> lines = err().lines().filter(l -> l.matches(".*\\Q" + named + "\\E(?!\\.).*"))
+                    .collect(Collectors.toList());
+            assertEquals(1, lines.size(), g[0] + " in:\n" + err());
+            assertTrue(lines.get(0).startsWith("WEB-INSIGHT-REPORT: WARNING - "), lines.get(0));
         }
     }
 

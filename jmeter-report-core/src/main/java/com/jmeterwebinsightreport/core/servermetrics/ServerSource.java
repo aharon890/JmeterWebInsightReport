@@ -1,10 +1,13 @@
 package com.jmeterwebinsightreport.core.servermetrics;
 
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -170,20 +173,23 @@ public final class ServerSource {
     private final String csvComponent;
     private final String problem;
     private final String stepFrom;
+    private final List<String> secretValues;
 
     private ServerSource(String id, Type type, String url, String path, long stepMillis,
                          long clockOffsetMs, Map<String, String> authEnv, String fromTool,
                          CsvLayout csvLayout, String csvColumns, ZoneId timeZone, String csvColumnSpec,
                          String csvComponent, String problem) {
         this(id, type, url, path, stepMillis, clockOffsetMs, authEnv, fromTool, csvLayout, csvColumns, timeZone,
-                csvColumnSpec, csvComponent, problem, null);
+                csvColumnSpec, csvComponent, problem, null, null);
     }
 
     private ServerSource(String id, Type type, String url, String path, long stepMillis,
                          long clockOffsetMs, Map<String, String> authEnv, String fromTool,
                          CsvLayout csvLayout, String csvColumns, ZoneId timeZone, String csvColumnSpec,
-                         String csvComponent, String problem, String stepFrom) {
+                         String csvComponent, String problem, String stepFrom, Collection<String> secretValues) {
         this.stepFrom = stepFrom;
+        this.secretValues = secretValues == null ? Collections.<String>emptyList()
+                : Collections.unmodifiableList(new ArrayList<>(secretValues));
         this.id = id;
         this.type = type;
         this.url = url;
@@ -291,7 +297,20 @@ public final class ServerSource {
     /** This source, saying where its step came from. */
     public ServerSource withStepFrom(String from) {
         return new ServerSource(id, type, url, path, stepMillis, clockOffsetMs, authEnv, fromTool, csvLayout,
-                csvColumns, timeZone, csvColumnSpec, csvComponent, problem, from);
+                csvColumns, timeZone, csvColumnSpec, csvComponent, problem, from, secretValues);
+    }
+
+    /**
+     * The values that are never written: the secrets the collector put into this source's URL, and the ones its auth
+     * references name. The reader masks them in what it says about a request while they still stand whole in it - before
+     * an answer is cut short, before the request's own path is put into the address. Not in {@link #toString}.
+     */
+    public List<String> secretValues() { return secretValues; }
+
+    /** This source, with the values its reader masks in everything it writes. */
+    public ServerSource withSecretValues(Collection<String> values) {
+        return new ServerSource(id, type, url, path, stepMillis, clockOffsetMs, authEnv, fromTool, csvLayout,
+                csvColumns, timeZone, csvColumnSpec, csvComponent, problem, stepFrom, values);
     }
 
     /** Applied on read and always shown — a 30 s skew misattributes every spike in silence. */

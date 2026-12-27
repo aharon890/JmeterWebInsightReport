@@ -293,6 +293,7 @@ report.
 - **FR-015**: The report MUST be buildable, and server data collectable, by a producer outside JMeter: with no JMeter
   classes, with its own Jackson, SLF4J and Commons Math 3 (or the host's, as stated), and with the report properties read
   from the producer rather than from `JMeterUtils`.
+  *Note, 2026-12-27: Commons Math 3 is no longer needed; nothing in the report used it (constitution 2.0.1).*
 - **FR-016**: The report's command MUST read k6's own results file (with millisecond times and each request's virtual
   user and pass) and, when given, k6's end-of-test summary, and build the report from them through the common format
   (decision 8). The same files MUST give the same report whoever runs the command.
@@ -363,7 +364,7 @@ report.
     - the conformance set joins the gates.
   - **Principle IV:** the engine, the page and the format are used by producers outside this JAR. The packaging brings
     Jackson, SLF4J and Commons Math 3 (or names the host's), and reads report properties from a source other than
-    `JMeterUtils` (FR-015).
+    `JMeterUtils` (FR-015; Commons Math 3 is no longer needed, see its note).
   - **Principle V:** the format's version is a data-contract version, separate from `<revision>`.
   - **Principle VI:** the configuration precedence for producers outside JMeter: properties passed by the producer,
     over the defaults.

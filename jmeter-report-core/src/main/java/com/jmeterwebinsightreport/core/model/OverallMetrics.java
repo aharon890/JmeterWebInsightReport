@@ -124,9 +124,9 @@ public final class OverallMetrics {
                 tolerating += s.getApdexTolerating();
             }
         }
-        // From the counts, rounded once (B4). The count-weighted mean of the per-sampler scores
-        // rounds every score to 2 dp first, so the whole run was rounded twice; it stays only
-        // for statistics assembled without their counts.
+        // From the counts (B4), and never rounded here: a rule is judged on the score itself (F-117), and
+        // FormatUtil rounds it where it is shown. The count-weighted mean of the per-sampler scores stays
+        // only for statistics assembled without their counts.
         // NaN, no score, for a run of transactions with nothing inside them alone.
         double apdex = samples <= 0 ? 0
                 : !apdexCounted ? weightedApdex / samples
@@ -183,9 +183,7 @@ public final class OverallMetrics {
                 samples > 0 ? weightedResponseTime / samples : 0,
                 median, p90, p95, p99,
                 throughput, receivedBytesPerSec, sentBytesPerSec,
-                // Rounded to 3 dp like the per-sampler scores beside it, once: JMeter's HTML report
-                // writes an Apdex with three decimals (toFixed(3))
-                Double.isNaN(apdex) ? apdex : Math.round(apdex * 1000.0) / 1000.0,
+                apdex,
                 apdexSamples,
                 durationSeconds,
                 meta != null ? meta.getTotalThreads() : 0,

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Web Insight Report — Sanity suite (~2 minutes)
+#  Web Insight Report — Sanity suite (most of its time is the whole browser suite)
 #
 #  The fast cycle: run it constantly while working. It proves the code compiles,
 #  the unit tests pass, the fat JAR is correctly relocated, the plugin still

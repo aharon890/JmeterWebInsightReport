@@ -2077,12 +2077,13 @@ if stage_on C41; then
 #        * postgresql.percent_usage_connections, a 0-1 fraction (gauge, x100), for orders-db's
 #          asserted connections.used.pct: 0.4 reads 40;
 #        * kafka.consumer_lag (gauge) for events' asserted consumer.lag.max;
-#        * postgresql.deadlocks, lock/s (rate, x60), for deadlocks, collected beside the asserts
-#          (D1): E27's one deadlock is 0.05/s at 22:13:50, so 3 a minute;
+#        * postgresql.deadlocks, lock/s (rate, counted over the minute), for deadlocks, collected
+#          beside the asserts (D1): E27's one deadlock is 1/s in the second to 22:13:50, so 1 a
+#          minute from there to the run's end, 18 seconds later;
 #        * up under the catalogue's own name: Datadog has no single metric for it (its entry is
 #          null), so the computed series is read as it is, and records no readAs.
 #      Then the payload, field by field: the tool on the source, the name, kind and scale on every
-#      series read under Datadog's name, and every converted point E27's own value (within 1e-9:
+#      series read under Datadog's name, and every converted gauge E27's own value (within 1e-9:
 #      0.57 x 100 is 56.99999999999999 in a double).
 #
 #      The collector exits 0 (D27) whatever it found. Every check here reads what it wrote.
@@ -2155,9 +2156,9 @@ if (first && first.instances && first.instances[0] && first.instances[0].points[
 }
 expect('events', 'consumer.lag.max', 'orders', { tool: 'datadog', metric: 'kafka.consumer_lag', kind: 'gauge', scale: 1 },
     e27At('events', 'consumer.lag.max', 'orders'));
-// A rate per second x60: 0.05/s at 22:13:50 is 3 a minute, 0 everywhere else.
+// A rate per second, counted over the minute: one lock in the second to 22:13:50 is 1 from there on, 0 before.
 expect('orders-db', 'deadlocks', 'pg-1', { tool: 'datadog', metric: 'postgresql.deadlocks', kind: 'rate', scale: 60 },
-    (ts) => (ts === 1700000030000 ? 3 : 0));
+    (ts) => (ts >= 1700000030000 ? 1 : 0));
 // Datadog has none for up: the series under the catalogue's own name, as written - its one 0 at 22:13:44 too.
 expect('orders-db', 'up', 'pg-1', undefined, e27At('orders-db', 'up', 'pg-1'));
 if (problems.length) { console.log(problems.join('; ')); process.exit(1); }
@@ -2169,7 +2170,7 @@ fi
 
 if [[ -z "$C41_NOTES" ]]; then
     record C41 "A Datadog export read by Datadog's names" PASS \
-        "a 0-1 gauge read x100, a per-second rate read x60 and a gauge read as it is, each recorded as read under Datadog's name with its kind and scale and back to E27's own values, and a KPI Datadog has none for read under the catalogue's name"
+        "a 0-1 gauge read x100, a per-second rate counted over the minute and a gauge read as it is, each recorded as read under Datadog's name with its kind and scale and back to E27's own values, and a KPI Datadog has none for read under the catalogue's name"
 else
     record C41 "A Datadog export read by Datadog's names" FAIL "$C41_NOTES"
 fi

@@ -103,7 +103,7 @@ if (display.__error || display.could_not_run) {
       '0 issues', `${issues} issues over ${points} points`, displayOracle, views + (first ? '. First: ' + first : '') + (points === 0 ? '. Compared nothing' : ''), displayEvidence);
   }
   const t = display.tooltips;
-  judge('WIR-W20-008', 'tooltips, three points a chart at the default view', t.checked === 0 ? null : t.issues.length === 0,
+  judge('WIR-W20-008', 'tooltips, three points a chart, at the default view and one above 1 s', t.checked === 0 ? null : t.issues.length === 0,
     `${t.checked} equal`, `${t.equal} of ${t.checked}`, 'the expected value, written as the page writes it', t.issues[0] ? `first: ${t.issues[0].chart} ${t.issues[0].series}: shows ${JSON.stringify(t.issues[0].tooltip_value)}, expected ${JSON.stringify(t.issues[0].expected_text)}` : '', displayEvidence);
   const wanted = expectations.granularities || [1000, 5000, 10000, 60000];
   const missing = wanted.filter(g => !display.granularities_checked.includes(g));

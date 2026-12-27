@@ -681,6 +681,19 @@ class CiCdJsonSerializerTest {
     }
 
     @Test
+    void anApdexIsWrittenWithThreeDecimals() throws JsonProcessingException {
+        ReportData data = createReportData("Apdex Test", 60000, 1000, 0);
+        SamplerStatistics stat = new SamplerStatistics();
+        stat.setSamplerName("API Call");
+        stat.setSampleCount(1200);
+        stat.setApdexScore((1101 + 74 / 2.0) / 1200);
+        data.setSamplerStatistics(new java.util.ArrayList<>(java.util.Collections.singletonList(stat)));
+
+        JsonNode json = objectMapper.readTree(serializer.serialize(data, null, AssertionStatus.PASS));
+        assertEquals("0.948", json.get("samplers").get(0).get("apdex").asText(), "0.948333, as JMeter's report writes it");
+    }
+
+    @Test
     void serialize_includesApdexScore() throws JsonProcessingException {
         ReportData data = createReportData("Apdex Test", 60000, 1000, 0);
         SamplerStatistics stat = createSamplerStats("GET /api/users", 1000,
@@ -1311,6 +1324,36 @@ class CiCdJsonSerializerTest {
                 assertEquals(3.00004, (Double) e.get("actual"));
             }
         }
+    }
+
+    /**
+     * F-700: a series read from another tool's export was printed with the catalogue's Prometheus query alone, in the
+     * JUnit file and the JSON, as if Prometheus had answered it. Both say the tool's own name beside it now.
+     */
+    @Test
+    void aSeriesReadUnderAnotherToolsNameSaysSoInTheJunitFileAndTheJson() throws Exception {
+        String doc = com.jmeterwebinsightreport.report.gate.ServerFixtures.block(null,
+                "{\"id\":\"one\",\"component\":\"server\",\"query\":\"x\",\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":0}}",
+                "{\"id\":\"own\",\"component\":\"server\",\"query\":\"y\",\"reduce\":{\"kind\":\"max\"},\"fail\":{\"gt\":0}}");
+        com.fasterxml.jackson.databind.node.ObjectNode payload = (com.fasterxml.jackson.databind.node.ObjectNode)
+                objectMapper.readTree(com.jmeterwebinsightreport.report.gate.ServerFixtures.payloadJson("r",
+                        com.jmeterwebinsightreport.report.gate.ServerFixtures.ok("x", 0, 1),
+                        com.jmeterwebinsightreport.report.gate.ServerFixtures.ok("y", 0, 1)));
+        ((com.fasterxml.jackson.databind.node.ObjectNode) payload.get("series").get(0)).putObject("readAs")
+                .put("tool", "telegraf").put("metric", "postgresql.deadlocks").put("kind", "counter").put("scale", 60);
+        com.jmeterwebinsightreport.core.model.ReportData data = com.jmeterwebinsightreport.report.gate.ServerFixtures.run();
+        com.jmeterwebinsightreport.report.gate.ServerGateEvaluation server =
+                com.jmeterwebinsightreport.report.gate.ServerFixtures.evaluate(doc, payload.toString(), data);
+        JsonNode asserts = objectMapper.readTree(serializer.serialize(data, null, null, null, null,
+                Collections.<com.jmeterwebinsightreport.core.assertion.AssertionValidator.Finding>emptyList(), server))
+                .get("serverAsserts");
+        assertEquals("{\"tool\":\"telegraf\",\"metric\":\"postgresql.deadlocks\",\"kind\":\"counter\",\"scale\":60.0}",
+                String.valueOf(asserts.get(0).get("readAs")));
+        assertFalse(asserts.get(1).has("readAs"), "read as its own query: " + asserts.get(1));
+
+        String xml = new JunitXmlWriter().render(data, null, "T", null, server);
+        assertTrue(xml.contains("query:     x\nread as:   postgresql.deadlocks (telegraf, counter, x60)\nreduce:"), xml);
+        assertTrue(xml.contains("query:     y\nreduce:"), xml);
     }
 
     /**

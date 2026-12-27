@@ -78,8 +78,7 @@ function clientPayload(v) {
                 ? v.samplers.reduce((n, s) => n + s.mean * s.sampleCount, 0) / totalSamples : 0,
             throughput: durationSeconds > 0 ? totalSamples / durationSeconds : 0,
             apdex: totalSamples
-                ? Math.round((v.samplers.reduce((n, s) => n + s.apdex * s.sampleCount, 0)
-                    / totalSamples) * 100) / 100 : 0,
+                ? v.samplers.reduce((n, s) => n + s.apdex * s.sampleCount, 0) / totalSamples : 0,
             median: 0, p90: 0, p95: 0, p99: 0
         },
         assertPercentiles: {}

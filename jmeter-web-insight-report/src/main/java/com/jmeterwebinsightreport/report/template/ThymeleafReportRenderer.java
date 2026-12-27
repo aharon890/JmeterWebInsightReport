@@ -343,8 +343,9 @@ public class ThymeleafReportRenderer {
             return FormatUtil.formatApdex(score);
         }
 
-        /** The score's rating, as the badge's class; none without a score. The page's twin: getApdexClass. */
-        public String apdexClass(double score) {
+        /** The shown score's rating, as the badge's class; none without a score. The page's twin: getApdexClass. */
+        public String apdexClass(double exactScore) {
+            double score = FormatUtil.roundApdex(exactScore);
             return Double.isNaN(score) ? "" : score > 0.94 ? "apdex-excellent" : score > 0.85 ? "apdex-good"
                     : score > 0.70 ? "apdex-fair" : score > 0.50 ? "apdex-poor" : "apdex-unacceptable";
         }

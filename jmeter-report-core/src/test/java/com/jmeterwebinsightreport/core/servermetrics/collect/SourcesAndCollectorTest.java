@@ -691,7 +691,7 @@ class SourcesAndCollectorTest {
 
     @Test
     void aNon200SaysPrometheussOwnErrorAndA401NamesTheTokenFlag() throws Exception {
-        java.net.URI uri = java.net.URI.create("http://p/api/v1/query_range?query=up");
+        String uri = "http://p/api/v1/query_range?query=up";
         String bad = PrometheusSource.httpFailure(new PrometheusSource.Response(400,
                 "{\"status\":\"error\",\"errorType\":\"bad_data\",\"error\":\"1:5: parse error: unclosed left parenthesis\"}"), uri);
         assertTrue(bad.startsWith("HTTP 400: "), bad);

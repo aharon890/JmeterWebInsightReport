@@ -17,11 +17,12 @@ verdicts the run gave them — and a draft never moves them: when the page's rul
 the file a Download writes, the strip adds one line, **Draft differs — see Asserts**, and leaves
 judging the draft to that tab.
 
-The mini badges beside *95% Line, whole run* and *99% Line, whole run* are the worst verdict across the
-rules judging that metric, on any sampler — so a FAIL there can come from one slow sampler while
-the whole-run figure beside it looks fine. A metric no rule mentions gets no badge — nothing judged
-it, so nothing is claimed — and neither does one whose every rule decided nothing. The badges are
-the gated run's and do not follow a draft.
+The mini badges beside *95% Line, whole run* and *99% Line, whole run* are the verdict on the figure beside
+them: the worst verdict of the rules on the whole run (`scope: "overall"`) that judge that metric. A rule
+on a sampler never moves them, so a PASS there, or no badge, does not mean every sampler passed: look at
+the strip above and at the badges on the Samplers tab. A metric no whole-run rule judges gets no badge —
+nothing judged it, so nothing is claimed — and neither does one whose every such rule decided nothing. The
+badges are the gated run's and do not follow a draft.
 
 ## Server card
 
@@ -54,8 +55,8 @@ and a name that also runs inside a transaction counts its runs on its own.
 
 | Card | Value | Behavior |
 |------|-------|----------|
-| **95% Line, whole run** | The 95th percentile of every sample, all samplers together (not an average of per-sampler P95s) | Shows an assert mini-badge (PASS/WARN/FAIL) when a rule judges p95 |
-| **99% Line, whole run** | The 99th percentile of every sample, all samplers together | Shows an assert mini-badge |
+| **95% Line, whole run** | The 95th percentile of every sample, all samplers together (not an average of per-sampler P95s) | Shows an assert mini-badge (PASS/WARN/FAIL) when a whole-run rule judges p95 |
+| **99% Line, whole run** | The 99th percentile of every sample, all samplers together | Shows an assert mini-badge when a whole-run rule judges p99 |
 | **Throughput** | Overall requests per second | Up to 2 decimals (e.g., "49.8/s", "54.32/s") |
 | **Apdex Score** | The overall Apdex | Coloured by band — see [Apdex Card](#apdex-card) below |
 
@@ -77,7 +78,7 @@ Displays the overall Apdex (Application Performance Index) score:
 - **Setting them:** they are JMeter's own, the ones its HTML report uses:
   `-Jjmeter.reportgenerator.apdex_satisfied_threshold` (T, default 500 ms) and
   `-Jjmeter.reportgenerator.apdex_tolerated_threshold` (F, default 1500 ms). `-Jwebinsight.apdex.threshold` sets T
-  for this report alone. A T above F is ignored, with a warning in `jmeter.log`
+  for this report alone. A T above F is ignored, with a warning on the console (on a listener run, in `jmeter.log`)
 - **Calculation:** `Apdex = (Satisfied + Tolerating/2) / Total` where Satisfied = a successful
   sample at or under T, Tolerating = a successful sample over T and at or under F; a failed sample
   is frustrated whatever its time

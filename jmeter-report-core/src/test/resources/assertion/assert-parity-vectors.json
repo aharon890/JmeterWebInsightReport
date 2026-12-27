@@ -48,7 +48,7 @@
       "transactionController": true },
     { "name": "TC Browse-0", "sampleCount": 600, "errorCount": 6, "errorRate": 1.0,
       "mean": 1400, "median": 1350, "p90": 1600, "p95": 1900, "p99": 2400,
-      "min": 900, "max": 2600, "stdDev": 300, "throughput": 5.0, "apdex": 0.20,
+      "min": 900, "max": 2600, "stdDev": 300, "throughput": 5.0, "apdex": 0.9483333333333334,
       "meanLatency": 1350, "meanConnectTime": 25,
       "receivedBytesPerSec": 30720, "sentBytesPerSec": 6144,
       "parent": "TC Browse" },
@@ -1062,6 +1062,22 @@
       "name": "apdex 0.61 against fail < 0.61: on its floor, which lt does not breach",
       "rule": { "id": "thin-apdex-on-lt", "target": { "sampler": "POST /api/checkout" }, "metric": "apdex", "fail": { "lt": 0.61 } },
       "expect": { "status": "PASS", "matched": 1, "matches": [{ "sampler": "POST /api/checkout", "actual": 0.61, "status": "PASS" }] }
+    },
+    {
+      "_why": "F-117: the score itself is judged, not the 0.948 it is shown with. The page gets it in the row's exact block.",
+      "name": "apdex 0.948333 against fail < 0.9483: just over its floor",
+      "rule": { "id": "apdex-exact-over", "target": { "sampler": "TC Browse-0" }, "metric": "apdex", "fail": { "lt": 0.9483 } },
+      "expect": { "status": "PASS", "matched": 1, "matches": [{ "sampler": "TC Browse-0", "actual": 0.9483333333333334, "status": "PASS" }] }
+    },
+    {
+      "name": "apdex 0.948333 against fail < 0.9484: just under its floor",
+      "rule": { "id": "apdex-exact-under", "target": { "sampler": "TC Browse-0" }, "metric": "apdex", "fail": { "lt": 0.9484 } },
+      "expect": { "status": "FAIL", "matched": 1, "matches": [{ "sampler": "TC Browse-0", "actual": 0.9483333333333334, "status": "FAIL" }] }
+    },
+    {
+      "name": "apdex 0.948333 against warn <= 0.948: over the number it is shown with",
+      "rule": { "id": "apdex-exact-lte", "target": { "sampler": "TC Browse-0" }, "metric": "apdex", "warn": { "lte": 0.948 } },
+      "expect": { "status": "PASS", "matched": 1, "matches": [{ "sampler": "TC Browse-0", "actual": 0.9483333333333334, "status": "PASS" }] }
     },
     {
       "name": "apdex 1.0 against fail <= 1: on its floor, which lte breaches",

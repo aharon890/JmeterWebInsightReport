@@ -75,13 +75,13 @@ Bump `<revision>` and redeploy for every change you want to see in a real JMeter
 Two automated suites. Both exit with their failure count.
 
 ```bash
-./test-plans/scripts/run-sanity.sh       # ~2 min  — run constantly while working
-./test-plans/scripts/run-regression.sh   # ~13 min when fixtures are stale (they regenerate); the owner's limit is 15
+./test-plans/scripts/run-sanity.sh       # run while working; most of its time is the whole browser suite
+./test-plans/scripts/run-regression.sh   # 13m48s to 16m49s in the runs recorded in December 2026; the owner's limit is 15
 ```
 
 Regression regenerates the report fixtures only when their provenance stamps no
-longer match the tree, so a change that touched no plugin source costs the same as
-sanity. Force it with `--force-fixtures`.
+longer match the tree, so a change that touched no plugin source regenerates nothing.
+Force it with `--force-fixtures`.
 
 The stamp hashes **every file under both modules' `src/main`**, plus `test-plans/server-metrics`,
 `test-plans/server-catalogue`, `test-plans/server-fixtures` (E26's, E27's, E28's and E29's inputs) and
@@ -172,23 +172,24 @@ referenced — so they are manual-tier.
 Run them before a release:
 
 ```bash
-./test-plans/scripts/run-all-tests.sh      # E01-E13, E15, E19, E20, E22, E24-E29, E31
-./test-plans/scripts/run-config-tests.sh   # C01-C48 plus C17b, C19 records once
-./test-plans/scripts/run-error-tests.sh    # N01-N33
-./test-plans/scripts/run-docker-tests.sh   # E16, E17
+./test-plans/scripts/run-all-tests.sh      # every E-scenario that needs no container
+./test-plans/scripts/run-config-tests.sh   # configuration and the command line (C)
+./test-plans/scripts/run-error-tests.sh    # invalid and edge-case input (N)
+./test-plans/scripts/run-docker-tests.sh   # JMeter in a container
 ```
 
 Those four are **not** the release tier. **`./test-plans/scripts/run-release.sh` is**: it builds
-and deploys once, then runs in two phases, where one after another took ~75 minutes (2026-11-24).
-Phase 1 runs every release runner except the browser tests side by side, in nine lanes (`LANES`
-in the script). Phase 2 runs the regression's browser tests (R05) alone: they use 83-90% of the
+and deploys once, then runs in phases, where one after another took ~75 minutes (2026-11-24).
+Phase 1 runs every release runner except the browser tests and the cost tests side by side, in lanes
+(`LANES` in the script). Phase 2 runs the regression's browser tests (R05) alone: they use 83-90% of the
 PC's 24 threads on their own, and beside the lanes 5 to 25 of 1222 timed out in three runs
-(2026-11-25), where a lower priority for the other lanes made no difference. `test-plans/scripts/`
-ships **16** `run-*.sh`: the release runner, sanity, the regression's R06 and R08 (goldens,
-run-data), and the **12** in its lanes — the regression (`--no-browser-tests`, then `--browser-tests-only`), the four above (`run-config-tests.sh` as two halves, `--stages C01-C23`
-and `--stages C24-C48`; `run-all-tests.sh --suite release`: the scenarios the regression does not
-produce, with its own CSV and markers), the six `run-family-*` scripts and
-`run-title-junit-tests.sh`, which carry their own A/B, C/D, E, F/H, G, I/J and T ranges.
+(2026-11-25), where a lower priority for the other lanes made no difference. Phase 3 runs the cost
+tests (`run-cost-tests.sh`, `COST_PHASE`) alone, because anything beside them would move what they
+measure. `test-plans/scripts/` ships the release runner, sanity, the regression's R06 and R08 (goldens,
+run-data), and the runners the phases call — the regression (`--no-browser-tests`, then `--browser-tests-only`), the four above (`run-config-tests.sh` split over several lanes
+by `--stages`; `run-all-tests.sh --suite release`: the scenarios the regression does not
+produce, with its own CSV and markers), the `run-family-*` scripts, `run-title-junit-tests.sh` and
+the cost tests, each with ids of its own.
 `verify_release_tier` (S03/R03) fails when a runner is in no lane, or when the lanes leave out the
 browser tests and no phase 2 runs them. The lanes are safe together because each runner writes only
 its own folder under `test-results/`, and nothing rebuilds the JAR under them: every runner honours
@@ -223,7 +224,7 @@ figure. The runners print the real number — `playwright_test_count` in `common
 asks Playwright — and `mvn test` prints its own.
 
 ```bash
-# Java — both modules (~5s)
+# Java — both modules
 mvn test
 
 # One module (report module needs core installed first)
@@ -241,7 +242,7 @@ node test-plans/js-unit/asserts-parity.test.js
 # the way S02/R02 and CI run them (loops every *.test.js, fails loudly if node is missing):
 bash -c '. scripts/lib/common.sh && run_js_unit_tests'
 
-# Playwright — the browser suite (~90s)
+# Playwright — the browser suite (6 to 9 min in the runs recorded in December 2026)
 cd test-plans/playwright
 node node_modules/@playwright/test/cli.js test
 node node_modules/@playwright/test/cli.js test tests/samplers-tab.spec.ts
@@ -272,8 +273,8 @@ See [docs/Instructions.md](docs/Instructions.md) for the full matrix.
 ```
 
 **CI covers the fast tier, and only that.** `.github/workflows/ci.yml` runs `mvn verify`, the
-`report.js` unit tests and the static checks on every push and pull request, in about a
-**minute** — the step list in `ci.yml` is the list of checks; do not copy a count of them here.
+`report.js` unit tests and the static checks on every push and pull request, in a couple of
+**minutes** — the step list in `ci.yml` is the list of checks; do not copy a count of them here.
 
 The reasoning that once deleted every workflow is unchanged and still right: even after the
 fixture stage was parallelised, a full regression took **15m48s** on a GitHub runner versus
@@ -297,7 +298,7 @@ The division of labour:
 | `dev-cycle` skill (`.claude/skills/dev-cycle/`) | finish a change: bump, build+deploy, refresh the example, test, commit on a branch |
 | `explore-report` skill (`.claude/skills/explore-report/`) | drive a browser session against a generated report, then turn findings into specs |
 | `prune-actions` skill (`.claude/skills/prune-actions/`) | delete old Actions runs, keeping the newest 10, and clear Actions caches. Dry run unless `--yes`. Written when this project's private predecessor was the account's entire Actions storage bill (Aug 2026); Actions on a public repository are free, so it is housekeeping now |
-| `.github/workflows/ci.yml` | on every push and PR: `mvn verify`, the `report.js` unit tests, and the static checks (`verify_shaded_jar`, `bash -n`, `verify_script_modes`, `verify_line_endings`, `verify_no_nul_bytes`, `verify_report_js_rules`, `verify_fixture_lists`, `verify_jq_idioms`, the `selftest_*` guards). About a minute. Never launches JMeter, a fixture or a browser |
+| `.github/workflows/ci.yml` | on every push and PR: `mvn verify`, the `report.js` unit tests, and the static checks (`verify_shaded_jar`, `bash -n`, `verify_script_modes`, `verify_line_endings`, `verify_no_nul_bytes`, `verify_report_js_rules`, `verify_fixture_lists`, `verify_jq_idioms`, the `selftest_*` guards). A couple of minutes. Never launches JMeter, a fixture or a browser |
 | `.github/workflows/cross-os.yml` | on pull requests touching the plugin or the docs (and by hand): the operator's two commands with a `-q` file over the goldens' CSV, on **Windows, macOS and Linux**, plus the `java -jar ApacheJMeter.jar` form. **Not a required check** — it downloads JMeter on three runners, so it must never be something people wait on |
 | `pre-commit` hook | **refuse** a commit *on* the primary branch; it runs no tests |
 | `pre-push` hook | **refuse** any push that touches the primary branch; it runs no tests |
@@ -551,8 +552,8 @@ one; the owner's rule is "like in jmeter". **Numbers:** `.` for decimals and no 
 anywhere (`FormatUtil.formatNumber` "#0.##", `WIR.digits.enDigits` `useGrouping: false`, the Errors
 Total, and ECharts' own value-axis labels and default tooltips, stripped of commas once in
 `createChart`). The Samplers table's columns are the Aggregate Report's patterns (`formatRate`: "#.0"
-per second, minute or hour; KB/s "#0.00"); Apdex is rounded and written to three decimals, the HTML
-report's `toFixed(3)`. The Σ Total rows (Samplers, Compare, What Changed) are written by one function,
+per second, minute or hour; KB/s "#0.00"); Apdex is written to three decimals, the HTML
+report's `toFixed(3)`, and judged on the score itself, which the page gets in the row's `exact` block (F-117). The Σ Total rows (Samplers, Compare, What Changed) are written by one function,
 `sigmaTotalCellTexts`, through `WIR.javaText.decimalFormat` (DecimalFormat's half-even on the exact
 value). The template's `Context` is `Locale.US` and `formatDuration` `Locale.ROOT`, so a JVM in
 Arabic writes no Arabic-Indic digit. **Times:** every time is in the zone of the machine that built the
@@ -1023,7 +1024,9 @@ page's `fillPerMinute`: `increase(x[4m]) * 60 / 240`), and a window under a minu
 asked over `[1m]`, because Prometheus stretches a count to its window's edges and a short window multiplies that (a burst
 of 5 read 20 a minute at a 5 s scrape). At one minute nothing is added: that text names the series in every
 saved payload, and tools that fill the jar's catalogue themselves know the three slots only, so a fourth would break them. A
-new `/min` metric needs nothing but its `increase(x[${rateWindow}])` (`CatalogueTest` holds it). Where the metrics come from is **never** in the
+new `/min` metric needs nothing but its `increase(x[${rateWindow}])` (`CatalogueTest` holds it). A metric whose query
+changes names the old text in `earlierQuery`, so an older recording is told from no data; one that asks a total over all topics has
+`queryWhenTopicsExcluded` for a `match` with a `topic!` in it, Java and the page alike (F-703). Where the metrics come from is **never** in the
 file (C8): the annotations file says *what* is expected of *which component*, the collector's
 command line says where to fetch it, and a report reads only the payload the collector wrote.
 Step 3 needs both properties. `-g -o` demands an empty output directory, so there is nothing to
@@ -1080,7 +1083,9 @@ with no `match` resolve to one query, and in a CSV only the component tells thei
 payload series carry `component`. The source's status is `OK`, `PARTIAL` (some series failed,
 others came back: "1 of 8 series failed - first: ...") or `FAILED` (nothing came back).
 `Redaction` masks every secret by value, because the collector is the one place that knows which
-values were secrets. In the report module, `annotation/ServerMetricsMapper`
+values were secrets, in the spellings a server can answer it in (percent, HTML, JSON). What the server or Java said goes
+through `Redaction.answer`, which masks each part of the address that a secret gave as well; never the collector's own words,
+as a part can be as short as a tenant `1`. A new line of output goes through one of the two. In the report module, `annotation/ServerMetricsMapper`
 reads the block, `servermetrics/ServerMetricsPayloadLoader` reads the payload,
 `gate/ServerGateEvaluation` judges, and `template/ServerMetricsPayloadWriter` puts the series into
 the chart data. The merge is in `WebInsightReportGenerator`, so both ingestion paths have it.
@@ -1225,7 +1230,12 @@ no assert reads (D1) is listed after them, marked "(no assert reads it)", and op
 tool: a catalogue metric is looked up under the tool's name first and converted by the catalogue's
 `names` entry (`collect/Conversion`: `gauge`, `counter`, `rate` or `sum-per-period`, times `scale`,
 per instance and before the window is clipped, so a counter's first rate uses the row before the
-run), then under the catalogue's own name, unconverted. With neither, a tool the catalogue declares
+run; a `/min` metric is counted over the 60 s before each row, `countInTheMinute`, never a speed multiplied up; in the
+run's first minute that reaches back before the run, up to what the first minute held; an export's period is the
+spacing its rows keep, else the step the tester gave (`Conversion.period`, and for a rate `ratePeriod`: what isn't known
+must not read too low, a pass nobody sees; Tutorial 16 names the exports that still read wrong, some of them too low);
+`PerMinuteFromAnExportTest` holds the rest against a plain count of the events), then under the catalogue's own name,
+unconverted. With neither, a tool the catalogue declares
 `null` for, or does not name, fails the series by name. A custom query is never converted. The
 payload records `sources[].from` and `series[].readAs`, and the tool enters the `collectionId`
 only when present, so a collection without `--from` keeps its id.
@@ -1250,7 +1260,7 @@ on one), and InfluxDB v2's annotated CSV with no flag: `#` lines skipped, a bloc
 after `#group`/`#datatype`/`#default` or, after a blank line, a line naming the time column.
 `sources[].columns` (normalised) and `component` enter the payload and the `collectionId` only when
 given, like `layout`; C40 collects an InfluxDB 2 export of E27's data, and C41 a Datadog export of it
-by Datadog's names (`--from datadog`: a 0-1 gauge x100, a per-second rate x60, and a KPI Datadog has
+by Datadog's names (`--from datadog`: a 0-1 gauge x100, a per-second rate counted over the minute, and a KPI Datadog has
 no single metric for read under the catalogue's own name).
 
 **The `serverMetrics` block and the `server-metrics.json` payload.** The block declares
@@ -1633,8 +1643,10 @@ flag is on: the opt-out buys back the exit code and nothing else.
 **`report/generator/ExitPolicy` owns both exit flags, on both paths.** `failOnError` (default
 **true**) and `failOnAssert` (default **false**) each read the property, apply the default and
 emit the unrecognised-value warning in one place; a path passes only its own reporter — a
-logger on the listener, stderr on the exporter — which is the one thing that legitimately
-differs between them. It exists because the duplication delivered exactly the failure it had
+logger on the listener, `PropertyCheck.ignoredValues` (the `WARNING` marker, each sentence once) on the exporter — which
+is the one thing that legitimately differs between them. Most other settings whose value is ignored, and server data
+that cannot be used and that no assert needs, are said the same way, through `ReportConfiguration.getIgnoredValues` (F-180);
+not a negative `rampup` on `-g` or a bad `rundata` (said nowhere: F-178, F-093) or an unusable baseline (`jmeter.log` only). It exists because the duplication delivered exactly the failure it had
 been warned about: `failonassert` was read on the listener path and **not read at all** by the
 `-g -o` exporter, so one annotations file and one FAIL verdict exited 1 under `-n -t` and 0
 under `-g -o`, and nothing noticed because the scenario covering the flag only runs the

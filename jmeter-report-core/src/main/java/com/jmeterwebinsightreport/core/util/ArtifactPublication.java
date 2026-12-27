@@ -2,6 +2,7 @@ package com.jmeterwebinsightreport.core.util;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -97,9 +98,14 @@ public final class ArtifactPublication implements AutoCloseable {
         void move(Path staged, Path target) throws IOException;
     }
 
-    /** {@link Files#copy}, or a test's own: a disk with no room left. */
+    /** {@link #copyOf}, or a test's own: a disk with no room left. */
     interface Copier {
         void copy(Path from, Path to) throws IOException;
+
+        /** Gives the copy the file's own time, which some folders refuse. */
+        default void asOldAs(Path file, Path copy) throws IOException {
+            Files.setLastModifiedTime(copy, Files.getLastModifiedTime(file));
+        }
     }
 
     private final List<Staged> staged = new ArrayList<>(4);
@@ -111,7 +117,7 @@ public final class ArtifactPublication implements AutoCloseable {
     }
 
     ArtifactPublication(Mover mover) {
-        this(mover, Files::copy);
+        this(mover, ArtifactPublication::copyOf);
     }
 
     ArtifactPublication(Mover mover, Copier copier) {
@@ -186,7 +192,8 @@ public final class ArtifactPublication implements AutoCloseable {
      * the earlier page, and a file that cannot be put back stays as it is, which {@link Failure#leftBehind()}
      * says. A file that cannot be copied first, as on a disk with no room left, is replaced all the same: the
      * new report is on the disk already and only has to be moved, and a report that can be had is worth more
-     * than the way back to the earlier one.
+     * than the way back to the earlier one. A copy that is whole is that way back, also in a folder that does not
+     * let its time be set: the earlier file is then put back as it was, and only looks newer than it is.
      *
      * @param critical the artifacts nothing may outlive; one that was never staged is ignored
      */
@@ -245,7 +252,7 @@ public final class ArtifactPublication implements AutoCloseable {
         return failures.isEmpty() ? Collections.emptyList() : failures;
     }
 
-    /** What is at {@code target} before it is replaced: a copy of the file, beside it and as old as it is. */
+    /** What is at {@code target} before it is replaced: a copy of the file, beside it, and as old where that may be set. */
     private Replaced keep(File target) {
         if (!target.isFile()) {
             return new Replaced(target.toPath(), null, null);
@@ -255,7 +262,11 @@ public final class ArtifactPublication implements AutoCloseable {
         try {
             copy = AtomicFileWriter.stagingSibling(target);
             copier.copy(target.toPath(), copy);
-            Files.setLastModifiedTime(copy, Files.getLastModifiedTime(target.toPath()));
+            try {
+                copier.asOldAs(target.toPath(), copy);
+            } catch (IOException e) {
+                // A folder may take a file and refuse its time: the copy is whole, and only not as old (F-829)
+            }
             whole = true;
             return new Replaced(target.toPath(), copy, null);
         } catch (IOException e) {
@@ -295,11 +306,23 @@ public final class ArtifactPublication implements AutoCloseable {
         return left.length() == 0 ? null : left.toString();
     }
 
+    /**
+     * The file with its permissions, except the read-only mark on Windows: a file that has it cannot be deleted there,
+     * and a folder that refuses file times refuses to take the mark off as well, so the copy would stay (F-829).
+     */
+    private static void copyOf(Path from, Path to) throws IOException {
+        if (File.separatorChar == '\\' && !from.toFile().canWrite()) {
+            try (InputStream content = Files.newInputStream(from)) {
+                Files.copy(content, to);
+            }
+        } else {
+            Files.copy(from, to);
+        }
+    }
+
     private static void delete(Path file) {
         try {
             if (file != null) {
-                // The copy of a read-only file is read-only too, and Windows deletes none
-                file.toFile().setWritable(true);
                 Files.deleteIfExists(file);
             }
         } catch (IOException ignored) {

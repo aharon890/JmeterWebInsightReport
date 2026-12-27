@@ -48,7 +48,6 @@
              databind beside JMeter's jackson-core fails with NoSuchMethodError. Dependabot is
              told to leave it alone in .github/dependabot.yml. -->
         <jackson.version>2.16.1</jackson.version>
-        <commons-math3.version>3.6.1</commons-math3.version>
         <slf4j.version>1.7.36</slf4j.version>
         <thymeleaf.version>3.1.7.RELEASE</thymeleaf.version>
         <junit.version>5.10.2</junit.version>
@@ -99,14 +98,6 @@
                 <groupId>com.fasterxml.jackson.core</groupId>
                 <artifactId>jackson-databind</artifactId>
                 <version>${jackson.version}</version>
-                <scope>provided</scope>
-            </dependency>
-
-            <!-- Commons Math (provided — JMeter bundles it) -->
-            <dependency>
-                <groupId>org.apache.commons</groupId>
-                <artifactId>commons-math3</artifactId>
-                <version>${commons-math3.version}</version>
                 <scope>provided</scope>
             </dependency>
 

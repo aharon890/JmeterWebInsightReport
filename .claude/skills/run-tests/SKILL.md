@@ -5,20 +5,21 @@ description: Run the automation test suites after developing a feature, fixing a
 
 # Running the automation tests
 
-Two automated tiers. Both are fast because the expensive stage — regenerating
-report fixtures from real JMeter runs — is skipped when the fixtures still match
-the source in the tree.
+Two automated tiers. Both run the whole browser suite, which is most of their time.
+Regenerating the report fixtures from real JMeter runs is skipped when the fixtures
+still match the source in the tree.
 
-| Suite | Command | Measured |
+| Suite | Command | What it takes |
 |---|---|---|
-| Sanity | `./test-plans/scripts/run-sanity.sh` | **1m54s** |
-| Regression | `./test-plans/scripts/run-regression.sh` | **~2 min** fixtures current, **~4½ min** when stale |
+| Sanity | `./test-plans/scripts/run-sanity.sh` | minutes, most of them the browser suite |
+| Regression | `./test-plans/scripts/run-regression.sh` | about a quarter of an hour, a little less with current fixtures |
 
-(Measured on the development machine, 12 Playwright workers. CI is slower.)
+Both grow with the tests, so these are orders of size, not limits to stop a run at. Recorded
+in December 2026 on the development machine, 12 Playwright workers: the regression 13 min 48 s
+to 16 min 49 s, the browser suite alone 6 to 9 min. The regression prints its own time.
 
-Regeneration used to cost ~11 minutes; scenarios now run 4-up (`WIR_JOBS`, default 4)
-so the fixture stage is bounded by E02 alone at ~2½ min. `WIR_JOBS=1` forces serial
-if a result looks suspicious and you want concurrency off the table.
+Scenarios run 4-up (`WIR_JOBS`, default 4). `WIR_JOBS=1` forces serial if a result looks
+suspicious and you want concurrency off the table.
 
 Both exit with the number of failed stages. Both print a summary table.
 
@@ -26,7 +27,7 @@ Both exit with the number of failed stages. Both print a summary table.
 
 **Sanity** while iterating. Build + shaded-JAR guard, the Java tests **and the `report.js`
 node unit layer** (S02 is literally "Unit tests (Java + report.js)" — `run_js_unit_tests` in
-`common.sh` runs `test-plans/js-unit/` in about a tenth of a second, no browser, no fixture),
+`common.sh` runs `test-plans/js-unit/`, no browser, no fixture),
 shell syntax, the fixture-list agreement check, a live JMeter run, and the browser suite
 against existing fixtures.
 
@@ -52,14 +53,14 @@ could differ and skips when it cannot. (This list used to be five rendering file
 which meant a `core/stats` change silently reused fixtures built by the old engine.)
 
 For a change confined to `docs/**`, `*.md` or scripts, sanity is enough while
-iterating — the pre-push run is still regression, which costs the same as sanity
+iterating — the pre-push run is still regression, which regenerates nothing
 when the fixtures are current.
 
 **CI covers the fast tier and only that, and the pre-push hook runs no tests** — the
 hook's only job is refusing a direct push to the primary branch. `ci.yml` runs `mvn
-verify`, the `report.js` unit tests and five static checks in about 55 seconds, and
+verify`, the `report.js` unit tests and the static checks in a couple of minutes, and
 never starts JMeter, a fixture or a browser. The wall-clock-bound tier was left out
-deliberately: a full run cost 15m48s on a shared runner against ~1½ minutes locally.
+deliberately: on a shared runner a full run cost ten times what it did locally.
 Running the full regression before a push is therefore *this skill's* job and nothing
 else's: a green regression here is the last word, "I'll let CI catch it" buys the unit
 tests and the greps and nothing that needs a fixture or a browser, and a
@@ -72,10 +73,11 @@ Deliberately excluded — they add minutes of wall-clock and are validated only 
 Run them manually before a release, or when you touched the area they cover:
 
 ```bash
-./test-plans/scripts/run-all-tests.sh      # all 19 scenarios incl. E20 external-data (~4½ min)
-./test-plans/scripts/run-config-tests.sh   # config/property handling; ./scripts/list-scenarios.sh --count
-./test-plans/scripts/run-error-tests.sh    # N01-N09 error handling
-./test-plans/scripts/run-docker-tests.sh   # E16, E17 containerized
+./test-plans/scripts/run-all-tests.sh      # every E-scenario, incl. E20 external-data
+./test-plans/scripts/run-config-tests.sh   # config/property handling
+./test-plans/scripts/run-error-tests.sh    # error handling
+./test-plans/scripts/run-docker-tests.sh   # containerized
+./scripts/list-scenarios.sh                # the scenarios each of them records (--count: how many)
 ```
 
 `run-all-tests.sh` takes `--suite fixtures|smoke|full` (default `full`), and `--only E26,E27` to
@@ -111,7 +113,7 @@ run updates the fixtures under `test-results/`.
 
 **Never set `WIR_SKIP_FIXTURE_CHECK=1` to get past a stale-fixture failure.** It
 exists for when you already know the fixtures are current. Using it to silence a
-real mismatch makes all 275 browser tests assert against the previous build and
+real mismatch makes every browser test assert against the previous build and
 pass, which tells you nothing.
 
 **Nothing at push time runs the tests.** The pre-push hook only refuses direct
@@ -119,7 +121,7 @@ pushes to the primary branch. Pushing without a green regression from this skill
 puts unchecked code on the remote, and there is no later gate that catches it —
 so never treat "the push went through" as evidence anything passed.
 
-**Long runs need background execution.** A regeneration cycle is ~4½ minutes. Do not
+**Long runs need background execution.** Both suites outlast a foreground command. Do not
 poll with `pgrep` — Git Bash does not have it, so an `until pgrep` loop exits
 immediately and reports a still-running job as finished.
 

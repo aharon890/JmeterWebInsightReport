@@ -47,7 +47,7 @@ class RunDataSettingTest {
 
     private ReportArtifacts minusG(File out, Map<String, String> settings) throws Exception {
         Function<String, String> props = settings::get;
-        ReportConfiguration config = ReportRebuild.configuration(out, props);
+        ReportConfiguration config = ReportRebuild.configuration(out, props, w -> { });
         ReportData data = ReportRebuild.parse(PLAIN, config, props);
         return ReportRebuild.generateAndAnnounce(config, data, null,
                 new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8), null);
@@ -70,7 +70,7 @@ class RunDataSettingTest {
         assertTrue(runData.isFile(), "written beside the report");
 
         String runId = new ObjectMapper().readTree(artifacts.file(ReportArtifacts.Kind.JSON)).path("runId").asText();
-        ReportConfiguration config = ReportRebuild.configuration(tmp.resolve("rebuilt").toFile(), k -> null);
+        ReportConfiguration config = ReportRebuild.configuration(tmp.resolve("rebuilt").toFile(), k -> null, w -> { });
         ReportData rebuilt = ReportRebuild.parseRunData(runData, config, k -> null);
         assertEquals(runId, RunIdentity.of(rebuilt), "the file gives the run its identity back");
     }
@@ -115,7 +115,7 @@ class RunDataSettingTest {
         // The file rebuilds the listener's report data
         ReportData fromListener = engine.buildReportData("listener");
         ReportConfiguration config = ReportRebuild.configuration(tmp.resolve("r").toFile(),
-                k -> "webinsight.error.body.maxsize".equals(k) ? "10" : null);
+                k -> "webinsight.error.body.maxsize".equals(k) ? "10" : null, w -> { });
         LiveStatisticsEngine again = new LiveStatisticsEngine();
         again.setMaxResponseBodyLength(10);
         new com.jmeterwebinsightreport.core.rundata.RunDataReader().read(runData, again);

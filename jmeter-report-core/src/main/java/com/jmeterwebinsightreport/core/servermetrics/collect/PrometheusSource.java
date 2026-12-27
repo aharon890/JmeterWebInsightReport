@@ -3,12 +3,14 @@ package com.jmeterwebinsightreport.core.servermetrics.collect;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jmeterwebinsightreport.core.servermetrics.Durations;
+import com.jmeterwebinsightreport.core.servermetrics.KpiUsability;
 import com.jmeterwebinsightreport.core.servermetrics.RateWindow;
 
 import com.jmeterwebinsightreport.core.servermetrics.ServerSource;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -21,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 
 /**
  * A {@code prometheus} source: {@code GET <url>/query_range?query&start&end&step}, with the
@@ -207,16 +210,22 @@ public final class PrometheusSource implements SeriesSource {
                     + " machine's clock - the JMeter host's clock is ahead; pass --clock-offset "
                     + Durations.format(ahead / 1000 * 1000) + " or collect after the window has passed");
         }
+        // In the source's clock: JTL time = source time + offset, so the request subtracts it.
+        long offset = source.clockOffsetMs();
+        ServerMetricsPayload.Window requested = new ServerMetricsPayload.Window(
+                window.getStart() - offset, window.getEnd() - offset, null);
         URI uri;
         try {
-            // In the source's clock: JTL time = source time + offset, so the request subtracts it.
-            long offset = source.clockOffsetMs();
-            ServerMetricsPayload.Window requested = new ServerMetricsPayload.Window(
-                    window.getStart() - offset, window.getEnd() - offset, null);
             uri = queryRangeUri(source.url(), resolvedQuery, requested, source.stepMillis());
         } catch (IllegalArgumentException e) {
-            return Answer.failed("not a URL: " + Redaction.url(source.url()) + " - " + e.getMessage());
+            return Answer.failed(notAUrl(source, e));
         }
+        String unusable = whyUnusable(uri);
+        if (unusable != null) {
+            return Answer.failed(shownAddress(source) + " cannot be asked: " + unusable);
+        }
+        String shown = Redaction.url(queryRangeText(masked(source, source.url()), resolvedQuery, requested,
+                source.stepMillis()));
 
         long floor = Math.max(2 * source.stepMillis(), Settle.MIN_FLOOR_MILLIS);
         long started = timing.nowMillis();
@@ -233,16 +242,17 @@ public final class PrometheusSource implements SeriesSource {
             String lastTail = null;
             int stable = 0;
             while (true) {
-                Response r = http.get(uri, headers);
+                Response r = ask(uri, headers);
                 if (r.status() != 200) {
                     if (last != null) {
                         return Answer.of(last);   // what arrived; the floor decides what it is worth
                     }
-                    return Answer.failed(httpFailure(r, uri));
+                    return Answer.failed(httpFailure(masked(source, r), shown));
                 }
                 PrometheusResponse.Parsed parsed = PrometheusResponse.parse(r.body(), source.clockOffsetMs());
                 if (parsed.failed()) {
-                    return Answer.failed(parsed.error());
+                    String said = quoting(source, r, body -> PrometheusResponse.parse(body, 0).error());
+                    return Answer.failed(said != null ? said : "response is not JSON");
                 }
                 last = parsed.instances();
 
@@ -269,11 +279,107 @@ public final class PrometheusSource implements SeriesSource {
             if (last != null) {
                 return Answer.of(last);
             }
-            return Answer.failed("GET " + Redaction.url(uri.toString()) + " failed: " + describe(e));
+            return Answer.failed("GET " + shown + " failed: " + describe(source, e));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return Answer.failed("interrupted while waiting for " + Redaction.url(uri.toString()));
+            return Answer.failed("interrupted while waiting for " + shown);
         }
+    }
+
+    /** A request Java's HTTP client refused to make. Its message is this class's own words, written as they are. */
+    private static final class RequestRefused extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        RequestRefused(String message) {
+            super(message);
+        }
+    }
+
+    /**
+     * One request, its every failure an {@link IOException}. Java's client refuses some requests with an unchecked
+     * exception: a header value it cannot carry, an address it finds no host in, a redirect to such an address. The
+     * exception's text quotes the value or the address it was given, secrets and all, so it is neither thrown on nor
+     * quoted; only its type is named.
+     */
+    private Response ask(URI uri, Map<String, String> headers) throws IOException {
+        try {
+            return http.get(uri, headers);
+        } catch (RuntimeException e) {
+            throw new RequestRefused("Java's HTTP client refused the request (" + e.getClass().getSimpleName() + ")");
+        }
+    }
+
+    /** {@code text} with the source's secrets masked by value. */
+    private static String masked(ServerSource source, String text) {
+        return Redaction.values(text, source.secretValues());
+    }
+
+    /** An answer whose body is about to be quoted: masked first, because a quote is cut short and re-spaced. */
+    private static Response masked(ServerSource source, Response r) {
+        return new Response(r.status(), Redaction.answer(r.body(), source.url(), source.secretValues()));
+    }
+
+    /**
+     * What {@code reason} says of an answer that is of no use. It quotes the answer, the start of what it could not read
+     * included, so it is given the masked one. A short number in a secret address ({@code ?orgId=1}) is masked in the
+     * answer's bare numbers too, and that copy is no JSON any more: then the reason is the real answer's, masked itself.
+     */
+    private static String quoting(ServerSource source, Response r, UnaryOperator<String> reason) {
+        String masked = masked(source, r).body();
+        return isJson(masked) || !isJson(r.body()) ? reason.apply(masked)
+                : Redaction.answer(reason.apply(r.body()), source.url(), source.secretValues());
+    }
+
+    private static boolean isJson(String body) {
+        try {
+            JSON.readTree(body == null ? "" : body);
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /**
+     * The source's address as it is written: its secrets masked by value while they still stand whole in it, then by
+     * shape. A request's own text is built on this one, never masked after: the request puts its path into the middle
+     * of the address, and a secret that holds the whole address was no longer found.
+     */
+    private static String shownAddress(ServerSource source) {
+        return Redaction.url(masked(source, source.url()));
+    }
+
+    /** An address that does not parse. The parser's reason only: its message quotes the whole address. */
+    private static String notAUrl(ServerSource source, IllegalArgumentException e) {
+        String reason = e.getCause() instanceof URISyntaxException ? ((URISyntaxException) e.getCause()).getReason() : null;
+        return "not a URL: " + shownAddress(source) + (reason == null ? "" : " - " + reason);
+    }
+
+    /**
+     * Why Java's HTTP client will not ask {@code uri}, or {@code null} when it will: the client's own three conditions
+     * ({@code HttpRequest.newBuilder}: the scheme, then a host) and the port's range, which it checks when it connects.
+     * The port's number is not said: in {@code http://bob:99887/x@host} it is the beginning of a password.
+     */
+    static String whyUnusable(URI uri) {
+        String scheme = uri.getScheme();
+        if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+            return "it must begin with http:// or https://";
+        }
+        if (uri.getHost() == null) {
+            return hostHasUnderscore(uri) ? "its host name has an underscore, which Java does not accept - give the"
+                    + " service a name or a network alias with a hyphen instead"
+                    : "Java finds no host name in it - a host name holds letters, digits, hyphens and dots, and a port"
+                    + " digits only";
+        }
+        return uri.getPort() > 65535 ? "the port is above 65535" : null;
+    }
+
+    /** Not where an {@code @} follows the authority: what stands there is then a login's name, not a host's. */
+    private static boolean hostHasUnderscore(URI uri) {
+        String authority = uri.getRawAuthority();
+        if (authority == null || Redaction.loginCutShort(uri.toString()) || uri.getRawPath().indexOf('@') >= 0) {
+            return false;
+        }
+        return authority.substring(authority.lastIndexOf('@') + 1).split(":", 2)[0].indexOf('_') >= 0;
     }
 
     /**
@@ -293,18 +399,24 @@ public final class PrometheusSource implements SeriesSource {
         }
         URI uri;
         try {
-            uri = targetsUri(source.url());
+            uri = URI.create(targetsText(source.url()));
         } catch (IllegalArgumentException e) {
-            return ScrapeIntervals.unknown("not a URL: " + Redaction.url(source.url()) + " - " + e.getMessage());
+            return ScrapeIntervals.unknown(notAUrl(source, e));
         }
+        String unusable = whyUnusable(uri);
+        if (unusable != null) {
+            return ScrapeIntervals.unknown(shownAddress(source) + " cannot be asked: " + unusable);
+        }
+        String shown = Redaction.url(targetsText(masked(source, source.url())));
         try {
-            Response r = http.get(uri, headers);
+            Response r = ask(uri, headers);
             if (r.status() != 200) {
-                return ScrapeIntervals.unknown(httpFailure(r, uri));
+                return ScrapeIntervals.unknown(httpFailure(masked(source, r), shown));
             }
-            return targetsAnswer(r.body());
+            ScrapeIntervals read = targetsAnswer(r.body());
+            return read.known() ? read : ScrapeIntervals.unknown(quoting(source, r, body -> targetsAnswer(body).problem()));
         } catch (IOException e) {
-            return ScrapeIntervals.unknown("GET " + Redaction.url(uri.toString()) + " failed: " + describe(e));
+            return ScrapeIntervals.unknown("GET " + shown + " failed: " + describe(source, e));
         }
     }
 
@@ -342,13 +454,13 @@ public final class PrometheusSource implements SeriesSource {
         return ScrapeIntervals.of(intervals);
     }
 
-    /** {@code <base>/targets?state=active}, a base URL's own query string kept, as {@link #queryRangeUri} keeps it. */
-    static URI targetsUri(String baseUrl) {
+    /** {@code <base>/targets?state=active}, a base URL's own query string kept, as {@link #queryRangeText} keeps it. */
+    private static String targetsText(String baseUrl) {
         String base = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
         int q = base.indexOf('?');
         String path = q < 0 ? base : base.substring(0, q);
         String carried = q < 0 ? "" : base.substring(q + 1) + "&";
-        return URI.create(path + "/targets?" + carried + "state=active");
+        return path + "/targets?" + carried + "state=active";
     }
 
     /**
@@ -369,11 +481,20 @@ public final class PrometheusSource implements SeriesSource {
      * not get "ConnectException" on one machine and a bare "Connection refused" on another.
      */
     static String describe(IOException e) {
+        return describe(null, e);
+    }
+
+    /** {@link #describe(IOException)} for a request to {@code source}: Java's message with the source's secrets masked. */
+    private static String describe(ServerSource source, IOException e) {
+        if (e instanceof RequestRefused) {
+            return e.getMessage();
+        }
         java.util.Set<Throwable> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (Throwable t = e; t != null && seen.add(t); t = t.getCause()) {
             String message = t.getMessage();
             if (message != null && !message.trim().isEmpty()) {
-                return e.getClass().getSimpleName() + ": " + message;
+                return e.getClass().getSimpleName() + ": " + (source == null ? message
+                        : Redaction.answer(message, source.url(), source.secretValues()));
             }
         }
         if (e instanceof java.net.ConnectException) {
@@ -395,6 +516,12 @@ public final class PrometheusSource implements SeriesSource {
      * carries a query string keeps it.
      */
     static URI queryRangeUri(String baseUrl, String query, ServerMetricsPayload.Window window, long stepMillis) {
+        return URI.create(queryRangeText(baseUrl, query, window, stepMillis));
+    }
+
+    /** {@link #queryRangeUri} as text, for the request and for the sentence that names it. */
+    private static String queryRangeText(String baseUrl, String query, ServerMetricsPayload.Window window,
+                                         long stepMillis) {
         String base = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
         int q = base.indexOf('?');
         String path = q < 0 ? base : base.substring(0, q);
@@ -403,7 +530,7 @@ public final class PrometheusSource implements SeriesSource {
                 + "&start=" + formatSeconds(window.getStart())
                 + "&end=" + formatSeconds(window.getEnd())
                 + "&step=" + formatStep(stepMillis);
-        return URI.create(path + "/query_range?" + carried + qs);
+        return path + "/query_range?" + carried + qs;
     }
 
     static String formatSeconds(long millis) {
@@ -445,21 +572,44 @@ public final class PrometheusSource implements SeriesSource {
             throw new IllegalArgumentException(problem);
         }
         if (auth.containsKey("bearerTokenEnv")) {
-            headers.put("Authorization", "Bearer " + secret(auth.get("bearerTokenEnv")));
+            String token = secret(auth, "bearerTokenEnv");
+            if (!canBeAHeaderValue(token)) {
+                throw new IllegalArgumentException("the bearer token in the environment variable "
+                        + auth.get("bearerTokenEnv") + " cannot be sent: it holds a line break or another character an"
+                        + " HTTP header cannot carry");
+            }
+            headers.put("Authorization", "Bearer " + token);
         } else {
-            String pair = secret(auth.get("usernameEnv")) + ":" + secret(auth.get("passwordEnv"));
+            String pair = secret(auth, "usernameEnv") + ":" + secret(auth, "passwordEnv");
             headers.put("Authorization", "Basic "
                     + Base64.getEncoder().encodeToString(pair.getBytes(StandardCharsets.UTF_8)));
         }
         return headers;
     }
 
-    private String secret(String envVar) {
-        String value = secrets.get(envVar);
+    private String secret(Map<String, String> auth, String reference) {
+        String value = credential(secrets, reference, auth.get(reference));
         if (value == null || value.isEmpty()) {
-            throw new IllegalArgumentException("environment variable " + envVar + " is not set");
+            throw new IllegalArgumentException("environment variable " + auth.get(reference) + " is not set");
         }
         return value;
+    }
+
+    /**
+     * What an auth reference's variable holds, as it is sent and as it is masked - the one place it is read, so the two
+     * are the same text. A bearer token is taken without the blanks, line breaks and invisible characters at its ends:
+     * a token read from a file ends in a line break, no token holds one (RFC 6750), and Prometheus trims a token it reads
+     * from a file. A header loses its blanks on the way (RFC 9110, 5.5), so a server that repeats what it got repeats the
+     * token without them, and masked with them it was not recognised. A username and a password are taken as they are.
+     */
+    static String credential(Map<String, String> environment, String reference, String envVar) {
+        String value = environment.get(envVar);
+        return "bearerTokenEnv".equals(reference) ? KpiUsability.withoutInvisibleEnds(value) : value;
+    }
+
+    /** Printable ASCII, blanks and tabs. Java refuses a control character, and sends any other as a question mark. */
+    private static boolean canBeAHeaderValue(String value) {
+        return value.chars().allMatch(c -> c == '\t' || (c >= ' ' && c <= '~'));
     }
 
     private static long lastTimestamp(List<ServerMetricsPayload.InstanceRecord> instances) {
@@ -511,9 +661,10 @@ public final class PrometheusSource implements SeriesSource {
 
     /**
      * A non-200 answer as a sentence: Prometheus's own error first when the body carries one (a 400
-     * bad_data names the parse error), and for 401/403 what to check - then the status and URL.
+     * bad_data names the parse error), and for 401/403 what to check - then the status and URL. {@code r}'s body and
+     * {@code shown} are already masked: both are quoted here, the body cut short.
      */
-    static String httpFailure(Response r, URI uri) {
+    static String httpFailure(Response r, String shown) {
         String reason = null;
         try {
             PrometheusResponse.Parsed parsed = PrometheusResponse.parse(r.body(), 0);
@@ -530,7 +681,7 @@ public final class PrometheusSource implements SeriesSource {
         if (r.status() == 401 || r.status() == 403) {
             sb.append(" - check the bearer token --prometheus-token-env names");
         }
-        sb.append(" (").append(Redaction.url(uri.toString())).append(')');
+        sb.append(" (").append(shown).append(')');
         if (reason == null) {
             sb.append(snippet(r.body()));
         }

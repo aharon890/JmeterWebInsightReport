@@ -78,7 +78,7 @@ time,component,metric,instance,value
 2023-11-14T22:13:47.000Z,orders-db,postgresql.deadlocks,pg-1,0
 2023-11-14T22:13:48.000Z,orders-db,postgresql.deadlocks,pg-1,0
 2023-11-14T22:13:49.000Z,orders-db,postgresql.deadlocks,pg-1,0
-2023-11-14T22:13:50.000Z,orders-db,postgresql.deadlocks,pg-1,0.05
+2023-11-14T22:13:50.000Z,orders-db,postgresql.deadlocks,pg-1,1
 2023-11-14T22:13:51.000Z,orders-db,postgresql.deadlocks,pg-1,0
 2023-11-14T22:13:52.000Z,orders-db,postgresql.deadlocks,pg-1,0
 2023-11-14T22:13:53.000Z,orders-db,postgresql.deadlocks,pg-1,0

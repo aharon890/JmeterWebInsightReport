@@ -188,20 +188,15 @@ public final class ServerMetricsPayloadLoader {
 
     /**
      * Each sentence is built around where it names the file: the absolute path on the console,
-     * the quoted file name in the report ({@link Result#detail()}).
+     * the quoted file name in the report ({@link Result#detail()}). Whether it fails the run is not the loader's to
+     * say, so neither is where it is said: it is a config error only when an enabled assert sits in a gate that builds
+     * (ServerGateEvaluation.fatalPayloadProblem, A1-7), and the generator, which knows, says it.
      *
      * @param console   the sentence for the console and the exit reason
      * @param published the sentence for the report and its sidecar
      */
     private static Result refuse(Refusal refusal, File file, Function<String, String> console,
                                  Function<String, String> published) {
-        String problem = console.apply(file.getAbsolutePath());
-        // WARN, not ERROR: whether this fails the run is not the loader's to say. It is a config
-        // error only when an enabled assert sits in a gate that builds
-        // (ServerGateEvaluation.fatalPayloadProblem, A1-7), and then the CONFIG ERROR line and an
-        // ERROR finding say so; otherwise it is a WARNING finding. An ERROR here would put "error"
-        // in the log of a run that, by decision, has none.
-        log.warn("{}", problem);
-        return new Result(null, refusal, problem, published.apply("'" + file.getName() + "'"));
+        return new Result(null, refusal, console.apply(file.getAbsolutePath()), published.apply("'" + file.getName() + "'"));
     }
 }

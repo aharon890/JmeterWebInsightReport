@@ -776,7 +776,8 @@ class CsvSourceTest {
         assertEquals("shop.conns.fraction", conns.getReadAs().getMetric());
         assertEquals("gauge", conns.getReadAs().getKind());
         assertEquals(100.0, conns.getReadAs().getScale());
-        // A rate per second, read per minute.
+        // A rate per second, read as the count of the minute that ends at each row (F-700): 30 a row. The file starts
+        // with the run, and the rows of its first minute read the pace since then.
         ServerMetricsPayload.SeriesRecord requests = seriesOf(p, "web", "requests");
         assertEquals(java.util.Arrays.asList(120.0, 120.0, 120.0, 120.0, 120.0), values(requests));
         assertEquals("rate", requests.getReadAs().getKind());
@@ -801,22 +802,24 @@ class CsvSourceTest {
         ServerMetricsPayload.SeriesRecord requests = seriesOf(p, "web", "requests");
         List<ServerMetricsPayload.Point> pts = requests.getInstances().get(0).getPoints();
         assertEquals(t, pts.get(0).getTs(), "the run's first moment has its rate");
-        // 120 over 60 s, 30 over 15 s, then 15 since the reset over 15 s - each per minute.
-        assertEquals(java.util.Arrays.asList(120.0, 120.0, 60.0), values(requests));
+        // 120 in the minute before the run's first row; 30 more, and three quarters of that row's 120; 15 since the
+        // reset, the 30, and half of the 120.
+        assertEquals(java.util.Arrays.asList(120.0, 120.0, 105.0), values(requests));
         assertEquals("counter", requests.getReadAs().getKind());
         assertEquals("shop_requests_total", requests.getReadAs().getMetric());
     }
 
     @Test
-    void aSumPerPeriodIsDividedByTheExportsPeriod() throws Exception {
-        // CloudWatch at a 30 s period: 600 requests in 30 s is 20 per second, 1200 per minute. A
-        // period of 60 s would cancel the x60 and read the same as no conversion at all, and
-        // dividing by the step (15 s) instead of the rows' own spacing would read twice as much.
+    void aSumPerPeriodIsReadByTheExportsPeriod() throws Exception {
+        // CloudWatch at a 30 s period: a minute holds two of its rows, 600 and 1200 (the first row
+        // has 600 in the 30 s the file holds, 1200 a minute), then 1200 and 0. Read by the
+        // step (15 s) instead of the rows' own spacing, it would hold four. The row of 0 shows that
+        // the file writes its empty periods, so the step can't be the period (F-700).
         long t = WINDOW.getStart();
         ServerMetricsPayload p = collectFrom("cloudwatch", t + ",web,Requests,,600\n"
-                + (t + 30_000) + ",web,Requests,,1200\n" + (t + 60_000) + ",web,Requests,,300\n", shopKpi("requests"));
+                + (t + 30_000) + ",web,Requests,,1200\n" + (t + 60_000) + ",web,Requests,,0\n", shopKpi("requests"));
         ServerMetricsPayload.SeriesRecord requests = seriesOf(p, "web", "requests");
-        assertEquals(java.util.Arrays.asList(1200.0, 2400.0, 600.0), values(requests));
+        assertEquals(java.util.Arrays.asList(1200.0, 1800.0, 1200.0), values(requests));
         assertEquals("sum-per-period", requests.getReadAs().getKind());
     }
 

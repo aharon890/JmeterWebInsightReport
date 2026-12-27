@@ -435,7 +435,7 @@ public final class KpiUsability {
      * {@code text} with every character {@link String#trim} takes and every one {@link #INVISIBLE}
      * names taken off both ends, however they are mixed: what a cell padded with a no-break space
      * was meant to say. For the CSV reader, which fails the series such a cell was meant for rather
-     * than read it as another (F8-residual).
+     * than read it as another (F8-residual), and for a bearer token, which can hold none of them.
      */
     public static String withoutInvisibleEnds(String text) {
         if (text == null) {

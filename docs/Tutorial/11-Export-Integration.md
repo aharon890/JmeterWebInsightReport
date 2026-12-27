@@ -13,7 +13,8 @@ Every data table in the report has a **CSV download button** (↓ icon):
 | Sampler Comparison | Compare | `comparison.csv` |
 
 **Key behavior:**
-- Exports **all data** — hidden rows, hidden columns, filtered samplers all included
+- Exports **the rows and columns shown**, in the order shown: what the search, the chips, the filter bar's checkboxes
+  and × left. Only the Top 5's file holds more ([Tutorial 02](02-Summary-Tab.md) says what)
 - CSV files include UTF-8 BOM for correct Excel/Google Sheets handling
 - Hover tooltip: "Download as CSV"
 
@@ -33,9 +34,20 @@ change the file, and the report's file name.
 
 ## Chart PNG/SVG Export
 
-Every chart has export buttons in its toolbox (top-right corner):
-- **PNG** (camera icon) — raster image, good for documents
-- **SVG** (image icon) — vector image, good for scaling/printing
+Two buttons in a chart's toolbox (top-right corner) save it as a picture. Point at one to read its name:
+- **Save as PNG** (an arrow pointing down into a tray) — raster image, good for documents
+- **Save as SVG** (a square with an arrow leaving its top-right corner) — vector image, good for scaling/printing
+
+| Tab | Charts with the two buttons | Charts without them |
+|-----|-----------------------------|---------------------|
+| Summary | the response time chart | — |
+| Timeline | all of them, the heatmap and the percentile bars included | — |
+| Samplers | — | the charts of an opened row |
+| Errors | the Error Timeline | the two Error Breakdown charts |
+| Compare | both | — |
+| Server | — | the charts of an opened row |
+
+The page has no other way to save a chart without the buttons: take a screenshot of it.
 
 ## Machine-Readable JSON
 
@@ -443,9 +455,9 @@ declares nothing, and says so as an ERROR finding (`annotations`) — or the fil
 asserts only and none was judged, on the interim report or over a refused payload.
 
 In that case `gate.status` is **`NOT_EVALUATED`**, which is not `PASS`. A run that judged nothing
-has not passed anything. The top-level `status` carries the same verdict as `gate.status`, with
-one difference: where nothing was judged it reads `UNKNOWN`, so read `gate.status` to tell that
-case apart.
+has not passed anything. The top-level `status` carries the same word as `gate.status`,
+`NOT_EVALUATED` included (since 5.1.0). `UNKNOWN` is left for a run that declared no client rule,
+which has no `gate` block.
 
 **The verdict does not change JMeter's exit code unless you ask.** By default a FAIL gate does
 not fail the process: gating on the verdict is your pipeline's reading of these artifacts. What
@@ -509,7 +521,7 @@ is the jq line that refuses both.
 is the period a script exports server data for:
 
 ```bash
-jq -r '.window | "(.startMillis) (.endMillis)"' report/web-insight-report.json
+jq -r '.window | "\(.startMillis) \(.endMillis)"' report/web-insight-report.json
 ```
 
 **`serverData`** is present whenever the annotations declare server asserts: `state` (`COLLECTED`,
@@ -547,7 +559,9 @@ fatal only under `webinsight.report.server.failonerror=true`, so it must be coun
 **`serverAsserts[]`** is one entry per server assert, in declaration order: what was declared, what
 it decided, and the one number it decided on. `component` names its component; `metric` appears
 when the assert names a catalogue metric, and `query` is then the catalogue's query with the
-component's `match` expanded.
+component's `match` expanded. `readAs` appears when the numbers came from another tool's export instead
+(`wir-collect --csv FILE --from TOOL`): `{"tool": "telegraf", "metric": "postgresql.deadlocks", "kind": "counter",
+"scale": 60}`. The JUnit file says the same under its `query:` line, `read as: postgresql.deadlocks (telegraf, counter, x60)`.
 
 ```json
 "serverAsserts": [
@@ -621,13 +635,22 @@ you know which execution it describes. It is 16 hex characters, SHA-256 over the
 fingerprint, and **all four artifacts carry it** — the HTML, `web-insight-data.js`, this JSON,
 and the JUnit XML.
 
-The contract is **same JTL ⇒ same runId; distinct executions ⇒ distinct runId**, so a
-`jmeter -g` re-export derives the same id as the listener that ran the test.
+The contract is **same JTL and same title ⇒ same runId; distinct executions ⇒ distinct runId**, so a
+`jmeter -g` re-export given the run's title derives the same id as the listener that ran the test.
 
-The server-metrics payload `wir-collect` writes carries it too, derived from the same JTL, and the
-report refuses a payload whose `runId` is not its own. The test name is part of the hash, which is
-why `wir-collect --test-name` must be the same text as `-Jwebinsight.report.title` when step 3 sets
-one.
+**The title is part of the id, and the JTL does not hold it.** `jmeter -g` cannot see the listener's
+**Report Title** field, so a run whose title came from that field is rebuilt under the default title
+and another `runId`, unless you give `-g` the same text with `-Jwebinsight.report.title`. Under another
+id the edits the browser kept for the first report are not restored, and a payload collected under the
+first title is refused. A title given with `-Jwebinsight.report.title` (or in a `-q` file) to both
+commands, or none at all, keeps the id. So does `-n -t … -e -o`: there the exporter runs inside the
+same JMeter and is told the listener's title. The id also moves when the results file hides a request's
+redirects or embedded resources, because `-g` then counts each as a sample:
+[Features](../FEATURES.md#transaction-controller-hierarchy) names the cases.
+
+The server-metrics payload `wir-collect` writes carries the id too, derived from the same JTL, and the
+report refuses a payload whose `runId` is not its own: `wir-collect --test-name` must be the same text
+as the title of the report that will read it.
 
 The four artifacts of one run are bound together by *filename*, and filenames are not unique per
 run. A job handed a `.json` out of a shared output directory could not tell whether it belonged
@@ -651,13 +674,13 @@ jq -r '.generator.version' out/web-insight-report.json
 
 ## Exit codes and the console markers
 
-The plugin exits non-zero when **it could not do what it was told**. These count:
+The plugin exits non-zero when **it could not do what it was told**. Two switches decide, one for each
+side of the report. These count under `webinsight.report.failonerror`:
 
 | | Example |
 |---|---|
-| it could not produce a complete artifact set | the report itself, its chart data file, or its `.json` or `.xml` sibling could not be written; JMeter ran out of memory building the report |
-| it could not build the gate your file declared | a rule naming an unknown metric; an annotations file that would not load at all; a server assert that cannot run (`INVALID_RULE`) or that names no declared component (unless it is parked); a component with an unknown `type`; a key `serverMetrics` does not take, refused with a sentence naming its replacement (`sources`, `gates`, `packs`, `kpis`, `failsBuild` on a component, `divideBy` on an assert); a `requiresLoad` that cannot be read |
-| a check a server component depended on never ran | a series that could not be collected (`SOURCE_FAILED`) or data below the coverage floor (`LOW_COVERAGE`); a payload named by `-Jwebinsight.report.servermetrics` that is missing, unreadable, another schema's or another run's, when an enabled server assert is declared |
+| it could not produce a complete artifact set | the report itself, its chart data file, its `.json` or `.xml` sibling, or the run data `webinsight.report.rundata=true` asked for could not be written; JMeter ran out of memory building the report |
+| it could not build the client gate your file declared | a client rule that cannot run (`INVALID_RULE`), such as one naming an unknown metric; an annotations file that is missing or would not load at all |
 
 **This is on by default**; `-Jwebinsight.report.failonerror=false` exits 0 instead, and buys back
 the exit code *only* — every marker, finding and banner still appears.
@@ -669,13 +692,20 @@ and JMeter exits 1 on its own. On that path a missing `.json` or `.xml` beside a
 every case above honours it.
 
 **Server data never changes the exit code by default.** The server tab is a bonus on the client
-report: a server assert the file got wrong, a series that could not be collected, coverage under
-the floor and a refused payload are said on stderr as `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - …`,
-at the top of the Server tab, in the CI/CD JSON and in JUnit, and the exit code is the client
-side's. `webinsight.report.server.failonerror=true` makes them fatal (exit 1, marked `CONFIG
-ERROR`). A `serverMetrics` block whose shape does not read (`"asserts": {}`) costs the server side
+report: a server problem is said on stderr as `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - …`, at the top
+of the Server tab, in the CI/CD JSON and in JUnit, and the exit code is the client side's.
+`failonerror` changes nothing here, whichever way it is set. Only
+`webinsight.report.server.failonerror=true`, off by default, makes these fatal (exit 1, marked `CONFIG
+ERROR`):
+
+| | Example |
+|---|---|
+| it could not build the server gate your file declared | a server assert that cannot run (`INVALID_RULE`) or that names no declared component (unless it is parked); a component with an unknown `type`; a key `serverMetrics` does not take, refused with a sentence naming its replacement (`sources`, `gates`, `packs`, `kpis`, `failsBuild` on a component, `divideBy` on an assert); a `requiresLoad` that cannot be read; a server asserts file that is missing |
+| a check a server component depended on never ran | a series that could not be collected (`SOURCE_FAILED`) or data below the coverage floor (`LOW_COVERAGE`); a payload named by `-Jwebinsight.report.servermetrics` that is missing, unreadable, another schema's or another run's, when an enabled server assert is declared |
+
+A `serverMetrics` block whose shape does not read (`"asserts": {}`) costs the server side
 only: the client rules in the same file are read and judged as usual. An annotations file that is
-not JSON at all loses both sides, and is a client `CONFIG ERROR`. Also never fatal:
+not JSON at all loses both sides, and is a client `CONFIG ERROR`. Never fatal, under either switch:
 
 - **No payload at all.** The interim `-n -t` report, before `wir-collect` has run, judges the
   client rules only; the server asserts are simply not evaluated.
@@ -688,7 +718,7 @@ not JSON at all loses both sides, and is a client `CONFIG ERROR`. Also never fat
   the payload records them, and step 3 decides what they mean. It exits 1 only for a usage, input
   or environment fault, when nothing was written.
 
-It is on by default because the alternative exits 0 on every failure mode: a pipeline shaped
+`failonerror` is on by default because the alternative exits 0 on every failure mode: a pipeline shaped
 `jmeter -n -t plan.jmx && publish-report` would stay green with nothing to publish, and CI could
 not detect a missing report without parsing a log file it was never given.
 
@@ -706,10 +736,11 @@ reading `jmeter.log`, which by default has no Console appender at all:
 | `WEB-INSIGHT-REPORT: OK <path>` | stdout | the report was published |
 | `WEB-INSIGHT-REPORT: INCOMPLETE - <reason>` | stderr | the report exists, a sibling does not; the reason names the artifact and why |
 | `WEB-INSIGHT-REPORT: FAILED <reason>` | stderr | no report was published; the reason names what stopped it, and an earlier report in the folder is as it was, unless the reason says otherwise. A run that was judged before that still prints its verdict line, and a listener run still honours `failonassert`. `JMeter ran out of memory (Java heap space)` comes with the heap setting to raise, `JVM_ARGS=-Xmx4g`. The line under it names the exception class |
-| `WEB-INSIGHT-REPORT: CONFIG ERROR - <reason>` | stderr | the artifacts are all there, but the gate is not the one your file declared; the reason says how many checks never ran and why. Printed for the client side, and for the server side under `webinsight.report.server.failonerror=true`; it always means the run exits non-zero (unless `failonerror=false`) |
+| `WEB-INSIGHT-REPORT: CONFIG ERROR - <reason>` | stderr | the artifacts are all there, but the gate is not the one your file declared; the reason says how many checks never ran and why. Printed for the client side, where the run exits non-zero unless `failonerror=false`, and for the server side under `webinsight.report.server.failonerror=true`, where it always does |
 | `WEB-INSIGHT-REPORT: NEXT - <what to do>` | stdout | enabled server asserts are declared and no server data was given to this report: the window to export, the component/metric names, and the command that adds it |
+| `WEB-INSIGHT-REPORT: SKIPPED - <reason>` | stdout | `-n -t … -e -o` with the listener writing into the same `-o` folder: the run's report is already there, so the exporter wrote no second one ([Two report generation paths](#two-report-generation-paths)). A server data file the command named was not read, and the line says so |
 | `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - <reason>` | stderr | server checks the file asked for never ran — a failed collection, coverage under the floor, a server assert that cannot run, a refused payload. The report and the client verdict are complete and the exit code is unchanged |
-| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (a typo, with the nearest name), or a path a properties file mangled (single backslashes) |
+| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (a typo, with the nearest name), a setting whose value is ignored (`junit=yes`, a threshold that is no number, a file name that is refused, server data that cannot be read and that no assert needs; on `-g -o` and `build-report`, while a listener run writes most of these to `jmeter.log`), or a path a properties file mangled (single backslashes) |
 | `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and the client gate or a server component said FAIL. `-g -o` only; the listener writes the same fact to `jmeter.log` |
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as the process exits, naming the flag that turned this run into exit 1: `webinsight.report.failonerror`, `webinsight.report.server.failonerror` or `webinsight.report.failonassert`. Printed only when the plugin arranges the exit itself — on the listener path, for every case; on `-g -o`, for a configuration error and for `failonassert`. An artifact failure on `-g -o` (`FAILED`, or `INCOMPLETE` under `failonerror`) reaches JMeter as an export error, and JMeter exits 1 without this line |
 
@@ -903,27 +934,30 @@ problem:  rule could not run: unknown metric &apos;p95x&apos; — did you mean &
 So the two counts are:
 
 ```
-configErrors == gate.notJudged.invalidRule + gate.notJudged.sourceFailed + gate.notJudged.lowCoverage
-failures     == gate.failed + configErrors
-skipped      == gate.notJudged.total - configErrors
+neverRan == gate.notJudged.invalidRule + gate.notJudged.sourceFailed
+failures == gate.failed + neverRan
+skipped  == gate.notJudged.total - neverRan
 ```
 
-`configErrors` is the set of reasons that mean *the file asked for a check that never ran* — a
-broken rule, and for server asserts a series that could not be collected or data below the coverage floor.
-Which reasons count is decided once, in the engine, not by a subtraction at each output: the
-JUnit `<failure>`, the `failonerror` exit and this arithmetic all read the same decision.
+`neverRan` counts the reasons that mean *the file asked for a check that could not run*: a broken rule,
+and for server asserts a series that could not be collected. `sourceFailed` is always 0 in `gate`.
 
-A config error also fails the JMeter process itself under `failonerror`, which is on by default,
-so in practice CI sees it twice. A breached fail band is a `<failure>` here and exits 0 unless
-`failonassert=true`.
+A client rule that could not run also fails the JMeter process itself under `failonerror`, which is on
+by default, so in practice CI sees it twice. A server assert that could not run does so only under
+`webinsight.report.server.failonerror=true`. A breached fail band is a `<failure>` here and exits 0
+unless `failonassert=true`.
 
 ### Server component suites
 
-Every component's suite is written exactly as the client suite is, by the same decision: a
-breached fail band and a check that never ran (`SOURCE_FAILED`, `LOW_COVERAGE`, `INVALID_RULE`) are
-`<failure>`, the other not-judged reasons are `<skipped>`, a warning is `<system-out>`. The
-arithmetic above holds for it with `serverComponents[i]` in place of `gate`. Every component can
-fail the build, so none is exempt.
+Every component's suite is written as the client suite is: a breached fail band and a check that
+could not run (`SOURCE_FAILED`, `INVALID_RULE`) are `<failure>`, the other not-judged reasons are
+`<skipped>`, a warning is `<system-out>`. The arithmetic above holds for it with
+`serverComponents[i]` in place of `gate`. Every component can fail the build, so none is exempt.
+
+`LOW_COVERAGE`, data below the coverage floor the file sets, is a `<skipped>` too (since 5.0.0): there
+was not enough data to judge, and a dashboard should not paint that red. It is the one reason JUnit
+and the exit code read apart: under `webinsight.report.server.failonerror=true` it exits 1, and the
+STRICT jq line refuses it.
 
 Each testcase body names the assert's `component:`, its `metric:` when it names a catalogue metric,
 then the `query:` that was run, `reduce:` (left out when the reducer could not be read — the
@@ -1115,10 +1149,12 @@ Both produce the same interactive report. The listener captures richer error det
 **Server asserts are judged on the `-g -o` path.** The metrics are collected after the run ends,
 so the listener's report is the interim one: it judges the client rules, and its server asserts
 are not evaluated yet. The listener ignores `webinsight.report.servermetrics` when the run ends
-(`jmeter.log` says so), so one `run.properties` can serve both commands. Under `-n -t … -e -o`, where
-JMeter builds the reports straight after the run, a server data file it names is never read: no
-export of this run can exist yet, so the exporter keeps the listener's report and says the file was
-not read (`WEB-INSIGHT-REPORT: SKIPPED`). In the JMeter GUI, the
+(`jmeter.log` says so), so one `run.properties` can serve both commands. Leave server data out of a
+command with `-e`: there JMeter builds its reports straight after the run, when no export of this run
+can exist yet. If the listener wrote into the same `-o` folder, the exporter keeps that report and says
+the file was not read (`WEB-INSIGHT-REPORT: SKIPPED`). If it did not, the exporter makes a report of its
+own and does read the file you named. That is normally an older run's, so the server asserts are not
+judged, and under `webinsight.report.server.failonerror=true` the run exits 1. In the JMeter GUI, the
 listener's **Rebuild report with server data** button runs the `-g -o` step over the listener's own
 results file: it reads `webinsight.report.servermetrics`, else the listener's **Server data (CSV)**
 field, and writes over the interim report. See [Getting Server Data In](14-Server-Data.md).
@@ -1144,8 +1180,11 @@ field, and writes over the interim report. See [Getting Server Data In](14-Serve
 > generation always prints the resolved directory absolutely, so check there if a report is not
 > where you expected.
 >
-> When both paths are active (`-n -t … -e -o dir`), the listener writes first and the exporter
-> skips — but only when the report already there is **provably the same run's**, which it decides
+> When both paths are active (`-n -t … -e -o dir`), one run makes **two** Web Insight reports by
+> default: the listener's in its own output directory, normally the working directory, and the
+> exporter's in `dir`. For one report, point the listener at the same folder:
+> `-e -o dir -Jwebinsight.report.output=dir`. The listener writes first and the exporter then
+> skips — but only when the report already in `dir` is **provably the same run's**, which it decides
 > by comparing `runId` against the `.json` sibling, not by matching a name. A name cannot tell
 > "the listener in this very run already wrote this" from "somebody else's report is in the way",
 > and those two need opposite answers. The name is still how candidates are *located* (a

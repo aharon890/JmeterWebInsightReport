@@ -35,7 +35,7 @@ written only on request (decision 9).
 
 **Primary Dependencies**: Unchanged, at the versions JMeter 5.6.3 ships:
 - Jackson 2.16.1;
-- Commons Math 3 3.6.1;
+- Commons Math 3 3.6.1 (no class used it, and it left the poms and the standalone zip after 5.2.1, F-320);
 - SLF4J 1.7.36;
 - Thymeleaf (shaded);
 - ECharts 5.5.0 (inlined).

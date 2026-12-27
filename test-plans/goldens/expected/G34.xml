@@ -15,8 +15,8 @@ sampleCount: 400 (FAIL)
       </failure>
     </testcase>
     <testcase name="GET /api/search" classname="performance">
-      <failure message="ASSERT FAIL: min 1 ms breached ≤ 1 ms">
-apdex: 0.979 (PASS)
+      <failure message="ASSERT FAIL: apdex 0.9788 breached &lt; 0.979; min 1 ms breached ≤ 1 ms">
+apdex: 0.9788 (FAIL)
 errorCount: 8 (WARN)
 min: 1 ms (FAIL)
       </failure>
@@ -24,7 +24,7 @@ min: 1 ms (FAIL)
     <testcase name="POST /api/checkout" classname="performance">
       <failure message="ASSERT FAIL: errorCount 17 breached &gt; 16; max 703 ms breached ≥ 703 ms">
 stdDev: 139.78 ms (WARN)
-apdex: 0.866 (WARN)
+apdex: 0.8662 (WARN)
 errorCount: 17 (FAIL)
 max: 703 ms (FAIL)
       </failure>
@@ -88,11 +88,17 @@ criteria: fail &gt; 1.78 KB/s
     <testcase name="thin-sent-under" classname="assertions">
     </testcase>
     <testcase name="thin-apdex-under-floor" classname="assertions">
+      <failure message="Assertion &apos;thin-apdex-under-floor&apos;: apdex 0.9788 on GET /api/search breached &lt; 0.979 - Apdex 0.97875 just under its floor 0.979">
+target:   GET /api/search
+metric:   apdex
+criteria: fail &lt; 0.979
+  [FAIL] GET /api/search = 0.9788
+      </failure>
     </testcase>
     <testcase name="thin-apdex-over-floor" classname="assertions">
     </testcase>
     <testcase name="thin-apdex-warn" classname="assertions">
-      <system-out>WARN: Assertion &apos;thin-apdex-warn&apos;: apdex 0.866 on POST /api/checkout breached &lt; 0.867 - Apdex 0.86625 between warn 0.867 and fail 0.866: the 17 failed samples count as frustrated</system-out>
+      <system-out>WARN: Assertion &apos;thin-apdex-warn&apos;: apdex 0.8662 on POST /api/checkout breached &lt; 0.867 - Apdex 0.86625 between warn 0.867 and fail 0.866: the 17 failed samples count as frustrated</system-out>
     </testcase>
     <testcase name="thin-samples-short" classname="assertions">
       <failure message="Assertion &apos;thin-samples-short&apos;: sampleCount 400 on GET /api/products breached &lt; 401 - 400 samples, one short of 401">
@@ -179,12 +185,6 @@ criteria: fail &lt; 0.9484
       </failure>
     </testcase>
     <testcase name="thin-run-apdex-over-floor" classname="assertions">
-      <failure message="Assertion &apos;thin-run-apdex-over-floor&apos;: apdex 0.948 on Whole run breached &lt; 0.9483 - Apdex 0.948333 just over 0.9483">
-target:   Whole run
-metric:   apdex
-criteria: fail &lt; 0.9483
-  [FAIL] Whole run = 0.948
-      </failure>
     </testcase>
   </testsuite>
 </testsuites>

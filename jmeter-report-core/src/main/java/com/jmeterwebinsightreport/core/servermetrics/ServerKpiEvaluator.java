@@ -74,10 +74,10 @@ import java.util.Map;
  * {@code sustainedFor d} on {@code max} is the highest level held for at least {@code d} —
  * {@code max} over every window start of {@code min} of the values in {@code [t, t + d]},
  * counting only windows whose <em>samples</em> span {@code d} (a sample at {@code t} and one at
- * {@code t + d} or later) — and the mirror on {@code min}; {@code breachBudget b} on {@code max}
- * is the {@code (1 − b)} quantile of the points (the level exceeded by at most {@code b} of the
- * samples), on {@code min} the {@code b} quantile. A {@code d} no longer than one step is the
- * plain reducer.
+ * {@code t + d} or later) — and the mirror on {@code min}; {@code breachBudget b} sets aside the
+ * most samples that are no more than {@code b} of them, the highest on {@code max} and the lowest on
+ * {@code min}, and is the worst of the others ({@link #withinBudget}). A {@code d} no longer than one
+ * step is the plain reducer.
  *
  * <p>Both tolerances count the samples the series carries, not wall-clock time. A window with a
  * missing scrape inside it still spans {@code d}, so the gap is bridged: the level is taken over
@@ -132,7 +132,9 @@ public final class ServerKpiEvaluator {
         long[] window = judgedWindow(config, payload.getWindow());
         for (ServerKpi kpi : config.kpis()) {
             // Spec 009: a NO DATA result read through the assert's whenNoData; every other result as it is.
-            results.add(evaluateOne(kpi, config, payload, judgedOver, window).readThroughWhenNoData());
+            KpiResult result = evaluateOne(kpi, config, payload, judgedOver, window).readThroughWhenNoData();
+            results.add(result.figures() == null ? result : result.withReadAs(
+                    payload.findByQuery(kpi.source(), kpi.query(), kpi.gate()).getReadAs()));
         }
         return results;
     }
@@ -788,7 +790,7 @@ public final class ServerKpiEvaluator {
      * writes (the re-test of 16 Dec 2026, F-044). Fifteen digits is what a double holds of any decimal number, so the
      * figure is the one the points mean. A tie rounds away from zero, as the page's {@code toPrecision(15)} does.
      */
-    static double fifteenDigits(double v) {
+    public static double fifteenDigits(double v) {
         if (!Double.isFinite(v) || v == 0) {
             return v;
         }
@@ -814,8 +816,7 @@ public final class ServerKpiEvaluator {
             if (over.isSustainedFor()) {
                 return sustained(points, over.sustainedForMillis(), step, high);
             }
-            double quantile = high ? (1 - over.breachBudget()) * 100 : over.breachBudget() * 100;
-            return nearestRank(values(points), quantile);
+            return withinBudget(values(points), over.breachBudget(), high);
         }
         switch (reducer.kind()) {
             case MAX:
@@ -861,11 +862,15 @@ public final class ServerKpiEvaluator {
     }
 
     /**
-     * A breach budget's level: the value at rank {@code ceil(p/100 × n)}, so no larger a share than the budget is
-     * set aside. Not {@link #percentile}, whose rank rounds and may leave out one point more.
+     * A breach budget's level: the {@code floor(budget × n)} worst values are set aside, and this is the worst of
+     * the others, so a band is breached only when more than the budget's share of the values breaches it. Counted
+     * at {@link #fifteenDigits}, or 0.29 of 100 is 28.999999999999996 and one value too few is set aside (F-705).
+     * Not {@link #percentile}, whose rank rounds and may leave out one point more. A budget of 1 leaves no others: the
+     * best point is judged, so it fails when every point is in breach.
      */
-    static double nearestRank(List<Double> values, double percentile) {
-        return valueAt(values, (long) Math.ceil(percentile / 100.0 * values.size()));
+    static double withinBudget(List<Double> values, double budget, boolean high) {
+        long aside = (long) Math.floor(fifteenDigits(budget * values.size()));
+        return valueAt(values, high ? values.size() - aside : aside + 1);
     }
 
     /** The {@code rank}-th smallest value, counted from 1 and clamped to the values there are; NaN when none. */

@@ -190,6 +190,29 @@ test('SF18 review: the environments are the build\'s while the draft holds the o
     ]);
 });
 
+test('F-696: a login whose password holds an unescaped / ? or # is read as one, and a port or a ratio is not', () => {
+    // The rule of ServerMetricsMapperTest.aLoginWhosePasswordEndsTheAuthorityEarlyIsFoundAndMasked, the same texts.
+    const WIR = page({
+        components: COMPONENTS,
+        asserts: [{ id: 'cpu', component: 'db', query: 'cpu', reduce: { kind: 'max' }, fail: { gt: 90 } }]
+    });
+    const said = (value) => {
+        const doc = JSON.parse(WIR.document.text());
+        doc.serverMetrics.environments = { prod: { vars: { url: value } } };
+        assert.strictEqual(WIR.document.replace(doc, WIR.document.source()), null, 'the document was refused');
+        return findingsOf(WIR).map((f) => f.message.slice(0, 41));
+    };
+    for (const login of ['https://bob:orange/lamp@prom.corp:9090/api', 'https://bob:orange?lamp@prom.corp:9090/api',
+        'https://bob:orange#lamp@prom.corp:9090/api']) {
+        assert.deepStrictEqual(said(login), ['vars.url carries credentials in a URL (us'], login);
+    }
+    for (const plain of ['https://prom.corp:9090/api?owner=ops@corp.example', 'https://prom.corp:9090/@team/api',
+        'http://${env.HOST}:${env.PORT}/api?owner=ops@corp.example', 'http://[::1]:9090/api?owner=ops@corp.example',
+        'job:errors:rate5m / job:requests:rate5m @ end()']) {
+        assert.deepStrictEqual(said(plain), [], plain);
+    }
+});
+
 test('SF18 review: a baked ramp-up finding is marked as generated once serverMetrics.collection has changed', () => {
     const block = {
         components: COMPONENTS,

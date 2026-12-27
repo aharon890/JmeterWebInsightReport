@@ -63,7 +63,23 @@
   "reached its points (a judged case, NO_VALUE, a refused spacing, TOO_FEW_POINTS); null on every case",
   "decided before them. A case's `minimumPoints` is the run property webinsight.report.server.minimumpoints,",
   "not a key of the file: under it the assert is NOT_JUDGED / TOO_FEW_POINTS, \"<n> points; webinsight.report.server.minimumpoints",
-  "asks for <m>\", checked after the series' collection status and before the reduction."
+  "asks for <m>\", checked after the series' collection status and before the reduction.",
+  "`budgetCases` hold a breach budget on its limit and one point beside it (F-705), as [points, points in breach,",
+  "breachBudget, breached]: each is judged on max (gt) and mirrored on min (lt), by ServerJudgeEdgesTest and",
+  "server-judge-edges.test.js. A budget is spent only when MORE than that share of the points is in breach."
+ ],
+ "budgetCases": [
+  [20, 1, 0.05, false], [20, 2, 0.05, true], [20, 1, 0.049, true], [20, 1, 0.051, false],
+  [50, 1, 0.02, false], [50, 2, 0.02, true],
+  [48, 12, 0.25, false], [48, 13, 0.25, true], [48, 12, 0.24, true], [48, 12, 0.26, false],
+  [75, 24, 0.32, false], [75, 25, 0.32, true],
+  [100, 41, 0.41, false], [100, 42, 0.41, true],
+  [125, 2, 0.016, false], [125, 3, 0.016, true],
+  [100, 7, 0.07, false], [100, 8, 0.07, true],
+  [100, 29, 0.29, false], [100, 30, 0.29, true],
+  [11, 0, 0.05, false], [11, 1, 0.05, true],
+  [20, 0, 0, false], [20, 1, 0, true],
+  [20, 19, 1, false], [20, 20, 1, true]
  ],
  "samplers": [
   {

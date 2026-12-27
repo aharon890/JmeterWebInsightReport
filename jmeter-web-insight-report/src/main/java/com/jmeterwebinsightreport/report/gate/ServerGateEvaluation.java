@@ -540,8 +540,8 @@ public final class ServerGateEvaluation {
      * (in {@link #findings()}) and costs no exit code, and prints no CONFIG ERROR marker — a
      * marker over a run that has, by decision (A1-7), no configuration error would contradict it.
      * It is not silent: the verdict line says "the payload given was refused" whenever server
-     * asserts are declared, the loader's WARN line names the file, and the WARNING finding
-     * reaches the CI/CD JSON and the Server tab.
+     * asserts are declared, a WARNING names the file (on the console with {@code jmeter -g} and
+     * {@code build-report}, in the log otherwise), and the WARNING finding reaches the CI/CD JSON and the Server tab.
      */
     public String fatalPayloadProblem() {
         return payloadRefusal != null && payloadRequired(config) ? payloadProblem : null;

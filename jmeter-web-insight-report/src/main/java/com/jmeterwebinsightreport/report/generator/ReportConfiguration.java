@@ -2,7 +2,11 @@ package com.jmeterwebinsightreport.report.generator;
 
 import com.jmeterwebinsightreport.core.filter.SamplerFilterConfig;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.File;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -10,6 +14,23 @@ import java.util.function.Function;
  * Populated from JMeter properties or GUI configuration panel.
  */
 public class ReportConfiguration {
+
+    private static final Logger log = LoggerFactory.getLogger(ReportConfiguration.class);
+
+    /** Where a setting's value that is ignored is said. */
+    private Consumer<String> ignoredValues = log::warn;
+
+    /**
+     * Where a setting's value that is ignored is said: jmeter.log, the listener's channel, unless the route reads its
+     * settings where the console is what the tester sees ({@link PropertyCheck#ignoredValues}).
+     */
+    public Consumer<String> getIgnoredValues() {
+        return ignoredValues;
+    }
+
+    public void setIgnoredValues(Consumer<String> ignoredValues) {
+        this.ignoredValues = ignoredValues;
+    }
 
     /**
      * The properties this run was configured from: the command line's outside JMeter, JMeter's inside it. Never
