@@ -399,19 +399,21 @@ file and counts right in all of these cases:
   few milliseconds inside. The same can happen when the runs are of two plans that use one transaction name with
   **Generate parent sample** and without. Give every run a results file of its own, or start it with `jmeter -f`, which
   deletes the old results file and the old web report folder first.
-- **A file that seems to hold more than one run is named as one,** in a note under the summary and a `WARNING` on the
-  console, and of a baseline on the Compare tab. The report is still of the whole file, as JMeter's own is. A long pause looks
-  the same as the time between two runs, so the note says what was seen: from when to when nothing ran, how many threads
-  have samples both before and after that, and that JMeter counted fewer running threads (`allThreads`) next to it. A
-  thread that has ended does not start again within a run. Not seen, because their rows are those of a pause: a second run
-  of one user, one whose users have all started before its first sample ends, when the run before it was killed, and one
-  of another plan. A file without the thread counts shows nothing either. Where the names of the thread groups differ in
-  front of a dash (`API-Browse` and `Web-Buy`), they can be of several computers, as JMeter puts a remote computer's name
-  there. Each group is then looked at by itself, and a second run can go unseen. Where WIR says that it cannot tell the
-  JMeter engines of a file apart, it says nothing of a second run. The note can be wrong in two rare cases. One is a
-  file with the results of two JMeters that ran at the same time, sorted by time, with the same thread names and no Hostname
-  column, when no two users of one name had a request at the same moment. The other is a run with a pause between its setUp
-  or tearDown Thread Group and another group of the same name: JMeter gives the threads of both the same names, so they look
+- **A file that seems to hold more than one run is named as one,** in a note under the summary, or of a baseline on the
+  Compare tab, and in a `WARNING`: on the console of `jmeter -g` and `build-report`, and in `jmeter.log` with the Rebuild
+  button. A listener run reports what it received itself, which is one run, so it says it of its baseline only, in
+  `jmeter.log`. The report is still of the whole file, as JMeter's own is. A long pause looks the same as the time between
+  two runs, so the note says what was seen: from when to when nothing ran, how many threads have samples both before and
+  after that, and that JMeter counted fewer running threads (`allThreads`) next to it. A thread that has ended does not
+  start again within a run. Not seen, because their rows are those of a pause: a second run of one user, one whose users
+  have all started before its first sample ends, when the run before it was killed, and one of another plan. A file
+  without the thread counts shows nothing either. Where the names of the thread groups differ in front of a dash
+  (`API-Browse` and `Web-Buy`), they can be of several computers, as JMeter puts a remote computer's name there. Each
+  group is then looked at by itself, and a second run can go unseen. Where WIR says that it cannot tell the JMeter engines
+  of a file apart, it says nothing of a second run. The note can be wrong in two rare cases. One is a file with the
+  results of two JMeters that ran at the same time, sorted by time, with the same thread names and no Hostname column,
+  when no two users of one name had a request at the same moment. The other is a run with a pause between its setUp or
+  tearDown Thread Group and another group of the same name: JMeter gives the threads of both the same names, so they look
   like threads that came back.
 - **A run that ended while users were inside a transaction with a parent sample.** That happens when the test's time is up,
   after Stop or Shutdown, and when a thread stops itself after an error. When the transaction's last step before the end
@@ -1358,7 +1360,8 @@ The greppable markers, one line each:
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as the process exits 1 over a flag, naming `webinsight.report.failonerror`, `webinsight.report.server.failonerror` or `webinsight.report.failonassert`. Not printed when a `-g -o` run exits 1 over an artifact that was not written: JMeter reports that step's failure itself |
 
 A `WARNING` also says that a results file seems to hold more than one run, one written behind the other, and what shows it
-([when](#transaction-controller-hierarchy)). The report and the exit code stay as they are.
+([when](#transaction-controller-hierarchy)). The report and the exit code stay as they are. A listener run says it of its
+baseline only, in `jmeter.log`.
 
 A `WARNING` also says for how many transactions and requests the results file leaves open what ran inside them, in this
 run or in the baseline ([known gaps](#transaction-controller-hierarchy)).

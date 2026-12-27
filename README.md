@@ -245,7 +245,8 @@ These markers are what a pipeline should grep rather than parsing the block abov
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as JMeter exits, naming the flag that turned this run into exit 1 |
 
 A `WARNING` also says that a results file seems to hold more than one run, one written behind the other, and what shows it
-([when](docs/FEATURES.md#transaction-controller-hierarchy)). The report and the exit code stay as they are.
+([when](docs/FEATURES.md#transaction-controller-hierarchy)). The report and the exit code stay as they are. A listener run
+says it of its baseline only, in `jmeter.log`.
 
 A `WARNING` also says for how many transactions and requests the results file leaves open what ran inside them, in this
 run or in the baseline ([known gaps](docs/FEATURES.md#transaction-controller-hierarchy)).
