@@ -645,7 +645,8 @@ id the edits the browser kept for the first report are not restored, and a paylo
 first title is refused. A title given with `-Jwebinsight.report.title` (or in a `-q` file) to both
 commands, or none at all, keeps the id. So does `-n -t … -e -o`: there the exporter runs inside the
 same JMeter and is told the listener's title. The id also moves when the results file hides a request's
-redirects or embedded resources, because `-g` then counts each as a sample:
+redirects or embedded resources, because `-g` then counts each as a sample, and it can move when the file
+leaves open what ran inside a transaction, which a note in the report says:
 [Features](../FEATURES.md#transaction-controller-hierarchy) names the cases.
 
 The server-metrics payload `wir-collect` writes carries the id too, derived from the same JTL, and the
@@ -748,6 +749,9 @@ reading `jmeter.log`, which by default has no Console appender at all:
 | `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (a typo, with the nearest name), a setting whose value is ignored (`junit=yes`, a threshold that is no number, a file name that is refused, a baseline that is missing or can't be read, server data that cannot be read and that no assert needs; on `-g -o` and `build-report`, while a listener run writes most of these to `jmeter.log`), a path a properties file mangled (single backslashes), or a properties file that holds text saved as UTF-16 in which no setting of this report shows, or one lost to its file's encoding that the run has with the same value |
 | `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and the client gate or a server component said FAIL. `-g -o` only; the listener writes the same fact to `jmeter.log` |
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as the process exits, naming the flag that turned this run into exit 1: `webinsight.report.failonerror`, `webinsight.report.server.failonerror` or `webinsight.report.failonassert`. Printed only when the plugin arranges the exit itself — on the listener path, for every case; on `-g -o`, for a configuration error and for `failonassert`. An artifact failure on `-g -o` (`FAILED`, or `INCOMPLETE` under `failonerror`) reaches JMeter as an export error, and JMeter exits 1 without this line |
+
+A `WARNING` also says for how many transactions and requests the results file leaves open what ran inside them, in this
+run or in the baseline ([known gaps](../FEATURES.md#transaction-controller-hierarchy)).
 
 Every line WIR prints on the console spells its typography in ASCII, so a Windows console's code page cannot turn
 it into a byte a CI log cannot read: a reason's em dash prints as ` - `, `≥` as `>=` and the criteria's middle dot

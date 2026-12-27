@@ -243,6 +243,9 @@ These markers are what a pipeline should grep rather than parsing the block abov
 | `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and the client gate or a server component said FAIL (`-g -o` only; the listener writes it to `jmeter.log`) |
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as JMeter exits, naming the flag that turned this run into exit 1 |
 
+A `WARNING` also says for how many transactions and requests the results file leaves open what ran inside them, in this
+run or in the baseline ([known gaps](docs/FEATURES.md#transaction-controller-hierarchy)).
+
 `INCOMPLETE`, `FAILED` and a client `CONFIG ERROR` exit non-zero by default, `SERVER NOT JUDGED` never
 does; `-Jwebinsight.report.failonerror=false` makes them exit 0. A server problem has its own switch:
 only `-Jwebinsight.report.server.failonerror=true` makes it a `CONFIG ERROR` that exits non-zero, and
@@ -612,7 +615,8 @@ field. When the run's title came from that field, give the same text to `-g` wit
 `-Jwebinsight.report.title` (and to `wir-collect` with `--test-name`). Without it the rebuilt report
 has the default title and another id: edits kept in the browser for the first report are not restored,
 and a `server-metrics.json` collected under the title is refused. The id also moves when the results
-file hides a request's redirects or embedded resources, because `-g` then counts each as a sample:
+file hides a request's redirects or embedded resources, because `-g` then counts each as a sample, and
+it can move when the file leaves open what ran inside a transaction, which a note in the report says:
 [Features](docs/FEATURES.md#transaction-controller-hierarchy) names the cases.
 
 Filenames bind the four artifacts together, and filenames are not unique per run. A job handed a

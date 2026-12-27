@@ -1257,7 +1257,8 @@ The contract is **same JTL and same title ⇒ same runId; distinct executions �
 test name in the fingerprint is the report's title, which the JTL does not hold: when the listener's
 **Report Title** field or `-Jwebinsight.report.title` set one, give `jmeter -g` the same title. A results
 file that hides a request's own sub-results ([the cases](#transaction-controller-hierarchy)) gives `-g`
-more samples than the listener counted, and so another id. Two things depend on the contract:
+more samples than the listener counted, and so another id. One that leaves open what ran inside a transaction,
+which a note in the report says, can give another id too. Two things depend on the contract:
 
 - **The report refuses a foreign chart payload.** See [External Data Mode](#external-data-mode).
 - **Both ingestion paths decide "is the report already here mine?" by identity**, not by
@@ -1339,6 +1340,9 @@ The greppable markers, one line each:
 | `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), a setting whose value is ignored, a baseline that is missing or cannot be read, or server data that cannot be read and that no assert needs (a listener run writes most of these to `jmeter.log`), a path mangled by single backslashes in a properties file, or a properties file that holds text saved as UTF-16 in which no setting of this report shows, or one lost to its file's encoding that the run has with the same value |
 | `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and a gate said FAIL; `-g -o` only (a listener run logs `webinsight.report.failonassert=true and a gate said FAIL — this run will exit 1` to `jmeter.log` instead) |
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as the process exits 1 over a flag, naming `webinsight.report.failonerror`, `webinsight.report.server.failonerror` or `webinsight.report.failonassert`. Not printed when a `-g -o` run exits 1 over an artifact that was not written: JMeter reports that step's failure itself |
+
+A `WARNING` also says for how many transactions and requests the results file leaves open what ran inside them, in this
+run or in the baseline ([known gaps](#transaction-controller-hierarchy)).
 
 `CONFIG ERROR` deliberately arrives with a complete report rather than instead of one — the
 report is where you diagnose the config, and its Asserts tab opens on a banner naming each rule
