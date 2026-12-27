@@ -208,10 +208,11 @@ public class WebInsightReportGenerator {
         // 2. Load baseline for comparison if configured
         ComparisonResult comparison = null;
         // An explicitly configured baseline that isn't there is a mistake worth reporting:
-        // silently skipping it produces a report with no Compare tab and no explanation.
+        // silently skipping it produces a report with no Compare tab and no explanation. Said where an ignored
+        // setting is: jmeter -g and build-report have the console for it, and only the log said it (F-180).
         if (configuration.getBaselineJtlFile() != null && !configuration.getBaselineJtlFile().exists()) {
-            log.warn("Baseline JTL not found, comparison skipped: {}",
-                    configuration.getBaselineJtlFile().getAbsolutePath());
+            configuration.getIgnoredValues().accept("Baseline JTL not found, comparison skipped: "
+                    + configuration.getBaselineJtlFile().getAbsolutePath());
         }
         if (configuration.getBaselineJtlFile() != null && configuration.getBaselineJtlFile().exists()) {
             // A JMeter results file or run data of any tool, read by what its first bytes are (spec 004)
@@ -221,10 +222,10 @@ public class WebInsightReportGenerator {
                 comparison = new ComparisonResult(baselineData, reportData, thresholds);
                 log.info("Baseline comparison loaded from: {}", configuration.getBaselineJtlFile());
             } catch (BaselineReader.NotABaseline e) {
-                log.warn("Baseline not read, comparison skipped: {}", e.getMessage());
+                configuration.getIgnoredValues().accept("Baseline not read, comparison skipped: " + e.getMessage());
             } catch (Exception e) {
-                log.warn("Failed to load baseline {}: {}", configuration.getBaselineJtlFile().getName(),
-                        e.getMessage());
+                configuration.getIgnoredValues().accept("Failed to load baseline "
+                        + configuration.getBaselineJtlFile().getName() + ": " + e.getMessage());
             }
         }
 

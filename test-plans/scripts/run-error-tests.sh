@@ -663,7 +663,7 @@ ROBUST_PORTS_TO=45499
 KNOWN_ENCODING=C-0291      # a file saved in another encoding is read as UTF-8: its non-ASCII labels change
 KNOWN_DELIMITER=C-0292     # a ; or tab file: "Missing required JTL column: timeStamp", no word of the delimiter
 KNOWN_NO_HEADER=C-0293     # a file with no header row: the same refusal, where JMeter's own report reads it
-KNOWN_BASELINE_LOG=C-0294  # a baseline that cannot be read, or loses a row, is said only in jmeter.log
+KNOWN_BASELINE_LOG=C-0294  # a baseline that loses a row is said only in jmeter.log
 ROBUST_CHECKS="$ROBUST/checks.tsv"
 : > "$ROBUST_CHECKS"
 
@@ -1135,9 +1135,9 @@ record "N19" "A JMeter shut down (Shutdown)" "$ROBUST_STATUS" "$ROBUST_NOTE"
 # -----------------------------------------------------------------------------
 # N20: each of those files given as a baseline (-Jwebinsight.report.baseline) to a -g over N10's
 # results.jtl, where WIR's reader alone reads it. The default file: a comparison with the file's own
-# counts. A file WIR cannot read (; , tab, no header, formatted times, XML) and one cut inside a record
-# should be said to the reader; today each is said only in jmeter.log (KNOWN_BASELINE_LOG): no
-# comparison for the first five, one record fewer for the cut one, and the console says OK.
+# counts. A file WIR cannot read (; , tab, no header, formatted times, XML) gives no comparison, and the
+# console says why (F-180). One cut inside a record is compared with one record fewer, which only
+# jmeter.log says (KNOWN_BASELINE_LOG).
 # -----------------------------------------------------------------------------
 echo ""
 echo "[N20] Each file as a baseline ..."
@@ -1186,14 +1186,9 @@ for N20_CASE in default:N10/in-test-plan.jtl semicolon:N11-semicolon/results.jtl
                 *)
                     N20_LOGGED=0
                     grep -q 'Failed to load baseline' "$N20_DIR/g.log" 2>/dev/null && N20_LOGGED=1
-                    N20_KNOWN="$(robust_known "$KNOWN_BASELINE_LOG" "$(( N20_LOGGED == 1 && N20_SAID == 0 ? 1 : 0 ))")"
                     if [[ "$(fact hasComparison "$N20_PAGE")" == true ]]; then
                         N20_WHY="compared with $(fact baselineSamples "$N20_PAGE") records"
-                        [[ "$N20_KNOWN" == KNOWN ]] && { N20_ONE="FAIL"; N20_WHY="$N20_WHY, yet jmeter.log says it failed to load"; }
-                    elif [[ "$N20_KNOWN" == KNOWN ]]; then
-                        N20_ONE="KNOWN"; N20_WHY="known: $KNOWN_BASELINE_LOG, no comparison; only jmeter.log says why: $(grep -m1 'Failed to load baseline' "$N20_DIR/g.log" | sed 's/.*Failed to load baseline [^:]*: //' | cut -c1-90)"
-                    elif [[ "$N20_KNOWN" == GONE ]]; then
-                        N20_ONE="FAIL"; N20_WHY="the console says it now, or jmeter.log does not: empty KNOWN_BASELINE_LOG and expect it on the console"
+                        [[ $N20_LOGGED -eq 1 ]] && { N20_ONE="FAIL"; N20_WHY="$N20_WHY, yet jmeter.log says it failed to load"; }
                     elif [[ $N20_SAID -ne 1 ]]; then
                         N20_ONE="FAIL"; N20_WHY="no comparison, and the console does not say why"
                     else

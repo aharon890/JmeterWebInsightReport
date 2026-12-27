@@ -1169,7 +1169,8 @@ fi
 # -----------------------------------------------------------------------------
 # H13 (seed: a configured baseline that cannot be read, eight kinds). -g over the known current run.
 #      Expected (FEATURES.md, Run Comparison): "a file that is neither gets no Compare tab and one
-#      WARNING line"; the run is not failed for it (exit 0, the report written). A results file of
+#      WARNING line", on the console and in jmeter.log (F-180); the run is not failed for it (exit 0, the
+#      report written). A results file of
 #      which one row is broken is read without that row, said in a WARN, and compared.
 # -----------------------------------------------------------------------------
 echo "[H13] A configured baseline that cannot be read..."
@@ -1220,6 +1221,8 @@ PY
         [[ "${n:-0}" == "1" ]] || H13_NOTES="$(append_note "$H13_NOTES" "$file: '$warn' logged ${n:-0} times, not once")"
         grep -F -- "$warn" "$H13_DIR/$name-runtime.log" 2>/dev/null | grep -qF " WARN " \
             || H13_NOTES="$(append_note "$H13_NOTES" "$file: the line is not a WARN")"
+        n="$(grep -F -- "$warn" "$H13_DIR/$name.log" 2>/dev/null | grep -c "^WEB-INSIGHT-REPORT: WARNING - ")"
+        [[ "${n:-0}" == "1" ]] || H13_NOTES="$(append_note "$H13_NOTES" "$file: '$warn' on the console ${n:-0} times, not once")"
     }
     NEITHER="is neither a JMeter results file"
     h13_case empty.jtl "$NEITHER"

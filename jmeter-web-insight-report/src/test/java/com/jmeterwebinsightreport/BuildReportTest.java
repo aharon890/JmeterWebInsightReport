@@ -215,6 +215,44 @@ class BuildReportTest {
         }
     }
 
+    /** F-180: the same for a baseline: no Compare tab, and the console said nothing of why. The exit code stays. */
+    @Test
+    void aBaselineThatCannotBeUsedIsSaidOnce() throws Exception {
+        File missing = tmp.resolve("no-such.jtl").toFile();
+        File text = Files.writeString(tmp.resolve("text.jtl"), "not a results file\n").toFile();
+        for (File file : new File[] {missing, text}) {
+            errBytes.reset();
+            assertEquals(0, run("--run-data", jmeterRunData("plain").getPath(), "--out",
+                    tmp.resolve("base-" + file.getName()).toString(), "--baseline", file.getPath()), err());
+            assertEquals(1, err().lines().count(), err());
+            assertTrue(err().startsWith("WEB-INSIGHT-REPORT: WARNING - Baseline "), err());
+            assertTrue(err().contains(file.getName()), err());
+        }
+    }
+
+    /**
+     * C-0787, found again under F-180: the check of the settings printed its line twice here, and the second line of
+     * its one CONFIG ERROR began with "WARNING".
+     */
+    @Test
+    void everyMistakeInTheSettingsIsSaidOnce() throws Exception {
+        String[][] given = {
+            {"webinsight.report.titel=x", "WARNING", "webinsight.report.titel", "0"},
+            {"webinsight.report.server.minimumpoints=many", "WARNING", "minimumpoints", "0"},
+            {"webinsight.report.baseline=C:\tests\base.jtl", "WARNING", "holds a control character", "0"},
+            {"webinsight=.report.title=x", "CONFIG ERROR", "a property named", "1"},
+        };
+        String runData = jmeterRunData("plain").getPath();
+        for (String[] g : given) {
+            errBytes.reset();
+            assertEquals(Integer.parseInt(g[3]), run("--run-data", runData, "--out",
+                    tmp.resolve("mistake").toString(), "--property", g[0]), err());
+            List<String> lines = err().lines().filter(l -> l.contains(g[2])).collect(Collectors.toList());
+            assertEquals(1, lines.size(), g[0] + " in:\n" + err());
+            assertTrue(lines.get(0).startsWith("WEB-INSIGHT-REPORT: " + g[1] + " - "), lines.get(0));
+        }
+    }
+
     @Test
     void itBuildsTheReportFromRunDataWithNoJMeterProperties() throws Exception {
         File out = tmp.resolve("report").toFile();
