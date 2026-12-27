@@ -35,6 +35,12 @@ class TransactionsOfRealRunsTest {
         // Saved without the IdleTime column (F-845)
         "no-idle-time, 30, 2",
         "no-idle-time-with-a-parent, 9, 0",
+        // The same with "Visit" around "Prepare", both with a parent sample, "Visit" with its timers included and a pause at
+        // its end: its time is longer than its steps', and nothing in the file says why. JSR223 Samplers, and HTTP requests
+        "timers-included-no-idle-time, 16, 0",
+        "timers-included-no-idle-time-http, 16, 0",
+        // The same with one name for two of them: "Visit" without a parent sample around "Visit" with one, around "Buy"
+        "one-name-for-two-kinds-no-idle-time, 32, 0",
         // A Response Assertion on a transaction, for its "sub-samples only", fails its steps after JMeter counted them
         "steps-failed-by-an-assertion, 16, 8",
         // The same with a Java Request without a response code: a failed step without a code, in a transaction with one

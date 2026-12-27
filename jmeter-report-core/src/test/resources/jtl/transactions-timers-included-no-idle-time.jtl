@@ -1,0 +1,65 @@
+timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,bytes,sentBytes,grpThreads,allThreads,URL,Latency,Connect
+1798382594134,572,Visit,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-1,,true,,0,0,4,4,null,0,0
+1798382594134,571,Prepare,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-1,,true,,0,0,4,4,null,0,0
+1798382594134,538,Check,200,OK,Users 1-1,text,true,,0,0,4,4,null,0,0
+1798382594299,407,Visit,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-2,,true,,0,0,4,4,null,0,0
+1798382594673,33,Reserve,200,OK,Users 1-1,text,true,,0,0,4,4,null,0,0
+1798382594299,406,Prepare,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-2,,true,,0,0,4,4,null,0,0
+1798382594299,373,Check,200,OK,Users 1-2,text,true,,0,0,4,4,null,0,0
+1798382594673,33,Reserve,200,OK,Users 1-2,text,true,,0,0,4,4,null,0,0
+1798382594882,42,Visit,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-1,,true,,0,0,6,6,null,0,0
+1798382594882,42,Prepare,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-1,,true,,0,0,5,5,null,0,0
+1798382594882,15,Check,200,OK,Users 1-1,text,true,,0,0,5,5,null,0,0
+1798382594897,27,Reserve,200,OK,Users 1-1,text,true,,0,0,5,5,null,0,0
+1798382594882,42,Visit,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-2,,true,,0,0,6,6,null,0,0
+1798382594882,42,Prepare,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-2,,true,,0,0,5,5,null,0,0
+1798382594882,16,Check,200,OK,Users 1-2,text,true,,0,0,5,5,null,0,0
+1798382594898,26,Reserve,200,OK,Users 1-2,text,true,,0,0,5,5,null,0,0
+1798382594988,43,Visit,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-2,,true,,0,0,6,6,null,0,0
+1798382594988,41,Prepare,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-2,,true,,0,0,6,6,null,0,0
+1798382594988,15,Check,200,OK,Users 1-2,text,true,,0,0,6,6,null,0,0
+1798382595004,26,Reserve,200,OK,Users 1-2,text,true,,0,0,6,6,null,0,0
+1798382594988,43,Visit,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-1,,true,,0,0,6,6,null,0,0
+1798382594988,41,Prepare,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-1,,true,,0,0,6,6,null,0,0
+1798382594988,15,Check,200,OK,Users 1-1,text,true,,0,0,6,6,null,0,0
+1798382595004,26,Reserve,200,OK,Users 1-1,text,true,,0,0,6,6,null,0,0
+1798382595092,44,Visit,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-2,,true,,0,0,6,6,null,0,0
+1798382595092,44,Prepare,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-2,,true,,0,0,6,6,null,0,0
+1798382595092,16,Check,200,OK,Users 1-2,text,true,,0,0,6,6,null,0,0
+1798382595108,28,Reserve,200,OK,Users 1-2,text,true,,0,0,6,6,null,0,0
+1798382595094,43,Visit,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-1,,true,,0,0,6,6,null,0,0
+1798382595094,43,Prepare,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-1,,true,,0,0,6,6,null,0,0
+1798382595094,17,Check,200,OK,Users 1-1,text,true,,0,0,6,6,null,0,0
+1798382595111,26,Reserve,200,OK,Users 1-1,text,true,,0,0,6,6,null,0,0
+1798382595199,42,Visit,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-2,,true,,0,0,6,6,null,0,0
+1798382595199,41,Prepare,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-2,,true,,0,0,6,6,null,0,0
+1798382595199,15,Check,200,OK,Users 1-2,text,true,,0,0,6,6,null,0,0
+1798382595215,26,Reserve,200,OK,Users 1-2,text,true,,0,0,6,6,null,0,0
+1798382595200,44,Visit,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-1,,true,,0,0,6,6,null,0,0
+1798382595200,44,Prepare,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-1,,true,,0,0,6,6,null,0,0
+1798382595200,17,Check,200,OK,Users 1-1,text,true,,0,0,6,6,null,0,0
+1798382595217,27,Reserve,200,OK,Users 1-1,text,true,,0,0,6,6,null,0,0
+1798382595303,43,Visit,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-2,,true,,0,0,6,6,null,0,0
+1798382595303,42,Prepare,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-2,,true,,0,0,6,6,null,0,0
+1798382595303,15,Check,200,OK,Users 1-2,text,true,,0,0,6,6,null,0,0
+1798382595319,27,Reserve,200,OK,Users 1-2,text,true,,0,0,6,6,null,0,0
+1798382595306,41,Visit,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-1,,true,,0,0,6,6,null,0,0
+1798382595306,40,Prepare,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-1,,true,,0,0,6,6,null,0,0
+1798382595306,15,Check,200,OK,Users 1-1,text,true,,0,0,6,6,null,0,0
+1798382595322,25,Reserve,200,OK,Users 1-1,text,true,,0,0,6,6,null,0,0
+1798382595407,42,Visit,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-2,,true,,0,0,6,6,null,0,0
+1798382595407,42,Prepare,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-2,,true,,0,0,6,6,null,0,0
+1798382595407,17,Check,200,OK,Users 1-2,text,true,,0,0,6,6,null,0,0
+1798382595424,25,Reserve,200,OK,Users 1-2,text,true,,0,0,6,6,null,0,0
+1798382595409,41,Visit,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-1,,true,,0,0,6,6,null,0,0
+1798382595409,41,Prepare,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-1,,true,,0,0,6,6,null,0,0
+1798382595409,16,Check,200,OK,Users 1-1,text,true,,0,0,6,6,null,0,0
+1798382595425,25,Reserve,200,OK,Users 1-1,text,true,,0,0,6,6,null,0,0
+1798382595511,41,Visit,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-2,,true,,0,0,6,6,null,0,0
+1798382595511,40,Prepare,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-2,,true,,0,0,6,6,null,0,0
+1798382595511,15,Check,200,OK,Users 1-2,text,true,,0,0,6,6,null,0,0
+1798382595527,25,Reserve,200,OK,Users 1-2,text,true,,0,0,6,6,null,0,0
+1798382595511,43,Visit,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-1,,true,,0,0,6,6,null,0,0
+1798382595511,42,Prepare,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-1,,true,,0,0,6,6,null,0,0
+1798382595511,16,Check,200,OK,Users 1-1,text,true,,0,0,6,6,null,0,0
+1798382595528,26,Reserve,200,OK,Users 1-1,text,true,,0,0,6,6,null,0,0

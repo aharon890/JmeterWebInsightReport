@@ -297,6 +297,41 @@ class TransactionKindsTest {
     }
 
     @Test
+    void withoutIdleTimesTheTimeLeftOverCanBeAPause() {
+        kinds = new TransactionKinds(false, true);
+        int visit = transaction("Visit", 1, 1000, 30, 0, 9);
+        int prepare = transaction("Prepare", 2, 1000, 28, 0, 9);
+        row("TG 1-1", "Check", 1000, 16, 4);
+        row("TG 1-1", "Reserve", 1016, 12, 5);
+        kinds.done();
+        assertEquals(NOT_KNOWN, kinds.of(visit), "its 2 ms more can be a pause at its end: read by the times, and counted");
+        assertEquals(HOLDS_THE_NEXT, kinds.of(prepare));
+
+        // Steps with other bytes are not its steps, whatever the times are
+        kinds = new TransactionKinds(false, true);
+        visit = transaction("Visit", 1, 1000, 30, 0, 8);
+        transaction("Prepare", 2, 1000, 28, 0, 9);
+        row("TG 1-1", "Check", 1000, 16, 4);
+        row("TG 1-1", "Reserve", 1016, 12, 5);
+        kinds.done();
+        assertEquals(HOLDS_NOTHING, kinds.of(visit));
+    }
+
+    @Test
+    void withoutIdleTimesTheNameSaysNothingOfOneBeforeATransaction() {
+        // "Visit" without a parent sample around "Visit" with one, around "Buy"
+        kinds = new TransactionKinds(false, true);
+        int inner = transaction("Visit", 1, 1000, 20, 0, 9);
+        transaction("Buy", 1, 1000, 20, 0, 9);
+        row("TG 1-1", "Cart", 1000, 20, 9);
+        int outer = transaction("Visit", 1, 1000, 20, 0, 9);
+        row("TG 1-1", "Home", 1030, 5, 7);
+        kinds.done();
+        assertEquals(HOLDS_NOTHING, kinds.of(outer));
+        assertEquals(NOT_KNOWN, kinds.of(inner));
+    }
+
+    @Test
     void theOrderOfTheRowsProvesNothingWhereTwoThreadsWroteUnderOneName() {
         row("TG 1-1", "Home", 1000, 100, 7);
         row("TG 1-1", "Home", 1050, 100, 7);

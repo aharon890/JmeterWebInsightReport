@@ -411,6 +411,9 @@ final class TransactionKinds {
             // The next row may be another thread's, so it says nothing of the others. A transaction that says itself that it
             // had a parent sample still had one: its steps come later, or are not in the file
             decide(transaction.line, transaction.saysParent ? Kind.NOT_KNOWN : Kind.HOLDS_NOTHING);
+        } else if (attempt.failed && attempt.byTheTimeAlone && !endsKnown && first.transaction) {
+            // The time left over can be a pause at the end of one with its timers included: only IdleTime tells
+            open(transaction, first, 0);
         } else if (attempt.failed) {
             sure(transaction, first, Kind.HOLDS_NOTHING);
         } else if (isInOneThatWasCutOff(transaction)) {
@@ -501,6 +504,7 @@ final class TransactionKinds {
             withoutAPlace.add(new Left(transaction.line, groupOf(transaction.thread), transaction.label));
         } else {
             place.open(transaction.line, leaning);
+            place.beforeATransaction |= next.transaction;
         }
         for (Name name : namesOf(groupOf(transaction.thread), transaction.label, true)) {
             name.leaning.add(leaning);
@@ -691,6 +695,8 @@ final class TransactionKinds {
          * have the step's if it were one without a parent sample inside the first row's.
          */
         private boolean aStepWaited;
+        /** Whether it failed only because the steps took less time than the transaction. */
+        private boolean byTheTimeAlone;
         /** Whether a step lay further outside than the clock's millisecond. */
         private boolean fitsByTwoReadings;
 
@@ -714,7 +720,9 @@ final class TransactionKinds {
                 sums.addLast(new Sum(row, times));
             }
             while (!failed && !sums.isEmpty() && sums.peekLast().steps == 0) {
-                failed = !sums.removeLast().isItsTransactions();
+                Sum done = sums.removeLast();
+                failed = !done.isItsTransactions();
+                byTheTimeAlone = failed && done.fitsButForTheTime();
             }
         }
     }
@@ -764,8 +772,12 @@ final class TransactionKinds {
 
         /** Whether the steps read are all of the transaction. */
         boolean isItsTransactions() {
-            return failing <= 0 && (itsCode || transaction.failing == 0) && bytes == 0
-                    && (elapsed == 0 || transaction.noPause && canHaveTimers());
+            return fitsButForTheTime() && (elapsed == 0 || transaction.noPause && canHaveTimers());
+        }
+
+        /** Whether they are, whatever time is left over. */
+        boolean fitsButForTheTime() {
+            return failing <= 0 && (itsCode || transaction.failing == 0) && bytes == 0;
         }
 
         /** With its timers included a transaction took from its start to the end of its last step. */
@@ -823,6 +835,8 @@ final class TransactionKinds {
         /** The lines of the open ones since. */
         private int[] open = new int[4];
         private int opened;
+        /** Whether the next row of an open one was a transaction's. */
+        private boolean beforeATransaction;
         private final Leaning leaning = new Leaning();
 
         Place(String group, String label, String before, String after) {
@@ -859,6 +873,10 @@ final class TransactionKinds {
                 }
                 if (kind == Kind.NOT_KNOWN) {
                     kind = byName(group, label);
+                    if (kind == Kind.HOLDS_NOTHING && beforeATransaction && !endsKnown) {
+                        // One of that name without a parent sample can be around this one with it
+                        kind = Kind.NOT_KNOWN;
+                    }
                 }
                 for (int i = 0; i < opened; i++) {
                     decide(open[i], kind);
