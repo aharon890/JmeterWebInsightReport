@@ -84,8 +84,9 @@ public class WebInsightReportListener extends ResultCollector {
 
     /**
      * Held while a run begins and while one ends, its report included, across every Web Insight listener in this JVM.
-     * So an older run's report is written, and known to the panel, before a newer run begins, and never takes the
-     * newer one's place. Taken before any other lock here, and by no sampler thread.
+     * So an older run's report is written, and known to the panel, before a newer run begins. Only an engine that
+     * starts the older run after that makes a run of its own, whose report comes last. Taken before any other lock
+     * here, and by no sampler thread.
      */
     private static final Object ONE_RUN_AFTER_ANOTHER = new Object();
     /**

@@ -341,13 +341,14 @@ from its results file, show the totals of JMeter's Aggregate Report in the test 
 was saved with sub-results or without. JMeter tools that read the file afterwards count its every row.
 A transaction without a parent sample is written after its requests, and is a sample of its own beside
 them, as JMeter's Aggregate Report counts it.
-Two things hide sub-results from a `-g` report, which then counts each as a sample of its own:
-`subresults.disable_renaming=true` (or functional mode), and a script that adds them with
-`addSubResult(result, false)`, because then the names have no such numbers. A results file saved without
-the `threadName` column gives no `-g` report at all: JMeter itself stops with an error. As a baseline such
-a file is read, and its every row counts, because no row can be told to follow another. JMeter stops in the same way at
-a file without the thread counts (`grpThreads`, `allThreads`), and there too a baseline is read: a sub-result of a
-sub-result can now and then count as a sample then.
+Three things hide sub-results from a `-g` report, which then counts each as a sample of its own:
+`subresults.disable_renaming=true` (or functional mode); a script that adds them with
+`addSubResult(result, false)`, because then the names have no such numbers; and a script that adds them with
+`prev.addRawSubResult(result)` and gives the result no thread name, or a time outside the request's. A results file
+saved without the `threadName` column gives no `-g` report at all: JMeter itself stops with an error. As a baseline
+such a file is read, and its every row counts, because no row can be told to follow another. JMeter stops in the same
+way at a file without the thread counts (`grpThreads`, `allThreads`), and there too a baseline is read: a sub-result
+of a sub-result can now and then count as a sample then.
 A file saved without sub-results can still lose a sample: when two readings of the clock differ by a millisecond, the
 sample after a transaction seems to start inside it and is read as its step.
 Steps that take 0 ms (a JSR223 or Debug Sampler) can leave the file undecided, because it holds times in
@@ -356,8 +357,9 @@ too. The `-g` report takes such a row for the transaction's step only when the f
 saved with its transactions' steps, and when no row before the transaction can be the step. Otherwise the step counts
 as a sample of its own: in a file whose transactions all took 0 ms, and when a step, a transaction and the next step
 all fall in one millisecond. The report can then have a few samples more than the test plan had, failed ones too when a
-step failed; a sample of the test plan is not taken for a step on a guess. A sampler of 0 ms that the plan itself
-names `Login-0`, right after a `Login` of 0 ms, is read as its sub-result. The run's own
+step failed; a sample of the test plan is not taken for a step on a guess. A sampler that the plan itself names like
+its request's next sub-result, right after that request, can be read as one when it takes no more than a millisecond:
+`Login-0` of 0 ms after a `Login` of 0 ms, or `Login-2` of 1 ms after a `Login` with one redirect. The run's own
 report does not read the file and is right in all these cases. When transactions are nested,
 the Summary tab says that each one counts once, as JMeter's Aggregate Report in the test plan counts it:
 - **Default view:** Only transactions and samplers a listener in the test plan received on their own are shown, as an Aggregate Report in the test plan shows them. Child samplers are hidden from the table, filter bar, and charts to avoid double-counting. A name that runs both on its own and inside a transaction is shown, and its row counts every run of it.
@@ -1708,9 +1710,11 @@ shows JMeter's own error for it, and runs on the others. The report is over the 
 waits up to 30 seconds after JMeter gave an engine the test for it to start, and then logs a WARN that
 it did not. Start another run in that time, on any engine or on this computer, and the first run's report is
 written at once, before the new run begins (which can take a few seconds), with a WARN that says so. So the
-newer run's report is never replaced by the older one's, and the Rebuild button takes the newer run. Two runs
-with the same output path still share it: the newer report replaces the older one, and a second WARN names the
-file. When JMeter is closed in that time, the report is written then.
+newer run's report comes after the older one's and stays, and the Rebuild button takes the newer run. One case is
+left: an engine of the first run that was slow, not busy, and starts that run after all, when the second one has
+begun. It makes a report of its own part of the first run when it ends, and with the same output path that report
+replaces the newer one. Two runs with the same output path always share it: the later report replaces the earlier
+one, and a second WARN names the file. When JMeter is closed in that time, the report is written then.
 
 ### Which samplers the headline numbers cover
 
