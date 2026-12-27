@@ -207,9 +207,10 @@ disagree.
 
 `run-all-tests.sh` runs scenarios **concurrently** — `WIR_JOBS`, default 4,
 `WIR_JOBS=1` for strict serial. That shortens the fixture set to a fraction of its serial
-time. This is safe because no test plan contains an
-HTTP sampler: they are timer-driven simulations with no shared target, each owning
-its own `test-results/<ID>/`, and the assert scenarios sit ~100x from their thresholds
+time. This is safe because no scenario sends a request to a server outside its own
+JMeter: they are timer-driven simulations (E36's HTTP samplers call a mirror inside its
+own JMeter) with no shared target, each owning its own `test-results/<ID>/`, and the
+assert scenarios sit ~100x from their thresholds
 (E10 passes at mean ≤ 3000ms, E11 fails at ≤ 30ms), so contention cannot flip a
 verdict. Scenario durations are never shortened per suite: several specs assert on
 chart granularity and bucket counts derived from test duration, so a shortened E02
@@ -1655,7 +1656,7 @@ emit the unrecognised-value warning in one place; a path passes only its own rep
 logger on the listener, `PropertyCheck.ignoredValues` (the `WARNING` marker, each sentence once) on the exporter — which
 is the one thing that legitimately differs between them. Most other settings whose value is ignored, and server data
 that cannot be used and that no assert needs, are said the same way, through `ReportConfiguration.getIgnoredValues` (F-180);
-not a negative `rampup` on `-g` (said nowhere: F-178) or an unusable baseline (`jmeter.log` only). It exists because the duplication delivered exactly the failure it had
+not a negative `rampup` on `-g` (said nowhere: F-178). It exists because the duplication delivered exactly the failure it had
 been warned about: `failonassert` was read on the listener path and **not read at all** by the
 `-g -o` exporter, so one annotations file and one FAIL verdict exited 1 under `-n -t` and 0
 under `-g -o`, and nothing noticed because the scenario covering the flag only runs the
