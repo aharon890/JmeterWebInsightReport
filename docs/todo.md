@@ -54,7 +54,6 @@ High:
   The cause is that `undecided` checks only `NOT_JUDGED` (report.js:19206, 19839, 20143).
 
 Medium:
-- Budget is memoised by rule id (report.js:10360), so two rules sharing an id show one Budget.
 - The Asserts toolbar counts leave out NO VALUE, so the parts don't add up to "declared"
   (report.js:8946).
 - An INVALID client rule still draws the bold fail line on the Timeline (report.js:15404).
