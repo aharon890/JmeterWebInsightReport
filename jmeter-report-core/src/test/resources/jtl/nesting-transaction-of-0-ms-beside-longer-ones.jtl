@@ -1,0 +1,41 @@
+timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,bytes,sentBytes,grpThreads,allThreads,URL,Latency,IdleTime,Connect
+1798342939719,0,Prepare,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-2,,true,,1,0,2,2,null,0,0,0
+1798342939719,0,Set variables,200,OK,Users 1-2,text,true,,0,0,2,2,null,0,0,0
+1798342939719,0,Read token,200,OK,Users 1-2,text,true,,1,0,2,2,null,0,0,0
+1798342939719,1,Prepare,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-1,,true,,1,0,2,2,null,0,0,0
+1798342939719,0,Set variables,200,OK,Users 1-1,text,true,,0,0,2,2,null,0,0,0
+1798342939719,1,Read token,200,OK,Users 1-1,text,true,,1,0,2,2,null,0,0,0
+1798342939720,21,Home,200,OK,Users 1-2,text,true,,141,128,2,2,http://127.0.0.1:49210/ok?ms=20,21,0,0
+1798342939720,21,Home,200,OK,Users 1-1,text,true,,141,128,2,2,http://127.0.0.1:49210/ok?ms=20,21,0,0
+1798342939742,0,Check,500,"Number of samples in transaction : 1, number of failing samples : 1",Users 1-2,,false,,0,0,2,2,null,0,0,0
+1798342939742,0,Verify,500,Error,Users 1-2,text,false,,0,0,2,2,null,0,0,0
+1798342939742,0,Check,500,"Number of samples in transaction : 1, number of failing samples : 1",Users 1-1,,false,,0,0,2,2,null,0,0,0
+1798342939742,0,Verify,500,Error,Users 1-1,text,false,,0,0,2,2,null,0,0,0
+1798342939742,13,Visit,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-2,,true,,282,254,2,2,null,0,1,0
+1798342939742,7,Cart,200,OK,Users 1-2,text,true,,141,127,2,2,http://127.0.0.1:49210/ok?ms=5,7,0,0
+1798342939749,6,Pay,200,OK,Users 1-2,text,true,,141,127,2,2,http://127.0.0.1:49210/ok?ms=5,6,0,0
+1798342939742,12,Visit,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-1,,true,,282,254,2,2,null,0,2,0
+1798342939743,6,Cart,200,OK,Users 1-1,text,true,,141,127,2,2,http://127.0.0.1:49210/ok?ms=5,6,0,0
+1798342939749,6,Pay,200,OK,Users 1-1,text,true,,141,127,2,2,http://127.0.0.1:49210/ok?ms=5,6,0,0
+1798342939756,1,Count,200,OK,Users 1-2,text,true,,1,0,2,2,null,0,0,0
+1798342939756,1,Count,200,OK,Users 1-1,text,true,,1,0,2,2,null,0,0,0
+1798342939757,1,Prepare,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-2,,true,,1,0,2,2,null,0,0,0
+1798342939757,1,Set variables,200,OK,Users 1-2,text,true,,0,0,2,2,null,0,0,0
+1798342939758,0,Read token,200,OK,Users 1-2,text,true,,1,0,2,2,null,0,0,0
+1798342939757,2,Prepare,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-1,,true,,1,0,2,2,null,0,0,0
+1798342939757,1,Set variables,200,OK,Users 1-1,text,true,,0,0,2,2,null,0,0,0
+1798342939758,1,Read token,200,OK,Users 1-1,text,true,,1,0,2,2,null,0,0,0
+1798342939759,21,Home,200,OK,Users 1-2,text,true,,141,128,2,2,http://127.0.0.1:49210/ok?ms=20,21,0,0
+1798342939759,22,Home,200,OK,Users 1-1,text,true,,141,128,2,2,http://127.0.0.1:49210/ok?ms=20,22,0,0
+1798342939780,1,Check,500,"Number of samples in transaction : 1, number of failing samples : 1",Users 1-2,,false,,0,0,2,2,null,0,1,0
+1798342939781,1,Check,500,"Number of samples in transaction : 1, number of failing samples : 1",Users 1-1,,false,,0,0,2,2,null,0,0,0
+1798342939781,1,Verify,500,Error,Users 1-1,text,false,,0,0,2,2,null,0,0,0
+1798342939780,1,Verify,500,Error,Users 1-2,text,false,,0,0,2,2,null,0,0,0
+1798342939782,14,Visit,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-1,,true,,282,254,2,2,null,0,0,0
+1798342939782,7,Cart,200,OK,Users 1-1,text,true,,141,127,2,2,http://127.0.0.1:49210/ok?ms=5,7,0,0
+1798342939789,7,Pay,200,OK,Users 1-1,text,true,,141,127,2,2,http://127.0.0.1:49210/ok?ms=5,7,0,0
+1798342939782,13,Visit,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-2,,true,,282,254,2,2,null,0,1,0
+1798342939783,6,Cart,200,OK,Users 1-2,text,true,,141,127,2,2,http://127.0.0.1:49210/ok?ms=5,6,0,0
+1798342939789,7,Pay,200,OK,Users 1-2,text,true,,141,127,2,2,http://127.0.0.1:49210/ok?ms=5,7,0,0
+1798342939796,0,Count,200,OK,Users 1-1,text,true,,1,0,2,2,null,0,0,0
+1798342939796,0,Count,200,OK,Users 1-2,text,true,,1,0,2,2,null,0,0,0

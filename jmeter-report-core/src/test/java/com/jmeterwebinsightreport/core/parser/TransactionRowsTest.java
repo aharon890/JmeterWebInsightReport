@@ -10,7 +10,7 @@ class TransactionRowsTest {
     /** The parent's label, or null; the row of a file without thread counts. */
     private static String parentOf(TransactionRows rows, String thread, String label, String message,
                                    long start, long elapsed, long idle) {
-        TransactionRows.Nesting n = rows.parentOf(thread, label, message, start, elapsed, idle, -1);
+        TransactionRows.Nesting n = rows.parentOf(thread, label, message, start, elapsed, idle, -1, false);
         return n == null ? null : n.parent;
     }
 
@@ -41,7 +41,7 @@ class TransactionRowsTest {
     @Test
     void aTransactionAroundOneRequestOfItsOwnNameIsNoneOfItsChildren() {
         // Without a parent sample: the request's row, then the transaction's, over the same time
-        TransactionRows rows = new TransactionRows(java.util.Set.of("Login"));
+        TransactionRows rows = new TransactionRows(java.util.Set.of("Login"), false);
         for (long at = 1000; at < 3000; at += 1000) {
             assertNull(parentOf(rows, "TG 1-1", "Login", "OK", at, 100, 0));
             assertNull(parentOf(rows, "TG 1-1", "Login", tx(1, 0), at, 100, 0), "the request was not a transaction cut off");
@@ -57,7 +57,7 @@ class TransactionRowsTest {
     @Test
     void transactionsAroundOneRequestAreNotNestedInEachOther() {
         // Without parent samples: Send, the inner transaction, the outer one, all over the same time
-        TransactionRows rows = new TransactionRows(java.util.Set.of("Login", "Flow"));
+        TransactionRows rows = new TransactionRows(java.util.Set.of("Login", "Flow"), false);
         for (long at = 1000; at < 3000; at += 1000) {
             assertNull(parentOf(rows, "TG 1-1", "Send", "OK", at, 100, 0));
             assertNull(parentOf(rows, "TG 1-1", "Login", tx(1, 0), at, 100, 0));
@@ -67,7 +67,7 @@ class TransactionRowsTest {
 
     @Test
     void aParentSampleAroundOneParentSampleHoldsIt() {
-        TransactionRows rows = new TransactionRows(java.util.Set.of("Login", "Flow"));
+        TransactionRows rows = new TransactionRows(java.util.Set.of("Login", "Flow"), false);
         assertNull(parentOf(rows, "TG 1-1", "Setup", "OK", 1000, 0, 0));
         assertNull(parentOf(rows, "TG 1-1", "Flow", tx(1, 0), 1000, 100, 0));
         assertEquals("Flow", parentOf(rows, "TG 1-1", "Login", tx(2, 0), 1000, 100, 0));
@@ -176,11 +176,11 @@ class TransactionRowsTest {
     void aRequestsOwnSubResultsAreItsAndTakeNoPlaceAmongTheTransactionsChildren() {
         // JMeter writes Login's redirect hops right after it, named after it; N counts the direct children
         TransactionRows rows = new TransactionRows();
-        rows.parentOf("TG 1-1", "Checkout", tx(2, 0), 1000, 300, 0, -1);
-        TransactionRows.Nesting login = rows.parentOf("TG 1-1", "Login", "OK", 1000, 100, 0, -1);
+        rows.parentOf("TG 1-1", "Checkout", tx(2, 0), 1000, 300, 0, -1, false);
+        TransactionRows.Nesting login = rows.parentOf("TG 1-1", "Login", "OK", 1000, 100, 0, -1, false);
         assertEquals("Checkout", login.parent);
         assertTrue(login.transaction);
-        TransactionRows.Nesting hop = rows.parentOf("TG 1-1", "Login-0", "Found", 1000, 40, 0, -1);
+        TransactionRows.Nesting hop = rows.parentOf("TG 1-1", "Login-0", "Found", 1000, 40, 0, -1, false);
         assertEquals("Login", hop.parent);
         assertFalse(hop.transaction, "a request's sub-result, not a transaction's child");
         assertEquals("Login-0", parentOf(rows, "TG 1-1", "Login-0-0", "OK", 1010, 10, 0), "a sub-result of a sub-result");
@@ -194,7 +194,7 @@ class TransactionRowsTest {
     void aRequestsOwnSubResultsAreItsOutsideATransactionToo() {
         TransactionRows rows = new TransactionRows();
         assertNull(parentOf(rows, "TG 1-1", "Home Page", "OK", 1000, 100, 0));
-        TransactionRows.Nesting hop = rows.parentOf("TG 1-1", "Home Page-0", "Found", 1000, 50, 0, -1);
+        TransactionRows.Nesting hop = rows.parentOf("TG 1-1", "Home Page-0", "Found", 1000, 50, 0, -1, false);
         assertEquals("Home Page", hop.parent);
         assertFalse(hop.transaction);
         assertNull(parentOf(rows, "TG 1-2", "Home Page", "OK", 1010, 100, 0), "another thread's rows come in between");
@@ -236,7 +236,7 @@ class TransactionRowsTest {
     @Test
     void aTransactionNumberedByItsLoopIsNoSubResultOfItsOwnRequest() {
         // "Checkout-${__jm__Orders__idx}" around one request: its row comes after the request's and starts with it
-        TransactionRows rows = new TransactionRows(java.util.Set.of("Checkout-0", "Checkout-1"));
+        TransactionRows rows = new TransactionRows(java.util.Set.of("Checkout-0", "Checkout-1"), false);
         assertNull(parentOf(rows, "TG 1-1", "Pay", "OK", 1000, 100, 0));
         assertNull(parentOf(rows, "TG 1-1", "Checkout-0", tx(1, 0), 1000, 100, 0));
         assertNull(parentOf(rows, "TG 1-1", "Checkout", "OK", 1200, 100, 0));
@@ -298,7 +298,7 @@ class TransactionRowsTest {
        its own sub-results only. The group's first row names no thread, the rest the thread that did the work (F-248). */
 
     private static String counted(TransactionRows rows, String thread, String label, long start, long elapsed, int threads) {
-        TransactionRows.Nesting n = rows.parentOf(thread, label, "OK", start, elapsed, 0, threads);
+        TransactionRows.Nesting n = rows.parentOf(thread, label, "OK", start, elapsed, 0, threads, false);
         return n == null ? null : n.parent + " of " + n.thread;
     }
 
@@ -382,7 +382,7 @@ class TransactionRowsTest {
 
     @Test
     void aTransactionOfNoTimeHoldsItsStepsWhenNothingRanInItBefore() {
-        TransactionRows rows = new TransactionRows();
+        TransactionRows rows = new TransactionRows(java.util.Set.of(), true);
         assertNull(parentOf(rows, "TG 1-1", "Prepare", tx(2, 0), 1000, 0, 12), "the thread's first row");
         assertEquals("Prepare", parentOf(rows, "TG 1-1", "Set variables", "OK", 1012, 0, 0));
         assertEquals("Prepare", parentOf(rows, "TG 1-1", "Set more", "OK", 1012, 0, 0));
@@ -398,7 +398,7 @@ class TransactionRowsTest {
 
     @Test
     void aTransactionThatEndedAMillisecondEarlyByAnotherClockHoldsItsSteps() {
-        TransactionRows rows = new TransactionRows();
+        TransactionRows rows = new TransactionRows(java.util.Set.of(), true);
         assertNull(parentOf(rows, "TG 1-1", "Home", "OK", 900, 90, 0));
         assertNull(parentOf(rows, "TG 1-1", "Prepare", tx(2, 0), 1000, 0, 46));
         assertEquals("Prepare", parentOf(rows, "TG 1-1", "Set variables", "OK", 1047, 0, 0));
@@ -410,7 +410,7 @@ class TransactionRowsTest {
 
     @Test
     void aRequestThatStartsWhereATransactionEndedIsNoStepOfIt() {
-        TransactionRows rows = new TransactionRows();
+        TransactionRows rows = new TransactionRows(java.util.Set.of(), true);
         assertNull(parentOf(rows, "TG 1-1", "Set variables", "OK", 1012, 0, 0));
         assertNull(parentOf(rows, "TG 1-1", "Prepare", tx(1, 0), 1012, 0, 0), "without a parent sample");
         assertNull(parentOf(rows, "TG 1-1", "Home", "OK", 1012, 1, 0), "a step ends inside its transaction");
@@ -419,7 +419,7 @@ class TransactionRowsTest {
     @Test
     void transactionsAroundOneThatTookNoTimeAreNotNestedInEachOther() {
         // Without parent samples: Send, Login around it, Step around both and Flow around that
-        TransactionRows rows = new TransactionRows();
+        TransactionRows rows = new TransactionRows(java.util.Set.of(), true);
         for (long at = 1000; at < 3000; at += 1000) {
             assertNull(parentOf(rows, "TG 1-1", "Open", "OK", at, 40, 0));
             assertNull(parentOf(rows, "TG 1-1", "Send", "OK", at + 40, 0, 0));
@@ -431,20 +431,71 @@ class TransactionRowsTest {
     }
 
     @Test
-    void whenTheTwoRowsDoNotSayATransactionIsReadAsTheLastOneWas() {
+    void whenTheTwoRowsDoNotSayTheStepStaysASample() {
         // Set variables, Prepare and Set more, all in one millisecond: either step may be Prepare's
-        TransactionRows parentSamples = new TransactionRows();
-        assertNull(parentOf(parentSamples, "TG 1-1", "Login", tx(1, 0), 1000, 10, 0));
-        assertEquals("Login", parentOf(parentSamples, "TG 1-1", "Send", "OK", 1000, 10, 0));
-        assertNull(parentOf(parentSamples, "TG 1-1", "Set variables", "OK", 1020, 0, 0));
-        assertNull(parentOf(parentSamples, "TG 1-1", "Prepare", tx(1, 0), 1020, 0, 0));
-        assertEquals("Prepare", parentOf(parentSamples, "TG 1-1", "Set more", "OK", 1020, 0, 0));
+        TransactionRows rows = new TransactionRows(java.util.Set.of("Login", "Prepare"), true);
+        assertNull(parentOf(rows, "TG 1-1", "Login", tx(1, 0), 1000, 10, 0));
+        assertEquals("Login", parentOf(rows, "TG 1-1", "Send", "OK", 1000, 10, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Set variables", "OK", 1020, 0, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Prepare", tx(1, 0), 1020, 0, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Set more", "OK", 1020, 0, 0));
+    }
 
-        TransactionRows noParentSamples = new TransactionRows();
-        assertNull(parentOf(noParentSamples, "TG 1-1", "Send", "OK", 1000, 10, 0));
-        assertNull(parentOf(noParentSamples, "TG 1-1", "Login", tx(1, 0), 1000, 10, 0));
-        assertNull(parentOf(noParentSamples, "TG 1-1", "Set variables", "OK", 1020, 0, 0));
-        assertNull(parentOf(noParentSamples, "TG 1-1", "Prepare", tx(1, 0), 1020, 0, 0));
-        assertNull(parentOf(noParentSamples, "TG 1-1", "Set more", "OK", 1020, 0, 0));
+    @Test
+    void aFileNotKnownToHoldTheStepsHasNoneOfNoTime() {
+        TransactionRows rows = new TransactionRows(java.util.Set.of("Buy"), false);
+        assertNull(parentOf(rows, "TG 1-1", "Buy", tx(3, 0), 1000, 60, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Prepare data", "OK", 1060, 0, 0), "the plan's next sampler");
+    }
+
+    @Test
+    void aTransactionOfNoTimeTakesNoRowOutsideItsOwnTime() {
+        TransactionRows rows = new TransactionRows(java.util.Set.of("Prepare"), true);
+        assertNull(parentOf(rows, "TG 1-1", "Prepare", tx(3, 0), 1000, 0, 0));
+        assertEquals("Prepare", parentOf(rows, "TG 1-1", "Set variables", "OK", 1000, 0, 0));
+        assertEquals("Prepare", parentOf(rows, "TG 1-1", "Set more", "OK", 1001, 0, 0), "by another clock");
+        assertNull(parentOf(rows, "TG 1-1", "Ship", "OK", 1002, 0, 0), "it counted three, and this is none of them");
+    }
+
+    @Test
+    void aTransactionOfNoTimeTakesNoMoreFailuresThanItCounted() {
+        TransactionRows rows = new TransactionRows(java.util.Set.of("Prepare", "Check"), true);
+        assertNull(rows.parentOf("TG 1-1", "Check", tx(2, 1), 1000, 0, 0, -1, true));
+        assertNotNull(rows.parentOf("TG 1-1", "Verify", "Error", 1000, 0, 0, -1, true));
+        assertNull(rows.parentOf("TG 1-1", "Ship", "Error", 1000, 0, 0, -1, true), "it counted one failing sample");
+        assertNull(rows.parentOf("TG 1-1", "Prepare", tx(1, 0), 2000, 0, 0, -1, false));
+        assertNull(rows.parentOf("TG 1-1", "Ship", "Error", 2000, 0, 0, -1, true), "it counted none");
+    }
+
+    /* What a first reading of a file shows. */
+
+    /** The rows of a transaction of two requests, each given as start, elapsed; and of a request that follows it. */
+    private static TransactionRows read(long[]... transactionThenRows) {
+        TransactionRows rows = new TransactionRows(java.util.Set.of("Buy"), false);
+        for (long[] row : transactionThenRows) {
+            parentOf(rows, "TG 1-1", row.length > 2 ? "Buy" : "Step", row.length > 2 ? tx((int) row[2], 0) : "OK", row[0], row[1], 0);
+        }
+        return rows;
+    }
+
+    @Test
+    void theFileHoldsTheStepsWhenTransactionsThatTookTimeHaveThem() {
+        assertFalse(new TransactionRows().showsChildren(), "a file without transactions says nothing");
+        assertTrue(read(new long[] {1000, 60, 2}, new long[] {1000, 30}, new long[] {1030, 30}).showsChildren());
+        assertFalse(read(new long[] {1000, 60, 2}, new long[] {1060, 30}).showsChildren(), "the next sampler");
+        assertFalse(read(new long[] {1000, 60, 2}, new long[] {1059, 0}).showsChildren(), "the next one by another clock");
+        assertFalse(read(new long[] {1000, 0, 2}, new long[] {1000, 0}).showsChildren(), "either");
+        assertFalse(read(new long[] {900, 90}, new long[] {1000, 0, 2}, new long[] {1000, 30}).showsChildren(),
+                "a request that outlasts it");
+    }
+
+    @Test
+    void oneTransactionThatIsCertainlyEmptyIsEnoughToSayTheFileHoldsNoSteps() {
+        long[][] withSteps = {{1000, 60, 1}, {1000, 60}, {2000, 60, 1}, {2000, 60}};
+        assertTrue(read(withSteps).showsChildren());
+        assertTrue(read(withSteps[0], withSteps[1], withSteps[2], withSteps[3], new long[] {3000, 60, 1},
+                new long[] {3060, 0}).showsChildren(), "a timer may have taken its time, and its step none");
+        assertFalse(read(withSteps[0], withSteps[1], withSteps[2], withSteps[3], new long[] {3000, 60, 1},
+                new long[] {3060, 20}).showsChildren(), "nothing before it, and a request after it");
     }
 }

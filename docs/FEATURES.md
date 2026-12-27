@@ -346,13 +346,17 @@ Two things hide sub-results from a `-g` report, which then counts each as a samp
 `addSubResult(result, false)`, because then the names have no such numbers. A results file saved without
 the `threadName` column gives no `-g` report at all: JMeter itself stops with an error. As a baseline such
 a file is read, and its every row counts, because no row can be told to follow another.
+A file saved without sub-results can still lose a sample: when two readings of the clock differ by a millisecond, the
+sample after a transaction seems to start inside it and is read as its step.
 Steps that take 0 ms (a JSR223 or Debug Sampler) can leave the file undecided, because it holds times in
-whole milliseconds. When a step, a transaction of 0 ms and the next step all fall in one millisecond, either
-step may be the transaction's. The `-g` report then reads the transaction as the last one of its name in the file
-(or the last one of any name) was, with a parent sample or without, and can be a sample off when the test plan
-mixes the two kinds or when that transaction is the file's first. In the same way, a sampler of 0 ms that the plan
-itself names `Login-0`, right after a `Login` of 0 ms, is read as its sub-result. The run's own report does not
-read the file and is right in both cases. When transactions are nested,
+whole milliseconds: the first step of a transaction of 0 ms starts where the test plan's next sampler may start
+too. The `-g` report takes such a row for the transaction's step only when the file as a whole shows that it was
+saved with its transactions' steps, and when no row before the transaction can be the step. Otherwise the step counts
+as a sample of its own: in a file whose transactions all took 0 ms, and when a step, a transaction and the next step
+all fall in one millisecond. The report can then have a few samples more than the test plan had, failed ones too when a
+step failed; a sample of the test plan is not taken for a step on a guess. A sampler of 0 ms that the plan itself
+names `Login-0`, right after a `Login` of 0 ms, is read as its sub-result. The run's own
+report does not read the file and is right in all these cases. When transactions are nested,
 the Summary tab says that each one counts once, as JMeter's Aggregate Report in the test plan counts it:
 - **Default view:** Only transactions and samplers a listener in the test plan received on their own are shown, as an Aggregate Report in the test plan shows them. Child samplers are hidden from the table, filter bar, and charts to avoid double-counting. A name that runs both on its own and inside a transaction is shown, and its row counts every run of it.
 - **"Show transaction details":** A checkbox in the filter bar's Samplers row, after All / None, on every tab that shows that row. Ticked, child samplers appear under their own transaction, a level deeper each time, with full statistics and mini-charts; a sort orders each transaction's rows among themselves, so they never leave it. It also reveals child sampler checkboxes in the filter bar, in the same order, and the charts draw them. A name that also runs on its own is a top-level row, and says which transactions it also ran inside.
