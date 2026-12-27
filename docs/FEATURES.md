@@ -404,7 +404,7 @@ file and counts right in all of these cases:
   took 0 ms (a JSR223 or Debug Sampler), that step can count once more, for each user who was inside one, and no note says
   so. If the step had failed, its failure counts twice too, and the error rate is too high. A transaction inside another
   one that was stopped in its first pause, before any step, counts too, and so does each one between it and the outermost;
-  JMeter can write such a one with a huge negative time, which spoils the mean (in the run's own report too). All steps of
+  JMeter can write such a one with a huge negative time, of which a note tells (the paragraph below this list). All steps of
   a transaction that no user finished in the whole run can count too. One without a parent sample that had just finished
   inside one that was cut off can be missing, or the outer one is and a request counts in its place. You see most of these
   in Total Samples: the report made during the run, or an Aggregate Report in the test plan, has the right total, and the
@@ -413,6 +413,17 @@ file and counts right in all of these cases:
   one when it takes no more than a millisecond. A `Login-0` is, when it never took longer or started later in the whole
   run, as in a run of a few loops; the note counts these requests, and a part that none of its name shows to be one. A
   `Login-2` of 1 ms after a `Login` with one redirect is too, without a note.
+
+**An average of minus some billion milliseconds** comes from JMeter itself, in the run's own report as well. When a test
+ends while a user waits at the start of a transaction that begins with another transaction, both with **Generate parent
+sample**, JMeter gives the outer one no end and writes its time as 0 minus its start, about minus 1.8 trillion ms. The
+report shows the numbers as JMeter's reports do. So the average, the minimum and the standard deviation of that
+transaction are wrong, and those of the whole run too when no other transaction with a parent sample is around it. One
+such row is enough, however long the test was. A note under the summary and a `WARNING` on the console name each such
+transaction and its number of rows; of a baseline, the Compare tab and the console say it. An assert judges the number
+that the report shows: a limit such as "average at most 500 ms" then passes whatever the run did and stops no build, also
+with `webinsight.report.failonassert=true`. The warning does not change the exit code. Put such a limit on the median or a
+percentile, which a few of these rows hardly move.
 
 When transactions are nested,
 the Summary tab says that each one counts once, as JMeter's Aggregate Report in the test plan counts it:
@@ -1344,7 +1355,9 @@ The greppable markers, one line each:
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as the process exits 1 over a flag, naming `webinsight.report.failonerror`, `webinsight.report.server.failonerror` or `webinsight.report.failonassert`. Not printed when a `-g -o` run exits 1 over an artifact that was not written: JMeter reports that step's failure itself |
 
 A `WARNING` also says for how many transactions and requests the results file leaves open what ran inside them, in this
-run or in the baseline ([known gaps](#transaction-controller-hierarchy)).
+run or in the baseline ([known gaps](#transaction-controller-hierarchy)). Another one names the transactions for which
+JMeter wrote a huge negative time because the test ended at their start: the average is wrong then, an assert on it can
+pass that should fail, and the warning does not change the exit code. A listener run has that one on the console too.
 
 `CONFIG ERROR` deliberately arrives with a complete report rather than instead of one — the
 report is where you diagnose the config, and its Asserts tab opens on a banner naming each rule

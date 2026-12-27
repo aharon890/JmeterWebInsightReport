@@ -135,6 +135,7 @@ public class ThymeleafReportRenderer {
             context.setVariable("hasRegressions", comparison.hasRegressions());
             context.setVariable("baselineTransactionsNote",
                     PageWords.baselineTransactionsNote(comparison.getBaseline()));
+            context.setVariable("baselineNoEndNote", PageWords.baselineNoEndNote(comparison.getBaseline()));
         }
 
         log.debug("Rendering report template");
@@ -257,6 +258,7 @@ public class ThymeleafReportRenderer {
                 context.setVariable("overallApdex", overall.getApdex());
             }
             context.setVariable("transactionsNote", PageWords.transactionsNote(reportData.getMetadata()));
+            context.setVariable("noEndNote", PageWords.noEndNote(reportData.getMetadata()));
             // The limits the scores were counted against, named where a score is read
             context.setVariable("apdexThresholds", reportData.apdexThresholds().inShort());
             context.setVariable("apdexTitle", reportData.apdexThresholds().inWords());
