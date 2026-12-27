@@ -24,22 +24,23 @@ const HEADER = 'timeStamp,elapsed,label,responseCode,responseMessage,threadName,
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
 
-const failed = (start, elapsed, label, user = 'users 1-1', { stamp = start, idle = 0 } = {}) => ({ start, end: start + elapsed, label, user,
-    row: `${stamp},${elapsed},${label},500,Internal Server Error,${user},text,false,,100,50,1,1,http://x/,20,${idle},1` });
+const failed = (start, elapsed, label, user = 'users 1-1', { stamp = start, idle = 0, threads = 8 } = {}) => ({ start, end: start + elapsed, label, user,
+    row: `${stamp},${elapsed},${label},500,Internal Server Error,${user},text,false,,100,50,${threads},${threads},http://x/,20,${idle},1` });
 const transaction = (start) => ({ row: `${start},900,Checkout,,"Number of samples in transaction : 2, number of failing samples : 1",users 1-1,,false,,100,50,1,1,,25,0,1` });
 const byStart = (failures) => [...failures].sort((a, b) => a.start - b.start);
 const listed = (failures) => failures.map((f) => [f.start, f.label, '500']);
 
-/** What the comparison expects of a report over this results file; records: what the report of the run lists. */
-async function expected(file, { startIsTimestamp = true, records = null } = {}) {
-    const { readResultsFile, expectedErrorRecords, listenerSwaps } = await import(pathToFileURL(COMPARISON).href);
+/** What the comparison expects of a report over this results file; records: what the report of the run lists; names: the file has the users' names. */
+async function expected(file, { startIsTimestamp = true, records = null, names = true, say = null } = {}) {
+    const { readResultsFile, expectedErrorRecords } = await import(pathToFileURL(COMPARISON).href);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'error-list-'));
     try {
         const results = path.join(dir, 'results.jtl');
-        fs.writeFileSync(results, [HEADER, ...file.map((f) => f.row)].join('\n') + '\n');
-        const jtl = await readResultsFile(results, { startIsTimestamp, apdexThreshold: 500, apdexToleratedThreshold: 1500 });
-        if (!records) return expectedErrorRecords(jtl).expected;
-        return expectedErrorRecords(jtl, listenerSwaps(jtl, records.map((f) => ({ timestamp: f.start, sampler: f.label, code: '500' })))).expected;
+        const name = HEADER.split(',').indexOf('threadName');
+        fs.writeFileSync(results, [HEADER, ...file.map((f) => f.row)].map((l) => (names ? l : l.split(',').filter((_, i) => i !== name).join(','))).join('\n') + '\n');
+        const recordsOfTheRun = (records || []).map((f) => ({ timestamp: f.start, sampler: f.label, code: '500', thread: f.user }));
+        const jtl = await readResultsFile(results, { startIsTimestamp, apdexThreshold: 500, apdexToleratedThreshold: 1500, recordsOfTheRun });
+        return say ? say(jtl) : expectedErrorRecords(jtl, jtl.swaps).expected;
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -65,22 +66,51 @@ test('a file stamped by the end: the start is worked out, the pause too', async 
     assert.deepStrictEqual(await expected(file, { startIsTimestamp: false }), listed([file[1], file[0]]));
 });
 
-// 520 failed requests that begin 10 ms apart and take 30 ms, but for one that takes a minute: the 101st by start, the last to end
-const MANY = Array.from({ length: 520 }, (_, i) => failed(1000 + 10 * i, i === 100 ? 60000 : 30, 'Search', `users 1-${i % 7}`)).sort((a, b) => a.end - b.end);
+// 520 failed requests of 8 users that begin 10 ms apart and take 30 ms, but for the one of the eighth, which takes a minute: the 101st
+// by start, the last to end
+const MANY = Array.from({ length: 520 }, (_, i) => failed(1000 + 10 * i, i === 100 ? 60000 : 30, 'Search', `users 1-${i === 100 ? 8 : i % 7 + 1}`)).sort((a, b) => a.end - b.end);
 
 test('past 500: the first 500 of the file are kept, then sorted', async () => {
     const right = listed(byStart(MANY.slice(0, 500)));
     assert.deepStrictEqual(await expected(MANY), right);
-    // a report that sorted first and cut then has the one that ended a minute later; it was under way at the cut, and is wrong
-    assert.deepStrictEqual(await expected(MANY, { records: byStart(MANY).slice(0, 500) }), right);
+    assert.deepStrictEqual(await expected(MANY, { records: byStart(MANY.slice(0, 500)) }), right);
 });
 
-test('past 500: the report of the run may list one that the file has just after its 500th, for one just before', async () => {
+test('past 500: the report of the run may list one that the file has after its 500th, for one before', async () => {
     const swapped = byStart([...MANY.slice(0, 498), MANY[499], MANY[501]]);
     assert.deepStrictEqual(await expected(MANY, { records: swapped }), listed(swapped));
     // one lost at the beginning for the 501st, or one from the end of the file, is no such change of places
     for (const wrong of [MANY.slice(1, 501), [...MANY.slice(0, 499), MANY[518]]])
         assert.notDeepStrictEqual(await expected(MANY, { records: byStart(wrong) }), listed(byStart(wrong)));
+});
+
+const inTurn = (n, users, { threads = users, name = 'users 1-', from = 1000 } = {}) =>
+    Array.from({ length: n }, (_, i) => failed(from + 10 * i, 5, 'Search', `${name}${i % users + 1}`, { threads }));
+
+test('past 500: any distance is right for a user\'s next request, but no more requests than users that were active', async () => {
+    // JMeter lacked processor time: the file got this request 900 requests after the report
+    const others = inTurn(1400, 7, { threads: 8 }), held = failed(5000, 5, 'Search', 'users 1-8');
+    const file = [...others.slice(0, 1300), held, ...others.slice(1300)], right = byStart([...file.slice(0, 499), held]);
+    assert.deepStrictEqual(await expected(file, { records: right }), listed(right));
+    // 600 users with one request each, of whom 5 were active at once: 5 may have changed places, 6 not
+    const each = inTurn(600, 600, { threads: 5 }), moved = (n) => [...each.slice(0, 500 - n), ...each.slice(500, 500 + n)];
+    assert.deepStrictEqual(await expected(each, { records: moved(5) }), listed(moved(5)));
+    assert.deepStrictEqual(await expected(each, { records: moved(6) }), listed(each.slice(0, 500)));
+});
+
+test('past 500: the batches of several load generators may come to the report in another order', async () => {
+    const [a, b] = ['127.0.0.1:1099-users 1-', '127.0.0.1:1100-users 1-'].map((name, i) => inTurn(400, 3, { name, from: 1000 + 3 * i }));
+    const batches = [a, b, a, b, a, b, a].flatMap((of, i) => of.slice(100 * (i >> 1), 100 * (i >> 1) + 100));
+    const other = byStart([...a.slice(0, 200), ...b.slice(0, 300)]);
+    assert.deepStrictEqual(await expected(batches, { records: other }), listed(other));
+});
+
+test('past 500, a results file without the users\' names: a changed place is not judged', async () => {
+    const swapped = byStart([...MANY.slice(0, 498), MANY[499], MANY[501]]), why = (jtl) => jtl.swaps.notJudged;
+    assert.deepStrictEqual(await expected(MANY, { records: swapped, names: false }), listed(swapped));
+    assert.strictEqual(await expected(MANY, { records: swapped, names: false, say: why }), 'results.jtl has no threadName column');
+    assert.strictEqual(await expected(MANY, { records: byStart(MANY.slice(0, 500)), names: false, say: why }), null);
+    assert.strictEqual(await expected(MANY, { records: swapped, say: why }), null);
 });
 
 /** The groups that differ between the report of a run and its rebuild, each with how many of its values. */

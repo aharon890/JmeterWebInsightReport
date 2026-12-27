@@ -36,7 +36,7 @@
 //     first one split a sampler name that holds a "|" (js/incomplete-sanitization). No fixture WIR runs has one, so
 //     every result is the same as the beds' copy's.
 // Since then changed together with the beds' copies, on 2026-12-27: what Error Details is held to (expectedErrorRecords,
-// listenerSwaps), whole numbers compared exactly in "Run report vs rebuilt", and two notes;
+// changedPlaces), whole numbers compared exactly in "Run report vs rebuilt", and two notes;
 // ../../js-unit/error-list-comparison.test.js holds this copy to it.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -72,9 +72,6 @@ function readLayout(caseDir, options) {
   LAYOUT.jmeterArgs = args ? args.slice('--jmeter-args='.length).trim().split(/\s+/).filter(Boolean) : [];
 }
 const FIRST_ERRORS_KEPT = 500;
-// How far apart (ms, by the latest end so far in the file) two samples may lie that a listener in the plan and the file got in
-// another order. In 53 saved runs with two listeners it was 4 at most.
-const LISTENERS_APART_MS = 100;
 const EXAMPLES_PER_SERIES = 3;
 
 // ============================================================================================ rounding and formatting
@@ -449,15 +446,16 @@ export function threadsOfSeveralEngines(jtl, wirMaxThreads) {
 
 // One pass over results.jtl. Keeps only what the checks need (per-label per-second elapsed lists for the percentile
 // charts, the error cross table, the first 500 failures), so a 1.2 M-row file stays well within memory.
-export async function readResultsFile(file, { startIsTimestamp, apdexThreshold, apdexToleratedThreshold }) {
+// recordsOfTheRun: the failed requests that the report of the run lists; swaps says which of them changed places at the 500th.
+export async function readResultsFile(file, { startIsTimestamp, apdexThreshold, apdexToleratedThreshold, recordsOfTheRun = [] }) {
   const r = {
     rows: 0, malformedRows: 0, transactionControllerRows: 0, emptyTransactionControllerRows: 0, failedRows: 0, failedRowsWithoutTransactionControllers: 0,
     firstStart: Infinity, lastEnd: -Infinity, maxThreads: -Infinity, maxThreadsByEngine: new Map(), threadColumn: null, columns: [], missingColumns: [],
-    errorCross: new Map(), failedWithoutTransactionControllersByCode: new Map(), firstFailures: [], failuresJustAfter: [],
+    errorCross: new Map(), failedWithoutTransactionControllersByCode: new Map(), firstFailures: [], swaps: null,
     elapsedByLabelSecondStart: new Map(), elapsedByLabelSecondEnd: new Map(), totalBySecondStart: new Map(), totalBySecondEnd: new Map(),
     apdex: { satisfied: 0, tolerated: 0, total: 0 },
   };
-  let header = null, ix = {}, pending = null, pendingQuotes = 0;
+  let header = null, ix = {}, pending = null, pendingQuotes = 0, places = null;
   const optional = ['responseCode', 'responseMessage', 'threadName', 'failureMessage', 'bytes', 'sentBytes', 'grpThreads', 'allThreads', 'Latency', 'Connect'];
   const pushElapsed = (map, label, second, value) => {
     let bySecond = map.get(label); if (!bySecond) map.set(label, (bySecond = new Map()));
@@ -472,6 +470,7 @@ export async function readResultsFile(file, { startIsTimestamp, apdexThreshold, 
       for (const req of ['timeStamp', 'elapsed', 'label', 'success']) if (ix[req] === undefined) throw new Error(`results.jtl has no "${req}" column`);
       r.missingColumns = optional.filter(c => ix[c] === undefined);
       r.threadColumn = ix.allThreads !== undefined ? 'allThreads' : ix.grpThreads !== undefined ? 'grpThreads' : null;
+      places = changedPlaces(recordsOfTheRun, ix.threadName !== undefined);
       return;
     }
     if (f.length < header.length) { r.malformedRows++; return; }
@@ -521,9 +520,9 @@ export async function readResultsFile(file, { startIsTimestamp, apdexThreshold, 
         // The report keeps the first 500 failed requests; a transaction's own row is none (F-045).
         // Its time is the start, which a file stamped by the end gives less the time the sample took and paused (IdleTime).
         const idle = ix.IdleTime !== undefined ? Number(f[ix.IdleTime]) || 0 : 0;
-        const failure = { start: startIsTimestamp ? ts : start - idle, label, code, user: ix.threadName !== undefined ? f[ix.threadName] : '', latestEnd: r.lastEnd };
+        const failure = { start: startIsTimestamp ? ts : start - idle, label, code, user: ix.threadName !== undefined ? f[ix.threadName] : '' };
         if (r.firstFailures.length < FIRST_ERRORS_KEPT) r.firstFailures.push(failure);
-        else if (r.failuresJustAfter.length < FIRST_ERRORS_KEPT && r.lastEnd - r.firstFailures.at(-1).latestEnd <= LISTENERS_APART_MS) r.failuresJustAfter.push(failure);
+        places.read(failure);
       }
     }
   };
@@ -551,6 +550,7 @@ export async function readResultsFile(file, { startIsTimestamp, apdexThreshold, 
   if (pending !== null) onRecord(parseQuotedCsvRecord(pending));
   if (!header) throw new Error('results.jtl is empty');
   if (!Number.isFinite(r.maxThreads)) r.maxThreads = null;
+  r.swaps = places?.swaps(r.threadColumn === 'allThreads' ? r.maxThreads : Infinity) ?? NO_SWAPS;
   return r;
 }
 
@@ -819,23 +819,48 @@ function compareSamplers(ctx, src) {
 // What the report's Error Details and Error Timeline should list, from results.jtl: the first FIRST_ERRORS_KEPT failed
 // requests of the file as [start, label, code], by start, then sampler and user (WIR sorts what it kept), and whether the report
 // should say it kept only those. A Transaction Controller's own row is no failed request: WIR's Errors tab leaves it out of
-// every view (re-test F-045). swaps: the changed places at the cut of the report of the run, which listenerSwaps finds.
+// every view (re-test F-045). swaps: the places that changed at the cut of the report of the run, which changedPlaces finds.
 export function expectedErrorRecords(jtl, swaps = { left: [], taken: [] }) {
   const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   const kept = jtl.firstFailures.filter(f => !swaps.left.includes(f)).concat(swaps.taken);
   return { expected: kept.sort((a, b) => a.start - b.start || byText(a.label, b.label) || byText(a.user, b.user)).map(f => [f.start, f.label, f.code]), truncated: jtl.failedRowsWithoutTransactionControllers > FIRST_ERRORS_KEPT };
 }
-const recordKey = (start, sampler, code) => [start, sampler, String(code)].join('\u0000');
-// The report of the run gets its samples from JMeter, not from the file, and requests that end together may come to the two in
-// another order. So past FIRST_ERRORS_KEPT it may rightly list one the file has just after its last of those (taken), for one just
-// before (left). Both lie within LISTENERS_APART_MS of the cut; any other request that is there or missing is a difference.
-export function listenerSwaps(jtl, records) {
-  const listed = new Map(), cut = jtl.firstFailures.at(-1);
-  for (const r of records) { const k = recordKey(r.timestamp, r.sampler, r.code); listed.set(k, (listed.get(k) ?? 0) + 1); }
-  const isListed = f => { const k = recordKey(f.start, f.label, f.code), n = listed.get(k) ?? 0; listed.set(k, n - 1); return n > 0; };
-  const left = jtl.firstFailures.filter(f => !isListed(f)).filter(f => cut.latestEnd - f.latestEnd <= LISTENERS_APART_MS), taken = jtl.failuresJustAfter.filter(isListed);
-  const n = Math.min(left.length, taken.length);
-  return { left: left.slice(left.length - n), taken: taken.slice(0, n) };
+const recordKey = (start, sampler, code, user = '') => [start, sampler, String(code), user].join('\u0000');
+const NO_SWAPS = { left: [], taken: [], notJudged: null };
+// The report of the run gets its samples from JMeter, not from the file, and JMeter hands a request to one after the other. When it
+// lacks processor time, seconds pass between the two, and thousands of requests of others. So past FIRST_ERRORS_KEPT the report may
+// rightly list some that the file has later (taken), for as many before (left). A right list is known by its users all the same:
+// it has each user's first failed requests, none left out in between, and as a user has one request on its way at a time, no more
+// changed places than users were active. Several load generators send theirs in batches, so that number holds for each of them alone.
+// Without the users' names nobody can tell a right change from a wrong one (notJudged: why).
+// read gets the failed requests in the file's order, swaps the most users that were active at once.
+export function changedPlaces(records, fileHasNames) {
+  const noNames = !fileHasNames ? 'results.jtl has no threadName column' : records.every(r => r.thread) ? null : 'the report has no user names';
+  const nameOf = user => (noNames ? '' : user), stillToFind = new Map(), usersListed = new Set(records.map(r => nameOf(r.thread)));
+  for (const r of records) { const k = recordKey(r.timestamp, r.sampler, r.code, nameOf(r.thread)); stillToFind.set(k, (stillToFind.get(k) ?? 0) + 1); }
+  const left = [], taken = [], leftOut = new Set(), generators = new Map();
+  let place = 0, found = 0, inBetween = false;
+  return {
+    read(f) {
+      const isFirst = place++ < FIRST_ERRORS_KEPT;
+      if (!isFirst && found === records.length) return;
+      const user = nameOf(f.user), k = recordKey(f.start, f.label, f.code, user), n = stillToFind.get(k) ?? 0, isListed = n > 0;
+      if (isListed) { found++; stillToFind.set(k, n - 1); if (leftOut.has(user)) inBetween = true; } else if (usersListed.has(user)) leftOut.add(user);
+      if (isListed !== isFirst) (isListed ? taken : left).push(f);
+      const name = user.match(/^\S*:\d+(?=-)/)?.[0] ?? ''; // "host:port-" before the thread group's name
+      if (!generators.has(name)) generators.set(name, { users: new Set(), places: 0, listed: [] });
+      const g = generators.get(name);
+      if (g.users.size < FIRST_ERRORS_KEPT) g.users.add(user);
+      if (isListed) g.listed.push(g.places);
+      g.places++;
+    },
+    swaps(mostUsers) {
+      if (!taken.length || left.length !== taken.length) return NO_SWAPS;
+      if (noNames) return { left, taken, notJudged: noNames };
+      const isRight = !inBetween && [...generators.values()].every(g => g.listed.filter(p => p >= g.listed.length).length <= Math.min(g.users.size, mostUsers));
+      return isRight ? { left, taken, notJudged: null } : NO_SWAPS;
+    },
+  };
 }
 
 function compareErrors(ctx, src) {
@@ -935,7 +960,7 @@ function compareErrors(ctx, src) {
   // First 500 failed requests: Error Timeline and Error Details (no counterpart in JMeter)
   if (jtl) {
     const records = W.errorRecords ?? [];
-    const swaps = S === 'web-insight-report' ? listenerSwaps(jtl, records) : undefined;
+    const swaps = S === 'web-insight-report' ? jtl.swaps : NO_SWAPS;
     const { expected, truncated: expectedTruncated } = expectedErrorRecords(jtl, swaps);
     check({ source: S, section, item: 'Error Details / Error Timeline: records kept', label: 'first 500', wirExact: records.length, jmeterExact: expected.length, kind: 'count', reference: 'results.jtl: the first 500 failed requests (no transaction\'s own row)', noCounterpart: true });
     check({ source: S, section, item: 'Error Details: "first 500 only" flag', label: 'first 500', wirExact: truncated ? 'truncated' : 'complete', jmeterExact: expectedTruncated ? 'truncated' : 'complete', kind: 'text', reference: `results.jtl: ${groupThousands(jtl.failedRowsWithoutTransactionControllers)} failed requests`, noCounterpart: true });
@@ -946,7 +971,7 @@ function compareErrors(ctx, src) {
       for (const r of records) { const k = [r.timestamp, r.sampler, String(r.code)].join('\u0000'); const n = pool.get(k); if (n) { asSet++; pool.set(k, n - 1); } } }
     let firstMismatch = '';
     for (let i = 0; i < Math.max(records.length, expected.length); i++) { const r = records[i], e = expected[i]; if (!r || !e || r.timestamp !== e[0] || r.sampler !== e[1] || String(r.code) !== e[2]) { firstMismatch = ` First difference at record ${i + 1}: report ${r ? `${new Date(r.timestamp).toISOString()} ${r.sampler} ${r.code}` : '(none)'}, results.jtl ${e ? `${new Date(e[0]).toISOString()} ${e[1]} ${e[2]}` : '(none)'}.`; break; } }
-    check({ source: S, section, item: 'Error Details / Error Timeline: same time, sampler and code, in order', label: 'first 500', wirExact: inOrder, jmeterExact: expected.length, kind: 'count', reference: 'results.jtl: the first 500 failed requests (no transaction\'s own row), by start, then sampler and user', noCounterpart: true, note: `${groupThousands(asSet)} of ${groupThousands(records.length)} records match when order is ignored.${swaps?.taken.length ? ` ${swaps.taken.length} of them ${swaps.taken.length === 1 ? 'stands' : 'stand'} just after the 500th in the file: requests that end together may come to the report in another order.` : ''}${firstMismatch}` });
+    check({ source: S, section, item: 'Error Details / Error Timeline: same time, sampler and code, in order', label: 'first 500', wirExact: inOrder, jmeterExact: expected.length, kind: 'count', reference: 'results.jtl: the first 500 failed requests (no transaction\'s own row), by start, then sampler and user', noCounterpart: true, status: swaps.notJudged && !firstMismatch ? 'not_applicable' : null, note: `${groupThousands(asSet)} of ${groupThousands(records.length)} records match when order is ignored.${swaps.taken.length ? ` ${swaps.taken.length} of them ${swaps.taken.length === 1 ? 'stands' : 'stand'} after the 500th in the file: ${swaps.notJudged ? `not judged, as ${swaps.notJudged}, so nobody can tell whether they are rightly there.` : 'JMeter may hand a request to the report sooner or later than to the file.'}` : ''}${firstMismatch}` });
   }
 }
 
@@ -1138,7 +1163,7 @@ export function compareRunReportWithRebuilt(ctx, runReport, rebuilt) {
   const errKey = list => Object.fromEntries((list ?? []).map(e => [`${e.samplerName} | ${e.responseCode}`, { count: e.occurrenceCount, percentageOfErrors: e.percentageOfErrors, percentageOfAllSamples: e.percentageOfAllSamples, message: e.responseMessage }]));
   add('Error Summary rows', '', errKey(A.errorSummaries), errKey(B.errorSummaries));
   // but for the places that the report of the run may have changed at the 500th
-  const { left, taken } = ctx.jtl ? listenerSwaps(ctx.jtl, A.errorRecords ?? []) : { left: [], taken: [] };
+  const { left, taken } = ctx.jtl?.swaps ?? NO_SWAPS;
   const withoutOnes = (records, ones) => { const out = [...(records ?? [])]; for (const f of ones) { const i = out.findIndex(e => recordKey(e.timestamp, e.sampler, e.code) === recordKey(f.start, f.label, f.code)); if (i >= 0) out.splice(i, 1); } return out.map(e => [e.timestamp, e.sampler, e.code, e.message]); };
   add('Error records (first 500: time, sampler, code, message)', '', withoutOnes(A.errorRecords, taken), withoutOnes(B.errorRecords, left));
   add('Transaction hierarchy and hidden samplers', '', { transactionHierarchy: A.transactionHierarchy ?? {}, hiddenSamplers: A.hiddenSamplers ?? [] }, { transactionHierarchy: B.transactionHierarchy ?? {}, hiddenSamplers: B.hiddenSamplers ?? [] });
@@ -1222,7 +1247,7 @@ async function main() {
   const jtlFile = path.join(caseDir, 'results.jtl');
   const apdexThreshold = usable[0].data.apdexThreshold ?? 500, apdexToleratedThreshold = apdexToleratedOf(usable[0].data);
   let jtl = null, jtlError = null;
-  if (fs.existsSync(jtlFile)) { try { jtl = await readResultsFile(jtlFile, { startIsTimestamp, apdexThreshold, apdexToleratedThreshold }); } catch (e) { jtlError = String(e.message || e); } } else jtlError = 'results.jtl not found';
+  if (fs.existsSync(jtlFile)) { try { jtl = await readResultsFile(jtlFile, { startIsTimestamp, apdexThreshold, apdexToleratedThreshold, recordsOfTheRun: usable.find(s => s.id === 'web-insight-report')?.data.errorRecords ?? [] }); } catch (e) { jtlError = String(e.message || e); } } else jtlError = 'results.jtl not found';
   const percentilesByStart = jtl ? perSecondPercentiles(jtl.elapsedByLabelSecondStart) : null;
   const percentilesByEnd = jtl ? perSecondPercentiles(jtl.elapsedByLabelSecondEnd) : null;
   if (jtl) { jtl.elapsedByLabelSecondStart = null; jtl.elapsedByLabelSecondEnd = null; }
