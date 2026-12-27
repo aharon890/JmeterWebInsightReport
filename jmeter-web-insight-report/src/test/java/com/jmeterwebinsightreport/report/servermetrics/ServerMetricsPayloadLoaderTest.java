@@ -1,6 +1,7 @@
 package com.jmeterwebinsightreport.report.servermetrics;
 
 import com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload;
+import com.jmeterwebinsightreport.report.exporter.ReportRebuild;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -198,6 +199,23 @@ class ServerMetricsPayloadLoaderTest {
         assertFalse(broken.present());
         assertTrue(broken.problem().contains("could not be read"), broken.problem());
         assertTrue(broken.problem().contains("broken.json"));
+    }
+
+    /** F-868: a file with nothing in it was called no JSON payload, also when it was an export's CSV. */
+    @Test
+    void aFileWithNothingInItIsCalledEmptyWhateverItsNameEndsWith() throws Exception {
+        for (String name : new String[] {"empty.csv", "empty.json", "export"}) {
+            for (String nothing : new String[] {"", "\n", "\r\n  \t\r\n", "\uFEFF", "\uFEFF\n"}) {
+                File file = write(name, nothing);
+                assertTrue(ReportRebuild.looksLikeJson(file), "it is not collected as a CSV, so the loader says it");
+                ServerMetricsPayloadLoader.Result empty = new ServerMetricsPayloadLoader().read(file, "abc");
+                String sentence = "the server data '" + name + "' is empty: it holds neither a CSV nor a payload of wir-collect";
+                assertFalse(empty.present());
+                assertEquals(ServerMetricsPayloadLoader.Refusal.UNREADABLE, empty.refusal(), "refused as before");
+                assertEquals(sentence, empty.problem(), "on the console");
+                assertEquals(sentence, empty.detail(), "on the page and in JUnit");
+            }
+        }
     }
 
     @Test
