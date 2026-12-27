@@ -97,14 +97,21 @@ The **Web Insight Report** listener has seven fields, a checkbox and a button:
 
 ### CLI Properties
 
-All settings can be controlled via JMeter properties (`-J` flags):
+All settings can be controlled via JMeter properties (`-J` flags). In bash, zsh or Git Bash:
 
 ```bash
 jmeter -n -t test.jmx \
   -Jwebinsight.report.title="Checkout Load Test" \
   -Jwebinsight.report.filename='report_${timestamp}.html' \
-  -Jwebinsight.report.output=/results/reports
+  -Jwebinsight.report.output=results/reports
 ```
+
+In Git Bash give a relative folder or one with its drive letter (`C:/results`): Git Bash rewrites a value that begins
+with `/`.
+
+Windows PowerShell needs each `-J` argument whole in single quotes (`'-Jwebinsight.report.title=Checkout Load Test'`): it
+splits an unquoted one at the first dot, and quotes around the value alone don't stop that. The same settings in a
+properties file, given with `-q run.properties`, need no quoting in any shell.
 
 Precedence: **`-J` property > GUI field > default.**
 
@@ -112,14 +119,15 @@ Precedence: **`-J` property > GUI field > default.**
 |----------|-------------|---------|
 | `webinsight.report.title` | Report title | `JMeter Web Insight Report` |
 | `webinsight.report.filename` | Report filename. The `.json`, `.xml` and `-data.js` names are derived from it | `web-insight-report.html` |
-| `webinsight.report.output` | Output directory path. Set explicitly, it is never relocated — it fails instead | Resolved — see [below](#where-the-report-goes-by-default) |
+| `webinsight.report.output` | Output directory of the listener's report, and of its **Rebuild report with server data** button. Nothing else reads it: `jmeter -g` and `-e` write to `-o`, `build-report` to `--out`. Set explicitly, it is never relocated — it fails instead | Resolved — see [below](#where-the-report-goes-by-default) |
 | `webinsight.report.junit` | Also write a JUnit XML summary | `false` |
 | `webinsight.report.annotations` | Path to `report-annotations.json` (asserts, server asserts, markers, notes) | auto-detected in the output directory |
 | `webinsight.report.serverasserts` | The server asserts in a file of their own: its `serverMetrics` block is judged as if it were in the annotations file, but read on its own: a file that cannot be read costs only its own side, and a `serverMetrics` block left in the annotations file is not read. The listener's **Server Asserts File** field; `build-report --serverasserts`. See [Server asserts](#server-asserts) | none — never auto-detected |
 | `webinsight.report.servermetrics` | The *actual* numbers the server asserts are judged against: a CSV exported from your monitoring tool, which `jmeter -g` collects itself, or the `server-metrics.json` payload `wir-collect` wrote. Read by the `-g -o` step and by the listener's **Rebuild report with server data** button, where it wins over the **Server data (CSV)** field. The listener writes its own report when the run ends, before the server data exists, so at that point it ignores the property (and says so in `jmeter.log`). One `run.properties` can therefore serve both commands. A relative path missing where JMeter runs is looked up beside the JTL. See [Server asserts](#server-asserts) | none — never auto-detected |
-| `webinsight.report.servermetrics.*` | For a CSV, read by `jmeter -g` and the Rebuild button alike: `step`, `clockoffset`, `timezone`, `from`, `layout`, `columns`, `csvcolumns`, `component`, `env` — each the collector's flag of the same name | none |
+| `webinsight.report.servermetrics.*` | For a CSV, read by `jmeter -g` and the Rebuild button alike: `step`, `clockoffset`, `timezone`, `from`, `layout`, `columns`, `csvcolumns`, `component`, `env`, `scrapeinterval`, `ratewindow` — each the collector's flag of the same name. The last two change nothing for a catalogue metric. An assert whose own query holds `${rateWindow}` is looked up in the CSV under that query with the window filled in (`[1m]` unless one of the two says otherwise) | none |
 | `webinsight.report.baseline` | Path to a baseline, which enables the Compare tab: a JMeter results file, or run data of any tool (`.jsonl` / `.jsonl.gz`), read by content | auto-detected as `baseline.jtl` in the output directory |
-| `webinsight.report.rampup` | Ramp-up duration in ms, for the timeline overlay | none |
+| `webinsight.report.rampup` | Ramp-up duration in ms: the timeline overlay, and the start of the run the server asserts leave out of the time they judge (unless the file sets `collection.excludeRampUp` to `false`) | none |
+| `webinsight.report.rundata` | Also write the run's samples as [run data](docs/Tutorial/18-Run-Data.md) beside the report, in `<name>-run-data.jsonl.gz`: a file `build-report` rebuilds the report from without JMeter, and another run can be compared with | `false` |
 | `webinsight.report.externaldata` | Force the chart payload into a separate `.js` file | `false` |
 | `webinsight.report.externaldata.threshold` | Payload size (chars) above which that happens automatically. Values ≤ 0 are rejected with a warning | `10000000` |
 | `webinsight.report.failonerror` | Exit non-zero when the plugin could not do what it was told: the artifact set is incomplete (the report itself, or its `.json`/`.xml` sibling, could not be written), **or** the client gate could not be built from what the annotations file declared — a rule that cannot run, an annotations file that is not JSON, or a `webinsight.report.*` setting PowerShell split into a property named `webinsight`. Server-side problems are governed by `webinsight.report.server.failonerror` instead. **On by default**; `=false` makes these exit 0 and changes nothing else — every marker still prints | `true` |
@@ -225,13 +233,17 @@ These markers are what a pipeline should grep rather than parsing the block abov
 | `WEB-INSIGHT-REPORT: FAILED <reason>` | stderr | no report was published; the reason names what stopped it (a path, an out of memory with the heap setting to raise), the line under it the exception class |
 | `WEB-INSIGHT-REPORT: CONFIG ERROR - <reason>` | stderr | every artifact is there, but the client gate is not the one your file declared; the reason says how many checks never ran and why |
 | `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - <reason>` | stderr | server checks the file asked for never ran (a failed collection, coverage under the floor, a server assert that cannot run, a refused payload). The report and the client verdict are complete; the exit code is unchanged unless `webinsight.report.server.failonerror=true`, which prints this as `CONFIG ERROR` instead |
+| `WEB-INSIGHT-REPORT: NEXT - <what to do>` | stdout | enabled server asserts are declared and no server data was given to this report: the window to export, the names, and the command that adds it |
+| `WEB-INSIGHT-REPORT: SKIPPED - <reason>` | stdout | `-n -t … -e -o` with the listener writing into the same `-o` folder: the run's report is already there, so JMeter's report step wrote no second one |
 | `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), a setting whose value is ignored (`junit=yes`, a word for a number; a listener run writes most of these to `jmeter.log`), or a path mangled by single backslashes in a properties file |
 | `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and the client gate or a server component said FAIL (`-g -o` only; the listener writes it to `jmeter.log`) |
+| `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as JMeter exits, naming the flag that turned this run into exit 1 |
 
-`INCOMPLETE`, `FAILED` and `CONFIG ERROR` exit non-zero by default, `SERVER NOT JUDGED` never does;
-`-Jwebinsight.report.failonerror=false` makes them exit 0. The one exception is a `-g -o` run that
-fails outright: the exporter's exception propagates, and JMeter exits non-zero whatever the flag
-says.
+`INCOMPLETE`, `FAILED` and a client `CONFIG ERROR` exit non-zero by default, `SERVER NOT JUDGED` never
+does; `-Jwebinsight.report.failonerror=false` makes them exit 0. A server problem has its own switch:
+only `-Jwebinsight.report.server.failonerror=true` makes it a `CONFIG ERROR` that exits non-zero, and
+then it does so whatever `failonerror` says. The one exception is a `-g -o` run that fails outright: the
+exporter's exception propagates, and JMeter exits non-zero whatever the flag says.
 
 `CONFIG ERROR` is the one that arrives *with* a complete, readable report — the report is where
 you diagnose the config, and its Asserts and Server tabs say which rule or server assert could not
@@ -276,8 +288,27 @@ Use `${timestamp}` in the filename to auto-insert `yyyyMMdd_HHmmss`:
 -Jwebinsight.report.filename='report_${timestamp}.html'
 ```
 
-Single-quote it: unquoted, the shell expands `${timestamp}` to nothing before
-JMeter ever sees it, and the report lands as `report_.html`.
+The quotes keep the shell from reading `${timestamp}` as a variable of its own, and each shell has its own way:
+
+| Where you write it | What to write |
+|---|---|
+| A properties file given with `-q` (every system, no quoting) | `webinsight.report.filename=report_${timestamp}.html` |
+| bash, zsh, Git Bash | `-Jwebinsight.report.filename='report_${timestamp}.html'` |
+| Windows cmd | `-Jwebinsight.report.filename=report_${timestamp}.html` |
+| Windows PowerShell | `'-Jwebinsight.report.filename=report_${timestamp}.html'` |
+| Docker Compose, `command:` as one line of text | `-Jwebinsight.report.filename='report_$${timestamp}.html'` |
+| Docker Compose, `command:` as a list | `-Jwebinsight.report.filename=report_$${timestamp}.html`, without the quotes: in a list they become part of the name |
+| A Jenkinsfile's `sh '''…'''` | the bash form |
+| A Jenkinsfile's `sh "…"` | `-Jwebinsight.report.filename='report_\${timestamp}.html'` |
+
+In bash, zsh or Git Bash, unquoted or in double quotes, `${timestamp}` becomes nothing before JMeter ever sees it and the
+report lands as `report_.html`; so it does inside a double-quoted `sh -c "…"`, where the properties file is the way out.
+PowerShell does the same to an argument that stands whole in double quotes. One that is unquoted, or quoted around the
+value only, it cuts at the first dot: the run then ends with `CONFIG ERROR - JMeter received a property named
+"webinsight"` and exit 1.
+In cmd single quotes are part of the text: the plugin cannot use such a name, warns (`Ignoring report filename`; a
+listener run writes that to `jmeter.log`, not to the console), and writes `web-insight-report.html`, over the previous
+run's.
 
 Produces: `report_20260321_165234.html` and `report_20260321_165234.json`
 
@@ -292,8 +323,8 @@ jmeter -n -t /tests/load-test.jmx \
   -Jwebinsight.report.filename='report_${timestamp}.html'
 ```
 
-Single-quote it: unquoted, the shell expands `${timestamp}` to nothing before
-JMeter ever sees it, and the report lands as `report_.html`.
+This is the form for bash. [Timestamp in Filename](#timestamp-in-filename) has the one for Compose, a Jenkinsfile and
+the Windows shells.
 
 ## Annotations & Asserts
 
@@ -418,8 +449,8 @@ each for its own side and never merged: the client asserts, markers and notes fr
 file, the server asserts from the server file. A CSV given to `jmeter -g` is collected for the server file's asserts. The server file names
 nothing in the annotations file: an assert that should be judged only under a load states that load
 itself, `"requiresLoad": {"target": {"scope": "overall"}, "metric": "throughput", "gte": 0.8}`. Give the same file to `wir-collect --annotations`.
-Only one of the two may declare server asserts: with a `serverMetrics` block in both, nothing is
-judged on the server side and the run names both files. A server file that is missing or does not
+With a `serverMetrics` block in both files the server file wins: the annotations file's block is not
+read, and a warning names both files. A server file that is missing or does not
 read costs the server side only (`SERVER NOT JUDGED`); the client asserts are judged as usual. On
 such a run's report each tab saves its own file: the Asserts tab's **Download** (and the Notes tab's
 *Save Annotations*) writes `report-annotations.json` without the `serverMetrics` block, and the Server
@@ -446,7 +477,9 @@ file exported from any of them and converts it to the catalogue's unit.
 
 **Where the metrics come from is never in the file.** It is a flag to `wir-collect`, exactly one of
 `--prometheus-url URL` (with `--prometheus-token-env NAME` naming the variable that holds the
-token), `--recording DIR`, or `--csv FILE [--from TOOL] [--layout wide] [--csv-columns SPEC]
+token; behind a proxy, or with a company certificate, see
+[Tutorial 16](docs/Tutorial/16-Server-Reference.md#behind-a-proxy-or-with-a-company-certificate)),
+`--recording DIR`, or `--csv FILE [--from TOOL] [--layout wide] [--csv-columns SPEC]
 [--component ID] [--time-zone ZONE]` (one row per point: `time,component,metric,instance,value`;
 `--from` reads another tool's metric names and units, `--layout wide` reads Grafana's CSV download,
 a time column and one column per series, `--csv-columns` and `--component` read a long export whose
@@ -472,8 +505,9 @@ jmeter -g results.jtl -o report \
 - Step 3 names the annotations file explicitly: `-g -o` requires an empty output directory, so
   there is nothing for it to auto-detect.
 - `wir-collect` exits **0 whenever it wrote the payload**, whatever each series' status — a dead
-  source or a query that matched nothing is recorded in the payload, and step 3 decides what it
-  means under `failonerror`. It exits 1 only when nothing was written (a usage, input or
+  source or a query that matched nothing is recorded in the payload, and step 3 says what it means:
+  exit 0 by default, 1 for a dead source under `webinsight.report.server.failonerror=true`. It exits 1
+  only when nothing was written (a usage, input or
   environment fault, or an annotations file with nothing to collect), so under `set -e` step 3
   always gets to run.
 - If step 3 sets `-Jwebinsight.report.title`, pass the same text to `wir-collect --test-name`: the
@@ -550,7 +584,8 @@ jq -e '(.gate.failed // 0) == 0 and (.serverStatus // "PASS") != "FAIL"' web-ins
 ```
 
 It refuses a verdict — a breached client rule, or a server component FAILing — and leaves
-configuration errors to the exit code (`failonerror`, on by default). For `failonerror=false` there
+configuration errors to the exit code (`failonerror`, on by default, for the client side;
+`server.failonerror`, off by default, for the server side). For `failonerror=false` there
 is a STRICT line that also refuses every check that never ran. Both are tested on every build;
 [Tutorial 11](docs/Tutorial/11-Export-Integration.md#gating-on-the-gate) explains each, along with `serverComponents[]`, `serverAsserts[]` and the JUnit suites.
 
@@ -562,10 +597,18 @@ artifacts carry it**: the HTML, `web-insight-data.js`, the `.json` (first key), 
 (a `<property name="webinsight.runId">` in every testsuite). So does the `server-metrics.json`
 payload `wir-collect` writes, and the report refuses a payload whose `runId` is not its own.
 
-The contract is: **same JTL ⇒ same runId; distinct executions ⇒ distinct runId.** A `jmeter -g`
-re-export of a run's own JTL therefore derives the same id as the listener that ran it, which is
-what lets both ingestion paths answer "is the report already sitting here mine?" instead of
-guessing from a filename.
+The contract is: **same JTL and same title ⇒ same runId; distinct executions ⇒ distinct runId.** A
+`jmeter -g` re-export of a run's own JTL, given the same title, therefore derives the same id as the
+listener that ran it, which is what lets both ingestion paths answer "is the report already sitting
+here mine?" instead of guessing from a filename.
+
+The results file does not hold the title, and `jmeter -g` cannot see the listener's **Report Title**
+field. When the run's title came from that field, give the same text to `-g` with
+`-Jwebinsight.report.title` (and to `wir-collect` with `--test-name`). Without it the rebuilt report
+has the default title and another id: edits kept in the browser for the first report are not restored,
+and a `server-metrics.json` collected under the title is refused. The id also moves when the results
+file hides a request's redirects or embedded resources, because `-g` then counts each as a sample:
+[Features](docs/FEATURES.md#transaction-controller-hierarchy) names the cases.
 
 Filenames bind the four artifacts together, and filenames are not unique per run. A job handed a
 `.json` out of a shared output directory can check it against the HTML beside it.
@@ -578,6 +621,7 @@ Filenames bind the four artifacts together, and filenames are not unique per run
 | `web-insight-report.json` | Machine-readable CI/CD summary |
 | `web-insight-report.xml` | JUnit XML (when enabled via `-Jwebinsight.report.junit=true`) |
 | `web-insight-data.js` | External chart data, written when the payload passes `externaldata.threshold` (10,000,000 characters) or `externaldata=true` forces it; `<name>-data.js` for a report with another name |
+| `web-insight-report-run-data.jsonl.gz` | The run's samples as [run data](docs/Tutorial/18-Run-Data.md), written when `-Jwebinsight.report.rundata=true` asks for it |
 | `.web-insight-publish.lock` | Empty dotfile. Two runs sharing an output directory take a lock on it while renaming their artifacts into place, so one cannot interleave its four files with the other's. **Deliberately never deleted** — removing the name while another process holds a lock on that inode lets a third create a fresh file and lock that instead, which is two holders and exactly what the lock prevents. Harmless to delete when nothing is running; it will reappear |
 
 ## Documentation
@@ -587,10 +631,11 @@ See the [documentation site](https://aharon890.github.io/JmeterWebInsightReport/
 See [docs/FEATURES.md](docs/FEATURES.md) for the feature list.
 
 [`reportExample/web-insight-report.html`](reportExample/web-insight-report.html) is a report the
-current build generated, beside the [annotations file](reportExample/report-annotations.json) that
-produced it. `./scripts/refresh-report-example.sh` regenerates both with the three steps above: a
-20-sampler run, `wir-collect --csv`, then `jmeter -g -o`. Its Server tab is judged against **demo
-data** the script generates from the run's own load, not against a measured server.
+plugin generated, beside the [annotations file](reportExample/report-annotations.json) that produced
+it; the report's footer names the version that wrote it. Download it and open it in a browser: GitHub
+shows its source. `./scripts/refresh-report-example.sh` regenerates it with the build in your tree, in
+the three steps above: a 20-sampler run, `wir-collect --csv`, then `jmeter -g -o`. Its Server tab is
+judged against **demo data** the script generates from the run's own load, not against a measured server.
 
 ## Requirements
 

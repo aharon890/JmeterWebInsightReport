@@ -14,9 +14,9 @@
 #    one result line a check (WIR-W20-001 to -029).
 #
 #  Cases: E33 (the designed results file), E26 (the goldens' plain.jtl) and E02 (a timer-driven run with a transaction
-#  controller), from the fixtures R04 left current. Then three planted faults on E33 (plant.mjs), each of which must
+#  controller), from the fixtures R04 left current. Then four planted faults on E33 (plant.mjs), each of which must
 #  fail exactly the checks the expectations name and no other: the Granularity selector with no effect, windows half
-#  as wide, and chartData one second late.
+#  as wide, the Response Codes tooltip in whole numbers, and chartData one second late.
 #
 #  Writes $RESULTS_DIR/R09/: <case>/ (inputs/, display/, comparison/, judged.jsonl), planted/<fault>/, and
 #  results.jsonl (every line, then a summary). Needs the plugin deployed, node and Playwright's Chromium
@@ -116,14 +116,15 @@ for p in $pids; do wait "$p" || fail=1; done
 for id in E33 E26 E02; do sed 's/^/  /' "$OUT/$id.log"; done
 
 echo "[R09] Planted faults on E33: each must fail exactly the checks it reaches"
+FAULTS="granularity-has-no-effect windows-half-as-wide codes-tooltip-whole-numbers seconds-a-second-late"
 if [[ -f "$OUT/E33/inputs/jmeter-html-report-1s/content/js/graph.js" ]]; then
     pids=""
-    for fault in granularity-has-no-effect windows-half-as-wide seconds-a-second-late; do
+    for fault in $FAULTS; do
         one_plant "$fault" > "$OUT/planted-$fault.log" 2>&1 &
         pids="$pids $!"
     done
     for p in $pids; do wait "$p" || fail=1; done
-    for fault in granularity-has-no-effect windows-half-as-wide seconds-a-second-late; do sed 's/^/  /' "$OUT/planted-$fault.log"; done
+    for fault in $FAULTS; do sed 's/^/  /' "$OUT/planted-$fault.log"; done
 else
     echo "  FAIL: E33's JMeter reports are missing, so no plant could run"
     fail=1
@@ -136,7 +137,7 @@ const fs = require("fs");
 const [file, started, version] = process.argv.slice(1);
 const lines = fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l));
 const n = s => lines.filter(l => l.status === s).length;
-const summary = { type: "summary", suite: "wir", scope: "R09: Timeline and Summary charts against JMeter (E33, E26, E02, 3 planted faults)",
+const summary = { type: "summary", suite: "wir", scope: "R09: Timeline and Summary charts against JMeter (E33, E26, E02, 4 planted faults)",
   mission: "M-WIR-DISPLAY-02", startedAt: started, endedAt: new Date().toISOString().replace(/\.\d+Z$/, "Z"), checks: lines.length,
   passed: n("pass"), failed: n("fail"), skipped: n("skip"), checkerErrors: n("checker-error"), version };
 fs.appendFileSync(file, JSON.stringify(summary) + "\n");

@@ -112,7 +112,7 @@ numbers each row divides by. Each row's percentage is rounded to two decimals an
 worked out from the count, so a percentage column can add up to a hundredth or two more or less
 than the Total says: the rows' % in errors can add up to 100.01% above a Total of 100.00%.
 
-A row the search or an X hides is not in the Total, and the Total changes as soon as one of those
+A row the search, an X or an unticked sampler hides is not in the Total, and the Total changes as soon as one of those
 does: it reads **100.00%** of errors only when every row is counted, and when some are not, its
 first cell says how many are — `Total (12 of 17 rows)`. The search never hides the Total itself.
 
@@ -193,8 +193,8 @@ The error charts respect the sampler filter:
 - **Re-check** → errors reappear
 - This allows focusing on specific request types when investigating failures
 
-The two tables do not: they list every error whatever the filter shows, and so does the Error
-Summary's Total. Use a table's search to narrow it.
+The Error Summary's Total follows the checkboxes as well: it adds up the rows left, and its first cell says
+how many they are — `Total (3 of 5 rows)`. A table's search narrows it further.
 
 ## Edge Cases
 

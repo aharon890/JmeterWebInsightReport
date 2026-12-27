@@ -61,7 +61,7 @@ itself on a wrong number.
 - `jmeter-report-core` classes are not relocated, because listener and exporter class names
   appear in users' JMX files and `reportgenerator.properties`.
 - The same engine MUST run outside JMeter, from the same release: with no JMeter class on its
-  path, with the libraries it needs from JMeter today (Jackson, SLF4J, Commons Math 3) either
+  path, with the libraries it needs from JMeter today (Jackson, SLF4J) either
   brought along or named as the host's, and with the report properties handed in by the producer
   rather than read from `JMeterUtils`. A producer never carries its own copy of the engine.
 - The report is one self-contained HTML file that opens without a server or network access, with
@@ -157,4 +157,4 @@ file is not created in `plans/` for work that has a spec.
 - Every plan MUST include a constitution check; a deviation is written down with its reason in
   the plan.
 
-**Version**: 2.0.0 | **Ratified**: 2026-11-19 | **Last Amended**: 2026-11-23
+**Version**: 2.0.1 | **Ratified**: 2026-11-19 | **Last Amended**: 2026-12-27

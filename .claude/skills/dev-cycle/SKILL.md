@@ -67,8 +67,8 @@ together — the annotations file is what produced the report beside it.
 ## 4. Test
 
 Use the **`run-tests`** skill. Regression when anything under `src/main` changed; sanity otherwise.
-The fixture stamps decide whether the expensive regeneration actually runs, so regression costs
-the same as sanity when nothing could have changed a report.
+The fixture stamps decide whether the expensive regeneration actually runs, so regression
+regenerates nothing when nothing could have changed a report.
 
 **Do not proceed on a red suite.** There is no CI and no later gate.
 

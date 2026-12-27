@@ -33,13 +33,6 @@
             <scope>compile</scope>
         </dependency>
 
-        <!-- Commons Math for statistics (compile scope for core dev; provided at runtime by JMeter) -->
-        <dependency>
-            <groupId>org.apache.commons</groupId>
-            <artifactId>commons-math3</artifactId>
-            <scope>compile</scope>
-        </dependency>
-
         <!-- Testing -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>

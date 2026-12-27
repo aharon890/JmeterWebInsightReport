@@ -63,8 +63,13 @@ jmeter -n -t test.jmx \
   -Jwebinsight.report.title="My Load Test"
 ```
 
-Single-quote the filename: unquoted, the shell expands `${timestamp}` to nothing before JMeter
-sees it.
+The command is written for bash, zsh or Git Bash. The single quotes matter: without them the shell expands
+`${timestamp}` to nothing before JMeter sees it. In Windows cmd write the filename with no quotes (there they
+would be part of the name); in PowerShell put each `-J` argument whole in single quotes,
+`'-Jwebinsight.report.filename=report_${timestamp}.html'`. Or keep the settings in a properties file and give it
+with `-q run.properties`, which reads the same everywhere. The README's
+[Timestamp in Filename](https://github.com/aharon890/JmeterWebInsightReport#timestamp-in-filename) also has the forms
+for Docker Compose and a Jenkinsfile.
 
 **From existing JTL (no test plan change)** — needs the exporter line from step 1:
 
@@ -120,11 +125,11 @@ JMeter's own HTML report does the same. The CI/CD JSON's `generatedAt` carries t
   - `ASSERTS PASS` / `ASSERTS WARNING` / `ASSERTS FAIL` (when the run declared asserts) — click
     it to open the Asserts tab
   - `NO ASSERTS DECLARED` (nothing was declared — reported, not judged)
-  - `ASSERTS NOT JUDGED` (asserts were declared and none of them judged anything — a renamed
-    sampler, a metric this run could not produce, a rule the file got wrong, everything parked, or
-    only server asserts on a report that has not judged them: the interim report, or one whose
-    payload was refused)
-  - `SERVER ASSERTS ONLY` (no client rule gave a verdict and the server asserts were judged — the
+  - `ASSERTS NOT JUDGED` (client rules were declared and none of them judged anything — a renamed
+    sampler, a metric this run could not produce, a rule the file got wrong, everything parked —
+    also when server asserts were judged beside them; or only server asserts were declared and the
+    report has not judged them: the interim report, or one whose payload was refused)
+  - `SERVER ASSERTS ONLY` (no client rule was declared and the report judged the server asserts — the
     server chip beside it carries their verdict)
 
   The badge answers one question: what did the declared asserts decide. It does **not** report

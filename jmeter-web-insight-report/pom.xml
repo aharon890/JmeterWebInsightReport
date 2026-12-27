@@ -210,11 +210,6 @@
                                     <version>${jackson.version}</version>
                                 </artifactItem>
                                 <artifactItem>
-                                    <groupId>org.apache.commons</groupId>
-                                    <artifactId>commons-math3</artifactId>
-                                    <version>${commons-math3.version}</version>
-                                </artifactItem>
-                                <artifactItem>
                                     <groupId>org.slf4j</groupId>
                                     <artifactId>slf4j-api</artifactId>
                                     <version>${slf4j.version}</version>

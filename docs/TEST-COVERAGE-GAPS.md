@@ -15,10 +15,9 @@ runner and `mvn test` print their own totals.
 
 Two things to know when reading a citation:
 
-- `list-scenarios.sh` reads `record` calls only. The `run_test` scenarios of
-  `run-all-tests.sh` (E01–E25) and `run-docker-tests.sh` (E16, E17) are not in its list,
-  and neither are the exporter scenarios `run-family-cd-tests.sh` records as C01–C08, whose
-  ids `run-config-tests.sh` also uses. "C01 (cd)" below means the family runner's.
+- Two runners may use one ID for two scenarios, and `list-scenarios.sh` lists both: C01–C08
+  are `run-config-tests.sh`'s and `run-family-cd-tests.sh`'s, E01–E07 `run-all-tests.sh`'s and
+  `run-family-e-tests.sh`'s. "C01 (cd)" below means the family runner's.
 - E01, E03, E04, E13, E15, E22 and E24 are **manual tier**: `validate_results` asks only
   whether the report files exist, and no spec opens them. A row backed by one of them alone
   is partial, not covered.

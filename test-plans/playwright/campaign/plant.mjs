@@ -10,6 +10,8 @@
 //                               (report.js changeGranularity keeps the granularity it had)
 //   windows-half-as-wide        a wrong time step: a view above 1 s puts its points every G/2, each over half a window
 //                               (report.js aggregateTimeSeries keys a second by G/2)
+//   codes-tooltip-whole-numbers a wrong number format: the Response Codes tooltip rounds its rate per second to a whole
+//                               number (report.js plainTooltipValue); at 1 s every rate is one, so only a wider view shows it
 //   seconds-a-second-late       a wrong time step in the data: every second of chartData one second late, the values
 //                               kept (chartData.timestamps + 1000). The page draws what chartData says, so only the
 //                               comparison with JMeter can see it
@@ -20,6 +22,8 @@ const PAGE_PLANTS = {
   'granularity-has-no-effect': ['chartGranularity = parseInt(value, 10) || 1000;', 'chartGranularity = chartGranularity || 1000;'],
   'windows-half-as-wide': ['var key = Math.floor(timestamps[i] / granularityMs) * granularityMs;',
     'var key = Math.floor(timestamps[i] / (granularityMs / 2)) * (granularityMs / 2);'],
+  'codes-tooltip-whole-numbers': ["if (typeof v === 'number') return isFinite(v) ? String(v) : '-';",
+    "if (typeof v === 'number') return isFinite(v) ? String(Math.round(v)) : '-';"],
 };
 
 const [fault, input, output] = process.argv.slice(2);

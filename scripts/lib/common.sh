@@ -1685,7 +1685,7 @@ run_counts_against_jmeter() {
     return $fail
 }
 
-# Java unit tests. Fast enough (~5s for 224) that every tier runs them.
+# Java unit tests. Fast enough that every tier runs them.
 run_java_tests() {
     echo "[JAVA] Running unit tests..."
     ( cd "$PROJECT_DIR" && mvn test -q ) || return 1
