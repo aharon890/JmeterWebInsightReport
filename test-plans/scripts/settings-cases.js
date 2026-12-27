@@ -15,7 +15,7 @@
  *        holding only notes or only markers
  *   C51  JMeter's own side: the exporter line missing from reportgenerator.properties (in a copy of JMeter's bin
  *        folder, given with -d, so the JMeter under test is never changed), a wrong class name, -J arguments
- *        through PowerShell, unquoted (split at the first dot) and quoted, and a -q file in UTF-16 or with a mark
+ *        through PowerShell, unquoted (split at the first dot) and in either quotes, and a -q file in UTF-16 or with a mark
  *
  *   node settings-cases.js prepare <stage dir> <test-plans dir> <JMETER_HOME> <stage id>
  *       writes each case's inputs under <stage dir>/<case>/, its arguments one a line in args.txt, and the list of
@@ -786,16 +786,15 @@ function defineCases(ctx) {
         }
         // PowerShell: an unquoted -Jwebinsight.report.title=... is split at the first dot by Windows PowerShell 5.1.
         // Where the shell does not split it (pwsh may not), the title must arrive; never a silent loss.
-        const ps = (id, quoted) => {
-            const title = quoted ? 'QuotedForPowerShell' : 'SplitByPowerShell';
-            const arg = quoted ? `"-Jwebinsight.report.title=${title}"` : `-Jwebinsight.report.title=${title}`;
+        const ps = (id, title, quote) => {
+            const arg = `${quote}-Jwebinsight.report.title=${title}${quote}`;
             const script = w(id, 'run.ps1', 'param([string]$JMeter, [string]$Jtl, [string]$Out)\n'
                 + `& $JMeter -g $Jtl -o $Out ${arg}\nexit $LASTEXITCODE\n`);
             return { id, stage: 'C51', dataSet: 'DS1', mode: 'powershell', args: [script, plain, path.join(caseDir(id), 'out')], title };
         };
-        add(Object.assign(ps('C51-powershell-unquoted', false), { row: 'WIR-P-036', property: 'a property named exactly webinsight', value: '-Jwebinsight.report.title=SplitByPowerShell, unquoted',
+        add(Object.assign(ps('C51-powershell-unquoted', 'SplitByPowerShell', ''), { row: 'WIR-P-036', property: 'a property named exactly webinsight', value: '-Jwebinsight.report.title=SplitByPowerShell, unquoted',
             expect: [e.pred('split and refused, or not split and applied', 'Windows PowerShell 5.1: CONFIG ERROR naming PowerShell, JMeter exit 1 (jmeter.bat errorlevel=1, then 0, Tutorial 14); a shell that does not split: the title, exit 0', (r) => {
-                const split = /CONFIG ERROR - JMeter received a property named "webinsight" with the value "\.report\.title=SplitByPowerShell".*PowerShell.*-q run\.properties/.test(r.console);
+                const split = /CONFIG ERROR - JMeter received a property named "webinsight" with the value "\.report\.title=SplitByPowerShell".*PowerShell.*in single quotes \('-Jwebinsight.*-q run\.properties/.test(r.console);
                 const shell = (read(path.join(r.dir, 'shell')) || '').trim();
                 const applied = r.json && r.json.testName === 'SplitByPowerShell';
                 // Windows PowerShell runs jmeter.bat, which "returns 0 even when the run failed" (Tutorial 14, "Exit codes on
@@ -804,8 +803,11 @@ function defineCases(ctx) {
             if (/^powershell/.test(shell)) return { ok: split && jm1 && r.rc === 0, actual: shell + ': ' + (split ? 'CONFIG ERROR naming PowerShell' : 'no CONFIG ERROR') + (jm1 ? ', JMeter exit 1 (errorlevel=1)' : ', no errorlevel=1') + ', jmeter.bat exit ' + r.rc };
                 return { ok: (split && r.rc === 1) || (applied && r.rc === 0), actual: shell + ': ' + (split ? 'split, CONFIG ERROR' : applied ? 'not split, title applied' : 'neither: the setting was lost') + ', exit ' + r.rc };
             })] }));
-        add(Object.assign(ps('C51-powershell-quoted', true), { row: 'WIR-P-036', property: 'webinsight.report.title', value: '"-Jwebinsight.report.title=QuotedForPowerShell", quoted', control: 'C51-powershell-unquoted',
+        add(Object.assign(ps('C51-powershell-quoted', 'QuotedForPowerShell', '"'), { row: 'WIR-P-036', property: 'webinsight.report.title', value: '"-Jwebinsight.report.title=QuotedForPowerShell", quoted', control: 'C51-powershell-unquoted',
             expect: [e.exit(0), e.json('testName', (r) => r.json.testName, 'QuotedForPowerShell'), e.noConsole(/CONFIG ERROR/, 'no CONFIG ERROR')] }));
+        // F-834: the quotes the refusal advises. In double quotes PowerShell empties ${timestamp} and every other $ name.
+        add(Object.assign(ps('C51-powershell-single-quoted', 'Over $100', "'"), { row: 'WIR-P-036', property: 'webinsight.report.title', value: "'-Jwebinsight.report.title=Over $100', in single quotes", control: 'C51-powershell-quoted',
+            expect: [e.exit(0), e.json('testName', (r) => r.json.testName, 'Over $100'), e.noConsole(/CONFIG ERROR/, 'no CONFIG ERROR')] }));
 
         // F-839: a -q file in an encoding JMeter's Properties.load does not read. Windows PowerShell's > and Out-File
         // write UTF-16, whose settings are all lost; -Encoding UTF8 writes a mark that costs the first one.

@@ -31,7 +31,10 @@ class PropertyCheckTest {
         String m = p.get(0).message();
         assertTrue(m.contains("PowerShell"), m);
         assertTrue(m.contains("-Jwebinsight.report.annotations=..."), m);
-        assertTrue(m.contains("-q run.properties"), m);
+        // F-834: in double quotes PowerShell takes everything after a dollar sign out, ${timestamp} included
+        assertTrue(m.contains("('-Jwebinsight.report.annotations=a.json'; in double quotes PowerShell empties ${timestamp})"), m);
+        assertFalse(m.contains("(\"-J"), m);
+        assertTrue(m.contains("-q run.properties, which works in every shell"), m);
     }
 
     /** What JMeter's -q makes of a file with these bytes: Properties.load over the stream, a byte a character. */

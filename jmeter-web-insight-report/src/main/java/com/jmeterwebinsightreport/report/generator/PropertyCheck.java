@@ -156,9 +156,10 @@ public final class PropertyCheck {
                 problems.add(new Problem(Severity.ERROR, "JMeter received a property named \"webinsight\" "
                         + "with the value \"" + value + "\". That is what Windows PowerShell makes of an "
                         + "unquoted -Jwebinsight.report." + afterDot(value) + ": it splits the argument at "
-                        + "the first dot, so the setting never reached the plugin. Quote each -J argument "
-                        + "(\"-Jwebinsight.report.annotations=a.json\"), or put the settings in a properties "
-                        + "file and pass -q run.properties"));
+                        + "the first dot, so the setting never reached the plugin. Put each whole -J argument in "
+                        + "single quotes ('-Jwebinsight.report.annotations=a.json'; in double quotes PowerShell "
+                        + "empties ${timestamp}), or put the settings in a properties file and pass "
+                        + "-q run.properties, which works in every shell"));
                 continue;
             }
             if (!name.startsWith("webinsight.")) {
