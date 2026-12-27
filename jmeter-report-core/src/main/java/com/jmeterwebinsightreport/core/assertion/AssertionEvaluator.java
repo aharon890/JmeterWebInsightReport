@@ -42,8 +42,8 @@ public final class AssertionEvaluator {
      * The one reason a run with samples has no thread count (F-290). The page's asserts engine says it in the same
      * words ({@code report.js}, assert-parity-vectors.json).
      */
-    static final String ENGINES_NOT_TOLD_APART = "the samples come from several engines that the data does not tell "
-            + "apart, so their threads cannot be added up";
+    static final String ENGINES_NOT_TOLD_APART = "the samples look like those of several engines that the data "
+            + "does not tell apart, so their threads cannot be added up";
 
     /** The run's word for a sampler, in the one refusal here that names one (contracts/page-words.md). */
     private final SamplerWords words;

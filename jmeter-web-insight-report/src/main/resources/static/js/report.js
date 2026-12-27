@@ -11678,7 +11678,7 @@ WIR.asserts = (function () {
     }
 
     /** AssertionEvaluator.ENGINES_NOT_TOLD_APART: the one reason a run with samples has no thread count (F-290). */
-    var ENGINES_NOT_TOLD_APART = 'the samples come from several engines that the data does not tell apart, '
+    var ENGINES_NOT_TOLD_APART = 'the samples look like those of several engines that the data does not tell apart, '
         + 'so their threads cannot be added up';
 
     /**

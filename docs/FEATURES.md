@@ -1682,23 +1682,29 @@ times of their own computers, so keep those clocks in step.
 - **The listener's report** knows which engine ran each sample, and so does the run data it records. A run on one JMeter
   is one engine there, whatever a script calls its threads.
 - **A results file** (`jmeter -g`, `build-report`, Rebuild) says it only with the `Hostname` column
-  (`jmeter.save.saveservice.hostname=true`): two host names are two engines. Save it for a distributed run. Engines on one
-  computer share one host name, and are told apart as in a file without the column.
+  (`jmeter.save.saveservice.hostname=true`). Save it for a distributed run. Two host names are added up when they ran
+  together, which their samples show: one of each less than about a second apart. Host names that never come so close are
+  taken for runs one after the other, as on a laptop that has another name in the office. After a minute without any
+  sample, each computer counts again from its next row; in runs closer together, a computer that is missing in one of them
+  still counts in it. Engines on one computer share one host name, and are told apart as
+  in a file without the column.
 - **A results file without the column** is one engine until its samples prove more, because a thread's name can be
   anything. The proof is what one JMeter cannot do: thread `1-3` runs two requests side by side under two names, or more
   requests run at once than any of their rows counts threads, again and again. The engines are then told apart by the
-  host JMeter puts before a remote thread's name (`10.0.0.1:1099-Users 1-1`), and added up. A script that gives its
-  threads numbers of its own in JMeter's form (`north-Shop 1-4`) can look like several engines; the listener's report
-  then has the right count.
+  host JMeter puts before a remote thread's name (`10.0.0.1:1099-Users 1-1`), and added up. A file that has only
+  `grpThreads` proves it by the names alone.
+- **A script that makes up numbers in JMeter's form** (`north-Shop 1-4`, `south-Shop 1-4`) can make one JMeter look like
+  several engines. The count is then too high, twice for two such names and three times for three, or N/A, and a
+  `maxThreads` assert goes by that. The listener's report has the right count.
 - **Several engines that cannot be told apart** have no count: each engine runs a thread group of its own, a script
-  renames the threads on every engine, or the file is two test plans' results put together. Max Threads reads N/A with a
-  note, the line is left out, and a `maxThreads` assert is not judged; the terminal, the log and the JUnit report say why.
-  An assert that is not judged does not stop a build.
+  renames the threads on every engine, the threads live for one short session each (an open model), or the file is two
+  test plans' results put together. Max Threads reads N/A with a note, the line is left out, and a `maxThreads` assert is
+  not judged; the terminal, the log and the JUnit report say why. An assert that is not judged does not stop a build.
 - **Without the proof** the count is the busiest engine's, with no note. That happens in a run of a few seconds, where
   requests are so rare and quick that those of two engines hardly ever overlap, and where each engine runs a thread group
   of its own and pauses between its requests.
-- **While an engine starts slowly** the count can be a little high: its first row's count holds from the start of its first
-  sample.
+- **The sum can be a few threads too high** while an engine starts slowly, as its first row's count holds from the start of
+  its first sample, and while threads end on one engine and start on another, as an engine's count holds until its next row.
 
 **Use Remote Start All, not per-host Remote Start.** An engine started individually from the
 GUI is a run of its own to JMeter, and gets a report covering only its own host; two such runs

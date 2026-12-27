@@ -2079,7 +2079,7 @@
   },
 
   "_enginesNotToldApartRunComment": [
-    "A third run, whose samples are of several engines that the data does not tell apart (F-290): the engines'",
+    "A third run, whose samples look like those of several engines that the data does not tell apart (F-290): the engines'",
     "threads cannot be added up, so the run has no max threads. totalThreads null is TestMetadata's",
     "isTotalThreadsKnown() false in Java and overall.maxThreads null in the page's payload."
   ],
@@ -2096,13 +2096,13 @@
         "name": "a rule that wants more threads than one engine had is not judged",
         "rule": { "id": "engines-load-applied", "target": { "scope": "overall" }, "metric": "maxThreads", "fail": { "lt": 7 } },
         "expect": { "status": "NOT_JUDGED", "notJudged": "NO_VALUE", "matched": 1,
-          "reason": "the samples come from several engines that the data does not tell apart, so their threads cannot be added up" }
+          "reason": "the samples look like those of several engines that the data does not tell apart, so their threads cannot be added up" }
       },
       {
         "name": "nor does a rule that wants fewer pass",
         "rule": { "id": "engines-load-limit", "target": { "scope": "overall" }, "metric": "maxThreads", "fail": { "gt": 7 } },
         "expect": { "status": "NOT_JUDGED", "notJudged": "NO_VALUE", "matched": 1,
-          "reason": "the samples come from several engines that the data does not tell apart, so their threads cannot be added up" }
+          "reason": "the samples look like those of several engines that the data does not tell apart, so their threads cannot be added up" }
       },
       {
         "name": "the run's other figures are judged",

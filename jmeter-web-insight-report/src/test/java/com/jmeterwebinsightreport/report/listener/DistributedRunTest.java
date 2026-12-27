@@ -620,9 +620,9 @@ class DistributedRunTest {
         ReportRebuild.generateAndAnnounce(config, ReportRebuild.parse(file.toFile(), config, settings::get), null, System.out, null);
 
         assertEquals(1, said.size(), () -> "one warning: " + said);
-        assertTrue(said.get(0).startsWith("The samples come from several JMeter engines that the data does not tell apart"), said.get(0));
+        assertTrue(said.get(0).startsWith("The samples look like those of several JMeter engines that the data does not tell apart"), said.get(0));
         String junit = Files.readString(work.resolve("report.xml"));
-        assertTrue(junit.contains("<skipped message=\"rule could not be measured in this run: the samples come from several engines "
+        assertTrue(junit.contains("<skipped message=\"rule could not be measured in this run: the samples look like those of several engines "
                 + "that the data does not tell apart, so their threads cannot be added up\""), junit);
         assertEquals("NOT_JUDGED", summary("report.json").get("assertions").get(0).get("status").asText());
     }

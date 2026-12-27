@@ -587,7 +587,8 @@ it waits 30 s at most (`millisToStart`): a busy engine is given the test too, an
 
 **Threads are per engine.** JMeter's `allThreads` counts inside one JVM; `core/stats/ActiveThreads` adds the engines up for
 the tile, the line and `maxThreads`, on both paths. The listener names the engine (`RunSample.engine`). In a results file two
-Hostnames are two engines, and names alone prove nothing, as a script may rename its threads: `EnginesByName` splits only
+Hostnames are added up only when their samples show that they ran together (one file can hold several runs of a computer
+whose name changed), and names alone prove nothing, as a script may rename its threads: `EnginesByName` splits only
 what the samples prove, gives no number for several engines it cannot tell apart, and reads the busiest engine's count where
 the file has no proof. A run on one JMeter must read its own highest `allThreads` (`RenamedThreadsTest`).
 
