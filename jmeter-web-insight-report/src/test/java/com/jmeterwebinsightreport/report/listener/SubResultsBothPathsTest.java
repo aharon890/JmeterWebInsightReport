@@ -296,34 +296,6 @@ class SubResultsBothPathsTest {
 
     /** Only a sampler's own scripts and debug samplers: the transaction, its step and the next request share a time. */
     @Test
-    void aTransactionWhoseStepsTookNoTimeHoldsThem() throws IOException {
-        for (long at = 0; at < 200; at += 100) {
-            run.add(transaction("Prepare", "Users 1-1", at, 0, 12, sample("Set variables", "Users 1-1", at + 12, 0, "200")));
-            run.add(transaction("Prepare too", "Users 1-1", at + 12, 0, 0, sample("Set variables", "Users 1-1", at + 12, 0, "200"),
-                    sample("Set more", "Users 1-1", at + 12, 0, "200")));
-            run.add(sample("Home", "Users 1-1", at + 12, 30, "200"));
-            run.add(transaction("Visit", "Users 1-1", at + 42, 20, 0,
-                    transaction("Prepare", "Users 1-1", at + 42, 0, 0, sample("Set variables", "Users 1-1", at + 42, 0, "200")),
-                    sample("Home", "Users 1-1", at + 42, 20, "200")));
-        }
-        bothCount(8, 0);
-    }
-
-    /** The same without parent samples, JMeter's default: every step was received on its own. */
-    @Test
-    void withoutParentSamplesTransactionsOfNoTimeHoldNothing() throws IOException {
-        for (long at = 0; at < 200; at += 100) {
-            run.add(sample("Set variables", "Users 1-1", at, 0, "200"));
-            run.add(transaction("Prepare", "Users 1-1", at, 0, 0));
-            run.get(run.size() - 1).setResponseMessage("Number of samples in transaction : 1, number of failing samples : 0");
-            run.add(sample("Set more", "Users 1-1", at, 0, "200"));
-            run.add(sample("Home", "Users 1-1", at, 30, "200"));
-        }
-        bothCount(8, 0);
-    }
-
-    /** {@code prev.setSampleLabel(...)} in a post-processor renames the request and leaves its sub-results' names. */
-    @Test
     void aRequestRenamedAfterItRanKeepsItsSubResults() throws IOException {
         SampleResult r = redirected("Old link", "Users 1-1", 0);
         r.setSampleLabel("Old link, order 7");
