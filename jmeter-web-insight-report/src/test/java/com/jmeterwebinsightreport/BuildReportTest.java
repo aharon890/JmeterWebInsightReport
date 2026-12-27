@@ -50,6 +50,10 @@ class BuildReportTest {
 
     /** The goldens' JTL as JMeter run data, written through the JTL parser's tap. */
     private File jmeterRunData(String testName) throws IOException {
+        return jmeterRunData(PLAIN, testName);
+    }
+
+    private File jmeterRunData(File results, String testName) throws IOException {
         File f = tmp.resolve("plain-run-data.jsonl.gz").toFile();
         JtlParser parser = new JtlParser();
         try (RunDataWriter w = new RunDataWriter(f, new RunHeader(RunHeader.TOOL_JMETER, "5.6.3", testName))) {
@@ -60,9 +64,57 @@ class BuildReportTest {
                     throw new UncheckedIOException(e);
                 }
             });
-            parser.parse(PLAIN, testName);
+            parser.parse(results, testName);
         }
         return f;
+    }
+
+    /**
+     * F-290: three runs of one JMeter in one file, 5, 5 and 1 threads, on a laptop that has another name in the office.
+     * They never ran together, so the rule "fail below 7" fails, and the build with it.
+     */
+    @Test
+    void runsOfOneJMeterUnderTwoNamesOfItsComputerAreNotAddedUp() throws Exception {
+        List<String> rows = new ArrayList<>(List.of("timeStamp,elapsed,label,responseCode,threadName,success,allThreads,Hostname"));
+        String[] names = {"laptop", "laptop.office.example", "laptop"};
+        int[] threads = {5, 5, 1};
+        for (int i = 0; i < 3; i++) {
+            for (int row = 0; row < 50 * threads[i]; row++) {
+                rows.add((T + i * 600_000L + row / threads[i] * 100) + ",100,GET /a,200,Users 1-" + (row % threads[i] + 1)
+                        + ",true," + threads[i] + "," + names[i]);
+            }
+        }
+        File results = Files.write(tmp.resolve("three-runs.jtl"), rows).toFile();
+        File rule = Files.writeString(tmp.resolve("load-applied.json"), "{\"version\": \"1.0\", \"assertions\": [{\"id\": \"load-applied\", "
+                + "\"target\": {\"scope\": \"overall\"}, \"metric\": \"maxThreads\", \"fail\": {\"lt\": 7}}]}").toFile();
+        File out = tmp.resolve("three-runs").toFile();
+        assertEquals(1, run("--run-data", jmeterRunData(results, "three runs").getPath(), "--out", out.getPath(),
+                "--annotations", rule.getPath(), "--property", "webinsight.report.failonassert=true"), "the exit code: " + err());
+        assertEquals("FAIL", json(out).get("assertions").get(0).get("status").asText(), "fail lt 7");
+        assertEquals(5, new JtlParser().parse(results, "three runs").getMetadata().getTotalThreads(), "from the results file");
+    }
+
+    /**
+     * Engines of 3 and 4 threads with a request every 10 s, the second one's always 5 s after the first one's. They read
+     * the busiest engine's 4, so the rule "fail above 6" passed, and the build with it.
+     */
+    @Test
+    void enginesWhoseRareRequestsNeverMeetAreAddedUp() throws Exception {
+        List<String> rows = new ArrayList<>(List.of("timeStamp,elapsed,label,responseCode,threadName,success,allThreads,Hostname"));
+        for (int i = 0; i < 180; i++) {
+            for (int thread = 1; thread <= 7; thread++) {
+                boolean first = thread <= 3;
+                rows.add((T + i * 10_000L + (first ? 0 : 5000)) + ",100,GET /a,200,Users 1-" + (first ? thread : thread - 3)
+                        + ",true," + (first ? "3,load-1" : "4,load-2"));
+            }
+        }
+        File results = Files.write(tmp.resolve("rare.jtl"), rows).toFile();
+        File rule = Files.writeString(tmp.resolve("not-more-than-six.json"), "{\"version\": \"1.0\", \"assertions\": [{\"id\": \"at-most-six\", "
+                + "\"target\": {\"scope\": \"overall\"}, \"metric\": \"maxThreads\", \"fail\": {\"gt\": 6}}]}").toFile();
+        File out = tmp.resolve("rare").toFile();
+        assertEquals(1, run("--run-data", jmeterRunData(results, "rare requests").getPath(), "--out", out.getPath(),
+                "--annotations", rule.getPath(), "--property", "webinsight.report.failonassert=true"), "the exit code: " + err());
+        assertEquals("FAIL", json(out).get("assertions").get(0).get("status").asText(), "fail gt 6");
     }
 
     /** A small k6 run: one group pass with two requests, one failed. */

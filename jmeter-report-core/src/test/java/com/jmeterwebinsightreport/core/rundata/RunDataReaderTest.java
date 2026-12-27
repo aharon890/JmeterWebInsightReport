@@ -188,10 +188,33 @@ class RunDataReaderTest {
         assertTrue(e.getMessage().contains("no usable sample"), e.getMessage());
     }
 
+    /** The threads of samples whose names look like two engines': the listener knows better, a results file does not. */
     @Test
-    void thisReleaseWritesFormat11AndStillReadsItsMajor() {
+    void aRunWhoseEnginesAreKnownIsNeverSplitByTheNamesOfItsThreads() throws IOException {
+        for (boolean known : new boolean[]{true, false}) {
+            for (String[] engines : new String[][]{{"", ""}, {"load-1", "load-1"}, {"load-1", "load-2"}, {"", "load-2"}}) {
+                RunHeader h = new RunHeader("jmeter", "5.6.3", "threads");
+                h.enginesKnown = known;
+                File f = tmp.resolve("threads.jsonl").toFile();
+                try (RunDataWriter w = new RunDataWriter(f, h)) {
+                    for (int i = 0; i < 160; i++) {
+                        RunSample s = new RunSample("GET /a", T + i / 4 * 100 + i % 2 * 40, 100, true);
+                        s.user = (i % 2 == 0 ? "a" : "b") + "-Users 1-" + (i / 2 % 2 + 1);
+                        s.threads = 2;
+                        s.engine = engines[i % 2];
+                        w.sample(s);
+                    }
+                }
+                boolean one = known && engines[0].equals(engines[1]) || !known && engines[0].equals("load-1") && engines[1].equals("load-1");
+                assertEquals(one ? 2 : 4, read(f, null).getMetadata().getTotalThreads(), known + " " + String.join(" and ", engines));
+            }
+        }
+    }
+
+    @Test
+    void thisReleaseWritesFormat12AndStillReadsItsMajor() {
         // spec 002, contracts/run-data-1.1.md: a minor version adds optional fields only
-        assertEquals("1.1", RunDataFormat.VERSION);
+        assertEquals("1.2", RunDataFormat.VERSION);
         assertTrue(RunDataFormat.reads("1.0"), "1.0 files still read");
         assertTrue(RunDataFormat.reads("1.1"));
     }
@@ -212,7 +235,7 @@ class RunDataReaderTest {
             w.threshold(new ToolRecords.Threshold("http_req_failed", "rate<0.01", true));
         }
         String text = Files.readString(f.toPath());
-        assertTrue(text.contains("\"formatVersion\":\"1.1\""), text);
+        assertTrue(text.contains("\"formatVersion\":\"1.2\""), text);
         RunDataReader.Result[] r = new RunDataReader.Result[1];
         read(f, r);
         assertEquals(java.util.List.of("avg", "p(95)", "p(99)"), r[0].header.trendStatistics);

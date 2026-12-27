@@ -21,7 +21,6 @@ import java.util.TreeMap;
 class TimeBucketAggregator {
 
     private final long timestampMs;
-    private int maxActiveThreads;
     private final Map<String, SamplerBucketAccumulator> perSamplerAccum = new LinkedHashMap<>();
     private final Map<String, Long> responseCodes = new TreeMap<>();
     /** The second's samples of the whole run: the Σ Total lines. */
@@ -73,14 +72,11 @@ class TimeBucketAggregator {
         }
     }
 
-    synchronized void updateActiveThreads(int activeThreads) {
-        this.maxActiveThreads = Math.max(this.maxActiveThreads, activeThreads);
-    }
-
-    synchronized TimeSeriesBucket toBucket() {
+    /** @param activeThreads the run's threads in this second ({@link ActiveThreads}), 0 for none reported */
+    synchronized TimeSeriesBucket toBucket(int activeThreads) {
         TimeSeriesBucket bucket = new TimeSeriesBucket();
         bucket.setTimestamp(Instant.ofEpochMilli(timestampMs));
-        bucket.setActiveThreads(maxActiveThreads);
+        bucket.setActiveThreads(activeThreads);
         bucket.setResponseCodes(new LinkedHashMap<>(responseCodes));
 
         Map<String, TimeSeriesBucket.SamplerBucketData> perSampler = new LinkedHashMap<>();

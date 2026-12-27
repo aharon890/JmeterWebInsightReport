@@ -2076,5 +2076,39 @@
         "expect": { "status": "FAIL", "matched": 1 }
       }
     ]
+  },
+
+  "_enginesNotToldApartRunComment": [
+    "A third run, whose samples look like those of several engines that the data does not tell apart (F-290): the engines'",
+    "threads cannot be added up, so the run has no max threads. totalThreads null is TestMetadata's",
+    "isTotalThreadsKnown() false in Java and overall.maxThreads null in the page's payload."
+  ],
+  "enginesNotToldApartRun": {
+    "samplers": [
+      { "name": "GET /a", "sampleCount": 40, "errorCount": 0, "errorRate": 0, "mean": 10, "median": 10, "p90": 12,
+        "p95": 13, "p99": 14, "min": 8, "max": 15, "stdDev": 1, "throughput": 4, "apdex": 1, "meanLatency": 9,
+        "meanConnectTime": 1, "receivedBytesPerSec": 1024, "sentBytesPerSec": 256 }
+    ],
+    "hiddenSamplers": [],
+    "metadata": { "durationMillis": 10000, "totalThreads": null },
+    "cases": [
+      {
+        "name": "a rule that wants more threads than one engine had is not judged",
+        "rule": { "id": "engines-load-applied", "target": { "scope": "overall" }, "metric": "maxThreads", "fail": { "lt": 7 } },
+        "expect": { "status": "NOT_JUDGED", "notJudged": "NO_VALUE", "matched": 1,
+          "reason": "the samples look like those of several engines that the data does not tell apart, so their threads cannot be added up" }
+      },
+      {
+        "name": "nor does a rule that wants fewer pass",
+        "rule": { "id": "engines-load-limit", "target": { "scope": "overall" }, "metric": "maxThreads", "fail": { "gt": 7 } },
+        "expect": { "status": "NOT_JUDGED", "notJudged": "NO_VALUE", "matched": 1,
+          "reason": "the samples look like those of several engines that the data does not tell apart, so their threads cannot be added up" }
+      },
+      {
+        "name": "the run's other figures are judged",
+        "rule": { "id": "engines-error-rate", "target": { "scope": "overall" }, "metric": "errorRate", "fail": { "gt": 5 } },
+        "expect": { "status": "PASS", "matched": 1 }
+      }
+    ]
   }
 }

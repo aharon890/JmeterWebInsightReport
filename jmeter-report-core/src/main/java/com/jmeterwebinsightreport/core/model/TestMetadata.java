@@ -1,5 +1,6 @@
 package com.jmeterwebinsightreport.core.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 
@@ -13,6 +14,8 @@ public class TestMetadata {
     private Instant endTime;
     private long durationMillis;
     private int totalThreads;
+    private boolean totalThreadsKnown = true;
+    private boolean computersApart;
     /** long, not int: (int) casting the engine's AtomicLong overflowed silently past
      *  2^31 samples — reachable on a multi-day soak at high rate. */
     private long totalSamples;
@@ -76,6 +79,32 @@ public class TestMetadata {
 
     public void setTotalThreads(int totalThreads) {
         this.totalThreads = totalThreads;
+    }
+
+    /**
+     * False when the samples are of several engines and the data does not tell them apart, so their threads cannot be
+     * added up: {@link #getTotalThreads()} is no measure of the run then.
+     */
+    @JsonIgnore
+    public boolean isTotalThreadsKnown() {
+        return totalThreadsKnown;
+    }
+
+    public void setTotalThreadsKnown(boolean totalThreadsKnown) {
+        this.totalThreadsKnown = totalThreadsKnown;
+    }
+
+    /**
+     * True when the samples name several computers and do not show that all of them ran at the same time:
+     * {@link #getTotalThreads()} adds up only those that did, and is too low if all were engines of one run.
+     */
+    @JsonIgnore
+    public boolean isComputersApart() {
+        return computersApart;
+    }
+
+    public void setComputersApart(boolean computersApart) {
+        this.computersApart = computersApart;
     }
 
     public long getTotalSamples() {

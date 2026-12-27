@@ -38,6 +38,13 @@ import java.util.regex.PatternSyntaxException;
  */
 public final class AssertionEvaluator {
 
+    /**
+     * The one reason a run with samples has no thread count (F-290). The page's asserts engine says it in the same
+     * words ({@code report.js}, assert-parity-vectors.json).
+     */
+    static final String ENGINES_NOT_TOLD_APART = "the samples look like those of several engines that the data "
+            + "does not tell apart, so their threads cannot be added up";
+
     /** The run's word for a sampler, in the one refusal here that names one (contracts/page-words.md). */
     private final SamplerWords words;
 
@@ -154,7 +161,8 @@ public final class AssertionEvaluator {
             // Every match resolved to a value the run could not produce. The rule ran and found
             // its targets, so the matches are kept: "selected three samplers, measured none of
             // them" and "selected nothing" are different problems and must not render the same.
-            return RuleResult.unmeasurable(rule, matches, judgeable.size());
+            return RuleResult.unmeasurable(rule, matches, judgeable.size(),
+                    "maxThreads".equals(rule.metric().canonicalName()) ? ENGINES_NOT_TOLD_APART : null);
         }
         return RuleResult.of(rule, status, matches, judgeable.size());
     }

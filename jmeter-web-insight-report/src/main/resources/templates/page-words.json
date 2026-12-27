@@ -96,6 +96,16 @@
       "k6": "The Apdex also counts the requests inside a group: {samples} samples.",
       "other": "The Apdex also counts the requests inside a transaction or another request: {samples} samples."
     },
+    "enginesNote": {
+      "jmeter": "The samples look like those of several JMeter engines that the data does not tell apart, so their threads cannot be added up: no max threads and no active threads line, and an assert on maxThreads is not judged. Save the Hostname column (jmeter.save.saveservice.hostname=true) to tell the computers apart, or use the listener's report, which knows the engines.",
+      "k6": "The samples look like those of several engines that the data does not tell apart, so their VUs cannot be added up: no max VUs and no active VUs line, and an assert on maxThreads is not judged.",
+      "other": "The samples look like those of several engines that the data does not tell apart, so their users cannot be added up: no max users and no active users line, and an assert on maxThreads is not judged."
+    },
+    "computersNote": {
+      "jmeter": "The samples name several computers (Hostname) but do not show that all of them ran at the same time, so Max Threads, its line and an assert on maxThreads add up only those that did, or take the busiest one. If this was one distributed run, that is too low: use the listener's report, which knows the engines.",
+      "k6": "The samples name several computers but do not show that all of them ran at the same time, so max VUs, its line and an assert on maxThreads add up only those that did, or take the busiest one. If this was one run, that is too low.",
+      "other": "The samples name several computers but do not show that all of them ran at the same time, so max users, its line and an assert on maxThreads add up only those that did, or take the busiest one. If this was one run, that is too low."
+    },
     "meanTitle": {
       "jmeter": "The average response time, rounded to the nearest ms. JMeter's Aggregate Report shows the same average with its decimals cut off (4.86 ms reads 4), its HTML report with two decimals (4.86).",
       "k6": "The average response time, rounded to the nearest ms. Numbers follow JMeter's Aggregate Report rules.",

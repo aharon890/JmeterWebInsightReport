@@ -431,12 +431,22 @@ const countQuotes = s => { let n = 0; for (let i = s.indexOf('"'); i >= 0; i = s
 // The Apdex's F a page's scores were counted against: its own, or 4T in a report made before it read JMeter's.
 const apdexToleratedOf = data => data.apdexToleratedThreshold ?? 4 * (data.apdexThreshold ?? 500);
 
+// Max Threads of a distributed run has no one counterpart: a row counts its own engine's threads, and the report adds the
+// engines up. That sum is the busiest engine's at least, and every engine's highest together at most.
+export function threadsOfSeveralEngines(jtl, wirMaxThreads) {
+  const each = [...(jtl?.maxThreadsByEngine ?? [])];
+  if (each.length < 2) return null;
+  const inside = wirMaxThreads >= jtl.maxThreads && wirMaxThreads <= each.reduce((sum, [, most]) => sum + most, 0);
+  return { status: inside ? 'not_applicable' : 'differs', shown: each.map(([engine, most]) => `${most} on ${engine || 'the rest'}`).join(', '),
+    note: `A distributed run: each row counts its own engine's threads, and the report adds the engines up${inside ? '' : ', but this is not between the busiest engine and all of them together'}.` };
+}
+
 // One pass over results.jtl. Keeps only what the checks need (per-label per-second elapsed lists for the percentile
 // charts, the error cross table, the first 500 failures), so a 1.2 M-row file stays well within memory.
 export async function readResultsFile(file, { startIsTimestamp, apdexThreshold, apdexToleratedThreshold }) {
   const r = {
     rows: 0, malformedRows: 0, transactionControllerRows: 0, emptyTransactionControllerRows: 0, failedRows: 0, failedRowsWithoutTransactionControllers: 0,
-    firstStart: Infinity, lastEnd: -Infinity, maxThreads: -Infinity, threadColumn: null, columns: [], missingColumns: [],
+    firstStart: Infinity, lastEnd: -Infinity, maxThreads: -Infinity, maxThreadsByEngine: new Map(), threadColumn: null, columns: [], missingColumns: [],
     errorCross: new Map(), failedWithoutTransactionControllersByCode: new Map(), firstFailures: [],
     elapsedByLabelSecondStart: new Map(), elapsedByLabelSecondEnd: new Map(), totalBySecondStart: new Map(), totalBySecondEnd: new Map(),
     apdex: { satisfied: 0, tolerated: 0, total: 0 },
@@ -474,7 +484,13 @@ export async function readResultsFile(file, { startIsTimestamp, apdexThreshold, 
     if (isEmptyTransactionController) r.emptyTransactionControllerRows++;
     if (start < r.firstStart) r.firstStart = start;
     if (end > r.lastEnd) r.lastEnd = end;
-    if (r.threadColumn) { const t = Number(f[ix[r.threadColumn]]); if (t > r.maxThreads) r.maxThreads = t; }
+    if (r.threadColumn) {
+      const t = Number(f[ix[r.threadColumn]]);
+      if (t > r.maxThreads) r.maxThreads = t;
+      // The engine: its Hostname, and the host:port that -R puts in front of a remote thread's name
+      const engine = `${ix.Hostname !== undefined ? f[ix.Hostname] : ''} ${/^\S+?:\d+(?=-)/.exec(ix.threadName !== undefined ? f[ix.threadName] : '')?.[0] ?? ''}`.trim();
+      if (!(t <= r.maxThreadsByEngine.get(engine))) r.maxThreadsByEngine.set(engine, t);
+    }
     if (!isEmptyTransactionController) {
       r.apdex.total++;
       if (success) { if (elapsed <= apdexThreshold) r.apdex.satisfied++; else if (elapsed <= apdexToleratedThreshold) r.apdex.tolerated++; }
@@ -636,7 +652,8 @@ function compareSummary(ctx, src) {
   const thresholds = apdexTotal.length ? `JMeter thresholds ${apdexTotal[1]} / ${apdexTotal[2]} ms, Web Insight Report ${W.apdexThreshold} / ${apdexToleratedOf(W)} ms${apdexTotal[1] !== W.apdexThreshold || apdexTotal[2] !== apdexToleratedOf(W) ? ': NOT the same thresholds' : ''}.` : '';
   const rawApdex = jtl && jtl.apdex.total ? (jtl.apdex.satisfied + jtl.apdex.tolerated / 2) / jtl.apdex.total : null;
   check({ source: S, section, item: 'Apdex', wirExact: overall.apdex, wirShown: shown['Apdex Score'], jmeterExact: apdexTotal[0], jmeterShown: toFixedOrBlank(apdexTotal[0], 3), kind: 'apdex', reference: 'JMeter APDEX: Total', note: `${thresholds} Both count every row of the results file but an empty transaction.${rawApdex !== null ? ` results.jtl (satisfied + tolerated/2) / all rows = ${formatPlain(rawApdex)}.` : ''}` });
-  check({ source: S, section, item: 'Max Threads', wirExact: overall.maxThreads, wirShown: shown['Max Threads'], jmeterExact: jtl?.maxThreads ?? null, jmeterShown: jtl?.maxThreads != null ? `${jtl.maxThreads} (results.jtl)` : '', kind: 'count', reference: `results.jtl: max ${jtl?.threadColumn ?? 'allThreads'}`, noCounterpart: true, note: jtl && !jtl.threadColumn ? 'results.jtl has no allThreads or grpThreads column.' : '' });
+  const engines = threadsOfSeveralEngines(jtl, overall.maxThreads);
+  check({ source: S, section, item: 'Max Threads', wirExact: overall.maxThreads, wirShown: shown['Max Threads'], jmeterExact: jtl?.maxThreads ?? null, jmeterShown: engines ? `${engines.shown} (results.jtl)` : jtl?.maxThreads != null ? `${jtl.maxThreads} (results.jtl)` : '', kind: 'count', reference: `results.jtl: max ${jtl?.threadColumn ?? 'allThreads'}`, noCounterpart: true, status: engines?.status ?? null, note: engines ? engines.note : jtl && !jtl.threadColumn ? 'results.jtl has no allThreads or grpThreads column.' : '' });
 
   // Top 5 Slowest Samplers (by 95% Line): the page's list vs the 5 highest 95th pct in JMeter's Statistics, same order.
   const jmeterItems = (jmeter.statistics?.items ?? []).map(i => i.data).filter(d => Number.isFinite(d[9]));

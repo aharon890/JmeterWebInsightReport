@@ -128,10 +128,12 @@ public final class RuleResult implements JudgedResult {
      * whose target matched NOTHING — same status, same empty list, same zero — when the fixes
      * are opposite: one is a renamed sampler, the other is a run that did not record the data.
      * The report shows the sampler names with a dash against each.
+     *
+     * @param detail why there is no value, where the run knows it, or null
      */
-    static RuleResult unmeasurable(AssertionRule rule, List<Match> matches, int matchedTotal) {
+    static RuleResult unmeasurable(AssertionRule rule, List<Match> matches, int matchedTotal, String detail) {
         return new RuleResult(rule, AssertionStatus.NOT_JUDGED, matches, matchedTotal,
-                NotJudged.NO_VALUE, null);
+                NotJudged.NO_VALUE, detail);
     }
 
     public AssertionRule rule() { return rule; }

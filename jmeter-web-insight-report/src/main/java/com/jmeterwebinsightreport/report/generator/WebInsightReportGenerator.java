@@ -4,6 +4,7 @@ import com.jmeterwebinsightreport.core.comparison.BaselineReader;
 import com.jmeterwebinsightreport.core.comparison.ComparisonResult;
 import com.jmeterwebinsightreport.core.comparison.ComparisonThresholds;
 import com.jmeterwebinsightreport.core.model.ReportData;
+import com.jmeterwebinsightreport.core.model.TestMetadata;
 import com.jmeterwebinsightreport.core.util.ArtifactPublication;
 import com.jmeterwebinsightreport.core.util.PublishLock;
 import com.jmeterwebinsightreport.core.assertion.SamplerVerdicts;
@@ -13,6 +14,7 @@ import com.jmeterwebinsightreport.report.annotation.AnnotationLoader;
 import com.jmeterwebinsightreport.report.annotation.ReportAnnotations;
 import com.jmeterwebinsightreport.report.template.JunitXmlWriter;
 import com.jmeterwebinsightreport.report.template.ObjectLiteralWriter;
+import com.jmeterwebinsightreport.report.template.PageWords;
 import com.jmeterwebinsightreport.report.template.ReportDataSerializer;
 import com.jmeterwebinsightreport.report.template.ThymeleafReportRenderer;
 import org.slf4j.Logger;
@@ -194,6 +196,14 @@ public class WebInsightReportGenerator {
                                 .read(configuration.getServerMetricsFile(), runId);
         com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload serverMetrics =
                 collected.payload();
+
+        // The page has this note under its summary. A rule on the threads decides nothing then, or on a count that may
+        // be too low, so the terminal and the log say it too: whoever reads only the exit code sees 0 (F-290).
+        TestMetadata run = reportData.getMetadata();
+        if (run != null && (!run.isTotalThreadsKnown() || run.isComputersApart())) {
+            configuration.getIgnoredValues().accept(PageWords.forTool(run.getToolName())
+                    .get(run.isTotalThreadsKnown() ? "computersNote" : "enginesNote"));
+        }
 
         // 2. Load baseline for comparison if configured
         ComparisonResult comparison = null;

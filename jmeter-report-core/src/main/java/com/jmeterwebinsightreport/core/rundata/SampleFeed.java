@@ -43,7 +43,13 @@ public final class SampleFeed {
                 s.latency != null ? s.latency : -1,
                 samples, errors, topLevel, !LiveStatisticsEngine.isEmptyTransactionRow(s.message));
         if (s.threads != null) {
-            engine.updateActiveThreads(s.threads, endOfElapsed);
+            if (s.engine != null) {
+                engine.recordThreads(s.threads, s.start, endOfElapsed, s.engine);
+            } else {
+                boolean unbroken = !s.isTransaction() && (s.idle == null || s.idle <= 0);
+                engine.recordThreadsOfAFile(s.threads, s.start, endOfElapsed, s.hostname, s.user, s.name, unbroken,
+                        s.threadsOfItsGroup);
+            }
         }
         if (s.isTransaction()) {
             // Left out of the Errors tab, as JMeter's HTML report leaves a transaction's own result out (E3)

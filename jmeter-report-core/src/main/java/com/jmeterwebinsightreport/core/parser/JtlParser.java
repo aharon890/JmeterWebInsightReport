@@ -130,6 +130,8 @@ public class JtlParser {
             int colAllThreads = headers.getOrDefault("allThreads", -1);
             int colGrpThreads = headers.getOrDefault("grpThreads", -1);
             int colThreads = colAllThreads >= 0 ? colAllThreads : colGrpThreads;
+            // The computer the engine ran on (jmeter.save.saveservice.hostname=true)
+            int colHostname = headers.getOrDefault("Hostname", -1);
             int colConnect = headers.getOrDefault("Connect", -1);
             int colLatency = headers.getOrDefault("Latency", -1);
             int colUrl = headers.getOrDefault("URL", -1);
@@ -146,7 +148,7 @@ public class JtlParser {
             // transaction the test end or a "Stop Thread" cut off is written without the message, and
             // it can come before the first one that completed (TransactionRows)
             Rows transactions = new Rows(new TransactionRows(
-                    transactionNames(jtlFile, colLabel, colMessage, headers.size())), sampleTap);
+                    transactionNames(jtlFile, colLabel, colMessage, headers.size())), sampleTap, colAllThreads < 0);
 
             int expectedColumns = headers.size();
             List<String> physicalLines;
@@ -160,7 +162,7 @@ public class JtlParser {
                 if (consume(engine, record, timestampIsStart, expectedColumns, colTimestamp, colElapsed,
                         colLabel, colCode, colSuccess, colBytes, colSentBytes, colConnect, colLatency,
                         colThreads, colMessage, colThread, colUrl, colSampleCount, colErrorCount, colIdle,
-                        colFailure, transactions)) {
+                        colFailure, colHostname, transactions)) {
                     recordsParsed++;
                     continue;
                 }
@@ -179,7 +181,7 @@ public class JtlParser {
                                 colTimestamp, colElapsed, colLabel, colCode, colSuccess, colBytes,
                                 colSentBytes, colConnect, colLatency, colThreads, colMessage,
                                 colThread, colUrl, colSampleCount, colErrorCount, colIdle, colFailure,
-                                transactions)) {
+                                colHostname, transactions)) {
                             recovered++;
                         } else {
                             lost++;
@@ -228,12 +230,13 @@ public class JtlParser {
                                    int colSuccess, int colBytes, int colSentBytes, int colConnect,
                                    int colLatency, int colThreads, int colMessage, int colThread,
                                    int colUrl, int colSampleCount, int colErrorCount, int colIdle,
-                                   int colFailure, Rows transactions) {
+                                   int colFailure, int colHostname, Rows transactions) {
         ParsedSample sample;
         try {
             sample = parseSample(record, expectedColumns, colTimestamp, colElapsed, colLabel,
                     colCode, colSuccess, colBytes, colSentBytes, colConnect, colLatency, colThreads,
-                    colMessage, colThread, colUrl, colSampleCount, colErrorCount, colIdle, colFailure);
+                    colMessage, colThread, colUrl, colSampleCount, colErrorCount, colIdle, colFailure,
+                    colHostname);
         } catch (RuntimeException e) {
             return false;
         }
@@ -281,7 +284,7 @@ public class JtlParser {
                                             int colSentBytes, int colConnect, int colLatency,
                                             int colThreads, int colMessage, int colThread,
                                             int colUrl, int colSampleCount, int colErrorCount,
-                                            int colIdle, int colFailure) {
+                                            int colIdle, int colFailure, int colHostname) {
         String[] fields = parseCsvLine(record);
         // A field count nowhere near the header's means this is not a record —
         // most often the tail of a wrongly-joined line. Reject it so the caller
@@ -306,6 +309,7 @@ public class JtlParser {
                 ? parseLongSafe(fields[colLatency]) : -1;
         s.threads = colThreads >= 0 && colThreads < fields.length
                 ? parseIntSafe(fields[colThreads]) : 0;
+        s.hostname = colHostname >= 0 && !fields[colHostname].isEmpty() ? fields[colHostname] : null;
         // Every row's, not only a failure's: a transaction row is known by its message, and its
         // children by their thread (TransactionRows)
         s.message = colMessage >= 0 && colMessage < fields.length ? fields[colMessage] : "";
@@ -331,12 +335,15 @@ public class JtlParser {
     private static final class Rows {
         final TransactionRows nesting;
         final Consumer<RunSample> tap;
+        /** The file has no allThreads: a row's threads are its thread group's. */
+        final boolean threadsOfItsGroup;
         private final Map<String, Map<String, String>> latestByThread = new java.util.HashMap<>();
         private long next;
 
-        Rows(TransactionRows nesting, Consumer<RunSample> tap) {
+        Rows(TransactionRows nesting, Consumer<RunSample> tap, boolean threadsOfItsGroup) {
             this.nesting = nesting;
             this.tap = tap;
+            this.threadsOfItsGroup = threadsOfItsGroup;
         }
 
         void identify(RunSample s, String thread, TransactionRows.Nesting parent) {
@@ -363,6 +370,7 @@ public class JtlParser {
         long connectTime;
         long latency;
         int threads;
+        String hostname;
         String message;
         String thread;
         String url;
@@ -381,6 +389,7 @@ public class JtlParser {
          */
         void feed(LiveStatisticsEngine engine, TransactionRows.Nesting parent, Rows rows) {
             RunSample s = toRunSample(parent);
+            s.threadsOfItsGroup = rows.threadsOfItsGroup;
             if (rows.tap != null) {
                 rows.identify(s, thread, parent);
             }
@@ -410,6 +419,7 @@ public class JtlParser {
             s.samples = samples;
             s.errors = errors >= 0 ? errors : null;
             s.threads = threads > 0 ? threads : null;
+            s.hostname = hostname;
             // A transaction row is known by its message; a controller cut off by the test's end has none and stays a
             // request that still nests its requests (TransactionRows)
             s.kind = LiveStatisticsEngine.isTransactionRow(message) ? RunSample.Kind.TRANSACTION : RunSample.Kind.REQUEST;

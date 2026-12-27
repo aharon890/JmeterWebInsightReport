@@ -402,6 +402,43 @@ class ThymeleafReportRendererTest {
         assertTrue(th.group(1).contains("Aggregate Report"), th.group(1));
     }
 
+    /** F-290: the engines' threads could not be added up, so the page shows no number, and says why. */
+    @Test
+    void enginesThatAreNotToldApartHaveNoMaxThreads() throws Exception {
+        String known = renderWithData(createReportDataWithSamplers());
+        assertFalse(known.contains("id=\"enginesNote\""), "the note is for such a run alone");
+
+        ReportData data = createReportDataWithSamplers();
+        data.getMetadata().setTotalThreads(0);
+        data.getMetadata().setTotalThreadsKnown(false);
+        data.getTimeSeries().forEach(b -> b.setActiveThreads(0));
+        String html = renderWithData(data);
+
+        String card = html.substring(0, html.indexOf(">Max Threads</div>"));
+        assertEquals("N/A", card.substring(card.lastIndexOf("card-value\">") + 12).replaceAll("(?s)<.*", ""), "the card");
+        String note = html.substring(html.indexOf("id=\"enginesNote\""));
+        note = note.substring(note.indexOf('>') + 1, note.indexOf("</p>")).trim();
+        assertTrue(note.contains("jmeter.save.saveservice.hostname=true"), "how to tell them apart: " + note);
+        String payload = html.replace("\\\"", "\"");
+        assertTrue(payload.contains("\"maxThreads\":null"), "the page's judge has no number either");
+        assertTrue(payload.contains("\"activeThreads\":[null,null,null]"), "and there is no line");
+    }
+
+    /** F-290: several computers whose samples do not show that they ran together. There is a number, and the page says which. */
+    @Test
+    void computersNotShownToRunTogetherHaveANote() throws Exception {
+        ReportData data = createReportDataWithSamplers();
+        assertFalse(renderWithData(data).contains("id=\"computersNote\""), "the note is for such a file alone");
+        data.getMetadata().setComputersApart(true);
+        String html = renderWithData(data);
+        String card = html.substring(0, html.indexOf(">Max Threads</div>"));
+        assertEquals(String.valueOf(data.getMetadata().getTotalThreads()),
+                card.substring(card.lastIndexOf("card-value\">") + 12).replaceAll("(?s)<.*", ""), "the card");
+        assertTrue(html.contains("id=\"computersNote\">The samples name several computers (Hostname) but do not show"), "the note");
+        data.getMetadata().setTotalThreadsKnown(false);
+        assertFalse(renderWithData(data).contains("id=\"computersNote\""), "one note, not two");
+    }
+
     @Test
     void render_labelsA2xxErrorAsNonProtocolAndSuppressesItsMeaninglessMessage() throws Exception {
         ReportData data = createReportDataWithSamplers();

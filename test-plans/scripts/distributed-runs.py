@@ -14,7 +14,7 @@ never the expected value.
         Under WIR_ROBUSTNESS_PLANT=lose-row each engine's file is read less its first row.
 
     distributed-runs.py check N26|N27 <run dir> <threads> <loops>
-        Prints one line a check, tab-separated: case, sub-case, PASS|FAIL|KNOWN, note; the runner reads the
+        Prints one line a check, tab-separated: case, sub-case, PASS|FAIL, note; the runner reads the
         FAIL lines. A check that compared nothing is a FAIL, never a PASS. It reads what run-error-tests.sh left in <run dir>:
         the files above, ref-a.csv, ref-b.csv and ref-controller.csv (the referee's tables), *.referee.txt (the
         summary line of each referee_check), console.log and jmeter.log (the controller's), g/report.html,
@@ -32,12 +32,6 @@ import os
 import re
 import sys
 
-# A known difference: the case stays green while today's behaviour is seen,
-# says so, and FAILs the day it changes (the known-difference pattern of run-family-fh-tests.sh H12). Empty the marker
-# once the difference is gone. WIR_ROBUSTNESS_PLANT=known-gone reads it as gone.
-KNOWN = {
-    'max-threads-one-engine': 'C-0340',  # Max Threads is the busiest engine's count, not every engine's together
-}
 PLANT = os.environ.get('WIR_ROBUSTNESS_PLANT', '')
 RUN_DATA = 'report-run-data.jsonl.gz'   # what webinsight.report.rundata=true writes beside report.html
 KILL_AT = 150   # N27 kills engine b once it wrote this many rows of its own
@@ -45,15 +39,6 @@ KILL_AT = 150   # N27 kills engine b once it wrote this many rows of its own
 
 def out(case, sub, status, note):
     print('%s\t%s\t%s\t%s' % (case, sub, status, ' '.join(str(note).split())))
-
-
-def known(key, seen):
-    """KNOWN or GONE when the marker is set, NONE when empty; known-gone reads every difference as gone."""
-    if PLANT == 'known-gone':
-        seen = False
-    if not KNOWN.get(key):
-        return 'NONE'
-    return 'KNOWN' if seen else 'GONE'
 
 
 def read_text(path):
@@ -301,24 +286,16 @@ def check_n26(run, threads, loops):
     ids = [run_id(os.path.join(run, d, 'report.json')) for d in ('listener', 'g')]
     out('N26', 'run-id', 'PASS' if ids[0] and ids[0] == ids[1] else 'FAIL',
         'the listener\'s report is run %s, the -g report of the controller\'s file run %s' % (ids[0], ids[1]))
-    # Max Threads: every engine's threads together, as the docs count every thread group together
+    # Max Threads: every engine's threads together, in both reports (F-290: it was the busiest engine's alone)
     want = peak_together([os.path.join(run, 'engine-a.read.csv'), os.path.join(run, 'engine-b.read.csv')])
     each = [peak_each(os.path.join(run, 'engine-%s.read.csv' % e)) for e in ('a', 'b')]
-    shown = tile(os.path.join(run, 'g', 'report.html'), 'Max Threads')
-    if want is None or shown is None or None in each:
+    shown = [tile(os.path.join(run, d, 'report.html'), 'Max Threads') for d in ('listener', 'g')]
+    if want is None or None in shown or None in each:
         out('N26', 'max-threads', 'FAIL', 'no Max Threads tile or no thread counts to compare')
     else:
-        seen = shown == str(max(each)) and want > max(each)
-        k = known('max-threads-one-engine', seen)
-        what = ('the -g page\'s Max Threads tile reads %s; the engines ran %d and %d, %d at once together'
-                % (shown, each[0], each[1], want))
-        if k == 'KNOWN':
-            out('N26', 'max-threads', 'KNOWN', 'known: %s, %s' % (KNOWN['max-threads-one-engine'], what))
-        elif k == 'GONE':
-            out('N26', 'max-threads', 'FAIL', what + ': the known difference is gone, empty KNOWN '
-                'max-threads-one-engine and expect every engine together')
-        else:
-            out('N26', 'max-threads', 'PASS' if shown == str(want) else 'FAIL', what)
+        out('N26', 'max-threads', 'PASS' if shown == [str(want)] * 2 else 'FAIL',
+            'the Max Threads tile reads %s on the listener\'s page and %s on the -g page; the engines ran %d and %d, '
+            '%d at once together' % (shown[0], shown[1], each[0], each[1], want))
 
 
 def check_n27(run, threads, loops):

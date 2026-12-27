@@ -62,7 +62,8 @@
           "description": "Since 1.1, optional: the statistics the tool's summary lists for a trend (k6's options.summaryTrendStats), such as avg, med, p(95), p(99).",
           "type": "array",
           "items": {"type": "string"}
-        }
+        },
+        "enginesKnown": {"description": "Since 1.2, optional: true when the producer knows which engine ran each sample, as the listener does. A sample without an engine ran on the computer that started the run.", "type": "boolean"}
       }
     },
     "sample": {
@@ -94,7 +95,10 @@
         "sentBytes": {"type": "integer", "minimum": 0},
         "latency": {"type": "integer"},
         "connect": {"type": "integer"},
-        "threads": {"description": "Active threads when it ended (JMeter's allThreads).", "type": "integer", "minimum": 0},
+        "threads": {"description": "Active threads when it ended (JMeter's allThreads), in the engine that ran it.", "type": "integer", "minimum": 0},
+        "engine": {"description": "Since 1.2, optional: the remote engine that ran it, by JMeter's name for it. The threads of the engines are added up.", "type": "string"},
+        "hostname": {"description": "Since 1.2, optional: a results file's Hostname column, the computer its engine ran on. Computers that ran together are added up; one computer may run several engines.", "type": "string"},
+        "threadsOfItsGroup": {"description": "Since 1.2, optional: true when threads counts the sample's thread group alone (JMeter's grpThreads), as in a results file without allThreads.", "type": "boolean"},
         "url": {"type": "string"},
         "method": {"type": "string"},
         "timings": {

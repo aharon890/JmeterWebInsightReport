@@ -45,11 +45,11 @@ report and over a refused payload it says NOT JUDGED, and a sentence says which.
 | **Total Samples** | Integer count of all requests | Formatted with comma separators (e.g., 6,654) |
 | **Error Rate** | Percentage of failed requests | Card background turns red when errors > 0 |
 | **Duration** | Test execution time | Human-readable: "150ms" under a second, "32.6s" under a minute, then "2m 11s", "1h 5m 30s" |
+| **Max Threads** | Peak concurrent threads | Maximum active thread count during test, every [engine of a distributed run](../FEATURES.md#distributed-testing) together. N/A, with a note under the cards, when the run has several engines that the data does not tell apart |
 
 Total Samples and Error Rate count the whole run per sample, as JMeter's Aggregate Report in the
 test plan counts its TOTAL: a Transaction Controller's children are inside it, so they are left out,
 and a name that also runs inside a transaction counts its runs on its own.
-| **Max Threads** | Peak concurrent threads | Maximum active thread count during test |
 
 ### Row 2 — Statistical Metrics (visible when data available)
 
@@ -104,7 +104,7 @@ A line chart showing response time trends per sampler during the test.
   time chart (see [Timeline](03-Timeline-Tab.md#threshold-lines-are-rules))
 
 **Max Active Threads overlay:** A dashed line showing the most threads running in each window, all
-thread groups together (right Y-axis), as the Max Threads tile counts them; above 1 s a window takes
+thread groups and engines together (right Y-axis), as the Max Threads tile counts them; above 1 s a window takes
 its seconds' maximum. JMeter's Active Threads Over Time draws one line per thread group, each its mean
 over the window — it has no all-groups line, so this one is named for what it shows.
 

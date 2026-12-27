@@ -487,7 +487,7 @@ public final class MetricRef {
             case "totalSamples": return overall.getTotalSamples();
             case "errorRate":    return overall.getErrorRate();
             case "duration":     return overall.getDurationSeconds();
-            case "maxThreads":   return overall.getMaxThreads();
+            case "maxThreads":   return overall.isMaxThreadsKnown() ? overall.getMaxThreads() : Double.NaN;
             case "mean":         return overall.getMean();
             case "throughput":   return overall.getThroughput();
             case "apdex":        return overall.getApdex();

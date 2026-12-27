@@ -53,6 +53,7 @@ class RunDataSchemaTest {
         h.timeResolution = "s";
         h.notMeasured.addAll(List.of("bytes", "sentBytes", "latency", "connect", "user", "iteration"));
         h.trendStatistics = List.of("avg", "min", "med", "max", "p(90)", "p(95)", "p(99)", "count");
+        h.enginesKnown = true;
         RunSample s = new RunSample("Login", 1_795_452_359_384L, 41, false);
         s.id = "s1";
         s.parent = "t1";
@@ -73,6 +74,9 @@ class RunDataSchemaTest {
         s.latency = 12L;
         s.connect = 13L;
         s.threads = 1;
+        s.engine = "10.0.0.1:1099";
+        s.hostname = "load-1";
+        s.threadsOfItsGroup = true;
         s.url = "http://x/login";
         s.method = "POST";
         for (String part : ToolMeasures.TIMING_PARTS) {

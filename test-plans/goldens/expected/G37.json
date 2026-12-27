@@ -1,0 +1,214 @@
+{
+  "testName": "JMeter Web Insight Report",
+  "status": "FAIL",
+  "assertsEvaluated": true,
+  "duration": 3134,
+  "window": {
+    "start": "2026-12-22T23:41:48.198Z",
+    "end": "2026-12-22T23:41:51.332Z",
+    "startMillis": 1797982908198,
+    "endMillis": 1797982911332
+  },
+  "totalSamples": 210,
+  "totalErrors": 0,
+  "errorRate": 0.0,
+  "samplers": [
+    {
+      "name": "alpha-wait",
+      "sampleCount": 150,
+      "mean": 100.79,
+      "p95": 102.0,
+      "p99": 102.0,
+      "errorRate": 0.0,
+      "throughput": 47.86,
+      "apdex": 1.0,
+      "errorCount": 0,
+      "min": 100.0,
+      "median": 101.0,
+      "p90": 101.0,
+      "max": 102.0,
+      "receivedKbPerSec": 0.09,
+      "sentKbPerSec": 0.0,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 100.79333333333334,
+        "throughput": 47.86215698787492,
+        "receivedKbPerSec": 0.0934807753669432
+      }
+    },
+    {
+      "name": "beta-wait",
+      "sampleCount": 60,
+      "mean": 100.73,
+      "p95": 101.0,
+      "p99": 102.0,
+      "errorRate": 0.0,
+      "throughput": 19.22,
+      "apdex": 1.0,
+      "errorCount": 0,
+      "min": 100.0,
+      "median": 101.0,
+      "p90": 101.0,
+      "max": 102.0,
+      "receivedKbPerSec": 0.04,
+      "sentKbPerSec": 0.0,
+      "isTransactionController": false,
+      "exact": {
+        "mean": 100.73333333333333,
+        "throughput": 19.224607497596924,
+        "receivedKbPerSec": 0.03754806151874399
+      }
+    }
+  ],
+  "total": {
+    "sampleCount": 210,
+    "errorCount": 0,
+    "errorRate": 0.0,
+    "mean": 100.78,
+    "min": 100.0,
+    "median": 101.0,
+    "p90": 101.0,
+    "p95": 102.0,
+    "p99": 102.0,
+    "max": 102.0,
+    "throughput": 67.01,
+    "receivedKbPerSec": 0.13,
+    "sentKbPerSec": 0.0,
+    "exact": {
+      "mean": 100.77619047619048,
+      "throughput": 67.00701978302489,
+      "receivedKbPerSec": 0.13087308551372048
+    }
+  },
+  "assertViolations": [
+    {
+      "sampler": "Whole run",
+      "scope": "overall",
+      "status": "FAIL"
+    }
+  ],
+  "gate": {
+    "status": "FAIL",
+    "declared": 3,
+    "evaluated": 3,
+    "passed": 2,
+    "warned": 0,
+    "failed": 1,
+    "notJudged": {
+      "total": 0,
+      "disabled": 0,
+      "noMatch": 0,
+      "noValue": 0,
+      "invalidRule": 0,
+      "sourceFailed": 0,
+      "lowCoverage": 0,
+      "loadNotAchieved": 0,
+      "tooFewPoints": 0
+    }
+  },
+  "assertions": [
+    {
+      "id": "load-applied",
+      "description": "7 threads ran, not below 7: PASS",
+      "target": "Whole run",
+      "targetKind": "overall",
+      "metric": "maxThreads",
+      "unit": "",
+      "status": "PASS",
+      "matched": 1,
+      "attainment": {
+        "actual": 7.0,
+        "failThreshold": 7.0,
+        "consumed": 1.0,
+        "breached": false
+      },
+      "results": [
+        {
+          "sampler": "Whole run",
+          "actual": 7.0,
+          "status": "PASS"
+        }
+      ],
+      "fail": {
+        "lt": 7.0
+      },
+      "criteria": "fail < 7"
+    },
+    {
+      "id": "load-not-above",
+      "description": "7 is not above 7: PASS",
+      "target": "Whole run",
+      "targetKind": "overall",
+      "metric": "maxThreads",
+      "unit": "",
+      "status": "PASS",
+      "matched": 1,
+      "attainment": {
+        "actual": 7.0,
+        "failThreshold": 7.0,
+        "consumed": 1.0,
+        "breached": false
+      },
+      "results": [
+        {
+          "sampler": "Whole run",
+          "actual": 7.0,
+          "status": "PASS"
+        }
+      ],
+      "fail": {
+        "gt": 7.0
+      },
+      "criteria": "fail > 7"
+    },
+    {
+      "id": "load-on-the-limit",
+      "description": "7 is on gte 7: FAIL",
+      "target": "Whole run",
+      "targetKind": "overall",
+      "metric": "maxThreads",
+      "unit": "",
+      "status": "FAIL",
+      "matched": 1,
+      "attainment": {
+        "actual": 7.0,
+        "failThreshold": 7.0,
+        "consumed": 1.0,
+        "breached": true
+      },
+      "results": [
+        {
+          "sampler": "Whole run",
+          "actual": 7.0,
+          "status": "FAIL",
+          "predicate": "gte",
+          "threshold": 7.0
+        }
+      ],
+      "fail": {
+        "gte": 7.0
+      },
+      "criteria": "fail ≥ 7"
+    }
+  ],
+  "artifacts": {
+    "outputDirectory": "<outputDir>",
+    "html": {
+      "path": "G37-report.html",
+      "outcome": "WRITTEN"
+    },
+    "json": {
+      "path": "G37-report.json",
+      "outcome": "WRITTEN"
+    },
+    "xml": {
+      "path": "G37-report.xml",
+      "outcome": "PLANNED"
+    },
+    "data": {
+      "path": "G37-report-data.js",
+      "outcome": "SKIPPED",
+      "detail": "inline"
+    }
+  }
+}

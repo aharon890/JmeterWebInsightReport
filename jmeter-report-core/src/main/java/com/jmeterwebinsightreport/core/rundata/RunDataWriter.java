@@ -79,6 +79,9 @@ public final class RunDataWriter implements Closeable {
             }
             gen.writeEndArray();
         }
+        if (h.enginesKnown) {
+            gen.writeBooleanField("enginesKnown", true);
+        }
         end();
     }
 
@@ -123,7 +126,12 @@ public final class RunDataWriter implements Closeable {
         number("connect", s.connect);
         if (s.threads != null) {
             gen.writeNumberField("threads", s.threads);
+            if (s.threadsOfItsGroup) {
+                gen.writeBooleanField("threadsOfItsGroup", true);
+            }
         }
+        string("engine", s.engine == null || s.engine.isEmpty() ? null : s.engine);
+        string("hostname", s.hostname);
         string("url", s.url);
         string("method", s.method);
         if (s.timings != null && !s.timings.isEmpty()) {
