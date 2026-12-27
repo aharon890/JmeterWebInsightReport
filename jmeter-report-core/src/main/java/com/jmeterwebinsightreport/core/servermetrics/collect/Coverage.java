@@ -288,8 +288,8 @@ public final class Coverage {
 
     /**
      * The most common gap between consecutive timestamps, which ascend: the smaller on a tie, and 0
-     * when there is no gap above 0. The one rule for an export's period ({@code Conversion.period})
-     * and a series' spacing ({@link #spacingMillis}), so the two cannot disagree.
+     * when there is no gap above 0. The one rule for a series' spacing ({@link #spacingMillis}) and for an
+     * export's period where its rows tell it ({@code Conversion.period}), so the two cannot disagree.
      */
     static long mostCommonSpacing(Iterable<Long> ascending) {
         return spacingCounts(ascending)[0];

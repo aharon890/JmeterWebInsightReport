@@ -766,7 +766,8 @@ when the two disagree.
   `--scrape-interval` or `--rate-window`, and filled the same way in an assert's own
   query; the payload records it as `rateWindow` when it is not `1m`, and the report and the page fill from it. The
   catalogue's counts in `/min` (restarts, deadlocks, GC pauses) are divided back to one minute,
-  `increase(x[4m]) * 60 / 240`, and never taken over less than one. `--env NAME`
+  `increase(x[4m]) * 60 / 240`, and never taken over less than one; from another tool's export they are the events
+  its rows hold in the 60 seconds before each. `--env NAME`
   picks the `serverMetrics.environments` entry `${env.*}` placeholders are resolved from (default:
   the file's `defaultEnv`), `--max-wait` sets how long a source may take to settle (default `10m`),
   and `--no-wait` takes what the sources hold now. Connection details are never in the file.

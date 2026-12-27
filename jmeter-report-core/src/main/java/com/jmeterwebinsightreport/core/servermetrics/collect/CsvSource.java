@@ -266,8 +266,9 @@ public final class CsvSource implements SeriesSource {
             // run is the difference from the row before it, which the window drops.
             TreeMap<Long, Double> rows = readAs == null ? e.getValue()
                     : readAs.perMinute() ? Conversion.countInTheMinute(e.getValue(), readAs.kind(), readAs.scale(),
-                            source.stepMillis(), runStart, runEnd)
-                    : Conversion.toCatalogueUnit(e.getValue(), readAs.kind(), readAs.scale(), source.stepMillis());
+                            source.stepMillis(), source.stepFrom(), runStart, runEnd)
+                    : Conversion.toCatalogueUnit(e.getValue(), readAs.kind(), readAs.scale(), source.stepMillis(),
+                            source.stepFrom());
             List<ServerMetricsPayload.Point> points = new ArrayList<>();
             for (Map.Entry<Long, Double> p : rows.entrySet()) {
                 long ts = p.getKey() + source.clockOffsetMs();

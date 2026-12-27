@@ -261,7 +261,7 @@ How a value is converted, by the kind of number the tool hands over:
 | `gauge` | Used as it is |
 | `rate` | Already per second; used as it is |
 | `counter` | A raw cumulative count, turned into a rate per second between consecutive values and stamped at the later one. A drop is a restart, counted from zero; the first value gives no point, and a gap is skipped. It is converted before the run's window is applied, so the run's first rate comes from the row just before the run |
-| `sum-per-period` | Divided by the export's period: the most common spacing between an instance's rows, or `--step` for an instance with one row |
+| `sum-per-period` | Divided by the export's period: the spacing an instance's rows keep, or `--step` where they keep none, as one row alone does |
 
 Then the value is multiplied by the **scale**: 100 for a 0–1 fraction the catalogue reads as %, 0.001 for
 milliseconds read as seconds.
@@ -270,22 +270,34 @@ milliseconds read as seconds.
 and is counted: each row reads what the rows of the 60 seconds before it hold together, so one deadlock reads 1 at a
 row every 10, 15, 30 or 60 seconds. What follows from that:
 
-- What ended before the run is not the run's. A row of the run's first minute reads the 60 seconds behind it, the time
-  before the run included, but never more than the run's first minute held (or the whole run, if that is shorter). So a
-  steady count reads the same from the first row on, and a burst lasts a minute wherever it falls.
+- **The run's first minute.** Each row counts the events of the 60 seconds before it. In the run's first minute that
+  reaches back before the run, but a row never reads more than the run's first minute itself held. So a steady count reads
+  the same from the first row on, and an event before the run never raises the highest number, but it can make a number
+  the run reaches itself begin earlier: one deadlock 15 seconds before the run and one at 45 seconds read 1 from the run's
+  start to 100 seconds.
 - **Export from at least a minute before the run.** A file that begins with the run doesn't hold the time before it, and
   its rows of the first minute read the pace since the file began, again never more than that minute held. Two events, at
-  5 and at 35 seconds, then read 2 from the first of them on, and 1 and later 2 with the minute before in the file. A file
-  that leaves out the periods with no event begins, for this, at its first row.
+  5 and at 35 seconds, then read 2 from the first of them on, and 1 and later 2 with the minute before in the file. And the
+  first row of a running total has nothing before it to count from: a deadlock at 3 seconds is not seen in a file whose
+  first row is at 7.
+- **Give `--step` when the file leaves out the periods with no event** (or have them written as 0). The rows of such a file
+  are as far apart as its events, so only `--step` says how long a period is: the `60` of Datadog's `.rollup(sum, 60)`.
+  Keep it when `wir-collect` says that the points are further apart. Without it the period is a guess: the distance
+  between the events where it is always the same, else 15 seconds. In the first minute such a file begins at its first row.
 - A gap in the rows of a rate or a sum counts as no event. A running total has the gap's events in the next row, spread
   evenly over the gap.
 - An event counts for the minute after it, so one in the last minute of the ramp-up is still in the first judged rows.
-- With rows a minute apart, a short burst that falls across two of them reads as two halves. Export the tool's own
-  rows where you can.
+- The run's first row holds its own time before the run too. With a row a minute, the first at 1 second of the run, a
+  deadlock 50 seconds before the run reads 1.
+- A run shorter than a minute reads what it held: a steady 12 a minute reads 8 in a run of 30 seconds with a row every 10.
+- With rows a minute apart, a short burst that falls across two of them reads as two halves. Rows that don't divide a
+  minute (every 40, 45 or 50 seconds) are shared out by their length, so two bursts of 10, 65 seconds apart, read 15 at a
+  row every 40. Export the tool's own rows where you can.
 - With rows more than a minute apart, the number is the average minute between two of them: the file holds no better one.
 
 > **From 5.2.1 or earlier:** the growth between two rows was multiplied up to a minute, so one deadlock read 6 at a row
-> every 10 seconds, 4 at 15 and 2 at 30. Collect again to judge an old export by the count.
+> every 10 seconds, 4 at 15 and 2 at 30. Collect again to judge an old export by the count. An event in the last minute of
+> a ramp-up that is left out can now fail "more than 0", as it does with Prometheus; 5.2.1 passed it.
 
 A custom assert's `query` is never one of a tool's names: it is looked up and read exactly as
 without `--from`. The payload records the tool on the source and, on every series read under the
@@ -412,7 +424,7 @@ CSV**. It is long, one row per point, but its columns have their own names (`_ti
 
 ```bash
 influx query --raw 'from(bucket: "telegraf")
-  |> range(start: 2026-10-02T14:00:00Z, stop: 2026-10-02T15:00:00Z)
+  |> range(start: 2026-10-02T13:59:00Z, stop: 2026-10-02T15:00:00Z)
   |> filter(fn: (r) => r._measurement == "postgresql" and r._field == "numbackends")
   |> filter(fn: (r) => r.host == "orders-db" and r.db == "orders")' > influx.csv
 
@@ -421,6 +433,8 @@ influx query --raw 'from(bucket: "telegraf")
        --component orders-db
 ```
 
+- **The range begins a minute before the run** (14:00 to 15:00 here): under `--from`, a count per minute reads the 60
+  seconds before each row, and a running total needs a row to count from.
 - **`--csv-columns SPEC`** names the file's column for each of the reader's own, as `key=column`
   pairs: `time`, `component`, `metric`, `instance`, `value`. A key not given keeps its own name, and a
   column is matched as a header always is, trimmed and in any case. `metric=_measurement+_field` joins
@@ -477,7 +491,7 @@ influxdb3 query --database telegraf --format csv \
   "SELECT time, 'postgresql.numbackends' AS metric, host AS instance, numbackends AS value
      FROM postgresql
     WHERE host = 'orders-db' AND db = 'orders'
-      AND time >= '2026-10-02T14:00:00Z' AND time < '2026-10-02T15:00:00Z'" > influx3.csv
+      AND time >= '2026-10-02T13:59:00Z' AND time < '2026-10-02T15:00:00Z'" > influx3.csv
 
 ./scripts/wir-collect.sh --jtl results.jtl --annotations report-annotations.json --out server-metrics.json \
        --csv influx3.csv --component orders-db --time-zone UTC
@@ -485,6 +499,7 @@ influxdb3 query --database telegraf --format csv \
 
 - **`--time-zone UTC` is required.** InfluxDB 3 writes `time` in UTC with no zone
   (`2025-01-20T17:01:40.690067`), and a zone-less time is refused unless told — never guessed.
+- **The `WHERE` begins a minute before the run**, as above.
 - **`--component`** stands in for the component column the result does not have, for a file whose
   asserts are all on that component, as above.
 - **One row per instance per time**, as above: `db = 'orders'` keeps one database's rows. Without it,
@@ -580,7 +595,7 @@ process.stdout.write(rows.join('\n') + '\n');
 
 ```bash
 aws cloudwatch get-metric-data --metric-data-queries file://cloudwatch-queries.json \
-    --start-time 2026-10-02T14:00:00Z --end-time 2026-10-02T15:00:00Z \
+    --start-time 2026-10-02T13:59:00Z --end-time 2026-10-02T15:00:00Z \
     --scan-by TimestampAscending --output json > cloudwatch.json
 node cloudwatch-to-csv.js cloudwatch.json > cloudwatch.csv
 
@@ -590,7 +605,7 @@ node cloudwatch-to-csv.js cloudwatch.json > cloudwatch.csv
 
 ```text
 time,component,metric,instance,value
-2026-10-02T14:00:00+00:00,web,AWS/EC2:StatusCheckFailed,i-0abc12345def67890,0
+2026-10-02T13:59:00+00:00,web,AWS/EC2:StatusCheckFailed,i-0abc12345def67890,0
 ```
 
 - **The label is the mapping.** CloudWatch hands each query's `Label` back with its points; `|`
@@ -599,9 +614,10 @@ time,component,metric,instance,value
   `"ReturnData": false` only feeds an expression and writes no rows. A query left without a label
   gets CloudWatch's default one, and the script stops on it, naming the query.
 - **The times are read as written.** The CLI version 2 prints a timestamp in ISO 8601 with its offset
-  (`2026-10-02T14:00:00+00:00`; `cli_timestamp_format = iso8601` is its default), which `--csv` reads
-  as it stands. `--start-time` is inclusive and `--end-time` exclusive: give the run's window. The CLI
-  fetches every page of a long answer itself.
+  (`2026-10-02T13:59:00+00:00`; `cli_timestamp_format = iso8601` is its default), which `--csv` reads
+  as it stands. `--start-time` is inclusive and `--end-time` exclusive: give the run's window (14:00 to
+  15:00 here), beginning one period before it, a minute at least. The CLI fetches every page of a long
+  answer itself.
 - **`--step` is the period**, and one collection has one: 60 s here, because status checks and
   `AWS/EBS` are 1-minute data. `cpu.credit.balance` is 5-minute data whatever the monitoring, so a
   file that asserts on it is exported with `"Period": 300` throughout and collected at `--step 300s`.
@@ -631,7 +647,7 @@ them as the long CSV. One request per metric, written for what the catalogue's n
 ```bash
 curl -s -G "https://api.datadoghq.com/api/v1/query" \
      -H "Accept: application/json" -H "Authorization: Bearer ${DD_BEARER_TOKEN}" \
-     --data-urlencode "from=1790949600" --data-urlencode "to=1790953200" \
+     --data-urlencode "from=1790949540" --data-urlencode "to=1790953200" \
      --data-urlencode "query=max:postgresql.percent_usage_connections{host:orders-db} by {host}.rollup(max, 60)" \
      > connections.json
 node datadog-to-csv.js orders-db postgresql.percent_usage_connections=connections.json > datadog.csv
@@ -664,13 +680,14 @@ process.stdout.write(rows.join('\n') + '\n');
 
 ```text
 time,component,metric,instance,value
-1790949600000,orders-db,postgresql.percent_usage_connections,host:orders-db,0.4
+1790949540000,orders-db,postgresql.percent_usage_connections,host:orders-db,0.4
 ```
 
 - **The host is your site's**: `api.datadoghq.com` for an account on `app.datadoghq.com`,
   `api.datadoghq.eu` for `app.datadoghq.eu`; Datadog's API reference lists one per site. The token is
   a personal or service access token with the `timeseries_query` permission.
-- **`from` and `to` are the run's window in seconds since the epoch** (14:00 to 15:00 UTC here). Each
+- **`from` and `to` are the run's window in seconds since the epoch, begun a minute before it** (13:59 to
+  15:00 UTC here, for a run from 14:00). Each
   point comes back as `[milliseconds, value]`, and the script writes the milliseconds as the time,
   which `--csv` reads as epoch milliseconds. The script leaves out a point whose value is `null`: a
   gap, never a zero.

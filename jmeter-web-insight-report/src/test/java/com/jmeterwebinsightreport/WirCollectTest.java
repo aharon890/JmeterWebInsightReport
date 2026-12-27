@@ -1136,6 +1136,19 @@ class WirCollectTest {
         assertEquals("orders-db/up points are 7.5s apart but --step is 1s - coverage counts 1s slots; pass --step 7.5s",
                 WirCollect.spacingWarning("orders-db/up", every.apply(7_500), 1_000));
 
+        // F-700: events a minute, from a rate or a sum: rows as far apart as the events are no coarser export, and
+        // the wider step would spread each event over it. A raw total has a row for every period.
+        String count = "orders-db/up points are 180s apart but --step is 10s - coverage counts 10s slots; pass --step 180s,"
+                + " or keep 10s if the file leaves out the periods with no event";
+        s.setReadAs(new ServerMetricsPayload.ReadAs("datadog", "postgresql.deadlocks", "rate", 60));
+        assertEquals(count, WirCollect.spacingWarning("orders-db/up", every.apply(180_000), 10_000));
+        s.setReadAs(new ServerMetricsPayload.ReadAs("datadog", "oom_kill.oom_process.count", "sum-per-period", 60));
+        assertEquals(count, WirCollect.spacingWarning("orders-db/up", every.apply(180_000), 10_000));
+        s.setReadAs(new ServerMetricsPayload.ReadAs("telegraf", "postgresql.deadlocks", "counter", 60));
+        assertEquals("orders-db/up points are 180s apart but --step is 10s - coverage counts 10s slots; pass --step 180s",
+                WirCollect.spacingWarning("orders-db/up", every.apply(180_000), 10_000));
+        s.setReadAs(null);
+
         // Above the step and within 1.5 x it, said when it cost the series coverage: 20 s rows, a common
         // panel interval, in 15 s slots cover three slots in four - 75%, PARTIAL (spec 007: the collector
         // writes no INSUFFICIENT; a series it found short is PARTIAL), for a reason no other line gives.

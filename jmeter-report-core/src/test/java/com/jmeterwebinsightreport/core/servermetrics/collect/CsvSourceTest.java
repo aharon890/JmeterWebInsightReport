@@ -812,13 +812,14 @@ class CsvSourceTest {
     @Test
     void aSumPerPeriodIsReadByTheExportsPeriod() throws Exception {
         // CloudWatch at a 30 s period: a minute holds two of its rows, 600 and 1200 (the first row
-        // has 600 in the 30 s the file holds, 1200 a minute), then 1200 and 300. Read by the
-        // step (15 s) instead of the rows' own spacing, it would hold four.
+        // has 600 in the 30 s the file holds, 1200 a minute), then 1200 and 0. Read by the
+        // step (15 s) instead of the rows' own spacing, it would hold four. The row of 0 shows that
+        // the file writes its empty periods, so the step can't be the period (F-700).
         long t = WINDOW.getStart();
         ServerMetricsPayload p = collectFrom("cloudwatch", t + ",web,Requests,,600\n"
-                + (t + 30_000) + ",web,Requests,,1200\n" + (t + 60_000) + ",web,Requests,,300\n", shopKpi("requests"));
+                + (t + 30_000) + ",web,Requests,,1200\n" + (t + 60_000) + ",web,Requests,,0\n", shopKpi("requests"));
         ServerMetricsPayload.SeriesRecord requests = seriesOf(p, "web", "requests");
-        assertEquals(java.util.Arrays.asList(1200.0, 1800.0, 1500.0), values(requests));
+        assertEquals(java.util.Arrays.asList(1200.0, 1800.0, 1200.0), values(requests));
         assertEquals("sum-per-period", requests.getReadAs().getKind());
     }
 

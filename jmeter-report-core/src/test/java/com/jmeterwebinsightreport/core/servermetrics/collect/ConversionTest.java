@@ -1,5 +1,6 @@
 package com.jmeterwebinsightreport.core.servermetrics.collect;
 
+import com.jmeterwebinsightreport.core.servermetrics.ServerSource;
 import com.jmeterwebinsightreport.core.servermetrics.catalogue.ToolName;
 import org.junit.jupiter.api.Test;
 
@@ -28,7 +29,7 @@ class ConversionTest {
     }
 
     private static Map<Long, Double> convert(TreeMap<Long, Double> rows, ToolName.Kind kind, double scale) {
-        return Conversion.toCatalogueUnit(rows, kind, scale, STEP);
+        return Conversion.toCatalogueUnit(rows, kind, scale, STEP, null);
     }
 
     @Test
@@ -73,7 +74,7 @@ class ConversionTest {
     }
 
     private static Map<Long, Double> minute(TreeMap<Long, Double> rows, ToolName.Kind kind, long runStart) {
-        return Conversion.countInTheMinute(rows, kind, 60, STEP, runStart, Long.MAX_VALUE);
+        return Conversion.countInTheMinute(rows, kind, 60, STEP, null, runStart, Long.MAX_VALUE);
     }
 
     /** F-700: a count per minute is what the last minute of rows holds, not one row's growth multiplied up. */
@@ -112,7 +113,7 @@ class ConversionTest {
         // A run of 30 s: no more than it held, and nothing of what came after it. 1 in the first 15 s is 4 a minute.
         assertEquals(rows(0, 4, 15_000, 6, 30_000, 6, 45_000, 12, 60_000, 62),
                 Conversion.countInTheMinute(rows(-15_000, 0, 0, 1, 15_000, 3, 30_000, 6, 45_000, 12, 60_000, 63),
-                        ToolName.Kind.COUNTER, 60, STEP, 0, 30_000));
+                        ToolName.Kind.COUNTER, 60, STEP, null, 0, 30_000));
     }
 
     @Test
@@ -123,8 +124,10 @@ class ConversionTest {
         // Rows 5 minutes apart: the average minute of each, as a rate times 60 is.
         assertEquals(rows(300_000, 2.4, 600_000, 0),
                 minute(rows(0, 0, 300_000, 12, 600_000, 12), ToolName.Kind.COUNTER, 0));
-        assertEquals(rows(0, 120, 300_000, 60), minute(rows(0, 600, 300_000, 300), ToolName.Kind.SUM_PER_PERIOD, 0));
-        assertEquals(rows(0, 120, 300_000, 60), minute(rows(0, 2, 300_000, 1), ToolName.Kind.RATE, 0));
+        assertEquals(rows(0, 120, 300_000, 60, 600_000, 0),
+                minute(rows(0, 600, 300_000, 300, 600_000, 0), ToolName.Kind.SUM_PER_PERIOD, 0));
+        assertEquals(rows(0, 120, 300_000, 60, 600_000, 0),
+                minute(rows(0, 2, 300_000, 1, 600_000, 0), ToolName.Kind.RATE, 0));
     }
 
     @Test
@@ -152,9 +155,67 @@ class ConversionTest {
     @Test
     void aSumPerPeriodTieIsTheSmallerSpacing() {
         // Spacings 60 s and 120 s, once each: 60 s. 120 per 60 s is 2 per second.
-        assertEquals(rows(0, 2, 60_000, 1, 180_000, 4),
-                convert(rows(0, 120, 60_000, 60, 180_000, 240), ToolName.Kind.SUM_PER_PERIOD, 1));
-        assertEquals(60_000L, Conversion.period(rows(0, 1, 60_000, 1, 180_000, 1), STEP));
+        TreeMap<Long, Double> tie = rows(0, 120, 60_000, 60, 180_000, 240);
+        assertEquals(rows(0, 2, 60_000, 1, 180_000, 4), Conversion.toCatalogueUnit(tie, ToolName.Kind.SUM_PER_PERIOD, 1,
+                STEP, ServerSource.STEP_ASSUMED));
+        // Rows that keep no spacing don't tell the period; a step somebody said does.
+        assertEquals(rows(0, 4, 60_000, 2, 180_000, 8), Conversion.toCatalogueUnit(tie, ToolName.Kind.SUM_PER_PERIOD, 1,
+                30_000, ServerSource.STEP_GIVEN));
+    }
+
+    /** F-700: the period is what the rows show, and the step where they show only how far apart the events were. */
+    @Test
+    void thePeriodIsTheRowsOwnOrTheStep() {
+        String given = ServerSource.STEP_GIVEN;
+        String measured = ServerSource.STEP_MEASURED;
+        String assumed = ServerSource.STEP_ASSUMED;
+        // One spacing at least twice and in at least half of the gaps: whatever the step says.
+        TreeMap<Long, Double> kept = rows(0, 1, 20_000, 1, 40_000, 1, 90_000, 1);
+        assertPeriods(20_000, 20_000, kept, given, 15_000);
+        assertPeriods(20_000, 20_000, kept, assumed, 15_000);
+        // Two rows 3 minutes apart, and three that keep no spacing: the step.
+        TreeMap<Long, Double> two = rows(0, 1, 180_000, 1);
+        TreeMap<Long, Double> three = rows(0, 1, 50_000, 1, 180_000, 1);
+        for (String from : new String[] {given, measured, null}) {
+            assertPeriods(10_000, 10_000, two, from, 10_000);
+            assertPeriods(10_000, 10_000, three, from, 10_000);
+        }
+        // Nobody said it: a rate per second takes the rows' word still, a count no more than a minute of it.
+        assertPeriods(15_000, 180_000, two, assumed, 15_000);
+        assertPeriods(15_000, 50_000, three, assumed, 15_000);
+        assertPeriods(60_000, 60_000, rows(0, 1, 60_000, 1), assumed, 15_000);
+        assertPeriods(60_000, 60_000, rows(0, 1, 60_000, 1), null, 0);
+        assertPeriods(59_990, 59_990, rows(0, 1, 59_990, 1, 120_001, 1), assumed, 15_000);
+        assertPeriods(10_000, 10_004, rows(0, 1, 10_004, 1, 20_008, 0), given, 10_000);
+        // A 0 or an empty cell: the file writes the periods with no event, so its rows are its periods.
+        assertPeriods(180_000, 180_000, rows(0, 1, 180_000, 0), given, 10_000);
+        assertPeriods(60_000, 60_000, rows(0, 1, 60_000, null, 180_000, 1), given, 10_000);
+        // As far apart every time: the step the tester gave, if the distance is a whole number of steps.
+        TreeMap<Long, Double> even = rows(0, 1, 180_000, 1, 360_000, 1);
+        assertPeriods(10_000, 180_000, even, given, 10_000);
+        assertPeriods(180_000, 180_000, even, given, 25_000);
+        assertPeriods(180_000, 180_000, even, given, 300_000);
+        assertPeriods(180_000, 180_000, even, measured, 10_000);
+        assertPeriods(180_000, 180_000, rows(0, 1, 180_000, 1, 360_000, 0), given, 10_000);
+    }
+
+    private static void assertPeriods(long count, long perSecond, TreeMap<Long, Double> rows, String stepFrom, long step) {
+        assertEquals(count, Conversion.period(rows, step, stepFrom, true), "a count's, step " + step + " " + stepFrom);
+        assertEquals(perSecond, Conversion.period(rows, step, stepFrom, false), "a sum's per second, step " + step + " " + stepFrom);
+    }
+
+    /** F-700: a tenth of the row, a second at most, is no part of a minute; a millisecond more is its share. */
+    @Test
+    void aRowThatOnlyJustReachesOverTheEdgeIsAllInOrAllOut() {
+        // The row from 0 to 10 s holds 9, and the minute begins that long before its end.
+        double[][] minutes = {{0, 0}, {1_000, 0}, {1_001, 0.9009}, {8_999, 8.0991}, {9_000, 9}, {10_000, 9}};
+        for (double[] m : minutes) {
+            long end = 70_000 - (long) m[0];
+            TreeMap<Long, Double> total = rows(-200_000, 0, 0, 0, 10_000, 9, end, 9);
+            assertEquals(m[1], minute(total, ToolName.Kind.COUNTER, -200_000).get(end), "the minute to " + end);
+        }
+        // A row of 2 minutes gives half, and one 61 s long is the minute.
+        assertEquals(rows(120_000, 6, 181_000, 5), minute(rows(0, 0, 120_000, 12, 181_000, 17), ToolName.Kind.COUNTER, 0));
     }
 
     @Test
@@ -168,6 +229,7 @@ class ConversionTest {
     void aSumPerPeriodOfOneRowFallsBackToTheStep() {
         // One row has no spacing; the source's --step (15 s here) stands in. 30 per 15 s is 2 per second.
         assertEquals(rows(1_000, 2), convert(rows(1_000, 30), ToolName.Kind.SUM_PER_PERIOD, 1));
-        assertEquals(STEP, Conversion.period(rows(1_000, 30), STEP));
+        assertEquals(STEP, Conversion.period(rows(1_000, 30), STEP, null, false));
+        assertEquals(STEP, Conversion.period(rows(1_000, 30), STEP, ServerSource.STEP_ASSUMED, true));
     }
 }

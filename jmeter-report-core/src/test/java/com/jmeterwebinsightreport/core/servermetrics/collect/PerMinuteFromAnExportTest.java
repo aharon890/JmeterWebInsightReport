@@ -16,11 +16,13 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.IntPredicate;
+import java.util.function.IntUnaryOperator;
 import java.util.stream.DoubleStream;
 import java.util.stream.IntStream;
 
@@ -280,6 +282,180 @@ class PerMinuteFromAnExportTest {
         assertEquals(Map.of(10, 0.0, 20, 0.0, 30, 0.0, 40, 1.0, 50, 1.0, 60, 1.0), inTheRun(collect(one, 60, config(one, null, null)), 60));
     }
 
+    /**
+     * An export that leaves out the periods with no event: the distance between two rows is the one between two events,
+     * and not the export's period. Taken for it, one deadlock read 6 (a rate) and one OOM kill 0.2 (a sum). The right
+     * number is a plain count of the events in the 60 s before each row.
+     */
+    @Test
+    void aFileWithoutItsEmptyPeriodsCountsTheEventsAndNotTheirDistance() throws Exception {
+        double[][] files = {
+            {125}, {125, 305}, {125, 175, 305}, {125, 305, 340, 505},
+            // As far from each other every time, as a job that runs by the clock.
+            {125, 305, 485}, {125, 185, 245, 305, 365}, {5, 305}, {185, 185, 185, 425},
+            DoubleStream.concat(DoubleStream.of(twelveAt(5)), DoubleStream.of(twelveAt(185))).toArray(),
+        };
+        StringBuilder wrong = new StringBuilder();
+        for (double[] events : files) {
+            for (String tool : new String[] {"datadog, no empty rows", "cloudwatch, no empty rows"}) {
+                for (int spacing : new int[] {10, 15, 20, 30, 60}) {
+                    for (String stepFrom : new String[] {ServerSource.STEP_GIVEN, null}) {
+                        Export export = new Export(tool, events, spacing, -300, 660);
+                        export.stepFrom = stepFrom;
+                        wrong.append(notAPlainCount(export, 600, Arrays.toString(events)));
+                    }
+                }
+            }
+        }
+        assertEquals("", wrong.toString());
+    }
+
+    /** The same with no step said: 15 s stands in, as often as Datadog's Agent runs a check, and a sum needs none. */
+    @Test
+    void aFileWithoutItsEmptyPeriodsAndNoStepSaidCountsTheEventsToo() throws Exception {
+        StringBuilder wrong = new StringBuilder();
+        for (double[] events : new double[][] {{125}, {125, 305}, {125, 170, 305}, {125, 305, 345, 505}, {185, 185, 185, 425}}) {
+            for (int spacing : new int[] {10, 15, 20, 30, 60}) {
+                for (String tool : new String[] {"datadog, no empty rows", "cloudwatch, no empty rows"}) {
+                    // Rows at 180, 360 and 540 s look like an export every 3 minutes: only --step can say otherwise.
+                    boolean asOneEvery3Minutes = events.length == 4 && events[1] == 305 && spacing == 60;
+                    if (tool.startsWith("cloudwatch") && !asOneEvery3Minutes || spacing == 15) {
+                        Export export = new Export(tool, events, spacing, -300, 660);
+                        export.step = ServerSource.DEFAULT_STEP_MILLIS;
+                        export.stepFrom = ServerSource.STEP_ASSUMED;
+                        wrong.append(notAPlainCount(export, 600, Arrays.toString(events)));
+                    }
+                }
+            }
+        }
+        assertEquals("", wrong.toString());
+    }
+
+    /**
+     * A file with every row in it reads a plain count at every row, whatever is known of its step: said, read from the
+     * rows, not said (15 s), or said wrongly where a row of 0 shows that the file writes its empty periods.
+     */
+    @Test
+    void aFileWithEveryRowReadsAPlainCountWhateverTheStep() throws Exception {
+        java.util.Random random = new java.util.Random(829);
+        double[][] files = {
+            {}, {5}, {25, 45}, {58}, {125}, {290}, {-15, 45}, {-15}, twelveAt(5), twelveAt(45), twelveAt(155),
+            IntStream.range(-80, 80).mapToDouble(i -> 2.5 + 5 * i).toArray(),     // a steady 12 a minute
+            IntStream.range(-300, 0).mapToDouble(i -> 0.5 + i).toArray(),         // 60 a minute, up to the run
+            IntStream.range(0, 100).mapToDouble(i -> 30.5 + i).toArray(),
+            random.doubles(30, -300, 360).map(Math::ceil).map(e -> e - 0.5).toArray(),
+            random.doubles(200, -300, 360).map(Math::ceil).map(e -> e - 0.5).toArray(),
+        };
+        StringBuilder wrong = new StringBuilder();
+        int checked = 0;
+        for (double[] events : files) {
+            for (int run : new int[] {60, 300}) {
+                for (int spacing : new int[] {5, 10, 15, 30, 60, 120}) {
+                    for (String tool : new String[] {"telegraf", "datadog", "cloudwatch"}) {
+                        Object[][] steps = {{ServerSource.STEP_GIVEN, spacing * 1000L}, {ServerSource.STEP_MEASURED, spacing * 1000L},
+                                {ServerSource.STEP_ASSUMED, 15_000L}, {ServerSource.STEP_GIVEN, 5_000L}};
+                        for (Object[] step : steps) {
+                            Export export = new Export(tool, events, spacing, -360, run + 60);
+                            export.stepFrom = (String) step[0];
+                            export.step = (Long) step[1];
+                            boolean anEmptyRow = IntStream.rangeClosed(-360 / spacing, (run + 60) / spacing)
+                                    .anyMatch(i -> countAt(events, i * spacing) == countAt(events, (i - 1) * spacing));
+                            if (export.step == spacing * 1000L || export.stepFrom.equals(ServerSource.STEP_ASSUMED) || anEmptyRow) {
+                                wrong.append(notAPlainCount(export, run, Arrays.toString(events)));
+                                checked++;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assertEquals("", wrong.toString());
+        assertTrue(checked > 2000, "only " + checked + " files were checked");
+    }
+
+    /** Two rows are all a short run's file may hold: with no step said, their distance is the period, up to a minute. */
+    @Test
+    void twoRowsAMinuteApartAreNeighboursWhereNoStepIsSaid() throws Exception {
+        double[] steady = IntStream.range(-40, 260).mapToDouble(i -> 2.5 + 5 * i).toArray();
+        for (String tool : new String[] {"datadog", "cloudwatch"}) {
+            for (int spacing : new int[] {30, 60}) {
+                Export export = new Export(tool, steady, spacing, 0, spacing);
+                export.step = ServerSource.DEFAULT_STEP_MILLIS;
+                export.stepFrom = ServerSource.STEP_ASSUMED;
+                assertEquals(Map.of(0, 12.0, spacing, 12.0), inTheRun(collect(export, 60, config(export, null, null)), 60),
+                        tool + ", a row every " + spacing + " s");
+            }
+        }
+    }
+
+    /**
+     * A tool stamps a row when it reads the value, so rows every 10 s are some milliseconds more or less apart, or a
+     * second where it stamps whole seconds. The minute is then six rows still, and no sliver of a seventh.
+     */
+    @Test
+    void rowsALittleOffTheirTimeCountWholeEvents() throws Exception {
+        java.util.Random random = new java.util.Random(700);
+        StringBuilder wrong = new StringBuilder();
+        for (int i = 0; i < 100; i++) {
+            int second = random.nextInt(6) * 10;
+            for (String tool : new String[] {"telegraf", "datadog", "cloudwatch"}) {
+                for (int most : new int[] {4, 90, 1000}) {
+                    // One slow query a minute, by the clock, in the middle of a row; and two a row, a steady 12 a minute.
+                    double[] job = IntStream.range(-5, 7).mapToDouble(m -> 60 * m + second + 5).toArray();
+                    double[] steady = IntStream.range(-60, 84).mapToDouble(m -> 5 * m + 2.5).toArray();
+                    for (double[] events : new double[][] {job, steady}) {
+                        for (int from : new int[] {-180, 0}) {
+                            Export export = new Export(tool, events, 10, from, 360);
+                            java.util.Random off = new java.util.Random(i);
+                            Map<Integer, Integer> offs = new TreeMap<>();
+                            // Not the file's first row: how long its rate was held is nowhere in the file.
+                            export.off = t -> t <= export.from ? 0 : offs.computeIfAbsent(t, k -> most == 1000 ? 1000 * off.nextInt(2)
+                                    : off.nextInt(2 * most + 1) - most);
+                            double right = events == job ? 1 : 12;
+                            String at = judge(export, 300, reducer("max"), Predicate.of(Predicate.Op.GTE, right));
+                            String above = judge(export, 300, reducer("max"), Predicate.of(Predicate.Op.GT, right));
+                            if (!at.equals("FAIL " + right) || !above.equals("PASS " + right)) {
+                                wrong.append(tool).append(" from ").append(from).append(", up to ").append(most).append(" ms off, ")
+                                        .append(events == job ? "one a minute at " + (second + 5) + " s" : "steady 12").append(": ")
+                                        .append(at).append(", ").append(above).append('\n');
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assertEquals("", wrong.toString());
+    }
+
+    /** What the export's rows read other than a plain count of the events, "" when they are right. */
+    private String notAPlainCount(Export export, int run, String events) throws Exception {
+        TreeMap<Integer, Double> right = new TreeMap<>();
+        boolean sparse = export.tool.endsWith("no empty rows");
+        int firstRow = 0;
+        while (firstRow <= run && !export.has(firstRow)) {
+            firstRow += export.spacing;
+        }
+        // The first minute begins with the run's first row, which reaches back to the row before it.
+        int begins = firstRow - export.spacing;
+        for (int t = 0; t <= run; t += export.spacing) {
+            if (!export.has(t)) {
+                continue;
+            }
+            if (export.spacing > 60) {   // the average minute of the row
+                right.put(t, (countAt(export.events, t) - countAt(export.events, t - export.spacing)) * 60.0 / export.spacing);
+                continue;
+            }
+            int behind = countAt(export.events, t) - countAt(export.events, t - 60);
+            int firstMinute = countAt(export.events, Math.min(begins + 60, run / export.spacing * export.spacing))
+                    - countAt(export.events, begins);
+            right.put(t, (double) (t >= begins + 60 ? countAt(export.events, t) - countAt(export.events, Math.max(begins, t - 60))
+                    : sparse ? firstMinute : Math.min(behind, firstMinute)));
+        }
+        Map<Integer, Double> read = right.isEmpty() ? right : inTheRun(collect(export, run, config(export, null, null)), run);
+        return right.equals(read) ? "" : export.tool + ", a row every " + export.spacing + " s, step "
+                + export.step / 1000 + " s " + export.stepFrom + ", run " + run + " s, events at " + events + ": " + read + ", not " + right + "\n";
+    }
+
     private static double[] twelveAt(int second) {
         return DoubleStream.generate(() -> second).limit(12).toArray();
     }
@@ -337,7 +513,7 @@ class PerMinuteFromAnExportTest {
         TreeMap<Integer, Double> points = new TreeMap<>();
         for (ServerMetricsPayload.InstanceRecord instance : payload.getSeries().get(0).getInstances()) {
             for (ServerMetricsPayload.Point p : instance.getPoints()) {
-                int t = (int) ((p.getTs() - START) / 1000);
+                int t = (int) Math.round((p.getTs() - START) / 1000.0);
                 if (t >= 0 && t <= run) {
                     points.put(t, p.getValue());
                 }
@@ -384,6 +560,9 @@ class PerMinuteFromAnExportTest {
         private final int from;
         private final int to;
         private IntPredicate gone;   // the rows the file has not
+        private long step;           // the source's, and who said it
+        private String stepFrom;
+        private IntUnaryOperator off = t -> 0;   // how many ms a row lies off its time
 
         Export(String tool, double[] events, int spacing, int from, int to) {
             this.tool = tool;
@@ -391,6 +570,7 @@ class PerMinuteFromAnExportTest {
             this.spacing = spacing;
             this.from = from;
             this.to = to;
+            this.step = spacing * 1000L;
             this.gone = t -> tool.endsWith("no empty rows") && countAt(events, t) == countAt(events, t - spacing);
         }
 
@@ -434,7 +614,7 @@ class PerMinuteFromAnExportTest {
         CatalogueMetric m = CsvSourceTest.shop().type("shop").metric("requests");
         return ServerMetricsConfig.builder()
                 .source(ServerSource.csv(ServerSource.COLLECTION_ID, dir.resolve("export.csv").toString(),
-                        export.spacing * 1000L, 0, export.tool()))
+                        export.step, 0, export.tool()).withStepFrom(export.stepFrom))
                 .gate(ServerGate.component("web", null, "shop", null))
                 .kpi(ServerKpi.builder(ServerSource.COLLECTION_ID, m.identity(null)).id("requests").metric(m.name())
                         .unit(m.unit()).reducer(reducer == null ? m.reducer() : reducer).gate("web")
@@ -448,14 +628,16 @@ class PerMinuteFromAnExportTest {
             if (!export.has(t)) {
                 continue;
             }
-            int grown = countAt(export.events, t) - countAt(export.events, t - export.spacing);
-            rows.append(START + t * 1000L).append(",web,");
+            long at = t * 1000L + export.off.applyAsInt(t);
+            long before = (t - export.spacing) * 1000L + export.off.applyAsInt(t - export.spacing);
+            int grown = countAt(export.events, at / 1000.0) - countAt(export.events, before / 1000.0);
+            rows.append(START + at).append(",web,");
             switch (export.tool()) {
                 case "telegraf":     // a raw total
-                    rows.append("shop_requests_total,,").append(3 + countAt(export.events, t));
+                    rows.append("shop_requests_total,,").append(3 + countAt(export.events, at / 1000.0));
                     break;
                 case "datadog":      // a rate per second
-                    rows.append("shop.requests,,").append((double) grown / export.spacing);
+                    rows.append("shop.requests,,").append(grown * 1000.0 / (at - before));
                     break;
                 default:             // a sum per period
                     rows.append("Requests,,").append(grown);
