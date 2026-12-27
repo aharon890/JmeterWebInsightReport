@@ -1,0 +1,9 @@
+timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,bytes,sentBytes,grpThreads,allThreads,URL,Latency,IdleTime,Connect
+1798338670505,37,Visit,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-1,,true,,141,127,2,2,null,0,162,24
+1798338670505,0,Prepare,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-1,,true,,0,0,2,2,null,0,46,0
+1798338670552,0,Set variables,200,OK,Users 1-1,text,true,,0,0,2,2,null,0,0,0
+1798338670667,37,Home,200,OK,Users 1-1,text,true,,141,127,2,2,http://127.0.0.1:49210/ok?ms=3,35,0,24
+1798338670505,37,Visit,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-2,,true,,141,127,2,2,null,0,162,24
+1798338670505,0,Prepare,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-2,,true,,0,0,2,2,null,0,46,0
+1798338670552,0,Set variables,200,OK,Users 1-2,text,true,,0,0,2,2,null,0,0,0
+1798338670667,37,Home,200,OK,Users 1-2,text,true,,141,127,2,2,http://127.0.0.1:49210/ok?ms=3,34,0,24

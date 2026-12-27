@@ -397,9 +397,22 @@ class TransactionRowsTest {
     }
 
     @Test
+    void aTransactionThatEndedAMillisecondEarlyByAnotherClockHoldsItsSteps() {
+        TransactionRows rows = new TransactionRows();
+        assertNull(parentOf(rows, "TG 1-1", "Home", "OK", 900, 90, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Prepare", tx(2, 0), 1000, 0, 46));
+        assertEquals("Prepare", parentOf(rows, "TG 1-1", "Set variables", "OK", 1047, 0, 0));
+        assertEquals("Prepare", parentOf(rows, "TG 1-1", "Set more", "OK", 1047, 0, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Home", "OK", 1047, 90, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Prepare", tx(1, 0), 1200, 0, 46));
+        assertNull(parentOf(rows, "TG 1-1", "Home", "OK", 1248, 90, 0), "two milliseconds are no reading of the clock");
+    }
+
+    @Test
     void aRequestThatStartsWhereATransactionEndedIsNoStepOfIt() {
         TransactionRows rows = new TransactionRows();
-        assertNull(parentOf(rows, "TG 1-1", "Prepare", tx(1, 0), 1000, 0, 12));
+        assertNull(parentOf(rows, "TG 1-1", "Set variables", "OK", 1012, 0, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Prepare", tx(1, 0), 1012, 0, 0), "without a parent sample");
         assertNull(parentOf(rows, "TG 1-1", "Home", "OK", 1012, 1, 0), "a step ends inside its transaction");
     }
 
