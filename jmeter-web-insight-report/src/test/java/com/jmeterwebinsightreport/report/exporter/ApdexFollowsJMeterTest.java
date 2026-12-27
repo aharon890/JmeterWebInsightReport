@@ -287,6 +287,12 @@ class ApdexFollowsJMeterTest {
             given.put(more[i], more[i + 1]);
         }
         Map<String, String> before = new HashMap<>();
+        // What the listener leaves for the exporter of its own JMeter: an export of a later test would read it as its own
+        for (String left : List.of(WebInsightDataExporter.RESOLVED_FILENAME_PROPERTY,
+                WebInsightDataExporter.RESOLVED_TITLE_PROPERTY, WebInsightDataExporter.RESOLVED_ANNOTATIONS_PROPERTY,
+                WebInsightDataExporter.RESOLVED_SERVER_ASSERTS_PROPERTY)) {
+            before.put(left, JMeterUtils.getProperty(left));
+        }
         given.forEach((name, value) -> {
             before.put(name, JMeterUtils.getProperty(name));
             JMeterUtils.setProperty(name, value);
