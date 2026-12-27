@@ -14,12 +14,14 @@ component of a catalogue type and keeps the ones that returned data, which is wh
 file that declares catalogue components and no assert yet is collected too.
 
 ```text
-usage: wir-collect --jtl <results.jtl> --annotations <report-annotations.json> --out <server-metrics.json> (--prometheus-url URL [--prometheus-token-env NAME] | --recording DIR | --csv FILE [--from TOOL] [--layout wide [--columns MAP]] [--csv-columns SPEC] [--component ID] [--time-zone ZONE]) [--step 15s] [--scrape-interval 15s] [--rate-window 1m] [--clock-offset 0s] [--env NAME] [--test-name NAME] [--rampup MILLIS] [--max-wait 10m] [--no-wait]
+usage: wir-collect (--jtl <results.jtl> | --run-data <run-data.jsonl.gz> | --k6-results <results.csv.gz>) --annotations <report-annotations.json> --out <server-metrics.json> (--prometheus-url URL [--prometheus-token-env NAME] | --recording DIR | --csv FILE [--from TOOL] [--layout wide [--columns MAP]] [--csv-columns SPEC] [--component ID] [--time-zone ZONE]) [--step 15s] [--scrape-interval 15s] [--rate-window 1m] [--clock-offset 0s] [--env NAME] [--test-name NAME] [--rampup MILLIS] [--max-wait 10m] [--no-wait] [--collected-at TIME]
 ```
 
 | Option | |
 |---|---|
 | `--jtl FILE` | The finished run. Its first and last sample are the window |
+| `--run-data FILE` | Or the run as [run data](18-Run-Data.md), of any tool, instead of `--jtl`. Its test name is the file's |
+| `--k6-results FILE` | Or k6's own `--out csv` file, instead of `--jtl`. Its test name is `--test-name`: give the report's title |
 | `--annotations FILE` | The file that declares `serverMetrics`: components and server asserts |
 | `--out FILE` | Where the payload is written, e.g. `server-metrics.json` |
 | `--prometheus-url URL` | A Prometheus HTTP API, e.g. `https://prometheus.example/api/v1` |
@@ -42,9 +44,11 @@ usage: wir-collect --jtl <results.jtl> --annotations <report-annotations.json> -
 | `--rampup MILLIS` | Leave the first MILLIS of the run out of the judged window. The same number as `-Jwebinsight.report.rampup` |
 | `--max-wait DURATION` | How long a source may take to settle, all its series together. Default `10m` |
 | `--no-wait` | Take what the source holds now. Right for a re-collection long after the run, a recording or a CSV |
+| `--collected-at TIME` | The time to stamp the collection with, in ISO 8601 (`2026-10-02T15:04:05Z`). Default: now. The `collectionId` hashes it, so a payload collected again from the same file keeps its id under the same time; `jmeter -g` passes the CSV's own time |
 | `--help`, `-h` | The options, the exit codes and the plain `java -jar` command |
 
-Exactly one of `--prometheus-url`, `--recording` and `--csv` is required; two are refused.
+Exactly one of `--jtl`, `--run-data` and `--k6-results` is required, and exactly one of `--prometheus-url`,
+`--recording` and `--csv`; two are refused.
 `--key=value` works too. An unknown or repeated option is refused, because a misspelt
 `--test_name` that was quietly ignored would change the run's identity. `--recording` and `--csv`
 paths are relative to where the command runs, and are written into the payload as typed.

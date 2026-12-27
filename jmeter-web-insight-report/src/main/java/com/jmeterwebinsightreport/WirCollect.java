@@ -109,12 +109,14 @@ import java.util.function.Function;
  */
 public final class WirCollect {
 
-    static final String USAGE = "usage: wir-collect (--jtl <results.jtl> | --run-data <run-data.jsonl.gz>)"
+    static final String USAGE = "usage: wir-collect (--jtl <results.jtl> | --run-data <run-data.jsonl.gz>"
+            + " | --k6-results <results.csv.gz>)"
             + " --annotations <report-annotations.json>"
             + " --out <server-metrics.json> (--prometheus-url URL [--prometheus-token-env NAME] | --recording DIR"
             + " | --csv FILE [--from TOOL] [--layout wide [--columns MAP]] [--csv-columns SPEC] [--component ID]"
             + " [--time-zone ZONE])"
-            + " [--step 15s] [--scrape-interval 15s] [--rate-window 1m] [--clock-offset 0s] [--env NAME] [--test-name NAME] [--rampup MILLIS] [--max-wait 10m] [--no-wait]";
+            + " [--step 15s] [--scrape-interval 15s] [--rate-window 1m] [--clock-offset 0s] [--env NAME] [--test-name NAME] [--rampup MILLIS] [--max-wait 10m] [--no-wait]"
+            + " [--collected-at TIME]";
 
     /** What {@code --time-zone} reads, for the sentences that refuse one. */
     private static final String ZONE_GRAMMAR = "an IANA id such as Europe/Berlin, UTC, or an offset such as +03:00";

@@ -18,6 +18,9 @@
  *  W27-006  a printed command runs as printed: a jq string reads a field with \(.name), never (.name),
  *           which jq prints as it stands (F-318), and no line break is written as the characters \n
  *           before the next line's options (F-283).
+ *  W27-007  every list of a command's options holds the options the command takes, all of them and no other: the
+ *           usage line and the --help of wir-collect, build-report and print-asserts, and the tables and usage lines of
+ *           Tutorials 16 and 17 and of spec 001's contract. Seven of them had fallen behind (F-838).
  *
  * The plugin's names are read from its sources: PropertyCheck.KNOWN, the constants it names
  * (NonZeroExit, ServerKpiEvaluator.MINIMUM_POINTS_PROPERTY) and ReportRebuild.CSV_OPTIONS, the
@@ -94,7 +97,7 @@ function mdFiles(dir) {
 const pages = ['README.md', 'CONTRIBUTING.md', ...mdFiles('docs'), ...mdFiles('examples')];
 
 const documented = new Map();          // name -> first place
-const problems = { 'W27-001': [], 'W27-002': [], 'W27-003': [], 'W27-004': [], 'W27-005': [], 'W27-006': [] };
+const problems = { 'W27-001': [], 'W27-002': [], 'W27-003': [], 'W27-004': [], 'W27-005': [], 'W27-006': [], 'W27-007': [] };
 let mentions = 0, jqCopies = 0, jqStrings = 0;
 const gate = read('test-plans/goldens/jq-gate.txt').split('\n')
     .map(l => l.match(/^(DEFAULT|STRICT)\s+(?:(?:true|false)\s+)+(.*\S)\s*$/)).filter(Boolean)
@@ -176,7 +179,76 @@ for (const name of [...known].sort()) {
     if (!internal(name) && !documented.has(name)) problems['W27-002'].push(`${name} is read by the plugin and named in no page`);
 }
 
+// ---------------------------------------------------------------- the lists of the commands' options
+
+const JAVA = 'jmeter-web-insight-report/src/main/java/com/jmeterwebinsightreport/';
+/** What stands between `from` and `to` in a file; a list that moved is a failure, never an empty one. */
+function between(file, from, to) {
+    const text = read(file), at = text.indexOf(from), end = text.indexOf(to, at + from.length);
+    assert.ok(at >= 0 && end > at, `${file} has no "${from}" up to "${to.trim()}" - this check cannot read its options`);
+    return text.slice(at, end);
+}
+const optionsIn = text => new Set([...text.matchAll(/--([a-z][a-z0-9-]*)/g)].map(m => m[1]).filter(o => o !== 'help'));
+/** The options a table's first cells or a help text's rows name. */
+const named = (text, row) => new Set(text.split('\n').filter(l => row.test(l)).flatMap(l => [...optionsIn(l.match(row)[1])]));
+const usageOf = cls => [...between(JAVA + cls + '.java', 'String USAGE = ', ';\n').matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(m => m[1]).join('');
+const literals = (text, re) => new Set([...text.matchAll(re)].map(m => m[1]));
+
+const T16 = 'docs/Tutorial/16-Server-Reference.md', T17 = 'docs/Tutorial/17-Other-Load-Tools.md';
+const CONTRACT = 'specs/001-report-for-every-load-tool/contracts/build-report-cli.md';
+const HELP_ROW = /^\s*\+ "  (--[a-z0-9-]+)/, TABLE_ROW = /^\| ([^|]*(?:\\\|[^|]*)*) \|/;
+const parse = between(JAVA + 'BuildReport.java', 'static Options parse', 'default:');
+const COMMANDS = {
+    'wir-collect': {
+        takes: literals(between(JAVA + 'WirCollect.java', 'Set<String> OPTIONS = ', '));'), /"([a-z0-9-]+)"/g),
+        lists: {
+            'its usage line': optionsIn(usageOf('WirCollect')),
+            'its --help': named(between(JAVA + 'WirCollect.java', 'static String help(', 'Exit codes:'), HELP_ROW),
+            [T16 + ', the usage line']: optionsIn(between(T16, 'usage: wir-collect', '```')),
+            [T16 + ', the table']: named(between(T16, '| Option | |', '\n\n'), TABLE_ROW),
+        }
+    },
+    'build-report': {
+        takes: new Set([...literals(parse, /case "([a-z0-9-]+)":/g), ...literals(parse, /"([a-z0-9-]+)"\.equals\(key\)/g)]),
+        lists: {
+            'its usage line': optionsIn(usageOf('BuildReport')),
+            'its --help': named(between(JAVA + 'BuildReport.java', 'static String help(', 'Exit codes'), HELP_ROW),
+            [T17 + ', the table']: named(between(T17, '| Option | What it does |', '\n\n'), TABLE_ROW),
+            [CONTRACT + ', the usage']: optionsIn(between(CONTRACT, 'build-report\n     (', '```')),
+            [CONTRACT + ', the table']: named(between(CONTRACT, '| Option | Meaning |', '\n\n'), TABLE_ROW),
+        }
+    },
+    'print-asserts': {
+        takes: literals(read(JAVA + 'PrintAsserts.java'), /"--([a-z0-9-]+)"/g),
+        lists: {
+            'its usage line': optionsIn(usageOf('PrintAsserts')),
+            'its --help': named(between(JAVA + 'PrintAsserts.java', 'static String help(', 'Exit codes'), HELP_ROW),
+        }
+    },
+};
+let optionLists = 0;
+for (const [command, { takes, lists }] of Object.entries(COMMANDS)) {
+    takes.delete('help');
+    for (const [where, list] of Object.entries(lists)) {
+        optionLists++;
+        for (const o of takes) if (!list.has(o)) problems['W27-007'].push(`${command}: ${where} leaves out --${o}`);
+        for (const o of list) if (!takes.has(o)) problems['W27-007'].push(`${command}: ${where} names --${o}, which the command does not take`);
+    }
+}
+if (between(T16, 'usage: wir-collect', '\n') !== usageOf('WirCollect')) {
+    problems['W27-007'].push(`${T16}'s usage line is not the one wir-collect prints:\n    ${usageOf('WirCollect')}`);
+}
+// k6 is no tool of the catalogue: wir-collect reads k6's files with --k6-results, and refuses --from k6
+if (/wir-collect --from k6/.test(read(CONTRACT)) || /--from k6/.test(read(CONTRACT).split('## wir-collect')[1])) {
+    problems['W27-007'].push(`${CONTRACT} names wir-collect --from k6, which the command refuses`);
+}
+if (!/--(prometheus-url|recording|csv) /.test(between('scripts/wir-collect.sh', '#   wir-collect.sh --jtl', '#   wir-collect.sh --help'))) {
+    problems['W27-007'].push("scripts/wir-collect.sh's example names no source of the numbers, and the command asks for one");
+}
+
 // A docs tree this check could not see would pass on nothing.
+assert.ok(COMMANDS['wir-collect'].takes.size >= 25 && COMMANDS['build-report'].takes.size >= 12 && COMMANDS['print-asserts'].takes.size >= 2,
+    'fewer options read from the commands than they take - the parse broke');
 assert.ok(pages.length >= 20, `only ${pages.length} pages found - the docs moved`);
 assert.ok(mentions >= 300, `only ${mentions} property mentions found - the docs moved or the pattern broke`);
 assert.ok(jqCopies >= 5, `only ${jqCopies} jq gate lines found in the docs - the docs moved or the pattern broke`);
@@ -193,4 +265,5 @@ for (const [id, list] of Object.entries(problems)) {
 }
 if (failed) process.exit(1);
 console.log(`[docs-truth] PASS: ${known.size} names the plugin reads, ${documented.size} names in ${pages.length} pages `
-    + `(${mentions} mentions), ${jqCopies} jq gate lines, ${markers.size} console markers, ${jqStrings} strings in jq commands`);
+    + `(${mentions} mentions), ${jqCopies} jq gate lines, ${markers.size} console markers, ${jqStrings} strings in jq commands, `
+    + `${optionLists} lists of options`);

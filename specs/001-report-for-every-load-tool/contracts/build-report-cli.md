@@ -16,7 +16,7 @@ Both run from the plugin JAR with `java -jar`. The launcher finds the `lib/` tha
 java -jar jmeter-web-insight-report-<v>.jar build-report
      (--run-data FILE | --from k6 --k6-results FILE [--k6-summary FILE])
      --out DIR
-     [--annotations FILE] [--servermetrics FILE] [--baseline FILE]
+     [--annotations FILE] [--serverasserts FILE] [--servermetrics FILE] [--baseline FILE]
      [--property key=value]... [--properties FILE]
      [--write-run-data]
 ```
@@ -28,6 +28,7 @@ java -jar jmeter-web-insight-report-<v>.jar build-report
 | `--k6-summary FILE` | k6's end-of-test summary (handleSummary's data, or `--summary-export`): thresholds, checks, dropped iterations. Without it the k6 tab says they were not given. |
 | `--out DIR` | The output folder. It is created if missing. Today's outputs go there: the page, its data file for large runs, the CI/CD JSON, and JUnit when `webinsight.report.junit=true`. |
 | `--annotations FILE` | The test's asserts. Otherwise it is auto-detected in `--out` as on `-g` today. |
+| `--serverasserts FILE` | The server asserts in a file of their own (spec 005), as `webinsight.report.serverasserts` on `-g`. Never auto-detected. |
 | `--servermetrics FILE` | A server payload, or a CSV collected in-process, exactly as `webinsight.report.servermetrics` on `-g`. |
 | `--baseline FILE` | The Compare tab's baseline, as today (a JTL), on JMeter runs. On any other tool a baseline, given or found in `--out`, is refused with a sentence naming decision 6 (Compare across tools comes later), and the report is built without Compare. *Note, 2026-11-26: spec 004 replaced this: a baseline is a JMeter results file or run data of any tool, read by its content, on a run of any tool.* |
 | `--property key=value`, `--properties FILE` | Any `webinsight.*` setting. `--property` wins over the file, and the file over the defaults. Three belong to a JMeter run and do nothing here, which one WARNING each says: `webinsight.report.output` (use `--out`), `webinsight.report.rundata` (use `--write-run-data`) and `webinsight.error.body.maxsize`. |
@@ -44,16 +45,17 @@ version read.
 
 **Test name**: with `--run-data`, the run record's `testName`. A `webinsight.report.title` property that differs is
 refused (it would change `runId`). With `--from k6`, the `webinsight.report.title` property, else WIR's default
-title. `wir-collect --from k6` takes `--test-name`, which must be the same text.
+title. `wir-collect --k6-results` takes `--test-name`, which must be the same text.
 
 **CI/CD JSON**: a non-JMeter run's JSON adds `"tool": {"name": ..., "version": ...}`. A JMeter run's JSON is unchanged
 (decision 12).
 
 ## wir-collect --run-data
 
-`wir-collect` takes exactly one of `--jtl FILE` and `--run-data FILE`; every other option is unchanged.
+`wir-collect` takes exactly one of `--jtl FILE`, `--run-data FILE` and `--k6-results FILE`; every other option is
+unchanged. Its `--from` names the tool a `--csv` was exported from, never k6.
 - With `--run-data`, the window, identity and test name come from the run data, through the same engine.
-- With `--from k6 --k6-results FILE`, they come from k6's file through the adapter, the same as `build-report`.
+- With `--k6-results FILE`, they come from k6's file through the adapter, the same as `build-report`.
 
 Exit codes are unchanged (D27): 0 when the payload was written, 1 otherwise.
 

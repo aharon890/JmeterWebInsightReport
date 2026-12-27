@@ -413,7 +413,7 @@ whose output directory must be empty). The plugin picks it up and adds a **Compa
   the `webinsight.compare.*` properties
 
 Since 4.8.0 the baseline can also be run data of any tool (`.jsonl` / `.jsonl.gz`, as `build-report
---write-run-data` writes it), and a k6 run gets the Compare tab too (`build-report --baseline`):
+--write-run-data` writes it), and a k6 run gets the Compare tab too ([`build-report`](docs/Tutorial/17-Other-Load-Tools.md) `--baseline`):
 - **k6 against k6** reads like a JMeter pair, with its regression badges, in k6's words
 - **JMeter against k6** (either way round) judges nothing: each cell shows the baseline's number →
   this run's, with the difference in grey, and no badges, colours or thresholds; a line says why
