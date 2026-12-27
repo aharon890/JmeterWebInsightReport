@@ -30,6 +30,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -221,6 +222,12 @@ class ReportRebuildTest {
         assertNull(config.getCollectedServerPayload());
         Set<String> after = scratchPayloads();
         after.removeAll(before);
+        // The folder is the computer's: a report that another process builds from a server CSV at this moment (the
+        // regression's goldens G10 and G13 do) has its own file there, and takes it away. One of this JVM stays.
+        for (long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30); !after.isEmpty()
+                && System.nanoTime() < until; after.retainAll(scratchPayloads())) {
+            Thread.sleep(100);
+        }
         assertEquals(Collections.emptySet(), after, "the refused collection's temporary file was left behind");
     }
 
