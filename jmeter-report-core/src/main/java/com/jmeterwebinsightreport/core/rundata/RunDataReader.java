@@ -332,6 +332,7 @@ public final class RunDataReader {
         s.latency = longOrNull(r, "latency");
         s.connect = longOrNull(r, "connect");
         s.threads = r.hasNonNull("threads") ? r.get("threads").asInt() : null;
+        s.threadsOfItsGroup = r.path("threadsOfItsGroup").asBoolean();
         s.engine = text(r, "engine");
         if (s.engine == null && result.header.enginesKnown) {
             s.engine = "";

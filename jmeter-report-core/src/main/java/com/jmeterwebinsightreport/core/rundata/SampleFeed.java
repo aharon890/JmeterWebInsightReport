@@ -47,7 +47,8 @@ public final class SampleFeed {
                 engine.recordThreads(s.threads, s.start, endOfElapsed, s.engine);
             } else {
                 boolean unbroken = !s.isTransaction() && (s.idle == null || s.idle <= 0);
-                engine.recordThreadsOfAFile(s.threads, s.start, endOfElapsed, s.hostname, s.user, s.name, unbroken);
+                engine.recordThreadsOfAFile(s.threads, s.start, endOfElapsed, s.hostname, s.user, s.name, unbroken,
+                        s.threadsOfItsGroup);
             }
         }
         if (s.isTransaction()) {

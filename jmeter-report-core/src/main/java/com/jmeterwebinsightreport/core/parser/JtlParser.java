@@ -148,7 +148,7 @@ public class JtlParser {
             // transaction the test end or a "Stop Thread" cut off is written without the message, and
             // it can come before the first one that completed (TransactionRows)
             Rows transactions = new Rows(new TransactionRows(
-                    transactionNames(jtlFile, colLabel, colMessage, headers.size())), sampleTap);
+                    transactionNames(jtlFile, colLabel, colMessage, headers.size())), sampleTap, colAllThreads < 0);
 
             int expectedColumns = headers.size();
             List<String> physicalLines;
@@ -335,12 +335,15 @@ public class JtlParser {
     private static final class Rows {
         final TransactionRows nesting;
         final Consumer<RunSample> tap;
+        /** The file has no allThreads: a row's threads are its thread group's. */
+        final boolean threadsOfItsGroup;
         private final Map<String, Map<String, String>> latestByThread = new java.util.HashMap<>();
         private long next;
 
-        Rows(TransactionRows nesting, Consumer<RunSample> tap) {
+        Rows(TransactionRows nesting, Consumer<RunSample> tap, boolean threadsOfItsGroup) {
             this.nesting = nesting;
             this.tap = tap;
+            this.threadsOfItsGroup = threadsOfItsGroup;
         }
 
         void identify(RunSample s, String thread, TransactionRows.Nesting parent) {
@@ -385,6 +388,7 @@ public class JtlParser {
          */
         void feed(LiveStatisticsEngine engine, TransactionRows.Nesting parent, Rows rows) {
             RunSample s = toRunSample(parent);
+            s.threadsOfItsGroup = rows.threadsOfItsGroup;
             if (rows.tap != null) {
                 rows.identify(s, thread, parent);
             }

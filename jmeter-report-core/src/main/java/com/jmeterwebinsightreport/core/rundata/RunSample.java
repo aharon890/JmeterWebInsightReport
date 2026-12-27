@@ -62,6 +62,8 @@ public final class RunSample {
     public Long connect;
     /** Active threads when it ended, in the engine that ran it. Null: none reported, and the statistics are not told. */
     public Integer threads;
+    /** {@link #threads} counts the thread group's alone (JMeter's grpThreads): a results file without allThreads. */
+    public boolean threadsOfItsGroup;
     /**
      * The engine that ran it, where the producer knows: a remote engine by the name JMeter's controller has for it, or ""
      * for the computer that started the run. Null: not known, as in a results file.

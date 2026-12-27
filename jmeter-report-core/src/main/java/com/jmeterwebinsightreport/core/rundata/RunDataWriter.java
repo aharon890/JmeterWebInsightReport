@@ -126,6 +126,9 @@ public final class RunDataWriter implements Closeable {
         number("connect", s.connect);
         if (s.threads != null) {
             gen.writeNumberField("threads", s.threads);
+            if (s.threadsOfItsGroup) {
+                gen.writeBooleanField("threadsOfItsGroup", true);
+            }
         }
         string("engine", s.engine == null || s.engine.isEmpty() ? null : s.engine);
         string("hostname", s.hostname);

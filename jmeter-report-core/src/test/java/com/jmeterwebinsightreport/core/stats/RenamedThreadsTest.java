@@ -1,14 +1,19 @@
 package com.jmeterwebinsightreport.core.stats;
 
+import com.jmeterwebinsightreport.core.comparison.BaselineReader;
 import com.jmeterwebinsightreport.core.model.ReportData;
 import com.jmeterwebinsightreport.core.model.TimeSeriesBucket;
 import com.jmeterwebinsightreport.core.parser.JtlParser;
+import com.jmeterwebinsightreport.core.rundata.RunDataWriter;
+import com.jmeterwebinsightreport.core.rundata.RunHeader;
 import com.jmeterwebinsightreport.core.rundata.RunSample;
 import com.jmeterwebinsightreport.core.rundata.SampleFeed;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -32,6 +37,7 @@ class RenamedThreadsTest {
 
     @TempDir
     Path tempDir;
+    private Path lastFile;
 
     /** What a script calls a thread for one sample. */
     private interface Name {
@@ -41,6 +47,10 @@ class RenamedThreadsTest {
     private static final class Run {
         final List<RunSample> samples = new ArrayList<>();
         final Map<Long, Integer> highest = new TreeMap<>();
+        /** The computer's name in the Hostname column, or null for a file without it. */
+        String hostname;
+        /** The column of the threads: JMeter writes grpThreads, the count of the thread group alone, and allThreads. */
+        String threadsColumn = "allThreads";
 
         void add(String thread, String label, String message, long start, long elapsed, int threads) {
             add(thread, label, message, start, elapsed, threads, 0);
@@ -53,6 +63,7 @@ class RenamedThreadsTest {
             s.message = message;
             s.threads = threads;
             s.idle = idle;
+            s.hostname = hostname;
             samples.add(s);
             highest.merge(LiveStatisticsEngine.endOf(start, elapsed) / 1000 * 1000, threads, Math::max);
         }
@@ -87,13 +98,15 @@ class RenamedThreadsTest {
 
     private ReportData fromAFile(Run run) throws IOException {
         List<String> lines = new ArrayList<>();
-        lines.add("timeStamp,elapsed,label,responseCode,responseMessage,threadName,success,grpThreads,allThreads,IdleTime");
+        lines.add("timeStamp,elapsed,label,responseCode,responseMessage,threadName,success," + run.threadsColumn + ",IdleTime"
+                + (run.hostname == null ? "" : ",Hostname"));
         for (RunSample s : run.samples) {
             lines.add(String.join(",", "" + s.start, "" + s.elapsed, s.name, s.code, "\"" + s.message + "\"",
-                    "\"" + s.user + "\"", "true", "" + s.threads, "" + s.threads, "" + s.idle));
+                    "\"" + s.user + "\"", "true", "" + s.threads, "" + s.idle) + (run.hostname == null ? "" : "," + s.hostname));
         }
         Path file = Files.createTempFile(tempDir, "run", ".jtl");
         Files.write(file, lines);
+        lastFile = file;
         return new JtlParser().parse(file.toFile(), "threads");
     }
 
@@ -320,6 +333,80 @@ class RenamedThreadsTest {
         run.add("Users 1-1", "GET /a", "OK", T0 + 999, 0, 1);
         run.add("Users 1-1", "GET /a", "OK", T0 + 1500, 40, 1);
         assertAsJMeterCounted("0 ms alone in its second", run);
+    }
+
+    /** Runs one after the other in one file, each a new JMeter, the computer under another name each time. */
+    private static Run runs(String[] hostnames, int[] threads, long pause, long[] elapsedOf, boolean stampedAtTheEnd) {
+        Run runs = new Run();
+        long begin = T0;
+        for (int i = 0; i < threads.length; i++) {
+            runs.hostname = hostnames[i];
+            long elapsed = elapsedOf[i % elapsedOf.length];
+            for (int thread = 1; thread <= threads[i]; thread++) {
+                for (int sample = 0; sample < 20; sample++) {
+                    runs.add("Users 1-" + thread, "GET /a", "OK", begin + (sample + (stampedAtTheEnd ? 1 : 0)) * elapsed, elapsed, threads[i]);
+                }
+            }
+            begin += 20 * elapsed + pause;
+        }
+        return runs;
+    }
+
+    @Test
+    void runsOneAfterTheOtherOnAComputerWhoseNameChanged() throws IOException {
+        // A laptop at home, in the office and at home again. A JMeter keeps one name, and a new one takes over a second to start
+        String[] names = {"laptop", "laptop.office.example", "laptop"};
+        assertAsJMeterCounted("3 threads each time", runs(names, new int[]{3, 3, 3}, 600_000, new long[]{100}, false));
+        assertAsJMeterCounted("5, 5 and 1", runs(names, new int[]{5, 5, 1}, 600_000, new long[]{100}, false));
+        assertAsJMeterCounted("started by a script, right after each other", runs(names, new int[]{5, 5, 1}, 1100, new long[]{3000}, false));
+        assertAsJMeterCounted("the same, stamped at the end", runs(names, new int[]{5, 5, 1}, 1100, new long[]{3000}, true));
+        // Read as a start, the last stamp of a 10 s request would be 10 s into the next run
+        assertAsJMeterCounted("long requests, then short ones", runs(names, new int[]{5, 5, 1}, 1100, new long[]{10_000, 100}, true));
+        assertAsJMeterCounted("the same, stamped at the start", runs(names, new int[]{5, 5, 1}, 1100, new long[]{10_000, 100}, false));
+    }
+
+    @Test
+    void timesThatBeginAtZeroWithMoreRowsThanAreKept() throws IOException {
+        Run run = new Run();
+        for (int row = 0; row <= 100_000; row++) {
+            run.add("Users 1-" + (row % 50 + 1), "GET /a", "OK", row / 50 * 5 / 2, 2, 50);
+        }
+        assertAsJMeterCounted("times from 0", run);
+    }
+
+    @Test
+    void aFileWithTheCountOfTheThreadGroupAlone() throws IOException {
+        // Without allThreads: more requests at once than any row counts are other groups', not another JMeter's
+        Run run = new Run();
+        run.threadsColumn = "grpThreads";
+        int[] threads = {3, 4, 2};
+        for (int group = 1; group <= 3; group++) {
+            for (int thread = 1; thread <= threads[group - 1]; thread++) {
+                for (int sample = 0; sample < 100; sample++) {
+                    run.add("Group" + group + " " + group + "-" + thread, "GET /a", "OK", T0 + thread * 9 + sample * 100, 95, threads[group - 1]);
+                }
+            }
+        }
+        ReportData data = fromAFile(run);
+        assertAsJMeterCounted("a results file", run, data);
+        File runData = tempDir.resolve("group-run-data.jsonl").toFile();
+        assertAsJMeterCounted("its run data", run, BaselineReader.read(writtenAsRunData(lastFile, runData)));
+    }
+
+    /** What {@code jmeter -g} writes beside the report with {@code webinsight.report.rundata=true}. */
+    private static File writtenAsRunData(Path results, File runData) throws IOException {
+        JtlParser parser = new JtlParser();
+        try (RunDataWriter writer = new RunDataWriter(runData, new RunHeader(RunHeader.TOOL_JMETER, null, "threads"))) {
+            parser.setSampleTap(s -> {
+                try {
+                    writer.sample(s);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
+            parser.parse(results.toFile(), "threads");
+        }
+        return runData;
     }
 
     @Test

@@ -50,6 +50,10 @@ class BuildReportTest {
 
     /** The goldens' JTL as JMeter run data, written through the JTL parser's tap. */
     private File jmeterRunData(String testName) throws IOException {
+        return jmeterRunData(PLAIN, testName);
+    }
+
+    private File jmeterRunData(File results, String testName) throws IOException {
         File f = tmp.resolve("plain-run-data.jsonl.gz").toFile();
         JtlParser parser = new JtlParser();
         try (RunDataWriter w = new RunDataWriter(f, new RunHeader(RunHeader.TOOL_JMETER, "5.6.3", testName))) {
@@ -60,9 +64,34 @@ class BuildReportTest {
                     throw new UncheckedIOException(e);
                 }
             });
-            parser.parse(PLAIN, testName);
+            parser.parse(results, testName);
         }
         return f;
+    }
+
+    /**
+     * F-290: three runs of one JMeter in one file, 5, 5 and 1 threads, on a laptop that has another name in the office.
+     * They never ran together, so the rule "fail below 7" fails, and the build with it.
+     */
+    @Test
+    void runsOfOneJMeterUnderTwoNamesOfItsComputerAreNotAddedUp() throws Exception {
+        List<String> rows = new ArrayList<>(List.of("timeStamp,elapsed,label,responseCode,threadName,success,allThreads,Hostname"));
+        String[] names = {"laptop", "laptop.office.example", "laptop"};
+        int[] threads = {5, 5, 1};
+        for (int i = 0; i < 3; i++) {
+            for (int row = 0; row < 50 * threads[i]; row++) {
+                rows.add((T + i * 600_000L + row / threads[i] * 100) + ",100,GET /a,200,Users 1-" + (row % threads[i] + 1)
+                        + ",true," + threads[i] + "," + names[i]);
+            }
+        }
+        File results = Files.write(tmp.resolve("three-runs.jtl"), rows).toFile();
+        File rule = Files.writeString(tmp.resolve("load-applied.json"), "{\"version\": \"1.0\", \"assertions\": [{\"id\": \"load-applied\", "
+                + "\"target\": {\"scope\": \"overall\"}, \"metric\": \"maxThreads\", \"fail\": {\"lt\": 7}}]}").toFile();
+        File out = tmp.resolve("three-runs").toFile();
+        assertEquals(1, run("--run-data", jmeterRunData(results, "three runs").getPath(), "--out", out.getPath(),
+                "--annotations", rule.getPath(), "--property", "webinsight.report.failonassert=true"), "the exit code: " + err());
+        assertEquals("FAIL", json(out).get("assertions").get(0).get("status").asText(), "fail lt 7");
+        assertEquals(5, new JtlParser().parse(results, "three runs").getMetadata().getTotalThreads(), "from the results file");
     }
 
     /** A small k6 run: one group pass with two requests, one failed. */

@@ -405,10 +405,11 @@ public class LiveStatisticsEngine {
      * @param threadName the thread's name, as JMeter or a script gave it, or null
      * @param label the row's label
      * @param unbroken the sample ran from {@code start} to {@code end}: it is no transaction and held no pause
+     * @param ofItsGroup the count is of the thread's group alone (JMeter's grpThreads), as in a file without allThreads
      */
     public void recordThreadsOfAFile(int threads, long start, long end, String hostname, String threadName, String label,
-                                     boolean unbroken) {
-        activeThreads.addFromAFile(threads, start, end, hostname, threadName, label, unbroken);
+                                     boolean unbroken, boolean ofItsGroup) {
+        activeThreads.addFromAFile(threads, start, end, hostname, threadName, label, unbroken, ofItsGroup);
         keepSecondOf(end);
     }
 

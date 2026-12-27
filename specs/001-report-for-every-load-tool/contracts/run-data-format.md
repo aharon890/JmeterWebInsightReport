@@ -43,8 +43,9 @@ It holds the same samples the report was built from, with `tool.name` `jmeter`, 
 - A minor version (1.1) only adds optional fields or record types, so a 1.0 reader still builds the report. 1.1 is
   spec 002's: see `specs/002-interactive-tool-tab/contracts/run-data-1.1.md`.
 - 1.2 (F-290) adds what the threads of a distributed run need. A sample's `engine` is the remote engine that ran it, by
-  JMeter's name for it, and its `hostname` a results file's Hostname column. The run record's `enginesKnown: true` says that
+  JMeter's name for it, and its `hostname` a results file's Hostname column. `threadsOfItsGroup: true` says that its `threads` is JMeter's
+  grpThreads, from a file without allThreads. The run record's `enginesKnown: true` says that
   the producer knows the engine of each sample, so one without an `engine` ran on the computer that started the run. A 1.1
-  reader skips all three and reads the highest `threads` of any sample.
+  reader skips all four and reads the highest `threads` of any sample.
 - A major version (2.0) is refused by a 1.x reader, with a message naming both versions.
 - The docs list, per report release, the versions it reads and the one it writes (FR-014).

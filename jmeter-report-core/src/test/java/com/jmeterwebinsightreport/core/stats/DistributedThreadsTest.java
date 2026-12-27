@@ -162,6 +162,81 @@ class DistributedThreadsTest {
     }
 
     @Test
+    void anotherRunInTheSameFileIsNotAddedToTheEnginesOfTheFirst() throws IOException {
+        // Two computers together, a third one alone a minute later, and the two again: they are silent while it runs
+        List<String> rows = new ArrayList<>();
+        for (int begin : new int[]{0, 120_000}) {
+            new Rows().group("", "Users", 1, 3, 3, begin, begin + 3000, 100).rows.forEach(r -> rows.add(r + ",computer-1"));
+            new Rows().group("", "Users", 1, 4, 4, begin + 30, begin + 3000, 100).rows.forEach(r -> rows.add(r + ",computer-2"));
+        }
+        new Rows().group("", "Users", 1, 5, 5, 60_000, 63_000, 100).rows.forEach(r -> rows.add(r + ",computer-3"));
+        ReportData data = read(",Hostname", rows);
+        assertThreads(7, data);
+        assertEquals(5, line(data).get(61L), "the third computer alone");
+    }
+
+    @Test
+    void aComputerThatTookNoPartInALaterRunIsNotAddedToIt() throws IOException {
+        // Computers of 3 and 4 threads together, the first one alone with 20 ten minutes later, and the two again
+        List<String> rows = new ArrayList<>();
+        for (int begin : new int[]{0, 1_200_000}) {
+            new Rows().group("", "Users", 1, 3, 3, begin, begin + 3000, 100).rows.forEach(r -> rows.add(r + ",computer-1"));
+            new Rows().group("", "Users", 1, 4, 4, begin + 30, begin + 3000, 100).rows.forEach(r -> rows.add(r + ",computer-2"));
+        }
+        new Rows().group("", "Users", 1, 20, 20, 600_000, 603_000, 100).rows.forEach(r -> rows.add(r + ",computer-1"));
+        ReportData data = read(",Hostname", rows);
+        assertThreads(20, data);
+        assertEquals(List.of(7, 20, 7), List.of(line(data).get(1L), line(data).get(601L), line(data).get(1201L)));
+    }
+
+    @Test
+    void veryBusyEnginesAreProvenByAPartOfTheirRows() throws IOException {
+        // 200 threads an engine and requests of 16 ms: 25,000 rows a second, more in 5 seconds than are kept
+        assertThreads(400, read(new Rows()
+                .group("load-1", "Users", 1, 200, 200, 0, 6000, 16).group("load-2", "Users", 1, 200, 200, 5, 6000, 16)));
+
+        // A group of its own on each: only that more run at once than any row counts shows them, whether the stamps are starts or ends
+        assertNoNumber(read(new Rows()
+                .group("load-1", "Users", 1, 200, 200, 0, 6000, 16).group("load-2", "Checks", 2, 200, 200, 5, 6000, 16)));
+    }
+
+    @Test
+    void anEngineThatTookTheOthersPlaceCountsInstead() throws IOException {
+        // One computer all the time; beside it one of 10 threads, then one of 3 in its place, then the first of them again
+        List<String> rows = new ArrayList<>();
+        for (int begin : new int[]{0, 50_000}) {
+            new Rows().group("", "Users", 1, 10, 10, begin, begin + 5000, 100).rows.forEach(r -> rows.add(r + ",computer-1"));
+        }
+        new Rows().group("", "Users", 1, 4, 4, 0, 55_000, 1000).rows.forEach(r -> rows.add(r + ",computer-2"));
+        new Rows().group("", "Users", 1, 3, 3, 20_300, 35_300, 5000).rows.forEach(r -> rows.add(r + ",computer-3"));
+        Map<Long, Integer> line = line(read(",Hostname", rows));
+        assertEquals(List.of(14, 7, 7, 14), List.of(line.get(2L), line.get(27L), line.get(28L), line.get(52L)));
+    }
+
+    @Test
+    void computersWhoseRequestsNeverOverlapAreAddedUpWhenTheyComeClose() throws IOException {
+        List<String> rows = new ArrayList<>();
+        for (int at = 0; at < 60_000; at += 2000) {
+            rows.add(new Rows().row("", "Users 1-1", 3, 3, at, 100).rows.get(0) + ",computer-1");
+            rows.add(new Rows().row("", "Users 1-1", 4, 4, at + 400, 100).rows.get(0) + ",computer-2");
+        }
+        assertThreads(7, read(",Hostname", rows));
+    }
+
+    @Test
+    void enginesThatAllPauseForHalfAMinuteStillCount() throws IOException {
+        List<String> rows = new ArrayList<>();
+        for (int begin : new int[]{0, 40_000}) {
+            new Rows().group("", "Users", 1, 3, 3, begin, begin + 5000, 100).rows.forEach(r -> rows.add(r + ",computer-1"));
+        }
+        // The other computer goes on two seconds later
+        new Rows().group("", "Users", 1, 4, 4, 0, 5000, 100).group("", "Users", 1, 4, 4, 42_000, 45_000, 100)
+                .rows.forEach(r -> rows.add(r + ",computer-2"));
+        ReportData data = read(",Hostname", rows);
+        assertEquals(List.of(7, 7, 7), List.of(line(data).get(1L), line(data).get(41L), line(data).get(43L)));
+    }
+
+    @Test
     void enginesWhoseNamesShareTheirLastPartAreEachCounted() throws IOException {
         Rows rows = new Rows();
         int later = 0;

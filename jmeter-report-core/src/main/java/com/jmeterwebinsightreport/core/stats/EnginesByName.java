@@ -30,7 +30,7 @@ import java.util.stream.Collectors;
  * two threads, so of two JVMs.
  * <li><b>More threads than {@code allThreads}.</b> Of the threads that have a sample running at one moment, the first one
  * to finish it reads a counter that holds them all. When more threads run than any of their rows counts, they are of more
- * than one JVM.
+ * than one JVM. A file without that column ({@code grpThreads} alone counts one group) proves nothing in this way.
  * </ul>
  * A request's sub-results are its own thread's, and are left out. A proof must be seen again and again ({@link Sightings}),
  * as a computer's clock may step back between two samples.
@@ -42,19 +42,26 @@ import java.util.stream.Collectors;
  * listener, tells then.
  *
  * <p>One script can still pass for several engines: one that gives its threads numbers of its own in JMeter's form
- * ({@code north-Shop 1-4}), each used by one thread at a time, and as many behind each name as JMeter has threads.
+ * ({@code north-Shop 1-4}), each used by one thread at a time, and as many behind each name as JMeter has threads. The
+ * count is then too high, by as many threads again for each further name.
  */
 final class EnginesByName {
 
     /** With more names than these, a script gives them: none is a host's, and only {@code allThreads} proves anything. */
     private static final int MOST_GROUPS = 1000;
     private static final int MOST_THREADS = 50_000;
-    /** The proof is looked for in five seconds at a time, in all of them or in every 2nd, 4th, 8th ... */
+    /**
+     * The proof is looked for in five seconds at a time, in all of them or in every 2nd, 4th, 8th ... When only a few of
+     * them are left and their samples are still too many, each keeps those that run at one of the moments looked at, and
+     * those moments go further apart: as far as still gives four different seconds of the five.
+     */
     private static final long WINDOW_MS = 5000;
+    private static final int FEWEST_WINDOWS = 4;
     private static final int MOST_SAMPLES = 100_000;
     private static final long LONGEST_SAMPLE_MS = 3600_000;
     /** No round number, or requests in step with the clock would always be looked at in the same moment of theirs. */
     private static final long LOOK_EVERY_MS = 90;
+    private static final long LOOK_SELDOM_MS = 16 * LOOK_EVERY_MS;
     private static final int MOST_PARTNERS = 100;
     /** JMeter writes a request's sub-results right after it, with a few rows of other threads between them. */
     private static final int ROWS_BETWEEN = 20;
@@ -74,7 +81,10 @@ final class EnginesByName {
     private final Deque<Row> lastRequests = new ArrayDeque<>();
     private final Map<Long, List<Sample>> windows = new HashMap<>();
     private long every = 1;
+    /** 0 while the windows keep all their samples; else they keep what runs at one of the looks, so many ms apart. */
+    private long lookEvery;
     private int samples;
+    private int mostSamples = MOST_SAMPLES;
 
     private static final class Group {
         final String name;
@@ -145,6 +155,18 @@ final class EnginesByName {
         long share() {
             return Math.max(ROUNDED_MS, elapsed / SHARE);
         }
+
+        /** At one of the window's looks, with its stamp as its start or as its end. */
+        boolean runsAtALook(long window, long lookEvery) {
+            long begin = window * WINDOW_MS;
+            for (long from : new long[]{start, start - elapsed}) {
+                long look = begin - Math.floorDiv(Math.min(0, begin - from), lookEvery) * lookEvery;
+                if (look <= from + elapsed && look < begin + WINDOW_MS) {
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 
     /**
@@ -183,7 +205,7 @@ final class EnginesByName {
         this.moments = moments;
     }
 
-    void add(int count, long start, long end, String threadName, String label, boolean unbroken) {
+    void add(int count, long start, long end, String threadName, String label, boolean unbroken, boolean ofItsGroup) {
         int dash = threadName == null ? -1 : threadName.lastIndexOf('-');
         int space = dash < 0 ? -1 : threadName.lastIndexOf(' ', dash);
         // JMeter's form, "<group> <its number>-<the thread's number>"; any other name says nothing of its engine
@@ -207,7 +229,7 @@ final class EnginesByName {
             thread.lastEnd = Math.max(thread.lastEnd, end);
         }
         if (unbroken && end > start && end - start <= LONGEST_SAMPLE_MS && !isASubResult(thread, new Row(label, start, end))) {
-            keep(new Sample(thread, start, end - start, count == 0 ? Integer.MAX_VALUE : count));
+            keep(new Sample(thread, start, end - start, count == 0 || ofItsGroup ? Integer.MAX_VALUE : count));
         }
         if (groups.size() > MOST_GROUPS || threads > MOST_THREADS) {
             tooManyNames = true;
@@ -248,16 +270,33 @@ final class EnginesByName {
     private void keep(Sample s) {
         long last = Math.floorDiv(s.start + s.elapsed, WINDOW_MS);
         for (long w = Math.floorDiv(s.start - s.elapsed, WINDOW_MS); w <= last; w++) {
-            if (Math.floorMod(w, every) == 0) {
+            if (Math.floorMod(w, every) == 0 && (lookEvery == 0 || s.runsAtALook(w, lookEvery))) {
                 windows.computeIfAbsent(w, k -> new ArrayList<>()).add(s);
                 samples++;
             }
         }
-        while (samples > MOST_SAMPLES) {
+        while (samples > mostSamples) {
+            keepFewer();
+        }
+    }
+
+    /** How many samples it holds, one for each window. */
+    int samples() {
+        return samples;
+    }
+
+    private void keepFewer() {
+        if (windows.keySet().stream().filter(w -> Math.floorMod(w, 2 * every) == 0).count() >= FEWEST_WINDOWS) {
             every *= 2;
             windows.keySet().removeIf(w -> Math.floorMod(w, every) != 0);
-            samples = windows.values().stream().mapToInt(List::size).sum();
+        } else if (lookEvery < LOOK_SELDOM_MS) {
+            lookEvery = Math.max(LOOK_EVERY_MS, 2 * lookEvery);
+            windows.replaceAll((w, kept) -> kept.stream().filter(s -> s.runsAtALook(w, lookEvery)).collect(Collectors.toList()));
+        } else {
+            // They all run at the same time, so there are no more of them than threads
+            mostSamples *= 2;
         }
+        samples = windows.values().stream().mapToInt(List::size).sum();
     }
 
     /**

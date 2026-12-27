@@ -1,14 +1,20 @@
 package com.jmeterwebinsightreport.core.stats;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collection;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * The active threads of a run, second by second and at most, over every engine that ran it (F-290).
@@ -23,6 +29,11 @@ import java.util.TreeSet;
  * file the Hostname column tells computers apart ({@link #addFromAFile}), and what runs on one computer, or in a file with
  * no such column, is one engine until its samples prove more ({@link EnginesByName}). With one engine every figure is the
  * highest count of its rows, and with several none is below it.
+ *
+ * <p><b>Which engines ran together.</b> A results file can hold several runs, and a computer can have another name in each
+ * of them. Two computers are added up only when their samples show them running at the same time ({@link Times}): a row
+ * of one ends the count of every computer that never ran together with it. A minute without any sample ends the count
+ * of them all, until their next rows.
  */
 final class ActiveThreads {
 
@@ -59,6 +70,66 @@ final class ActiveThreads {
         final Counts counts = new Counts();
         /** The engines on that computer; null for a known engine. */
         EnginesByName names;
+        /** When its samples ran, with the stamp as their start and as their end; null for a known engine: it is of one run. */
+        Times byStart;
+        Times byEnd;
+
+        /** Whether the stamps are starts or ends: read the wrong way, a long sample would run into the next JMeter's time. */
+        boolean ranTogetherWith(Source other) {
+            return this == other || byStart == null || other.byStart == null
+                    || byStart.meet(other.byStart) && byEnd.meet(other.byEnd);
+        }
+    }
+
+    /**
+     * When the samples of a computer ran, in half seconds. JMeter reads its computer's name once, as it starts, so a
+     * computer under a new name is a new JMeter, and that needs more than a second to begin. Samples a second or more
+     * apart never meet here, and those less than half a second apart always do.
+     */
+    private static final class Times {
+        private static final long SLOT_MS = 500;
+        private static final int IN_A_BLOCK = 4096;
+        private static final long MOST_SLOTS = 24 * 3600 * 1000L / SLOT_MS;
+        /** A file's next run seldom begins sooner. In a test that pauses for longer, an engine counts again from its next row on. */
+        private static final long SILENCE_MS = 60_000;
+        private final TreeMap<Long, BitSet> blocks = new TreeMap<>();
+
+        void add(long start, long end) {
+            long last = Math.floorDiv(end + SLOT_MS / 2, SLOT_MS);
+            long first = Math.max(Math.floorDiv(start - SLOT_MS / 2, SLOT_MS), last - MOST_SLOTS);
+            for (long block = Math.floorDiv(first, (long) IN_A_BLOCK); block * IN_A_BLOCK <= last; block++) {
+                long slot = block * IN_A_BLOCK;
+                blocks.computeIfAbsent(block, k -> new BitSet(IN_A_BLOCK))
+                        .set((int) Math.max(0, first - slot), (int) Math.min(IN_A_BLOCK, last - slot + 1));
+            }
+        }
+
+        boolean meet(Times other) {
+            return blocks.entrySet().stream().anyMatch(block -> {
+                BitSet theOthers = other.blocks.get(block.getKey());
+                return theOthers != null && theOthers.intersects(block.getValue());
+            });
+        }
+
+        /** The ends of the long times in which none of these had a sample running. */
+        static Deque<Long> endsOfSilences(Collection<Times> all) {
+            Times any = new Times();
+            all.forEach(times -> times.blocks.forEach((at, block) -> any.blocks.computeIfAbsent(at, k -> new BitSet(IN_A_BLOCK)).or(block)));
+            Deque<Long> ends = new ArrayDeque<>();
+            long lastSlot = Long.MAX_VALUE;
+            for (Map.Entry<Long, BitSet> block : any.blocks.entrySet()) {
+                for (int from = block.getValue().nextSetBit(0); from >= 0; ) {
+                    long slot = block.getKey() * IN_A_BLOCK + from;
+                    if (lastSlot != Long.MAX_VALUE && (slot - lastSlot) * SLOT_MS > SILENCE_MS) {
+                        ends.add(slot * SLOT_MS);
+                    }
+                    int to = block.getValue().nextClearBit(from);
+                    lastSlot = block.getKey() * IN_A_BLOCK + to;
+                    from = block.getValue().nextSetBit(to);
+                }
+            }
+            return ends;
+        }
     }
 
     /** The counts of an engine, or of a part of its rows. */
@@ -120,9 +191,18 @@ final class ActiveThreads {
         private static final int IN_A_BLOCK = 100;
         private static final int MOST_BLOCKS = 50_000;
         private static final long LONGEST_MS = 24 * 3600 * 1000L;
-        private long length = 100;
+        private static final long SHORTEST_MS = 100;
+        private long length;
         private int blocks;
         private final List<Counts> all = new ArrayList<>();
+
+        Moments() {
+            this(SHORTEST_MS);
+        }
+
+        Moments(long length) {
+            this.length = length;
+        }
 
         long length() {
             return length;
@@ -187,16 +267,21 @@ final class ActiveThreads {
      * @param threadName the thread's name as JMeter gives it, or a script, or null
      * @param label the row's label
      * @param unbroken the sample ran from {@code start} to {@code end}: it is no transaction and held no pause
+     * @param ofItsGroup the count is of the thread's group alone (JMeter's grpThreads), as in a file without allThreads
      */
     synchronized void addFromAFile(int threads, long start, long end, String hostname, String threadName, String label,
-                                   boolean unbroken) {
+                                   boolean unbroken, boolean ofItsGroup) {
         String computer = "computer " + (hostname == null ? "" : hostname);
         boolean first = !sources.containsKey(computer);
         Source source = count(computer, threads, start, end);
         if (first) {
             source.names = new EnginesByName(moments);
+            source.byStart = new Times();
+            source.byEnd = new Times();
         }
-        source.names.add(Math.max(0, threads), start, end, threadName, label, unbroken);
+        source.byStart.add(start, end);
+        source.byEnd.add(start - (end - start), start);
+        source.names.add(Math.max(0, threads), start, end, threadName, label, unbroken, ofItsGroup);
     }
 
     private Source count(String name, int threads, long start, long end) {
@@ -216,7 +301,7 @@ final class ActiveThreads {
         highest.clear();
         sources.clear();
         moments.forget(new ArrayList<>(moments.all));
-        moments.length = 100;
+        moments.length = Moments.SHORTEST_MS;
     }
 
     static long secondOf(long time) {
@@ -225,60 +310,113 @@ final class ActiveThreads {
 
     synchronized Total total() {
         List<Counts> engines = new ArrayList<>();
+        List<Source> computers = new ArrayList<>();
         for (Source source : sources.values()) {
             List<Counts> these = source.names == null ? List.of(source.counts) : source.names.engines(source.counts);
             if (these == null) {
                 return new Total(false, Map.of());
             }
-            engines.addAll(these);
+            for (Counts engine : these) {
+                engines.add(engine);
+                computers.add(source);
+            }
         }
-        return new Total(true, engines.size() < 2 ? new HashMap<>(highest) : addUp(engines));
+        return new Total(true, engines.size() < 2 ? new HashMap<>(highest) : addUp(engines, computers));
     }
 
-    private Map<Long, Integer> addUp(List<Counts> engines) {
+    /** By engine: those that ran together with it, itself among them. */
+    private static BitSet[] together(List<Source> computers) {
+        Map<Source, BitSet> byComputer = new HashMap<>();
+        for (Source computer : computers) {
+            byComputer.computeIfAbsent(computer, k -> {
+                BitSet these = new BitSet();
+                for (int e = 0; e < computers.size(); e++) {
+                    these.set(e, computer.ranTogetherWith(computers.get(e)));
+                }
+                return these;
+            });
+        }
+        return computers.stream().map(byComputer::get).toArray(BitSet[]::new);
+    }
+
+    /** @param computers of each engine, the computer it ran on */
+    private Map<Long, Integer> addUp(List<Counts> engines, List<Source> computers) {
+        BitSet[] together = together(computers);
+        Deque<Long> silences = Times.endsOfSilences(computers.stream().distinct()
+                .flatMap(c -> Stream.of(c.byStart, c.byEnd)).filter(Objects::nonNull).collect(Collectors.toList()));
         Map<Long, Integer> bySecond = new HashMap<>(highest);
         TreeSet<Long> blocks = new TreeSet<>();
         engines.forEach(e -> blocks.addAll(e.blocks.keySet()));
         int[] now = engines.stream().mapToInt(Counts::first).toArray();
+        BitSet running = new BitSet();
+        running.set(0, now.length);
         for (long block : blocks) {
             int[][] counts = engines.stream().map(e -> e.blocks.get(block)).toArray(int[][]::new);
             for (int i = 0; i < Moments.IN_A_BLOCK; i++) {
-                boolean any = false;
+                BitSet rows = new BitSet();
                 for (int e = 0; e < now.length; e++) {
                     if (counts[e] != null && counts[e][i] > 0) {
                         now[e] = counts[e][i] - 1;
-                        any = true;
+                        rows.set(e);
                     }
                 }
-                if (any) {
-                    long from = (block * Moments.IN_A_BLOCK + i) * moments.length;
-                    long to = from + moments.length - 1;
-                    int most = mostAtOnce(engines, now, from, to);
-                    highest.subMap(secondOf(from), true, secondOf(to), true).keySet()
-                            .forEach(second -> bySecond.merge(second, most, Math::max));
+                if (rows.isEmpty()) {
+                    continue;
                 }
+                long from = (block * Moments.IN_A_BLOCK + i) * moments.length;
+                long to = from + moments.length - 1;
+                while (!silences.isEmpty() && silences.peek() <= to) {
+                    silences.poll();
+                    running.clear();
+                }
+                rows.stream().forEach(e -> running.and(together[e]));
+                running.or(rows);
+                int most = mostTogether(engines, now, rows, running, together, from, to);
+                highest.subMap(secondOf(from), true, secondOf(to), true).keySet()
+                        .forEach(second -> bySecond.merge(second, most, Math::max));
             }
         }
         return bySecond;
+    }
+
+    /** The most threads of engines that all ran together, one that has a row in this moment among them. */
+    private static int mostTogether(List<Counts> engines, int[] now, BitSet rows, BitSet running, BitSet[] together, long from, long to) {
+        int most = 0;
+        for (int row = rows.nextSetBit(0); row >= 0; row = rows.nextSetBit(row + 1)) {
+            BitSet these = (BitSet) running.clone();
+            these.and(together[row]);
+            for (int e = these.nextSetBit(0); e >= 0; e = these.nextSetBit(e + 1)) {
+                these.and(together[e]);
+            }
+            // One engine's count is among the highest already
+            if (these.cardinality() > 1) {
+                most = Math.max(most, mostAtOnce(engines, now, these, from, to));
+            }
+            if (these.equals(running)) {
+                break;
+            }
+        }
+        return most;
     }
 
     /**
      * The most threads at one time from {@code first} to {@code last}: just as an engine's last sample ends, or at
      * {@code last}. An engine that starts where another one ended is not added to it.
      */
-    private static int mostAtOnce(List<Counts> engines, int[] now, long first, long last) {
-        long most = threadsAt(engines, now, last);
-        for (Counts e : engines) {
-            if (e.to() >= first && e.to() < last) {
-                most = Math.max(most, threadsAt(engines, now, e.to()));
+    private static int mostAtOnce(List<Counts> engines, int[] now, BitSet these, long first, long last) {
+        long most = threadsAt(engines, now, these, last);
+        for (int e = these.nextSetBit(0); e >= 0; e = these.nextSetBit(e + 1)) {
+            long end = engines.get(e).to();
+            if (end >= first && end < last) {
+                most = Math.max(most, threadsAt(engines, now, these, end));
             }
         }
         return (int) Math.min(most, Integer.MAX_VALUE);
     }
 
-    private static long threadsAt(List<Counts> engines, int[] now, long time) {
+    private static long threadsAt(List<Counts> engines, int[] now, BitSet these, long time) {
         long threads = 0;
-        for (int e = 0; e < now.length; e++) {
+        for (int e = these.nextSetBit(0); e >= 0; e = these.nextSetBit(e + 1)) {
             if (engines.get(e).from() < time && time <= engines.get(e).to()) {
                 threads += now[e];
             }
