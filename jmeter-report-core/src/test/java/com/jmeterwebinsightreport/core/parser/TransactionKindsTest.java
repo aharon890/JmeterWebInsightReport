@@ -131,6 +131,28 @@ class TransactionKindsTest {
         assertEquals(NOT_KNOWN, kinds.of(checkout));
     }
 
+    /** Sorted by its time stamps, a file has every transaction before its steps, one without a parent sample too. */
+    @Test
+    void theOrderOfTheRowsProvesNothingInAFileThatWasSortedByItsTimeStamps() {
+        assertEquals(NOT_KNOWN, kinds.of(checkoutBesideALongRequest(0)));
+        assertEquals(1, kinds.notKnown());
+
+        // JMeter writes a row when its sample ends: one that ended later and began earlier stands further down
+        kinds = new TransactionKinds(true, true);
+        assertEquals(HOLDS_THE_NEXT, kinds.of(checkoutBesideALongRequest(700)));
+        assertEquals(0, kinds.notKnown());
+    }
+
+    private int checkoutBesideALongRequest(long earlier) {
+        row("TG 1-2", "Search", 900, 600, 7);
+        int checkout = transaction("Checkout", 2, 1000, 20, 1, 9);
+        row("TG 1-1", "Cart", 1001, 10, 4);
+        row("TG 1-1", "Pay", 1011, 10, 5);
+        row("TG 1-2", "Search", 1600 - earlier, 10 + earlier, 7);
+        kinds.done();
+        return checkout;
+    }
+
     @Test
     void theNextRunInTheFileTakesNoPlaceOfATransactionThatWasCutOff() {
         TransactionRows rows = new TransactionRows(java.util.Set.of("Checkout"));
