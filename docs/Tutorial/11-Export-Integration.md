@@ -13,7 +13,8 @@ Every data table in the report has a **CSV download button** (↓ icon):
 | Sampler Comparison | Compare | `comparison.csv` |
 
 **Key behavior:**
-- Exports **all data** — hidden rows, hidden columns, filtered samplers all included
+- Exports **the rows and columns shown**, in the order shown: what the search, the chips, the filter bar's checkboxes
+  and × left. Only the Top 5's file holds more ([Tutorial 02](02-Summary-Tab.md) says what)
 - CSV files include UTF-8 BOM for correct Excel/Google Sheets handling
 - Hover tooltip: "Download as CSV"
 

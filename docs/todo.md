@@ -115,8 +115,7 @@ Low:
   - the header comments of `run-all-tests.sh`, `run-regression.sh` and `run-title-junit-tests.sh`
   - `run-sanity.sh:16` (the pre-push hook consumes no exit code; it runs no tests) and `:56-57`
     ("the only place they still run": `ci.yml` runs them too)
-  - `ci.yml:4` ("three cheap consistency guards"; it runs many more) and `:16-18`, which quotes a
-    CLAUDE.md sentence that no longer exists
+  - `ci.yml:16-18`, which quotes a CLAUDE.md sentence that no longer exists
   - the hook headers (`.githooks/pre-commit:14`, `.githooks/pre-push:7`), which say there is no CI
 - `plans/asserts-future.md` and `plans/stabilization-2026-08-09.md` list finished work as open.
 

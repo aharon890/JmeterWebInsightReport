@@ -115,7 +115,7 @@ fi
 # its own log under $RESULTS_DIR/regression-logs, and its verdict is recorded here, in step order,
 # once it has finished. Every step that shares a folder with another has its own: the smoke suite's
 # CSV and markers (run-all-tests.sh), the goldens self-test's work folder (GOLDENS_WORK_DIR), and
-# R07's and R08's referee classes. R09 opens six pages in headless Chromium for about a minute, one
+# R07's and R08's referee classes. R09 opens seven pages in headless Chromium for about a minute, one
 # at a time each; it is not R05 and runs with --no-browser-tests too.
 STEP_LOGS="$RESULTS_DIR/regression-logs"
 rm -rf "$STEP_LOGS"
