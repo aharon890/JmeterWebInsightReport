@@ -1228,8 +1228,9 @@ per instance and before the window is clipped, so a counter's first rate uses th
 run; a `/min` metric is counted over the 60 s before each row, `countInTheMinute`, never a speed multiplied up; in the
 run's first minute that reaches back before the run, up to what the first minute held; an export's period is the
 spacing its rows keep, else the step the tester gave (`Conversion.period`, and for a rate `ratePeriod`: what isn't known
-must not read too low, a pass nobody sees); `PerMinuteFromAnExportTest` holds it against a plain count of the events),
-then under the catalogue's own name, unconverted. With neither, a tool the catalogue declares
+must not read too low, a pass nobody sees; Tutorial 16 names the exports that still read wrong, some of them too low);
+`PerMinuteFromAnExportTest` holds the rest against a plain count of the events), then under the catalogue's own name,
+unconverted. With neither, a tool the catalogue declares
 `null` for, or does not name, fails the series by name. A custom query is never converted. The
 payload records `sources[].from` and `series[].readAs`, and the tool enters the `collectionId`
 only when present, so a collection without `--from` keeps its id.

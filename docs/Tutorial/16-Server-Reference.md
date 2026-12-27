@@ -283,16 +283,20 @@ row every 10, 15, 30 or 60 seconds. What follows from that:
 - **Have the periods with no event written as 0, and give `--step`.** A file that leaves them out has rows as far apart as
   its events, so only `--step` says how long a period is: the `60` of Datadog's `.rollup(sum, 60)`. Without it a rate
   goes by the distance between its events and reads too high: one deadlock reads 6 from rows of 10 seconds. A sum can read
-  too low, where its events are evenly far apart or another metric of the file has a longer period. In the first minute
-  such a file begins at its first row.
+  too low, where its events are evenly far apart or another metric of the file has a longer period. Write all of them. A
+  sum with blank cells beside a column with a longer period, or with only some of the 0s, can read too low even with the
+  right `--step`: one OOM kill read 0.2. In the first minute a file without those periods begins at its first row.
 - One kind of export can't be told apart even with `--step`: a rate without those periods, where at least two of the
   distances between its rows, and half of them all, are the same and no longer than a minute. One slow query every 60
   seconds, from rows of 10 seconds, looks like an export of a row a minute and reads 6 instead of 1. A handful of events at
   random can fall like that too. The number is then too high, never too low. Export the periods with no event too, as 0; a
   blank cell is not enough.
 - **A `--step` shorter than the export's period** can read a rate too low, where the rows are more than a minute apart or
-  there are only two: 15 seconds, given for a row every 5 minutes, read 3 instead of 12. `wir-collect` says when the points
-  are further apart than `--step`. Keep yours only if the file leaves out the periods with no event.
+  there are only two: 15 seconds, given for a row every 5 minutes, read 3 instead of 12. A sum reads too high there, 60 instead
+  of 12. `wir-collect` says when the points are further apart than `--step`. Keep yours only if the file leaves out the
+  periods with no event.
+- A rate whose rows change their distance in the middle of the file, from 10 seconds to a minute, reads `avg` and `min` too
+  low.
 - A gap in the rows of a rate or a sum counts as no event. A running total has the gap's events in the next row, spread
   evenly over the gap.
 - An event counts for the minute after it, so one in the last minute of the ramp-up is still in the first judged rows.
@@ -701,14 +705,16 @@ time,component,metric,instance,value
   which `--csv` reads as epoch milliseconds. The script leaves out a point whose value is `null`: a
   gap, never a zero.
 - **`.rollup(<aggregator>, 60)` sets the spacing to `--step`.** Without it the API picks the interval
-  from the range (20 s for an hour), and coverage counts one slot per `--step`. The aggregator says
-  what each interval keeps, and it follows the `kind` in the catalogue's Datadog entry for the metric:
+  from the range, 10 s for half an hour and 20 s for an hour, and coverage counts one slot per `--step`.
+  The Agent's 15 s check doesn't fit those, and a rate can then read a third too low: 8 instead of 12, or
+  0.67 for one deadlock. The aggregator says what each interval keeps, and it follows the `kind` in the
+  catalogue's Datadog entry for the metric:
   - a `gauge` keeps the end its asserts judge: `max` for one that fails high, as
     `connections.used.pct` here, `min` for one that fails low, as `memory.available.pct`.
   - a `rate` takes `avg`. An Agent check's `rate()` is stored as a gauge, the change per second over
     each check interval, 15 s by default. One deadlock reads 1/15 a second in its interval and 0 in
     the other three, so `avg` gives the minute its 1 deadlock, and `max` would give it 4. The points as
-    stored, without a rollup, give 1 as well.
+    stored, one every 15 s, give 1 as well.
   - a `sum-per-period`, a count per check interval, takes `sum`: the minute's count, which
     `--from datadog` divides by the 60 s between points.
   - a `counter`, a raw total, takes `max`: a total that only climbs is highest at the interval's last
