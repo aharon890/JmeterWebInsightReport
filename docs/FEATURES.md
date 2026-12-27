@@ -389,13 +389,14 @@ file and is right in all of these cases:
   few milliseconds inside. The same can happen when the runs are of two plans that use one transaction name with
   **Generate parent sample** and without. Give every run a results file of its own, or start it with `jmeter -f`, which
   deletes the old results file and the old web report folder first.
-- **A run that ends in the middle of a transaction with a parent sample:** the thread group's duration is over, somebody
-  presses Shutdown or Stop, or "Stop Thread" ends a user after an error. When the transaction's last step before that
-  took 0 ms (a JSR223 or Debug Sampler), that step can count once more, for each user who was inside, and one that failed
-  is then two failures. So can a transaction inside another one, in which nothing had run yet, and all steps of a
-  transaction that no user finished in the whole run. One without a parent sample inside one with it, both cut off, can be
-  missing instead. No note says so. You see it in Total Samples: the report made during the run, or an Aggregate Report in
-  the test plan, has the right total, and the `-g` report a few more or fewer.
+- **A run that ended while users were inside a transaction with a parent sample.** That happens when the test's time is up,
+  after Stop or Shutdown, and when a thread stops itself after an error. When the transaction's last step before the end
+  took 0 ms (a JSR223 or Debug Sampler), that step can count once more, for each user who was inside one, and no note says
+  so. If the step had failed, its failure counts twice too, and the error rate is too high. A transaction inside another
+  one that was stopped in its first pause, before any step, counts as one sample of 0 ms too many. All steps of a
+  transaction that no user finished in the whole run can count too. One without a parent sample inside one with it, both
+  cut off, can be missing instead. You see all of these in Total Samples: the report made during the run, or an Aggregate
+  Report in the test plan, has the right total, and the `-g` report a few more or fewer.
 - **A sampler that the plan itself names like its request's next sub-result,** right after that request, can be read as
   one when it takes no more than a millisecond. A `Login-0` is, when it never took longer or started later in the whole
   run, as in a run of a few loops; the note counts these requests, and a part that none of its name shows to be one. A
@@ -1286,6 +1287,11 @@ It does **not** cover the verdict. A FAIL gate is a working gate returning an an
 unless `failonassert` asks otherwise, also when the report then could not be drawn or published: a
 listener run that was judged prints its verdict line and honours the flag. The line is between "the plugin did not check what you
 asked" and "the plugin checked, and here is the answer".
+
+The table names the exit code of JMeter itself. On Windows, PowerShell gets 0 from `jmeter.bat` (and so from `jmeter`)
+even when JMeter ended with 1. A cmd script sees the 1 only when it starts it with `call` and checks `errorlevel` right
+after. For the real code everywhere start `java -jar <jmeter>/bin/ApacheJMeter.jar`
+([Exit codes on Windows](Tutorial/14-Server-Data.md#by-hand-from-a-terminal-windows-macos-linux)).
 
 | What happened | Exit, by default | The flag that changes it |
 |---|---|---|
