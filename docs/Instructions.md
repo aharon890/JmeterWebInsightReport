@@ -349,7 +349,7 @@ Every file under `test-plans/playwright/tests/`; `playwright_test_count` gives t
 | column-resize | Sampler table default column layout, resizing, auto-fit |
 | table-sort-and-toast | Sampler table text sort, column order restore, copy feedback |
 | errors-tab | Error charts, tables, expand, sampler filter |
-| error-details-grouping | The Error Details "By time" / "Grouped" toggle |
+| error-details-grouping | The Error Details table's Group by |
 | error-truncation-note | Truncation captions on the error charts |
 | filter-controls | Palette, line, metric, granularity, sampler filter, color picker |
 | asserts-apdex | Assert badges, Apdex display, annotations |

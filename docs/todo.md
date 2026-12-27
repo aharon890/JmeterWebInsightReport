@@ -69,8 +69,8 @@ Medium:
   report before changing it.
 
 Low:
-- Errors tab: the By-time view's Time column uses the JVM time zone; the Grouped view uses the
-  browser's.
+- Errors tab, two views with two time zones: answered. The table has one set of rows and a **Group by**
+  (spec 002), and every time on the page is in the time zone of the machine that built the report.
 - Errors and Compare: a hidden chart is not remembered across a reload.
 - Wording:
   - report.html:746 says the error-rate threshold is "%"; it is percentage points.
