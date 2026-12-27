@@ -54,6 +54,7 @@ class RunDataSchemaTest {
         h.notMeasured.addAll(List.of("bytes", "sentBytes", "latency", "connect", "user", "iteration"));
         h.trendStatistics = List.of("avg", "min", "med", "max", "p(90)", "p(95)", "p(99)", "count");
         h.enginesKnown = true;
+        h.transactionsNotKnown = 3;
         RunSample s = new RunSample("Login", 1_795_452_359_384L, 41, false);
         s.id = "s1";
         s.parent = "t1";

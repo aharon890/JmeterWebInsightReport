@@ -66,8 +66,17 @@ public final class PageWords {
      * (F-844, F-845), or null: the page has it under the summary, and the terminal and the log say it too.
      */
     public static String transactionsNote(TestMetadata run) {
-        return run == null || run.getTransactionsNotKnown() == 0 ? null : forTool(run.getToolName()).get("transactionsNote")
-                .replace("{count}", FormatUtil.formatNumber(run.getTransactionsNotKnown()));
+        return transactionsNote("transactionsNote", run);
+    }
+
+    /** The same of a Compare baseline: what differs from this run can be the reading. The Compare tab has it. */
+    public static String baselineTransactionsNote(ReportData baseline) {
+        return transactionsNote("baselineTransactionsNote", baseline == null ? null : baseline.getMetadata());
+    }
+
+    private static String transactionsNote(String words, TestMetadata of) {
+        return of == null || of.getTransactionsNotKnown() == 0 ? null : forTool(of.getToolName()).get(words)
+                .replace("{count}", FormatUtil.formatNumber(of.getTransactionsNotKnown()));
     }
 
     /** The words as the page's script reads them: a JSON object. */

@@ -456,7 +456,8 @@ class ReportRebuildTest {
 
     /**
      * F-844, F-845: transactions around each other that took no time. Nothing in the file tells one with a parent sample
-     * from one without inside the next: the report says how many, once on the terminal and once under the summary.
+     * from one without inside the next: the report says how many, once on the terminal and once under the summary, and the
+     * same of its baseline on the Compare tab. The run data written from the file says it too.
      */
     @Test
     void theTerminalSaysThatSomeTransactionsCanBeReadTwoWays() throws IOException {
@@ -468,12 +469,19 @@ class ReportRebuildTest {
         }
         Path file = Files.write(work.resolve("two-ways.jtl"), rows);
         List<String> said = new ArrayList<>();
-        Map<String, String> settings = Map.of("webinsight.report.filename", "report.html");
+        Map<String, String> settings = Map.of("webinsight.report.filename", "report.html", "webinsight.report.rundata", "true",
+                "webinsight.report.baseline", file.toString());
         ReportConfiguration config = ReportRebuild.configuration(work.toFile(), settings::get, said::add);
         ReportRebuild.generateAndAnnounce(config, ReportRebuild.parse(file.toFile(), config, settings::get), null, System.out, null);
 
-        assertEquals(1, said.size(), () -> "one line: " + said);
+        assertEquals(2, said.size(), () -> "one line of the run and one of the baseline: " + said);
         assertTrue(said.get(0).startsWith("For 10 of its transactions the results file does not show whether"), said.get(0));
-        assertTrue(Files.readString(work.resolve("report.html")).contains("id=\"transactionsNote\">" + said.get(0).substring(0, 40)), "the page");
+        assertTrue(said.get(1).startsWith("For 10 of the baseline's transactions its results file does not show"), said.get(1));
+        String page = Files.readString(work.resolve("report.html"));
+        assertTrue(page.contains("id=\"transactionsNote\">" + said.get(0).substring(0, 40)), "under the summary");
+        assertTrue(page.contains("id=\"baselineTransactionsNote\">For 10 of the baseline"), "on the Compare tab");
+
+        assertEquals(10, ReportRebuild.parseRunData(work.resolve("report-run-data.jsonl.gz").toFile(), config, name -> null)
+                .getMetadata().getTransactionsNotKnown(), "in the run data");
     }
 }

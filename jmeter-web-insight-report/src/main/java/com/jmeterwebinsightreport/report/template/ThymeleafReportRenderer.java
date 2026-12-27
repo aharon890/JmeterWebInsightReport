@@ -133,6 +133,8 @@ public class ThymeleafReportRenderer {
             context.setVariable("hasComparison", true);
             context.setVariable("comparisonDiffs", comparison.getSamplerDiffs());
             context.setVariable("hasRegressions", comparison.hasRegressions());
+            context.setVariable("baselineTransactionsNote",
+                    PageWords.baselineTransactionsNote(comparison.getBaseline()));
         }
 
         log.debug("Rendering report template");

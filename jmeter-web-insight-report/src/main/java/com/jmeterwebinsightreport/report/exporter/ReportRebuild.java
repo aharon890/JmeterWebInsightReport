@@ -176,8 +176,9 @@ public final class ReportRebuild {
         if (ReportConfiguration.writesRunData(props, config.getIgnoredValues())) {
             // The run's samples as run data, beside the report (spec 001, decision 9): every row the parse feeds, with
             // ids and parents, so a report rebuilt from the file is this one
-            recorder = RunDataRecorder.open(new RunHeader(RunHeader.TOOL_JMETER, jmeterVersionOrNull(),
-                    config.getReportTitle()), Integer.MAX_VALUE);
+            RunHeader header = new RunHeader(RunHeader.TOOL_JMETER, jmeterVersionOrNull(), config.getReportTitle());
+            recorder = RunDataRecorder.open(header, Integer.MAX_VALUE);
+            parser.setTransactionsNotKnownTap(count -> header.transactionsNotKnown = count);
             parser.setSampleTap(recorder::sample);
             config.setRunDataRecorder(recorder);
         }

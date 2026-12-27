@@ -109,6 +109,7 @@ public final class RunDataReader {
         if (read.header.wholeSeconds()) {
             meta.setTimeResolution("s");
         }
+        meta.setTransactionsNotKnown(read.header.transactionsNotKnown);
         data.setToolMeasures(read.header.isJMeter() || read.measures.isEmpty() ? null : read.measures);
         return data;
     }
@@ -411,6 +412,7 @@ public final class RunDataReader {
             r.get("trendStatistics").forEach(s -> h.trendStatistics.add(s.asText()));
         }
         h.enginesKnown = r.path("enginesKnown").asBoolean();
+        h.transactionsNotKnown = Math.max(0, r.path("transactionsNotKnown").asInt());
         if (h.toolName == null || h.testName == null) {
             throw new IOException("Run data without " + (h.toolName == null ? "tool.name" : "testName")
                     + " in its run record: " + file);

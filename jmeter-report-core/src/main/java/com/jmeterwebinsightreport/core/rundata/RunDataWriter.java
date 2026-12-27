@@ -18,6 +18,7 @@ import java.util.zip.GZIPOutputStream;
 
 /**
  * Writes run data (contracts/run-data-format.md): the {@code run} record first, then one record per line, LF, UTF-8.
+ * The run record is written with the first of the others, so a producer can fill it in until then.
  * A file whose name ends in {@code .gz} is gzip-compressed. Only fields a producer gave are written, so a reader
  * applies the same defaults the feed applies. Safe to call from several threads: a listener's samplers write at once.
  */
@@ -27,6 +28,8 @@ public final class RunDataWriter implements Closeable {
 
     private final Writer out;
     private final JsonGenerator gen;
+    /** The run record, until it is written. */
+    private RunHeader run;
 
     public RunDataWriter(File file, RunHeader header) throws IOException {
         this(open(file), header);
@@ -37,7 +40,7 @@ public final class RunDataWriter implements Closeable {
         this.gen = JSON.createGenerator(out);
         // One record per line: no separator between root values but the LF written after each
         gen.setPrettyPrinter(new MinimalPrettyPrinter(""));
-        header(header);
+        this.run = header;
     }
 
     private static OutputStream open(File file) throws IOException {
@@ -82,12 +85,28 @@ public final class RunDataWriter implements Closeable {
         if (h.enginesKnown) {
             gen.writeBooleanField("enginesKnown", true);
         }
+        if (h.transactionsNotKnown > 0) {
+            gen.writeNumberField("transactionsNotKnown", h.transactionsNotKnown);
+        }
         end();
     }
 
-    public synchronized void sample(RunSample s) throws IOException {
+    private void start(String type) throws IOException {
+        headerFirst();
         gen.writeStartObject();
-        gen.writeStringField("type", RunDataFormat.TYPE_SAMPLE);
+        gen.writeStringField("type", type);
+    }
+
+    private void headerFirst() throws IOException {
+        if (run != null) {
+            RunHeader header = run;
+            run = null;
+            header(header);
+        }
+    }
+
+    public synchronized void sample(RunSample s) throws IOException {
+        start(RunDataFormat.TYPE_SAMPLE);
         string("id", s.id);
         string("parent", s.parent);
         if (s.parent != null && s.link == RunSample.Link.SUBRESULT) {
@@ -149,16 +168,14 @@ public final class RunDataWriter implements Closeable {
     }
 
     public synchronized void users(long time, int active) throws IOException {
-        gen.writeStartObject();
-        gen.writeStringField("type", RunDataFormat.TYPE_USERS);
+        start(RunDataFormat.TYPE_USERS);
         gen.writeNumberField("time", time);
         gen.writeNumberField("active", active);
         end();
     }
 
     public synchronized void check(ToolRecords.Check c) throws IOException {
-        gen.writeStartObject();
-        gen.writeStringField("type", RunDataFormat.TYPE_CHECK);
+        start(RunDataFormat.TYPE_CHECK);
         gen.writeNumberField("time", c.time);
         gen.writeStringField("name", c.name);
         string("group", c.group);
@@ -171,8 +188,7 @@ public final class RunDataWriter implements Closeable {
     }
 
     public synchronized void threshold(ToolRecords.Threshold t) throws IOException {
-        gen.writeStartObject();
-        gen.writeStringField("type", RunDataFormat.TYPE_THRESHOLD);
+        start(RunDataFormat.TYPE_THRESHOLD);
         gen.writeStringField("metric", t.metric);
         gen.writeStringField("expression", t.expression);
         gen.writeBooleanField("passed", t.passed);
@@ -186,8 +202,7 @@ public final class RunDataWriter implements Closeable {
     }
 
     public synchronized void counter(String name, double value) throws IOException {
-        gen.writeStartObject();
-        gen.writeStringField("type", RunDataFormat.TYPE_COUNTER);
+        start(RunDataFormat.TYPE_COUNTER);
         gen.writeStringField("name", name);
         if (value == Math.rint(value) && Math.abs(value) < 1e15) {
             gen.writeNumberField("value", (long) value);
@@ -216,7 +231,11 @@ public final class RunDataWriter implements Closeable {
 
     @Override
     public synchronized void close() throws IOException {
-        gen.close();
-        out.close();
+        try {
+            headerFirst();
+        } finally {
+            gen.close();
+            out.close();
+        }
     }
 }

@@ -358,14 +358,20 @@ baseline is read: a sub-result of a sub-result can now and then count as a sampl
 **Known gaps of a `-g` report, and of a baseline read from a results file.** The run's own report does not read the
 file and is right in all of these cases:
 - **Some transactions can be read either way, and the report says how many,** in a note under the summary and in a line on
-  the console. For these the report takes the next request for a step when it begins inside the transaction, and can have
-  too many samples or too few, failed ones among them. It happens where nothing in the file tells the two kinds of
+  the console, also when it is built from the run data `-g` wrote. The Compare tab says it of the baseline. For these the
+  report takes the next request for a step when it begins inside the transaction, and can have too many samples or too
+  few, failed ones among them. It happens where nothing in the file tells the two kinds of
   transaction apart: when all steps are scripts (JSR223, Debug Sampler) that take 0 ms, or when one transaction lies
   right around another one and nothing else, with scripts inside. The latency of requests tells nearly always.
 - **A file without the `IdleTime` column** (`jmeter.save.saveservice.idle_time=false`) does not say how long its
   transactions waited. That matters only for such script steps: more of their transactions can be read either way.
-- **A file that was sorted by its time stamps,** or in which two runs were mixed under the same thread names, no longer has
-  the rows in the order JMeter wrote them. Only what each row says by itself still counts there; the note names the rest.
+- **A file that was sorted by its time stamps** no longer has the rows in the order JMeter wrote them. WIR sees that when
+  several threads ran, or when a transaction stands amid its steps; then only what a transaction's own row says is certain,
+  and the note counts the others. A sorted file of one thread whose steps all take about a millisecond shows neither: a few
+  samples too many or too few there, and no note.
+- **Two runs, or two computers, mixed row by row in one file under the same thread names** cannot be told apart by the
+  rows. The totals can be wrong, and the note counts only the transactions beside requests that overlap. Files of two runs
+  one after the other are read right.
 - **A sampler that the plan itself names like its request's next sub-result,** right after that request, can be read as
   one when it takes no more than a millisecond: `Login-0` of 0 ms after a `Login` of 0 ms, or `Login-2` of 1 ms after a
   `Login` with one redirect.

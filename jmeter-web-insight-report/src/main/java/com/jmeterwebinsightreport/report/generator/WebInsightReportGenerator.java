@@ -224,6 +224,10 @@ public class WebInsightReportGenerator {
                 ComparisonThresholds thresholds = buildComparisonThresholds(annotations);
                 comparison = new ComparisonResult(baselineData, reportData, thresholds);
                 log.info("Baseline comparison loaded from: {}", configuration.getBaselineJtlFile());
+                String baselineNote = PageWords.baselineTransactionsNote(baselineData);
+                if (baselineNote != null) {
+                    configuration.getIgnoredValues().accept(baselineNote);
+                }
             } catch (BaselineReader.NotABaseline e) {
                 log.warn("Baseline not read, comparison skipped: {}", e.getMessage());
             } catch (Exception e) {

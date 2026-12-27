@@ -63,7 +63,8 @@
           "type": "array",
           "items": {"type": "string"}
         },
-        "enginesKnown": {"description": "Since 1.2, optional: true when the producer knows which engine ran each sample, as the listener does. A sample without an engine ran on the computer that started the run.", "type": "boolean"}
+        "enginesKnown": {"description": "Since 1.2, optional: true when the producer knows which engine ran each sample, as the listener does. A sample without an engine ran on the computer that started the run.", "type": "boolean"},
+        "transactionsNotKnown": {"description": "Since 1.2, optional: for how many transactions the results file these samples were read from does not show whether the samples after them ran inside them. The report says so. The listener's run data never has it.", "type": "integer", "minimum": 0}
       }
     },
     "sample": {

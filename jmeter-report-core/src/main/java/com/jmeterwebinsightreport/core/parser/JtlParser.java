@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 /**
  * Parses JMeter JTL/CSV result files and produces ReportData via LiveStatisticsEngine.
@@ -57,6 +58,7 @@ public class JtlParser {
     private boolean failureMessageTypesErrors = true;
     /** Sees every sample fed, with an id and its parent's id: the -g path's run data (spec 001). */
     private Consumer<RunSample> sampleTap;
+    private IntConsumer transactionsNotKnownTap = count -> { };
 
     public void setRampUpDurationMillis(long rampUpDurationMillis) {
         this.rampUpDurationMillis = rampUpDurationMillis;
@@ -76,6 +78,14 @@ public class JtlParser {
      */
     public void setSampleTap(Consumer<RunSample> tap) {
         this.sampleTap = tap;
+    }
+
+    /**
+     * Hands {@link com.jmeterwebinsightreport.core.model.TestMetadata#getTransactionsNotKnown} to {@code tap} before the
+     * first sample is handed on: run data has it in its first line.
+     */
+    public void setTransactionsNotKnownTap(IntConsumer tap) {
+        this.transactionsNotKnownTap = tap;
     }
 
     public void setTimestampIsStart(boolean timestampIsStart) {
@@ -148,6 +158,7 @@ public class JtlParser {
             // Which transactions of the file generated a parent sample, before any row is read (TransactionKinds)
             TransactionKinds kinds = kindsOfTransactions(jtlFile, headers, timestampIsStart);
             transactionsNotKnown = kinds.notKnown();
+            transactionsNotKnownTap.accept(transactionsNotKnown);
             Rows transactions = new Rows(kinds, colIdle >= 0 || !timestampIsStart, sampleTap, colAllThreads < 0);
 
             int expectedColumns = headers.size();

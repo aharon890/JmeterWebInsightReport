@@ -281,6 +281,11 @@
       "k6": "Connection time: {includes}'s times include opening a connection and {excludes}'s do not, so a request that opens one (often the first of each session) reads lower under {excludes}.",
       "other": "Connection time: {includes}'s times include opening a connection and {excludes}'s do not, so a request that opens one (often the first of each session) reads lower under {excludes}."
     },
+    "baselineTransactionsNote": {
+      "jmeter": "For {count} of the baseline's transactions its results file does not show whether the samples after them ran inside them (Generate parent sample), so the baseline can have too many samples or too few, and a difference to this run can come from that.",
+      "k6": "For {count} of the baseline's groups its data does not show whether the samples after them ran inside them, so the baseline can have too many samples or too few, and a difference to this run can come from that.",
+      "other": "For {count} of the baseline's transactions its data does not show whether the samples after them ran inside them, so the baseline can have too many samples or too few, and a difference to this run can come from that."
+    },
     "compareOnlyInBaseline": {
       "jmeter": "only in the baseline",
       "k6": "only in the baseline",

@@ -785,6 +785,9 @@
                         </tbody>
                     </table>
                 </div>
+                <!-- As the note under the summary, of the baseline's results file (TransactionKinds) -->
+                <p class="wir-window-note wir-population-note" id="baselineTransactionsNote" th:if="${baselineTransactionsNote != null}"
+                   th:text="${baselineTransactionsNote}">The baseline's results file does not show whether some samples ran inside a transaction.</p>
                 <!-- A pair of two tools: how the two tools time a request (spec 004) -->
                 <div class="cmp-notes" id="comparisonNotes" style="display:none;"></div>
             </section>
