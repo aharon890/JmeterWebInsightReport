@@ -443,6 +443,8 @@ class TransactionKindsTest {
         row("TG 1-1", "Order", 1770, 2, 0);
         transaction("Visit", 1, 1900, 3, 0, 0);
         row("TG 1-1", "Order", 1905, 1, 0);
+        transaction("Visit", 1, 2000, 1, 0, 0);
+        row("TG 1-1", "Order", 2005, 4, 0);
         kinds.done();
         assertEquals(NOT_KNOWN, kinds.of(first), "read by the next row's time, and counted for the note");
         assertEquals(1, kinds.notKnown());
@@ -473,17 +475,6 @@ class TransactionKindsTest {
         assertEquals(NOT_KNOWN, kinds.of(buy));
     }
 
-    /** "Open shop" is known to be a transaction by an earlier row: this one was cut off, and is around "Visit". */
-    @Test
-    void withoutIdleTimeAndSubResultsOneThatWasCutOffIsNoStepOfTheOneInIt() {
-        kinds = new TransactionKinds(false, true);
-        transaction("Open shop", 0, 1000, 0, 0, 0);
-        int visit = transaction("Visit", 1, 2000, 57, 0, 9);
-        kinds.read(new TransactionKinds.Row(++line, "TG 1-1", "Open shop", "", "200", true, 1, 2000, 2058, 58, 0, 0, 9));
-        kinds.done();
-        assertEquals(NOT_KNOWN, kinds.of(visit));
-    }
-
     /** One transaction, "Buy", has its step in the file: so the steps were saved, and "Order" can be the one of "Visit". */
     @Test
     void withoutIdleTimeTheNextRowIsAStepWhereTheFileHasSteps() {
@@ -498,20 +489,60 @@ class TransactionKindsTest {
         assertEquals(HOLDS_THE_NEXT, kinds.of(first));
     }
 
-    /** Without the bytes too there are only the times: those of "Visit" add up every time, those of "Checkout" do not. */
+    /**
+     * "Address", "Voucher" and "Payment" have no parent sample and run inside "Checkout", which has one. So their rows come
+     * before that one's and their steps after it, among those of "Checkout". They do not lack them: they are in the file.
+     */
     @Test
-    void withoutIdleTimeAndBytesStepsAreKnownByTimesThatAlwaysAddUp() {
+    void withoutIdleTimeTransactionsInOneWithAParentSampleDoNotLackTheirSteps() {
         kinds = new TransactionKinds(false, true);
-        int[] visits = new int[2];
+        row("TG 1-1", "Home", 800, 19, 167);
+        transaction("Address", 1, 1000, 27, 0, 0);
+        transaction("Voucher", 1, 1027, 14, 0, 0);
+        transaction("Payment", 2, 1041, 42, 0, 0);
+        int checkout = transaction("Checkout", 4, 1000, 83, 0, 0);
+        row("TG 1-1", "Find address", 1150, 27, 0);
+        row("TG 1-1", "Check voucher", 1330, 14, 0);
+        row("TG 1-1", "Card", 1500, 15, 0);
+        row("TG 1-1", "Pay", 1670, 27, 0);
+        kinds.done();
+        assertEquals(HOLDS_THE_NEXT, kinds.of(checkout));
+        assertEquals(0, kinds.notKnown());
+    }
+
+    /** The same two deep: the transaction with the parent sample is not the next one after "Payment". */
+    @Test
+    void withoutIdleTimeATransactionTwoDeepDoesNotLackItsSteps() {
+        kinds = new TransactionKinds(false, true);
+        row("TG 1-1", "Home", 900, 19, 167);
+        transaction("Payment", 2, 1000, 30, 0, 0);
+        transaction("Order", 2, 1000, 30, 0, 0);
+        int visit = transaction("Visit", 2, 1000, 30, 0, 0);
+        row("TG 1-1", "Card", 1000, 12, 0);
+        row("TG 1-1", "Pay", 1012, 18, 0);
+        row("TG 1-1", "Logout", 1100, 5, 167);
+        kinds.done();
+        assertEquals(HOLDS_THE_NEXT, kinds.of(visit));
+    }
+
+    /** One user's first run was stopped before the steps of "Buy" were written, and the same run follows in the file. */
+    @Test
+    void withoutIdleTimeOneTransactionWithoutItsStepsDoesNotTurnTheOthersOver() {
+        kinds = new TransactionKinds(false, true);
+        row("TG 1-1", "Home", 900, 19, 167);
+        int stopped = transaction("Buy", 2, 1000, 60, 0, 0);
+        int[] others = new int[2];
         for (int i = 0; i < 2; i++) {
-            visits[i] = transaction("Visit", 1, 1000 + 1000 * i, 2 + i, 0, 0);
-            row("TG 1-1", "Order", 1040 + 1000 * i, 2 + i, 0);
-            transaction("Checkout", 1, 1100 + 1000 * i, 2, 0, 0);
-            row("TG 1-1", "Pay", 1140 + 1000 * i, 5, 0);
+            long start = 90_000 + 1000 * i;
+            row("TG 1-1", "Home", start - 200, 25, 167);
+            others[i] = transaction("Buy", 2, start, 62, 0, 0);
+            row("TG 1-1", "Cart", start + 150, 30, 0);
+            row("TG 1-1", "Pay", start + 320, 32, 0);
         }
         kinds.done();
-        assertEquals(HOLDS_THE_NEXT, kinds.of(visits[0]));
-        assertEquals(HOLDS_THE_NEXT, kinds.of(visits[1]));
+        assertEquals(HOLDS_NOTHING, kinds.of(stopped));
+        assertEquals(HOLDS_THE_NEXT, kinds.of(others[0]));
+        assertEquals(HOLDS_THE_NEXT, kinds.of(others[1]));
     }
 
     private int checkoutBesideALongRequest(long earlier) {

@@ -44,6 +44,9 @@ class TransactionsOfRealRunsTest {
         // Saved with neither the IdleTime column nor sub-results, every step took 0 ms: "Home", then "Visit" and "Order", each
         // with a parent sample. Nothing but the names says that the next rows are no steps of theirs
         "steps-of-0-ms-not-saved, 24, 0",
+        // Saved without the column but with sub-results: "Checkout" with a parent sample around "Voucher" without one, which
+        // runs every second time, and a script. Only the row of "Home" has bytes
+        "steps-in-an-inner-transaction-no-idle-time, 20, 0",
         // A Response Assertion on a transaction, for its "sub-samples only", fails its steps after JMeter counted them
         "steps-failed-by-an-assertion, 16, 8",
         // The same with a Java Request without a response code: a failed step without a code, in a transaction with one

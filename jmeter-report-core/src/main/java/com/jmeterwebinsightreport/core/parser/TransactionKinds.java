@@ -31,8 +31,8 @@ import java.util.Set;
  *       name can be used for both kinds; without one, the name.</li>
  * </ol>
  * The rest is {@link Kind#NOT_KNOWN}: the file can be read either way. So is every transaction that seems to hold the next
- * rows in a file without the idle times that shows no steps by more than chance, but a transaction that lacks its own: that
- * file was saved without sub-results.
+ * rows, in a file without the idle times where more transactions lack their steps than have them: it was saved without
+ * sub-results.
  *
  * <p>Each row is decided by itself or by its neighbours, so a file cut short does not turn the others over. Nor does the end
  * of a run, which can cut off a transaction in each thread. JMeter writes that one without its message, as many a request, and
@@ -97,6 +97,10 @@ final class TransactionKinds {
         private Row requestBefore;
         private boolean noRequestBefore;
         private String labelBefore;
+        /** Whether its steps stand neither before its row nor after it. */
+        private boolean lacksSteps;
+        /** Whether it may have run inside a transaction whose row came right after it. Then its steps are among that one's. */
+        private boolean mayBeAStep;
 
         @SuppressWarnings("checkstyle:ParameterNumber")
         Row(int line, String thread, String label, String message, String code, boolean success, int threads,
@@ -127,6 +131,11 @@ final class TransactionKinds {
 
         private boolean saysItself() {
             return saysNone || saysParent;
+        }
+
+        /** Whether the other row's sample, written before this one, may have run inside this one. This needs no end. */
+        private boolean mayHold(Row other) {
+            return start <= other.start + CLOCK_MILLIS && elapsed >= other.elapsed;
         }
 
         /** Whether this may be a transaction that was cut off, and the other row's sample ran inside it. */
@@ -168,17 +177,10 @@ final class TransactionKinds {
     private final FirstSubResults firstSubResults = new FirstSubResults();
     private final BitSet sayingThemselves = new BitSet();
     private final Set<String> names = new HashSet<>();
-    private final Set<String> namesOfThoseThatRanNothing = new HashSet<>();
     private final BitSet holding = new BitSet();
     private final BitSet notKnown = new BitSet();
-    /**
-     * Whether the file shows that it was saved with sub-results, by a step after its transaction's row, or without them, by a
-     * transaction whose steps stand neither before its row nor after it. Only asked without the idle times.
-     */
-    private boolean hasSteps;
-    private boolean lacksSteps;
-    /** Whether any row has bytes. A file saved without them has only the times to compare. */
-    private boolean hasBytes;
+    /** How many more transactions have their steps after their row than lack them. Only asked without the idle times. */
+    private long moreWithSteps;
     private final Map<Place, Place> places = new HashMap<>();
     private final Map<String, Name> kindsOfNames = new HashMap<>();
     private final List<Left> withoutAPlace = new ArrayList<>();
@@ -201,10 +203,7 @@ final class TransactionKinds {
         if (row.transaction) {
             names.add(row.label);
             sayingThemselves.set(row.line, row.saysItself());
-        } else if (row.ranNothing) {
-            namesOfThoseThatRanNothing.add(row.label);
         }
-        hasBytes |= row.bytes > 0;
         order.read(row);
         started = Math.min(started, row.start);
         if (row.thread.isEmpty()) {
@@ -297,6 +296,43 @@ final class TransactionKinds {
             thread.request = row;
         }
         thread.label = row.label;
+        if (!endsKnown) {
+            mayHoldTheOnesBefore(thread, row);
+        }
+    }
+
+    /** The rows after the transaction's are its steps, by their times or as they add up. */
+    private void seenWithSteps(Row transaction) {
+        moreWithSteps += transaction.lacksSteps ? 0 : 1;
+    }
+
+    /** Neither the rows before the transaction's nor those after it are its steps. */
+    private void seenWithoutSteps(Row transaction) {
+        if (!endsKnown && !transaction.lacksSteps && !transaction.mayBeAStep && nothingRanInItBefore(transaction)) {
+            transaction.lacksSteps = true;
+            moreWithSteps--;
+        }
+    }
+
+    /**
+     * A transaction without a parent sample inside one with it has its row right before that one's, and its steps are among
+     * those of that one, after it. So it does not lack them.
+     */
+    private void mayHoldTheOnesBefore(ThreadRows thread, Row row) {
+        if (!row.transaction) {
+            thread.transactions.clear();
+            return;
+        }
+        boolean itsStepsCameBefore = row.saysNone || ranItsRequest(row);
+        while (!itsStepsCameBefore && !thread.transactions.isEmpty() && row.mayHold(thread.transactions.peekLast())) {
+            Row inside = thread.transactions.removeLast();
+            inside.mayBeAStep = true;
+            moreWithSteps += inside.lacksSteps ? 1 : 0;
+        }
+        thread.transactions.addLast(row);
+        if (thread.transactions.size() > ROWS_HELD) {
+            thread.transactions.removeFirst();
+        }
     }
 
     private ThreadRows threadOf(String name) {
@@ -365,18 +401,13 @@ final class TransactionKinds {
             attempt(thread, transaction, row, Times.FIT);
         } else if (!row.transaction || transaction.saysParent) {
             if (inside) {
-                if (row.withoutAMessage && row.endsItsThread && row.isAround(transaction)) {
-                    // Rather it is the one around this one, cut off, when its name is a transaction's
-                    lacksSteps |= namesOfThoseThatRanNothing.contains(row.label);
-                } else {
-                    hasSteps = true;
-                }
+                seenWithSteps(transaction);
                 sure(transaction, row, Kind.HOLDS_THE_NEXT);
             } else {
                 attempt(thread, transaction, row, Times.FIT);
             }
         } else if (inside && (startsKnown && startsLater > CLOCK_MILLIS || endsKnown && endsEarlier > CLOCK_MILLIS)) {
-            hasSteps = true;
+            seenWithSteps(transaction);
             sure(transaction, row, Kind.HOLDS_THE_NEXT);
         } else {
             attempt(thread, transaction, row, Times.FIT);
@@ -428,11 +459,8 @@ final class TransactionKinds {
         Row transaction = attempt.transaction;
         Row first = attempt.first;
         boolean notByChance = transaction.elapsed > 0 || transaction.bytes > 0;
-        Place place = !endsKnown && attempt.times == Times.FIT && notByChance ? placeOf(transaction, first) : null;
-        if (place != null) {
-            place.addedUp |= !attempt.failed;
-            place.addedUpWithBytes |= !attempt.failed && transaction.bytes > 0;
-            place.didNotAddUp |= attempt.failed;
+        if (!attempt.failed && attempt.times == Times.FIT && notByChance) {
+            seenWithSteps(transaction);
         }
         if (attempt.times == Times.IN_DOUBT) {
             // Its neighbours are in doubt too, so it says nothing of the others
@@ -531,7 +559,7 @@ final class TransactionKinds {
         if (kind == Kind.HOLDS_THE_NEXT) {
             holding.set(transaction.line);
         } else {
-            lacksSteps |= nothingRanInItBefore(transaction);
+            seenWithoutSteps(transaction);
         }
         Place place = placeOf(transaction, next);
         if (place != null) {
@@ -562,16 +590,14 @@ final class TransactionKinds {
         forget(threads);
         for (Place place : places.keySet()) {
             place.close();
-            // Once can be by chance, where a few milliseconds and the same page are all there is to compare
-            hasSteps |= (hasBytes ? place.addedUpWithBytes : place.addedUp) && !place.didNotAddUp;
         }
         for (Left transaction : withoutAPlace) {
             decide(transaction.line, byName(transaction.group(), transaction.label()));
         }
         withoutAPlace.clear();
         places.clear();
-        if (!endsKnown && lacksSteps && !hasSteps) {
-            // No step is in the file, so what looks like one does so by chance. The next row's time decides, as before
+        if (!endsKnown && moreWithSteps < 0) {
+            // It was saved without sub-results: what looks like a step does so by chance. The next row's time decides
             notKnown.or(holding);
             holding.clear();
         }
@@ -687,6 +713,8 @@ final class TransactionKinds {
         /** The transaction's row just read, until the next row. */
         private Row transaction;
         private final List<Attempt> attempts = new ArrayList<>(2);
+        /** The transactions since the last row of another kind, but for those inside one that came after them. */
+        private final Deque<Row> transactions = new ArrayDeque<>(2);
         /** The rows from one without a message on, until its thread went on after it or ended. */
         private final Deque<Row> held = new ArrayDeque<>(4);
         /** While there are attempts: the request whose sub-results may come next. */
@@ -765,9 +793,10 @@ final class TransactionKinds {
 
         void add(Row row) {
             Sum its = sums.peekLast();
-            if (!endsKnown && !lacksSteps && (row.transaction || row.ranNothing) && nothingRanInItBefore(transaction)) {
+            if (!endsKnown && (row.transaction || row.ranNothing)
+                    && sums.stream().anyMatch(sum -> sum.transaction.label.equals(row.label))) {
                 // One of the same name is rather the next one than a step
-                lacksSteps = sums.stream().anyMatch(sum -> sum.transaction.label.equals(row.label));
+                seenWithoutSteps(transaction);
             }
             aStepWaited |= its.transaction == first && !row.transaction && row.latency > 0;
             failed = !its.add(row) || row.saysNone;
@@ -893,10 +922,6 @@ final class TransactionKinds {
         private int opened;
         /** Whether the next row of an open one was a transaction's. */
         private boolean beforeATransaction;
-        /** Whether the time and the bytes of the rows after one were its own, and whether those after another were not. */
-        private boolean addedUp;
-        private boolean addedUpWithBytes;
-        private boolean didNotAddUp;
         private final Leaning leaning = new Leaning();
 
         Place(String group, String label, String before, String after) {
