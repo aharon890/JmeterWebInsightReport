@@ -82,7 +82,8 @@ import java.util.Set;
  * parallel. All of them count 0 threads, where the request and its own sub-results count the same. So a row
  * without a thread belongs to a sub-result just read that starts with it and holds it, and opens that one's group;
  * a row of another thread belongs to an open group by its name, its time and its 0 threads; and on the request's
- * own thread the count tells the page's next picture from the redirected one's next hop.
+ * own thread the count tells the page's next picture from the redirected one's next hop. A file saved without the
+ * thread counts leaves the thread's name: only JMeter's own download threads never run a sampler of the plan.
  *
  * <p>A transaction's row is never a request's sub-result, whatever its name: a controller that generates no
  * parent sample has its row written after its requests, starts with the first of them, and a loop's index
@@ -136,6 +137,8 @@ final class TransactionRows {
     /** Whether a thread may have been forgotten: one without a row before is then not known to be new. */
     private boolean forgot;
     static final int ROWS_REMEMBERED = 50_000;
+    /** What JMeter names the threads that download a page's resources ({@code ResourcesDownloader}). */
+    private static final String DOWNLOAD_THREAD = "ResDownload-";
     /** How far outside its request a sub-result may lie, when the two were timed by two readings of the clock. */
     private static final long CLOCK_MILLIS = 1;
     /** Whether the file is known to hold the transactions' children, from a first reading. */
@@ -213,7 +216,8 @@ final class TransactionRows {
             if (request == null) {
                 request = holding(last, label, start, realEnd, threads, CLOCK_MILLIS);
             }
-            if (request == null && threads <= 0) {
+            // A sampler of the plan, which counts its threads, never goes on with a group, however it is called
+            if (request == null && (threads == 0 || threads < 0 && thread.startsWith(DOWNLOAD_THREAD))) {
                 request = openedGroupOf(label, start, realEnd);
             }
             if (request != null) {

@@ -123,4 +123,25 @@ class RealSamplesAreNeverStepsTest {
         fails(18, 9, "Pay");
         theFileCounts(3, 1);
     }
+
+    /** A redirected picture that JMeter's own thread downloads, while other threads' samplers are named like its hops. */
+    @Test
+    void whenTheFileWasSavedWithoutTheThreadCounts() throws IOException {
+        counts = "";
+        for (long at = 0; at < 3000; at += 1000) {
+            thread = "Pages 1-1";
+            passes(at, 40, "Page");
+            passes(at, 10, "Page-0");
+            passes(at + 10, 30, "Page-1");
+            thread = "";
+            passes(at + 10, 10, "Page-0");
+            thread = "Steps 2-1";
+            fails(at + 12, 5, "Page-1");
+            thread = "Steps 2-2";
+            fails(at + 13, 5, "Page-2");
+            thread = "ResDownload-Thread-5";
+            passes(at + 20, 20, "Page-1");
+        }
+        theFileCounts(9, 6);
+    }
 }

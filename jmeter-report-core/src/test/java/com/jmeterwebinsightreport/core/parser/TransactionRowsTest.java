@@ -511,4 +511,17 @@ class TransactionRowsTest {
         assertNull(parentOf(rows, "TG 1-1", "Buy", tx(1, 0), 1026, 20, 0), "Pay ended a millisecond after it began");
         assertEquals("Buy", parentOf(rows, "TG 1-1", "Send", "OK", 1026, 20, 0), "and ran before it, not in it");
     }
+
+    /* A file saved without the thread counts, -1 here. */
+
+    @Test
+    void withoutTheThreadCountsOnlyJMetersDownloadThreadsGoOnWithAGroup() {
+        TransactionRows rows = new TransactionRows();
+        assertNull(counted(rows, "TG 1-1", "Page", 1000, 20, -1));
+        assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-0", 1000, 10, -1));
+        assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-1", 1010, 10, -1));
+        assertEquals("Page-1 of TG 1-1", counted(rows, "", "Page-0", 1010, 2, -1));
+        assertNull(counted(rows, "Steps 2-1", "Page-1", 1012, 3, -1), "a sampler of the plan on another thread");
+        assertEquals("Page-1 of TG 1-1", counted(rows, "ResDownload-Thread-5", "Page-1", 1012, 3, -1));
+    }
 }

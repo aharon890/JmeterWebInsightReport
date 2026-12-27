@@ -345,7 +345,9 @@ Two things hide sub-results from a `-g` report, which then counts each as a samp
 `subresults.disable_renaming=true` (or functional mode), and a script that adds them with
 `addSubResult(result, false)`, because then the names have no such numbers. A results file saved without
 the `threadName` column gives no `-g` report at all: JMeter itself stops with an error. As a baseline such
-a file is read, and its every row counts, because no row can be told to follow another.
+a file is read, and its every row counts, because no row can be told to follow another. JMeter stops in the same way at
+a file without the thread counts (`grpThreads`, `allThreads`), and there too a baseline is read: a sub-result of a
+sub-result can now and then count as a sample then.
 A file saved without sub-results can still lose a sample: when two readings of the clock differ by a millisecond, the
 sample after a transaction seems to start inside it and is read as its step.
 Steps that take 0 ms (a JSR223 or Debug Sampler) can leave the file undecided, because it holds times in
