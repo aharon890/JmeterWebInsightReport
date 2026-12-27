@@ -1829,23 +1829,30 @@ function getRampUpMarkArea(data) {
     return {
         silent: true,
         data: [[
-            {
-                xAxis: startTs,
-                itemStyle: {
-                    color: 'rgba(150, 150, 150, 0.10)'
-                },
-                label: {
-                    show: true,
-                    position: 'insideTopLeft',
-                    formatter: 'Ramp-up',
-                    fontSize: 10,
-                    color: '#94a3b8'
-                }
-            },
+            greyAreaFrom(startTs, 'Ramp-up', true),
             {
                 xAxis: data.rampUpEnd
             }
         ]]
+    };
+}
+
+/* The start of a grey area, a part of the chart that nothing is judged by: the Timeline's ramp-up, and the
+   pieces of a server chart's line outside the judged time. */
+function greyAreaFrom(x, text, showText) {
+    return {
+        name: text,
+        xAxis: x,
+        itemStyle: {
+            color: 'rgba(150, 150, 150, 0.10)'
+        },
+        label: {
+            show: showText,
+            position: 'insideTopLeft',
+            formatter: text,
+            fontSize: 10,
+            color: '#94a3b8'
+        }
     };
 }
 
@@ -21243,6 +21250,8 @@ WIR.serverKpis = (function () {
         if (standsOn) notes.push('<span class="wir-figures">' + esc(standsOn) + '</span>');
         var frame = chartFrame(k);
         if (frame.note) notes.push(esc(frame.note));
+        var outside = v && v.status === 'NOT_JUDGED' ? null : outsideText(k, series);
+        if (outside) notes.push('<span class="wir-not-judged-values">' + esc(outside) + '</span>');
         return '<p class="wir-dim wir-chart-note">' + notes.join(' · ') + '</p>';
     }
 
@@ -21726,13 +21735,21 @@ WIR.serverKpis = (function () {
        aggregation), which is exactly how a `max` assert usually fails, as a zero-width area that
        drew nothing beside a FAIL row. A stretch still breaching at the series' end runs one
        `width` past its last point (default: the last spacing), clipped to `maxX` when the axis
-       ends sooner; clipped to nothing, it starts at the point before instead, so it can be seen. */
-    function breachAreas(points, band, width, maxX) {
+       ends sooner; clipped to nothing, it starts at the point before instead, so it can be seen.
+
+       Only a JUDGED point breaches: `minX` and `maxX` are the judged time's edges. A collection
+       ships a row either side of the run (and a left-out ramp-up's), and such a row over the limit
+       painted the run's first or last minutes red beside a row saying PASS (F-836). */
+    function breachAreas(points, band, width, maxX, minX) {
         var op = bandOp(band);
         var limit = bandValue(band);
         if (op === null || limit === null || !points) return [];
-        function breaches(v) {
+        var hasMax = maxX !== undefined && maxX !== null;
+        var hasMin = minX !== undefined && minX !== null;
+        function breaches(p) {
+            var v = p[1];
             if (v === null || v === undefined) return false;   // a gap marker ends a stretch
+            if (hasMin && p[0] < minX || hasMax && p[0] > maxX) return false;
             if (op === 'gt') return v > limit;
             if (op === 'gte') return v >= limit;
             if (op === 'lt') return v < limit;
@@ -21742,27 +21759,114 @@ WIR.serverKpis = (function () {
         }
         var areas = [];
         var from = null;
+        function stretch(end) {
+            var start = points[from][0];
+            if (hasMax && end > maxX) {
+                end = maxX;
+                if (end <= start && from > 0) start = points[from - 1][0];
+            }
+            areas.push([{ xAxis: start }, { xAxis: end }]);
+            from = null;
+        }
         for (var i = 0; i < points.length; i++) {
-            if (breaches(points[i][1])) {
+            if (breaches(points[i])) {
                 if (from === null) from = i;
             } else if (from !== null) {
-                areas.push([{ xAxis: points[from][0] }, { xAxis: points[i][0] }]);
-                from = null;
+                stretch(points[i][0]);
             }
         }
         if (from !== null) {
             var last = points.length - 1;
-            var tail = width > 0 ? width
-                : (last > 0 ? points[last][0] - points[last - 1][0] : 0);
-            var start = points[from][0];
-            var end = points[last][0] + tail;
-            if (maxX !== undefined && maxX !== null && end > maxX) {
-                end = Math.max(maxX, points[last][0]);
-                if (end <= start && from > 0) start = points[from - 1][0];
-            }
-            areas.push([{ xAxis: start }, { xAxis: end }]);
+            stretch(points[last][0] + (width > 0 ? width
+                : (last > 0 ? points[last][0] - points[last - 1][0] : 0)));
         }
         return areas;
+    }
+
+    /* The line one instance draws: every collected row at the collection's step, one point a bucket at
+       a coarser rung. A bucket takes the judged rows only: the last one of the judged time could hold
+       the row after it as well, and a spike that was not judged was then drawn inside the run (F-836). */
+    function linePoints(inst, granularityMs, mode, w, stepMs) {
+        var points = inst.points || [];
+        if (w && granularityMs > 0) points = points.filter(function (p) { return p[0] <= w.end; });
+        /* A thinned instance's points are several steps apart by construction; told what the
+           collector saw, the gap test measures against the thinning's spacing (gapUnit), not
+           the bare step. */
+        return aggregateServerPoints(points, granularityMs, mode, w ? w.start : null, stepMs,
+            inst.pointsCapped ? inst.pointCount : null);
+    }
+
+    /* The pieces of ONE line that hang on a value outside the judged time `w`, clipped to it: the line
+       runs on to the row before the start and to the one after the end, and neither was judged. Each
+       with that value and its time. A gap draws no line, so nothing hangs on it. */
+    function outsidePieces(points, w) {
+        var out = [];
+        if (!w) return out;
+        for (var i = 1; i < (points || []).length; i++) {
+            var a = points[i - 1];
+            var b = points[i];
+            if (typeof a[1] !== 'number' || typeof b[1] !== 'number') continue;
+            if (a[0] < w.start && b[0] > w.start) {
+                out.push({ from: w.start, to: Math.min(b[0], w.end), at: a[0], value: a[1], before: true });
+            }
+            if (b[0] > w.end && a[0] < w.end) {
+                out.push({ from: Math.max(a[0], w.start), to: w.end, at: b[0], value: b[1], before: false });
+            }
+        }
+        return out;
+    }
+
+    /* Where the chart is grey: under those pieces of every line, less what is red already. */
+    function notJudgedSpans(seriesPoints, w, red) {
+        var spans = [];
+        (seriesPoints || []).forEach(function (points) {
+            outsidePieces(points, w).forEach(function (p) { spans.push([p.from, p.to]); });
+        });
+        var out = [];
+        mergeSpans(spans).forEach(function (s) {
+            var from = s[0];
+            red.forEach(function (r) {
+                if (r[1].xAxis <= from || r[0].xAxis >= s[1]) return;
+                if (r[0].xAxis > from) out.push([from, r[0].xAxis]);
+                from = r[1].xAxis;
+            });
+            if (from < s[1]) out.push([from, s[1]]);
+        });
+        return out;
+    }
+
+    /* The note's words for them: "not judged: 97 % at 14:00:00, before the judged time". Of several
+       lines the value furthest past the limit, by the limit's own direction, with its line's name. */
+    function outsideText(k, series) {
+        var w = judgedWindow();
+        var instances = series.instances || [];
+        var step = stepOf(state.metrics, k.source);
+        var band = k.fail || k.warn;
+        var lowest = !!band && (band.op === 'lt' || band.op === 'lte');
+        var worst = { before: null, after: null };
+        var many = 0;
+        instances.forEach(function (inst, i) {
+            outsidePieces(linePoints(inst, 0, null, w, step), w).forEach(function (p) {
+                var side = p.before ? 'before' : 'after';
+                var held = worst[side];
+                if (!held) worst[side] = { piece: p, i: i, lines: 1 };
+                else {
+                    held.lines++;
+                    if (lowest ? p.value < held.piece.value : p.value > held.piece.value) { held.piece = p; held.i = i; }
+                }
+            });
+        });
+        function said(side) {
+            var held = worst[side];
+            return formatValue(held.piece.value, k.unit || '') + (k.unit ? ' ' + k.unit : '')
+                + ' at ' + formatTime(new Date(held.piece.at))
+                + (held.lines > 1 ? ' (' + instanceNames(instances)[held.i] + ', the ' + (lowest ? 'lowest' : 'highest')
+                    + ' of ' + held.lines + ' instances)' : '');
+        }
+        if (!worst.before && !worst.after) return null;
+        return 'not judged: ' + (worst.before ? said('before') + ', before the judged time' : '')
+            + (worst.before && worst.after ? ', and ' : '')
+            + (worst.after ? said('after') + ', after ' + (worst.before ? 'it' : 'the judged time') : '');
     }
 
     /* The shading the chart draws: wherever ANY drawn line is past the fail band — the union of
@@ -21773,13 +21877,18 @@ WIR.serverKpis = (function () {
        What the shading claims is what the eye checks: a line against the dashed limit. It is not
        a re-derivation of the verdict — a p95 or an `across: avg` KPI can shade one pod's spike
        and still PASS — and the reason row beside it says what was judged. */
-    function breachAreasAcross(seriesPoints, band, width, maxX) {
+    function breachAreasAcross(seriesPoints, band, width, maxX, minX) {
         var spans = [];
         (seriesPoints || []).forEach(function (points) {
-            breachAreas(points || [], band, width, maxX).forEach(function (a) {
+            breachAreas(points || [], band, width, maxX, minX).forEach(function (a) {
                 spans.push([a[0].xAxis, a[1].xAxis]);
             });
         });
+        return mergeSpans(spans).map(function (s) { return [{ xAxis: s[0] }, { xAxis: s[1] }]; });
+    }
+
+    /* [from, to] stretches in time order, those that overlap or touch as one. */
+    function mergeSpans(spans) {
         spans.sort(function (x, y) { return x[0] - y[0] || x[1] - y[1]; });
         var merged = [];
         spans.forEach(function (s) {
@@ -21790,7 +21899,7 @@ WIR.serverKpis = (function () {
                 merged.push([s[0], s[1]]);
             }
         });
-        return merged.map(function (s) { return [{ xAxis: s[0] }, { xAxis: s[1] }]; });
+        return merged;
     }
 
     /* ---- Value over time's granularity (SF39, SF42, Q5 b) ---------------------
@@ -21889,7 +21998,6 @@ WIR.serverKpis = (function () {
            48 s run was one point and a red wash across the whole plot. */
         var granularity = granularityFor(step);
         var mode = modeForKpi(k);
-        var origin = w ? w.start : null;
         /* The units the verdict is taken in (C-7): a slope assert's bands are not drawn at all. */
         var frame = chartFrame(k);
         chart.__wirFrame = frame;
@@ -21903,11 +22011,7 @@ WIR.serverKpis = (function () {
 
         var instanceLabels = instanceNames(series.instances);
         var drawn = series.instances.map(function (inst, i) {
-            /* A thinned instance's points are several steps apart by construction; told what the
-               collector saw, the gap test measures against the thinning's spacing (gapUnit), not
-               the bare step. */
-            var pts = aggregateServerPoints(inst.points || [], granularity, mode, origin, step,
-                inst.pointsCapped ? inst.pointCount : null);
+            var pts = linePoints(inst, granularity, mode, w, step);
             /* The reader's palette and line weight, as every other chart takes them (R3-12): a
                colour-blind-safe palette chosen in the header is a promise about EVERY chart. In
                its dark variant on a dark chart (SF37). The first instance takes the tab's line
@@ -21939,11 +22043,20 @@ WIR.serverKpis = (function () {
         /* markArea rides on the first series with silent:true: a translucent wash of the fail band's
            own colour (bandColor, theme- and colour-blind-aware since SF37). A stretch ends at the
            point that recovered, or one bucket on at the end, so one breaching sample is seen
-           (R3-10). */
+           (R3-10). Beside it, grey as the Timeline's ramp-up is, what hangs on a value outside the
+           judged time (F-836). */
         var areas = frame.bands && k.fail && !undecided
             ? breachAreasAcross(drawnPoints, bandToJson(k.fail), Math.max(step, granularity),
-                w ? w.end : null)
+                w ? w.end : null, w ? w.start : null)
             : [];
+        if (!undecided) {
+            areas = areas.concat(notJudgedSpans(drawnPoints, w, areas).map(function (s) {
+                /* The word only where there is room for it: at the start, over a tenth of the chart (the
+                   end is where the bands' handles sit). The note under the chart always says it. */
+                return [greyAreaFrom(s[0], 'Not judged',
+                    s[0] === w.start && (s[1] - s[0]) * 10 >= w.end - w.start), { xAxis: s[1] }];
+            }));
+        }
         if (areas.length && drawn.length) {
             drawn[0].markArea = {
                 silent: true,
@@ -28705,6 +28818,9 @@ WIR.serverKpis = (function () {
         _describeBand: describeBand,
         _breachAreas: breachAreas,
         _breachAreasAcross: breachAreasAcross,
+        _linePoints: linePoints,
+        _outsidePieces: outsidePieces,
+        _notJudgedSpans: notJudgedSpans,
         _bandAxisBounds: bandAxisBounds,
         _serverTimeAxis: serverTimeAxis,
         _orderBars: orderBars,

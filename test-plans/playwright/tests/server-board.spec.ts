@@ -640,8 +640,10 @@ async function overTime(page: Page, id: string) {
     const inst = el && (window as any).echarts.getInstanceByDom(el);
     if (!inst) return null;
     const s = inst.getOption().series[0];
+    // Red only: what hangs on a value outside the judged time is grey, and named (F-836).
     const areas = s.markArea && s.markArea.data
-      ? s.markArea.data.map((a: any) => [a[0].xAxis, a[1].xAxis]) : [];
+      ? s.markArea.data.filter((a: any) => a[0].name !== 'Not judged')
+        .map((a: any) => [a[0].xAxis, a[1].xAxis]) : [];
     return { points: s.data.length, firstX: s.data[0][0], areas };
   }, id);
 }

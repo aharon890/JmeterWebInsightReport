@@ -621,7 +621,11 @@ An open row has two panels:
   `max` assert is drawn as a max; every other reducer's bucket holds the average of its points. The choice applies to
   every open row, and nothing else moves it: the Granularity in the client filter bar, which is
   hidden on this tab, does not reach these charts.
-- The warn and fail bands are drawn as lines, and the breached stretches are shaded.
+- The warn and fail bands are drawn as lines, and the stretches where a judged value breached the fail band are red.
+- A value just outside the judged time (a row up to one step before or after the run, or the last one of a ramp-up that
+  is left out) is drawn but not judged. The piece of the line that leads to it is grey, as the ramp-up is on the
+  Timeline, and the note under the panels names it: `not judged: 97 % at 14:00:00, before the judged time`. It is worth a
+  look with a tool that writes one row a minute: the event may have happened inside the run.
 - The band lines have handles, `warn ⇕` and `fail ⇕`: drag one to [retune](#drag-to-retune) the
   threshold. The handle names its band, so the line carries no label of its own. A handle stays
   inside the plot, a band at the axis minimum included, and two close bands' handles sit side by

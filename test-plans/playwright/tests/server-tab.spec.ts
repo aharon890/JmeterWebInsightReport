@@ -47,8 +47,13 @@ async function chartOf(page: Page, id: string) {
         lineWidth: s.lineStyle ? s.lineStyle.width : undefined,
         color: s.lineStyle ? s.lineStyle.color : undefined,
         lines: s.markLine && s.markLine.data ? s.markLine.data.map((d: any) => d.yAxis) : [],
+        // The red stretches, and the grey ones: a line's pieces outside the judged time (F-836).
         areas: s.markArea && s.markArea.data
-          ? s.markArea.data.map((a: any) => [a[0].xAxis, a[1].xAxis]) : [],
+          ? s.markArea.data.filter((a: any) => a[0].name !== 'Not judged')
+            .map((a: any) => [a[0].xAxis, a[1].xAxis]) : [],
+        notJudged: s.markArea && s.markArea.data
+          ? s.markArea.data.filter((a: any) => a[0].name === 'Not judged')
+            .map((a: any) => [a[0].xAxis, a[1].xAxis]) : [],
       })),
     };
   }, id);
@@ -855,7 +860,8 @@ test.describe('Server tab — the charts', () => {
         return {
           series: opt.series.length,
           points: opt.series[0].data.length,
-          areas: opt.series[0].markArea ? opt.series[0].markArea.data.length : 0,
+          areas: opt.series[0].markArea
+            ? opt.series[0].markArea.data.filter((a: any) => a[0].name !== 'Not judged').length : 0,
           lines: opt.series[0].markLine
             ? opt.series[0].markLine.data.map((d: any) => d.yAxis) : [],
         };
@@ -878,6 +884,12 @@ test.describe('Server tab — the charts', () => {
       const recovered = (lag!.series[0].data as any[]).find((p) => p[0] === to);
       expect(recovered, 'the stretch ends ON a drawn point').toBeTruthy();
       expect(recovered[1]).toBeLessThanOrEqual(500);
+
+      // F-836. The run starts at .026 and E26's first row is of .000: drawn, not judged. The piece of the line
+      // from it to the first judged row is grey, and the note says what it was.
+      expect(lag!.series[0].notJudged).toEqual([[WINDOW_START, 1700000001000]]);
+      await expect(page.locator('.wir-chart-row .wir-chart-note'))
+        .toContainText(/not judged: 120( \S+)? at \d\d:\d\d:\d\d, before the judged time$/);
     });
 
   test('[U] a capped instance list says so rather than showing a subset as the whole',
@@ -956,7 +968,8 @@ test.describe('Server tab — the charts', () => {
         return {
           first: series[0].name,
           firstMax: Math.max(...series[0].data.map((p: any) => p[1])),
-          areas: series[0].markArea ? series[0].markArea.data.length : 0,
+          areas: series[0].markArea
+            ? series[0].markArea.data.filter((a: any) => a[0].name !== 'Not judged').length : 0,
         };
       });
       expect(chart.first).toBe('instance=a');
