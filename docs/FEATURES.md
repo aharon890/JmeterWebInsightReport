@@ -387,7 +387,8 @@ file and is right in all of these cases:
 - **A run that ended while users were inside a transaction with a parent sample.** That happens when the test's time is up,
   after Stop or Shutdown, and when a thread stops itself after an error. When the transaction's last step before the end
   took 0 ms (a JSR223 or Debug Sampler), that step can count once more, for each user who was inside one, and no note says
-  so. If the step had failed, its failure counts twice too, and the error rate is too high. You see it in Total Samples:
+  so. A transaction inside another one that was stopped in its first pause, before any step, counts as one sample of 0 ms
+  too many. If the step had failed, its failure counts twice too, and the error rate is too high. You see it in Total Samples:
   the report made during the run, or an Aggregate Report in the test plan, has the right total, and the `-g` report a few
   more.
 - **A sampler that the plan itself names like its request's next sub-result,** right after that request, can be read as
@@ -1280,8 +1281,10 @@ unless `failonassert` asks otherwise, also when the report then could not be dra
 listener run that was judged prints its verdict line and honours the flag. The line is between "the plugin did not check what you
 asked" and "the plugin checked, and here is the answer".
 
-The table names the exit code of JMeter itself. On Windows `jmeter.bat` returns 0 even when JMeter ended with 1; for the
-real code start `java -jar <jmeter>/bin/ApacheJMeter.jar` ([Exit codes on Windows](Tutorial/14-Server-Data.md#by-hand-from-a-terminal-windows-macos-linux)).
+The table names the exit code of JMeter itself. On Windows, PowerShell gets 0 from `jmeter.bat` (and so from `jmeter`)
+even when JMeter ended with 1. A cmd script sees the 1 only when it starts it with `call` and checks `errorlevel` right
+after. For the real code everywhere start `java -jar <jmeter>/bin/ApacheJMeter.jar`
+([Exit codes on Windows](Tutorial/14-Server-Data.md#by-hand-from-a-terminal-windows-macos-linux)).
 
 | What happened | Exit, by default | The flag that changes it |
 |---|---|---|

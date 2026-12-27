@@ -728,9 +728,10 @@ and every server component. The line is between "the plugin did not check what y
 "the plugin checked, and here is the answer" — the first is the plugin's problem, the second is
 yours.
 
-The exit codes named here are those of JMeter itself. On Windows `jmeter.bat` returns 0 even when JMeter ended with 1,
-though the markers still print; for the real code start `java -jar <jmeter>/bin/ApacheJMeter.jar`
-([Exit codes on Windows](14-Server-Data.md#by-hand-from-a-terminal-windows-macos-linux)).
+The exit codes named here are those of JMeter itself. On Windows, PowerShell gets 0 from `jmeter.bat` (and so from
+`jmeter`) even when JMeter ended with 1, though the markers still print. A cmd script sees the 1 only when it starts it
+with `call` and checks `errorlevel` right after. For the real code everywhere start
+`java -jar <jmeter>/bin/ApacheJMeter.jar` ([Exit codes on Windows](14-Server-Data.md#by-hand-from-a-terminal-windows-macos-linux)).
 
 The markers, one line each, fixed prefix — grep these rather than parsing the summary block or
 reading `jmeter.log`, which by default has no Console appender at all:
