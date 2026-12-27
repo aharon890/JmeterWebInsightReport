@@ -267,7 +267,7 @@ async function main() {
   page = await c.newPage();
   await loadClean(page, 'E12');
 
-  // Both rows of summary cards, from a run that gates p95 and p99, so the mini badges are there
+  // Both rows of summary cards. No mini badge beside the whole run's p95 and p99: E12's rules on them judge samplers
   await shotEl(page, '#tab-summary section.report-section:has(.summary-cards)', '03-summary-cards');
 
   // Notes tab with rendered markdown: the notes open in their editor, and Preview renders them

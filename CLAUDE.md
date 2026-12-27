@@ -75,13 +75,13 @@ Bump `<revision>` and redeploy for every change you want to see in a real JMeter
 Two automated suites. Both exit with their failure count.
 
 ```bash
-./test-plans/scripts/run-sanity.sh       # ~2 min  — run constantly while working
-./test-plans/scripts/run-regression.sh   # ~13 min when fixtures are stale (they regenerate); the owner's limit is 15
+./test-plans/scripts/run-sanity.sh       # run while working; most of its time is the whole browser suite
+./test-plans/scripts/run-regression.sh   # 13m48s to 16m49s in the runs recorded in December 2026; the owner's limit is 15
 ```
 
 Regression regenerates the report fixtures only when their provenance stamps no
-longer match the tree, so a change that touched no plugin source costs the same as
-sanity. Force it with `--force-fixtures`.
+longer match the tree, so a change that touched no plugin source regenerates nothing.
+Force it with `--force-fixtures`.
 
 The stamp hashes **every file under both modules' `src/main`**, plus `test-plans/server-metrics`,
 `test-plans/server-catalogue`, `test-plans/server-fixtures` (E26's, E27's, E28's and E29's inputs) and
@@ -172,23 +172,24 @@ referenced — so they are manual-tier.
 Run them before a release:
 
 ```bash
-./test-plans/scripts/run-all-tests.sh      # E01-E13, E15, E19, E20, E22, E24-E29, E31
-./test-plans/scripts/run-config-tests.sh   # C01-C48 plus C17b, C19 records once
-./test-plans/scripts/run-error-tests.sh    # N01-N33
-./test-plans/scripts/run-docker-tests.sh   # E16, E17
+./test-plans/scripts/run-all-tests.sh      # every E-scenario that needs no container
+./test-plans/scripts/run-config-tests.sh   # configuration and the command line (C)
+./test-plans/scripts/run-error-tests.sh    # invalid and edge-case input (N)
+./test-plans/scripts/run-docker-tests.sh   # JMeter in a container
 ```
 
 Those four are **not** the release tier. **`./test-plans/scripts/run-release.sh` is**: it builds
-and deploys once, then runs in two phases, where one after another took ~75 minutes (2026-11-24).
-Phase 1 runs every release runner except the browser tests side by side, in nine lanes (`LANES`
-in the script). Phase 2 runs the regression's browser tests (R05) alone: they use 83-90% of the
+and deploys once, then runs in phases, where one after another took ~75 minutes (2026-11-24).
+Phase 1 runs every release runner except the browser tests and the cost tests side by side, in lanes
+(`LANES` in the script). Phase 2 runs the regression's browser tests (R05) alone: they use 83-90% of the
 PC's 24 threads on their own, and beside the lanes 5 to 25 of 1222 timed out in three runs
-(2026-11-25), where a lower priority for the other lanes made no difference. `test-plans/scripts/`
-ships **16** `run-*.sh`: the release runner, sanity, the regression's R06 and R08 (goldens,
-run-data), and the **12** in its lanes — the regression (`--no-browser-tests`, then `--browser-tests-only`), the four above (`run-config-tests.sh` as two halves, `--stages C01-C23`
-and `--stages C24-C48`; `run-all-tests.sh --suite release`: the scenarios the regression does not
-produce, with its own CSV and markers), the six `run-family-*` scripts and
-`run-title-junit-tests.sh`, which carry their own A/B, C/D, E, F/H, G, I/J and T ranges.
+(2026-11-25), where a lower priority for the other lanes made no difference. Phase 3 runs the cost
+tests (`run-cost-tests.sh`, `COST_PHASE`) alone, because anything beside them would move what they
+measure. `test-plans/scripts/` ships the release runner, sanity, the regression's R06 and R08 (goldens,
+run-data), and the runners the phases call — the regression (`--no-browser-tests`, then `--browser-tests-only`), the four above (`run-config-tests.sh` split over several lanes
+by `--stages`; `run-all-tests.sh --suite release`: the scenarios the regression does not
+produce, with its own CSV and markers), the `run-family-*` scripts, `run-title-junit-tests.sh` and
+the cost tests, each with ids of its own.
 `verify_release_tier` (S03/R03) fails when a runner is in no lane, or when the lanes leave out the
 browser tests and no phase 2 runs them. The lanes are safe together because each runner writes only
 its own folder under `test-results/`, and nothing rebuilds the JAR under them: every runner honours
@@ -223,7 +224,7 @@ figure. The runners print the real number — `playwright_test_count` in `common
 asks Playwright — and `mvn test` prints its own.
 
 ```bash
-# Java — both modules (~5s)
+# Java — both modules
 mvn test
 
 # One module (report module needs core installed first)
@@ -241,7 +242,7 @@ node test-plans/js-unit/asserts-parity.test.js
 # the way S02/R02 and CI run them (loops every *.test.js, fails loudly if node is missing):
 bash -c '. scripts/lib/common.sh && run_js_unit_tests'
 
-# Playwright — the browser suite (~90s)
+# Playwright — the browser suite (6 to 9 min in the runs recorded in December 2026)
 cd test-plans/playwright
 node node_modules/@playwright/test/cli.js test
 node node_modules/@playwright/test/cli.js test tests/samplers-tab.spec.ts
@@ -272,8 +273,8 @@ See [docs/Instructions.md](docs/Instructions.md) for the full matrix.
 ```
 
 **CI covers the fast tier, and only that.** `.github/workflows/ci.yml` runs `mvn verify`, the
-`report.js` unit tests and the static checks on every push and pull request, in about a
-**minute** — the step list in `ci.yml` is the list of checks; do not copy a count of them here.
+`report.js` unit tests and the static checks on every push and pull request, in a couple of
+**minutes** — the step list in `ci.yml` is the list of checks; do not copy a count of them here.
 
 The reasoning that once deleted every workflow is unchanged and still right: even after the
 fixture stage was parallelised, a full regression took **15m48s** on a GitHub runner versus
@@ -297,7 +298,7 @@ The division of labour:
 | `dev-cycle` skill (`.claude/skills/dev-cycle/`) | finish a change: bump, build+deploy, refresh the example, test, commit on a branch |
 | `explore-report` skill (`.claude/skills/explore-report/`) | drive a browser session against a generated report, then turn findings into specs |
 | `prune-actions` skill (`.claude/skills/prune-actions/`) | delete old Actions runs, keeping the newest 10, and clear Actions caches. Dry run unless `--yes`. Written when this project's private predecessor was the account's entire Actions storage bill (Aug 2026); Actions on a public repository are free, so it is housekeeping now |
-| `.github/workflows/ci.yml` | on every push and PR: `mvn verify`, the `report.js` unit tests, and the static checks (`verify_shaded_jar`, `bash -n`, `verify_script_modes`, `verify_line_endings`, `verify_no_nul_bytes`, `verify_report_js_rules`, `verify_fixture_lists`, `verify_jq_idioms`, the `selftest_*` guards). About a minute. Never launches JMeter, a fixture or a browser |
+| `.github/workflows/ci.yml` | on every push and PR: `mvn verify`, the `report.js` unit tests, and the static checks (`verify_shaded_jar`, `bash -n`, `verify_script_modes`, `verify_line_endings`, `verify_no_nul_bytes`, `verify_report_js_rules`, `verify_fixture_lists`, `verify_jq_idioms`, the `selftest_*` guards). A couple of minutes. Never launches JMeter, a fixture or a browser |
 | `.github/workflows/cross-os.yml` | on pull requests touching the plugin or the docs (and by hand): the operator's two commands with a `-q` file over the goldens' CSV, on **Windows, macOS and Linux**, plus the `java -jar ApacheJMeter.jar` form. **Not a required check** — it downloads JMeter on three runners, so it must never be something people wait on |
 | `pre-commit` hook | **refuse** a commit *on* the primary branch; it runs no tests |
 | `pre-push` hook | **refuse** any push that touches the primary branch; it runs no tests |

@@ -692,8 +692,17 @@ on Prometheus 3.12:
   reads 1, 0.5 and 0.25 where the table says 1.09 to 1.33, 0.67 and 0.33: Prometheus stretches no count below zero.
 - **A limit of "more than 0"** (`"gt": 0`, the safe default of `restarts`, `oom.kills`, `deadlocks` and the like) is right
   at every one of them.
+- **A limit above 0 needs room.** These are Prometheus' estimates (`increase()`, the same numbers Grafana draws), not
+  whole counts: one event reads up to 1.33, and more than 2 in the first minute after Prometheus began to scrape that
+  series. To fail on more than one event, at a scrape of 15 s or faster, write `"gte": 2`, not `"gt": 1`, which fails on a
+  single one. Put a larger limit a third above the count you mean.
 - **An event before the run can count.** The first judged point looks back over its whole window, so at a minute's
   window an event up to a minute before the run started is in it, at 5 and 10 s as at 15 s.
+- **An event at the very end of the run is not seen**, and the count reads 0 for it. The last judged point reads the newest
+  scrape before it, so about one scrape interval before the end is unseen, two at most, and more under a `--step` wider
+  than the scrape interval. Nor is an event before the first scrape of a new series (a container that has just started)
+  seen: Prometheus needs a value from before the event. A container that crashes in the last seconds of the load is worth
+  a look of your own.
 
 An assert's own query is sent as written: for a count per minute in it write `60 * rate(x[${rateWindow}])`.
 
@@ -722,8 +731,9 @@ wir-collect: scrape interval not read from Prometheus (it has no active target) 
 
 `--scrape-interval` skips the question. `--rate-window` and `--step` each win over what was read; with both
 given, nothing is asked. The setting matters for Prometheus and for `--recording`: a recording is replayed
-under the window it was recorded at, so give the scrape interval it was recorded with. A `--csv` names its rows
-by metric, and the window does not change what is read.
+under the window it was recorded at, so give the scrape interval it was recorded with. For a `--csv` it matters
+only to an assert whose own `query` holds `${rateWindow}`: the CSV's `metric` cell must hold that query with the
+window filled in.
 
 The payload records the window as `rateWindow` when it is not `1m`, and the report and the page fill the same
 slot from it, so each assert finds the series that was collected for it. An assert with no `id` and its own
@@ -776,6 +786,70 @@ under `scripts/`:
 you mean to collect with. Without it the script, and a plugin JAR run from outside `lib/ext` (by
 `java -jar` or the `.bat`), take the JMeter that `jmeter` on `PATH` belongs to; the script then
 collects with whichever plugin JAR that one holds.
+
+### Behind a proxy, or with a company certificate
+
+`wir-collect --prometheus-url` reaches Prometheus with Java's own HTTP client, so it takes Java's own
+options, given before `-jar`:
+
+| Option | For |
+|---|---|
+| `-Dhttp.proxyHost=…`, `-Dhttp.proxyPort=…` | the proxy, when Prometheus' address begins with `http://` |
+| `-Dhttps.proxyHost=…`, `-Dhttps.proxyPort=…` | the proxy, when it begins with `https://`. The two pairs are separate: `http.proxyHost` alone does nothing for an `https://` address |
+| `-Djavax.net.ssl.trustStore=…` | a trust store file that holds your company's certificate, when Java does not know who issued Prometheus'. The console then says `unable to find valid certification path to requested target` |
+| `-Djavax.net.ssl.trustStorePassword=…` | that file's password. A PKCS12 file, which `keytool` makes by default, cannot be read without it |
+
+One line for every shell. PowerShell cuts an unquoted option at its first dot, and the quotes do no harm
+elsewhere:
+
+```
+java "-Dhttps.proxyHost=proxy.example.internal" "-Dhttps.proxyPort=8080" "-Djavax.net.ssl.trustStore=company-ca.p12" "-Djavax.net.ssl.trustStorePassword=changeit" -jar <JMETER_HOME>/lib/ext/jmeter-web-insight-report-X.Y.Z.jar --jtl results.jtl ...
+```
+
+In Git Bash give the trust store as a relative path or with its drive letter (`C:/certs/company-ca.p12`): Git Bash
+rewrites a value that begins with `/`.
+
+`keytool`, which comes with Java, makes the trust store from the certificate file your company gives you:
+
+```
+keytool -importcert -noprompt -alias company-ca -file company-ca.crt -keystore company-ca.p12 -storetype PKCS12 -storepass changeit
+```
+
+`wir-collect.sh` and `wir-collect.bat` take no Java option. Put the options in `JAVA_TOOL_OPTIONS`, for that
+step only, because every Java program started with it reads it, JMeter too:
+
+```bash
+# Git Bash, macOS, Linux
+JAVA_TOOL_OPTIONS="-Dhttps.proxyHost=proxy.example.internal -Dhttps.proxyPort=8080" bash wir-collect.sh --jtl results.jtl ...
+```
+
+```powershell
+# PowerShell
+$env:JAVA_TOOL_OPTIONS = "-Dhttps.proxyHost=proxy.example.internal -Dhttps.proxyPort=8080"
+.\wir-collect.bat --jtl results.jtl ...
+Remove-Item Env:JAVA_TOOL_OPTIONS
+```
+
+```
+rem Windows cmd, the same at the prompt and in a .bat or .cmd file
+cmd /c "set "JAVA_TOOL_OPTIONS=-Dhttps.proxyHost=proxy.example.internal -Dhttps.proxyPort=8080" && wir-collect.bat --jtl results.jtl ..."
+```
+
+In cmd keep it one line: the variable ends with it, and the collector's exit code is the line's. A
+`set JAVA_TOOL_OPTIONS=` after the collector can end a script with 0 although the collector failed.
+
+Java prints the whole variable at every start (`Picked up JAVA_TOOL_OPTIONS: …`), so a password in it ends up in
+the build's log.
+
+**What does not work:**
+
+- The variables `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY`, `JVM_ARGS`, and JMeter's `system.properties`: the
+  collector reads none of them.
+- A proxy that asks for a user and a password. There is no option for it: collect from a machine that reaches
+  Prometheus without it, or export the data and read it with `--csv`.
+
+When the proxy itself is down, the console names Prometheus' address and says `could not connect`, not the proxy: check
+the proxy first.
 
 ---
 

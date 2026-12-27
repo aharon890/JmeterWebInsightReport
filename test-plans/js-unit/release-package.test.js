@@ -96,6 +96,17 @@ const CHECKS = 25;
     assert.deepStrictEqual([...new Set(without.map(l => l.checkId))].slice(-1), [id(23)], '--no-docker leaves the two container checks out');
 }
 
+// ---------------------------------------------------------------- a page whose links all go to the web leads nowhere wrong
+
+const EXAMPLES = ['released-example/server-data', 'tag/examples/server-data', 'source/examples/server-data'];
+{
+    const r = release();
+    for (const at of EXAMPLES) r.put(at + '/README.md', '[web](https://example.org) [part](#part)');
+    const lines = run(r);
+    assert.strictEqual(say(lines), '', 'an example page that holds web links only');
+    assert.deepStrictEqual(lines.filter(l => l.checkId === id(18)).map(l => l.status), ['pass'], 'the page has a line of its own');
+}
+
 // ---------------------------------------------------------------- one planted fault each
 
 const FAULTS = [
@@ -163,6 +174,8 @@ const GONE = [
     [11, r => { for (const f of ['standalone/lib/' + SLF4J, 'central.sha1', 'jmeter/lib/' + SLF4J]) r.drop(f); }],
     [14, r => r.put('counts/after.csv', 'head\n')],
     [16, r => r.drop('example/server-data/report')],
+    [18, r => { for (const at of EXAMPLES) r.drop(at + '/README.md'); }],
+    [18, r => { for (const at of EXAMPLES) r.put(at + '/README.md', '\n'); }],
     [21, r => { for (const f of ['wrapper', 'jar']) r.put(`runs/collect/${f}.json`, '{"series":[]}'); }],
     [25, r => r.drop('runs/docker')],
 ];

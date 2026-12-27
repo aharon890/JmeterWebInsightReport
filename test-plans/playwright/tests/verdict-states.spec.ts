@@ -16,9 +16,8 @@ import * as path from 'path';
  * pipeline's; the committed goldens (run-goldens.sh, R06) of the same inputs are held to the same JSON and JUnit.
  * The browser reads each page's badge and chip as a reader is shown them.
  *
- * Where the docs disagree, the newer text is the oracle: FEATURES and spec 011 say a client gate that judged nothing
- * reads ASSERTS NOT JUDGED beside judged server asserts (Tutorial 01:127 and 13:314-316 say SERVER ASSERTS ONLY), and
- * FEATURES says a LOW_COVERAGE is a JUnit <skipped> (Tutorial 11:924 says <failure>). Both are a candidate, not a test.
+ * A client gate that judged nothing reads ASSERTS NOT JUDGED beside judged server asserts (since 5.1.0), and a
+ * LOW_COVERAGE is a JUnit <skipped> (since 5.0.0). Tutorials 01, 10, 11 and 13 said otherwise until F-204.
  *
  * Every check is a pure function returning a list of differences, and passes on an empty one. The planted faults at
  * the end hand each check a copy with one word, status, outcome or exit code changed, and demand it is found.

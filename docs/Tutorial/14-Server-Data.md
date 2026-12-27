@@ -134,8 +134,9 @@ jmeter -g run/results.jtl -o run/report -q run/run.properties
   (`C:\apache-jmeter-5.6.3\bin\jmeter.bat`, `~/apache-jmeter-5.6.3/bin/jmeter`; with Homebrew on
   macOS the plugin JAR goes in `$(brew --prefix jmeter)/libexec/lib/ext`).
 - Keep the settings in `run.properties`, not in `-J` arguments: Windows PowerShell splits an unquoted
-  `-Jwebinsight.report.x=y` at the first dot (the plugin catches it and says so). A relative CSV name
-  is found beside the JTL.
+  `-Jwebinsight.report.x=y` at the first dot (the plugin catches it and says so). There a `-J` argument goes
+  whole in single quotes, `'-Jwebinsight.report.x=y'`; quotes around the value alone don't stop the split. A
+  relative CSV name is found beside the JTL.
 - Between the two commands the first prints `WEB-INSIGHT-REPORT: NEXT - …` with the window and the
   names: export the CSV then.
 - `-o` must be a folder that does not exist yet (or is empty), never the run folder itself.
@@ -181,22 +182,24 @@ flock "$RUN/.rebuild.lock" sh -c "jmeter -g '$RUN/results.jtl' -o '$RUN/report.n
   `EXPORT_CMD` (called as `EXPORT_CMD <startMillis> <endMillis> server.csv`; it is split on
   whitespace, so a path containing spaces is not supported). It needs no `jq`, and the
   PowerShell one runs JMeter as `java -jar …/ApacheJMeter.jar`, so the exit code is JMeter's.
-- **A title computed at run time** (a `${__time()}` or `${__groovy(…)}` in the plan's report title)
-  exists only in the first JVM. `jmeter -g` runs in another one and names the run otherwise: another
-  `runId`, so a separately collected `server-metrics.json` is refused as another run's, and the Server
-  tab's drafts are not restored. Pass the first report's own title, and the ramp-up it judged by:
+- **A title set in the listener's Report Title field** — typed there, or computed at run time by a
+  `${__time()}` or `${__groovy(…)}` — is in the first JVM only, never in the JTL. `jmeter -g` runs in
+  another one and names the run otherwise: another `runId`, so a separately collected
+  `server-metrics.json` is refused as another run's, and the Server tab's drafts are not restored. Pass
+  the first report's own title, and the ramp-up it judged by (in bash, with `jq`):
 
   ```bash
   TITLE=$(jq -r .testName "$RUN/web-insight-report.json")
   RAMPUP=$(jq '(.window.rampUpEndMillis // .window.startMillis) - .window.startMillis' "$RUN/web-insight-report.json")
-  jmeter -g "$RUN/results.jtl" -o "$RUN/report.new" -q "$RUN/run.properties" \n    -Jwebinsight.report.title="$TITLE" -Jwebinsight.report.rampup="$RAMPUP"
+  jmeter -g "$RUN/results.jtl" -o "$RUN/report.new" -q "$RUN/run.properties" \
+    -Jwebinsight.report.title="$TITLE" -Jwebinsight.report.rampup="$RAMPUP"
   ```
 - Gate with the DEFAULT or STRICT line of the [Server tab's gating section](13-Server-Tab.md#gating-a-pipeline).
 - Prometheus: run `wir-collect --prometheus-url …` in place of the export and name its
   `server-metrics.json` in `webinsight.report.servermetrics` (see [wir-collect](16-Server-Reference.md#wir-collect)).
   It reads Prometheus's scrape interval and sets the rate window from it
-  ([The rate window](16-Server-Reference.md#the-rate-window)). A CSV names its rows by metric, so the window does not
-  matter for one.
+  ([The rate window](16-Server-Reference.md#the-rate-window)). For a CSV it matters only to an
+  assert whose own `query` holds `${rateWindow}`: the CSV's `metric` cell must hold that query with the window filled in.
 
 ## Lining up the data with the run
 
@@ -233,8 +236,9 @@ with the times your monitoring tool shows.
 | console: `WARNING component db: every catalogue metric it asks for (3) came back empty` | nothing in the source answers for that component | its `match`, or whether its exporter is collected at all |
 | `NOT JUDGED` (`SOURCE_FAILED`) — "…has 6 cells where the header has 5" | an unquoted `,` inside a value (`90,9`) | a `.` decimal point, or quote the cell |
 | `NOT JUDGED` (`SOURCE_FAILED`) — "…none inside the run…" | the times miss the run | [Lining up](#lining-up-the-data-with-the-run) |
-| chip `Server NOT JUDGED`, its tooltip saying the payload was refused | the payload belongs to another run, or the CSV could not be read | the tab says which |
-| the report says nothing was declared, and the console printed `CONFIG ERROR - JMeter received a property named "webinsight"` | PowerShell split an unquoted `-J` | put the settings in `run.properties`, or quote each `-J` |
+| chip `Server NOT JUDGED`, its tooltip saying the payload was refused | the payload belongs to another run, the file is empty, or the collector refused it (a reader option it cannot use, such as a `step` that is no duration) | the tab says which |
+| `NOT JUDGED` (`SOURCE_FAILED`): "the header has no … column", "the delimiter is ';' and only ',' is read", "… is UTF-16" | the CSV itself could not be read | a header with `time`, `component`, `metric` and `value`, commas between the cells, saved as UTF-8 |
+| the report says nothing was declared, and the console printed `CONFIG ERROR - JMeter received a property named "webinsight"` | PowerShell split a `-J` that was not quoted whole | put the settings in `run.properties`, or put each `-J` argument whole in single quotes: `'-Jwebinsight.report.x=y'` |
 | `WARNING — … holds a control character` | a single backslash in a properties-file path | forward slashes |
 | JMeter: "Cannot write to '…' as folder is not empty" | Tools › Generate HTML report's output folder, or `jmeter -g`'s `-o`, already holds files (the Rebuild button writes over its report and needs no new folder) | a new folder |
 | only JMeter's own dashboard (`index.html`) in the output folder | the Web Insight exporter is not registered | the `jmeter.reportgenerator.exporter.webinsight.classname` line in `run.properties` |

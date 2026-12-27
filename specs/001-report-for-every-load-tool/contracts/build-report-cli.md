@@ -1,6 +1,6 @@
 # Contract: the JMeter-free commands
 
-Both run from the plugin JAR with `java -jar`. The launcher finds Jackson, SLF4J and Commons Math 3 in this order:
+Both run from the plugin JAR with `java -jar`. The launcher finds the `lib/` that holds Jackson and SLF4J in this order:
 
 1. the JAR's own `lib/ext`;
 2. a `lib/` folder beside the JAR (the standalone bundle), so the bundle works even with a wrong `JMETER_HOME` or

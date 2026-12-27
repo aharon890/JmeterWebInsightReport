@@ -17,14 +17,14 @@ All scripts are portable bash and run on macOS, Linux, WSL2 and Git Bash. The
 Most of the time you want one of these rather than an individual layer. Both exit
 with the number of failed stages.
 
-| Suite | Command | Time | What it covers |
+| Suite | Command | Time (recorded in December 2026) | What it covers |
 |-------|---------|------|----------------|
-| Sanity | `./test-plans/scripts/run-sanity.sh` | ~2 min | Build + shade guard, S02 "Unit tests (Java + report.js)" — every `mvn test` plus the `test-plans/js-unit/` suite in node, S03 static checks (shell syntax, fixture-list agreement, script modes, line endings, NUL bytes, the `report.js` source rules, the release tier, the jq idioms, and the self-tests that feed each guard a known defect), a live JMeter run, the whole Playwright suite against existing fixtures |
-| Regression | `./test-plans/scripts/run-regression.sh` | ~2 min, ~5 min when fixtures are stale | Everything above, plus regenerating the report fixtures when they no longer match the source, R06 — the golden artifacts (see [The golden harness](#the-golden-harness-r06)) — R07, every fixture's counts against JMeter's Aggregate Report (§ 7), and R08, every run data producer held to the same referee (§ 7) |
+| Sanity | `./test-plans/scripts/run-sanity.sh` | mostly the browser suite, 6 to 9 min on its own | Build + shade guard, S02 "Unit tests (Java + report.js)" — every `mvn test` plus the `test-plans/js-unit/` suite in node, S03 static checks (shell syntax, fixture-list agreement, script modes, line endings, NUL bytes, the `report.js` source rules, the release tier, the jq idioms, and the self-tests that feed each guard a known defect), a live JMeter run, the whole Playwright suite against existing fixtures |
+| Regression | `./test-plans/scripts/run-regression.sh` | about a quarter of an hour, 13m48s to 16m49s | Everything above, plus regenerating the report fixtures when they no longer match the source, R06 — the golden artifacts (see [The golden harness](#the-golden-harness-r06)) — R07, every fixture's counts against JMeter's Aggregate Report (§ 7), and R08, every run data producer held to the same referee (§ 7) |
 
 Regression skips fixture regeneration when the provenance stamps show the fixtures
 were built from exactly the source now in the tree — so a change touching no plugin
-source costs the same as sanity. `--force-fixtures` regenerates regardless.
+source regenerates nothing. `--force-fixtures` regenerates regardless.
 
 The stamp hashes every file under both modules' `src/main`, plus the committed inputs of the two
 server fixtures (`test-plans/server-metrics/` and `test-plans/server-catalogue/`), so "did this
@@ -37,13 +37,12 @@ stage S05 and points at regression rather than testing an old build.
 
 ### What the automated suites leave out
 
-They run the JMeter scenarios the Playwright specs actually open (E02, E05-E12, E19, E25,
-E26-E29, E31) plus CMP — the authoritative list is `FIXTURE_IDS` in `scripts/lib/common.sh`, which
-is where to check rather than here. The remaining scenarios in `run-all-tests.sh` are
+They run the scenarios the Playwright specs actually open, the comparison fixtures included: the
+list is `FIXTURE_IDS` in `scripts/lib/common.sh`. The remaining scenarios in `run-all-tests.sh` are
 validated only by "an HTML and a JSON file appeared" — except E20, which asserts the
 external-data payload was written and referenced. Run the full set, plus the config, error,
 Docker, title/JUnit and scenario-family runners (see [Run Everything](#run-everything)), before a
-release; the full set is ~5 minutes.
+release.
 
 Three easy ones to get wrong. **E19 is a fixture**, the listener half of external-data mode:
 `external-data.spec.ts` opens it to assert the payload was written to a sibling `.js` and
@@ -113,13 +112,13 @@ enforce one rule, and neither runs tests:
 
 The full regression runs *before* a push, driven by the `run-tests` skill
 (`.claude/skills/run-tests/`) — Claude runs it automatically when finishing a
-feature or fix. ~2 min normally, ~5 when a source change genuinely invalidated
-the fixtures. Without Claude, run `./test-plans/scripts/run-regression.sh` by hand.
+feature or fix. Allow about a quarter of an hour. Without Claude, run
+`./test-plans/scripts/run-regression.sh` by hand.
 
 Overrides: `WIR_ALLOW_MAIN_COMMIT=1`, `WIR_ALLOW_MAIN_PUSH=1`, or git's own `--no-verify`.
 
 **CI runs the fast half, and only that.** `.github/workflows/ci.yml` runs on every push and
-pull request, in about a minute and a half: `mvn -B clean verify` (so a broken shade
+pull request, in a couple of minutes: `mvn -B clean verify` (so a broken shade
 relocation fails there too), the `report.js` unit tests via `run_js_unit_tests`, and the
 static checks — `verify_shaded_jar`, a `bash -n` sweep over every runner,
 `verify_script_modes`, `verify_line_endings`, `verify_no_nul_bytes`, `verify_report_js_rules`,
@@ -471,8 +470,8 @@ it (the family runners reuse C01–C08 and E01–E07).
 C14 waits 61s for the `${timestamp}` placeholder to roll over to a new minute.
 Shorten that for a quick local run with `TIMESTAMP_WAIT=5`.
 
-**Config tests (C01-C48 plus C17b; C19 runs JMeter twice, once with `failonerror=false`, and
-records one stage):** defaults
+**Config tests (the C-scenarios, listed by `./scripts/list-scenarios.sh`; C19 runs JMeter twice, once
+with `failonerror=false`, and records one stage):** defaults
 (output dir, filename, title, JSON), the `${timestamp}` placeholder, relative and auto-created
 paths, special characters, JUnit XML on and off, custom Apdex, ramp-up marking, and from C16 up
 the harder configuration edges: property precedence, two reports in one directory, a GUI-set
@@ -556,7 +555,7 @@ the client's. Each pair, built again with `jmeter -g` as two files, must judge a
 field by field, and must not be refused as two files declaring server asserts. Both need `node` on
 `PATH`.
 
-**Error handling (N01-N09):** zero samples, unparseable annotations, missing baseline, long
+**Error handling (N01-N09; `./scripts/list-scenarios.sh` lists the later ones):** zero samples, unparseable annotations, missing baseline, long
 title, empty sampler name, report overwrite, empty title property, and — N08 — a *well-formed*
 annotations file whose rules are individually broken. N02 and N08 are not the same test: N02's
 file never parses, so nothing reaches the evaluator, while N08's file parses and each of its five
@@ -778,7 +777,7 @@ fixtures are current, where one after another took about 75, and 3 more for the 
 ./test-plans/scripts/run-release.sh
 ```
 
-It builds and deploys once, runs every runner except the browser tests and the cost tests in nine
+It builds and deploys once, runs every runner except the browser tests and the cost tests in
 lanes at the same time, then the browser tests alone (they use most of the CPU on their own, and
 time out beside the other runners), then the cost tests alone (`run-cost-tests.sh`, about 3
 minutes: they time a build, a page and the listener, so they run with nothing beside them). It

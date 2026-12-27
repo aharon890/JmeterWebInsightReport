@@ -21,7 +21,8 @@ default ships only where a healthy machine meets it whatever it runs. For exampl
 1 on every type that has it, and so do Kafka's active controller, Redis's replication link and EBS
 burst balance; a fail on any deadlock, OOM kill, panic, failed status check or compaction,
 under-replicated, under-min-ISR or offline partition, unclean leader election, container restart,
-or connection Redis or MySQL refused at its limit; a warn on swapping, on ISR shrinks, on failed
+or connection Redis or MySQL refused at its limit (any that Prometheus saw: it misses
+[the very end of a run](16-Server-Reference.md#the-rate-window)); a warn on swapping, on ISR shrinks, on failed
 produce requests, on rejected writes and object-store errors, on an EC2 instance that hit its EBS
 limit or a network allowance, and on any server 5xx. How many 5xx should fail the run is your
 service's error budget, so `http-service` ships no fail band for them. An InfluxDB server's own write
@@ -256,7 +257,9 @@ division empty. Without a `match` every container in the cluster is judged, `kub
 included, and `restarts`' safe default fails the run on a restart anywhere. A container with no CPU
 or memory limit has no limit series, so its percentages have no data.
 
-`restarts` fails on any restart during the run. `restarts.oom` counts only the restarts whose last
+`restarts` fails on a restart Prometheus saw during the run. It does not see one at the very end of the run (about one
+scrape interval, two at most) or one before a new container's first scrape, and it counts one that happened up to a rate window
+before the start: see [The rate window](16-Server-Reference.md#the-rate-window). `restarts.oom` counts only the restarts whose last
 termination was an out-of-memory kill: it reads kube-state-metrics'
 `kube_pod_container_status_last_terminated_reason`, which the project marks experimental, and
 which keeps that reason until the container terminates again, so the query counts a minute's
@@ -329,7 +332,8 @@ query, and the payload still keeps their series apart by component.
 **The rate window.** A query that takes a rate reads `[${rateWindow}]`, filled with four scrape intervals, or
 one step and one scrape when that is wider: `[1m]` at 15 s, `[4m]` at 1 m. `wir-collect` reads the interval from Prometheus, or takes `--scrape-interval`
 or `--rate-window` ([The rate window](16-Server-Reference.md#the-rate-window)). A metric in `/min` counts events over that
-window, or over one minute where the window is shorter, and is divided back to one minute.
+window, or over one minute where the window is shorter, and is divided back to one minute. It is Prometheus' estimate, so one
+event can read 1.33: see that section before you write a limit above 0.
 
 ## A JVM on another library, and a host metric the type lacks: custom queries
 

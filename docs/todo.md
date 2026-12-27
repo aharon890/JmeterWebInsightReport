@@ -10,9 +10,9 @@ Open work as of 4.0.4. Line numbers are at 4.0.1 unless marked otherwise; `repor
 
 ## Decide
 
-1. **Header badge.** Should it speak for the client rules only? Today the same file reads
-   `ASSERTS NOT EVALUATED` on the interim report and `SERVER ASSERTS ONLY` at step 3. It also reads
-   `SERVER ASSERTS ONLY` when client rules exist but none decided anything.
+1. **Header badge.** Answered in 5.1.0 (spec 011): it speaks for the client rules only. Declared and
+   none judged, it reads `ASSERTS NOT JUDGED`, also beside judged server asserts; `SERVER ASSERTS ONLY`
+   is left for a run with no client rule.
 2. **Server `NOT EVALUATED` row** (interim/refused). It sorts last, below DISABLED, and looks exactly
    like DISABLED. Should it rank and look like NEEDS RE-COLLECTION instead?
 3. **A component with no asserts** makes `serverStatus` NOT_EVALUATED, which outranks WARN and PASS.
@@ -103,7 +103,7 @@ Low:
 ## Docs
 
 - README:
-  - the "Single-quote it" paragraph appears twice (lines 261 and 279);
+  - the "Single-quote it" paragraph appeared twice: fixed (F-324);
   - the reportExample link opens 2.7 MB of HTML source on GitHub;
   - there is no link to the docs site.
 - Tutorial 13 "From Datadog" shows only the Bearer PAT, which Datadog marks Preview. Datadog
