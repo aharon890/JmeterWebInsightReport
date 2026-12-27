@@ -356,26 +356,31 @@ error. As a baseline such a file is read, and its every row counts, because no r
 JMeter stops in the same way at a file without the thread counts (`grpThreads`, `allThreads`), and there too a
 baseline is read: a sub-result of a sub-result can now and then count as a sample then.
 
-**A file saved without sub-results** (`jmeter.save.saveservice.subresults=false`) can give a `-g` report, or a
-baseline, with too few samples, failed ones among them, so a verdict can turn from FAIL to PASS. Mostly this
-happens where a transaction without a parent sample lies around one with it: its row comes right after the inner
-one's and starts with it, so it and the rows after it are read as the inner one's steps. Now and then JMeter's
-clock does the same: it moves by a millisecond, and the sample after a transaction seems to start inside it.
+**Known gaps of a `-g` report, and of a baseline read from a results file.** The run's own report does not read the
+file and is right in all of these cases:
+- **Steps that take 0 ms (a JSR223 or Debug Sampler) can count once more.** The file holds times in whole
+  milliseconds, so such a step can start where its transaction ended, just as the test plan's next sampler can. It then
+  counts as a sample of its own, and the report has more samples than the test plan had, failed ones too when the step
+  failed. This happens to the steps of a transaction with a parent sample that took 0 ms in all, and to a step of 0 ms at
+  the very end of one with a parent sample in which a page had a redirected picture or a frame with pictures.
+- **Transactions one inside the other can give too few samples,** failed ones among them, so a verdict can turn from
+  FAIL to PASS. The outer one can be read as a step of the inner one, and samplers after it too. Where transactions
+  without a parent sample lie around a step of 0 ms, this happens often with a pause (a Flow Control Action) beside the
+  step, and now and then without one. Whatever the steps take, it can happen where a transaction with a parent sample
+  lies around two or more without, and when JMeter's clock moves by a millisecond.
+- **A file saved without sub-results** (`jmeter.save.saveservice.subresults=false`) can give too few samples in the
+  same way. Mostly this happens where a transaction without a parent sample lies around one with it: its row comes
+  right after the inner one's and starts with it, so it and the rows after it are read as the inner one's steps. Now and
+  then JMeter's clock does the same: it moves by a millisecond, and the sample after a transaction seems to start inside
+  it.
+- **A file without the `IdleTime` column** (`jmeter.save.saveservice.idle_time=false`) does not say how long its
+  transactions waited. Timers or pauses in a transaction with a parent sample then give too many samples, and in
+  transactions without one that lie one inside the other too few.
+- **A sampler that the plan itself names like its request's next sub-result,** right after that request, can be read as
+  one when it takes no more than a millisecond: `Login-0` of 0 ms after a `Login` of 0 ms, or `Login-2` of 1 ms after a
+  `Login` with one redirect.
 
-Steps that take 0 ms (a JSR223 or Debug Sampler) can leave the file undecided, because it holds times in
-whole milliseconds: the first step of a transaction of 0 ms starts where the test plan's next sampler may start
-too. The `-g` report takes such a row for the transaction's step only when the file as a whole shows that it was
-saved with its transactions' steps, and when no row before the transaction can be the step. Otherwise the step counts
-as a sample of its own, and the report has more samples than the test plan had, failed ones too when a step failed: in a
-file whose transactions all took 0 ms; when a step, a transaction and the next step all fall in one millisecond; and in
-the whole file, when one transaction in it looks as if its steps were not saved. Two transactions without a parent
-sample, around steps of 0 ms and a pause, can look so; there the outer one, and samplers after it, can be read as steps of
-the inner one. Apart from that a sample of the test plan is hardly ever taken for a step, as when JMeter's clock moves
-at that very moment. There is one answer for the whole file: in one joined of two runs, one saved with sub-results
-and one without, samples of the second can be read as steps. A sampler that the plan itself names like its request's
-next sub-result, right after that request, can be read as one when it takes no more than a millisecond:
-`Login-0` of 0 ms after a `Login` of 0 ms, or `Login-2` of 1 ms after a `Login` with one redirect. The run's own
-report does not read the file and is right in all these cases. When transactions are nested,
+When transactions are nested,
 the Summary tab says that each one counts once, as JMeter's Aggregate Report in the test plan counts it:
 - **Default view:** Only transactions and samplers a listener in the test plan received on their own are shown, as an Aggregate Report in the test plan shows them. Child samplers are hidden from the table, filter bar, and charts to avoid double-counting. A name that runs both on its own and inside a transaction is shown, and its row counts every run of it.
 - **"Show transaction details":** A checkbox in the filter bar's Samplers row, after All / None, on every tab that shows that row. Ticked, child samplers appear under their own transaction, a level deeper each time, with full statistics and mini-charts; a sort orders each transaction's rows among themselves, so they never leave it. It also reveals child sampler checkboxes in the filter bar, in the same order, and the charts draw them. A name that also runs on its own is a top-level row, and says which transactions it also ran inside.
@@ -1290,7 +1295,7 @@ The greppable markers, one line each:
 | `WEB-INSIGHT-REPORT: OK <path>` | stdout | the report was published |
 | `WEB-INSIGHT-REPORT: INCOMPLETE - <reason>` | stderr | the report exists, a sibling does not; the reason names the artifact |
 | `WEB-INSIGHT-REPORT: FAILED <reason>` | stderr | no report was published; the reason names what stopped it (an out of memory with the heap setting to raise), the line under it the exception class |
-| `WEB-INSIGHT-REPORT: CONFIG ERROR - <reason>` | stderr | every artifact is there, but the client gate is not the one the file declared (or, under `webinsight.report.server.failonerror=true`, a server check never ran); always an exit 1 unless `failonerror=false` |
+| `WEB-INSIGHT-REPORT: CONFIG ERROR - <reason>` | stderr | every artifact is there, but the client gate is not the one the file declared (or, under `webinsight.report.server.failonerror=true`, a server check never ran). The client side exits 1 unless `failonerror=false`; the server side, under its switch, always exits 1 |
 | `WEB-INSIGHT-REPORT: NEXT - <what to do>` | stdout | enabled server asserts are declared and no server data was given: the window to export, the names, the command that adds it. The Server tab shows the same, with a CSV template, and the CI/CD JSON carries `window` and `serverData` |
 | `WEB-INSIGHT-REPORT: SKIPPED - <reason>` | stdout | `-n -t … -e -o` with the listener writing into the same `-o` folder: the run's report is already there, so JMeter's report step wrote no second one |
 | `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - <reason>` | stderr | server checks the file asked for never ran (a failed collection, coverage under the floor, a server assert that cannot run, a refused payload). The report and the client verdict are complete; the exit code is unchanged unless `webinsight.report.server.failonerror=true`, which prints this as `CONFIG ERROR` instead |

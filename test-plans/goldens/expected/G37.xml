@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="JMeter Web Insight Report" tests="2" failures="0">
+  <testsuite name="JMeter Web Insight Report" tests="2" failures="0">
+    <properties>
+      <property name="webinsight.runId" value="f9e0b98a7488e16a"/>
+    </properties>
+    <testcase name="alpha-wait" classname="performance">
+    </testcase>
+    <testcase name="beta-wait" classname="performance">
+    </testcase>
+  </testsuite>
+  <testsuite name="JMeter Web Insight Report - assertions" tests="3" failures="1" skipped="0">
+    <properties>
+      <property name="webinsight.runId" value="f9e0b98a7488e16a"/>
+    </properties>
+    <testcase name="load-applied" classname="assertions">
+    </testcase>
+    <testcase name="load-not-above" classname="assertions">
+    </testcase>
+    <testcase name="load-on-the-limit" classname="assertions">
+      <failure message="Assertion &apos;load-on-the-limit&apos;: maxThreads 7 on Whole run breached ≥ 7 - 7 is on gte 7: FAIL">
+target:   Whole run
+metric:   maxThreads
+criteria: fail ≥ 7
+  [FAIL] Whole run = 7
+      </failure>
+    </testcase>
+  </testsuite>
+</testsuites>

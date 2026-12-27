@@ -163,7 +163,7 @@ class DistributedThreadsTest {
     }
 
     @Test
-    void aFileWithTransactionsIsReadTwiceAndCountedOnce() throws IOException {
+    void aFileWithTransactionsCountsEveryRowOnce() throws IOException {
         // Engines of 3 and 4 threads, each thread one transaction after the other with its two requests inside
         List<String> rows = new ArrayList<>();
         for (int at = 0; at < 10_000; at += 200) {

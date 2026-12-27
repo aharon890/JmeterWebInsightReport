@@ -40,19 +40,6 @@ import java.util.Set;
  * its row comes next, so there the time alone would nest the outer row in the inner: a transaction row
  * whose thread's last row ran inside it has had its children, and is nobody's parent sample.
  *
- * <p>A transaction whose steps took 0 ms together, after a pause or not, has its first child at its very
- * end, where the thread's next sampler may start too. Such a row is a child only when two things are certain:
- * <ul>
- *   <li>the file was saved with the transactions' children ({@code jmeter.save.saveservice.subresults}): a first
- *       reading of the whole file shows it ({@link #showsChildren()}). Without them the next row is the plan's next
- *       sampler;</li>
- *   <li>none of its children can have come before it: the row before began earlier than the transaction. When that
- *       one began in the same millisecond, it may be the child, and nothing in the file says so.</li>
- * </ul>
- * Everywhere else such a row stays a sample of its own: a row too many, and never a sample lost. A transaction opened
- * this way takes no row outside its own time, by more than the clock's millisecond, and no failed one beyond the
- * failing samples it counted.
- *
  * <p>A request may have sub-results of its own (redirect hops, embedded resources), inside a
  * transaction or outside one. A listener receives them inside their request; JMeter writes them right
  * after it, depth first, on its thread. Each is a row, and none is a sample of the run or one of the
@@ -85,6 +72,10 @@ import java.util.Set;
  * own thread the count tells the page's next picture from the redirected one's next hop. A file saved without the
  * thread counts leaves the thread's name: only JMeter's own download threads never run a sampler of the plan.
  *
+ * <p>Such a row on the request's own thread takes no place among the N of the transaction around it. The place it
+ * leaves goes only to a row inside that transaction's time: a transaction can be read as a parent sample that it is
+ * not, and the places would then swallow as many of the samples that follow it.
+ *
  * <p>A transaction's row is never a request's sub-result, whatever its name: a controller that generates no
  * parent sample has its row written after its requests, starts with the first of them, and a loop's index
  * ("Checkout-${__jm__Orders__idx}") counts from 0 too.
@@ -112,7 +103,6 @@ import java.util.Set;
 final class TransactionRows {
 
     static final String MARKER = "Number of samples in transaction : ";
-    private static final String FAILING = "number of failing samples : ";
 
     /** Per thread: the last transaction row, until its thread's next row says which kind it was. */
     private final Map<String, Pending> pending = new HashMap<>();
@@ -134,45 +124,23 @@ final class TransactionRows {
     private final Deque<Request> openedGroups = new ArrayDeque<>();
     private static final int GROUPS_REMEMBERED = 1_000;
     private int rowsRemembered;
-    /** Whether a thread may have been forgotten: one without a row before is then not known to be new. */
-    private boolean forgot;
     static final int ROWS_REMEMBERED = 50_000;
     /** What JMeter names the threads that download a page's resources ({@code ResourcesDownloader}). */
     private static final String DOWNLOAD_THREAD = "ResDownload-";
     /** How far outside its request a sub-result may lie, when the two were timed by two readings of the clock. */
     private static final long CLOCK_MILLIS = 1;
-    /** Whether the file is known to hold the transactions' children, from a first reading. */
-    private final boolean childrenAreSaved;
-    /** What this reading shows of that: {@link #showsChildren()}. */
-    private long transactionsWithAChild;
-    private long transactionsThatLookEmpty;
-    private boolean aTransactionIsEmpty;
     /** The names a transaction row carries anywhere in the file: an unmarked row of one was cut off. */
     private final Set<String> parentSampleTransactions = new HashSet<>();
 
     /** Reading a file with no knowledge of its transaction names beyond the rows already read. */
     TransactionRows() {
-        this(java.util.Collections.emptySet(), false);
+        this(java.util.Collections.emptySet());
     }
 
-    /**
-     * @param transactionNames every label a transaction row carries anywhere in the file
-     * @param childrenAreSaved whether a first reading of the file {@link #showsChildren showed} that it holds them
-     */
-    TransactionRows(Set<String> transactionNames, boolean childrenAreSaved) {
+    /** @param transactionNames every label a transaction row carries anywhere in the file */
+    TransactionRows(Set<String> transactionNames) {
         parentSampleTransactions.addAll(transactionNames);
-        this.childrenAreSaved = childrenAreSaved;
     }
-
-    /**
-     * Whether the rows read so far show that the file was saved with the transactions' children: most transactions that
-     * took time have one that began well inside them, and none is certainly empty. Without the children the thread's
-     * next row begins where the transaction ended, and a clock set back in between makes only a few look otherwise.
-     */
-    boolean showsChildren() {
-        return !aTransactionIsEmpty && transactionsWithAChild > transactionsThatLookEmpty;
-    }
-
     /** A cut-off transaction's children: as many as start inside its span. */
     private static final int UNTIL_ITS_SPAN_ENDS = -1;
 
@@ -199,12 +167,9 @@ final class TransactionRows {
      * @param elapsed its elapsed time
      * @param idle    its IdleTime, 0 when the file has no such column
      * @param threads its active threads, below 0 when the file has no such column
-     * @param failed  whether the sample failed
      * @return whose child the row is — a parent-sample transaction's, or a request's — or null
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
-    Nesting parentOf(String thread, String label, String message, long start, long elapsed, long idle, int threads,
-                     boolean failed) {
+    Nesting parentOf(String thread, String label, String message, long start, long elapsed, long idle, int threads) {
         long realEnd = start + Math.max(0, elapsed) + Math.max(0, idle);
         boolean transactionRow = message != null && message.startsWith(MARKER);
         if (thread == null || thread.isEmpty()) {
@@ -223,48 +188,45 @@ final class TransactionRows {
             if (request != null) {
                 Request subResult = request.take(label, start, realEnd, threads);
                 requests.put(thread, subResult);
+                if (subResult.isAfterAGroupOnItsThread()) {
+                    leaveAPlace(open.get(thread));
+                }
                 subResults.computeIfAbsent(start, k -> new ArrayList<>(1)).add(subResult);
                 return new Nesting(request.label, false, request.thread);
             }
         }
 
-        Deque<Open> stack = open.computeIfAbsent(thread, k -> new ArrayDeque<>(2));
-        while (!stack.isEmpty() && stack.peekLast().isOverBefore(start, realEnd, failed)) {
-            stack.removeLast();
-        }
-        // Among a parent sample's children, a transaction row is one that generated a parent sample too: the others
-        // reached every listener by themselves, before
-        boolean childrenCameFirst = transactionRow && stack.isEmpty() && last != null && last.ranInside(start, realEnd);
         Pending transaction = pending.remove(thread);
-        if (transaction != null && !childrenCameFirst) {
-            if (transaction.surelyHolds(start, realEnd, transactionRow)) {
-                transactionsWithAChild++;
-            } else if (transaction.looksEmpty(start, realEnd)) {
-                transactionsThatLookEmpty++;
-                aTransactionIsEmpty |= !transaction.hasRoomFor(start, realEnd);
-            }
-        }
-        boolean holdsIt = transaction != null && !childrenCameFirst && transaction.holds(start);
-        if (holdsIt || transaction != null && !childrenCameFirst && childrenAreSaved
-                && transaction.holdsAtItsEnd(start, realEnd, failed)) {
-            stack.addLast(new Open(transaction, !holdsIt));
+        boolean childrenCameFirst = transactionRow && last != null && last.ranInside(start, realEnd);
+        if (transaction != null && !childrenCameFirst && start >= transaction.start && start < transaction.realEnd) {
+            open.computeIfAbsent(thread, k -> new ArrayDeque<>())
+                    .addLast(new Open(transaction.label, transaction.children, transaction.start, transaction.realEnd));
             if (transaction.children != UNTIL_ITS_SPAN_ENDS) {
                 parentSampleTransactions.add(transaction.label);
             }
-        } else if (transaction != null && transaction.children != UNTIL_ITS_SPAN_ENDS) {
-            // It generated no parent sample, and may be the last child of this one, which then generated none either
-            last = Request.transaction(thread, transaction.label, transaction.start, transaction.realEnd);
-            childrenCameFirst = transactionRow && stack.isEmpty() && last.ranInside(start, realEnd);
         }
 
         String parent = null;
-        Open outermost = stack.peekFirst();
-        if (outermost != null) {
+        Deque<Open> stack = open.get(thread);
+        while (stack != null && !stack.isEmpty() && stack.peekLast().left == UNTIL_ITS_SPAN_ENDS
+                && start >= stack.peekLast().realEnd) {
+            stack.removeLast();
+        }
+        while (stack != null && !stack.isEmpty() && !stack.peekLast().hasAPlaceFor(start, realEnd)) {
+            stack.removeLast();
+        }
+        if (stack != null && !stack.isEmpty()) {
             Open innermost = stack.peekLast();
             parent = innermost.label;
-            innermost.failuresLeft -= failed ? 1 : 0;
-            if (innermost.left != UNTIL_ITS_SPAN_ENDS && --innermost.left == 0) {
-                stack.removeLast();
+            if (innermost.left != UNTIL_ITS_SPAN_ENDS) {
+                innermost.left--;
+                if (innermost.leftFree > innermost.left) {
+                    innermost.leftFree--;
+                    leaveAPlace(stack);
+                }
+                if (innermost.left == 0) {
+                    stack.removeLast();
+                }
             }
         }
 
@@ -272,22 +234,34 @@ final class TransactionRows {
         if (childrenCameFirst) {
             requests.put(thread, Request.transaction(thread, label, start, realEnd));
         } else if (children > 0) {
-            boolean mayHaveHadThem = parent == null && (last != null ? last.mayBeAChildFrom(start) : forgot);
-            pending.put(thread, new Pending(label, start, realEnd, elapsed, children, failuresIn(message), mayHaveHadThem));
+            pending.put(thread, new Pending(label, start, realEnd, children));
         } else {
             // Cut off at the test end, or a request named like a transaction: only a transaction's
             // children start inside its span, so the next row of the thread tells them apart
             boolean mayBeATransaction = parentSampleTransactions.contains(label);
             if (mayBeATransaction) {
-                pending.put(thread, new Pending(label, start, realEnd, elapsed, UNTIL_ITS_SPAN_ENDS, 0, true));
+                pending.put(thread, new Pending(label, start, realEnd, UNTIL_ITS_SPAN_ENDS));
             }
-            requests.put(thread, new Request(thread, label, threads, null, null, start, realEnd, !mayBeATransaction,
-                    outermost == null ? start : outermost.start, outermost == null ? realEnd : outermost.realEnd));
-        }
-        if (stack.isEmpty()) {
-            open.remove(thread);
+            requests.put(thread, new Request(thread, label, threads, null, null, start, realEnd, !mayBeATransaction));
         }
         return parent == null ? null : new Nesting(parent, true, thread);
+    }
+
+    /** The row read was a sub-result's own sub-result, or came after one: it takes no place, and leaves one free. */
+    private static void leaveAPlace(Deque<Open> stack) {
+        if (stack == null) {
+            return;
+        }
+        for (Iterator<Open> outwards = stack.descendingIterator(); outwards.hasNext();) {
+            Open transaction = outwards.next();
+            if (transaction.left == UNTIL_ITS_SPAN_ENDS) {
+                return;
+            }
+            if (transaction.leftFree < transaction.left) {
+                transaction.leftFree++;
+                return;
+            }
+        }
     }
 
     /**
@@ -367,7 +341,6 @@ final class TransactionRows {
     private Request lastRequestOf(String thread) {
         if (++rowsRemembered > ROWS_REMEMBERED) {
             rowsRemembered = 1;
-            forgot = forgot || !earlierRequests.isEmpty();
             earlierRequests = requests;
             requests = new HashMap<>();
             earlierSubResults = subResults;
@@ -390,17 +363,10 @@ final class TransactionRows {
 
     /** The N of "Number of samples in transaction : N, ...", or 0 for a row that is no transaction. */
     static int childrenIn(String message) {
-        return message == null || !message.startsWith(MARKER) ? 0 : numberAt(message, MARKER.length());
-    }
-
-    /** The M of "Number of samples in transaction : N, number of failing samples : M". */
-    private static int failuresIn(String message) {
-        int at = message.indexOf(FAILING);
-        return at < 0 ? 0 : numberAt(message, at + FAILING.length());
-    }
-
-    /** The number that begins there, or 0. */
-    private static int numberAt(String message, int from) {
+        if (message == null || !message.startsWith(MARKER)) {
+            return 0;
+        }
+        int from = MARKER.length();
         int to = from;
         while (to < message.length() && Character.isDigit(message.charAt(to))) {
             to++;
@@ -423,9 +389,6 @@ final class TransactionRows {
         final String besideNames;
         final long start;
         final long realEnd;
-        /** The time of the sample a listener received it in: its own, its request's or its transaction's. */
-        final long sampleStart;
-        final long sampleEnd;
         /** Whether a first sub-result of any name is its own, by the time alone. */
         final boolean mayBeRenamed;
         /** What its sub-results are named after, once the first was read. */
@@ -437,11 +400,13 @@ final class TransactionRows {
         boolean opened;
         /** Whether its thread wrote another row since. */
         boolean readOn;
+        /** Of a request: whether one of its sub-results had sub-results on the request's own thread. */
+        private boolean hadAGroupOnItsThread;
         private static final int NO_SUB_RESULTS = -1;
 
         @SuppressWarnings("checkstyle:ParameterNumber")
         Request(String thread, String label, int threads, Request outer, String besideNames, long start, long realEnd,
-                boolean mayBeRenamed, long sampleStart, long sampleEnd) {
+                boolean mayBeRenamed) {
             this.thread = thread;
             this.outer = outer;
             this.label = label;
@@ -450,31 +415,18 @@ final class TransactionRows {
             this.start = start;
             this.realEnd = realEnd;
             this.mayBeRenamed = mayBeRenamed;
-            this.sampleStart = sampleStart;
-            this.sampleEnd = sampleEnd;
         }
 
         /** A transaction that generated no parent sample: a row that has no sub-results. */
         static Request transaction(String thread, String label, long start, long realEnd) {
-            Request row = new Request(thread, label, 0, null, null, start, realEnd, false, start, realEnd);
+            Request row = new Request(thread, label, 0, null, null, start, realEnd, false);
             row.next = NO_SUB_RESULTS;
             return row;
         }
 
-        /**
-         * Whether its sample's time lies inside the one given, and took some: one that took none lies in both its
-         * neighbours. The clock may have moved by a millisecond in between, and a sample before this time ends at its
-         * start, give or take that one.
-         */
+        /** Whether this row's time lies inside the one given, and took some: one that took none lies in both its neighbours. */
         boolean ranInside(long from, long to) {
-            return sampleStart >= from && sampleEnd > from && sampleEnd <= to
-                    || sampleStart >= from - CLOCK_MILLIS && sampleEnd > from + CLOCK_MILLIS
-                    && sampleEnd <= to + CLOCK_MILLIS;
-        }
-
-        /** Whether a transaction that starts then may have had it as a child. */
-        boolean mayBeAChildFrom(long from) {
-            return sampleStart >= from - CLOCK_MILLIS;
+            return start >= from && realEnd > from && realEnd <= to;
         }
 
         /**
@@ -526,11 +478,23 @@ final class TransactionRows {
 
         /** This group, as another thread than its request's goes on with it at the number given. */
         Request from(int number) {
-            Request group = new Request(thread, label, threads, null, besideNames, start, realEnd, mayBeRenamed,
-                    sampleStart, sampleEnd);
+            Request group = new Request(thread, label, threads, null, besideNames, start, realEnd, mayBeRenamed);
             group.names = names;
             group.next = number;
             return group;
+        }
+
+        /** Whether it is one of those, or a sub-result of the same request that came after them. */
+        boolean isAfterAGroupOnItsThread() {
+            return request().hadAGroupOnItsThread;
+        }
+
+        private Request request() {
+            Request request = this;
+            while (request.outer != null) {
+                request = request.outer;
+            }
+            return request;
         }
 
         /** Take the row {@link #holds} said is this request's: the request the thread's next row may belong to. */
@@ -540,7 +504,10 @@ final class TransactionRows {
             }
             names = nameBefore(row, next);
             next++;
-            return new Request(thread, row, rowThreads, this, names, rowStart, rowEnd, mayBeRenamed, sampleStart, sampleEnd);
+            if (opened) {
+                request().hadAGroupOnItsThread = true;
+            }
+            return new Request(thread, row, rowThreads, this, names, rowStart, rowEnd, mayBeRenamed);
         }
 
         /** "Login" of "Login-2" when {@code number} is 2, or null for a row not so numbered. */
@@ -554,84 +521,36 @@ final class TransactionRows {
         final String label;
         final long start;
         final long realEnd;
-        final long elapsed;
         final int children;
-        final int failures;
-        /** Whether the row before it can be its last child, so that it generated no parent sample. */
-        final boolean mayHaveHadItsChildren;
 
-        Pending(String label, long start, long realEnd, long elapsed, int children, int failures,
-                boolean mayHaveHadItsChildren) {
+        Pending(String label, long start, long realEnd, int children) {
             this.label = label;
             this.start = start;
             this.realEnd = realEnd;
-            this.elapsed = elapsed;
             this.children = children;
-            this.failures = failures;
-            this.mayHaveHadItsChildren = mayHaveHadItsChildren;
-        }
-
-        /** Whether its thread's next row, which starts then, is its first child, by the time alone. */
-        boolean holds(long rowStart) {
-            return rowStart >= start && rowStart < realEnd;
-        }
-
-        /**
-         * Whether a row that starts where the thread's next sampler may start too is its first child, in a file that
-         * holds the children: when they are still to come. Its end is read from the clock after they ended, theirs from
-         * their own reading.
-         */
-        boolean holdsAtItsEnd(long rowStart, long rowEnd, boolean failed) {
-            return children != UNTIL_ITS_SPAN_ENDS && !mayHaveHadItsChildren && hasRoomFor(rowStart, rowEnd)
-                    && (!failed || failures > 0);
-        }
-
-        boolean hasRoomFor(long rowStart, long rowEnd) {
-            return rowStart >= start - CLOCK_MILLIS && rowEnd <= realEnd + CLOCK_MILLIS;
-        }
-
-        /** Whether the row certainly ran inside it: by more than the clock's millisecond, and it is not one around it. */
-        boolean surelyHolds(long rowStart, long rowEnd, boolean transactionRow) {
-            return children != UNTIL_ITS_SPAN_ENDS && rowStart >= start
-                    && (transactionRow ? rowEnd : rowStart) < realEnd - CLOCK_MILLIS;
-        }
-
-        /**
-         * Whether the row, which starts then, says that its children are not in the file: none came before it, and the
-         * row is where the thread's next sampler starts. One that took no time says nothing, unless the row can be no
-         * child of it; one that took time may have spent it on a timer, and its children none.
-         */
-        boolean looksEmpty(long rowStart, long rowEnd) {
-            return children != UNTIL_ITS_SPAN_ENDS && !mayHaveHadItsChildren && rowStart >= realEnd - CLOCK_MILLIS
-                    && (elapsed > CLOCK_MILLIS || !hasRoomFor(rowStart, rowEnd));
         }
     }
 
     private static final class Open {
         final String label;
+        /** Children still to come, or {@link #UNTIL_ITS_SPAN_ENDS}. */
+        int left;
+        /** How many of those places {@link #leaveAPlace} left. */
+        int leftFree;
         final long start;
         final long realEnd;
-        private final Pending transaction;
-        /** Whether it was opened by a row at its end ({@link Pending#holdsAtItsEnd}), and holds no other. */
-        private final boolean tookNoTime;
-        /** Children still to come, or {@link #UNTIL_ITS_SPAN_ENDS}; and how many of them may have failed. */
-        int left;
-        int failuresLeft;
 
-        Open(Pending transaction, boolean tookNoTime) {
-            this.label = transaction.label;
-            this.start = transaction.start;
-            this.realEnd = transaction.realEnd;
-            this.transaction = transaction;
-            this.tookNoTime = tookNoTime;
-            this.left = transaction.children;
-            this.failuresLeft = transaction.failures;
+        Open(String label, int left, long start, long realEnd) {
+            this.label = label;
+            this.left = left;
+            this.start = start;
+            this.realEnd = realEnd;
         }
 
-        /** Whether the row, the next of its thread, is certainly none of its children, however many are to come. */
-        boolean isOverBefore(long rowStart, long rowEnd, boolean failed) {
-            return left == UNTIL_ITS_SPAN_ENDS && rowStart >= realEnd
-                    || tookNoTime && (!transaction.hasRoomFor(rowStart, rowEnd) || failed && failuresLeft <= 0);
+        /** Whether the thread's next row is a step: any row by the count, and one inside its time when a place was left free. */
+        boolean hasAPlaceFor(long rowStart, long rowEnd) {
+            return left == UNTIL_ITS_SPAN_ENDS || left > leftFree
+                    || rowStart >= start && rowStart < realEnd && rowEnd <= realEnd + CLOCK_MILLIS;
         }
     }
 }

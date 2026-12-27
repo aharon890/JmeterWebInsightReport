@@ -27,7 +27,8 @@ import java.security.NoSuchAlgorithmException;
  *
  * <h2>The identity contract</h2>
  *
- * <p><b>Same JTL ⇒ same runId. Distinct executions ⇒ distinct runId.</b>
+ * <p><b>Same JTL and same title ⇒ same runId. Distinct executions ⇒ distinct runId.</b> The title is
+ * the test name on {@code -g}, and the JTL does not hold it.
  *
  * <p>This is a stated contract, not an accident of the fields that happen to be hashed. It was
  * verified empirically before it was written down: a listener run and a {@code jmeter -g}
