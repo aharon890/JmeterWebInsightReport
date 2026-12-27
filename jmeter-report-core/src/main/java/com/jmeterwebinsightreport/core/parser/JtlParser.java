@@ -10,7 +10,9 @@ import org.slf4j.LoggerFactory;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -43,6 +45,9 @@ public class JtlParser {
 
     /** How many skipped rows to name individually before summarising. */
     private static final int MAX_REPORTED_ERRORS = 3;
+
+    /** How many records before the first transaction or sub-result the first reading goes back to. */
+    private static final int RECORDS_BEFORE = 1_000;
 
     private long rampUpDurationMillis;
     private ApdexThresholds apdexThresholds = ApdexThresholds.DEFAULT;
@@ -223,7 +228,7 @@ public class JtlParser {
         log.info("Parsed {} samples from JTL file: {}", recordsParsed, jtlFile.getName());
         ReportData data = engine.buildReportData(testName);
         if (transactionsNotKnown > 0) {
-            log.warn("{} does not show for {} of its transactions whether the samples after them ran inside them",
+            log.warn("{} does not show for {} of its transactions and requests whether the samples after them ran inside them",
                     jtlFile.getName(), transactionsNotKnown);
             data.getMetadata().setTransactionsNotKnown(transactionsNotKnown);
         }
@@ -363,7 +368,7 @@ public class JtlParser {
 
         Rows(TransactionKinds kinds, boolean endsKnown, Consumer<RunSample> tap, boolean threadsOfItsGroup) {
             this.kinds = kinds;
-            this.nesting = new TransactionRows(kinds.names(), endsKnown);
+            this.nesting = new TransactionRows(kinds.names(), endsKnown, kinds.firstSubResults());
             this.tap = tap;
             this.threadsOfItsGroup = threadsOfItsGroup;
         }
@@ -504,41 +509,45 @@ public class JtlParser {
      * @return the record with embedded newlines preserved, or null at end of file
      */
     /**
-     * The transactions' rows of the file and which of them generated a parent sample: a first reading of the file, which
-     * splits no record before the first transaction's.
+     * The transactions' rows of the file and which of them generated a parent sample, and which rows are a part of the request
+     * before them: a first reading of the file. It splits no record long before the first that may be one of those.
      */
     private static TransactionKinds kindsOfTransactions(File jtlFile, Map<String, Integer> headers, boolean timestampIsStart)
             throws IOException {
         TransactionKinds kinds = new TransactionKinds(headers.containsKey("IdleTime"), timestampIsStart);
-        if (!headers.containsKey("responseMessage")) {
-            return kinds;
-        }
         KindsColumns columns = new KindsColumns(headers, timestampIsStart);
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(new FileInputStream(jtlFile), StandardCharsets.UTF_8))) {
             readRecordLines(reader);   // the header
             boolean found = false;
+            // The last records before it: among them is the request that it is named after
+            Deque<List<String>> before = new ArrayDeque<>();
             int line = 1;
             List<String> lines;
             while ((lines = readRecordLines(reader)) != null) {
-                int first = line + 1;
                 line += lines.size();
-                String record = lines.size() == 1 ? lines.get(0) : String.join("\n", lines);
-                if (!found && !record.contains(TransactionRows.MARKER)) {
-                    kinds.skipped();
-                    continue;
-                }
-                found = true;
-                TransactionKinds.Row row = columns.read(record, first);
-                if (row != null) {
-                    kinds.read(row);
-                } else if (lines.size() > 1) {
-                    for (int i = 0; i < lines.size(); i++) {
-                        row = columns.read(lines.get(i), first + i);
-                        if (row != null) {
-                            kinds.read(row);
+                if (!found) {
+                    String record = joined(lines);
+                    found = record.contains(TransactionRows.MARKER) || FirstSubResults.mayBeIn(record);
+                    before.addLast(lines);
+                    if (!found) {
+                        if (before.size() > RECORDS_BEFORE) {
+                            before.removeFirst();
+                            kinds.skipped();
                         }
+                        continue;
                     }
+                    int from = line + 1;
+                    for (List<String> each : before) {
+                        from -= each.size();
+                    }
+                    for (List<String> each : before) {
+                        columns.read(each, from, kinds);
+                        from += each.size();
+                    }
+                    before.clear();
+                } else {
+                    columns.read(lines, line + 1 - lines.size(), kinds);
                 }
             }
         }
@@ -568,7 +577,7 @@ public class JtlParser {
             elapsed = headers.get("elapsed");
             label = headers.get("label");
             code = headers.get("responseCode");
-            message = headers.get("responseMessage");
+            message = headers.getOrDefault("responseMessage", -1);
             thread = headers.getOrDefault("threadName", -1);
             success = headers.get("success");
             bytes = headers.getOrDefault("bytes", -1);
@@ -578,8 +587,23 @@ public class JtlParser {
             this.timestampIsStart = timestampIsStart;
         }
 
+        /** The record of these lines, or the record of each when they are none together. */
+        void read(List<String> lines, int first, TransactionKinds kinds) {
+            TransactionKinds.Row row = read(joined(lines), first);
+            if (row != null) {
+                kinds.read(row);
+            } else if (lines.size() > 1) {
+                for (int i = 0; i < lines.size(); i++) {
+                    row = read(lines.get(i), first + i);
+                    if (row != null) {
+                        kinds.read(row);
+                    }
+                }
+            }
+        }
+
         /** The record as {@link #consume} reads it, or null when it is none. */
-        TransactionKinds.Row read(String record, int line) {
+        private TransactionKinds.Row read(String record, int line) {
             String[] fields = parseCsvLine(record);
             if (fields.length < columns) {
                 return null;
@@ -588,7 +612,8 @@ public class JtlParser {
                 long stamp = Long.parseLong(fields[start].trim());
                 long took = Long.parseLong(fields[elapsed].trim());
                 long idled = idle < 0 ? 0 : Math.max(0, parseLongSafe(fields[idle]));
-                return new TransactionKinds.Row(line, thread < 0 ? "" : fields[thread], fields[label], fields[message],
+                return new TransactionKinds.Row(line, thread < 0 ? "" : fields[thread], fields[label],
+                        message < 0 ? "" : fields[message],
                         fields[code], Boolean.parseBoolean(fields[success].trim()), threads < 0 ? -1 : parseIntSafe(fields[threads]),
                         timestampIsStart ? stamp : stamp - took - idled,
                         timestampIsStart ? stamp + Math.max(0, took) + idled : stamp,
@@ -601,7 +626,11 @@ public class JtlParser {
 
     private static String readRecord(BufferedReader reader) throws IOException {
         List<String> lines = readRecordLines(reader);
-        return lines == null ? null : String.join("\n", lines);
+        return lines == null ? null : joined(lines);
+    }
+
+    private static String joined(List<String> lines) {
+        return lines.size() == 1 ? lines.get(0) : String.join("\n", lines);
     }
 
     /**

@@ -130,7 +130,7 @@ final class TransactionKinds {
     private static final int PLACES_REMEMBERED = 10_000;
     private static final int ATTEMPTS_AT_ONCE = 32;
     /** What cannot be the clock's millisecond weighs as much as so many that can. */
-    private static final int BY_MORE_THAN_THE_CLOCK = 3;
+    static final int BY_MORE_THAN_THE_CLOCK = 3;
     private static final int TIMES_AS_MANY = 4;
     /** For how many rows of a thread an overlap leaves the order of its rows in doubt. */
     private static final int ROWS_IN_DOUBT = 50;
@@ -144,6 +144,7 @@ final class TransactionKinds {
     private boolean someForgotten;
 
     private final Order order = new Order();
+    private final FirstSubResults firstSubResults = new FirstSubResults();
     private final BitSet sayingThemselves = new BitSet();
     private final Set<String> names = new HashSet<>();
     private final BitSet holding = new BitSet();
@@ -176,7 +177,10 @@ final class TransactionKinds {
             return;
         }
         ThreadRows thread = threadOf(row.thread);
-        if (thread.isASubResult(row)) {
+        if (!row.transaction && thread.transaction == null && thread.request != null) {
+            firstSubResults.read(thread.request, row);
+        }
+        if (thread.isASubResult(row, firstSubResults)) {
             thread.request = row;
             return;
         }
@@ -367,7 +371,7 @@ final class TransactionKinds {
         return known;
     }
 
-    private static String groupOf(String thread) {
+    static String groupOf(String thread) {
         int end = thread.lastIndexOf('-');
         return end < 0 ? thread : thread.substring(0, end);
     }
@@ -459,9 +463,14 @@ final class TransactionKinds {
         return names;
     }
 
-    /** How many transactions' rows the file can be read either way. */
+    /** Of which rows named after the request before them it is a part, once the whole file was read. */
+    FirstSubResults firstSubResults() {
+        return firstSubResults;
+    }
+
+    /** Of how many transactions, and of how many requests, the rows after them can be read either way. */
     int notKnown() {
-        return notKnown.cardinality();
+        return notKnown.cardinality() + firstSubResults.notKnown();
     }
 
     /**
@@ -543,8 +552,12 @@ final class TransactionKinds {
             }
         }
 
-        /** Only looked at while an attempt counts the rows: elsewhere a sub-result says the same as its request. */
-        boolean isASubResult(Row row) {
+        /**
+         * Only looked at while an attempt counts the rows: elsewhere a sub-result says the same as its request.
+         *
+         * @param firsts what the file says of them up to this row
+         */
+        boolean isASubResult(Row row, FirstSubResults firsts) {
             if (row.transaction || attempts.isEmpty() && transaction == null) {
                 sampled = null;
                 return false;
@@ -554,7 +567,8 @@ final class TransactionKinds {
                 if (row.threads == 0 && request.threads > 0) {
                     return true;
                 }
-                TransactionRows.Request its = TransactionRows.holding(sampled, row.label, row.start, row.end, row.threads);
+                TransactionRows.Request its = TransactionRows.holding(sampled, row.label, row.start, row.end, row.threads,
+                        firsts);
                 if (its != null) {
                     sampled = its.take(row.label, row.start, row.end, row.threads);
                     return true;
@@ -660,13 +674,17 @@ final class TransactionKinds {
      * millisecond. JMeter reads its clock anew every 5 seconds, so it is seldom the clock's, unless it is told to read it
      * for every sample; then as many lean either way, and they say nothing.
      */
-    private static final class Leaning {
+    static final class Leaning {
         private long towards;
         private long against;
 
         void add(int leaning) {
             towards += Math.max(0, leaning);
             against += Math.max(0, -leaning);
+        }
+
+        boolean isAgainst() {
+            return against > towards;
         }
 
         Kind kind() {

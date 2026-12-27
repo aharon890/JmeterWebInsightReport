@@ -109,8 +109,8 @@ public class TestMetadata {
     }
 
     /**
-     * For how many of its transactions a results file does not show whether the samples after them ran inside them: they
-     * may be counted twice, or not at all.
+     * For how many of its transactions and requests a results file does not show whether the samples after them ran inside
+     * them: they may be counted twice, or not at all.
      */
     @JsonIgnore
     public int getTransactionsNotKnown() {

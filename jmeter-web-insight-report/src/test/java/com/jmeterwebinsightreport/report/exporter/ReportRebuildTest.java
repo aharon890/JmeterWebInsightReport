@@ -475,8 +475,8 @@ class ReportRebuildTest {
         ReportRebuild.generateAndAnnounce(config, ReportRebuild.parse(file.toFile(), config, settings::get), null, System.out, null);
 
         assertEquals(2, said.size(), () -> "one line of the run and one of the baseline: " + said);
-        assertTrue(said.get(0).startsWith("For 10 of its transactions the results file does not show whether"), said.get(0));
-        assertTrue(said.get(1).startsWith("For 10 of the baseline's transactions its results file does not show"), said.get(1));
+        assertTrue(said.get(0).startsWith("For 10 of its transactions and requests the results file does not show whether"), said.get(0));
+        assertTrue(said.get(1).startsWith("For 10 of the baseline's transactions and requests its results file does not show"), said.get(1));
         String page = Files.readString(work.resolve("report.html"));
         assertTrue(page.contains("id=\"transactionsNote\">" + said.get(0).substring(0, 40)), "under the summary");
         assertTrue(page.contains("id=\"baselineTransactionsNote\">For 10 of the baseline"), "on the Compare tab");

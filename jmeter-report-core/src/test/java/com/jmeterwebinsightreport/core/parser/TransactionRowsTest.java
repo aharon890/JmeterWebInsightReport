@@ -244,12 +244,31 @@ class TransactionRowsTest {
     }
 
     @Test
-    void aSamplerThatTookNoTimeRightAfterTheRequestItIsNamedAfterRanOnItsOwn() {
+    void aRowThatTookNoTimeAtTheEndOfTheRequestItIsNamedAfterIsAPartOfItUnlessTheFileShowsThePlansOwnSampler() {
         TransactionRows rows = new TransactionRows();
         assertNull(parentOf(rows, "TG 1-1", "Item", "OK", 1000, 5, 0));
-        assertNull(parentOf(rows, "TG 1-1", "Item-0", "OK", 1005, 0, 0), "a request's first sub-result starts with it");
+        assertEquals("Item", parentOf(rows, "TG 1-1", "Item-0", "OK", 1005, 0, 0), "as the Debug PostProcessor adds it");
+        assertEquals("Item", parentOf(rows, "TG 1-1", "Item-1", "OK", 1005, 0, 0), "a second one");
         assertNull(parentOf(rows, "TG 1-1", "Item", "OK", 1010, 0, 0));
-        assertEquals("Item", parentOf(rows, "TG 1-1", "Item-0", "OK", 1010, 0, 0), "a request that took no time either");
+        assertEquals("Item", parentOf(rows, "TG 1-1", "Item-0", "OK", 1010, 0, 0), "in a request that took no time either");
+
+        FirstSubResults firsts = new FirstSubResults();
+        firsts.read(new TransactionKinds.Row(2, "TG 1-1", "Item", "OK", "200", true, 1, 900, 905, 5, 0, 0, 0),
+                new TransactionKinds.Row(3, "TG 1-1", "Item-0", "OK", "200", true, 1, 909, 909, 0, 0, 0, 0));
+        rows = new TransactionRows(java.util.Set.of(), true, firsts);
+        assertNull(parentOf(rows, "TG 1-1", "Item", "OK", 1000, 5, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Item-0", "OK", 1005, 0, 0), "it once began after the request");
+        assertNull(parentOf(rows, "TG 1-1", "Item", "OK", 1010, 0, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Item-0", "OK", 1010, 0, 0));
+    }
+
+    @Test
+    void aPartMayCountOtherThreadsThanItsRequestWhileUsersStart() {
+        TransactionRows rows = new TransactionRows();
+        assertNull(counted(rows, "TG 1-1", "Home", 1000, 50, 4));
+        assertEquals("Home of TG 1-1", counted(rows, "TG 1-1", "Home-0", 1049, 1, 7));
+        assertNull(counted(rows, "TG 1-1", "Home", 1100, 50, 8));
+        assertEquals("Home of TG 1-1", counted(rows, "TG 1-1", "Home-0", 1150, 0, 9));
     }
 
     @Test

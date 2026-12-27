@@ -46,7 +46,7 @@ It holds the same samples the report was built from, with `tool.name` `jmeter`, 
   JMeter's name for it, and its `hostname` a results file's Hostname column. `threadsOfItsGroup: true` says that its `threads` is JMeter's
   grpThreads, from a file without allThreads. The run record's `enginesKnown: true` says that
   the producer knows the engine of each sample, so one without an `engine` ran on the computer that started the run. A 1.1
-  reader skips all four and reads the highest `threads` of any sample. The run record's `transactionsNotKnown` (F-844, F-845) says for
-  how many transactions the results file, which a `-g` report was read from, can be read either way.
+  reader skips all four and reads the highest `threads` of any sample. The run record's `transactionsNotKnown` (F-844, F-845, F-861) says for
+  how many transactions and requests the results file, which a `-g` report was read from, can be read either way.
 - A major version (2.0) is refused by a 1.x reader, with a message naming both versions.
 - The docs list, per report release, the versions it reads and the one it writes (FR-014).

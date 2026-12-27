@@ -348,13 +348,15 @@ class SubResultsBothPathsTest {
         bothCount(6, 0);
     }
 
-    /** "Item" at 5 ms, then a sampler of the plan named "Item-0" that took no time. */
+    /** "Item" at 5 ms, then a sampler of the plan named "Item-0" that took no time, but for the second visit's. */
     @Test
     void aFastSamplerNamedLikeAFirstSubResultIsCounted() throws IOException {
         run.add(sample("Item", "Users 1-1", 0, 5, "200"));
         run.add(sample("Item-0", "Users 1-1", 5, 0, "200"));
+        run.add(sample("Item", "Users 1-1", 10, 5, "200"));
+        run.add(sample("Item-0", "Users 1-1", 15, 3, "200"));
 
-        bothCount(2, 0);
+        bothCount(4, 0);
     }
 
     @Test

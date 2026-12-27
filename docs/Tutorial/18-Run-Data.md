@@ -63,7 +63,7 @@ run carries a check, a threshold and a counter, adds a `demo` tab after Server. 
 | `notMeasured` | no | Sample fields the tool does not record: `bytes`, `sentBytes`, `latency`, `connect`, `user`, `iteration`. Only these read "not measured"; a field simply left out of a sample keeps JMeter's default. |
 | `trendStatistics` | no | Since 1.1. The statistics the tool's summary lists for a trend, such as k6's `options.summaryTrendStats`: `["avg", "min", "med", "max", "p(90)", "p(95)", "p(99)"]`. The tool's tab offers p(99) only when it is listed. |
 | `enginesKnown` | no | Since 1.2. `true` when the producer knows which engine ran each sample, as the listener does: a sample without an `engine` then ran on the computer that started the run. Without it the threads' names and the samples decide ([distributed testing](../FEATURES.md#distributed-testing)). |
-| `transactionsNotKnown` | no | Since 1.2, only in run data that `jmeter -g` wrote. For how many transactions the results file does not show whether the samples after them ran inside them ([known gaps](../FEATURES.md#transaction-controller-hierarchy)). A report built from the run data says so too. |
+| `transactionsNotKnown` | no | Since 1.2, only in run data that `jmeter -g` wrote. For how many transactions and requests the results file does not show whether the samples after them ran inside them ([known gaps](../FEATURES.md#transaction-controller-hierarchy)). A report built from the run data says so too. |
 
 ### `sample`: one request or transaction
 

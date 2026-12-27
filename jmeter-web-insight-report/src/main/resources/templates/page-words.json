@@ -97,7 +97,7 @@
       "other": "The Apdex also counts the requests inside a transaction or another request: {samples} samples."
     },
     "transactionsNote": {
-      "jmeter": "For {count} of its transactions the results file does not show whether the samples after them ran inside them (Generate parent sample), so Total Samples, the error rate and the run id can differ from the listener's report of the run, which knows it.",
+      "jmeter": "For {count} of its transactions and requests the results file does not show whether the samples after them ran inside them (Generate parent sample, or a \"Home-0\" right after \"Home\"), so Total Samples, the error rate and the run id can differ from the listener's report of the run, which knows it.",
       "k6": "For {count} of its groups the data does not show whether the samples after them ran inside them, so the totals can be too low or too high.",
       "other": "For {count} of its transactions the data does not show whether the samples after them ran inside them, so the totals can be too low or too high."
     },
@@ -282,7 +282,7 @@
       "other": "Connection time: {includes}'s times include opening a connection and {excludes}'s do not, so a request that opens one (often the first of each session) reads lower under {excludes}."
     },
     "baselineTransactionsNote": {
-      "jmeter": "For {count} of the baseline's transactions its results file does not show whether the samples after them ran inside them (Generate parent sample), so the baseline can have too many samples or too few, and a difference to this run can come from that.",
+      "jmeter": "For {count} of the baseline's transactions and requests its results file does not show whether the samples after them ran inside them (Generate parent sample, or a \"Home-0\" right after \"Home\"), so the baseline can have too many samples or too few, and a difference to this run can come from that.",
       "k6": "For {count} of the baseline's groups its data does not show whether the samples after them ran inside them, so the baseline can have too many samples or too few, and a difference to this run can come from that.",
       "other": "For {count} of the baseline's transactions its data does not show whether the samples after them ran inside them, so the baseline can have too many samples or too few, and a difference to this run can come from that."
     },

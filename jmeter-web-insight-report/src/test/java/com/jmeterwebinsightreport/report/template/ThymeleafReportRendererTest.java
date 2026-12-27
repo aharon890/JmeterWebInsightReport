@@ -430,7 +430,7 @@ class ThymeleafReportRendererTest {
         ReportData data = createReportDataWithSamplers();
         assertFalse(renderWithData(data).contains("id=\"transactionsNote\""), "the note is for such a file alone");
         data.getMetadata().setTransactionsNotKnown(1200);
-        assertTrue(renderWithData(data).contains("id=\"transactionsNote\">For 1200 of its transactions the results file does not show"));
+        assertTrue(renderWithData(data).contains("id=\"transactionsNote\">For 1200 of its transactions and requests the results file does not show"));
     }
 
     /** F-290: several computers whose samples do not show that they ran together. There is a number, and the page says which. */

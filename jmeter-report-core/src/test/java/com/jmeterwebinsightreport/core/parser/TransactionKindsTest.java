@@ -94,6 +94,19 @@ class TransactionKindsTest {
     }
 
     @Test
+    void aPartAtTheEndOfAStepIsNoStep() {
+        // All in two milliseconds: only the numbers tell, and the step has those of its part
+        int buy = transaction("Buy", 2, 1000, 1, 0, 30);
+        row("TG 1-1", "Order", 1000, 1, 20);
+        row("TG 1-1", "Order-0", 1001, 0, 15);
+        row("TG 1-1", "Pay", 1001, 0, 10);
+        row("TG 1-1", "Home", 1050, 5, 7);
+        kinds.done();
+        assertEquals(HOLDS_THE_NEXT, kinds.of(buy));
+        assertEquals(1, kinds.notKnown(), "the request, of which nothing else shows whether \"Order-0\" is a part");
+    }
+
+    @Test
     void norDoesItLeaveTheOrderOfTheRowsInDoubt() {
         withoutAMessage("Visit", "200", 1000, 60, 20);
         row("TG 1-1", "Cart", 1000, 30, 5);

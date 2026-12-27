@@ -341,7 +341,11 @@ row of the same transaction decides. Both reports of one run therefore count the
 that request as the listener nests them, inside a transaction or outside one, and count neither among
 the transaction's N nor as samples of the run. JMeter writes them right after their request, as
 `<request>-0`, `<request>-1`, with times inside the request's own; a sampler the plan itself names
-`Login-0` starts after `Login` ended and is counted. A sub-result can have sub-results of its own (an
+`Login-0` starts after `Login` ended and is counted. The part that JMeter's Debug PostProcessor adds to a request, or a
+script with `addSubResult`, comes last and often takes 0 ms, so it starts in the millisecond in which its request ends,
+where the next sampler of the plan can start too. For those the whole file decides, by the other rows of that name in the
+thread group: a part starts now and then a millisecond before its request's end, a sampler of the plan never does, and
+sometimes goes on after it. A sub-result can have sub-results of its own (an
 embedded picture that is redirected, a frame with its own pictures), and with parallel downloads another
 thread fetches them; they are nested in it too. So both reports of one run, and a baseline read
 from its results file, show the totals of JMeter's Aggregate Report in the test plan, when the file was
@@ -361,8 +365,9 @@ baseline is read: a sub-result of a sub-result can now and then count as a sampl
 
 **Known gaps of a `-g` report, and of a baseline read from a results file.** The run's own report does not read the
 file and is right in all of these cases:
-- **Some transactions can be read either way, and the report says how many,** in a note under the summary and in a line on
-  the console, also when it is built from the run data `-g` wrote. The Compare tab says it of the baseline. For these the
+- **Some transactions, and some requests, can be read either way, and the report says how many,** in a note under the
+  summary and in a line on the console, also when it is built from the run data `-g` wrote. The Compare tab says it of the
+  baseline. For these transactions the
   report takes the next request for a step when it begins inside the transaction, and can have too many samples or too
   few, failed ones among them. It happens where nothing in the file tells the two kinds of
   transaction apart: when all steps are scripts (JSR223, Debug Sampler) that take 0 ms, or when one transaction lies
@@ -392,8 +397,9 @@ file and is right in all of these cases:
   missing instead. No note says so. You see it in Total Samples: the report made during the run, or an Aggregate Report in
   the test plan, has the right total, and the `-g` report a few more or fewer.
 - **A sampler that the plan itself names like its request's next sub-result,** right after that request, can be read as
-  one when it takes no more than a millisecond: `Login-0` of 0 ms after a `Login` of 0 ms, or `Login-2` of 1 ms after a
-  `Login` with one redirect.
+  one when it takes no more than a millisecond. A `Login-0` is, when it never took longer or started later in the whole
+  run, as in a run of a few loops; the note counts these requests, and a part that none of its name shows to be one. A
+  `Login-2` of 1 ms after a `Login` with one redirect is too, without a note.
 
 When transactions are nested,
 the Summary tab says that each one counts once, as JMeter's Aggregate Report in the test plan counts it:

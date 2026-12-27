@@ -57,8 +57,9 @@ import java.util.Set;
  *       "Login-0" right after it;</li>
  *   <li>the time: a sub-result starts and ends inside its request ({@code SampleResult.addSubResult}
  *       moves the request's end to its sub-result's), and a thread's next sampler starts at that end or
- *       later. So a sampler the test plan itself named "Login-0" stays a sample of its own. The first
- *       sub-result starts with its request; a later one may lie a millisecond outside it, because JMeter
+ *       later. So a sampler the test plan itself named "Login-0" stays a sample of its own. At the request's very
+ *       end a row of 0 ms can be either, and {@link FirstSubResults} says which. The first
+ *       sub-result starts inside its request; a later one may lie a millisecond outside it, because JMeter
  *       reads its clock anew every 5 seconds ({@code SampleResult.NanoOffset}) and a request's times and
  *       its sub-result's can come from two readings.</li>
  * </ul>
@@ -70,7 +71,7 @@ import java.util.Set;
  * picture, a frame with pictures) was made before that: its first row names no thread at all
  * ({@code SampleResult.addRawSubResult}), and the rest name the thread that did the work
  * ({@code SampleResult.addSubResult}), which is a "ResDownload-Thread-5" when the sampler downloads in
- * parallel. All of them count 0 threads, where the request and its own sub-results count the same. So a row
+ * parallel. All of them count 0 threads, where the request and its own sub-results count some. So a row
  * without a thread belongs to a sub-result just read that starts with it and holds it, and opens that one's group;
  * a row of another thread belongs to an open group by its name, its time and its 0 threads; and on the request's
  * own thread the count tells the page's next picture from the redirected one's next hop. A file saved without the
@@ -139,6 +140,9 @@ final class TransactionRows {
     /** Whether a transaction's row says when it ended: not without the IdleTime column. */
     private final boolean endsKnown;
 
+    /** What the first reading of the file found out about the rows at their request's end. */
+    private final FirstSubResults firsts;
+
     /** Reading a file with no knowledge of its transaction names beyond the rows already read. */
     TransactionRows() {
         this(java.util.Collections.emptySet());
@@ -146,16 +150,18 @@ final class TransactionRows {
 
     /** Reading a file with the IdleTime column. */
     TransactionRows(Set<String> transactionNames) {
-        this(transactionNames, true);
+        this(transactionNames, true, new FirstSubResults());
     }
 
     /**
      * @param transactionNames every label a transaction row carries anywhere in the file
      * @param endsKnown        whether the file says when a transaction ended
+     * @param firsts           which rows named after the request before them are a part of it
      */
-    TransactionRows(Set<String> transactionNames, boolean endsKnown) {
+    TransactionRows(Set<String> transactionNames, boolean endsKnown, FirstSubResults firsts) {
         parentSampleTransactions.addAll(transactionNames);
         this.endsKnown = endsKnown;
+        this.firsts = firsts;
     }
 
     /** How far outside its transaction a step may lie: the clock was set, or it is a sample of the next run in the file. */
@@ -203,7 +209,7 @@ final class TransactionRows {
         }
         Request last = lastRequestOf(thread);
         if (!transactionRow) {
-            Request request = holding(last, label, start, realEnd, threads);
+            Request request = holding(last, label, start, realEnd, threads, firsts);
             // A sampler of the plan, which counts its threads, never goes on with a group, however it is called
             if (request == null && (threads == 0 || threads < 0 && thread.startsWith(DOWNLOAD_THREAD))) {
                 request = openedGroupOf(label, start, realEnd);
@@ -359,15 +365,16 @@ final class TransactionRows {
     }
 
     /** The request whose next sub-result the row is, after {@code last}: by the clock, or by a millisecond more; or null. */
-    static Request holding(Request last, String label, long start, long realEnd, int threads) {
-        Request request = holding(last, label, start, realEnd, threads, 0);
-        return request != null ? request : holding(last, label, start, realEnd, threads, CLOCK_MILLIS);
+    static Request holding(Request last, String label, long start, long realEnd, int threads, FirstSubResults firsts) {
+        Request request = holding(last, label, start, realEnd, threads, firsts, 0);
+        return request != null ? request : holding(last, label, start, realEnd, threads, firsts, CLOCK_MILLIS);
     }
 
     /** The innermost request, from {@code last} outwards, whose next sub-result the row is; or null. */
-    private static Request holding(Request last, String label, long start, long realEnd, int threads, long outside) {
+    private static Request holding(Request last, String label, long start, long realEnd, int threads, FirstSubResults firsts,
+            long outside) {
         Request request = last;
-        while (request != null && !(request.holds(label, start, realEnd, outside) && request.mayCount(threads))) {
+        while (request != null && !(request.holds(label, start, realEnd, firsts, outside) && request.mayCount(threads))) {
             request = request.outer;
         }
         return request;
@@ -473,9 +480,10 @@ final class TransactionRows {
         /**
          * Whether the row, the next of its thread, is this request's next sub-result.
          *
+         * @param firsts  says it of a first one at this request's end
          * @param outside how far outside this request it may lie, unless it is the first
          */
-        boolean holds(String row, long rowStart, long rowEnd, long outside) {
+        boolean holds(String row, long rowStart, long rowEnd, FirstSubResults firsts, long outside) {
             String after = nameBefore(row, next);
             if (after == null) {
                 return false;
@@ -483,20 +491,23 @@ final class TransactionRows {
             if (names != null) {
                 return after.equals(names) && hasRoomFor(rowStart, rowEnd, outside);
             }
-            // The first starts with its request: one at the request's end is the thread's next sampler, unless the
-            // request itself took no time
-            if (rowStart < start || rowStart >= realEnd && (start < realEnd || rowEnd > realEnd)) {
+            if (rowStart < start) {
                 return false;
             }
-            return after.equals(label) || after.equals(besideNames) || mayBeRenamed && rowStart < realEnd;
+            if (!after.equals(label) && !after.equals(besideNames)) {
+                return mayBeRenamed && rowStart < realEnd;
+            }
+            // One at the request's end can be the thread's next sampler
+            return rowStart < realEnd - CLOCK_MILLIS || rowEnd <= realEnd + CLOCK_MILLIS && firsts.isOne(thread, row);
         }
 
         /**
-         * Whether a sub-result of this one can have a row with that many threads. JMeter counts them into a request and,
-         * the same number, into its own sub-results; not into deeper ones, nor into any that a script adds later.
+         * Whether a sub-result of this one can have a row with that many threads. JMeter counts them into a request and
+         * into its own sub-results; not into deeper ones, nor into any that a script adds later. The Debug PostProcessor
+         * counts them anew, so its part has another number than its request while users start or stop.
          */
         boolean mayCount(int rowThreads) {
-            return rowThreads <= 0 || outer == null && rowThreads == threads && (names == null || firstThreads > 0);
+            return rowThreads <= 0 || outer == null && (names == null || firstThreads > 0);
         }
 
         /** By the time alone, for one that is not the first. */
