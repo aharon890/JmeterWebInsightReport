@@ -573,30 +573,44 @@ function figureWord(id) {
 /* Column order for drag-and-drop reorder */
 var columnOrder = null; // null means default order
 
-function loadSettings() {
+/* One of the reader's preferences, or null: none kept, or a browser that refuses its store (site data blocked, a viewer
+   without one), where the page opens with its defaults. */
+function keptPreference(key) {
     try {
-        var p = localStorage.getItem(LS_PALETTE);
-        if (p && PALETTES[p]) {
-            currentPalette = p;
-            CHART_COLORS = PALETTES[p];
-        }
-        customColors = WIR.reportMemory.read('customColors') || {};
-        var lt = localStorage.getItem(LS_LINE_THICKNESS);
-        if (lt) lineThickness = parseInt(lt, 10) || 2;
-        columnOrder = WIR.reportMemory.read('columnOrder');
-        var tc = localStorage.getItem('wir_showTransactionChildren');
-        if (tc === 'true') showTransactionChildren = true;
-    } catch (e) { /* ignore */ }
+        return localStorage.getItem(key);
+    } catch (e) {
+        return null;
+    }
+}
+
+/* A choice takes on this page whether or not the browser keeps it for the next one. */
+function keepPreference(key, value) {
+    try {
+        localStorage.setItem(key, value);
+    } catch (e) { /* not remembered */ }
+}
+
+function loadSettings() {
+    var p = keptPreference(LS_PALETTE);
+    if (p && PALETTES[p]) {
+        currentPalette = p;
+        CHART_COLORS = PALETTES[p];
+    }
+    customColors = WIR.reportMemory.read('customColors') || {};
+    var lt = keptPreference(LS_LINE_THICKNESS);
+    if (lt) lineThickness = parseInt(lt, 10) || 2;
+    columnOrder = WIR.reportMemory.read('columnOrder');
+    if (keptPreference('wir_showTransactionChildren') === 'true') showTransactionChildren = true;
 }
 
 /* A choice writes its own key and no other: with two reports open, what this page holds of the rest may be older than what
    the reader has since chosen in the other one. */
 function savePalette() {
-    try { localStorage.setItem(LS_PALETTE, currentPalette); } catch (e) { /* ignore */ }
+    keepPreference(LS_PALETTE, currentPalette);
 }
 
 function saveLineThickness() {
-    try { localStorage.setItem(LS_LINE_THICKNESS, String(lineThickness)); } catch (e) { /* ignore */ }
+    keepPreference(LS_LINE_THICKNESS, String(lineThickness));
 }
 
 function saveCustomColors() {
@@ -627,19 +641,17 @@ function toggleFilterRowNum(rowNum, visible) {
 }
 
 function saveFilterRowState() {
-    try {
-        var state = {};
-        for (var i = 1; i <= 3; i++) {
-            var row = document.getElementById('filterRow' + i);
-            if (row) state[i] = !row.classList.contains('hidden-row');
-        }
-        localStorage.setItem(LS_FILTER_ROWS, JSON.stringify(state));
-    } catch (e) {}
+    var state = {};
+    for (var i = 1; i <= 3; i++) {
+        var row = document.getElementById('filterRow' + i);
+        if (row) state[i] = !row.classList.contains('hidden-row');
+    }
+    keepPreference(LS_FILTER_ROWS, JSON.stringify(state));
 }
 
 function restoreFilterRowState() {
     try {
-        var raw = localStorage.getItem(LS_FILTER_ROWS);
+        var raw = keptPreference(LS_FILTER_ROWS);
         if (!raw) return;
         var state = JSON.parse(raw);
         var menu = document.getElementById('filterBarMenu');
@@ -1639,12 +1651,12 @@ function getVisibleSamplerNames() {
 /* Apply saved dark / colorblind theme classes. Must run BEFORE any chart is created so the
  * first chart (Summary) is built with the correct ECharts theme (C15). */
 function applyThemeFromStorage() {
-    if (localStorage.getItem('wir_darkMode') === 'true') {
+    if (keptPreference('wir_darkMode') === 'true') {
         document.body.classList.add('dark-mode');
         var icon = document.getElementById('darkModeIcon');
         if (icon) icon.textContent = '☀';
     }
-    if (localStorage.getItem('wir_colorblindMode') === 'true') {
+    if (keptPreference('wir_colorblindMode') === 'true') {
         document.body.classList.add('cb-mode');
         var cbBtn = document.getElementById('cbModeToggle');
         if (cbBtn) {
@@ -1829,23 +1841,30 @@ function getRampUpMarkArea(data) {
     return {
         silent: true,
         data: [[
-            {
-                xAxis: startTs,
-                itemStyle: {
-                    color: 'rgba(150, 150, 150, 0.10)'
-                },
-                label: {
-                    show: true,
-                    position: 'insideTopLeft',
-                    formatter: 'Ramp-up',
-                    fontSize: 10,
-                    color: '#94a3b8'
-                }
-            },
+            greyAreaFrom(startTs, 'Ramp-up', true),
             {
                 xAxis: data.rampUpEnd
             }
         ]]
+    };
+}
+
+/* The start of a grey area, a part of the chart that nothing is judged by: the Timeline's ramp-up, and the
+   pieces of a server chart's line outside the judged time. */
+function greyAreaFrom(x, text, showText) {
+    return {
+        name: text,
+        xAxis: x,
+        itemStyle: {
+            color: 'rgba(150, 150, 150, 0.10)'
+        },
+        label: {
+            show: showText,
+            position: 'insideTopLeft',
+            formatter: text,
+            fontSize: 10,
+            color: '#94a3b8'
+        }
     };
 }
 
@@ -4141,7 +4160,7 @@ function restoreChartLayoutFor(containerId, layoutName) {
 
 function toggleDarkMode() {
     var isDark = document.body.classList.toggle('dark-mode');
-    localStorage.setItem('wir_darkMode', isDark);
+    keepPreference('wir_darkMode', isDark);
     var icon = document.getElementById('darkModeIcon');
     if (icon) icon.textContent = isDark ? '\u2600' : '\u263E';
 
@@ -4154,7 +4173,7 @@ function toggleDarkMode() {
 
 function toggleColorblindMode() {
     var active = document.body.classList.toggle('cb-mode');
-    localStorage.setItem('wir_colorblindMode', active);
+    keepPreference('wir_colorblindMode', active);
     var btn = document.getElementById('cbModeToggle');
     if (btn) {
         btn.classList.toggle('cb-active', active);
@@ -4388,10 +4407,7 @@ function initTransactionHierarchy(data) {
    left it ticked over children hidden (review, 2026-11-05). */
 function toggleTransactionChildrenVisibility(on) {
     showTransactionChildren = typeof on === 'boolean' ? on : !showTransactionChildren;
-    /* where storage writes throw (site data blocked) the choice is this page's only, and still takes */
-    try {
-        localStorage.setItem('wir_showTransactionChildren', showTransactionChildren ? 'true' : 'false');
-    } catch (e) { /* not remembered */ }
+    keepPreference('wir_showTransactionChildren', showTransactionChildren ? 'true' : 'false');
 
     /* Update the switch: the checkbox says it, whoever flipped it */
     var btn = document.getElementById('transactionChildrenBtn');
@@ -8108,11 +8124,13 @@ WIR.status = (function () {
  *
  *  Until 5.2.1 those nine were one key each for every report (wir_customColors, wir_filterPresets, ...). They are neither
  *  read, since nothing says which report they were made in, nor deleted, since a report of that age still reads them.
- *  With no run id, or where the browser refuses its store, this module remembers nothing and throws nothing.
+ *  Where the browser refuses its store the record is the open page's own, and gone with it: what a choice wrote is read
+ *  back while the page is open. With no run id this module remembers nothing. It never throws.
  * ============================================================ */
 WIR.reportMemory = (function () {
     var KEY_PREFIX = 'wir_view_';
     var CHOICES = 'choices';   // no table is called that
+    var unkept = Object.create(null);   // the records the store refused, by key: as text, as it would have kept them
 
     function storeKey() {
         var id = (typeof globalChartData !== 'undefined' && globalChartData && globalChartData.runId)
@@ -8128,7 +8146,7 @@ WIR.reportMemory = (function () {
        then writes over it: left as it is, this report would forget every choice from then on. */
     function recordAt(key) {
         try {
-            var kept = JSON.parse(localStorage.getItem(key));
+            var kept = JSON.parse(unkept[key] || localStorage.getItem(key));
             return isRecord(kept) ? kept : {};
         } catch (e) {
             return {};
@@ -8146,9 +8164,13 @@ WIR.reportMemory = (function () {
         if (!key) return;
         var record = recordAt(key);
         record[name] = value;
+        var text = JSON.stringify(record);
         try {
-            localStorage.setItem(key, JSON.stringify(record));
-        } catch (e) { /* the page works; it is only not remembered */ }
+            localStorage.setItem(key, text);
+            delete unkept[key];
+        } catch (e) {
+            unkept[key] = text;
+        }
     }
 
     function choices() {
@@ -18722,9 +18744,11 @@ WIR.serverKpis = (function () {
         state.refused = (data && data.serverPayloadRefused) || null;
         state.metrics = (data && data.serverMetrics) || null;
         /* The window the collection filled ${rateWindow} with (spec 010), absent at 1m: read before the
-           declared asserts are parsed, so each resolves to the text the collector asked for. */
-        runRateWindow = state.metrics && typeof state.metrics.rateWindow === 'string'
-            ? state.metrics.rateWindow : DEFAULT_RATE_WINDOW;
+           declared asserts are parsed, so each resolves to the text the collector asked for. With nothing
+           collected, the window the run's settings give the next one, so the names to export are the names it
+           looks for (F-837). */
+        var givenWindow = state.metrics ? state.metrics.rateWindow : data && data.serverRateWindow;
+        runRateWindow = typeof givenWindow === 'string' ? givenWindow : DEFAULT_RATE_WINDOW;
         runCache = Object.create(null);
         state.excludeRampUp = readExcludeRampUp(data);
         /* webinsight.report.server.minimumpoints, as the build read it (spec 006, C7): a property of the
@@ -21243,6 +21267,8 @@ WIR.serverKpis = (function () {
         if (standsOn) notes.push('<span class="wir-figures">' + esc(standsOn) + '</span>');
         var frame = chartFrame(k);
         if (frame.note) notes.push(esc(frame.note));
+        var outside = v && v.status === 'NOT_JUDGED' ? null : outsideText(k, series);
+        if (outside) notes.push('<span class="wir-not-judged-values">' + esc(outside) + '</span>');
         return '<p class="wir-dim wir-chart-note">' + notes.join(' · ') + '</p>';
     }
 
@@ -21726,13 +21752,21 @@ WIR.serverKpis = (function () {
        aggregation), which is exactly how a `max` assert usually fails, as a zero-width area that
        drew nothing beside a FAIL row. A stretch still breaching at the series' end runs one
        `width` past its last point (default: the last spacing), clipped to `maxX` when the axis
-       ends sooner; clipped to nothing, it starts at the point before instead, so it can be seen. */
-    function breachAreas(points, band, width, maxX) {
+       ends sooner; clipped to nothing, it starts at the point before instead, so it can be seen.
+
+       Only a JUDGED point breaches: `minX` and `maxX` are the judged time's edges. A collection
+       ships a row either side of the run (and a left-out ramp-up's), and such a row over the limit
+       painted the run's first or last minutes red beside a row saying PASS (F-836). */
+    function breachAreas(points, band, width, maxX, minX) {
         var op = bandOp(band);
         var limit = bandValue(band);
         if (op === null || limit === null || !points) return [];
-        function breaches(v) {
+        var hasMax = maxX !== undefined && maxX !== null;
+        var hasMin = minX !== undefined && minX !== null;
+        function breaches(p) {
+            var v = p[1];
             if (v === null || v === undefined) return false;   // a gap marker ends a stretch
+            if (hasMin && p[0] < minX || hasMax && p[0] > maxX) return false;
             if (op === 'gt') return v > limit;
             if (op === 'gte') return v >= limit;
             if (op === 'lt') return v < limit;
@@ -21742,27 +21776,127 @@ WIR.serverKpis = (function () {
         }
         var areas = [];
         var from = null;
+        function stretch(end) {
+            var start = points[from][0];
+            if (hasMax && end > maxX) {
+                end = maxX;
+                if (end <= start && from > 0) start = points[from - 1][0];
+            }
+            areas.push([{ xAxis: start }, { xAxis: end }]);
+            from = null;
+        }
         for (var i = 0; i < points.length; i++) {
-            if (breaches(points[i][1])) {
+            if (breaches(points[i])) {
                 if (from === null) from = i;
             } else if (from !== null) {
-                areas.push([{ xAxis: points[from][0] }, { xAxis: points[i][0] }]);
-                from = null;
+                stretch(points[i][0]);
             }
         }
         if (from !== null) {
             var last = points.length - 1;
-            var tail = width > 0 ? width
-                : (last > 0 ? points[last][0] - points[last - 1][0] : 0);
-            var start = points[from][0];
-            var end = points[last][0] + tail;
-            if (maxX !== undefined && maxX !== null && end > maxX) {
-                end = Math.max(maxX, points[last][0]);
-                if (end <= start && from > 0) start = points[from - 1][0];
-            }
-            areas.push([{ xAxis: start }, { xAxis: end }]);
+            stretch(points[last][0] + (width > 0 ? width
+                : (last > 0 ? points[last][0] - points[last - 1][0] : 0)));
         }
         return areas;
+    }
+
+    /* The line one instance draws: every collected row at the collection's step, one point a bucket at
+       a coarser rung. A bucket takes the judged rows only: the last one of the judged time could hold
+       the row after it as well, and a spike that was not judged was then drawn inside the run (F-836). */
+    function linePoints(inst, granularityMs, mode, w, stepMs) {
+        var points = inst.points || [];
+        if (w && granularityMs > 0) points = points.filter(function (p) { return p[0] <= w.end; });
+        /* A thinned instance's points are several steps apart by construction; told what the
+           collector saw, the gap test measures against the thinning's spacing (gapUnit), not
+           the bare step. */
+        return aggregateServerPoints(points, granularityMs, mode, w ? w.start : null, stepMs,
+            inst.pointsCapped ? inst.pointCount : null);
+    }
+
+    /* The pieces of ONE line that hang on a value outside the judged time `w`, clipped to it: the line
+       runs on to the row before the start and to the one after the end, and neither was judged. Each
+       with that value and its time. A gap draws no line, so nothing hangs on it. */
+    function outsidePieces(points, w) {
+        var out = [];
+        if (!w) return out;
+        for (var i = 1; i < (points || []).length; i++) {
+            var a = points[i - 1];
+            var b = points[i];
+            if (typeof a[1] !== 'number' || typeof b[1] !== 'number') continue;
+            if (a[0] < w.start && b[0] > w.start) {
+                out.push({ from: w.start, to: Math.min(b[0], w.end), at: a[0], value: a[1], before: true });
+            }
+            if (b[0] > w.end && a[0] < w.end) {
+                out.push({ from: Math.max(a[0], w.start), to: w.end, at: b[0], value: b[1], before: false });
+            }
+        }
+        return out;
+    }
+
+    /* Where the chart is grey: under those pieces of every line, less what is red already. */
+    function notJudgedSpans(seriesPoints, w, red) {
+        var spans = [];
+        (seriesPoints || []).forEach(function (points) {
+            outsidePieces(points, w).forEach(function (p) { spans.push([p.from, p.to]); });
+        });
+        var out = [];
+        mergeSpans(spans).forEach(function (s) {
+            var from = s[0];
+            red.forEach(function (r) {
+                if (r[1].xAxis <= from || r[0].xAxis >= s[1]) return;
+                if (r[0].xAxis > from) out.push([from, r[0].xAxis]);
+                from = r[1].xAxis;
+            });
+            if (from < s[1]) out.push([from, s[1]]);
+        });
+        return out;
+    }
+
+    /* Whether the grey piece `s` carries its words: only at the start (the end is where the bands'
+       handles sit), over a tenth of the chart, and never over a judged value: on a run shorter than
+       the source's step the pieces before and after the one judged value meet, and another line may
+       have one here. The note under the chart always says it. */
+    function isGreyNamed(s, seriesPoints, w) {
+        if (s[0] !== w.start || (s[1] - s[0]) * 10 < w.end - w.start) return false;
+        return !seriesPoints.some(function (points) {
+            return points.some(function (p) {
+                return typeof p[1] === 'number' && p[0] >= s[0] && (p[0] < s[1] || (s[1] === w.end && p[0] === w.end));
+            });
+        });
+    }
+
+    /* The note's words for them: "not judged: 97 % at 14:00:00, before the judged time". Of several
+       lines the value furthest past the limit, by the limit's own direction, with its line's name. */
+    function outsideText(k, series) {
+        var w = judgedWindow();
+        var instances = series.instances || [];
+        var step = stepOf(state.metrics, k.source);
+        var band = k.fail || k.warn;
+        var lowest = !!band && (band.op === 'lt' || band.op === 'lte');
+        var worst = { before: null, after: null };
+        var many = 0;
+        instances.forEach(function (inst, i) {
+            outsidePieces(linePoints(inst, 0, null, w, step), w).forEach(function (p) {
+                var side = p.before ? 'before' : 'after';
+                var held = worst[side];
+                if (!held) worst[side] = { piece: p, i: i, lines: 1 };
+                else {
+                    held.lines++;
+                    if (lowest ? p.value < held.piece.value : p.value > held.piece.value) { held.piece = p; held.i = i; }
+                }
+            });
+        });
+        function said(side) {
+            var held = worst[side];
+            return formatValue(held.piece.value, k.unit || '') + (k.unit ? ' ' + k.unit : '')
+                + ' at ' + formatTime(new Date(held.piece.at))
+                + (held.lines > 1 ? ' (' + instanceNames(instances)[held.i] + ', the ' + (lowest ? 'lowest' : 'highest')
+                    + ' of ' + held.lines + ' instances)' : '');
+        }
+        if (!worst.before && !worst.after) return null;
+        return 'not judged: ' + (worst.before ? said('before') + ', before the judged time' : '')
+            + (worst.before && worst.after ? ', and ' : '')
+            + (worst.after ? said('after') + ', after ' + (worst.before ? 'it' : 'the judged time') : '');
     }
 
     /* The shading the chart draws: wherever ANY drawn line is past the fail band — the union of
@@ -21773,13 +21907,18 @@ WIR.serverKpis = (function () {
        What the shading claims is what the eye checks: a line against the dashed limit. It is not
        a re-derivation of the verdict — a p95 or an `across: avg` KPI can shade one pod's spike
        and still PASS — and the reason row beside it says what was judged. */
-    function breachAreasAcross(seriesPoints, band, width, maxX) {
+    function breachAreasAcross(seriesPoints, band, width, maxX, minX) {
         var spans = [];
         (seriesPoints || []).forEach(function (points) {
-            breachAreas(points || [], band, width, maxX).forEach(function (a) {
+            breachAreas(points || [], band, width, maxX, minX).forEach(function (a) {
                 spans.push([a[0].xAxis, a[1].xAxis]);
             });
         });
+        return mergeSpans(spans).map(function (s) { return [{ xAxis: s[0] }, { xAxis: s[1] }]; });
+    }
+
+    /* [from, to] stretches in time order, those that overlap or touch as one. */
+    function mergeSpans(spans) {
         spans.sort(function (x, y) { return x[0] - y[0] || x[1] - y[1]; });
         var merged = [];
         spans.forEach(function (s) {
@@ -21790,7 +21929,7 @@ WIR.serverKpis = (function () {
                 merged.push([s[0], s[1]]);
             }
         });
-        return merged.map(function (s) { return [{ xAxis: s[0] }, { xAxis: s[1] }]; });
+        return merged;
     }
 
     /* ---- Value over time's granularity (SF39, SF42, Q5 b) ---------------------
@@ -21889,7 +22028,6 @@ WIR.serverKpis = (function () {
            48 s run was one point and a red wash across the whole plot. */
         var granularity = granularityFor(step);
         var mode = modeForKpi(k);
-        var origin = w ? w.start : null;
         /* The units the verdict is taken in (C-7): a slope assert's bands are not drawn at all. */
         var frame = chartFrame(k);
         chart.__wirFrame = frame;
@@ -21903,11 +22041,7 @@ WIR.serverKpis = (function () {
 
         var instanceLabels = instanceNames(series.instances);
         var drawn = series.instances.map(function (inst, i) {
-            /* A thinned instance's points are several steps apart by construction; told what the
-               collector saw, the gap test measures against the thinning's spacing (gapUnit), not
-               the bare step. */
-            var pts = aggregateServerPoints(inst.points || [], granularity, mode, origin, step,
-                inst.pointsCapped ? inst.pointCount : null);
+            var pts = linePoints(inst, granularity, mode, w, step);
             /* The reader's palette and line weight, as every other chart takes them (R3-12): a
                colour-blind-safe palette chosen in the header is a promise about EVERY chart. In
                its dark variant on a dark chart (SF37). The first instance takes the tab's line
@@ -21939,11 +22073,17 @@ WIR.serverKpis = (function () {
         /* markArea rides on the first series with silent:true: a translucent wash of the fail band's
            own colour (bandColor, theme- and colour-blind-aware since SF37). A stretch ends at the
            point that recovered, or one bucket on at the end, so one breaching sample is seen
-           (R3-10). */
+           (R3-10). Beside it, grey as the Timeline's ramp-up is, what hangs on a value outside the
+           judged time (F-836). */
         var areas = frame.bands && k.fail && !undecided
             ? breachAreasAcross(drawnPoints, bandToJson(k.fail), Math.max(step, granularity),
-                w ? w.end : null)
+                w ? w.end : null, w ? w.start : null)
             : [];
+        if (!undecided) {
+            areas = areas.concat(notJudgedSpans(drawnPoints, w, areas).map(function (s) {
+                return [greyAreaFrom(s[0], 'Not judged', isGreyNamed(s, drawnPoints, w)), { xAxis: s[1] }];
+            }));
+        }
         if (areas.length && drawn.length) {
             drawn[0].markArea = {
                 silent: true,
@@ -23098,7 +23238,7 @@ WIR.serverKpis = (function () {
     /** RateWindow.DEFAULT's text: four scrapes of 15 s, the window every catalogue query had before the slot. */
     var DEFAULT_RATE_WINDOW = '1m';
 
-    /** The window this page fills ${rateWindow} with: its payload's rateWindow (readPayload), else 1m. */
+    /** The window this page fills ${rateWindow} with: its payload's, or the run's settings' before there is one, else 1m. */
     var runRateWindow = DEFAULT_RATE_WINDOW;
 
     /**
@@ -28247,6 +28387,7 @@ WIR.serverKpis = (function () {
             URL.revokeObjectURL(a.href);
         },
         _csvTemplateText: function () { return csvTemplateText(); },
+        _finishHtml: function () { return finishHtml(); },
 
         /* Every collected series nothing declares, as a KPI seeded from what it actually did.
            A seeded KPI PASSes on this run by construction — that is what a threshold derived
@@ -28705,6 +28846,10 @@ WIR.serverKpis = (function () {
         _describeBand: describeBand,
         _breachAreas: breachAreas,
         _breachAreasAcross: breachAreasAcross,
+        _linePoints: linePoints,
+        _outsidePieces: outsidePieces,
+        _notJudgedSpans: notJudgedSpans,
+        _isGreyNamed: isGreyNamed,
         _bandAxisBounds: bandAxisBounds,
         _serverTimeAxis: serverTimeAxis,
         _orderBars: orderBars,

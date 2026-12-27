@@ -215,6 +215,188 @@ class BuildReportTest {
         }
     }
 
+    /** F-180: the same for a baseline: no Compare tab, and the console said nothing of why. The exit code stays. */
+    @Test
+    void aBaselineThatCannotBeUsedIsSaidOnce() throws Exception {
+        File missing = tmp.resolve("no-such.jtl").toFile();
+        File text = Files.writeString(tmp.resolve("text.jtl"), "not a results file\n").toFile();
+        for (File file : new File[] {missing, text}) {
+            errBytes.reset();
+            assertEquals(0, run("--run-data", jmeterRunData("plain").getPath(), "--out",
+                    tmp.resolve("base-" + file.getName()).toString(), "--baseline", file.getPath()), err());
+            assertEquals(1, err().lines().count(), err());
+            assertTrue(err().startsWith("WEB-INSIGHT-REPORT: WARNING - Baseline "), err());
+            assertTrue(err().contains(file.getName()), err());
+        }
+    }
+
+    /**
+     * F-835: three of WIR's settings do nothing here, though the help said "any webinsight.* setting": nothing said so.
+     * One line each, with what to use instead, and the report as without them.
+     */
+    @Test
+    void theThreeSettingsThatDoNothingHereAreEachSaidOnce() throws Exception {
+        String runData = jmeterRunData("plain").getPath();
+        Path out = tmp.resolve("said");
+        String[] settings = {"--property", "webinsight.report.rundata=true", "--property",
+                "webinsight.report.output=" + tmp.resolve("elsewhere"), "--property", "webinsight.error.body.maxsize=10"};
+        assertEquals(0, run(with(settings, "--run-data", runData, "--out", out.toString())), err());
+        List<String> lines = err().lines().collect(Collectors.toList());
+        assertEquals(3, lines.size(), err());
+        for (String line : lines) {
+            assertTrue(line.startsWith("WEB-INSIGHT-REPORT: WARNING - "), line);
+            assertTrue(line.contains(" does nothing on build-report: "), line);
+        }
+        assertTrue(err().contains("webinsight.report.rundata") && err().contains("--run-data"), err());
+        assertTrue(err().contains("webinsight.report.output") && err().contains("--out"), err());
+        assertTrue(err().contains("webinsight.error.body.maxsize"), err());
+        assertFalse(Files.exists(tmp.resolve("elsewhere")));
+
+        // A shared properties file that asks for nothing is not warned about
+        errBytes.reset();
+        File shared = Files.writeString(tmp.resolve("run.properties"), "webinsight.report.rundata=false\n"
+                + "webinsight.report.output=\nwebinsight.error.body.maxsize=\n").toFile();
+        assertEquals(0, run("--run-data", runData, "--out", out.toString(), "--properties", shared.getPath()), err());
+        assertEquals("", err());
+        for (String name : new String[] {"webinsight.report.rundata", "webinsight.report.output", "webinsight.error.body.maxsize"}) {
+            assertTrue(BuildReport.help().contains(name), "the help names " + name);
+        }
+    }
+
+    /** With k6's own files the run data is really missing, and the option that writes it is the one to name. */
+    @Test
+    void withK6sFilesTheRunDataSettingNamesTheOptionThatWritesIt() throws Exception {
+        File k6 = new File("../test-plans/run-data/K1/results.csv.gz");
+        assertTrue(k6.isFile(), "the committed k6 run");
+        String[] k6Run = {"--from", "k6", "--k6-results", k6.getPath(), "--property", "webinsight.report.rundata=true"};
+        assertEquals(0, run(with(k6Run, "--out", tmp.resolve("k6").toString())), err());
+        assertEquals(1, err().lines().count(), err());
+        assertTrue(err().contains("webinsight.report.rundata does nothing on build-report") && err().contains("--write-run-data"),
+                err());
+        errBytes.reset();
+        assertEquals(0, run(with(k6Run, "--write-run-data", "--out", tmp.resolve("k6-kept").toString())), err());
+        assertEquals("", err(), "the option is there, the file is written");
+    }
+
+    private static String[] with(String[] first, String... more) {
+        List<String> all = new java.util.ArrayList<>(java.util.Arrays.asList(first));
+        all.addAll(java.util.Arrays.asList(more));
+        return all.toArray(new String[0]);
+    }
+
+    /**
+     * F-837: with a rate window or a scrape interval set, the first report named an own ${rateWindow} query with [1m]
+     * in all four places, and the file filled in exactly as told was not judged under the same setting. Each name is
+     * read off the JSON, filled in, and the report rebuilt with the same setting: 5 over a limit of 1 is a FAIL.
+     */
+    @Test
+    void theFirstReportNamesTheRowsAsTheRebuildLooksForThem() throws Exception {
+        File runData = jmeterRunData("plain");
+        File rules = Files.writeString(tmp.resolve("rate-rules.json"), "{\"serverMetrics\": {\"components\": {\"shop\":"
+                + " {\"type\": \"custom\"}, \"db\": {\"type\": \"postgres\"}}, \"asserts\": [{\"id\": \"errors\", \"component\":"
+                + " \"shop\", \"query\": \"sum(rate(http_errors_total[${rateWindow}]))\", \"reduce\": {\"kind\": \"max\"},"
+                + " \"fail\": {\"gt\": 1}}, {\"id\": \"commits\", \"component\": \"db\", \"metric\": \"throughput.commits\","
+                + " \"fail\": {\"gt\": 1}}]}}").toFile();
+        String prefix = "webinsight.report.servermetrics.";
+        String[][] cases = {{"1m"}, {"4m", "ratewindow=4m"}, {"4m", "scrapeinterval=60s"}, {"2m", "scrapeinterval=30s"},
+                {"60s", "ratewindow=60s"}, {"2m", "ratewindow=2m", "scrapeinterval=60s"},
+                {"1m", "ratewindow=1m", "scrapeinterval=15s", "step=60s"}};
+        for (String[] c : cases) {
+            List<String> args = new ArrayList<>(List.of("--run-data", runData.getPath(), "--annotations", rules.getPath()));
+            for (int i = 1; i < c.length; i++) {
+                args.add("--property");
+                args.add(prefix + c[i]);
+            }
+            String what = String.join(" ", c);
+            String name = "sum(rate(http_errors_total[" + c[0] + "]))";
+            File first = tmp.resolve("first-" + what.replaceAll("\\W", "-")).toFile();
+            outBytes.reset();
+            errBytes.reset();
+            assertEquals(0, run(with(args.toArray(new String[0]), "--out", first.getPath())), err());
+            assertTrue(outBytes.toString(StandardCharsets.UTF_8).contains("component/metric names: shop/" + name + ", db/throughput.commits. "), what + ": " + outBytes.toString(StandardCharsets.UTF_8));
+            JsonNode series = json(first).get("serverData").get("series");
+            assertEquals(name, series.get(0).get("metric").asText(), what);
+            assertEquals("throughput.commits", series.get(1).get("metric").asText(), what);
+            String page = Files.readString(first.toPath().resolve("web-insight-report.html"));
+            assertEquals(!"1m".equals(c[0]), page.contains("\\\"serverRateWindow\\\":\\\"" + c[0] + "\\\""), what + ": the page's window");
+
+            StringBuilder csv = new StringBuilder("time,component,metric,instance,value\n");
+            long start = json(first).get("window").get("startMillis").asLong();
+            for (int i = 0; i < 9; i++) {
+                for (JsonNode s : series) {
+                    csv.append(start + i * 5000L).append(',').append(s.get("component").asText()).append(',')
+                            .append(s.get("metric").asText()).append(",,5\n");
+                }
+            }
+            File filled = Files.writeString(tmp.resolve("filled.csv"), csv).toFile();
+            File rebuilt = new File(first, "rebuilt");
+            assertEquals(0, run(with(args.toArray(new String[0]), "--out", rebuilt.getPath(), "--servermetrics",
+                    filled.getPath())), err());
+            for (JsonNode judged : json(rebuilt).get("serverAsserts")) {
+                assertEquals("FAIL", judged.get("status").asText(), what + ": " + judged);
+            }
+        }
+    }
+
+    /**
+     * F-832, what Tutorial 16 says under CloudWatch and Datadog: both stamp a row with the beginning of its minute, and
+     * the rows judged are those whose time lies in the run. For a run from 14:00:30 to 14:05:30 an event at 14:00:50 is
+     * in the row of 14:00 and is not seen, and one at 14:05:50, after the run, is in the row of 14:05 and counts.
+     */
+    @Test
+    void theRowsJudgedAtTheRunsTwoEndsAreTheTutorials() throws Exception {
+        long first = 1_790_949_600_000L;   // 2026-10-02T14:00:00Z
+        File jtl = Files.writeString(tmp.resolve("minutes.jtl"), "timeStamp,elapsed,label,responseCode,responseMessage,"
+                + "threadName,success,bytes,sentBytes,grpThreads,allThreads,Latency,IdleTime,Connect\n"
+                + (first + 30_000) + ",100,GET /a,200,OK,Users 1-1,true,1,1,1,1,1,0,1\n"
+                + (first + 329_900) + ",100,GET /a,200,OK,Users 1-1,true,1,1,1,1,1,0,1\n").toFile();
+        File runData = jmeterRunData(jtl, "minutes");
+        String[][] tools = {
+            {"cloudwatch", "aws-ec2", "status.check.failed", "AWS/EC2:StatusCheckFailed", "1"},
+            {"datadog", "postgres", "deadlocks", "postgresql.deadlocks", "0.016666666666666666"}};
+        for (String[] t : tools) {
+            File rules = Files.writeString(tmp.resolve("ends.json"), "{\"serverMetrics\": {\"components\": {\"web\": {\"type\": \""
+                    + t[1] + "\"}}, \"asserts\": [{\"component\": \"web\", \"metric\": \"" + t[2] + "\", \"fail\": {\"gt\": 0}}]}}").toFile();
+            for (int row = 0; row <= 5; row++) {
+                StringBuilder csv = new StringBuilder("time,component,metric,instance,value\n");
+                for (int i = 0; i <= 5; i++) {
+                    csv.append(first + i * 60_000L).append(",web,").append(t[3]).append(",one,").append(i == row ? t[4] : "0").append('\n');
+                }
+                File out = tmp.resolve(t[0] + row).toFile();
+                assertEquals(0, run("--run-data", runData.getPath(), "--annotations", rules.getPath(), "--out", out.getPath(),
+                        "--servermetrics", Files.writeString(tmp.resolve("rows.csv"), csv).toString(),
+                        "--property", "webinsight.report.servermetrics.from=" + t[0],
+                        "--property", "webinsight.report.servermetrics.step=60s"), err());
+                JsonNode judged = json(out).get("serverAsserts").get(0);
+                assertEquals(row == 0 ? "PASS" : "FAIL", judged.get("status").asText(), t[0] + ", the row of 14:0" + row + ": " + judged);
+                assertEquals(5, judged.get("pointsJudged").asInt(), judged.toString());
+            }
+        }
+    }
+
+    /**
+     * C-0787, found again under F-180: the check of the settings printed its line twice here, and the second line of
+     * its one CONFIG ERROR began with "WARNING".
+     */
+    @Test
+    void everyMistakeInTheSettingsIsSaidOnce() throws Exception {
+        String[][] given = {
+            {"webinsight.report.titel=x", "WARNING", "webinsight.report.titel", "0"},
+            {"webinsight.report.server.minimumpoints=many", "WARNING", "minimumpoints", "0"},
+            {"webinsight.report.baseline=C:\tests\base.jtl", "WARNING", "holds a control character", "0"},
+            {"webinsight=.report.title=x", "CONFIG ERROR", "a property named", "1"},
+        };
+        String runData = jmeterRunData("plain").getPath();
+        for (String[] g : given) {
+            errBytes.reset();
+            assertEquals(Integer.parseInt(g[3]), run("--run-data", runData, "--out",
+                    tmp.resolve("mistake").toString(), "--property", g[0]), err());
+            List<String> lines = err().lines().filter(l -> l.contains(g[2])).collect(Collectors.toList());
+            assertEquals(1, lines.size(), g[0] + " in:\n" + err());
+            assertTrue(lines.get(0).startsWith("WEB-INSIGHT-REPORT: " + g[1] + " - "), lines.get(0));
+        }
+    }
+
     @Test
     void itBuildsTheReportFromRunDataWithNoJMeterProperties() throws Exception {
         File out = tmp.resolve("report").toFile();
@@ -284,6 +466,84 @@ class BuildReportTest {
         assertTrue(new File(out, "from-option.html").isFile());
         assertTrue(new File(out, "from-option.xml").isFile(), "the file's junit=true still applies");
         assertFalse(new File(out, "from-file.html").exists());
+    }
+
+    /**
+     * F-839: a rule that must fail the build stood in a file PowerShell wrote with {@code >}, and the command ended
+     * with 0 and "nothing was declared". The same for the one setting a byte order mark takes.
+     */
+    @Test
+    void settingsLostToThePropertiesFilesEncodingAreAConfigError() throws Exception {
+        Path rules = Files.writeString(tmp.resolve("rules.json"), "{\"assertions\":[{\"id\":\"slow\",\"target\":"
+                + "{\"scope\":\"overall\"},\"metric\":\"mean\",\"fail\":{\"gt\":0}}]}");
+        String settings = "webinsight.report.annotations=" + rules.toString().replace('\\', '/')
+                + "\r\nwebinsight.report.failonassert=true\r\n";
+        Path good = Files.writeString(tmp.resolve("good.properties"), settings);
+        Path utf16 = Files.write(tmp.resolve("utf16.properties"), ("\uFEFF" + settings).getBytes(StandardCharsets.UTF_16LE));
+        Path marked = Files.write(tmp.resolve("marked.properties"), ("\uFEFF" + settings).getBytes(StandardCharsets.UTF_8));
+        String runData = jmeterRunData("plain").getPath();
+
+        assertEquals(1, run("--run-data", runData, "--out", tmp.resolve("a").toString(), "--properties", good.toString()));
+        assertTrue(err().contains("WEB-INSIGHT-REPORT: ASSERT FAIL"), err());
+        for (Path lost : List.of(utf16, marked)) {
+            errBytes.reset();
+            assertEquals(1, run("--run-data", runData, "--out", tmp.resolve("b" + lost.getFileName()).toString(),
+                    "--properties", lost.toString()), err());
+            List<String> said = err().lines().filter(l -> l.startsWith("WEB-INSIGHT-REPORT: CONFIG ERROR - "))
+                    .collect(Collectors.toList());
+            assertEquals(1, said.size(), err());
+            assertTrue(said.get(0).contains("never reached the plugin: webinsight.report.annotations"), err());
+            assertEquals(lost == utf16, said.get(0).contains("webinsight.report.failonassert"), err());
+            // The opt-out buys back the exit code, and only that. In a broken file it would be lost as well
+            errBytes.reset();
+            assertEquals(0, run("--run-data", runData, "--out", tmp.resolve("c" + lost.getFileName()).toString(),
+                    "--properties", lost.toString(), "--property", "webinsight.report.failonerror=false"), err());
+            assertTrue(err().contains("WEB-INSIGHT-REPORT: CONFIG ERROR - "), err());
+        }
+    }
+
+    /**
+     * The review of F-839. Two files whose lost setting stands in a value ended with 0 and no word: one that PowerShell's
+     * {@code >>} added to after a line with no line end, and one with an indented line. And a lost copy of a setting the
+     * run was given with {@code --property} ended with 1, though nothing was missing.
+     */
+    @Test
+    void whatEndsTheRunIsASettingLostAndNotALostCopyOfOne() throws Exception {
+        byte[] added = "webinsight.report.failonassert=true\r\n".getBytes(StandardCharsets.UTF_16LE);
+        byte[] good = "webinsight.report.filename=checkout.html".getBytes(StandardCharsets.US_ASCII);
+        byte[] both = java.util.Arrays.copyOf(good, good.length + added.length);
+        System.arraycopy(added, 0, both, good.length, added.length);
+        byte[] indented = "\uFEFF  webinsight.report.failonassert = true\r\n".getBytes(StandardCharsets.UTF_16LE);
+        String runData = jmeterRunData("plain").getPath();
+        String lost = "WEB-INSIGHT-REPORT: CONFIG ERROR - 1 setting never reached the plugin: webinsight.report.failonassert.";
+        for (byte[] bytes : new byte[][] {both, indented}) {
+            String file = Files.write(tmp.resolve("lost.properties"), bytes).toString();
+            errBytes.reset();
+            assertEquals(1, run("--run-data", runData, "--out", tmp.resolve("lost").toString(), "--properties", file), err());
+            assertTrue(err().contains(lost), err());
+        }
+        assertFalse(err().contains("has a wrong value"), err());
+        String copy = Files.write(tmp.resolve("copy.properties"), indented).toString();
+        errBytes.reset();
+        assertEquals(0, run("--run-data", runData, "--out", tmp.resolve("copy").toString(), "--properties", copy,
+                "--property", "webinsight.report.failonassert=true"), err());
+        assertFalse(err().contains("CONFIG ERROR"), err());
+        assertTrue(err().contains("WEB-INSIGHT-REPORT: WARNING - webinsight.report.failonassert has the same value in the run"), err());
+        // --property wins over every file, so another value there is an answer, not a doubt
+        errBytes.reset();
+        assertEquals(0, run("--run-data", runData, "--out", tmp.resolve("other").toString(), "--properties", copy,
+                "--property", "webinsight.report.failonassert=false"), err());
+        assertTrue(err().contains("WEB-INSIGHT-REPORT: WARNING - webinsight.report.failonassert: the value of the command line counts."),
+                err());
+        // The gate switched on behind an older "false": the run used the "false" and ended with 0
+        byte[] off = "webinsight.report.failonassert=false\r\n".getBytes(StandardCharsets.US_ASCII);
+        byte[] twice = java.util.Arrays.copyOf(off, off.length + added.length);
+        System.arraycopy(added, 0, twice, off.length, added.length);
+        errBytes.reset();
+        assertEquals(1, run("--run-data", runData, "--out", tmp.resolve("twice").toString(), "--properties",
+                Files.write(tmp.resolve("twice.properties"), twice).toString()), err());
+        assertTrue(err().contains("WEB-INSIGHT-REPORT: CONFIG ERROR - webinsight.report.failonassert stands twice with different"
+                + " values, and nobody can tell which one was meant: the run uses \"false\"."), err());
     }
 
     @Test
@@ -375,5 +635,7 @@ class BuildReportTest {
                 "--property", "--properties"}) {
             assertTrue(help.contains(option), option);
         }
+        // With --run-data the option is refused, so the advice says which files it goes with
+        assertTrue(help.replaceAll("\\s+", " ").contains("webinsight.report.rundata (with --from k6 use --write-run-data)"), help);
     }
 }

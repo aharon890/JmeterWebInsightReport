@@ -2784,7 +2784,8 @@ fi
 #      case in checks.jsonl.
 #        C49  the eleven reader options of webinsight.report.servermetrics and the ramp-up, on -g, two data sets
 #        C50  the other properties a tester sets, on -g and on listener runs
-#        C51  the exporter line in reportgenerator.properties (a copy of JMeter's bin, -d) and PowerShell's -J split
+#        C51  the exporter line in reportgenerator.properties (a copy of JMeter's bin, -d), PowerShell's -J split and
+#             a -q file in another encoding
 # -----------------------------------------------------------------------------
 settings_run_case() {   # <case dir> <mode>
     local cdir="$1" mode="$2" a rc shell launcher
@@ -2853,7 +2854,7 @@ if stage_on C50; then
     settings_stage C50 "Settings: the other properties on real -g and listener runs"
 fi
 if stage_on C51; then
-    settings_stage C51 "Settings: the exporter line and PowerShell's -J split"
+    settings_stage C51 "Settings: the exporter line, PowerShell's -J split and a file in another encoding"
 fi
 
 # -----------------------------------------------------------------------------

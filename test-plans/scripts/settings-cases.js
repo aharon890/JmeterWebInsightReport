@@ -14,8 +14,8 @@
  *        webinsight.report.servermetrics, JMeter's own result-file properties on both paths, and annotation files
  *        holding only notes or only markers
  *   C51  JMeter's own side: the exporter line missing from reportgenerator.properties (in a copy of JMeter's bin
- *        folder, given with -d, so the JMeter under test is never changed), a wrong class name, and -J arguments
- *        through PowerShell, unquoted (split at the first dot) and quoted
+ *        folder, given with -d, so the JMeter under test is never changed), a wrong class name, -J arguments
+ *        through PowerShell, unquoted (split at the first dot) and in either quotes, and a -q file in UTF-16 or with a mark
  *
  *   node settings-cases.js prepare <stage dir> <test-plans dir> <JMETER_HOME> <stage id>
  *       writes each case's inputs under <stage dir>/<case>/, its arguments one a line in args.txt, and the list of
@@ -492,6 +492,20 @@ function defineCases(ctx) {
         add(Object.assign(one('ratewindow-bad', [[P('ratewindow'), 'a while']], rate, { annotations: rateAnn }), { row: 'WIR-P-024', property: P('ratewindow'), value: 'a while', control: `C49-ratewindow-given-${ds.id}`,
             expect: refused('a while', /rate-window|ratewindow/, { value: KNOWN.refusal, usage: KNOWN.refusal }) }));
 
+        // F-837: the first report, with no server data yet, names the rows as a rebuild under the same setting looks for
+        // them, on the console and in the JSON (the cases above are those rebuilds).
+        const first = (key, value) => {
+            const c = one(key, value, rate, { annotations: rateAnn });
+            return Object.assign(c, { args: c.args.filter((a) => a.indexOf('-J' + SM + '=') !== 0) });
+        };
+        const names = (metric) => [e.exit(0), e.json('serverData.series[0].metric', (r) => r.json.serverData.series[0].metric, metric),
+            e.pred('the NEXT line', 'names db/' + metric, (r) => { const l = (r.console.match(/^WEB-INSIGHT-REPORT: NEXT .*$/m) || ['none'])[0]; return { ok: l.indexOf('names: db/' + metric + '.') > 0, actual: l.slice(0, 400) }; })];
+        add(Object.assign(first('first-report', []), { row: 'WIR-P-024', property: P('ratewindow'), value: '(none, no server data yet)', expect: names('rate(req[1m])') }));
+        add(Object.assign(first('first-report-ratewindow', [[P('ratewindow'), '2m']]), { row: 'WIR-P-024', property: P('ratewindow'), value: '2m, no server data yet', control: `C49-first-report-${ds.id}`,
+            expect: names('rate(req[2m])') }));
+        add(Object.assign(first('first-report-scrapeinterval', [[P('scrapeinterval'), '30s']]), { row: 'WIR-P-023', property: P('scrapeinterval'), value: '30s, no server data yet', control: `C49-first-report-${ds.id}`,
+            expect: names('rate(req[2m])') }));
+
         // rampup: the judged window starts that many ms into the run (excludeRampUp is on by default).
         const RP = 'webinsight.report.rampup';
         add(Object.assign(one('rampup-given', [[RP, '5000']], long()), { row: 'WIR-P-007', property: RP, value: '5000', control: ctl,
@@ -786,16 +800,15 @@ function defineCases(ctx) {
         }
         // PowerShell: an unquoted -Jwebinsight.report.title=... is split at the first dot by Windows PowerShell 5.1.
         // Where the shell does not split it (pwsh may not), the title must arrive; never a silent loss.
-        const ps = (id, quoted) => {
-            const title = quoted ? 'QuotedForPowerShell' : 'SplitByPowerShell';
-            const arg = quoted ? `"-Jwebinsight.report.title=${title}"` : `-Jwebinsight.report.title=${title}`;
+        const ps = (id, title, quote) => {
+            const arg = `${quote}-Jwebinsight.report.title=${title}${quote}`;
             const script = w(id, 'run.ps1', 'param([string]$JMeter, [string]$Jtl, [string]$Out)\n'
                 + `& $JMeter -g $Jtl -o $Out ${arg}\nexit $LASTEXITCODE\n`);
             return { id, stage: 'C51', dataSet: 'DS1', mode: 'powershell', args: [script, plain, path.join(caseDir(id), 'out')], title };
         };
-        add(Object.assign(ps('C51-powershell-unquoted', false), { row: 'WIR-P-036', property: 'a property named exactly webinsight', value: '-Jwebinsight.report.title=SplitByPowerShell, unquoted',
+        add(Object.assign(ps('C51-powershell-unquoted', 'SplitByPowerShell', ''), { row: 'WIR-P-036', property: 'a property named exactly webinsight', value: '-Jwebinsight.report.title=SplitByPowerShell, unquoted',
             expect: [e.pred('split and refused, or not split and applied', 'Windows PowerShell 5.1: CONFIG ERROR naming PowerShell, JMeter exit 1 (jmeter.bat errorlevel=1, then 0, Tutorial 14); a shell that does not split: the title, exit 0', (r) => {
-                const split = /CONFIG ERROR - JMeter received a property named "webinsight" with the value "\.report\.title=SplitByPowerShell".*PowerShell.*-q run\.properties/.test(r.console);
+                const split = /CONFIG ERROR - JMeter received a property named "webinsight" with the value "\.report\.title=SplitByPowerShell".*PowerShell.*in single quotes \('-Jwebinsight.*-q run\.properties/.test(r.console);
                 const shell = (read(path.join(r.dir, 'shell')) || '').trim();
                 const applied = r.json && r.json.testName === 'SplitByPowerShell';
                 // Windows PowerShell runs jmeter.bat, which "returns 0 even when the run failed" (Tutorial 14, "Exit codes on
@@ -804,9 +817,47 @@ function defineCases(ctx) {
             if (/^powershell/.test(shell)) return { ok: split && jm1 && r.rc === 0, actual: shell + ': ' + (split ? 'CONFIG ERROR naming PowerShell' : 'no CONFIG ERROR') + (jm1 ? ', JMeter exit 1 (errorlevel=1)' : ', no errorlevel=1') + ', jmeter.bat exit ' + r.rc };
                 return { ok: (split && r.rc === 1) || (applied && r.rc === 0), actual: shell + ': ' + (split ? 'split, CONFIG ERROR' : applied ? 'not split, title applied' : 'neither: the setting was lost') + ', exit ' + r.rc };
             })] }));
-        add(Object.assign(ps('C51-powershell-quoted', true), { row: 'WIR-P-036', property: 'webinsight.report.title', value: '"-Jwebinsight.report.title=QuotedForPowerShell", quoted', control: 'C51-powershell-unquoted',
+        add(Object.assign(ps('C51-powershell-quoted', 'QuotedForPowerShell', '"'), { row: 'WIR-P-036', property: 'webinsight.report.title', value: '"-Jwebinsight.report.title=QuotedForPowerShell", quoted', control: 'C51-powershell-unquoted',
             expect: [e.exit(0), e.json('testName', (r) => r.json.testName, 'QuotedForPowerShell'), e.noConsole(/CONFIG ERROR/, 'no CONFIG ERROR')] }));
+        // F-834: the quotes the refusal advises. In double quotes PowerShell empties ${timestamp} and every other $ name.
+        add(Object.assign(ps('C51-powershell-single-quoted', 'Over $100', "'"), { row: 'WIR-P-036', property: 'webinsight.report.title', value: "'-Jwebinsight.report.title=Over $100', in single quotes", control: 'C51-powershell-quoted',
+            expect: [e.exit(0), e.json('testName', (r) => r.json.testName, 'Over $100'), e.noConsole(/CONFIG ERROR/, 'no CONFIG ERROR')] }));
 
+        // F-839: a -q file in an encoding JMeter's Properties.load does not read. Windows PowerShell's > and Out-File
+        // write UTF-16, whose settings are all lost; -Encoding UTF8 writes a mark that costs the first one.
+        const settings = 'webinsight.report.title=FromTheFile\r\nwebinsight.report.junit=true\r\n';
+        const qFile = (id, value, bytes, more, ...beside) => add(Object.assign({ id, stage: 'C51', dataSet: 'DS1', row: 'WIR-P-036',
+            property: 'webinsight.report.title and .junit in a -q file', value,
+            args: ['-g', plain, '-o', path.join(caseDir(id), 'out'), '-q', w(id, 'run.properties', bytes), ...beside] }, more));
+        qFile('C51-q-file-plain', 'plain text', settings, {
+            expect: [e.exit(0), e.json('testName', (r) => r.json.testName, 'FromTheFile'), e.file(NAME + '.xml'), e.noConsole(/CONFIG ERROR/, 'no CONFIG ERROR')] });
+        qFile('C51-q-file-utf16', 'UTF-16 LE, as Out-File writes it', Buffer.from('\ufeff' + settings, 'utf16le'), { control: 'C51-q-file-plain',
+            expect: [e.exit(1), e.report(), e.file(NAME + '.xml', false),
+                e.console(/^WEB-INSIGHT-REPORT: CONFIG ERROR - 2 settings never reached the plugin: webinsight\.report\.junit, webinsight\.report\.title\. Their properties file holds text saved as UTF-16.*$/m, 'CONFIG ERROR naming both settings and UTF-16')] });
+        qFile('C51-q-file-utf8-mark', 'UTF-8 with a byte order mark', '\ufeff' + settings, { control: 'C51-q-file-plain',
+            expect: [e.exit(1), e.report(), e.file(NAME + '.xml'),
+                e.console(/^WEB-INSIGHT-REPORT: CONFIG ERROR - 1 setting never reached the plugin: webinsight\.report\.title\. Its properties file is saved as UTF-8 with a byte order mark.*$/m, 'CONFIG ERROR naming the first setting and the mark')] });
+        // The review of F-839: >> onto a line with no line end puts the lost name into that line's value. A setting the
+        // run has with the same value is not lost; with another value nobody can tell which one was meant, -J's included,
+        // because JMeter merges -J and the files into one set.
+        qFile('C51-q-file-utf16-added', 'UTF-16 added by >> to a last line with no line end',
+            Buffer.concat([Buffer.from('webinsight.report.title=FromTheFile'), Buffer.from('webinsight.report.junit=true\r\n', 'utf16le')]), { control: 'C51-q-file-plain',
+                expect: [e.exit(1), e.report(), e.file(NAME + '.xml', false),
+                    e.console(/^WEB-INSIGHT-REPORT: CONFIG ERROR - 1 setting never reached the plugin: webinsight\.report\.junit\. Its properties file holds text saved as UTF-16.*$/m, 'CONFIG ERROR naming the setting that was added'),
+                    e.console(/^WEB-INSIGHT-REPORT: CONFIG ERROR - webinsight\.report\.title has a wrong value: .*$/m, 'CONFIG ERROR naming the setting it was added to')] });
+        qFile('C51-q-file-utf16-behind', 'junit=false, then junit=true added in UTF-16 by >>',
+            Buffer.concat([Buffer.from('webinsight.report.title=FromTheFile\r\nwebinsight.report.junit=false\r\n'), Buffer.from('webinsight.report.junit=true\r\n', 'utf16le')]), { control: 'C51-q-file-plain',
+                expect: [e.exit(1), e.json('testName', (r) => r.json.testName, 'FromTheFile'), e.file(NAME + '.xml', false),
+                    e.console(/^WEB-INSIGHT-REPORT: CONFIG ERROR - webinsight\.report\.junit stands twice with different values, and nobody can tell which one was meant: the run uses "false"\. .*$/m, 'CONFIG ERROR naming the setting and the value in use')] });
+        qFile('C51-q-file-utf16-other', 'UTF-16, the title with -J and another value', Buffer.from('\ufeff' + settings, 'utf16le'), { control: 'C51-q-file-utf16',
+            expect: [e.exit(1), e.json('testName', (r) => r.json.testName, 'FromTheCommand'),
+                e.console(/^WEB-INSIGHT-REPORT: CONFIG ERROR - 1 setting never reached the plugin: webinsight\.report\.junit\. .*$/m, 'CONFIG ERROR naming the lost setting'),
+                e.console(/^WEB-INSIGHT-REPORT: CONFIG ERROR - webinsight\.report\.title stands twice with different values, and nobody can tell which one was meant: the run uses "FromTheCommand"\. .*$/m, 'CONFIG ERROR naming the setting with two values')] },
+            '-Jwebinsight.report.title=FromTheCommand');
+        qFile('C51-q-file-utf16-copy', 'UTF-16, and both settings with -J and the same values', Buffer.from('\ufeff' + settings, 'utf16le'), { control: 'C51-q-file-utf16',
+            expect: [e.exit(0), e.json('testName', (r) => r.json.testName, 'FromTheFile'), e.file(NAME + '.xml'), e.noConsole(/CONFIG ERROR/, 'no CONFIG ERROR'),
+                e.console(/^WEB-INSIGHT-REPORT: WARNING - webinsight\.report\.junit, webinsight\.report\.title have the same values in the run.*$/m, 'WARNING naming both settings')] },
+            '-Jwebinsight.report.title=FromTheFile', '-Jwebinsight.report.junit=true');
     }
     return cases;
 }

@@ -24,9 +24,10 @@ java -jar jmeter-web-insight-report-<version>.jar build-report --from k6 \
 | `--write-run-data` | With `--from k6`, also keeps the run data beside the report |
 | `--out FOLDER` | Where the report goes; created if missing |
 | `--annotations FILE` | The test's asserts (else `report-annotations.json` in `--out`, as on `jmeter -g`) |
+| `--serverasserts FILE` | The server asserts in a file of their own: its `serverMetrics` block is read beside `--annotations` as if it were in it; never auto-detected |
 | `--servermetrics FILE` | Server data: a payload `wir-collect` wrote, or a CSV read in-process |
 | `--baseline FILE` | The Compare tab's baseline: a JMeter results file, or run data of any tool |
-| `--property KEY=VALUE` | Any `webinsight.*` setting, or one of JMeter's two [Apdex thresholds](02-Summary-Tab.md#apdex-card); repeatable; wins over `--properties` |
+| `--property KEY=VALUE` | Any `webinsight.*` setting, or one of JMeter's two [Apdex thresholds](02-Summary-Tab.md#apdex-card); repeatable; wins over `--properties`. Three belong to a JMeter run and do nothing here, which a WARNING says: `webinsight.report.output` (use `--out`), `webinsight.report.rundata` (with `--from k6` use `--write-run-data`) and `webinsight.error.body.maxsize` |
 | `--properties FILE` | A properties file of `webinsight.*` settings |
 
 The outputs and the exit codes are those of `jmeter -g`:

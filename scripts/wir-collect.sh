@@ -3,9 +3,9 @@
 # wir-collect: collect server metrics for a finished JMeter run into server-metrics.json.
 #
 #   wir-collect.sh --jtl results.jtl --annotations report-annotations.json \
-#                  --out server-metrics.json [--env NAME] [--test-name NAME] \
-#                  [--rampup MILLIS] [--max-wait 10m] [--no-wait]
-#   wir-collect.sh --help        the options, the exit codes and the plain java -cp command
+#                  --out server-metrics.json --prometheus-url https://prometheus.example/api/v1
+#                                (or --recording DIR, or --csv FILE: one source of the numbers)
+#   wir-collect.sh --help        every option, the exit codes and the plain java -jar command
 #
 # Exit codes (D27): 0 whenever the payload was written, whatever each series' status -- a dead
 # source is recorded in the payload, and step 3 (`jmeter -g ... -Jwebinsight.report.servermetrics`)

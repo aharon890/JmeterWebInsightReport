@@ -200,7 +200,7 @@ test('a table\'s own view and the report\'s choices share one record, and neithe
     assert.deepStrictEqual(Array.from(store.items.keys()), ['wir_view_aaaa'], 'no second record');
 });
 
-test('a report with no run id keeps nothing, and where the browser refuses its store the report\'s memory reads empty and throws nothing', () => {
+test('a report with no run id keeps nothing; one whose store is refused keeps its choices while it is open, and not for the next', () => {
     const store = browser();
     const page = open(store, null);
     page.setPresets({ mine: {} });
@@ -210,7 +210,8 @@ test('a report with no run id keeps nothing, and where the browser refuses its s
     const denied = open(shut, 'aaaa');
     denied.setPresets({ mine: {} });
     pickColour(denied, 'GET /a', '#00ff00');
-    assert.deepStrictEqual(plain(denied.getPresets()), {});
+    assert.deepStrictEqual(plain(denied.getPresets()), { mine: {} }, 'storage-refused.test.js holds the rest');
+    assert.deepStrictEqual(plain(open(shut, 'aaaa').getPresets()), {});
 });
 
 let failed = 0;

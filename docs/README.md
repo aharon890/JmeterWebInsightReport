@@ -22,6 +22,8 @@ Complete documentation of the Web Insight Report features and behavior. Each pag
 | 14 | [Getting Server Data In](Tutorial/14-Server-Data.md) | Step by step: a CSV from your monitoring tool into the report — in the JMeter GUI, from any terminal on Windows, macOS or Linux, and from a script; lining the data up with the run; troubleshooting by symptom |
 | 15 | [Server Asserts for Common Components](Tutorial/15-Server-Catalogue.md) | The metric catalogue: every component type, its metrics, queries and per-tool names |
 | 16 | [Server Data Reference](Tutorial/16-Server-Reference.md) | `wir-collect` for Prometheus and recordings, every option, and every key of the `serverMetrics` block and the payload |
+| 17 | [k6 and Other Load Tools](Tutorial/17-Other-Load-Tools.md) | `build-report`: the same report for a k6 run or any other tool's, with no JMeter |
+| 18 | [Run Data: Any Load Tool](Tutorial/18-Run-Data.md) | The format a tool writes its samples in, to get this report |
 
 ## Screenshots
 

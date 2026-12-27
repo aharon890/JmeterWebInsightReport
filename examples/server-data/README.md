@@ -28,6 +28,8 @@ the names to use. With your own servers, export that window from your monitoring
 
 To give the report a title, put `webinsight.report.title=...` in `run.properties`, which both commands read.
 `jmeter -g` cannot see a title typed in the listener's **Report Title** field.
+Keep the file plain text: Windows PowerShell's `>`, `>>` and `Out-File` write UTF-16, which JMeter can't read, and then
+no report is written. `Add-Content run.properties 'webinsight.report.title=...'` works.
 
 ## As a script
 

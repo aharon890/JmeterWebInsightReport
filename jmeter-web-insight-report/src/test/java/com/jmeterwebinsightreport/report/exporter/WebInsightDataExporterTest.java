@@ -460,6 +460,30 @@ class WebInsightDataExporterTest {
         }
     }
 
+    /**
+     * F-180: a baseline that is missing or cannot be read leaves the report without its Compare tab, and only
+     * jmeter.log said why. One line for each on the console, the report as before.
+     */
+    @Test
+    void aBaselineThatCannotBeUsedIsSaidOnTheConsoleOnce() throws Exception {
+        Map<String, String> said = new LinkedHashMap<>();
+        said.put(outputDir.resolve("no-such.jtl").toString(), "Baseline JTL not found, comparison skipped: ");
+        said.put(Files.writeString(outputDir.resolve("text.jtl"), "not a results file\n").toString(),
+                "Baseline not read, comparison skipped: ");
+        said.put(Files.writeString(outputDir.resolve("xml.jtl"), "<?xml version=\"1.0\"?>\n<testResults version=\"1.2\">\n"
+                + "</testResults>\n").toString(), "Failed to load baseline xml.jtl: ");
+        for (Map.Entry<String, String> e : said.entrySet()) {
+            String console = consoleOf(Map.of("webinsight.report.baseline", e.getKey()),
+                    Map.of("jmeter.reportgenerator.outputdir", e.getKey() + "-report"));
+            assertEquals(1, console.lines().count(), e + " in:\n" + console);
+            assertTrue(console.startsWith("WEB-INSIGHT-REPORT: WARNING - " + e.getValue()), console);
+            assertTrue(console.contains(new File(e.getKey()).getName()), console);
+            assertTrue(Files.isRegularFile(java.nio.file.Paths.get(e.getKey() + "-report", "web-insight-report.html")));
+        }
+        assertEquals("", consoleOf(Map.of("webinsight.report.baseline",
+                new File("../test-plans/goldens/baseline.jtl").getPath()), Map.of()), "a baseline that is read says nothing");
+    }
+
     @Test
     void aValueThatIsUsedIsNotSaid() throws Exception {
         assertEquals("", consoleOf(Map.of("webinsight.report.externaldata", "false", "webinsight.report.junit", "TRUE",

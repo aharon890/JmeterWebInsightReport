@@ -111,7 +111,9 @@ with `/`.
 
 Windows PowerShell needs each `-J` argument whole in single quotes (`'-Jwebinsight.report.title=Checkout Load Test'`): it
 splits an unquoted one at the first dot, and quotes around the value alone don't stop that. The same settings in a
-properties file, given with `-q run.properties`, need no quoting in any shell.
+properties file, given with `-q run.properties`, need no quoting in any shell. Save it as plain text
+(`Set-Content -Encoding ascii` there): PowerShell's `>` and `Out-File` write UTF-16, which JMeter can't read, and the run
+ends with a `CONFIG ERROR` that names the settings it lost.
 
 Precedence: **`-J` property > GUI field > default.**
 
@@ -130,7 +132,7 @@ Precedence: **`-J` property > GUI field > default.**
 | `webinsight.report.rundata` | Also write the run's samples as [run data](docs/Tutorial/18-Run-Data.md) beside the report, in `<name>-run-data.jsonl.gz`: a file `build-report` rebuilds the report from without JMeter, and another run can be compared with | `false` |
 | `webinsight.report.externaldata` | Force the chart payload into a separate `.js` file | `false` |
 | `webinsight.report.externaldata.threshold` | Payload size (chars) above which that happens automatically. Values ≤ 0 are rejected with a warning | `10000000` |
-| `webinsight.report.failonerror` | Exit non-zero when the plugin could not do what it was told: the artifact set is incomplete (the report itself, or its `.json`/`.xml` sibling, could not be written), **or** the client gate could not be built from what the annotations file declared — a rule that cannot run, an annotations file that is not JSON, or a `webinsight.report.*` setting PowerShell split into a property named `webinsight`. Server-side problems are governed by `webinsight.report.server.failonerror` instead. **On by default**; `=false` makes these exit 0 and changes nothing else — every marker still prints | `true` |
+| `webinsight.report.failonerror` | Exit non-zero when the plugin could not do what it was told: the artifact set is incomplete (the report itself, or its `.json`/`.xml` sibling, could not be written), **or** the client gate could not be built from what the annotations file declared — a rule that cannot run, an annotations file that is not JSON, a `webinsight.report.*` setting PowerShell split into a property named `webinsight`, or settings in a properties file saved as UTF-16. Server-side problems are governed by `webinsight.report.server.failonerror` instead. **On by default**; `=false` makes these exit 0 and changes nothing else — every marker still prints | `true` |
 | `webinsight.report.server.failonerror` | Exit non-zero when a server check never ran: a server assert that cannot run, a series that could not be collected (SOURCE FAILED), data under a `collection.coverageFloor` the file sets, a `serverMetrics` block that does not read, a refused or missing server-metrics payload when an enabled server assert is declared. **Off by default**: the server tab is a bonus on the client report, so these are said (`SERVER NOT JUDGED` on stderr, the Server tab, the JSON, JUnit) and never change the exit code unless this is set | `false` |
 | `webinsight.report.server.minimumpoints` | The fewest points a server assert is judged on: steps of the judged window that hold a value from any instance. Under it the assert reads `NOT JUDGED` (`TOO_FEW_POINTS`) (`3 points; webinsight.report.server.minimumpoints asks for 10`), which never fails a build. A value that is not a whole number of 1 or more is ignored, with a warning | none: judged on the points it has |
 | `webinsight.report.failonassert` | Exit non-zero when the client gate's verdict is `FAIL`, or any server component FAILed. **Off by default and staying that way** — a verdict is yours to act on. Fires on `FAIL` only, never on `WARN` or a rule that did not judge | `false` |
@@ -152,7 +154,8 @@ things in two fields of one test plan.
 Anything else **warns and is treated as unset**, so the GUI/JMX field decides where there is one
 (the JUnit checkbox) and the default decides everywhere else — `failonerror=0` leaves
 `failonerror` on. Treating it as `false` would still void a ticked checkbox, just noisily.
-The warning names the property and its value (`build-report` does not read `rundata`, so it says nothing of it).
+The warning names the property and its value. `build-report` does not read `rundata`, `webinsight.report.output` or
+`webinsight.error.body.maxsize`: given one, it says so, with what to use instead.
 On `jmeter -g` and `build-report` it is on the console
 (`WEB-INSIGHT-REPORT: WARNING - …`), like the warning about a number written as a word, a file name that is
 refused, or server data that cannot be read. `jmeter -g` reads the three `failon…` switches only in a run that has
@@ -236,7 +239,7 @@ These markers are what a pipeline should grep rather than parsing the block abov
 | `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - <reason>` | stderr | server checks the file asked for never ran (a failed collection, coverage under the floor, a server assert that cannot run, a refused payload). The report and the client verdict are complete; the exit code is unchanged unless `webinsight.report.server.failonerror=true`, which prints this as `CONFIG ERROR` instead |
 | `WEB-INSIGHT-REPORT: NEXT - <what to do>` | stdout | enabled server asserts are declared and no server data was given to this report: the window to export, the names, and the command that adds it |
 | `WEB-INSIGHT-REPORT: SKIPPED - <reason>` | stdout | `-n -t … -e -o` with the listener writing into the same `-o` folder: the run's report is already there, so JMeter's report step wrote no second one |
-| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), a setting whose value is ignored (`junit=yes`, a word for a number; a listener run writes most of these to `jmeter.log`), or a path mangled by single backslashes in a properties file |
+| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), a setting whose value is ignored (`junit=yes`, a word for a number) or a baseline that is missing or can't be read (a listener run writes most of these to `jmeter.log`), a path mangled by single backslashes in a properties file, or a properties file that holds text saved as UTF-16 in which no setting of this report shows, or one lost to its file's encoding that the run has with the same value |
 | `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and the client gate or a server component said FAIL (`-g -o` only; the listener writes it to `jmeter.log`) |
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as JMeter exits, naming the flag that turned this run into exit 1 |
 
@@ -410,7 +413,7 @@ whose output directory must be empty). The plugin picks it up and adds a **Compa
   the `webinsight.compare.*` properties
 
 Since 4.8.0 the baseline can also be run data of any tool (`.jsonl` / `.jsonl.gz`, as `build-report
---write-run-data` writes it), and a k6 run gets the Compare tab too (`build-report --baseline`):
+--write-run-data` writes it), and a k6 run gets the Compare tab too ([`build-report`](docs/Tutorial/17-Other-Load-Tools.md) `--baseline`):
 - **k6 against k6** reads like a JMeter pair, with its regression badges, in k6's words
 - **JMeter against k6** (either way round) judges nothing: each cell shows the baseline's number →
   this run's, with the difference in grey, and no badges, colours or thresholds; a line says why

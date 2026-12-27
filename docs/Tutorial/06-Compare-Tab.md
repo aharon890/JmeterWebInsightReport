@@ -33,7 +33,9 @@ A baseline is either of two files, and the report tells them apart by what is in
 - **Run data** of any load tool (`.jsonl` or `.jsonl.gz`, [the common format](18-Run-Data.md)): a JMeter run writes
   it with `-Jwebinsight.report.rundata=true`, a k6 run with `build-report --from k6 ... --write-run-data`.
 
-A file that is neither gets no Compare tab, and one WARNING line in the log names it and says what a baseline is. A
+A file that is neither, or that isn't there, gets no Compare tab, and one WARNING line names it and says why: on the
+console with `jmeter -g` and `build-report`, in `jmeter.log` on a listener run. The exit code stays. A row of the baseline
+that can't be read is left out of the comparison, and only the log says so. A
 baseline works on a report of any tool: `jmeter -g`, the listener, and `build-report --baseline FILE`
 ([k6 and other load tools](17-Other-Load-Tools.md)).
 

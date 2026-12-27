@@ -67,7 +67,9 @@ The command is written for bash, zsh or Git Bash. The single quotes matter: with
 `${timestamp}` to nothing before JMeter sees it. In Windows cmd write the filename with no quotes (there they
 would be part of the name); in PowerShell put each `-J` argument whole in single quotes,
 `'-Jwebinsight.report.filename=report_${timestamp}.html'`. Or keep the settings in a properties file and give it
-with `-q run.properties`, which reads the same everywhere. The README's
+with `-q run.properties`, which reads the same everywhere. Save such a file as plain text: Windows PowerShell's `>`,
+`>>` and `Out-File` write UTF-16, which JMeter can't read (there use `Set-Content -Encoding ascii`, or
+`Add-Content` to add a line, also to `reportgenerator.properties` in step 1). The README's
 [Timestamp in Filename](https://github.com/aharon890/JmeterWebInsightReport#timestamp-in-filename) also has the forms
 for Docker Compose and a Jenkinsfile.
 

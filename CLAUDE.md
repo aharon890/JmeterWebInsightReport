@@ -1606,7 +1606,8 @@ the current target's name, because a `${timestamp}` target is a different name e
 nothing would ever have collected the previous one's.
 
 `RunIdentity.of(reportData)` — 16 hex, SHA-256, explicit UTF-8 — is in all four artifacts and is
-the contract *same JTL ⇒ same runId; distinct executions ⇒ distinct runId*. Both ingestion paths'
+the contract *same JTL and same title ⇒ same runId; distinct executions ⇒ distinct runId* (the title
+is the test name on `-g`, and the JTL does not hold it). Both ingestion paths'
 exists-policy and the template's payload check key on it, so a metadata change that breaks the
 contract breaks both; that is what `RunIdentityTest` fails loudly about. In the template the
 check is **fatal**: a foreign payload withholds every chart rather than drawing it under a

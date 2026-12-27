@@ -134,6 +134,20 @@ for (const name of ['README.md', 'CONTRIBUTING.md']) {
     }
 }
 
+// Every page of the tutorial is in the table of the front page and in the site's menu: pages 17 and 18 were in the menu
+// alone from 4.5.0 to 5.2.1, and every link that was there resolved (F-840).
+const tutorials = fs.readdirSync(path.join(DOCS, 'Tutorial')).filter(f => f.endsWith('.md'));
+assert.ok(tutorials.length >= 18, `only ${tutorials.length} tutorial pages found - the docs moved`);
+const tableOnly = text => text.split('\n').filter(l => l.startsWith('|')).join('\n');
+for (const [list, text] of [['docs/README.md, the table', tableOnly(fs.readFileSync(path.join(DOCS, 'README.md'), 'utf8'))],
+    ['docs/_sidebar.md', fs.readFileSync(path.join(DOCS, '_sidebar.md'), 'utf8')]]) {
+    for (const page of tutorials) {
+        if (!['](Tutorial/', '](/Tutorial/'].some(start => text.includes(start + page + ')'))) {
+            problems.push(`${list} — has no link to Tutorial/${page}`);
+        }
+    }
+}
+
 // The slug rule is the part most likely to be wrong; pin it to ids read off the live site.
 const s = docsifySlugger();
 assert.strictEqual(s("This run's number"), 'this-run39s-number');
@@ -145,7 +159,7 @@ assert.strictEqual(s('1. Install the JAR'), '_1-install-the-jar');
 assert.ok(checked > 200, `only ${checked} links found — the docs moved or the link pattern broke`);
 
 if (problems.length) {
-    console.error(`[docs-links] FAIL: ${problems.length} link(s) do not resolve on the docs site:`);
+    console.error(`[docs-links] FAIL: ${problems.length} link(s) missing, or not resolving on the docs site:`);
     for (const p of problems) console.error('  ' + p);
     process.exit(1);
 }
