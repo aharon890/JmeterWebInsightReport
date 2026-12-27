@@ -209,8 +209,12 @@ flock "$RUN/.rebuild.lock" sh -c "jmeter -g '$RUN/results.jtl' -o '$RUN/report.n
 
 ## Lining up the data with the run
 
-The run's window is from its earliest sample's start to its latest sample's end. A row more than one
-`step` outside it is not used. What happens when the times do not line up:
+The run's window is from its earliest sample's start to its latest sample's end, and the rows judged are those whose
+time lies in it, after the ramp-up where that is left out. A row up to one `step` outside it is drawn on the chart but not
+judged; one further out is not used. What a row at either end stands for depends on the tool that wrote it:
+[CloudWatch](16-Server-Reference.md#from-cloudwatch) and [Datadog](16-Server-Reference.md#from-datadog) stamp the
+beginning of a period, [Prometheus](16-Server-Reference.md#the-rate-window) looks back from the time it writes. What
+happens when the times do not line up:
 
 | The CSV | What the report says | Fix |
 |---|---|---|

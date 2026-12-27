@@ -339,6 +339,42 @@ class BuildReportTest {
     }
 
     /**
+     * F-832, what Tutorial 16 says under CloudWatch and Datadog: both stamp a row with the beginning of its minute, and
+     * the rows judged are those whose time lies in the run. For a run from 14:00:30 to 14:05:30 an event at 14:00:50 is
+     * in the row of 14:00 and is not seen, and one at 14:05:50, after the run, is in the row of 14:05 and counts.
+     */
+    @Test
+    void theRowsJudgedAtTheRunsTwoEndsAreTheTutorials() throws Exception {
+        long first = 1_790_949_600_000L;   // 2026-10-02T14:00:00Z
+        File jtl = Files.writeString(tmp.resolve("minutes.jtl"), "timeStamp,elapsed,label,responseCode,responseMessage,"
+                + "threadName,success,bytes,sentBytes,grpThreads,allThreads,Latency,IdleTime,Connect\n"
+                + (first + 30_000) + ",100,GET /a,200,OK,Users 1-1,true,1,1,1,1,1,0,1\n"
+                + (first + 329_900) + ",100,GET /a,200,OK,Users 1-1,true,1,1,1,1,1,0,1\n").toFile();
+        File runData = jmeterRunData(jtl, "minutes");
+        String[][] tools = {
+            {"cloudwatch", "aws-ec2", "status.check.failed", "AWS/EC2:StatusCheckFailed", "1"},
+            {"datadog", "postgres", "deadlocks", "postgresql.deadlocks", "0.016666666666666666"}};
+        for (String[] t : tools) {
+            File rules = Files.writeString(tmp.resolve("ends.json"), "{\"serverMetrics\": {\"components\": {\"web\": {\"type\": \""
+                    + t[1] + "\"}}, \"asserts\": [{\"component\": \"web\", \"metric\": \"" + t[2] + "\", \"fail\": {\"gt\": 0}}]}}").toFile();
+            for (int row = 0; row <= 5; row++) {
+                StringBuilder csv = new StringBuilder("time,component,metric,instance,value\n");
+                for (int i = 0; i <= 5; i++) {
+                    csv.append(first + i * 60_000L).append(",web,").append(t[3]).append(",one,").append(i == row ? t[4] : "0").append('\n');
+                }
+                File out = tmp.resolve(t[0] + row).toFile();
+                assertEquals(0, run("--run-data", runData.getPath(), "--annotations", rules.getPath(), "--out", out.getPath(),
+                        "--servermetrics", Files.writeString(tmp.resolve("rows.csv"), csv).toString(),
+                        "--property", "webinsight.report.servermetrics.from=" + t[0],
+                        "--property", "webinsight.report.servermetrics.step=60s"), err());
+                JsonNode judged = json(out).get("serverAsserts").get(0);
+                assertEquals(row == 0 ? "PASS" : "FAIL", judged.get("status").asText(), t[0] + ", the row of 14:0" + row + ": " + judged);
+                assertEquals(5, judged.get("pointsJudged").asInt(), judged.toString());
+            }
+        }
+    }
+
+    /**
      * C-0787, found again under F-180: the check of the settings printed its line twice here, and the second line of
      * its one CONFIG ERROR began with "WARNING".
      */

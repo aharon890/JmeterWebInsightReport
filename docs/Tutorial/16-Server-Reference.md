@@ -633,6 +633,15 @@ time,component,metric,instance,value
   as it stands. `--start-time` is inclusive and `--end-time` exclusive: give the run's window (14:00 to
   15:00 here), beginning one period before it, a minute at least. The CLI fetches every page of a long
   answer itself.
+- **A row stands for the period after its time**, because CloudWatch stamps a statistic with the beginning of its
+  period, and the rows judged are those whose time lies in the run. So the run's two ends lie the other way round than
+  with [Prometheus](#the-rate-window). For a run from 14:00:30 to 14:05:30, with a row a minute, the rows of 14:01 to
+  14:05 are judged, and they cover 14:01 to 14:06:
+  - an event in the run's first part-minute is not seen: a status check that fails at 14:00:50 is in the row of 14:00;
+  - an event just after the run can count: one that fails at 14:05:50 is in the row of 14:05.
+
+  At a period of 300 seconds each end is up to five minutes. No reading of a row a minute tells an event just before
+  the run from one just after its start, so look at an event at either end in CloudWatch itself.
 - **`--step` is the period**, and one collection has one: 60 s here, because status checks and
   `AWS/EBS` are 1-minute data. `cpu.credit.balance` is 5-minute data whatever the monitoring, so a
   file that asserts on it is exported with `"Period": 300` throughout and collected at `--step 300s`.
@@ -706,6 +715,10 @@ time,component,metric,instance,value
   point comes back as `[milliseconds, value]`, and the script writes the milliseconds as the time,
   which `--csv` reads as epoch milliseconds. The script leaves out a point whose value is `null`: a
   gap, never a zero.
+- **A row stands for the interval after its time**, as in Datadog's own graphs, and the rows judged are those whose
+  time lies in the run. As with [CloudWatch](#from-cloudwatch), an event in the run's first part-minute is not seen, and
+  one just after the run can count: for a run from 14:00:30 to 14:05:30 a deadlock at 14:00:50 is in the row of 14:00,
+  which is not judged, and one at 14:05:50 in the row of 14:05, which is.
 - **`.rollup(<aggregator>, 60)` sets the spacing to `--step`.** Without it the API picks the interval
   from the range, 10 s for half an hour and 20 s for an hour, and coverage counts one slot per `--step`.
   The Agent's 15 s check doesn't fit those, and a rate can then read a third too low: 8 instead of 12, or
@@ -768,7 +781,8 @@ on Prometheus 3.12:
   single one. Put a larger limit a third above the count you mean. Another tool's export is counted from its rows instead
   (`--from`, above): one event reads 1 there, but for the exports named there.
 - **An event before the run can count.** The first judged point looks back over its whole window, so at a minute's
-  window an event up to a minute before the run started is in it, at 5 and 10 s as at 15 s.
+  window an event up to a minute before the run started is in it, at 5 and 10 s as at 15 s. A row of
+  [CloudWatch](#from-cloudwatch) or [Datadog](#from-datadog) looks forward: there both ends are the other way round.
 - **An event at the very end of the run is not seen**, and the count reads 0 for it. The last judged point reads the newest
   scrape before it, so about one scrape interval before the end is unseen, two at most, and more under a `--step` wider
   than the scrape interval. Nor is an event before the first scrape of a new series (a container that has just started)
