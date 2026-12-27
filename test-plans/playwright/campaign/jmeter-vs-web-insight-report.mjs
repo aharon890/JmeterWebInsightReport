@@ -35,6 +35,8 @@
 //   - an Error Summary key "sampler|code" is written "sampler | code" at its LAST "|" (keyLabel), where replacing the
 //     first one split a sampler name that holds a "|" (js/incomplete-sanitization). No fixture WIR runs has one, so
 //     every result is the same as the beds' copy's.
+// Since then changed together with the beds' copies: what Error Details is held to (expectedErrorRecords, listenerSwaps) and two notes,
+// on 2026-12-27; ../../js-unit/error-list-comparison.test.js holds this copy to it.
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -69,6 +71,9 @@ function readLayout(caseDir, options) {
   LAYOUT.jmeterArgs = args ? args.slice('--jmeter-args='.length).trim().split(/\s+/).filter(Boolean) : [];
 }
 const FIRST_ERRORS_KEPT = 500;
+// How far apart (ms, by the latest end so far in the file) two samples may lie that a listener in the plan and the file got in
+// another order. In 53 saved runs with two listeners it was 4 at most.
+const LISTENERS_APART_MS = 100;
 const EXAMPLES_PER_SERIES = 3;
 
 // ============================================================================================ rounding and formatting
@@ -447,7 +452,7 @@ export async function readResultsFile(file, { startIsTimestamp, apdexThreshold, 
   const r = {
     rows: 0, malformedRows: 0, transactionControllerRows: 0, emptyTransactionControllerRows: 0, failedRows: 0, failedRowsWithoutTransactionControllers: 0,
     firstStart: Infinity, lastEnd: -Infinity, maxThreads: -Infinity, maxThreadsByEngine: new Map(), threadColumn: null, columns: [], missingColumns: [],
-    errorCross: new Map(), failedWithoutTransactionControllersByCode: new Map(), firstFailures: [],
+    errorCross: new Map(), failedWithoutTransactionControllersByCode: new Map(), firstFailures: [], failuresJustAfter: [],
     elapsedByLabelSecondStart: new Map(), elapsedByLabelSecondEnd: new Map(), totalBySecondStart: new Map(), totalBySecondEnd: new Map(),
     apdex: { satisfied: 0, tolerated: 0, total: 0 },
   };
@@ -513,7 +518,11 @@ export async function readResultsFile(file, { startIsTimestamp, apdexThreshold, 
         cross.byJmeterKey.set(key, (cross.byJmeterKey.get(key) ?? 0) + 1);
         r.failedWithoutTransactionControllersByCode.set(code, (r.failedWithoutTransactionControllersByCode.get(code) ?? 0) + 1);
         // The report keeps the first 500 failed requests; a transaction's own row is none (F-045).
-        if (r.firstFailures.length < FIRST_ERRORS_KEPT) r.firstFailures.push([ts, label, code]);
+        // Its time is the start, which a file stamped by the end gives less the time the sample took and paused (IdleTime).
+        const idle = ix.IdleTime !== undefined ? Number(f[ix.IdleTime]) || 0 : 0;
+        const failure = { start: startIsTimestamp ? ts : start - idle, label, code, user: ix.threadName !== undefined ? f[ix.threadName] : '', latestEnd: r.lastEnd };
+        if (r.firstFailures.length < FIRST_ERRORS_KEPT) r.firstFailures.push(failure);
+        else if (r.failuresJustAfter.length < FIRST_ERRORS_KEPT && r.lastEnd - r.firstFailures.at(-1).latestEnd <= LISTENERS_APART_MS) r.failuresJustAfter.push(failure);
       }
     }
   };
@@ -632,7 +641,7 @@ function compareSummary(ctx, src) {
   const ex = k => overall.exact?.[k] ?? overall[k];
   const total = jmeter.statistics?.overall?.data ?? [];
   const tcNote = jtl && jtl.transactionControllerRows
-    ? `results.jtl has ${groupThousands(jtl.transactionControllerRows)} transaction-controller rows: JMeter's Total leaves them out; ${S === 'web-insight-report-rebuilt' ? 'the rebuilt report counts every results.jtl row (jmeter -g knows no parent/child)' : 'the run report counts top-level samples (transaction parents in, their children out)'}.`
+    ? `results.jtl has ${groupThousands(jtl.transactionControllerRows)} transaction-controller rows: JMeter's Total leaves them out; the Web Insight Report counts top-level samples (transaction parents in, their children out).`
     : '';
   const topSamples = overall.totalSamples ?? W.topLevelSampleCount;
   const topErrors = W.topLevelErrorCount;
@@ -806,11 +815,26 @@ function compareSamplers(ctx, src) {
 }
 
 // ============================================================================================ Errors
-// What the report's Error Details and Error Timeline should keep, from results.jtl: the first FIRST_ERRORS_KEPT failed
-// requests as [timestamp, label, code] in file order, and whether the report should say it kept only those. A
-// Transaction Controller's own row is no failed request: WIR's Errors tab leaves it out of every view (re-test F-045).
-export function expectedErrorRecords(jtl) {
-  return { expected: jtl.firstFailures, truncated: jtl.failedRowsWithoutTransactionControllers > FIRST_ERRORS_KEPT };
+// What the report's Error Details and Error Timeline should list, from results.jtl: the first FIRST_ERRORS_KEPT failed
+// requests of the file as [start, label, code], by start, then sampler and user (WIR sorts what it kept), and whether the report
+// should say it kept only those. A Transaction Controller's own row is no failed request: WIR's Errors tab leaves it out of
+// every view (re-test F-045). swaps: the changed places at the cut of the report of the run, which listenerSwaps finds.
+export function expectedErrorRecords(jtl, swaps = { left: [], taken: [] }) {
+  const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const kept = jtl.firstFailures.filter(f => !swaps.left.includes(f)).concat(swaps.taken);
+  return { expected: kept.sort((a, b) => a.start - b.start || byText(a.label, b.label) || byText(a.user, b.user)).map(f => [f.start, f.label, f.code]), truncated: jtl.failedRowsWithoutTransactionControllers > FIRST_ERRORS_KEPT };
+}
+const recordKey = (start, sampler, code) => [start, sampler, String(code)].join('\u0000');
+// The report of the run gets its samples from JMeter, not from the file, and requests that end together may come to the two in
+// another order. So past FIRST_ERRORS_KEPT it may rightly list one the file has just after its last of those (taken), for one just
+// before (left). Both lie within LISTENERS_APART_MS of the cut; any other request that is there or missing is a difference.
+export function listenerSwaps(jtl, records) {
+  const listed = new Map(), cut = jtl.firstFailures.at(-1);
+  for (const r of records) { const k = recordKey(r.timestamp, r.sampler, r.code); listed.set(k, (listed.get(k) ?? 0) + 1); }
+  const isListed = f => { const k = recordKey(f.start, f.label, f.code), n = listed.get(k) ?? 0; listed.set(k, n - 1); return n > 0; };
+  const left = jtl.firstFailures.filter(f => !isListed(f)).filter(f => cut.latestEnd - f.latestEnd <= LISTENERS_APART_MS), taken = jtl.failuresJustAfter.filter(isListed);
+  const n = Math.min(left.length, taken.length);
+  return { left: left.slice(left.length - n), taken: taken.slice(0, n) };
 }
 
 function compareErrors(ctx, src) {
@@ -910,8 +934,9 @@ function compareErrors(ctx, src) {
   // First 500 failed requests: Error Timeline and Error Details (no counterpart in JMeter)
   if (jtl) {
     const records = W.errorRecords ?? [];
-    const { expected, truncated: expectedTruncated } = expectedErrorRecords(jtl);
-    check({ source: S, section, item: 'Error Details / Error Timeline: records kept', label: 'first 500', wirExact: records.length, jmeterExact: expected.length, kind: 'count', reference: 'results.jtl: the first 500 failed requests (no transaction\'s own row), in file order', noCounterpart: true });
+    const swaps = S === 'web-insight-report' ? listenerSwaps(jtl, records) : undefined;
+    const { expected, truncated: expectedTruncated } = expectedErrorRecords(jtl, swaps);
+    check({ source: S, section, item: 'Error Details / Error Timeline: records kept', label: 'first 500', wirExact: records.length, jmeterExact: expected.length, kind: 'count', reference: 'results.jtl: the first 500 failed requests (no transaction\'s own row)', noCounterpart: true });
     check({ source: S, section, item: 'Error Details: "first 500 only" flag', label: 'first 500', wirExact: truncated ? 'truncated' : 'complete', jmeterExact: expectedTruncated ? 'truncated' : 'complete', kind: 'text', reference: `results.jtl: ${groupThousands(jtl.failedRowsWithoutTransactionControllers)} failed requests`, noCounterpart: true });
     let inOrder = 0;
     for (let i = 0; i < Math.min(records.length, expected.length); i++) { const r = records[i], e = expected[i]; if (r.timestamp === e[0] && r.sampler === e[1] && String(r.code) === e[2]) inOrder++; }
@@ -920,7 +945,7 @@ function compareErrors(ctx, src) {
       for (const r of records) { const k = [r.timestamp, r.sampler, String(r.code)].join('\u0000'); const n = pool.get(k); if (n) { asSet++; pool.set(k, n - 1); } } }
     let firstMismatch = '';
     for (let i = 0; i < Math.max(records.length, expected.length); i++) { const r = records[i], e = expected[i]; if (!r || !e || r.timestamp !== e[0] || r.sampler !== e[1] || String(r.code) !== e[2]) { firstMismatch = ` First difference at record ${i + 1}: report ${r ? `${new Date(r.timestamp).toISOString()} ${r.sampler} ${r.code}` : '(none)'}, results.jtl ${e ? `${new Date(e[0]).toISOString()} ${e[1]} ${e[2]}` : '(none)'}.`; break; } }
-    check({ source: S, section, item: 'Error Details / Error Timeline: same time, sampler and code, in order', label: 'first 500', wirExact: inOrder, jmeterExact: expected.length, kind: 'count', reference: 'results.jtl: the first 500 failed requests (no transaction\'s own row), in file order', noCounterpart: true, note: `${groupThousands(asSet)} of ${groupThousands(records.length)} records match when order is ignored.${firstMismatch}` });
+    check({ source: S, section, item: 'Error Details / Error Timeline: same time, sampler and code, in order', label: 'first 500', wirExact: inOrder, jmeterExact: expected.length, kind: 'count', reference: 'results.jtl: the first 500 failed requests (no transaction\'s own row), by start, then sampler and user', noCounterpart: true, note: `${groupThousands(asSet)} of ${groupThousands(records.length)} records match when order is ignored.${swaps?.taken.length ? ` ${swaps.taken.length} of them ${swaps.taken.length === 1 ? 'stands' : 'stand'} just after the 500th in the file: requests that end together may come to the report in another order.` : ''}${firstMismatch}` });
   }
 }
 
@@ -1110,7 +1135,10 @@ function compareRunReportWithRebuilt(ctx, runReport, rebuilt) {
   }
   const errKey = list => Object.fromEntries((list ?? []).map(e => [`${e.samplerName} | ${e.responseCode}`, { count: e.occurrenceCount, percentageOfErrors: e.percentageOfErrors, percentageOfAllSamples: e.percentageOfAllSamples, message: e.responseMessage }]));
   add('Error Summary rows', '', errKey(A.errorSummaries), errKey(B.errorSummaries));
-  add('Error records (first 500: time, sampler, code, message)', '', (A.errorRecords ?? []).map(e => [e.timestamp, e.sampler, e.code, e.message]), (B.errorRecords ?? []).map(e => [e.timestamp, e.sampler, e.code, e.message]));
+  // but for the places that the report of the run may have changed at the 500th
+  const { left, taken } = ctx.jtl ? listenerSwaps(ctx.jtl, A.errorRecords ?? []) : { left: [], taken: [] };
+  const withoutOnes = (records, ones) => { const out = [...(records ?? [])]; for (const f of ones) { const i = out.findIndex(e => recordKey(e.timestamp, e.sampler, e.code) === recordKey(f.start, f.label, f.code)); if (i >= 0) out.splice(i, 1); } return out.map(e => [e.timestamp, e.sampler, e.code, e.message]); };
+  add('Error records (first 500: time, sampler, code, message)', '', withoutOnes(A.errorRecords, taken), withoutOnes(B.errorRecords, left));
   add('Transaction hierarchy and hidden samplers', '', { transactionHierarchy: A.transactionHierarchy ?? {}, hiddenSamplers: A.hiddenSamplers ?? [] }, { transactionHierarchy: B.transactionHierarchy ?? {}, hiddenSamplers: B.hiddenSamplers ?? [] });
   ctx.rows.push(...rows);
   return { checked: rows.length, equal: rows.filter(r => r.status === 'equal').length, differs: rows.filter(r => r.status === 'differs').length };
@@ -1206,7 +1234,7 @@ async function main() {
   if (jtlError) notes.add(`results.jtl could not be read (${jtlError}): checks that need it are marked as such.`);
   if (jtl?.malformedRows) notes.add(`results.jtl has ${groupThousands(jtl.malformedRows)} rows with too few fields or a non-numeric time; they were skipped.`);
   if (jtl?.missingColumns.length) notes.add(`results.jtl has no ${jtl.missingColumns.join(', ')} column(s).`);
-  if (!startIsTimestamp) notes.add('This case writes results.jtl stamped by end time (sampleresult.timestamp.start=false); the Web Insight Report reads every timeStamp as a start (F11).');
+  if (!startIsTimestamp) notes.add('This case writes results.jtl stamped by end time (sampleresult.timestamp.start=false); each sample\'s start is its timeStamp less the time it took and paused, as the Web Insight Report reads it.');
   if (jmeter.statisticsJson) {
     let mismatched = 0;
     for (const it of jmeter.statistics.items ?? []) { const j = jmeter.statisticsJson[it.data[0]]; if (j && it.data[0] !== 'Total' && j.sampleCount !== it.data[1]) mismatched++; }
