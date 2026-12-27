@@ -102,7 +102,9 @@ wir-collect: WARNING bus/\u00a0lag: the query has an invisible character at its 
 **`--prometheus-url URL`** queries a live Prometheus. The token is never on the command line:
 `--prometheus-token-env PROM_TOKEN` names the environment variable that holds it. Blanks, line breaks
 and invisible characters at the token's ends are left out, as Prometheus leaves them out of a token it reads
-from a file; with one inside it, the token cannot be sent and the source is `FAILED`. A URL with
+from a file; with one inside it, the token cannot be sent and the source is `FAILED`. A variable that is not set is
+said without its name, for `${secret.NAME}` below too: a token given in the name's place stays out of the build log,
+the payload and the report. A URL with
 userinfo (`https://bob:secret@…`) is refused. A query parameter whose name contains `token`, `key`,
 `secret`, `password`, `passwd`, `auth`, `credential` or `sig` (`api_key`, `access_token`) must take
 its value from `${secret.NAME}`,

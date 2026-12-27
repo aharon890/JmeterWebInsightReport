@@ -602,7 +602,8 @@ class SourcesAndCollectorTest {
 
         Map<String, String> unset = new LinkedHashMap<>();
         unset.put("bearerTokenEnv", "NOPE");
-        assertTrue(src.collect(prom(unset), "up", WINDOW).error().contains("NOPE is not set"));
+        assertEquals("the environment variable that --prometheus-token-env names is not set",
+                src.collect(prom(unset), "up", WINDOW).error());
         // The mapper refuses these at load time through the same ServerSource.authProblem; a
         // source built some other way is refused here with the same sentence.
         Map<String, String> unknown = new LinkedHashMap<>();

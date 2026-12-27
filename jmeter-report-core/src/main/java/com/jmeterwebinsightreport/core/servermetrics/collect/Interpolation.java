@@ -11,6 +11,9 @@ import java.util.regex.Pattern;
 /**
  * {@code ${env.*}}, {@code ${run.*}} and {@code ${secret.*}} inside a source URL or a query.
  *
+ * <p>No sentence here repeats what stands inside a {@code ${secret.*}}: it may be the secret itself, put where its
+ * variable's name belongs, and every sentence reaches the console, the payload and the report (F-831).
+ *
  * <p>Three scopes, three rules:
  * <ul>
  *   <li>{@code ${env.name}} — the selected environment's {@code vars}. Unknown → refused, not
@@ -106,13 +109,13 @@ public final class Interpolation {
                     break;
                 default:
                     if (site == Site.QUERY) {
-                        return new Result(null, "${secret." + name + "} is not allowed in a query - the "
+                        return new Result(null, "${secret.NAME} is not allowed in a query - the "
                                 + "resolved query is written into the payload and the report; a secret "
                                 + "belongs in auth, never in a label selector", secretsUsed);
                     }
                     value = scope.secrets.get(name);
                     if (value == null) {
-                        return new Result(null, "${secret." + name + "}: environment variable " + name
+                        return new Result(null, "the environment variable that a ${secret.NAME} placeholder names"
                                 + " is not set", secretsUsed);
                     }
                     secretsUsed.add(value);
@@ -123,7 +126,8 @@ public final class Interpolation {
         m.appendTail(out);
         Matcher left = LEFTOVER.matcher(out);
         if (left.find()) {
-            return new Result(null, left.group() + " is not a placeholder this collector resolves "
+            String shown = left.group().startsWith("${secret.") ? "a ${secret.NAME} whose name holds another character than letters, digits, _, . or -" : left.group();
+            return new Result(null, shown + " is not a placeholder this collector resolves "
                     + "(${env.*}, ${run.*}, ${secret.*}, and ${rateWindow} in a query); left in place it would reach the "
                     + "source as a "
                     + "literal and match nothing", secretsUsed);

@@ -1598,6 +1598,18 @@ class WirCollectTest {
         }
     }
 
+    /** F-831: the token in the place of its variable's name, on the console and in the payload. */
+    @Test
+    void aTokenGivenAsTheVariablesNameIsInNoOutput() throws Exception {
+        String secret = "marker-not.a_secret-orange-lamp";
+        for (String[] w : new String[][] {
+                collectFrom("http://127.0.0.1:9/api/v1", secret, Collections.emptyMap(), 0),
+                collectFrom("http://127.0.0.1:9/api/v1?token=${secret." + secret + "}", null, Collections.emptyMap(), 0)}) {
+            assertNoPieceOf(secret, w);
+            assertTrue(String.join("\n", w).contains("names is not set"), String.join("\n", w));
+        }
+    }
+
     /** F-692, F-696: a request Java refuses was a stack trace that quoted the secret, exit 1 and no payload. */
     @Test
     void aRequestJavaRefusesIsAFailedSourceTheSecretOnNoSurface() throws Exception {
