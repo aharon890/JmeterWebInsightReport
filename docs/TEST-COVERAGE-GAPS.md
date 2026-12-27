@@ -191,7 +191,7 @@ rows rather than one with two test names.
 | 8.9 | Very short test (1 thread, 5s) | [~] | E24 (S04 smoke: the report is written; nothing reads it) |
 | 8.10 | Medium test (50 threads, 120s) | [x] | E02 |
 | 8.11 | Large sample volume (210k samples) | [x] | E20 (generated JTL, `-g -o`) |
-| 8.11b | Genuine high-throughput load generation | [ ] | Not tested, and not testable as written — no test plan contains an HTTP sampler, so thread count produces rows, not throughput. E18 (100 threads) claimed this and was removed: it asserted only that a file appeared. |
+| 8.11b | Genuine high-throughput load generation | [ ] | Not tested, and not testable as written — no test plan sends requests to a server outside its own JMeter, so thread count produces rows, not throughput. E18 (100 threads) claimed this and was removed: it asserted only that a file appeared. |
 | 8.12 | Utility samplers auto-hidden (JSR223, Debug, BeanShell) | [x] | LiveStatisticsEngineTest |
 | 8.13 | Connect time and latency data present | [x] | JtlParserTest |
 | 8.14 | Connect time and latency NOT present (JTL without columns) | [x] | JtlParserTest missing-optional |

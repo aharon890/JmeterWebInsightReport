@@ -86,8 +86,10 @@ it makes the committed payload another run's — the server block is withheld, J
 under E26's `failonerror=false`, and only the runner's check that `serverGates` reached the page
 stands between that and every Server-tab spec opening a report with nothing on it.
 
-There is no stress scenario that only adds threads, and no E18. No test plan contains an HTTP
-sampler, so a higher thread count generates no load — only more rows, and never enough to reach
+There is no stress scenario that only adds threads, and no E18. No test plan sends requests to a
+server outside its own JMeter: three have HTTP samplers (`http-mirror-test.jmx`, `hostile-text-test.jmx`
+and `many-and-odd-test.jmx`), each against a small server of its own on 127.0.0.1, and the others are
+timer-driven simulations. So a higher thread count generates no load — only more rows, and never enough to reach
 the 10 MB `webinsight.report.externaldata.threshold` that would make the volume mean something.
 E20 forces the external-data path instead (`-g -o`), and E19 is its listener half.
 
