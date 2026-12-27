@@ -358,25 +358,20 @@ happens where a transaction without a parent sample lies around one with it: its
 one's and starts with it, so it and the rows after it are read as the inner one's steps. Now and then JMeter's
 clock does the same: it moves by a millisecond, and the sample after a transaction seems to start inside it.
 
-Steps that take 0 ms (a JSR223 or Debug Sampler) can leave the file undecided, because it holds times in whole
-milliseconds: the first step of a transaction of 0 ms starts where the test plan's next sampler may start too. The
-`-g` report takes such a row for the transaction's step only when the file as a whole shows that it was saved with its
-transactions' steps, and when no row before the transaction can be the step. Otherwise the step counts as a sample of
-its own, and the report has more samples than the test plan had, failed ones too when a step failed: in a file whose
-transactions all took 0 ms; when a step, a transaction and the next step all fall in one millisecond; and in the whole
-file, when one transaction in it looks as if its steps were not saved. There are too few samples where transactions
-without a parent sample lie one inside the other around a step of 0 ms: the outer one can be read as a step of the
-inner one. With a pause (a Flow Control Action) beside the step this happens often, and the sampler right after them
-is then read so too, failed or not; without a pause it happens now and then. One with a parent sample around two or
-more without can be read so as well, whatever its steps take. Apart from that a sample of the test plan is hardly ever
-taken for a step, as when JMeter's clock moves at that very moment. There is one answer for the whole file: in one
-joined of two runs, one saved with sub-results and one without, samples of the second can be read as steps. A file
-without the `IdleTime` column (`jmeter.save.saveservice.idle_time=false`) does not say how long its transactions
-waited. Timers or pauses in a transaction with a parent sample then give too many samples, and in transactions without
-one that lie one inside the other too few. A sampler that the plan itself names like its request's next sub-result,
-right after that request, can be read as one when it takes no more than a millisecond: `Login-0` of 0 ms after a
-`Login` of 0 ms, or `Login-2` of 1 ms after a `Login` with one redirect. The run's own report does not read the file
-and is right in all these cases. When transactions are nested,
+Steps that take 0 ms (a JSR223 or Debug Sampler) can leave the file undecided, because it holds times in
+whole milliseconds: the first step of a transaction of 0 ms starts where the test plan's next sampler may start
+too. The `-g` report takes such a row for the transaction's step only when the file as a whole shows that it was
+saved with its transactions' steps, and when no row before the transaction can be the step. Otherwise the step counts
+as a sample of its own, and the report has more samples than the test plan had, failed ones too when a step failed: in a
+file whose transactions all took 0 ms; when a step, a transaction and the next step all fall in one millisecond; and in
+the whole file, when one transaction in it looks as if its steps were not saved. Two transactions without a parent
+sample, around steps of 0 ms and a pause, can look so; there the outer one, and samplers after it, can be read as steps of
+the inner one. Apart from that a sample of the test plan is hardly ever taken for a step, as when JMeter's clock moves
+at that very moment. There is one answer for the whole file: in one joined of two runs, one saved with sub-results
+and one without, samples of the second can be read as steps. A sampler that the plan itself names like its request's
+next sub-result, right after that request, can be read as one when it takes no more than a millisecond:
+`Login-0` of 0 ms after a `Login` of 0 ms, or `Login-2` of 1 ms after a `Login` with one redirect. The run's own
+report does not read the file and is right in all these cases. When transactions are nested,
 the Summary tab says that each one counts once, as JMeter's Aggregate Report in the test plan counts it:
 - **Default view:** Only transactions and samplers a listener in the test plan received on their own are shown, as an Aggregate Report in the test plan shows them. Child samplers are hidden from the table, filter bar, and charts to avoid double-counting. A name that runs both on its own and inside a transaction is shown, and its row counts every run of it.
 - **"Show transaction details":** A checkbox in the filter bar's Samplers row, after All / None, on every tab that shows that row. Ticked, child samplers appear under their own transaction, a level deeper each time, with full statistics and mini-charts; a sort orders each transaction's rows among themselves, so they never leave it. It also reveals child sampler checkboxes in the filter bar, in the same order, and the charts draw them. A name that also runs on its own is a top-level row, and says which transactions it also ran inside.
