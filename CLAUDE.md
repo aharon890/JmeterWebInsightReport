@@ -130,13 +130,13 @@ run's own Samplers Σ Total row (the baseline's read off the `baseline.html` the
 reader in New York and fails on any difference in what they are shown: every tab, chart axis and
 tooltip, copy and download. JMeter's HTML report reads the same in every browser, and so must this one.
 
-The suites cover the JMeter scenarios Playwright actually opens (E02, E05-E12, E19, E25-E29, E31)
-plus CMP and CMP31 (E31's plan compared with itself, `CMP_ID=CMP31 generate-cmp-fixture.sh`), CMPK and CMPX (spec 004:
+The suites cover the scenarios Playwright actually opens: the list is `FIXTURE_IDS` in `common.sh`, and no copy of it
+is kept here. Beside the JMeter scenarios it holds CMP and CMP31 (E31's plan compared with itself,
+`CMP_ID=CMP31 generate-cmp-fixture.sh`), CMPK and CMPX (spec 004:
 K2 against its own run data, a k6 pair judged as a JMeter pair; K2 against E02's plan, JMeter and k6 compared without
-judging) and K1 and K2, k6 runs'
-reports built by `build-report --from k6` with no JMeter run (`tool-words.spec.ts`, `tool-tab.spec.ts`) — the same
-list as `FIXTURE_IDS` in `common.sh`, which is where to check rather than
-here. E19 is easy to forget: `external-data.spec.ts` opens it to assert the payload was written
+judging), CMPH (two hand-made results files with known answers, `test-plans/compare-known-answers/`) and K1 and K2, k6 runs'
+reports built by `build-report --from k6` with no JMeter run (`tool-words.spec.ts`, `tool-tab.spec.ts`).
+E19 is easy to forget: `external-data.spec.ts` opens it to assert the payload was written
 to a sibling `.js` and referenced by `<script src>`, which is the one product promise no
 inline-payload fixture can exercise.
 
@@ -166,9 +166,9 @@ every rule state in a single run — PASS, WARN, FAIL, and NOT_JUDGED for each o
 NO_MATCH and INVALID_RULE — and its thresholds are deliberately extreme so those states land
 identically on any machine; the scenarios run 4-up, and a
 realistic limit would make a browser assertion depend on how loaded the runner was. The
-other 8 in `run-all-tests.sh` (E01, E03, E04, E13, E15, E20, E22, E24) assert only that a
+scenarios of `run-all-tests.sh` that are not in `FIXTURE_IDS` assert only that a
 report file appeared — E20 additionally that the external-data payload was written and
-referenced — so they are manual-tier.
+referenced, E30 what is said above — so they are manual-tier, bar the regression's live smoke, E24 and E30.
 Run them before a release:
 
 ```bash
@@ -206,10 +206,11 @@ runner also prints its own total. Trust those over this page, and fix this page 
 disagree.
 
 `run-all-tests.sh` runs scenarios **concurrently** — `WIR_JOBS`, default 4,
-`WIR_JOBS=1` for strict serial. The fixture set drops from ~8.6 min to ~2.5, the
-critical path being E02 on its own. This is safe because no test plan contains an
-HTTP sampler: they are timer-driven simulations with no shared target, each owning
-its own `test-results/<ID>/`, and the assert scenarios sit ~100x from their thresholds
+`WIR_JOBS=1` for strict serial. That shortens the fixture set to a fraction of its serial
+time. This is safe because no scenario sends a request to a server outside its own
+JMeter: they are timer-driven simulations (E36's HTTP samplers call a mirror inside its
+own JMeter) with no shared target, each owning its own `test-results/<ID>/`, and the
+assert scenarios sit ~100x from their thresholds
 (E10 passes at mean ≤ 3000ms, E11 fails at ≤ 30ms), so contention cannot flip a
 verdict. Scenario durations are never shortened per suite: several specs assert on
 chart granularity and bucket counts derived from test duration, so a shortened E02
@@ -236,7 +237,7 @@ mvn test -pl jmeter-web-insight-report
 mvn test -pl jmeter-report-core -Dtest=JtlParserTest
 mvn test -pl jmeter-report-core -Dtest=JtlParserTest#parseValidJtl_returnsCorrectSampleCount
 
-# report.js unit tests — pure functions in node, no browser, no fixture, no build (~0.1s)
+# report.js unit tests — pure functions in node, no browser, no fixture, no build
 node test-plans/js-unit/asserts-pure.test.js
 node test-plans/js-unit/asserts-parity.test.js
 # the way S02/R02 and CI run them (loops every *.test.js, fails loudly if node is missing):
@@ -277,8 +278,8 @@ See [docs/Instructions.md](docs/Instructions.md) for the full matrix.
 **minutes** — the step list in `ci.yml` is the list of checks; do not copy a count of them here.
 
 The reasoning that once deleted every workflow is unchanged and still right: even after the
-fixture stage was parallelised, a full regression took **15m48s** on a GitHub runner versus
-~1½ minutes here, because the scenarios are wall-clock bound and a shared 2-core runner
+fixture stage was parallelised, a full regression took about ten times as long on a GitHub
+runner as here (measured 2026-07-27), because the scenarios are wall-clock bound and a shared 2-core runner
 cannot overlap them the way a developer machine can. But every word of that is about the
 fixture/browser tier. It says nothing about unit tests and greps, which run at the same speed
 on any machine — deleting those was collateral, and restoring them closes the
@@ -810,8 +811,8 @@ remove it (`dropKey`); a draft record without `keysCarried` gets them back on re
 (`withCarriedKeys`).
 
 **The golden harness is `test-plans/scripts/run-goldens.sh` (R06).** It drives a committed,
-fixed JTL (`test-plans/goldens/plain.jtl`) through the `-g -o` exporter with eight annotation
-cases — G1 none, G2 `gate-mixed.json`, G3 `gate-broken.json`, G4 `gate-server.json` (client rules
+fixed JTL (`test-plans/goldens/plain.jtl`) through the `-g -o` exporter with the annotation
+cases of its `CASES` list, the first of them G1 none, G2 `gate-mixed.json`, G3 `gate-broken.json`, G4 `gate-server.json` (client rules
 plus a `kafka` and a `db` component) over a committed `server-metrics.json` payload, collected
 with `wir-collect --csv` from the committed `server-metrics.csv` (how to rebuild it is in
 `test-plans/goldens/server-metrics.md`), and three server-only shapes over the same payload: G5
@@ -1653,7 +1654,7 @@ emit the unrecognised-value warning in one place; a path passes only its own rep
 logger on the listener, `PropertyCheck.ignoredValues` (the `WARNING` marker, each sentence once) on the exporter — which
 is the one thing that legitimately differs between them. Most other settings whose value is ignored, and server data
 that cannot be used and that no assert needs, are said the same way, through `ReportConfiguration.getIgnoredValues` (F-180);
-not a negative `rampup` on `-g` (said nowhere: F-178) or an unusable baseline (`jmeter.log` only). It exists because the duplication delivered exactly the failure it had
+not a negative `rampup` on `-g` (said nowhere: F-178). It exists because the duplication delivered exactly the failure it had
 been warned about: `failonassert` was read on the listener path and **not read at all** by the
 `-g -o` exporter, so one annotations file and one FAIL verdict exited 1 under `-n -t` and 0
 under `-g -o`, and nothing noticed because the scenario covering the flag only runs the
@@ -1754,7 +1755,7 @@ docs/FEATURES.md             Feature reference, by area (not numbered; E-ids nam
 docs/TEST-COVERAGE-GAPS.md   Coverage tracker
 test-plans/*.jmx             Scenario test plans
 test-plans/annotations/      Assert/annotation fixtures used by E10-E13
-test-plans/goldens/          R06: plain.jtl, the G1-G19 annotation cases (no G6; G10 = G4 through the in-process CSV route; G11 catalogue; G12 E26's inputs; G15 G5 under a minimum points; G16 G14 with an old block in the client file; G17 G7 with no floor; G18 whenNoData; G19 client rules that judged nothing), server-metrics.csv, expected/, jq-gate.txt
+test-plans/goldens/          R06: plain.jtl, the annotation files of the G cases (`CASES` in run-goldens.sh is the list, the comments under it say what each is for), server-metrics.csv, expected/, jq-gate.txt
 test-plans/server-metrics/   E26's committed annotations, CSV server data and payload
 test-plans/server-catalogue/ E27's: two catalogue components (postgres, kafka) with D1 data, the picker's fixture
 test-plans/server-fixtures/  E28 (a CSV that does not line up, plus real interim and refused pages) and E29 (a generated 4 h soak)

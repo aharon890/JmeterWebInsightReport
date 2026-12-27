@@ -86,8 +86,10 @@ it makes the committed payload another run's — the server block is withheld, J
 under E26's `failonerror=false`, and only the runner's check that `serverGates` reached the page
 stands between that and every Server-tab spec opening a report with nothing on it.
 
-There is no stress scenario that only adds threads, and no E18. No test plan contains an HTTP
-sampler, so a higher thread count generates no load — only more rows, and never enough to reach
+There is no stress scenario that only adds threads, and no E18. No test plan sends requests to a
+server outside its own JMeter: three have HTTP samplers (`http-mirror-test.jmx`, `hostile-text-test.jmx`
+and `many-and-odd-test.jmx`), each against a small server of its own on 127.0.0.1, and the others are
+timer-driven simulations. So a higher thread count generates no load — only more rows, and never enough to reach
 the 10 MB `webinsight.report.externaldata.threshold` that would make the volume mean something.
 E20 forces the external-data path instead (`-g -o`), and E19 is its listener half.
 
@@ -139,10 +141,10 @@ they are enforced; locally, `test-plans/js-unit/jq-gate.test.js` runs a JavaScri
 each line over the same goldens and refuses to pass once a line in the file no longer matches the
 text it was translated from.
 
-**There is deliberately no `regression.yml`.** Even with the fixture stage parallelised, a
-full regression took **15m48s** on a GitHub runner against ~1½ minutes locally, because the
-scenarios are wall-clock bound and a shared 2-core runner cannot overlap them the way a
-developer machine can. That tier runs where it is fast — before the push, via the `run-tests`
+**There is deliberately no `regression.yml`.** Measured when it was removed (2026-07-27), with the
+fixture stage already parallelised, a full regression took about ten times as long on a GitHub
+runner as on a developer machine, because the scenarios are wall-clock bound and a shared 2-core
+runner cannot overlap them the same way. That tier runs where it is fast — before the push, via the `run-tests`
 skill — and no required status check may be slower than the fast job.
 
 The consequence worth knowing: nothing that needs JMeter, a fixture or a browser runs on the
@@ -230,7 +232,7 @@ mvn test -pl jmeter-report-core -Dtest=JtlParserTest
 | core | KpiUsabilityTest | Which server asserts can decide anything |
 | core | CatalogueTest | The server metric catalogue's type files |
 | core | CsvSourceTest | The collector's `--csv` backend and its per-line errors |
-| core | RunIdentityTest | `runId`: same JTL, same id; distinct runs, distinct ids |
+| core | RunIdentityTest | `runId`: same JTL and same title, same id; distinct runs, distinct ids |
 | report | AnnotationLoaderTest | JSON loading, validation, thresholds |
 | report | AnnotationsSchemaTest | The shipped JSON Schema against the beans the loader binds |
 | report | MapperParityTest | The production rule mapper against the parity vectors |
@@ -349,7 +351,7 @@ Every file under `test-plans/playwright/tests/`; `playwright_test_count` gives t
 | column-resize | Sampler table default column layout, resizing, auto-fit |
 | table-sort-and-toast | Sampler table text sort, column order restore, copy feedback |
 | errors-tab | Error charts, tables, expand, sampler filter |
-| error-details-grouping | The Error Details "By time" / "Grouped" toggle |
+| error-details-grouping | The Error Details table's Group by |
 | error-truncation-note | Truncation captions on the error charts |
 | filter-controls | Palette, line, metric, granularity, sampler filter, color picker |
 | asserts-apdex | Assert badges, Apdex display, annotations |

@@ -78,7 +78,7 @@ import java.util.function.Function;
  *
  * <p><b>Exit codes (D27).</b> <b>0 whenever the payload was written</b>, whatever each series'
  * status: the payload records FAILED, EMPTY and INSUFFICIENT, and the <em>report</em> decides
- * what each one means under {@code failonerror}.
+ * what each one means under {@code webinsight.report.server.failonerror}.
  * <b>1</b> when nothing was written: a usage, input or environment fault (bad arguments, an
  * unreadable JTL or annotations file, a file with nothing to collect, an undeclared
  * {@code --env} or {@code --component}, no reader for a source type, an unwritable
@@ -839,7 +839,7 @@ public final class WirCollect {
                 + "Exit codes:\n"
                 + "  0  the payload was written, whatever each series' status. A source that failed or a\n"
                 + "     query that matched nothing is recorded in it, and step 3 decides what that means\n"
-                + "     (failonerror).\n"
+                + "     (webinsight.report.server.failonerror).\n"
                 + "  1  nothing was written: a usage, input or environment fault, or a file with nothing\n"
                 + "     to collect (no server assert, and no component of type "
                 + String.join(" or ", Catalogue.builtIn().types().keySet()) + ").\n"

@@ -10,10 +10,10 @@
  *  W27-003  every `jq -e '…'` the docs print is a line of test-plans/goldens/jq-gate.txt, byte
  *           for byte. That file is the one copy the goldens run (verify_jq_idioms, jq-gate.test.js);
  *           a copy retyped in a page is run by nothing.
- *  W27-004  the README's property table has a row for every property the plugin reads, and its row of
- *           the server data options names every one: "named somewhere" (W27-002) let the README leave
- *           out webinsight.report.rundata while a tutorial had it (F-323).
- *  W27-005  the marker tables of the README and Tutorial 11 have a row for every WEB-INSIGHT-REPORT
+ *  W27-004  the property tables of the README and FEATURES have a row for every property the plugin reads, and
+ *           their row of the server data options names every one: "named somewhere" (W27-002) let the README
+ *           leave out webinsight.report.rundata while a tutorial had it (F-323).
+ *  W27-005  the marker tables of the README, FEATURES and Tutorial 11 have a row for every WEB-INSIGHT-REPORT
  *           line the plugin prints: SKIPPED was in none (F-323).
  *  W27-006  a printed command runs as printed: a jq string reads a field with \(.name), never (.name),
  *           which jq prints as it stands (F-318), and no line break is written as the characters \n
@@ -148,14 +148,16 @@ for (const page of pages) {
 /** The first cells of a page's table rows, each without its backticks. */
 const firstCells = page => read(page).split('\n').filter(l => /^\| `/.test(l)).map(l => l.match(/^\| `([^`]*)`/)[1]);
 
-const readmeRows = new Set(firstCells('README.md'));
-for (const name of [...known].sort()) {
-    if (internal(name) || name.startsWith('webinsight.report.servermetrics.')) continue;
-    if (!readmeRows.has(name)) problems['W27-004'].push(`README.md's property table has no row for ${name}`);
-}
-const optionsRow = read('README.md').split('\n').find(l => l.startsWith('| `webinsight.report.servermetrics.*`')) || '';
-for (const o of csvOptions) {
-    if (!optionsRow.includes('`' + o + '`')) problems['W27-004'].push(`README.md's row of the server data options leaves out ${o}`);
+for (const page of ['README.md', 'docs/FEATURES.md']) {
+    const rows = new Set(firstCells(page));
+    for (const name of [...known].sort()) {
+        if (internal(name) || name.startsWith('webinsight.report.servermetrics.')) continue;
+        if (!rows.has(name)) problems['W27-004'].push(`${page}'s property table has no row for ${name}`);
+    }
+    const optionsRow = read(page).split('\n').find(l => l.startsWith('| `webinsight.report.servermetrics.*`')) || '';
+    for (const o of csvOptions) {
+        if (!optionsRow.includes('`' + o + '`')) problems['W27-004'].push(`${page}'s row of the server data options leaves out ${o}`);
+    }
 }
 
 function javaFiles(dir) {
@@ -167,7 +169,7 @@ for (const file of javaFiles('jmeter-web-insight-report/src/main/java')) {
     // A string literal's marker, not one a comment names: up to the dash, the path or the end of the literal.
     for (const m of read(file).matchAll(/"WEB-INSIGHT-REPORT: ([A-Za-z]+(?: [A-Z]+)*)/g)) markers.add(m[1]);
 }
-for (const page of ['README.md', 'docs/Tutorial/11-Export-Integration.md']) {
+for (const page of ['README.md', 'docs/FEATURES.md', 'docs/Tutorial/11-Export-Integration.md']) {
     const rows = firstCells(page).filter(c => c.startsWith('WEB-INSIGHT-REPORT: '));
     for (const marker of [...markers].sort()) {
         if (!rows.some(c => c.startsWith('WEB-INSIGHT-REPORT: ' + marker))) {

@@ -10,7 +10,7 @@ Complete documentation of the Web Insight Report features and behavior. Each pag
 | 2 | [Summary Tab](Tutorial/02-Summary-Tab.md) | Gate strip, server card, metric cards, Apdex, response time chart, Top 5 slowest, Copy Summary and Copy Verdict |
 | 3 | [Timeline Tab](Tutorial/03-Timeline-Tab.md) | 9 chart types, chart controls, threshold lines, hide/show, fullscreen, heatmap, granularity |
 | 4 | [Samplers Tab](Tutorial/04-Samplers-Tab.md) | Statistics table, 14 columns, assert badges and cell markers, ⊕ to add an assert, sort/search/column toggle, detail expansion, transaction controllers |
-| 5 | [Errors Tab](Tutorial/05-Errors-Tab.md) | Error classes, error charts, summary table, detail table by time or grouped, expandable rows |
+| 5 | [Errors Tab](Tutorial/05-Errors-Tab.md) | Error classes, error charts, summary table, detail table with Group by, expandable rows |
 | 6 | [Compare Tab](Tutorial/06-Compare-Tab.md) | Baseline comparison, regression detection, threshold controls |
 | 7 | [Notes Tab](Tutorial/07-Notes-Tab.md) | Markdown notes, timeline markers, annotation editor |
 | 8 | [Filter Bar](Tutorial/08-Filter-Bar.md) | Palette, line thickness, metric toggle, granularity, sampler filter, presets |

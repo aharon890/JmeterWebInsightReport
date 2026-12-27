@@ -202,6 +202,8 @@ class WirCollectTest {
                     + " --jtl results.jtl"), help);
             assertTrue(help.contains("0  the payload was written, whatever each series' status"), help);
             assertTrue(help.contains("1  nothing was written"), help);
+            // A failed source is the server side's: failonerror, the client's switch, never decides it (F-386).
+            assertTrue(help.contains("(webinsight.report.server.failonerror)"), help);
             // The help cannot drift from the parser: every option it accepts is listed.
             for (String option : WirCollect.OPTIONS) {
                 assertTrue(help.contains("  --" + option + " "), "--" + option + " is not in --help");

@@ -35,7 +35,7 @@ are shown on a k6 run. Each one reads the words table on a k6 run; a JMeter run 
 | Tab bar, Filters menu, filter row | tab button, menu, row label | Samplers | Requests |
 | Filter row | hierarchy switch and its title | Show transaction details; "...inside each Transaction Controller... the Errors tab's sampler filter and in the Samplers table" | Show group details; "...inside each group... the Errors tab's request filter and in the Requests table" |
 | Summary | card | Max Threads | Max VUs |
-| Summary | P95/P99 card titles and badge titles | all samplers together; on any sampler | all requests together; on any request |
+| Summary | P95/P99 card titles | all samplers together | all requests together |
 | Summary | slowest table heading, Copy Summary, CSV | Top 5 Slowest Samplers; Sampler; `top5-slowest-samplers.csv` | Top 5 Slowest Requests; Request; `top5-slowest-requests.csv` |
 | Summary | transaction note | "Each transaction counts once ... as JMeter's Aggregate Report in the test plan counts them. The Samplers table lists the requests under their transaction." | "Each group pass counts once, with its requests inside it ... Numbers follow JMeter's Aggregate Report rules. The Requests table lists the requests under their group." (exception 2) |
 | Summary, Timeline | active-users series and axes | Max Active Threads; Threads | Max Active VUs; VUs |

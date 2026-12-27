@@ -6,9 +6,9 @@ name: CI
 #
 # This job was deleted in 4a72faf together with regression.yml, in one decision. The
 # evidence behind that decision was specific and measured — a full regression took
-# 15m48s on a shared 2-core runner against ~1½ minutes locally, because the scenarios
-# are wall-clock bound and a runner cannot overlap them the way a developer machine
-# can. Every word of that is about the fixture/browser tier. It says nothing about
+# about ten times as long on a shared 2-core runner as locally (2026-07-27), because the
+# scenarios are wall-clock bound and a runner cannot overlap them the way a developer
+# machine can. Every word of that is about the fixture/browser tier. It says nothing about
 # THIS tier, which is unit tests (under a minute of Surefire time) plus a few greps:
 # work that runs at the same speed on any machine. Deleting it was collateral, and
 # this restores it.
