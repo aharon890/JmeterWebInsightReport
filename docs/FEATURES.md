@@ -1706,16 +1706,21 @@ title, the same [`runId`](#run-identity) as `jmeter -g` over the controller's re
 **Threads of a distributed run.** JMeter counts the active threads (`allThreads`) inside each engine, so Max Threads,
 the Max Active Threads line and a `maxThreads` assert add the engines up: engines of 3 and 4 threads that run together
 are 7. An engine counts from the start of its first sample to the end of its last one. The engines' samples carry the
-times of their own computers, so keep those clocks in step.
+times of their own computers, so keep those clocks in step. A clock that is set back between two runs in one file can
+make them look like one distributed run.
 
 - **The listener's report** knows which engine ran each sample, and so does the run data it records. A run on one JMeter
   is one engine there, whatever a script calls its threads.
 - **A results file** (`jmeter -g`, the Rebuild button, a baseline) says it only with the `Hostname` column
   (`jmeter.save.saveservice.hostname=true`). Save it for a distributed run. Two host names are added up when they ran
-  together, which their samples show: one of each less than about a second apart. Host names that never come so close are
-  taken for runs one after the other, as on a laptop that has another name in the office. After a minute without any
-  sample, each computer counts again from its next row; in runs closer together, a computer that is missing in one of them
-  still counts in it. Engines on one computer share one host name, and are told apart as in a file without the column.
+  together, which their samples show: one of each less than about a second apart, or the two in turn, ten times or more
+  and each time within a minute (eleven or more short runs under two names in turn look the same). Other host names are
+  taken for runs one after the other, as on a laptop that has another name in the office, and the busiest one counts. A
+  note under the summary and a line on the console say so, because the count is too low if it was one distributed run
+  after all: one with few or very rare requests, or with only long requests on one engine and only quick ones on another.
+  After a minute without any sample, each computer counts again from its next row; in runs closer together, a computer
+  that is missing in one of them still counts in it. Engines on one computer share one host name, and are told apart as in
+  a file without the column.
 - **A results file without the column** is one engine until its samples prove more, because a thread's name can be
   anything. The proof is what one JMeter cannot do: thread `1-3` runs two requests side by side under two names, or more
   requests run at once than any of their rows counts threads, again and again. The engines are then told apart by the

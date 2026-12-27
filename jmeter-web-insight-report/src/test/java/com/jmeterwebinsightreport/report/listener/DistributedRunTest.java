@@ -877,6 +877,23 @@ class DistributedRunTest {
         assertEquals("NOT_JUDGED", summary("report.json").get("assertions").get(0).get("status").asText());
     }
 
+    /** Two computers in one file, and nothing shows that they ran together: the number may be too low, and the terminal says so. */
+    @Test
+    void theTerminalSaysThatNotAllComputersAreAddedUp() throws IOException {
+        List<String> rows = new ArrayList<>(List.of("timeStamp,elapsed,label,responseCode,threadName,success,allThreads,Hostname"));
+        for (int i = 0; i < 10; i++) {
+            rows.add((1_700_000_000_000L + i * 5000) + ",100,GET /a,200,Users 1-1,true," + (i % 2 == 0 ? "3,load-1" : "4,load-2"));
+        }
+        Path file = Files.write(work.resolve("few-requests.jtl"), rows);
+        List<String> said = new ArrayList<>();
+        Map<String, String> settings = Map.of("webinsight.report.filename", "report.html");
+        ReportConfiguration config = ReportRebuild.configuration(work.toFile(), settings::get, said::add);
+        ReportRebuild.generateAndAnnounce(config, ReportRebuild.parse(file.toFile(), config, settings::get), null, System.out, null);
+        assertEquals(1, said.size(), () -> "one line: " + said);
+        assertTrue(said.get(0).startsWith("The samples name several computers (Hostname) but do not show that all of them ran"), said.get(0));
+        assertTrue(Files.readString(work.resolve("report.html")).contains("<div class=\"card-value\">4</div>"), "the Max Threads card");
+    }
+
     private static List<Integer> threads(ReportData data) {
         return data.getTimeSeries().stream().map(TimeSeriesBucket::getActiveThreads).collect(Collectors.toList());
     }

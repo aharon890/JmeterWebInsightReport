@@ -268,6 +268,10 @@
                 <p class="wir-window-note wir-population-note" id="enginesNote"
                    th:if="${metadata != null and !metadata.totalThreadsKnown}" th:text="${words['enginesNote']}">
                     The samples look like those of several engines that the data does not tell apart.</p>
+                <!-- A results file can hold several runs: only the computers whose samples show that they ran together are added up -->
+                <p class="wir-window-note wir-population-note" id="computersNote"
+                   th:if="${metadata != null and metadata.totalThreadsKnown and metadata.computersApart}" th:text="${words['computersNote']}">
+                    The samples name several computers and do not show that all of them ran at the same time.</p>
                 <!-- Extra metric cards row -->
                 <div class="summary-cards" style="margin-top: 16px;" th:if="${avgP95 != null}">
                     <div class="summary-card">

@@ -247,6 +247,50 @@ class DistributedThreadsTest {
         assertThreads(7, read(",Hostname", rows));
     }
 
+    /**
+     * Engines of 3 and 4 threads that send in turn, all their threads a request each, never within a second of each other.
+     *
+     * @param later how long after the first engine the second one sends, in every {@code pause}
+     */
+    private ReportData rareRequests(long from, int turns, long pause, long later) throws IOException {
+        List<String> rows = new ArrayList<>();
+        for (int turn = 0; turn <= turns; turn++) {
+            int engine = turn % 2;
+            for (int thread = 1; thread <= 3 + engine; thread++) {
+                rows.add(new Rows().row("", "Users 1-" + thread, 3 + engine, 3 + engine, from + turn / 2 * pause + engine * later, 100)
+                        .rows.get(0) + ",computer-" + (engine + 1));
+            }
+        }
+        return read(",Hostname", rows);
+    }
+
+    @Test
+    void computersWhoseRareRequestsTakeTurnsAreAddedUp() throws IOException {
+        long[][] pausesAndLater = {{10_000, 5000}, {30_000, 1500}, {30_000, 20_000}, {60_000, 20_000}, {90_000, 20_000}, {120_000, 2500}};
+        for (long[] p : pausesAndLater) {
+            ReportData data = rareRequests(0, (int) (2 * 1_800_000 / p[0]), p[0], p[1]);
+            assertThreads(7, data);
+            assertEquals(false, data.getMetadata().isComputersApart(), "a note");
+        }
+    }
+
+    @Test
+    void tooFewTurnsAreNoProofAndTheReportSaysSo() throws IOException {
+        // Runs one after the other take turns too, one for each new run
+        for (long from : new long[]{0, 1_770_000}) { // the second time over the end of a block of ActiveThreads.Times
+            ReportData enough = rareRequests(from, 10, 10_000, 5000);
+            assertThreads(7, enough);
+            assertEquals(false, enough.getMetadata().isComputersApart());
+            ReportData tooFew = rareRequests(from, 9, 10_000, 5000);
+            assertThreads(4, tooFew);
+            assertEquals(true, tooFew.getMetadata().isComputersApart());
+        }
+        // A turn after more than a minute shows nothing
+        ReportData tooRare = rareRequests(0, 40, 180_000, 90_000);
+        assertThreads(4, tooRare);
+        assertEquals(true, tooRare.getMetadata().isComputersApart());
+    }
+
     @Test
     void enginesThatAllPauseForHalfAMinuteStillCount() throws IOException {
         List<String> rows = new ArrayList<>();

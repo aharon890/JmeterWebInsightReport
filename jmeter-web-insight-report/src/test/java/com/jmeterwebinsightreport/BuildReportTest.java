@@ -94,6 +94,29 @@ class BuildReportTest {
         assertEquals(5, new JtlParser().parse(results, "three runs").getMetadata().getTotalThreads(), "from the results file");
     }
 
+    /**
+     * Engines of 3 and 4 threads with a request every 10 s, the second one's always 5 s after the first one's. They read
+     * the busiest engine's 4, so the rule "fail above 6" passed, and the build with it.
+     */
+    @Test
+    void enginesWhoseRareRequestsNeverMeetAreAddedUp() throws Exception {
+        List<String> rows = new ArrayList<>(List.of("timeStamp,elapsed,label,responseCode,threadName,success,allThreads,Hostname"));
+        for (int i = 0; i < 180; i++) {
+            for (int thread = 1; thread <= 7; thread++) {
+                boolean first = thread <= 3;
+                rows.add((T + i * 10_000L + (first ? 0 : 5000)) + ",100,GET /a,200,Users 1-" + (first ? thread : thread - 3)
+                        + ",true," + (first ? "3,load-1" : "4,load-2"));
+            }
+        }
+        File results = Files.write(tmp.resolve("rare.jtl"), rows).toFile();
+        File rule = Files.writeString(tmp.resolve("not-more-than-six.json"), "{\"version\": \"1.0\", \"assertions\": [{\"id\": \"at-most-six\", "
+                + "\"target\": {\"scope\": \"overall\"}, \"metric\": \"maxThreads\", \"fail\": {\"gt\": 6}}]}").toFile();
+        File out = tmp.resolve("rare").toFile();
+        assertEquals(1, run("--run-data", jmeterRunData(results, "rare requests").getPath(), "--out", out.getPath(),
+                "--annotations", rule.getPath(), "--property", "webinsight.report.failonassert=true"), "the exit code: " + err());
+        assertEquals("FAIL", json(out).get("assertions").get(0).get("status").asText(), "fail gt 6");
+    }
+
     /** A small k6 run: one group pass with two requests, one failed. */
     private File k6RunData() throws IOException {
         File f = tmp.resolve("k6-run-data.jsonl").toFile();

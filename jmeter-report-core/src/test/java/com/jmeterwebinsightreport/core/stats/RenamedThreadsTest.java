@@ -389,6 +389,11 @@ class RenamedThreadsTest {
         // Read as a start, the last stamp of a 10 s request would be 10 s into the next run
         assertAsJMeterCounted("long requests, then short ones", runs(names, new int[]{5, 5, 1}, 1100, new long[]{10_000, 100}, true));
         assertAsJMeterCounted("the same, stamped at the start", runs(names, new int[]{5, 5, 1}, 1100, new long[]{10_000, 100}, false));
+        // A name that changes with every run: the runs take turns, as engines with rare requests do
+        String[] toAndFro = {"laptop", "laptop.office.example", "laptop", "laptop.office.example", "laptop",
+                "laptop.office.example", "laptop", "laptop.office.example", "laptop", "laptop.office.example"};
+        assertAsJMeterCounted("six short runs", runs(toAndFro, new int[]{3, 3, 3, 3, 3, 3}, 1100, new long[]{100}, false));
+        assertAsJMeterCounted("ten short runs", runs(toAndFro, new int[]{3, 2, 3, 1, 3, 3, 5, 3, 3, 4}, 2000, new long[]{100, 250}, false));
     }
 
     @Test

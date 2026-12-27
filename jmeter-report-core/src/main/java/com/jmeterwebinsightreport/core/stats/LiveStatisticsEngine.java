@@ -569,6 +569,7 @@ public class LiveStatisticsEngine {
         ActiveThreads.Total threads = activeThreads.total();
         metadata.setTotalThreads(threads.max);
         metadata.setTotalThreadsKnown(threads.known);
+        metadata.setComputersApart(threads.computersApart);
         /* One instant for both: the formatted text the JSON carries, and the ISO the page turns into
            the reader's zone (SF38). Millisecond precision, which every browser's Date.parse takes. */
         Instant generatedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
