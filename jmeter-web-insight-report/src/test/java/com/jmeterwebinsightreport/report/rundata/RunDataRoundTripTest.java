@@ -37,7 +37,12 @@ class RunDataRoundTripTest {
     @Test
     void aJtlAndItsRunDataGiveOneReport() throws Exception {
         List<String> differences = new ArrayList<>();
-        for (Map.Entry<String, File> e : BaselineInputs.jtls(tmp).entrySet()) {
+        Map<String, File> inputs = BaselineInputs.jtls(tmp);
+        // Rows whose request is another thread's (F-248)
+        for (String name : List.of("nesting-picture-redirected-parallel-downloads", "nesting-frame-in-a-transaction")) {
+            inputs.put(name, new File("../jmeter-report-core/src/test/resources/jtl/" + name + ".jtl"));
+        }
+        for (Map.Entry<String, File> e : inputs.entrySet()) {
             File runData = tmp.resolve(e.getKey() + "-run-data.jsonl.gz").toFile();
             JtlParser parser = new JtlParser();
             ReportData fromJtl;
