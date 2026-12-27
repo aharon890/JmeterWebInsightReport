@@ -387,10 +387,10 @@ file and is right in all of these cases:
 - **A run that ended while users were inside a transaction with a parent sample.** That happens when the test's time is up,
   after Stop or Shutdown, and when a thread stops itself after an error. When the transaction's last step before the end
   took 0 ms (a JSR223 or Debug Sampler), that step can count once more, for each user who was inside one, and no note says
-  so. A transaction inside another one that was stopped in its first pause, before any step, counts as one sample of 0 ms
-  too many. If the step had failed, its failure counts twice too, and the error rate is too high. You see it in Total Samples:
-  the report made during the run, or an Aggregate Report in the test plan, has the right total, and the `-g` report a few
-  more.
+  so. If the step had failed, its failure counts twice too, and the error rate is too high. A transaction inside another
+  one that was stopped in its first pause, before any step, counts as one sample of 0 ms too many. You see both in Total
+  Samples: the report made during the run, or an Aggregate Report in the test plan, has the right total, and the `-g`
+  report a few more.
 - **A sampler that the plan itself names like its request's next sub-result,** right after that request, can be read as
   one when it takes no more than a millisecond: `Login-0` of 0 ms after a `Login` of 0 ms, or `Login-2` of 1 ms after a
   `Login` with one redirect.
