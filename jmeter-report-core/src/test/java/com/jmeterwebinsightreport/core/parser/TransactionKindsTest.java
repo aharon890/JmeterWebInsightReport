@@ -133,6 +133,20 @@ class TransactionKindsTest {
     }
 
     @Test
+    void noneInWhichNothingRanTurnsItIntoARequest() {
+        aWholeVisit();
+        int buy = stoppedInside("Buy", "", 1040, 30);
+        int extras = transaction("Extras", 0, 1050, 0, 0, 0);
+        int pay = stoppedInside("Pay", "", 1050, 20);
+        row("TG 1-1", "Card", 1050, 20, 10);
+        kinds.done();
+        assertEquals(HOLDS_THE_REST, kinds.of(buy));
+        assertEquals(HOLDS_NOTHING, kinds.of(extras));
+        assertEquals(HOLDS_THE_REST, kinds.of(pay));
+        assertEquals(0, kinds.notKnown());
+    }
+
+    @Test
     void norDoesItNeedANameWhenJMeterGaveItNoEnd() {
         // No user ever finished it, but only a transaction can have the time 0 minus its start
         int pay = stoppedInside("Pay", "", 1_798_383_869_528L, -1_798_383_869_528L);

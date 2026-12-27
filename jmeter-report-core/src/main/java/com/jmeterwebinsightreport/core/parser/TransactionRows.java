@@ -250,8 +250,9 @@ final class TransactionRows {
                 && start >= stack.peekLast().realEnd) {
             stack.removeLast();
         }
-        // A finished transaction whose steps came before it is around the one that was cut off: it is written when it ends
-        boolean around = transactionRow && kind == TransactionKinds.Kind.HOLDS_NOTHING;
+        // A finished transaction whose steps came before it is around the one that was cut off: it is written when it ends.
+        // One in which nothing ran has no steps on either side, and its row comes here only as a part of the one cut off
+        boolean around = transactionRow && childrenIn(message) > 0 && kind == TransactionKinds.Kind.HOLDS_NOTHING;
         while (stack != null && !stack.isEmpty() && (around && stack.peekLast().left == UNTIL_ITS_THREAD_ENDS
                 || !stack.peekLast().hasAPlaceFor(start, realEnd, endsKnown))) {
             stack.removeLast();

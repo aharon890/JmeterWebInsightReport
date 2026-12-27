@@ -72,6 +72,8 @@ class TransactionsOfRealRunsTest {
         "ended-in-a-failed-step-of-0-ms, 8, 4",
         // Stopped in the pause before the first step of "Pay" in "Order" in "Visit": "Order" has a huge negative time
         "ended-before-its-first-step, 9, 0",
+        // "Browse" twice in a "Visit" that a failed step stopped, the first time with nothing to run: "0 samples in transaction"
+        "ended-beside-one-in-which-nothing-ran, 6, 2",
     })
     void theWholeRunIsWhatAListenerInThePlanReceived(String file, long samples, long errors)
             throws IOException, URISyntaxException {

@@ -147,6 +147,16 @@ class TransactionRowsTest {
     }
 
     @Test
+    void aTransactionInWhichNothingRanIsInsideTheOneThatWasCutOff() {
+        TransactionRows rows = new TransactionRows();
+        assertNull(stopped(rows, "Buy", "", 1000, 30, HOLDS_THE_REST));
+        assertEquals("Buy", stopped(rows, "Extras", tx(0, 0), 1010, 0, HOLDS_NOTHING), "it is around nothing");
+        assertEquals("Buy", stopped(rows, "Pay", "", 1010, 20, HOLDS_THE_REST));
+        assertEquals("Pay", stopped(rows, "Card", "OK", 1010, 20, HOLDS_NOTHING));
+        assertEquals("Pay", stopped(rows, "Extras", tx(0, 0), 1030, 0, HOLDS_NOTHING), "at the very end as well");
+    }
+
+    @Test
     void aTransactionAroundTheOneThatWasCutOffIsNoneOfItsSteps() {
         TransactionRows rows = new TransactionRows();
         assertNull(stopped(rows, "Buy", "", 1000, 30, HOLDS_THE_REST));
