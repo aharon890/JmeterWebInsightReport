@@ -3,8 +3,6 @@ package com.jmeterwebinsightreport.core.parser;
 import com.jmeterwebinsightreport.core.model.ReportData;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -114,71 +112,6 @@ class RealSamplesAreNeverStepsTest {
             fails(at + 61, 0, "Check");
         }
         theFileCounts(28, 4);
-    }
-
-    /**
-     * Two to four transactions in each other, none with a parent sample, around a step and often a pause, which JMeter
-     * counts among the N and gives no row. Where the step took 0 ms, the outer ones are read as steps of the inner one, a
-     * known gap: 2 of the 6 loops. No sampler after them is, and no transaction of the loops with a step of 1 ms.
-     */
-    @ParameterizedTest(name = "{0} transactions, {1} pauses, step passes: {2}, beside one with a parent sample: {3}")
-    @CsvSource({
-        "2, 0, true, false", "3, 0, false, false", "4, 0, true, false", "3, 0, true, true",
-        "2, 1, true, false", "3, 1, true, false", "4, 1, true, false", "4, 1, false, false",
-        "2, 1, true, true", "3, 1, false, true", "4, 1, true, true",
-        "2, 3, true, false", "3, 3, false, false", "4, 3, true, true",
-    })
-    void whenTransactionsWithoutAParentSampleLieAroundAStepOfNoTime(int levels, int pauses, boolean stepPasses,
-                                                                    boolean besideOneWithAParentSample) throws IOException {
-        for (int loop = 0; loop < 6; loop++) {
-            long at = loop * 1000L;
-            int step = loop % 3 == 0 ? 0 : 1;
-            int span = step + (pauses == 0 ? 1 : 20 * pauses);
-            if (besideOneWithAParentSample) {
-                transaction(at, 50, "Buy", 1);
-                passes(at, 50, "Pay");
-            }
-            row(at + 100, step, "Set token", "OK", stepPasses);
-            for (int level = 1; level <= levels; level++) {
-                transaction(at + 100, span, "Level " + level, 1 + pauses);
-            }
-            fails(at + 102 + span, 40, "Ship");
-            fails(at + 142 + span, 40, "Receipt");
-        }
-        int samples = 6 * (3 + levels + (besideOneWithAParentSample ? 1 : 0));
-        theFileCounts(samples - 2 * (levels - 1), stepPasses ? 12 : 18);
-    }
-
-    /** Level 1 is read as if it held Level 2 (the same gap), until Health, whose Ping certainly came before it. */
-    @Test
-    void whenATransactionRightAfterThemHadItsStepsBefore() throws IOException {
-        for (long at = 0; at < 4000; at += 1000) {
-            passes(at, 0, "Set token");
-            transaction(at, 20, "Level 1", 4);
-            transaction(at, 20, "Level 2", 4);
-            passes(at + 20, 1, "Ping");
-            transaction(at + 20, 1, "Health", 1);
-            fails(at + 21, 40, "Ship");
-            fails(at + 61, 40, "Receipt");
-        }
-        theFileCounts(28 - 4 * 2, 8);
-    }
-
-    /**
-     * {@code jmeter.save.saveservice.subresults=false} again. Flow, without a parent sample around Buy, which generates one,
-     * and Ship are read as Buy's steps, a known gap. Delivery, whose Ship came before it, shows that Buy is over.
-     */
-    @Test
-    void whenTheFileWasSavedWithoutSubResultsAndATransactionLiesAroundOneWithAParentSample() throws IOException {
-        for (long at = 0; at < 4000; at += 1000) {
-            transaction(at, 50, "Buy", 5);
-            transaction(at, 50, "Flow", 1);
-            fails(at + 50, 40, "Ship");
-            transaction(at + 50, 40, "Delivery", 1);
-            fails(at + 90, 40, "Receipt");
-            fails(at + 130, 40, "Bill");
-        }
-        theFileCounts(24 - 4 * 2, 12 - 4);
     }
 
     /** Flow, without a parent sample around Login, began a millisecond later than Login by another reading of the clock. */
