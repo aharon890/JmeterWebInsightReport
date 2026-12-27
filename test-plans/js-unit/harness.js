@@ -234,7 +234,8 @@ function emptyPageDocument() {
  * the page under test is the one the deployed plugin wrote. The working tree's when omitted.
  *
  * No localStorage, so nothing is restored and nothing persists: the page starts as the file it
- * shipped with, every time.
+ * shipped with, every time. `options.browser` is handed the page's globals before the script runs, for a test of
+ * a browser whose store is another way out of reach.
  *
  * `options.toasts`, when given, is an array every toast the page shows is pushed onto, as its text
  * (showToast's message) — what a Save or a drag SAID, which is a decision, not a drawing (L17).
@@ -256,6 +257,7 @@ function loadReportPage(chartData, script, options) {
         echarts: undefined
     };
     sandbox.globalThis = sandbox;
+    if (options && options.browser) options.browser(sandbox);
     vm.createContext(sandbox);
     vm.runInContext(source, sandbox, { filename: REPORT_JS });
     const WIR = sandbox.window.WIR;
