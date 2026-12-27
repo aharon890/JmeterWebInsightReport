@@ -73,6 +73,7 @@ class RunDataSchemaTest {
         s.latency = 12L;
         s.connect = 13L;
         s.threads = 1;
+        s.engine = "10.0.0.1:1099";
         s.url = "http://x/login";
         s.method = "POST";
         for (String part : ToolMeasures.TIMING_PARTS) {

@@ -320,7 +320,7 @@ public class ReportDataSerializer {
         overall.put("sentBytesPerSec", round2(m.getSentBytesPerSec()));
         overall.put("apdex", valueOrAbsent(m.getApdex()));
         overall.put("duration", round2(m.getDurationSeconds()));
-        overall.put("maxThreads", m.getMaxThreads());
+        overall.put("maxThreads", m.isMaxThreadsKnown() ? m.getMaxThreads() : null);
         exact(exact, "mean", m.getMean());
         exact(exact, "errorRate", m.getErrorRate());
         exact(exact, "duration", m.getDurationSeconds());

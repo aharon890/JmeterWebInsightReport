@@ -1,0 +1,16 @@
+{
+  "_comment": [
+    "G37: a run on two engines (F-290), -g over distributed.jtl, a real run of JMeter 5.6.3 with -R on two local ports:",
+    "engines of 3 and 4 threads, together for 3 seconds. JMeter's allThreads column holds each engine's own count, so",
+    "its highest number is 4 and the run's is 7. The rules sit on 7: the busiest engine alone fails the first one."
+  ],
+  "version": "1.0",
+  "assertions": [
+    { "id": "load-applied", "description": "7 threads ran, not below 7: PASS",
+      "target": { "scope": "overall" }, "metric": "maxThreads", "fail": { "lt": 7 } },
+    { "id": "load-not-above", "description": "7 is not above 7: PASS",
+      "target": { "scope": "overall" }, "metric": "maxThreads", "fail": { "gt": 7 } },
+    { "id": "load-on-the-limit", "description": "7 is on gte 7: FAIL",
+      "target": { "scope": "overall" }, "metric": "maxThreads", "fail": { "gte": 7 } }
+  ]
+}

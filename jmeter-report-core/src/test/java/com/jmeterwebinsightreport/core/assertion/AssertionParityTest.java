@@ -148,6 +148,7 @@ class AssertionParityTest {
         meta.setTestName("Parity");
         meta.setDurationMillis(root.get("metadata").get("durationMillis").asLong());
         meta.setTotalThreads(root.get("metadata").get("totalThreads").asInt());
+        meta.setTotalThreadsKnown(!root.get("metadata").get("totalThreads").isNull());
         data.setMetadata(meta);
 
         attachExtraPercentiles(data, root);
@@ -246,6 +247,14 @@ class AssertionParityTest {
     Stream<DynamicTest> everyMixedNameRunVectorProducesTheDeclaredStatus() throws IOException {
         JsonNode run = vectors().get("mixedNameRun");
         assertTrue(run.get("cases").size() >= 2, "the mixed-name run's cases are gone");
+        return caseTests(run.get("cases"), reportData(run));
+    }
+
+    /** The third run's cases: several engines the data does not tell apart (enginesNotToldApartRun). */
+    @TestFactory
+    Stream<DynamicTest> everyVectorOfEnginesNotToldApartProducesTheDeclaredStatus() throws IOException {
+        JsonNode run = vectors().get("enginesNotToldApartRun");
+        assertTrue(run.get("cases").size() >= 2, "the cases of the engines not told apart are gone");
         return caseTests(run.get("cases"), reportData(run));
     }
 

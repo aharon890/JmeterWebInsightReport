@@ -54,7 +54,7 @@ run carries a check, a threshold and a counter, adds a `demo` tab after Server. 
 
 | Field | Required | Meaning |
 |---|---|---|
-| `formatVersion` | yes | `"1.1"` from Web Insight Report 4.6.0 (`"1.0"` before). A 1.x reader reads any 1.x file, and skips a field it does not know. |
+| `formatVersion` | yes | `"1.2"` after Web Insight Report 5.2.1, `"1.1"` from 4.6.0 (`"1.0"` before). A 1.x reader reads any 1.x file, and skips a field it does not know. |
 | `tool.name` | yes | The tool, lower case: `jmeter`, `k6`, `demo`. It names the tool's tab and decides the page's words. |
 | `tool.version` | no | Shown in the header beside the tool's name. |
 | `testName` | yes | The report title. The run's identity, `runId`, hashes it, so a different `webinsight.report.title` is refused. |
@@ -80,6 +80,7 @@ run carries a check, a threshold and a counter, adds a `demo` tab after Server. 
 | `topLevel` | no | Whether a listener in the test plan received it on its own. Default: true when it has no `parent`. |
 | `samples`, `errors` | no | JMeter's statistical rows. Default 1, and 1 error for a failed sample. |
 | `bytes`, `sentBytes`, `latency`, `connect`, `threads`, `url`, `method` | no | As JMeter records them. |
+| `engine` | no | Since 1.2. The engine that ran it, in a run on several: JMeter's remote host, or a results file's `Hostname` column. `threads` counts that engine's threads, and the report adds the engines up. |
 | `timings` | no | The tool's timing parts in ms, to the hundredth: `blocked`, `connecting`, `tlsHandshaking`, `sending`, `waiting`, `receiving`. Shown on the tool's tab. |
 | `responseBody` | no | A failed sample's body, exactly as the report carries it: failed samples only, cut at `webinsight.error.body.maxsize`. |
 

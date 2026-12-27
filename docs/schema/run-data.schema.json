@@ -94,7 +94,8 @@
         "sentBytes": {"type": "integer", "minimum": 0},
         "latency": {"type": "integer"},
         "connect": {"type": "integer"},
-        "threads": {"description": "Active threads when it ended (JMeter's allThreads).", "type": "integer", "minimum": 0},
+        "threads": {"description": "Active threads when it ended (JMeter's allThreads), in the engine that ran it.", "type": "integer", "minimum": 0},
+        "engine": {"description": "Since 1.2, optional: the engine that ran it, in a run on several (JMeter's remote host, or a results file's Hostname column). The threads of the engines are added up.", "type": "string"},
         "url": {"type": "string"},
         "method": {"type": "string"},
         "timings": {

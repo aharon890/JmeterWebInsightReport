@@ -60,8 +60,13 @@ public final class RunSample {
     public Long sentBytes;
     public Long latency;
     public Long connect;
-    /** Active threads when it ended. Null: none reported, and the engine is not told. */
+    /** Active threads when it ended, in the engine that ran it. Null: none reported, and the statistics are not told. */
     public Integer threads;
+    /**
+     * The engine that ran it, in a run on several: the remote host as JMeter's controller names it, or a results file's
+     * Hostname column. Null: one engine, or not known.
+     */
+    public String engine;
     public String url;
     public String method;
     /**

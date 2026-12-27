@@ -332,6 +332,7 @@ public final class RunDataReader {
         s.latency = longOrNull(r, "latency");
         s.connect = longOrNull(r, "connect");
         s.threads = r.hasNonNull("threads") ? r.get("threads").asInt() : null;
+        s.engine = text(r, "engine");
         s.url = text(r, "url");
         s.method = text(r, "method");
         JsonNode timings = r.get("timings");

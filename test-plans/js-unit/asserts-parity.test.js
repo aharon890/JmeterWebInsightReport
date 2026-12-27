@@ -98,11 +98,13 @@ const payload = payloadFrom(VECTORS);
 let failed = 0;
 let ran = 0;
 
-/* The vectors' run, and the second one where a name runs both on its own and inside a transaction:
-   AssertionParityTest runs both, each over its own run. */
+/* The vectors' run, a second one where a name runs both on its own and inside a transaction, and a third whose
+   engines are not told apart: AssertionParityTest runs all three, each over its own run. */
 const runs = [
     { cases: VECTORS.cases, payload: payload, prefix: '' },
     { cases: VECTORS.mixedNameRun.cases, payload: payloadFrom(VECTORS.mixedNameRun), prefix: 'mixed-name run: ' },
+    { cases: VECTORS.enginesNotToldApartRun.cases, payload: payloadFrom(VECTORS.enginesNotToldApartRun),
+        prefix: 'engines not told apart: ' },
 ];
 for (const run of runs) for (const c of run.cases) {
     const payload = run.payload;   // eslint-disable-line no-shadow

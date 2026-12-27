@@ -47,6 +47,7 @@ public final class OverallMetrics {
     private final long apdexSamples;
     private final double durationSeconds;
     private final int maxThreads;
+    private final boolean maxThreadsKnown;
     private final PercentileSource percentiles;
     /** The fastest and slowest sample of the run, 0 with no sample: the Σ Total row's Min and Max. */
     private final double min;
@@ -56,6 +57,7 @@ public final class OverallMetrics {
                            double median, double p90, double p95, double p99, double throughput,
                            double receivedBytesPerSec, double sentBytesPerSec,
                            double apdex, long apdexSamples, double durationSeconds, int maxThreads,
+                           boolean maxThreadsKnown,
                            PercentileSource percentiles, double min, double max) {
         this.totalSamples = totalSamples;
         this.totalErrors = totalErrors;
@@ -72,6 +74,7 @@ public final class OverallMetrics {
         this.apdexSamples = apdexSamples;
         this.durationSeconds = durationSeconds;
         this.maxThreads = maxThreads;
+        this.maxThreadsKnown = maxThreadsKnown;
         this.percentiles = percentiles;
         this.min = min;
         this.max = max;
@@ -186,6 +189,7 @@ public final class OverallMetrics {
                 apdexSamples,
                 durationSeconds,
                 meta != null ? meta.getTotalThreads() : 0,
+                meta == null || meta.isTotalThreadsKnown(),
                 data.overallPercentileSource(),
                 min == Double.POSITIVE_INFINITY ? 0 : min, max);
     }
@@ -256,6 +260,8 @@ public final class OverallMetrics {
     public long getApdexSamples() { return apdexSamples; }
     public double getDurationSeconds() { return durationSeconds; }
     public int getMaxThreads() { return maxThreads; }
+    /** False when the run's engines could not be told apart ({@link TestMetadata#isTotalThreadsKnown()}). */
+    public boolean isMaxThreadsKnown() { return maxThreadsKnown; }
     public double getMin() { return min; }
     public double getMax() { return max; }
 }

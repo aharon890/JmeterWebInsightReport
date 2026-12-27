@@ -7,7 +7,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -85,7 +84,7 @@ public class LiveStatisticsEngine {
     /** Failed requests seen — every error but a transaction's own: the detail records' population.
      *  Guarded by the {@code errorRecords} monitor. */
     private long requestErrorsSeen;
-    private final AtomicInteger maxActiveThreads = new AtomicInteger();
+    private final ActiveThreads activeThreads = new ActiveThreads();
     private final AtomicLong firstTimestamp = new AtomicLong(Long.MAX_VALUE);
     private final AtomicLong lastTimestamp = new AtomicLong(Long.MIN_VALUE);
     /** End of the last sample (start + elapsed). The per-sampler throughput window ends
@@ -379,17 +378,30 @@ public class LiveStatisticsEngine {
     }
 
     /**
-     * Update the max active threads seen, in the second of {@code timestamp}: the sample's end
-     * ({@link #endOf}), where JMeter's Active Threads Over Time keys it (T7).
+     * The whole run's active threads at {@code timestamp}, from a tool that reports them itself (k6's users). A
+     * JMeter sample carries its own engine's: {@link #recordThreads}.
      */
-    public void updateActiveThreads(int activeThreads, long timestamp) {
-        maxActiveThreads.updateAndGet(current -> Math.max(current, activeThreads));
-        // computeIfAbsent, not get: only pre-existing buckets were updated, so any caller
-        // ordering where the thread count arrives before the sample — or a timestamp landing
-        // in the next second — silently lost the per-bucket value.
-        long bucketKey = timestamp / 1000 * 1000;
-        timeBuckets.computeIfAbsent(bucketKey, TimeBucketAggregator::new)
-                .updateActiveThreads(activeThreads);
+    public void updateActiveThreads(int threads, long timestamp) {
+        activeThreads.report(threads, timestamp);
+        keepSecondOf(timestamp);
+    }
+
+    /**
+     * The threads active in the engine that ran a sample, in the second the sample ended ({@link #endOf}), where
+     * JMeter's Active Threads Over Time keys it (T7). The engines of a distributed run are added up
+     * ({@link ActiveThreads}).
+     *
+     * @param threadName the thread's name as JMeter gives it, a remote engine's host in front, or null
+     * @param engine the engine that ran it, as far as the producer knows, or null
+     */
+    public void recordThreads(int threads, long start, long end, String threadName, String engine) {
+        activeThreads.add(threads, start, end, threadName, engine);
+        keepSecondOf(end);
+    }
+
+    /** A thread count can arrive before its sample, or land in a second of its own: that second is in the series. */
+    private void keepSecondOf(long timestamp) {
+        timeBuckets.computeIfAbsent(ActiveThreads.secondOf(timestamp), TimeBucketAggregator::new);
     }
 
     /**
@@ -476,9 +488,13 @@ public class LiveStatisticsEngine {
      * pooled by sample as they arrived ({@link TimeBucketAggregator}).
      */
     public List<TimeSeriesBucket> getTimeSeries() {
+        return timeSeries(activeThreads.total());
+    }
+
+    private List<TimeSeriesBucket> timeSeries(ActiveThreads.Total threads) {
         return timeBuckets.entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
-                .map(e -> e.getValue().toBucket())
+                .map(e -> e.getValue().toBucket(threads.bySecond.getOrDefault(e.getKey(), 0)))
                 .collect(Collectors.toList());
     }
 
@@ -536,7 +552,9 @@ public class LiveStatisticsEngine {
         }
         metadata.setTotalSamples(totalSamples.get());
         metadata.setTotalErrors(totalErrors.get());
-        metadata.setTotalThreads(maxActiveThreads.get());
+        ActiveThreads.Total threads = activeThreads.total();
+        metadata.setTotalThreads(threads.max);
+        metadata.setTotalThreadsKnown(threads.known);
         /* One instant for both: the formatted text the JSON carries, and the ISO the page turns into
            the reader's zone (SF38). Millisecond precision, which every browser's Date.parse takes. */
         Instant generatedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
@@ -555,7 +573,7 @@ public class LiveStatisticsEngine {
         data.setWholeRun(wholeRun.toStatistics(apdexThresholds));
 
         // Time series
-        data.setTimeSeries(getTimeSeries());
+        data.setTimeSeries(timeSeries(threads));
 
         // Error records
         data.setErrorRecords(getErrorRecords());
@@ -831,7 +849,7 @@ public class LiveStatisticsEngine {
         synchronized (errorRecords) {
             requestErrorsSeen = 0;
         }
-        maxActiveThreads.set(0);
+        activeThreads.clear();
         firstTimestamp.set(Long.MAX_VALUE);
         lastTimestamp.set(Long.MIN_VALUE);
         lastSampleEnd.set(Long.MIN_VALUE);

@@ -2,6 +2,9 @@ package com.jmeterwebinsightreport.report.listener;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jmeterwebinsightreport.core.model.ReportData;
+import com.jmeterwebinsightreport.core.model.TimeSeriesBucket;
+import com.jmeterwebinsightreport.report.exporter.ReportRebuild;
 import com.jmeterwebinsightreport.report.generator.NonZeroExit;
 import org.apache.jmeter.JMeter;
 import org.apache.jmeter.engine.TreeCloner;
@@ -30,6 +33,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
@@ -114,6 +119,8 @@ class DistributedRunTest {
         final String host;
         final HashTree plan;
         final List<WebInsightReportListener> listeners = new ArrayList<>();
+        /** What a script of the plan names its threads, or null. */
+        String rename;
 
         /** {@code ClientJMeterEngine.configure} */
         Engine(String host, HashTree tree) {
@@ -149,6 +156,24 @@ class DistributedRunTest {
                 listeners.forEach(l -> l.sampleOccurred(new SampleEvent(result, "Users")));
             }
             return this;
+        }
+
+        /** The rows of a results file that this engine's threads wrote, as the samples its copy received. */
+        void receives(List<String> rows) {
+            for (String row : rows) {
+                String[] cells = row.split(",", -1);
+                if (cells[5].startsWith(host + "-")) {
+                    SampleResult result = SampleResult.createTestSample(Long.parseLong(cells[0]),
+                            Long.parseLong(cells[0]) + Long.parseLong(cells[1]));
+                    result.setSampleLabel(cells[2]);
+                    result.setResponseCode(cells[3]);
+                    result.setThreadName(rename != null ? rename : cells[5]);
+                    result.setSuccessful(Boolean.parseBoolean(cells[7]));
+                    result.setGroupThreads(Integer.parseInt(cells[11]));
+                    result.setAllThreads(Integer.parseInt(cells[12]));
+                    listeners.forEach(l -> l.sampleOccurred(new SampleEvent(result, "Users")));
+                }
+            }
         }
 
         void ends() {
@@ -462,6 +487,89 @@ class DistributedRunTest {
                 Files.newInputStream(work.resolve("report-run-data.jsonl.gz"))), StandardCharsets.UTF_8))) {
             assertEquals(8, read.lines().filter(line -> line.contains("\"type\":\"sample\"")).count());
         }
+    }
+
+    /**
+     * F-290: engines of 3 and 4 threads are a run of 7, whichever way its report is made. The rows are a real run's
+     * ({@code test-plans/goldens/distributed.jtl}): each has its own engine's count, 4 at most.
+     */
+    @Test
+    void everyReportOfTheRunCountsTheThreadsOfAllItsEngines() throws IOException {
+        List<String> rows = Files.readAllLines(Path.of("../test-plans/goldens/distributed.jtl"));
+        Path rules = Path.of("../test-plans/goldens/gate-distributed.json").toAbsolutePath();
+        Map<String, String> given = Map.of("webinsight.report.rundata", "true", "webinsight.report.junit", "true",
+                "webinsight.report.annotations", rules.toString());
+        given.forEach(JMeterUtils::setProperty);
+        WebInsightReportListener shown = listener("report.html");
+        shown.setFilename(work.resolve("results.jtl").toString());
+        try {
+            HashTree plan = planOf(shown);
+            Engine three = new Engine("127.0.0.1:47301", plan);
+            Engine four = new Engine("127.0.0.1:47311", plan);
+            three.turnedOn().starts();
+            four.turnedOn().starts();
+            // One engine's samples after the other's: the controller receives them in batches, in no order
+            four.receives(rows);
+            three.receives(rows);
+            three.ends();
+            four.ends();
+        } finally {
+            given.keySet().forEach(name -> JMeterUtils.getJMeterProperties().remove(name));
+        }
+
+        assertSamples("report.json", 210, 0);
+        JsonNode asserts = summary("report.json").get("assertions");
+        assertEquals(List.of("PASS", "PASS", "FAIL"),
+                List.of(asserts.get(0).get("status").asText(), asserts.get(1).get("status").asText(),
+                        asserts.get(2).get("status").asText()), "on fail lt 7, gt 7 and gte 7");
+        assertEquals(7, asserts.get(2).path("attainment").path("actual").asInt(), "the CI/CD JSON's number");
+        assertTrue(Files.readString(work.resolve("report.xml")).contains("maxThreads"), "the JUnit XML's failure");
+        String html = Files.readString(work.resolve("report.html"));
+        assertTrue(html.contains("<div class=\"card-value\">7</div>"), "the Max Threads card");
+        assertTrue(html.replace("\\\"", "\"").contains("\"maxThreads\":7,"), "the page's own judge");
+
+        // The same run rebuilt: from the results file, as jmeter -g and the Rebuild button do, and from run data
+        Function<String, String> settings = name -> null;
+        ReportData results = ReportRebuild.parse(work.resolve("results.jtl").toFile(),
+                ReportRebuild.configuration(work.toFile(), settings), settings);
+        ReportData runData = ReportRebuild.parseRunData(work.resolve("report-run-data.jsonl.gz").toFile(),
+                ReportRebuild.configuration(work.toFile(), settings), settings);
+        assertEquals(7, results.getMetadata().getTotalThreads(), "from the results file");
+        assertEquals(7, runData.getMetadata().getTotalThreads(), "from run data");
+        assertEquals(List.of(7, 7, 7), threads(results).subList(0, 3), "the line, second by second");
+        assertEquals(threads(results), threads(runData));
+        assertTrue(html.replace("\\\"", "\"").contains("\"activeThreads\":" + threads(results).toString().replace(" ", "")),
+                "the page draws " + threads(results));
+    }
+
+    /** The listener knows which engine sent a sample, so it needs no names, and its run data says it too. */
+    @Test
+    void enginesWhoseThreadsAScriptRenamedAreStillCounted() throws IOException {
+        List<String> rows = Files.readAllLines(Path.of("../test-plans/goldens/distributed.jtl"));
+        JMeterUtils.setProperty("webinsight.report.rundata", "true");
+        try {
+            HashTree plan = planOf(listener("report.html"));
+            Engine three = new Engine("127.0.0.1:47301", plan);
+            Engine four = new Engine("127.0.0.1:47311", plan);
+            three.rename = "alice";
+            four.rename = "bob";
+            three.turnedOn().starts();
+            four.turnedOn().starts();
+            three.receives(rows);
+            four.receives(rows);
+            three.ends();
+            four.ends();
+        } finally {
+            JMeterUtils.getJMeterProperties().remove("webinsight.report.rundata");
+        }
+        assertTrue(Files.readString(work.resolve("report.html")).contains("<div class=\"card-value\">7</div>"), "the Max Threads card");
+        ReportData runData = ReportRebuild.parseRunData(work.resolve("report-run-data.jsonl.gz").toFile(),
+                ReportRebuild.configuration(work.toFile(), name -> null), name -> null);
+        assertEquals(7, runData.getMetadata().getTotalThreads(), "from run data");
+    }
+
+    private static List<Integer> threads(ReportData data) {
+        return data.getTimeSeries().stream().map(TimeSeriesBucket::getActiveThreads).collect(Collectors.toList());
     }
 
     /** A results filename that is a function: a new value on every read, as {@code ${__time(HHmmssSSS)}} would be. */

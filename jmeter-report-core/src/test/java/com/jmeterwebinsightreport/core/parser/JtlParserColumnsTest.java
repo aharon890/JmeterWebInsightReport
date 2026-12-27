@@ -32,10 +32,10 @@ class JtlParserColumnsTest {
 
     private static final List<String> COLUMNS = Arrays.asList("timeStamp", "elapsed", "label", "responseCode", "responseMessage",
             "threadName", "success", "failureMessage", "bytes", "sentBytes", "grpThreads", "allThreads", "URL", "Latency",
-            "IdleTime", "Connect", "SampleCount", "ErrorCount");
+            "IdleTime", "Connect", "SampleCount", "ErrorCount", "Hostname");
     private static final List<String> ROW = Arrays.asList("1700000000000", "250", "GET /a", "503", "Service Unavailable",
             "Users 1-7", "false", "expected 200", "4096", "321", "3", "5", "https://shop.example/a", "120",
-            "40", "15", "6", "2");
+            "40", "15", "6", "2", "load-1");
 
     @TempDir
     Path tempDir;
@@ -91,6 +91,7 @@ class JtlParserColumnsTest {
             assertEquals(15L, s.connect, at);
             assertEquals(6, s.samples, at);
             assertEquals(2L, s.errors, at);
+            assertEquals("load-1", s.engine, at);
         }
     }
 

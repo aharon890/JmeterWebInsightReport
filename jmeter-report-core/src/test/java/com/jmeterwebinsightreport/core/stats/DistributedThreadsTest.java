@@ -1,0 +1,312 @@
+package com.jmeterwebinsightreport.core.stats;
+
+import com.jmeterwebinsightreport.core.assertion.AssertionEvaluator;
+import com.jmeterwebinsightreport.core.assertion.AssertionRule;
+import com.jmeterwebinsightreport.core.assertion.AssertionStatus;
+import com.jmeterwebinsightreport.core.assertion.AssertionTarget;
+import com.jmeterwebinsightreport.core.assertion.NotJudged;
+import com.jmeterwebinsightreport.core.assertion.Predicate;
+import com.jmeterwebinsightreport.core.assertion.RuleResult;
+import com.jmeterwebinsightreport.core.comparison.BaselineReader;
+import com.jmeterwebinsightreport.core.model.ReportData;
+import com.jmeterwebinsightreport.core.model.TimeSeriesBucket;
+import com.jmeterwebinsightreport.core.parser.JtlParser;
+import com.jmeterwebinsightreport.core.rundata.RunDataWriter;
+import com.jmeterwebinsightreport.core.rundata.RunHeader;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.TreeMap;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/**
+ * The threads of a run on several engines are the threads of all of them together.
+ *
+ * <p>JMeter's {@code allThreads} is a counter inside one JVM, so a remote engine's row carries that engine's threads
+ * alone, and the engine is known by the name in front of its threads' names ({@code -R host1:port,host2} gives
+ * {@code host1:port-Users 1-1}), or by the Hostname column where it was saved. The rows here have the form JMeter 5.6.3
+ * writes; test-plans/goldens/distributed.jtl is a real run of two engines.
+ */
+class DistributedThreadsTest {
+
+    private static final long T0 = 1_700_000_000_000L;
+
+    @TempDir
+    Path tempDir;
+    private Path lastFile;
+
+    /** A results file, row by row. */
+    private static final class Rows {
+        final List<String> rows = new ArrayList<>();
+
+        /**
+         * A group of one engine, each thread sampling without a pause.
+         *
+         * @param all the engine's own threads, every group of it together: the allThreads column
+         */
+        Rows group(String host, String group, int number, int threads, int all, long from, long to, long elapsed) {
+            for (int thread = 1; thread <= threads; thread++) {
+                for (long at = from; at + elapsed <= to; at += elapsed) {
+                    row(host, group + " " + number + "-" + thread, threads, all, at, elapsed);
+                }
+            }
+            return this;
+        }
+
+        Rows row(String host, String thread, int grp, int all, long at, long elapsed) {
+            rows.add(String.join(",", String.valueOf(T0 + at), String.valueOf(elapsed), "GET /a", "200", "OK",
+                    (host.isEmpty() ? "" : host + "-") + thread, "true", String.valueOf(grp), String.valueOf(all)));
+            return this;
+        }
+    }
+
+    private ReportData read(Rows rows) throws IOException {
+        return read("", rows.rows);
+    }
+
+    private ReportData read(String moreColumns, List<String> rows) throws IOException {
+        List<String> lines = new ArrayList<>();
+        lines.add("timeStamp,elapsed,label,responseCode,responseMessage,threadName,success,grpThreads,allThreads" + moreColumns);
+        lines.addAll(rows);
+        Path file = Files.createTempFile(tempDir, "run", ".jtl");
+        Files.write(file, lines, StandardCharsets.UTF_8);
+        lastFile = file;
+        return new JtlParser().parse(file.toFile(), "threads");
+    }
+
+    /** The line, by the second from the start of the run. */
+    private static Map<Long, Integer> line(ReportData data) {
+        Map<Long, Integer> line = new TreeMap<>();
+        for (TimeSeriesBucket b : data.getTimeSeries()) {
+            line.put((b.getTimestamp().toEpochMilli() - T0) / 1000, b.getActiveThreads());
+        }
+        return line;
+    }
+
+    private static RuleResult judged(ReportData data, Predicate.Op op, double limit) {
+        AssertionRule rule = AssertionRule.builder(AssertionTarget.overall(), "maxThreads").id("load")
+                .fail(Predicate.of(op, limit)).build();
+        return new AssertionEvaluator().evaluate(Collections.singletonList(rule), data).ruleResults().get(0);
+    }
+
+    private static void assertThreads(int expected, ReportData data) {
+        assertEquals(expected, data.getMetadata().getTotalThreads(), "Max Threads");
+        assertEquals(expected, line(data).values().stream().mapToInt(Integer::intValue).max().orElse(0), "the line's highest point");
+        assertEquals(AssertionStatus.PASS, judged(data, Predicate.Op.LT, expected).status(), "fail below " + expected);
+        assertEquals(AssertionStatus.FAIL, judged(data, Predicate.Op.GTE, expected).status(), "fail from " + expected);
+    }
+
+    // ---- engines told apart ----
+
+    @Test
+    void twoEnginesCountTogether() throws IOException {
+        assertThreads(7, read(new Rows()
+                .group("10.0.0.1:1099", "Alpha", 1, 2, 3, 0, 4000, 100).group("10.0.0.1:1099", "Beta", 2, 1, 3, 20, 4000, 100)
+                .group("10.0.0.2:1099", "Alpha", 1, 3, 4, 80, 4100, 100).group("10.0.0.2:1099", "Beta", 2, 1, 4, 90, 4100, 100)));
+    }
+
+    @Test
+    void anEngineGivenWithoutAPortCountsToo() throws IOException {
+        // -R load-1,load-2: the port is in the thread's name only where the tester gave one
+        assertThreads(24, read(new Rows()
+                .group("load-1", "Browse & Search Users", 1, 12, 12, 0, 3000, 200)
+                .group("load-2", "Browse & Search Users", 1, 12, 12, 50, 3000, 200)));
+    }
+
+    @Test
+    void twoEnginesOnOneMachineAreToldApartByTheirPorts() throws IOException {
+        List<String> rows = new ArrayList<>();
+        new Rows().group("127.0.0.1:1099", "Users", 1, 2, 2, 0, 3000, 100)
+                .group("127.0.0.1:1100", "Users", 1, 2, 2, 30, 3000, 100).rows.forEach(r -> rows.add(r + ",one-machine"));
+        assertThreads(4, read(",Hostname", rows));
+    }
+
+    @Test
+    void theHostnameColumnTellsEnginesApartWhereTheNamesDoNot() throws IOException {
+        // Results files of two computers put together: the same thread names in both
+        List<String> rows = new ArrayList<>();
+        new Rows().group("", "Users", 1, 3, 3, 0, 3000, 100).rows.forEach(r -> rows.add(r + ",computer-1"));
+        new Rows().group("", "Users", 1, 5, 5, 40, 3000, 100).rows.forEach(r -> rows.add(r + ",computer-2"));
+        ReportData data = read(",Hostname", rows);
+        assertThreads(8, data);
+
+        // and a report rebuilt from the run's run data, which carries each sample's engine
+        File runData = tempDir.resolve("run-data.jsonl").toFile();
+        JtlParser parser = new JtlParser();
+        try (RunDataWriter writer = new RunDataWriter(runData, new RunHeader(RunHeader.TOOL_JMETER, null, "threads"))) {
+            parser.setSampleTap(s -> {
+                try {
+                    writer.sample(s);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
+            parser.parse(lastFile.toFile(), "threads");
+        }
+        ReportData rebuilt = BaselineReader.read(runData);
+        assertThreads(8, rebuilt);
+        assertEquals(line(data), line(rebuilt));
+    }
+
+    @Test
+    void enginesWhoseNamesShareTheirLastPartAreEachCounted() throws IOException {
+        Rows rows = new Rows();
+        for (String host : new String[]{"eu-1", "eu-2", "us-1", "us-2"}) {
+            rows.group(host, "Users", 1, 2, 3, 0, 3000, 100).group(host, "Buyers", 2, 1, 3, 0, 3000, 100);
+        }
+        assertThreads(12, read(rows));
+    }
+
+    @Test
+    void groupsWhoseNamesShareTheirLastPartAreNotEnginesOfTheirOwn() throws IOException {
+        // The thread group of the set up is number 1, and so is the first of the test itself
+        for (String[] groups : new String[][]{{"setup-shop", "browse-shop", "buy-shop"},
+                {"Set up - Shop", "Browse - Shop", "Buy - Shop"}}) {
+            Rows rows = new Rows();
+            for (String host : new String[]{"10.0.0.1", "10.0.0.2"}) {
+                rows.group(host, groups[0], 1, 1, 1, 0, 1000, 100)
+                        .group(host, groups[1], 1, 2, 5, 1000, 4000, 100).group(host, groups[2], 2, 3, 5, 1000, 4000, 100);
+            }
+            assertThreads(10, read(rows));
+            // and with one engine lost in the set up, whose other groups have no second name to compare
+            rows = new Rows().group("10.0.0.2", groups[0], 1, 1, 1, 0, 500, 100).group("10.0.0.1", groups[0], 1, 1, 1, 0, 1000, 100)
+                    .group("10.0.0.1", groups[1], 1, 2, 5, 1000, 4000, 100).group("10.0.0.1", groups[2], 2, 3, 5, 1000, 4000, 100);
+            assertThreads(5, read(rows));
+        }
+    }
+
+    @Test
+    void oneFastRequestOnEachEngineIsEnough() throws IOException {
+        assertThreads(2, read(new Rows().row("load-1", "Users 1-1", 1, 1, 0, 40).row("load-2", "Users 1-1", 1, 1, 30, 40)));
+    }
+
+    // ---- engines that do not run side by side all the time ----
+
+    @Test
+    void anEngineCountsFromItsFirstSampleToItsLast() throws IOException {
+        ReportData data = read(new Rows()
+                .group("10.0.0.1:1099", "Users", 1, 3, 3, 0, 8000, 100)
+                .group("10.0.0.2:1099", "Users", 1, 4, 4, 3000, 11_000, 100));
+        assertThreads(7, data);
+        Map<Long, Integer> line = line(data);
+        assertEquals(3, line.get(1L), "the first engine alone");
+        assertEquals(7, line.get(5L), "both");
+        assertEquals(4, line.get(9L), "the first engine is done, or dead: its rows stop");
+    }
+
+    @Test
+    void anEngineThatStartsWhereAnotherOneEndedIsNotAddedToIt() throws IOException {
+        List<String> rows = new ArrayList<>();
+        new Rows().group("", "Users", 1, 3, 3, 0, 2500, 100).rows.forEach(r -> rows.add(r + ",computer-1"));
+        new Rows().group("", "Users", 1, 4, 4, 2500, 5000, 100).rows.forEach(r -> rows.add(r + ",computer-2"));
+        ReportData data = read(",Hostname", rows);
+        assertThreads(4, data);
+        assertEquals(4, line(data).get(2L), "both ran in this second, and never at once");
+    }
+
+    @Test
+    void anEngineThatSendsNothingForAWhileStillCounts() throws IOException {
+        ReportData data = read(new Rows()
+                .group("10.0.0.1:1099", "Users", 1, 3, 3, 0, 10_000, 100)
+                .group("10.0.0.2:1099", "Users", 1, 4, 4, 0, 1000, 500).group("10.0.0.2:1099", "Users", 1, 4, 4, 9000, 10_000, 500));
+        assertThreads(7, data);
+        assertEquals(Collections.nCopies(10, 7), new ArrayList<>(line(data).values()).subList(0, 10));
+    }
+
+    @Test
+    void oneLongRequestAThreadIsEnough() throws IOException {
+        // Each engine's only rows end at another time than the other's, while both ran side by side
+        Rows rows = new Rows();
+        for (int thread = 1; thread <= 3; thread++) {
+            rows.row("10.0.0.1:1099", "Users 1-" + thread, 3, 3, 0, 5000 + thread);
+        }
+        for (int thread = 1; thread <= 4; thread++) {
+            rows.row("10.0.0.2:1099", "Users 1-" + thread, 4, 4, 200, 7000 + thread);
+        }
+        assertThreads(7, read(rows));
+    }
+
+    @Test
+    void theHighestCountsOfTwoEnginesAtDifferentTimesAreNotAddedUp() throws IOException {
+        // An engine's count goes up and down in one second: 5 and 1, then 1 and 5, never 10
+        Rows rows = new Rows();
+        for (int second = 0; second < 3; second++) {
+            for (int tenth = 0; tenth < 10; tenth++) {
+                int first = tenth < 5 ? 5 : 1;
+                rows.row("10.0.0.1:1099", "Users 1-1", first, first, second * 1000 + tenth * 100, 50);
+                rows.row("10.0.0.2:1099", "Users 1-1", 6 - first, 6 - first, second * 1000 + tenth * 100, 50);
+            }
+        }
+        assertThreads(6, read(rows));
+    }
+
+    @Test
+    void theOrderTheRowsArriveInDoesNotMatter() throws IOException {
+        Rows rows = new Rows()
+                .group("10.0.0.1:1099", "Users", 1, 3, 3, 0, 4000, 170).group("10.0.0.1:1099", "Users", 1, 2, 2, 4000, 6000, 130)
+                .group("10.0.0.2:1099", "Users", 1, 4, 4, 1500, 7000, 230);
+        ReportData inOrder = read(rows);
+        assertThreads(7, inOrder);
+        Collections.shuffle(rows.rows, new Random(290));
+        ReportData shuffled = read(rows);
+        assertEquals(line(inOrder), line(shuffled));
+        assertEquals(inOrder.getMetadata().getTotalThreads(), shuffled.getMetadata().getTotalThreads());
+    }
+
+    // ---- one engine ----
+
+    @Test
+    void oneEngineReadsItsOwnCountWhateverItsGroupsAreCalled() throws IOException {
+        assertThreads(9, read(new Rows()
+                .group("", "shop:8080-Set up", 1, 1, 1, 0, 1000, 100)
+                .group("", "shop:8080-Users", 1, 4, 9, 1000, 5000, 100).group("", "shop:8081-Users", 2, 5, 9, 1000, 5000, 100)
+                .group("", "shop:8080-Clean up", 1, 1, 1, 5000, 6000, 100)));
+        assertThreads(5, read(new Rows().group("10.0.0.1:1099", "Users", 1, 5, 5, 0, 3000, 100)));
+    }
+
+    @Test
+    void aClockSetBackBetweenTwoGroupsIsNoSecondEngine() throws IOException {
+        // The set up ends at 1000 ms and the test begins at 985, both as group 1 of one JVM
+        assertThreads(5, read(new Rows()
+                .group("", "Set up - Shop", 1, 1, 1, 0, 1000, 100).group("", "Browse - Shop", 1, 5, 5, 985, 4000, 100)));
+        assertThreads(5, read(new Rows()
+                .group("", "Set up", 1, 1, 1, 0, 1000, 100).group("", "Browse", 1, 5, 5, 985, 4000, 100)));
+    }
+
+    @Test
+    void threadsAScriptRenamedAreNotEngines() throws IOException {
+        Rows rows = new Rows();
+        String[] users = {"alice", "bob", "carol"};
+        for (int thread = 1; thread <= 3; thread++) {
+            for (long at = 0; at < 3000; at += 100) {
+                rows.row(users[thread - 1], "Users 1-" + thread, 3, 3, at, 100);
+                rows.row("", users[thread - 1], 3, 3, at, 50);
+            }
+        }
+        assertThreads(3, read(rows));
+    }
+
+    // ---- engines the data cannot tell apart ----
+
+    @Test
+    void enginesThatCannotBeToldApartGiveNoNumber() throws IOException {
+        // Two results files of two test plans put together: both have a thread 1-1 at the same time, so the rows are of
+        // two JVMs at least, and nothing in them says how many
+        ReportData data = read(new Rows()
+                .group("", "Buyers", 1, 3, 3, 0, 3000, 100).group("", "Sellers", 1, 4, 4, 50, 3000, 100));
+        assertEquals(NotJudged.NO_VALUE, judged(data, Predicate.Op.LT, 4).notJudged());
+        assertEquals(Collections.nCopies(3, 0), new ArrayList<>(line(data).values()).subList(0, 3), "no line either");
+    }
+}

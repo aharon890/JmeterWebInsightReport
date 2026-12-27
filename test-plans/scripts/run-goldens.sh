@@ -87,7 +87,10 @@ CASES=(
     "G34|gate-thin-metrics.json|-|-"
     "G35|gate-http-samples.json|-|-||-||http-mirror.jtl"
     "G36|gate-http-samples.json|-|-||-||http-mirror-in-test-plan.jtl"
+    "G37|gate-distributed.json|-|-||-||distributed.jtl"
 )
+# G37 is F-290: a real run on two engines, of 3 and 4 threads. A row's allThreads is its own engine's count, 4 at most,
+# and the rules sit on the 7 threads the run applied: the busiest engine's count alone turns two of the three round.
 # G35 and G36 are M-WIR-CALCULATIONS-01: real HTTP samples, a run of E36's plan (http-mirror-test.jmx) against JMeter's
 # HTTP Mirror Server. G35 reads its results.jtl, saved with sub-results (a followed redirect's hops, a page's embedded
 # resources, one level outside a transaction and two inside one); G36 the same run's In-test-plan results file, saved

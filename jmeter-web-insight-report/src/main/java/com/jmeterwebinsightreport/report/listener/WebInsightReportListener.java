@@ -111,6 +111,9 @@ public class WebInsightReportListener extends ResultCollector {
     /** The copy that keeps the run this one is part of, itself on one engine; null before the run started. */
     private transient volatile WebInsightReportListener runKeeper;
 
+    /** The remote engine whose samples reach this copy, by JMeter's name for it, or null on this computer. */
+    private transient volatile String remoteEngine;
+
     /** What this element's last run resolved, published once by its run-clone (or itself under -n). */
     private transient volatile LastRun lastRun;
 
@@ -313,6 +316,7 @@ public class WebInsightReportListener extends ResultCollector {
 
     @Override
     public void testStarted(String host) {
+        remoteEngine = host == null || host.isEmpty() ? null : host;
         WebInsightReportListener keeper = engineCopies == null ? this : engineCopies.keeperFor(this);
         runKeeper = keeper;
         keeper.openRun();
@@ -644,7 +648,7 @@ public class WebInsightReportListener extends ResultCollector {
         WebInsightReportListener keeper = runKeeper();
         LiveStatisticsEngine engine = keeper.statsEngine;
         if (engine != null) {
-            keeper.processSampleResult(engine, result, true);
+            keeper.processSampleResult(engine, result, true, remoteEngine);
         }
     }
 
@@ -676,9 +680,11 @@ public class WebInsightReportListener extends ResultCollector {
      *
      * @param topLevel true for the result the event carried, false for its sub-results: the whole
      *        run counts the samples a listener in the plan received, a transaction's requests inside it
+     * @param remoteEngine the engine that sent it ({@link #remoteEngine} of the copy that received it), or null
      */
-    private void processSampleResult(LiveStatisticsEngine statsEngine, SampleResult result, boolean topLevel) {
-        processSampleResult(statsEngine, result, topLevel, null, false, null);
+    private void processSampleResult(LiveStatisticsEngine statsEngine, SampleResult result, boolean topLevel,
+                                     String remoteEngine) {
+        processSampleResult(statsEngine, result, topLevel, remoteEngine, null, false, null);
     }
 
     /**
@@ -687,8 +693,10 @@ public class WebInsightReportListener extends ResultCollector {
      *        always nests so its time is not counted twice, but only a real controller is presented as one
      */
     private void processSampleResult(LiveStatisticsEngine statsEngine, SampleResult result, boolean topLevel,
-                                     String parentLabel, boolean parentIsTransactionController, String parentId) {
+                                     String remoteEngine, String parentLabel, boolean parentIsTransactionController,
+                                     String parentId) {
         RunSample sample = toRunSample(result, topLevel, parentIsTransactionController);
+        sample.engine = remoteEngine;
         SampleFeed.feed(statsEngine, sample, parentLabel);
         RunDataRecorder recorder = runDataRecorder;
         if (recorder != null) {
@@ -710,7 +718,7 @@ public class WebInsightReportListener extends ResultCollector {
         if (subResults != null && subResults.length > 0) {
             boolean fromTransactionController = TransactionController.isFromTransactionController(result);
             for (SampleResult sub : subResults) {
-                processSampleResult(statsEngine, sub, false, result.getSampleLabel(), fromTransactionController,
+                processSampleResult(statsEngine, sub, false, remoteEngine, result.getSampleLabel(), fromTransactionController,
                         sample.id);
             }
         }
@@ -742,7 +750,7 @@ public class WebInsightReportListener extends ResultCollector {
         // many failed (B6)
         s.samples = result.getSampleCount();
         s.errors = (long) result.getErrorCount();
-        // Active threads, total across all thread groups, not just this sampler's group
+        // Active threads, total across all thread groups of its engine, not just this sampler's group
         int activeThreads = result.getAllThreads();
         s.threads = activeThreads > 0 ? activeThreads : result.getGroupThreads();
         s.code = result.getResponseCode();
