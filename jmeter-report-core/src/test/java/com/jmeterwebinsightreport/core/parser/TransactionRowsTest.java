@@ -7,10 +7,10 @@ import static org.junit.jupiter.api.Assertions.*;
 /** B5: which rows of a results file a Transaction Controller wrote as its parent sample's children. */
 class TransactionRowsTest {
 
-    /** The parent's label, or null. */
+    /** The parent's label, or null; the row of a file without thread counts. */
     private static String parentOf(TransactionRows rows, String thread, String label, String message,
                                    long start, long elapsed, long idle) {
-        TransactionRows.Nesting n = rows.parentOf(thread, label, message, start, elapsed, idle);
+        TransactionRows.Nesting n = rows.parentOf(thread, label, message, start, elapsed, idle, -1);
         return n == null ? null : n.parent;
     }
 
@@ -176,11 +176,11 @@ class TransactionRowsTest {
     void aRequestsOwnSubResultsAreItsAndTakeNoPlaceAmongTheTransactionsChildren() {
         // JMeter writes Login's redirect hops right after it, named after it; N counts the direct children
         TransactionRows rows = new TransactionRows();
-        rows.parentOf("TG 1-1", "Checkout", tx(2, 0), 1000, 300, 0);
-        TransactionRows.Nesting login = rows.parentOf("TG 1-1", "Login", "OK", 1000, 100, 0);
+        rows.parentOf("TG 1-1", "Checkout", tx(2, 0), 1000, 300, 0, -1);
+        TransactionRows.Nesting login = rows.parentOf("TG 1-1", "Login", "OK", 1000, 100, 0, -1);
         assertEquals("Checkout", login.parent);
         assertTrue(login.transaction);
-        TransactionRows.Nesting hop = rows.parentOf("TG 1-1", "Login-0", "Found", 1000, 40, 0);
+        TransactionRows.Nesting hop = rows.parentOf("TG 1-1", "Login-0", "Found", 1000, 40, 0, -1);
         assertEquals("Login", hop.parent);
         assertFalse(hop.transaction, "a request's sub-result, not a transaction's child");
         assertEquals("Login-0", parentOf(rows, "TG 1-1", "Login-0-0", "OK", 1010, 10, 0), "a sub-result of a sub-result");
@@ -194,7 +194,7 @@ class TransactionRowsTest {
     void aRequestsOwnSubResultsAreItsOutsideATransactionToo() {
         TransactionRows rows = new TransactionRows();
         assertNull(parentOf(rows, "TG 1-1", "Home Page", "OK", 1000, 100, 0));
-        TransactionRows.Nesting hop = rows.parentOf("TG 1-1", "Home Page-0", "Found", 1000, 50, 0);
+        TransactionRows.Nesting hop = rows.parentOf("TG 1-1", "Home Page-0", "Found", 1000, 50, 0, -1);
         assertEquals("Home Page", hop.parent);
         assertFalse(hop.transaction);
         assertNull(parentOf(rows, "TG 1-2", "Home Page", "OK", 1010, 100, 0), "another thread's rows come in between");
@@ -292,5 +292,153 @@ class TransactionRowsTest {
         assertNull(parentOf(rows, "TG 1-1", "Old link", "OK", 2000, 28, 0));
         assertEquals("Old link", parentOf(rows, "TG 1-1", "Old link-0", "Found", 2000, 10, 0));
         assertEquals("Old link", parentOf(rows, "TG 1-1", "Old link-1", "OK", 1999, 28, 0));
+    }
+
+    /* A sub-result with sub-results of its own: JMeter fills the thread's name and the thread counts into a request and
+       its own sub-results only. The group's first row names no thread, the rest the thread that did the work (F-248). */
+
+    private static String counted(TransactionRows rows, String thread, String label, long start, long elapsed, int threads) {
+        TransactionRows.Nesting n = rows.parentOf(thread, label, "OK", start, elapsed, 0, threads);
+        return n == null ? null : n.parent + " of " + n.thread;
+    }
+
+    @Test
+    void aGroupInsideASubResultIsItsThoughItsFirstRowNamesNoThread() {
+        TransactionRows rows = new TransactionRows();
+        assertNull(counted(rows, "TG 1-1", "Page", 1000, 20, 2));
+        assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-0", 1000, 10, 2));
+        assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-1", 1010, 5, 2));
+        assertNull(counted(rows, "", "Page-0", 1012, 2, 0), "it starts with no sub-result");
+        assertNull(counted(rows, "", "Cart-0", 1010, 2, 0), "another request's name");
+        assertNull(counted(rows, "", "Page-0", 1010, 9, 0), "it outlasts the sub-result");
+        assertNull(counted(rows, "", "Page-0", 1010, 2, 2), "JMeter counts no threads into such a row");
+        assertEquals("Page-1 of TG 1-1", counted(rows, "", "Page-0", 1010, 2, 0));
+        assertEquals("Page-1 of TG 1-1", counted(rows, "TG 1-1", "Page-1", 1012, 3, 0));
+        assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-2", 1015, 5, 2));
+        assertNull(counted(rows, "TG 1-1", "Home", 1020, 5, 2));
+        assertNull(counted(rows, "", "Page-0", 1015, 5, 0), "its thread has gone on");
+    }
+
+    @Test
+    void aGroupDownloadedByAnotherThreadIsItsRequests() {
+        TransactionRows rows = new TransactionRows();
+        for (long at = 1000; at < 3000; at += 1000) {
+            assertNull(counted(rows, "TG 1-1", "Page", at, 20, 2));
+            assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-0", at, 10, 2));
+            assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-1", at + 10, 10, 2));
+            assertEquals("Page-1 of TG 1-1", counted(rows, "", "Page-0", at + 10, 2, 0));
+            assertNull(counted(rows, "ResDownload-Thread-5", "Cart-1", at + 12, 3, 0), "another name");
+            assertNull(counted(rows, "ResDownload-Thread-5", "Page-1", at + 12, 30, 0), "it outlasts the group");
+            assertNull(counted(rows, "TG 1-2", "Page-1", at + 12, 3, 2), "a sampler of the plan on another thread");
+            assertEquals("Page-1 of TG 1-1", counted(rows, "ResDownload-Thread-5", "Page-1", at + 12, 3, 0));
+            assertEquals("Page-1 of TG 1-1", counted(rows, "ResDownload-Thread-5", "Page-2", at + 15, 5, 0));
+            assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-2", at + 10, 3, 2));
+            assertNull(counted(rows, "ResDownload-Thread-5", "Page-1", at + 12, 1, 0), "the request's thread has gone on");
+        }
+    }
+
+    @Test
+    void whenTwoThreadsGroupsBeginAtOnceBothAreRead() {
+        TransactionRows rows = new TransactionRows();
+        for (String thread : new String[] {"TG 1-1", "TG 1-2"}) {
+            assertNull(counted(rows, thread, "Page", 1000, 20, 2));
+            assertNotNull(counted(rows, thread, "Page-0", 1000, 10, 2));
+            assertNotNull(counted(rows, thread, "Page-1", 1010, 10, 2));
+        }
+        assertNotNull(counted(rows, "", "Page-0", 1010, 2, 0));
+        assertNotNull(counted(rows, "TG 1-1", "Page-1", 1012, 3, 0));
+        assertNotNull(counted(rows, "", "Page-0", 1010, 3, 0));
+        assertNotNull(counted(rows, "TG 1-2", "Page-1", 1013, 3, 0));
+        assertNull(counted(rows, "TG 1-1", "Home", 1020, 5, 2));
+        assertNull(counted(rows, "TG 1-2", "Page-1", 1020, 5, 2), "a sampler of the plan");
+    }
+
+    @Test
+    void theThreadCountTellsAPagesNextPictureFromARedirectedOnesNextHop() {
+        // Four pictures in one millisecond, the first of them redirected
+        TransactionRows rows = new TransactionRows();
+        assertNull(counted(rows, "TG 1-1", "Page", 1000, 9, 2));
+        assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-0", 1000, 5, 2));
+        assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-1", 1005, 0, 2));
+        assertEquals("Page-1 of TG 1-1", counted(rows, "", "Page-0", 1005, 0, 0));
+        assertEquals("Page-1 of TG 1-1", counted(rows, "TG 1-1", "Page-1", 1005, 0, 0));
+        assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-2", 1005, 0, 2));
+        assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-3", 1005, 0, 2));
+        assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-4", 1005, 4, 2));
+        assertNull(counted(rows, "TG 1-1", "Home", 1009, 5, 2));
+    }
+
+    @Test
+    void aSamplerThatGoesOnCountingAfterAScriptsSubResultsRanOnItsOwn() {
+        // JMeter counts threads into what the sampler returned, not into what a script adds to it later
+        TransactionRows rows = new TransactionRows();
+        assertNull(counted(rows, "TG 1-1", "Item", 1000, 9, 2));
+        assertEquals("Item of TG 1-1", counted(rows, "TG 1-1", "Item-0", 1000, 2, 0));
+        assertEquals("Item of TG 1-1", counted(rows, "TG 1-1", "Item-1", 1002, 7, 0));
+        assertNull(counted(rows, "TG 1-1", "Item-2", 1009, 1, 2));
+    }
+
+    /* A redirected picture's hops take no place among the N of the transaction around their page. */
+
+    /** A page of 20 ms whose second picture is redirected twice: two rows of its hops name the page's thread. */
+    private static void pageWithARedirectedPicture(TransactionRows rows, String in, long start) {
+        assertEquals(in, counted(rows, "TG 1-1", "Page", start, 20, 2));
+        assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-0", start, 10, 2));
+        assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-1", start + 10, 10, 2));
+        assertEquals("Page-1 of TG 1-1", counted(rows, "", "Page-0", start + 10, 2, 0));
+        assertEquals("Page-1 of TG 1-1", counted(rows, "TG 1-1", "Page-1", start + 12, 3, 0));
+        assertEquals("Page-1 of TG 1-1", counted(rows, "TG 1-1", "Page-2", start + 15, 5, 0));
+    }
+
+    @Test
+    void thePlacesOfAPicturesHopsGoToTheTransactionsNextSteps() {
+        TransactionRows rows = new TransactionRows();
+        assertNull(parentOf(rows, "TG 1-1", "Visit", tx(3, 0), 1000, 100, 0));
+        assertEquals("Visit", parentOf(rows, "TG 1-1", "Buy", tx(2, 0), 1000, 50, 0));
+        pageWithARedirectedPicture(rows, "Buy of TG 1-1", 1000);
+        assertEquals("Buy of TG 1-1", counted(rows, "TG 1-1", "Pay", 1020, 30, 2));
+        assertEquals("Visit of TG 1-1", counted(rows, "TG 1-1", "Home", 1050, 30, 2));
+        assertEquals("Visit of TG 1-1", counted(rows, "TG 1-1", "Search", 1080, 20, 2));
+        assertNull(counted(rows, "TG 1-1", "Bye", 1100, 5, 2));
+    }
+
+    @Test
+    void thePlacesOfAPicturesHopsAreNotForTheSamplesAfterTheTransaction() {
+        // Order around Prepare around a step of 0 ms and two pauses, without parent samples: Prepare is read as one
+        TransactionRows rows = new TransactionRows();
+        for (long at = 1000; at < 3000; at += 1000) {
+            counted(rows, "TG 1-1", "Token", at, 0, 2);
+            parentOf(rows, "TG 1-1", "Prepare", tx(4, 0), at, 0, 20);
+            parentOf(rows, "TG 1-1", "Order", tx(1, 0), at, 0, 20);
+            pageWithARedirectedPicture(rows, "Prepare of TG 1-1", at + 20);
+            assertNull(counted(rows, "TG 1-1", "Pay", at + 40, 5, 2));
+            assertNull(counted(rows, "TG 1-1", "Ship", at + 45, 5, 2));
+        }
+    }
+
+    @Test
+    void norAreTheyWhenAParentSampleLiesBetween() {
+        // Order, with a parent sample, around Prepare around a step of 0 ms and pauses, which is read as one with it
+        TransactionRows rows = new TransactionRows();
+        parentOf(rows, "TG 1-1", "Prepare", tx(4, 0), 1000, 6, 45);
+        parentOf(rows, "TG 1-1", "Order", tx(3, 0), 1000, 13, 58);
+        assertEquals("Order of TG 1-1", counted(rows, "TG 1-1", "Token", 1013, 0, 2));
+        pageWithARedirectedPicture(rows, "Order of TG 1-1", 1014);
+        assertEquals("Order of TG 1-1", counted(rows, "TG 1-1", "Pay", 1051, 7, 2));
+        counted(rows, "TG 1-1", "Cart", 1071, 25, 2);
+        assertNull(counted(rows, "TG 1-1", "Bye", 1096, 5, 2));
+    }
+
+    /* A file saved without the thread counts, -1 here. */
+
+    @Test
+    void withoutTheThreadCountsOnlyJMetersDownloadThreadsGoOnWithAGroup() {
+        TransactionRows rows = new TransactionRows();
+        assertNull(counted(rows, "TG 1-1", "Page", 1000, 20, -1));
+        assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-0", 1000, 10, -1));
+        assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-1", 1010, 10, -1));
+        assertEquals("Page-1 of TG 1-1", counted(rows, "", "Page-0", 1010, 2, -1));
+        assertNull(counted(rows, "Steps 2-1", "Page-1", 1012, 3, -1), "a sampler of the plan on another thread");
+        assertEquals("Page-1 of TG 1-1", counted(rows, "ResDownload-Thread-5", "Page-1", 1012, 3, -1));
     }
 }

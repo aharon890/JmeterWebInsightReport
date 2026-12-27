@@ -1,0 +1,19 @@
+timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,bytes,sentBytes,grpThreads,allThreads,URL,Latency,IdleTime,Connect
+1798334853024,103,Buy,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-1,,true,,1210,797,2,2,null,0,118,45
+1798334853024,103,Buy,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-2,,true,,1210,797,2,2,null,0,118,45
+1798334853142,100,Page,200,OK,Users 1-1,text,true,,1069,670,2,2,http://127.0.0.1:48710/page?n=1&r=1,53,0,45
+1798334853142,100,Page,200,OK,Users 1-2,text,true,,1069,670,2,2,http://127.0.0.1:48710/page?n=1&r=1,53,0,45
+1798334853142,58,Page-0,200,OK,Users 1-1,text,true,,217,132,2,2,http://127.0.0.1:48710/page?n=1&r=1,53,0,45
+1798334853142,58,Page-0,200,OK,Users 1-2,text,true,,217,132,2,2,http://127.0.0.1:48710/page?n=1&r=1,53,0,45
+1798334853238,1,Page-1,200,OK,Users 1-1,bin,true,,258,128,2,2,http://127.0.0.1:48710/img0.png,1,0,0
+1798334853238,1,Page-1,200,OK,Users 1-2,bin,true,,258,128,2,2,http://127.0.0.1:48710/img0.png,1,0,0
+1798334853239,3,Page-2,200,OK,Users 1-1,bin,true,,594,410,2,2,http://127.0.0.1:48710/img-r0.png,1,0,0
+1798334853239,3,Page-2,200,OK,Users 1-2,bin,true,,594,410,2,2,http://127.0.0.1:48710/img-r0.png,1,0,0
+1798334853239,1,Page-0,302,Found,,text,true,,173,140,0,0,http://127.0.0.1:48710/hop/2?to=/img-r0.png,1,0,0
+1798334853240,1,Page-1,302,Found,Users 1-1,text,true,,163,140,0,0,http://127.0.0.1:48710/hop/1?to=/img-r0.png,1,0,0
+1798334853241,1,Page-2,200,OK,Users 1-1,bin,true,,258,130,0,0,http://127.0.0.1:48710/img-r0.png,1,0,0
+1798334853242,3,Next,200,OK,Users 1-1,text,true,,141,127,2,2,http://127.0.0.1:48710/ok?ms=2,3,0,0
+1798334853239,1,Page-0,302,Found,,text,true,,173,140,0,0,http://127.0.0.1:48710/hop/2?to=/img-r0.png,1,0,0
+1798334853240,1,Page-1,302,Found,Users 1-2,text,true,,163,140,0,0,http://127.0.0.1:48710/hop/1?to=/img-r0.png,1,0,0
+1798334853241,1,Page-2,200,OK,Users 1-2,bin,true,,258,130,0,0,http://127.0.0.1:48710/img-r0.png,1,0,0
+1798334853242,3,Next,200,OK,Users 1-2,text,true,,141,127,2,2,http://127.0.0.1:48710/ok?ms=2,3,0,0

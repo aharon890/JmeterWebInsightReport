@@ -55,6 +55,9 @@ public final class NonZeroExit {
     /** The flag the exit is arranged for, the first one asked; null while nothing has gone wrong. */
     private static final AtomicReference<String> ARRANGED_FOR = new AtomicReference<>();
 
+    /** What is still to do when the JVM ends, before the exit; null for nothing. */
+    private static volatile Runnable whenTheJvmEnds;
+
     /**
      * Every call, counted - not only the first, which {@link #ARRANGED_FOR} already records. A test of a
      * path that must never arrange an exit (the listener panel's Rebuild button: in a GUI session it
@@ -79,17 +82,37 @@ public final class NonZeroExit {
         hooked();
     }
 
+    /**
+     * Runs {@code work} when the JVM ends, in the one hook: a hook of its own would run beside this one, and be cut
+     * off by its {@code halt}. The last one given counts.
+     */
+    public static void whenTheJvmEnds(Runnable work) {
+        whenTheJvmEnds = work;
+        hooked();
+    }
+
     /** Whether the hook is registered; false when the JVM is already shutting down and takes no more. */
     private static boolean hooked() {
         if (!HOOKED.compareAndSet(false, true)) {
             return true;
         }
         try {
-            Runtime.getRuntime().addShutdownHook(new Thread(NonZeroExit::exitIfArranged, "webinsight-nonzero-exit"));
+            Runtime.getRuntime().addShutdownHook(new Thread(NonZeroExit::theJvmEnds, "webinsight-nonzero-exit"));
             return true;
         } catch (IllegalStateException alreadyShuttingDown) {
             HOOKED.set(false);
             return false;
+        }
+    }
+
+    private static void theJvmEnds() {
+        try {
+            Runnable work = whenTheJvmEnds;
+            if (work != null) {
+                work.run();
+            }
+        } finally {
+            exitIfArranged();
         }
     }
 

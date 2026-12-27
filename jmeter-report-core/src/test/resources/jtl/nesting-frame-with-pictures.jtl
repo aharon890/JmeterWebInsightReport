@@ -1,0 +1,15 @@
+timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,bytes,sentBytes,grpThreads,allThreads,URL,Latency,IdleTime,Connect
+1798334840244,239,Framed,200,OK,Users 1-1,text,true,,1196,638,2,2,http://127.0.0.1:48710/frames,46,0,35
+1798334840244,53,Framed-0,200,OK,Users 1-1,text,true,,217,126,2,2,http://127.0.0.1:48710/frames,46,0,35
+1798334840473,8,Framed-1,200,OK,Users 1-1,text,true,,721,384,2,2,http://127.0.0.1:48710/page?n=2,4,0,0
+1798334840473,4,Framed-0,200,OK,,text,true,,205,128,0,0,http://127.0.0.1:48710/page?n=2,4,0,0
+1798334840478,1,Framed-1,200,OK,Users 1-1,bin,true,,258,128,0,0,http://127.0.0.1:48710/img0.png,1,0,0
+1798334840480,1,Framed-2,200,OK,Users 1-1,bin,true,,258,128,0,0,http://127.0.0.1:48710/img1.png,1,0,0
+1798334840482,1,Framed-2,200,OK,Users 1-1,bin,true,,258,128,2,2,http://127.0.0.1:48710/img9.png,1,0,0
+1798334840244,240,Framed,200,OK,Users 1-2,text,true,,1196,638,2,2,http://127.0.0.1:48710/frames,46,0,35
+1798334840244,53,Framed-0,200,OK,Users 1-2,text,true,,217,126,2,2,http://127.0.0.1:48710/frames,46,0,35
+1798334840475,6,Framed-1,200,OK,Users 1-2,text,true,,721,384,2,2,http://127.0.0.1:48710/page?n=2,2,0,0
+1798334840475,2,Framed-0,200,OK,,text,true,,205,128,0,0,http://127.0.0.1:48710/page?n=2,2,0,0
+1798334840478,1,Framed-1,200,OK,Users 1-2,bin,true,,258,128,0,0,http://127.0.0.1:48710/img0.png,1,0,0
+1798334840480,1,Framed-2,200,OK,Users 1-2,bin,true,,258,128,0,0,http://127.0.0.1:48710/img1.png,1,0,0
+1798334840482,2,Framed-2,200,OK,Users 1-2,bin,true,,258,128,2,2,http://127.0.0.1:48710/img9.png,2,0,0

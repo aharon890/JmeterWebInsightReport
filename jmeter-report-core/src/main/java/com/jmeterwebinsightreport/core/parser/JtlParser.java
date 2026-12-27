@@ -257,7 +257,7 @@ public class JtlParser {
         }
         long realStart = sample.timestamp;
         TransactionRows.Nesting parent = transactions.nesting.parentOf(sample.thread, sample.label, sample.message,
-                realStart, sample.elapsed, sample.idle);
+                realStart, sample.elapsed, sample.idle, colThreads >= 0 ? sample.threads : -1);
         try {
             // A row is the whole run's when a listener in the plan received it itself: nested in
             // nothing, as JMeter's Aggregate Report in the plan counts it
@@ -325,8 +325,8 @@ public class JtlParser {
     }
 
     /**
-     * The nesting of the rows, and, when a tap is set, their ids: a row's parent is the latest row of its thread with
-     * the parent's name, which JMeter writes before its children (TransactionRows).
+     * The nesting of the rows, and, when a tap is set, their ids: a row's parent is the latest row of the parent's
+     * thread with the parent's name, which JMeter writes before its children (TransactionRows).
      */
     private static final class Rows {
         final TransactionRows nesting;
@@ -340,7 +340,8 @@ public class JtlParser {
         }
 
         void identify(RunSample s, String thread, TransactionRows.Nesting parent) {
-            String key = thread == null ? "" : thread;
+            // A sub-result's row may name another thread than its request's, or none
+            String key = parent != null ? parent.thread : thread == null ? "" : thread;
             Map<String, String> latest = latestByThread.computeIfAbsent(key, k -> new java.util.HashMap<>());
             if (parent != null) {
                 s.parent = latest.get(parent.parent);
