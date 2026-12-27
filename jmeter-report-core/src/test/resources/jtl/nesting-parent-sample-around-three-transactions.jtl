@@ -1,0 +1,22 @@
+timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,bytes,sentBytes,grpThreads,allThreads,URL,Latency,IdleTime,Connect
+1798351310364,1,L1,200,"Number of samples in transaction : 1, number of failing samples : 0",TG 1-1,,true,,239,0,1,1,null,0,0,0
+1798351310364,1,L2,200,"Number of samples in transaction : 1, number of failing samples : 0",TG 1-1,,true,,239,0,1,1,null,0,0,0
+1798351310364,0,L3,200,"Number of samples in transaction : 1, number of failing samples : 0",,,true,,0,0,0,0,null,0,1,0
+1798351310364,1,L4,200,"Number of samples in transaction : 1, number of failing samples : 0",TG 1-1,,true,,239,0,1,1,null,0,1,0
+1798351310364,1,Debug,200,OK,TG 1-1,text,true,,239,0,1,1,null,0,0,0
+1798351310366,6,After,500,made to fail,TG 1-1,text,false,,0,0,1,1,null,0,0,0
+1798351310374,3,Then,200,OK,TG 1-1,text,true,,0,0,1,1,null,0,0,0
+1798351310378,0,L1,200,"Number of samples in transaction : 1, number of failing samples : 0",TG 1-1,,true,,239,0,1,1,null,0,0,0
+1798351310378,0,L2,200,"Number of samples in transaction : 1, number of failing samples : 0",TG 1-1,,true,,239,0,1,1,null,0,0,0
+1798351310377,0,L3,200,"Number of samples in transaction : 1, number of failing samples : 0",,,true,,0,0,0,0,null,0,1,0
+1798351310377,0,L4,200,"Number of samples in transaction : 1, number of failing samples : 0",TG 1-1,,true,,239,0,1,1,null,0,1,0
+1798351310378,0,Debug,200,OK,TG 1-1,text,true,,239,0,1,1,null,0,0,0
+1798351310378,6,After,500,made to fail,TG 1-1,text,false,,0,0,1,1,null,0,0,0
+1798351310385,3,Then,200,OK,TG 1-1,text,true,,0,0,1,1,null,0,0,0
+1798351310389,0,L1,200,"Number of samples in transaction : 1, number of failing samples : 0",TG 1-1,,true,,239,0,1,1,null,0,0,0
+1798351310389,0,L2,200,"Number of samples in transaction : 1, number of failing samples : 0",TG 1-1,,true,,239,0,1,1,null,0,0,0
+1798351310389,0,L3,200,"Number of samples in transaction : 1, number of failing samples : 0",,,true,,0,0,0,0,null,0,1,0
+1798351310389,0,L4,200,"Number of samples in transaction : 1, number of failing samples : 0",TG 1-1,,true,,239,0,1,1,null,0,1,0
+1798351310389,0,Debug,200,OK,TG 1-1,text,true,,239,0,1,1,null,0,0,0
+1798351310390,5,After,500,made to fail,TG 1-1,text,false,,0,0,1,1,null,0,0,0
+1798351310396,4,Then,200,OK,TG 1-1,text,true,,0,0,1,1,null,0,0,0

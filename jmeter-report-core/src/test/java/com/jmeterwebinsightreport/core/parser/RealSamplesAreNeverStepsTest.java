@@ -48,6 +48,17 @@ class RealSamplesAreNeverStepsTest {
         row(at, elapsed, label, "Number of samples in transaction : " + steps + ", number of failing samples : 0", true);
     }
 
+    /** The transaction right inside a parent sample, as JMeter writes it: without a thread's name, and it counts 0 threads. */
+    private void withoutAThread(long at, long elapsed, String label, int steps) {
+        String named = thread;
+        String counted = counts;
+        thread = "";
+        counts = ",0,0";
+        transaction(at, elapsed, label, steps);
+        thread = named;
+        counts = counted;
+    }
+
     private void theFileCounts(long samples, long errors) throws IOException {
         String header = "timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,"
                 + "bytes,sentBytes" + (counts.isEmpty() ? "" : THREADS) + ",URL,Latency,IdleTime,Connect\n";
@@ -179,6 +190,88 @@ class RealSamplesAreNeverStepsTest {
             fails(at + 130, 40, "Bill");
         }
         theFileCounts(24 - 4 * 2, 12 - 4);
+    }
+
+    /**
+     * Level 1 to 3 generate no parent sample and are read first, the last one's row without a thread's name. Order, around
+     * them all, generates one: its row comes next, and it is a sample too, and no step of Level 1.
+     */
+    @ParameterizedTest(name = "{0} transactions in one with a parent sample, step of {1} ms, {2} pauses")
+    @CsvSource({"2, 5, 0", "2, 5, 2", "2, 0, 0", "2, 0, 2", "3, 0, 0"})
+    void whenAParentSampleLiesAroundTransactionsWithoutOne(int levels, int step, int pauses) throws IOException {
+        for (long at = 0; at < 4000; at += 1000) {
+            int span = step + 10 * pauses;
+            for (int level = 1; level < levels; level++) {
+                transaction(at, span, "Level " + level, 1 + pauses);
+            }
+            withoutAThread(at, span, "Level " + levels, 1 + pauses);
+            transaction(at, span + 3, "Order", 1);
+            passes(at, step, "Set token");
+            fails(at + span + 3, 40, "Ship");
+            fails(at + span + 43, 40, "Receipt");
+        }
+        theFileCounts(4 * (levels + 3), 8);
+    }
+
+    /** The same, when Level 1 began a millisecond after Level 2: it had its step for certain then, and Level 2 had it. */
+    @Test
+    void whenTheClockMovedBetweenTransactionsInAParentSample() throws IOException {
+        for (long at = 0; at < 4000; at += 1000) {
+            transaction(at + 1, 5, "Level 1", 1);
+            transaction(at, 7, "Level 2", 1);
+            withoutAThread(at, 8, "Level 3", 1);
+            transaction(at, 30, "Order", 1);
+            passes(at + 1, 5, "Set token");
+            fails(at + 30, 40, "Ship");
+        }
+        theFileCounts(4 * 5, 4);
+    }
+
+    /** Order and Pay both generate a parent sample; between their rows is one that another thread's Level 1 left. */
+    @Test
+    void whenAnotherThreadsRowStandsBetweenTwoParentSamples() throws IOException {
+        for (long at = 0; at < 4000; at += 1000) {
+            transaction(at, 30, "Order", 1);
+            withoutAThread(at, 30, "Level 1", 1);
+            transaction(at, 30, "Pay", 1);
+            passes(at, 30, "Send");
+            fails(at + 30, 40, "Ship");
+        }
+        theFileCounts(4 * 3, 4);
+    }
+
+    /** Flow is around Login alone. The row between theirs is another thread's: too short for Login, or too long for Flow. */
+    @ParameterizedTest(name = "a transaction of {1} ms, from {0} ms")
+    @CsvSource({"10, 2", "0, 100"})
+    void whenAnotherThreadsRowDoesNotFitBetweenTwoTransactions(long from, long took) throws IOException {
+        for (long at = 0; at < 4000; at += 1000) {
+            transaction(at, 40, "Buy", 2);
+            passes(at, 20, "Cart");
+            passes(at + 20, 20, "Pay");
+            transaction(at + 40, 40, "Pack", 1);
+            passes(at + 40, 40, "Label");
+            passes(at + 100, 30, "Send");
+            transaction(at + 100, 30, "Login", 1);
+            withoutAThread(at + 100 + from, took, "Level 1", 1);
+            transaction(at + 100, 31, "Flow", 1);
+            passes(at + 131, 0, "Check");
+            fails(at + 131, 40, "Ship");
+        }
+        theFileCounts(4 * 8, 4);
+    }
+
+    /** Flow is around Login alone, and no row between the two says more: the one without a thread was read before both. */
+    @Test
+    void whenARowWithoutAThreadWasReadBefore() throws IOException {
+        for (long at = 0; at < 4000; at += 1000) {
+            passes(at, 30, "Send");
+            withoutAThread(at, 30, "Level 1", 1);
+            transaction(at, 30, "Login", 1);
+            transaction(at, 32, "Flow", 1);
+            fails(at + 31, 40, "Ship");
+            fails(at + 71, 40, "Receipt");
+        }
+        theFileCounts(4 * 6, 8);
     }
 
     /** Flow, without a parent sample around Login, began a millisecond later than Login by another reading of the clock. */
