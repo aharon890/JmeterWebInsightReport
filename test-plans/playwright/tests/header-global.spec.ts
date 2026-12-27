@@ -157,6 +157,28 @@ test.describe('Header — Dark Mode CRUD', () => {
   });
 });
 
+test.describe('Header — a browser that refuses its store (site data blocked)', () => {
+  test('the charts are drawn, and both theme switches and a saved preset hold while the page is open', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(() => Object.defineProperty(window, 'localStorage', {
+      get() { throw new DOMException('Access is denied for this document.', 'SecurityError'); },
+    }));
+    await loadDirty(page, 'E02');
+    await page.locator('.tab-btn', { hasText: 'Timeline' }).click();
+    await expect(page.locator('#tab-timeline canvas').first()).toBeVisible();
+    await page.click('#darkModeToggle');
+    await expect(page.locator('body')).toHaveClass(/dark-mode/);
+    await expect(page.locator('#darkModeIcon')).toHaveText('\u2600');
+    await page.click('#cbModeToggle');
+    await expect(page.locator('#cbModeToggle')).toHaveAttribute('title', 'Colorblind mode (on)');
+    page.once('dialog', (d) => d.accept('mine'));
+    await page.evaluate(() => (window as any).saveFilterPreset());
+    await expect(page.locator('#presetSelect option')).toHaveText([/./, 'mine']);
+    expect(errors).toEqual([]);
+  });
+});
+
 test.describe('Header — Colorblind Mode CRUD', () => {
   test('[R] default OFF: no cb-mode class, a grey icon on an unfilled button', async ({ page }) => {
     await loadClean(page, 'E02');

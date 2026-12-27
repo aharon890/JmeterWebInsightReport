@@ -573,30 +573,44 @@ function figureWord(id) {
 /* Column order for drag-and-drop reorder */
 var columnOrder = null; // null means default order
 
-function loadSettings() {
+/* One of the reader's preferences, or null: none kept, or a browser that refuses its store (site data blocked, a viewer
+   without one), where the page opens with its defaults. */
+function keptPreference(key) {
     try {
-        var p = localStorage.getItem(LS_PALETTE);
-        if (p && PALETTES[p]) {
-            currentPalette = p;
-            CHART_COLORS = PALETTES[p];
-        }
-        customColors = WIR.reportMemory.read('customColors') || {};
-        var lt = localStorage.getItem(LS_LINE_THICKNESS);
-        if (lt) lineThickness = parseInt(lt, 10) || 2;
-        columnOrder = WIR.reportMemory.read('columnOrder');
-        var tc = localStorage.getItem('wir_showTransactionChildren');
-        if (tc === 'true') showTransactionChildren = true;
-    } catch (e) { /* ignore */ }
+        return localStorage.getItem(key);
+    } catch (e) {
+        return null;
+    }
+}
+
+/* A choice takes on this page whether or not the browser keeps it for the next one. */
+function keepPreference(key, value) {
+    try {
+        localStorage.setItem(key, value);
+    } catch (e) { /* not remembered */ }
+}
+
+function loadSettings() {
+    var p = keptPreference(LS_PALETTE);
+    if (p && PALETTES[p]) {
+        currentPalette = p;
+        CHART_COLORS = PALETTES[p];
+    }
+    customColors = WIR.reportMemory.read('customColors') || {};
+    var lt = keptPreference(LS_LINE_THICKNESS);
+    if (lt) lineThickness = parseInt(lt, 10) || 2;
+    columnOrder = WIR.reportMemory.read('columnOrder');
+    if (keptPreference('wir_showTransactionChildren') === 'true') showTransactionChildren = true;
 }
 
 /* A choice writes its own key and no other: with two reports open, what this page holds of the rest may be older than what
    the reader has since chosen in the other one. */
 function savePalette() {
-    try { localStorage.setItem(LS_PALETTE, currentPalette); } catch (e) { /* ignore */ }
+    keepPreference(LS_PALETTE, currentPalette);
 }
 
 function saveLineThickness() {
-    try { localStorage.setItem(LS_LINE_THICKNESS, String(lineThickness)); } catch (e) { /* ignore */ }
+    keepPreference(LS_LINE_THICKNESS, String(lineThickness));
 }
 
 function saveCustomColors() {
@@ -627,19 +641,17 @@ function toggleFilterRowNum(rowNum, visible) {
 }
 
 function saveFilterRowState() {
-    try {
-        var state = {};
-        for (var i = 1; i <= 3; i++) {
-            var row = document.getElementById('filterRow' + i);
-            if (row) state[i] = !row.classList.contains('hidden-row');
-        }
-        localStorage.setItem(LS_FILTER_ROWS, JSON.stringify(state));
-    } catch (e) {}
+    var state = {};
+    for (var i = 1; i <= 3; i++) {
+        var row = document.getElementById('filterRow' + i);
+        if (row) state[i] = !row.classList.contains('hidden-row');
+    }
+    keepPreference(LS_FILTER_ROWS, JSON.stringify(state));
 }
 
 function restoreFilterRowState() {
     try {
-        var raw = localStorage.getItem(LS_FILTER_ROWS);
+        var raw = keptPreference(LS_FILTER_ROWS);
         if (!raw) return;
         var state = JSON.parse(raw);
         var menu = document.getElementById('filterBarMenu');
@@ -1639,12 +1651,12 @@ function getVisibleSamplerNames() {
 /* Apply saved dark / colorblind theme classes. Must run BEFORE any chart is created so the
  * first chart (Summary) is built with the correct ECharts theme (C15). */
 function applyThemeFromStorage() {
-    if (localStorage.getItem('wir_darkMode') === 'true') {
+    if (keptPreference('wir_darkMode') === 'true') {
         document.body.classList.add('dark-mode');
         var icon = document.getElementById('darkModeIcon');
         if (icon) icon.textContent = '☀';
     }
-    if (localStorage.getItem('wir_colorblindMode') === 'true') {
+    if (keptPreference('wir_colorblindMode') === 'true') {
         document.body.classList.add('cb-mode');
         var cbBtn = document.getElementById('cbModeToggle');
         if (cbBtn) {
@@ -4148,7 +4160,7 @@ function restoreChartLayoutFor(containerId, layoutName) {
 
 function toggleDarkMode() {
     var isDark = document.body.classList.toggle('dark-mode');
-    localStorage.setItem('wir_darkMode', isDark);
+    keepPreference('wir_darkMode', isDark);
     var icon = document.getElementById('darkModeIcon');
     if (icon) icon.textContent = isDark ? '\u2600' : '\u263E';
 
@@ -4161,7 +4173,7 @@ function toggleDarkMode() {
 
 function toggleColorblindMode() {
     var active = document.body.classList.toggle('cb-mode');
-    localStorage.setItem('wir_colorblindMode', active);
+    keepPreference('wir_colorblindMode', active);
     var btn = document.getElementById('cbModeToggle');
     if (btn) {
         btn.classList.toggle('cb-active', active);
@@ -4395,10 +4407,7 @@ function initTransactionHierarchy(data) {
    left it ticked over children hidden (review, 2026-11-05). */
 function toggleTransactionChildrenVisibility(on) {
     showTransactionChildren = typeof on === 'boolean' ? on : !showTransactionChildren;
-    /* where storage writes throw (site data blocked) the choice is this page's only, and still takes */
-    try {
-        localStorage.setItem('wir_showTransactionChildren', showTransactionChildren ? 'true' : 'false');
-    } catch (e) { /* not remembered */ }
+    keepPreference('wir_showTransactionChildren', showTransactionChildren ? 'true' : 'false');
 
     /* Update the switch: the checkbox says it, whoever flipped it */
     var btn = document.getElementById('transactionChildrenBtn');
@@ -8115,11 +8124,13 @@ WIR.status = (function () {
  *
  *  Until 5.2.1 those nine were one key each for every report (wir_customColors, wir_filterPresets, ...). They are neither
  *  read, since nothing says which report they were made in, nor deleted, since a report of that age still reads them.
- *  With no run id, or where the browser refuses its store, this module remembers nothing and throws nothing.
+ *  Where the browser refuses its store the record is the open page's own, and gone with it: what a choice wrote is read
+ *  back while the page is open. With no run id this module remembers nothing. It never throws.
  * ============================================================ */
 WIR.reportMemory = (function () {
     var KEY_PREFIX = 'wir_view_';
     var CHOICES = 'choices';   // no table is called that
+    var unkept = Object.create(null);   // the records the store refused, by key: as text, as it would have kept them
 
     function storeKey() {
         var id = (typeof globalChartData !== 'undefined' && globalChartData && globalChartData.runId)
@@ -8135,7 +8146,7 @@ WIR.reportMemory = (function () {
        then writes over it: left as it is, this report would forget every choice from then on. */
     function recordAt(key) {
         try {
-            var kept = JSON.parse(localStorage.getItem(key));
+            var kept = JSON.parse(unkept[key] || localStorage.getItem(key));
             return isRecord(kept) ? kept : {};
         } catch (e) {
             return {};
@@ -8153,9 +8164,13 @@ WIR.reportMemory = (function () {
         if (!key) return;
         var record = recordAt(key);
         record[name] = value;
+        var text = JSON.stringify(record);
         try {
-            localStorage.setItem(key, JSON.stringify(record));
-        } catch (e) { /* the page works; it is only not remembered */ }
+            localStorage.setItem(key, text);
+            delete unkept[key];
+        } catch (e) {
+            unkept[key] = text;
+        }
     }
 
     function choices() {

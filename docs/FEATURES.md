@@ -178,6 +178,10 @@ Up to 5.2.1 the choices of the second group, bar each table's sort, grouping, hi
 report. A newer report does not take them over, as nothing says which report they were made in; a report made by 5.2.1 or
 earlier still shows them.
 
+A browser that keeps nothing for the page (site data blocked, a viewer without a store) shows the whole report all the
+same: your choices hold while the page is open, and the next one opens with the defaults. Up to 5.2.1 such a browser drew
+no chart where it refuses even to read.
+
 ---
 
 ## Percentile Toggle
