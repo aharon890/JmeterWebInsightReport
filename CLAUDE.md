@@ -1648,7 +1648,7 @@ emit the unrecognised-value warning in one place; a path passes only its own rep
 logger on the listener, `PropertyCheck.ignoredValues` (the `WARNING` marker, each sentence once) on the exporter — which
 is the one thing that legitimately differs between them. Most other settings whose value is ignored, and server data
 that cannot be used and that no assert needs, are said the same way, through `ReportConfiguration.getIgnoredValues` (F-180);
-not a negative `rampup` on `-g` or a bad `rundata` (said nowhere: F-178, F-093) or an unusable baseline (`jmeter.log` only). It exists because the duplication delivered exactly the failure it had
+not a negative `rampup` on `-g` (said nowhere: F-178) or an unusable baseline (`jmeter.log` only). It exists because the duplication delivered exactly the failure it had
 been warned about: `failonassert` was read on the listener path and **not read at all** by the
 `-g -o` exporter, so one annotations file and one FAIL verdict exited 1 under `-n -t` and 0
 under `-g -o`, and nothing noticed because the scenario covering the flag only runs the

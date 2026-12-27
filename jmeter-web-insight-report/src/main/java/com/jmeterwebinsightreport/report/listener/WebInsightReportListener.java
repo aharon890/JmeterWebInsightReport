@@ -656,7 +656,7 @@ public class WebInsightReportListener extends ResultCollector {
     private volatile RunDataRecorder runDataRecorder;
 
     private RunDataRecorder openRunDataRecorder(ReportConfiguration config, LiveStatisticsEngine engine) {
-        if (!ReportConfiguration.writesRunData(WebInsightReportListener::getJMeterProperty)) {
+        if (!ReportConfiguration.writesRunData(WebInsightReportListener::getJMeterProperty, log::warn)) {
             return null;
         }
         try {

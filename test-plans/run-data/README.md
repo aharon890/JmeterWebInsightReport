@@ -42,8 +42,10 @@ Report exactly as it holds a JMeter fixture.
 `jmeter-web-insight-report/src/test/resources/rundata/baseline-4.4.1/` holds the report data both JMeter paths built
 before spec 001: twelve inputs, including the listener with response bodies, sub-results and a transaction.
 `PreChangeBaselineTest` holds every later build to them. Re-write them only for a change that is meant to move JMeter
-users' numbers, which spec 001 is not:
+users' numbers, which spec 001 is not, and read the difference line by line: so far only the Apdex moved. `-am` builds
+the core of this tree too; without it Maven takes the last one installed on the computer:
 
 ```bash
-mvn -q test -pl jmeter-web-insight-report -Dtest=PreChangeBaselineTest -Dwir.baseline.write=true
+mvn -q test -pl jmeter-web-insight-report -am -Dtest=PreChangeBaselineTest -Dsurefire.failIfNoSpecifiedTests=false \
+    -Dwir.baseline.write=true
 ```

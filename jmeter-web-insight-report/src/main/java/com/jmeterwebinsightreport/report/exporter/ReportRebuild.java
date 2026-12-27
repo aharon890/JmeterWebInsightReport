@@ -173,7 +173,7 @@ public final class ReportRebuild {
         parser.setFailureMessageTypesErrors(failureMessageTypesErrors(
                 props.apply("jmeter.save.saveservice.assertion_results_failure_message")));
         RunDataRecorder recorder = null;
-        if (ReportConfiguration.writesRunData(props)) {
+        if (ReportConfiguration.writesRunData(props, config.getIgnoredValues())) {
             // The run's samples as run data, beside the report (spec 001, decision 9): every row the parse feeds, with
             // ids and parents, so a report rebuilt from the file is this one
             recorder = RunDataRecorder.open(new RunHeader(RunHeader.TOOL_JMETER, jmeterVersionOrNull(),

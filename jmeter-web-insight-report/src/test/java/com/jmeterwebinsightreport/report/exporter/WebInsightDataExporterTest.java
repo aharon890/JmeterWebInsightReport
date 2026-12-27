@@ -388,6 +388,7 @@ class WebInsightDataExporterTest {
             given.put("webinsight.compare." + figure + ".threshold", figure.equals("p99") ? "Infinity" : "abc");
         }
         given.put("webinsight.report.junit", "yes");
+        given.put("webinsight.report.rundata", "yes");
         given.put("webinsight.report.rampup", "ten");
         given.put("webinsight.report.filename", "../escape.html");
         given.put("webinsight.report.failonassert", "yes");
@@ -406,6 +407,37 @@ class WebInsightDataExporterTest {
         }
         assertTrue(console.contains("WEB-INSIGHT-REPORT: SERVER NOT JUDGED"), "the run asked the server switch: " + console);
         assertTrue(Files.isRegularFile(outputDir.resolve("web-insight-report.html")), "and the report is written");
+        assertFalse(Files.exists(outputDir.resolve("web-insight-report-run-data.jsonl.gz")), "a value that is ignored is off");
+    }
+
+    /** F-093: any word but the two is off, and said; nothing is said of the two, whatever their case, or of a blank. */
+    @Test
+    void theRunDataSwitchSaysAWordItCannotUse() throws Exception {
+        Map<String, Boolean> writes = new LinkedHashMap<>();
+        for (String wrong : new String[] {"yes", "1", "on", "ture"}) {
+            writes.put(wrong, false);
+            assertEquals("WEB-INSIGHT-REPORT: WARNING - Ignoring webinsight.report.rundata='" + wrong + "': a boolean"
+                    + " property accepts only 'true' or 'false'. Treating it as if it were not set - so this run's data"
+                    + " is not written beside the report.", runDataConsole(wrong).trim(), wrong);
+        }
+        for (String right : new String[] {"true", "TRUE", " true ", "false", " ", ""}) {
+            writes.put(right, right.trim().equalsIgnoreCase("true"));
+            assertEquals("", runDataConsole(right), "'" + right + "'");
+        }
+        for (Map.Entry<String, Boolean> e : writes.entrySet()) {
+            assertEquals(e.getValue(), Files.exists(runDataFolder(e.getKey()).resolve(
+                    "web-insight-report-run-data.jsonl.gz")), "the file for '" + e.getKey() + "'");
+        }
+    }
+
+    private String runDataConsole(String value) throws Exception {
+        return consoleOf(Map.of("webinsight.report.rundata", value),
+                Map.of("jmeter.reportgenerator.outputdir", runDataFolder(value).toString()));
+    }
+
+    /** One folder a value; TRUE and true are one name on Windows, and a blank is no name. */
+    private Path runDataFolder(String value) {
+        return outputDir.resolve("rundata-" + Integer.toHexString(value.hashCode()));
     }
 
     /** The server data a run names and cannot use: said once, by the warning or, where an assert needs it, by the marker. */
