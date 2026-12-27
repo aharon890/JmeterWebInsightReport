@@ -457,9 +457,15 @@ final class TransactionRows {
             return row;
         }
 
-        /** Whether its sample's time lies inside the one given, and took some: one that took none lies in both its neighbours. */
+        /**
+         * Whether its sample's time lies inside the one given, and took some: one that took none lies in both its
+         * neighbours. The clock may have moved by a millisecond in between, and a sample before this time ends at its
+         * start, give or take that one.
+         */
         boolean ranInside(long from, long to) {
-            return sampleStart >= from && sampleEnd > from && sampleEnd <= to;
+            return sampleStart >= from && sampleEnd > from && sampleEnd <= to
+                    || sampleStart >= from - CLOCK_MILLIS && sampleEnd > from + CLOCK_MILLIS
+                    && sampleEnd <= to + CLOCK_MILLIS;
         }
 
         /** Whether a transaction that starts then may have had it as a child. */

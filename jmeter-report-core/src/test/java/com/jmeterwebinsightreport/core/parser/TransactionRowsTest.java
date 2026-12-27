@@ -498,4 +498,17 @@ class TransactionRowsTest {
         assertFalse(read(withSteps[0], withSteps[1], withSteps[2], withSteps[3], new long[] {3000, 60, 1},
                 new long[] {3060, 20}).showsChildren(), "nothing before it, and a request after it");
     }
+
+    /* Two readings of the clock: a transaction without a parent sample that began a millisecond after its first step. */
+
+    @Test
+    void aTransactionThatBeganAMillisecondLateByAnotherClockHasHadItsSteps() {
+        TransactionRows rows = new TransactionRows(java.util.Set.of("Login", "Flow"), true);
+        assertNull(parentOf(rows, "TG 1-1", "Login", tx(1, 0), 1000, 18, 0));
+        assertEquals("Login", parentOf(rows, "TG 1-1", "Send", "OK", 1000, 18, 0));
+        assertNull(parentOf(rows, "TG 1-1", "Flow", tx(1, 0), 1001, 18, 0), "around Login");
+        assertNull(parentOf(rows, "TG 1-1", "Pay", "OK", 1018, 9, 0), "it starts before Flow's end, and is none of its");
+        assertNull(parentOf(rows, "TG 1-1", "Buy", tx(1, 0), 1026, 20, 0), "Pay ended a millisecond after it began");
+        assertEquals("Buy", parentOf(rows, "TG 1-1", "Send", "OK", 1026, 20, 0), "and ran before it, not in it");
+    }
 }

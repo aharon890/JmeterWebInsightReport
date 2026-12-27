@@ -113,4 +113,14 @@ class RealSamplesAreNeverStepsTest {
         }
         theFileCounts(28, 4);
     }
+
+    /** Flow, without a parent sample around Login, began a millisecond later than Login by another reading of the clock. */
+    @Test
+    void whenTheClockMovedAMillisecondBetweenTwoTransactions() throws IOException {
+        transaction(0, 18, "Login", 1);
+        passes(0, 18, "Send");
+        transaction(1, 18, "Flow", 1);
+        fails(18, 9, "Pay");
+        theFileCounts(3, 1);
+    }
 }
