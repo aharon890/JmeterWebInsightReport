@@ -24,8 +24,8 @@ const HEADER = 'timeStamp,elapsed,label,responseCode,responseMessage,threadName,
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
 
-const failed = (start, elapsed, label, user = 'users 1-1', { stamp = start, idle = 0, threads = 8 } = {}) => ({ start, end: start + elapsed, label, user,
-    row: `${stamp},${elapsed},${label},500,Internal Server Error,${user},text,false,,100,50,${threads},${threads},http://x/,20,${idle},1` });
+const failed = (start, elapsed, label, user = 'users 1-1', { stamp = start, idle = 0 } = {}) => ({ start, end: start + elapsed, label, user,
+    row: `${stamp},${elapsed},${label},500,Internal Server Error,${user},text,false,,100,50,8,8,http://x/,20,${idle},1` });
 const transaction = (start) => ({ row: `${start},900,Checkout,,"Number of samples in transaction : 2, number of failing samples : 1",users 1-1,,false,,100,50,1,1,,25,0,1` });
 const byStart = (failures) => [...failures].sort((a, b) => a.start - b.start);
 const listed = (failures) => failures.map((f) => [f.start, f.label, '500']);
@@ -84,22 +84,28 @@ test('past 500: the report of the run may list one that the file has after its 5
         assert.notDeepStrictEqual(await expected(MANY, { records: byStart(wrong) }), listed(byStart(wrong)));
 });
 
-const inTurn = (n, users, { threads = users, name = 'users 1-', from = 1000 } = {}) =>
-    Array.from({ length: n }, (_, i) => failed(from + 10 * i, 5, 'Search', `${name}${i % users + 1}`, { threads }));
+/** n requests of these users in turn, one failed request every 10 ms; at(i): when the i-th began */
+const inTurn = (n, users, at = (i) => 1000 + 10 * i) => Array.from({ length: n }, (_, i) => failed(at(i), 5, 'Search', users[i % users.length]));
+const usersOf = (n, name = 'users 1-') => Array.from({ length: n }, (_, i) => `${name}${i + 1}`);
 
-test('past 500: any distance is right for a user\'s next request, but no more requests than users that were active', async () => {
+test('past 500: any distance is right for a user\'s next request', async () => {
     // JMeter lacked processor time: the file got this request 900 requests after the report
-    const others = inTurn(1400, 7, { threads: 8 }), held = failed(5000, 5, 'Search', 'users 1-8');
+    const others = inTurn(1400, usersOf(7)), held = failed(5000, 5, 'Search', 'users 1-8');
     const file = [...others.slice(0, 1300), held, ...others.slice(1300)], right = byStart([...file.slice(0, 499), held]);
     assert.deepStrictEqual(await expected(file, { records: right }), listed(right));
-    // 600 users with one request each, of whom 5 were active at once: 5 may have changed places, 6 not
-    const each = inTurn(600, 600, { threads: 5 }), moved = (n) => [...each.slice(0, 500 - n), ...each.slice(500, 500 + n)];
-    assert.deepStrictEqual(await expected(each, { records: moved(5) }), listed(moved(5)));
-    assert.deepStrictEqual(await expected(each, { records: moved(6) }), listed(each.slice(0, 500)));
+});
+
+test('past 500: all requests of a transaction with a parent sample come at once', async () => {
+    // 4 users, transactions of 10 failed requests: the report got the 51st before the 50th, 10 places for 4 users
+    const file = inTurn(600, usersOf(4).flatMap((u) => Array(10).fill(u)));
+    const right = [...file.slice(0, 490), ...file.slice(500, 510)], gap = byStart([...file.slice(0, 480), ...file.slice(490, 500), ...file.slice(520, 530)]);
+    assert.deepStrictEqual(await expected(file, { records: right }), listed(right));
+    // a user's transaction left out, though his next one is listed
+    assert.notDeepStrictEqual(await expected(file, { records: gap }), listed(gap));
 });
 
 test('past 500: the batches of several load generators may come to the report in another order', async () => {
-    const [a, b] = ['127.0.0.1:1099-users 1-', '127.0.0.1:1100-users 1-'].map((name, i) => inTurn(400, 3, { name, from: 1000 + 3 * i }));
+    const [a, b] = ['host1-users 1-', 'host2-users 1-'].map((name, i) => inTurn(400, usersOf(3, name), (n) => 1000 + 10 * n + 3 * i));
     const batches = [a, b, a, b, a, b, a].flatMap((of, i) => of.slice(100 * (i >> 1), 100 * (i >> 1) + 100));
     const other = byStart([...a.slice(0, 200), ...b.slice(0, 300)]);
     assert.deepStrictEqual(await expected(batches, { records: other }), listed(other));
@@ -114,7 +120,7 @@ test('past 500, a results file without the users\' names: a changed place is not
 });
 
 /** The groups that differ between the report of a run and its rebuild, each with how many of its values. */
-async function differing(plant, { rebuilt = () => {}, say = (r) => `${r.item}: ${r.diff}` } = {}) {
+async function differing(plant, { rebuilt = () => {}, say = (r) => `${r.item}: ${r.diff}`, jtl = null, status = 'differs' } = {}) {
     const { compareRunReportWithRebuilt } = await import(pathToFileURL(COMPARISON).href);
     const report = (change) => {
         const data = { runWindow: { start: 1798362000000, end: 1798362003100 }, samplers: [{ name: 'Search', sampleCount: 5, exact: { stdDev: 1.0500740714614165 } }],
@@ -123,8 +129,8 @@ async function differing(plant, { rebuilt = () => {}, say = (r) => `${r.item}: $
         return { data, shown: { tiles: {} } };
     };
     const rows = [];
-    compareRunReportWithRebuilt({ rows, jtl: null }, report(plant), report(rebuilt));
-    return rows.filter((r) => r.status === 'differs').map(say);
+    compareRunReportWithRebuilt({ rows, jtl }, report(plant), report(rebuilt));
+    return rows.filter((r) => r.status === status).map(say);
 }
 
 test('run report vs rebuilt: a time or a count off by 1 differs, a figure off in its last digit does not', async () => {
@@ -135,6 +141,13 @@ test('run report vs rebuilt: a time or a count off by 1 differs, a figure off in
     assert.deepStrictEqual(await differing((d) => { d.errorRecords[0].timestamp += 1000; }), ['Error records (first 500: time, sampler, code, message): 1']);
     assert.deepStrictEqual(await differing((d) => { d.samplers[0].sampleCount++; }), ['Samplers table values: 1']);
     assert.match((await differing((d) => { d.runWindow.start++; }, { say: (r) => r.reference }))[0], /whole numbers and times exactly, decimals within 1e-9 relative/);
+});
+
+test('run report vs rebuilt: requests that changed places are left out, and without the users\' names that is not judged', async () => {
+    const other = { rebuilt: (d) => { d.errorRecords[0].timestamp = 1798362000400; }, say: (r) => r.note };
+    const swaps = (notJudged) => ({ swaps: { left: [{ start: 1798362000400, label: 'Search', code: '500' }], taken: [{ start: 1798362000500, label: 'Search', code: '500' }], notJudged } });
+    assert.deepStrictEqual(await differing(() => {}, { ...other, jtl: swaps(null) }), []);
+    assert.deepStrictEqual(await differing(() => {}, { ...other, jtl: swaps('it has no names'), status: 'not_applicable' }), ['1 request that changed places at the 500th is left out: not judged, as it has no names.']);
 });
 
 (async () => {

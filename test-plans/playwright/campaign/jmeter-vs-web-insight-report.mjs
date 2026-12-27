@@ -550,7 +550,7 @@ export async function readResultsFile(file, { startIsTimestamp, apdexThreshold, 
   if (pending !== null) onRecord(parseQuotedCsvRecord(pending));
   if (!header) throw new Error('results.jtl is empty');
   if (!Number.isFinite(r.maxThreads)) r.maxThreads = null;
-  r.swaps = places?.swaps(r.threadColumn === 'allThreads' ? r.maxThreads : Infinity) ?? NO_SWAPS;
+  r.swaps = places?.swaps() ?? NO_SWAPS;
   return r;
 }
 
@@ -827,18 +827,19 @@ export function expectedErrorRecords(jtl, swaps = { left: [], taken: [] }) {
 }
 const recordKey = (start, sampler, code, user = '') => [start, sampler, String(code), user].join('\u0000');
 const NO_SWAPS = { left: [], taken: [], notJudged: null };
-// The report of the run gets its samples from JMeter, not from the file, and JMeter hands a request to one after the other. When it
-// lacks processor time, seconds pass between the two, and thousands of requests of others. So past FIRST_ERRORS_KEPT the report may
-// rightly list some that the file has later (taken), for as many before (left). A right list is known by its users all the same:
-// it has each user's first failed requests, none left out in between, and as a user has one request on its way at a time, no more
-// changed places than users were active. Several load generators send theirs in batches, so that number holds for each of them alone.
-// Without the users' names nobody can tell a right change from a wrong one (notJudged: why).
-// read gets the failed requests in the file's order, swaps the most users that were active at once.
+// The report of the run gets its samples from JMeter, not from the file, and JMeter hands them to one after the other. When it lacks
+// processor time, seconds pass in between, and thousands of requests of other users. So past FIRST_ERRORS_KEPT the report may rightly
+// list some that the file has later (taken), for as many before (left). What one user did comes to both in one order all the same, so
+// a right list has each user's first failed requests, none left out in between. That is the whole rule: how far apart changed places
+// lie, or how many there are, says nothing (each such limit called right reports wrong). A fault of the plugin that passes here is
+// found in the report rebuilt from the file: the same code keeps its list, and no places change there. Only a load generator that
+// sends two batches at once breaks a user's order. Without the users' names nobody can tell a right change from a wrong one
+// (notJudged: why). read gets the failed requests in the file's order.
 export function changedPlaces(records, fileHasNames) {
   const noNames = !fileHasNames ? 'results.jtl has no threadName column' : records.every(r => r.thread) ? null : 'the report has no user names';
   const nameOf = user => (noNames ? '' : user), stillToFind = new Map(), usersListed = new Set(records.map(r => nameOf(r.thread)));
   for (const r of records) { const k = recordKey(r.timestamp, r.sampler, r.code, nameOf(r.thread)); stillToFind.set(k, (stillToFind.get(k) ?? 0) + 1); }
-  const left = [], taken = [], leftOut = new Set(), generators = new Map();
+  const left = [], taken = [], leftOut = new Set();
   let place = 0, found = 0, inBetween = false;
   return {
     read(f) {
@@ -847,19 +848,8 @@ export function changedPlaces(records, fileHasNames) {
       const user = nameOf(f.user), k = recordKey(f.start, f.label, f.code, user), n = stillToFind.get(k) ?? 0, isListed = n > 0;
       if (isListed) { found++; stillToFind.set(k, n - 1); if (leftOut.has(user)) inBetween = true; } else if (usersListed.has(user)) leftOut.add(user);
       if (isListed !== isFirst) (isListed ? taken : left).push(f);
-      const name = user.match(/^\S*:\d+(?=-)/)?.[0] ?? ''; // "host:port-" before the thread group's name
-      if (!generators.has(name)) generators.set(name, { users: new Set(), places: 0, listed: [] });
-      const g = generators.get(name);
-      if (g.users.size < FIRST_ERRORS_KEPT) g.users.add(user);
-      if (isListed) g.listed.push(g.places);
-      g.places++;
     },
-    swaps(mostUsers) {
-      if (!taken.length || left.length !== taken.length) return NO_SWAPS;
-      if (noNames) return { left, taken, notJudged: noNames };
-      const isRight = !inBetween && [...generators.values()].every(g => g.listed.filter(p => p >= g.listed.length).length <= Math.min(g.users.size, mostUsers));
-      return isRight ? { left, taken, notJudged: null } : NO_SWAPS;
-    },
+    swaps: () => (!taken.length || left.length !== taken.length || (inBetween && !noNames) ? NO_SWAPS : { left, taken, notJudged: noNames }),
   };
 }
 
@@ -1134,7 +1124,7 @@ function flatten(value, prefix, out) {
 export function compareRunReportWithRebuilt(ctx, runReport, rebuilt) {
   const A = runReport.data, B = rebuilt.data;
   const rows = [];
-  const add = (item, label, a, b) => {
+  const add = (item, label, a, b, { note = '', notJudged = false } = {}) => {
     const fa = a instanceof Map ? a : flatten(a, '', new Map()), fb = b instanceof Map ? b : flatten(b, '', new Map());
     const keys = new Set([...fa.keys(), ...fb.keys()]);
     let differs = 0; const examples = [];
@@ -1144,7 +1134,7 @@ export function compareRunReportWithRebuilt(ctx, runReport, rebuilt) {
       const close = typeof va === 'number' && typeof vb === 'number' && !(Number.isInteger(va) && Number.isInteger(vb)) && Math.abs(va - vb) <= 1e-9 * Math.max(1, Math.abs(va), Math.abs(vb));
       if (!close && !bothMissingOrSame(va, vb)) { differs++; if (examples.length < 4) examples.push(`${k || '(value)'}: ${va === undefined ? 'absent' : formatPlain(va)} vs ${vb === undefined ? 'absent' : formatPlain(vb)}`); }
     }
-    rows.push({ source: RUN_REPORT_VS_REBUILT, section: 'Run report vs rebuilt', item, label, wir_exact: `${groupThousands(keys.size - differs)} of ${groupThousands(keys.size)} values equal`, wir_shown: null, jmeter_exact: null, jmeter_shown: null, diff: differs, diff_pct: keys.size ? (differs * 100) / keys.size : 0, status: differs ? 'differs' : 'equal', reference: 'web-insight-report vs web-insight-report-rebuilt (chartData; whole numbers and times exactly, decimals within 1e-9 relative)', note: examples.length ? `First differences (run report vs rebuilt): ${examples.join('; ')}${differs > examples.length ? '; ...' : ''}` : '' });
+    rows.push({ source: RUN_REPORT_VS_REBUILT, section: 'Run report vs rebuilt', item, label, wir_exact: `${groupThousands(keys.size - differs)} of ${groupThousands(keys.size)} values equal`, wir_shown: null, jmeter_exact: null, jmeter_shown: null, diff: differs, diff_pct: keys.size ? (differs * 100) / keys.size : 0, status: differs ? 'differs' : notJudged ? 'not_applicable' : 'equal', reference: 'web-insight-report vs web-insight-report-rebuilt (chartData; whole numbers and times exactly, decimals within 1e-9 relative)', note: [examples.length ? `First differences (run report vs rebuilt): ${examples.join('; ')}${differs > examples.length ? '; ...' : ''}` : '', note].filter(Boolean).join(' ') });
   };
   add('Summary tiles as the page shows them', '', runReport.shown.tiles, rebuilt.shown.tiles);
   add('Totals', '', { totalSampleCount: A.totalSampleCount ?? A.requestSampleCount, totalErrorCount: A.totalErrorCount ?? A.requestErrorCount, topLevelSampleCount: A.topLevelSampleCount, topLevelErrorCount: A.topLevelErrorCount, apdexThreshold: A.apdexThreshold }, { totalSampleCount: B.totalSampleCount ?? B.requestSampleCount, totalErrorCount: B.totalErrorCount ?? B.requestErrorCount, topLevelSampleCount: B.topLevelSampleCount, topLevelErrorCount: B.topLevelErrorCount, apdexThreshold: B.apdexThreshold });
@@ -1163,9 +1153,10 @@ export function compareRunReportWithRebuilt(ctx, runReport, rebuilt) {
   const errKey = list => Object.fromEntries((list ?? []).map(e => [`${e.samplerName} | ${e.responseCode}`, { count: e.occurrenceCount, percentageOfErrors: e.percentageOfErrors, percentageOfAllSamples: e.percentageOfAllSamples, message: e.responseMessage }]));
   add('Error Summary rows', '', errKey(A.errorSummaries), errKey(B.errorSummaries));
   // but for the places that the report of the run may have changed at the 500th
-  const { left, taken } = ctx.jtl?.swaps ?? NO_SWAPS;
+  const { left, taken, notJudged } = ctx.jtl?.swaps ?? NO_SWAPS, one = taken.length === 1;
   const withoutOnes = (records, ones) => { const out = [...(records ?? [])]; for (const f of ones) { const i = out.findIndex(e => recordKey(e.timestamp, e.sampler, e.code) === recordKey(f.start, f.label, f.code)); if (i >= 0) out.splice(i, 1); } return out.map(e => [e.timestamp, e.sampler, e.code, e.message]); };
-  add('Error records (first 500: time, sampler, code, message)', '', withoutOnes(A.errorRecords, taken), withoutOnes(B.errorRecords, left));
+  add('Error records (first 500: time, sampler, code, message)', '', withoutOnes(A.errorRecords, taken), withoutOnes(B.errorRecords, left),
+    taken.length ? { note: `${taken.length} request${one ? '' : 's'} that changed places at the 500th ${one ? 'is' : 'are'} left out${notJudged ? `: not judged, as ${notJudged}` : ''}.`, notJudged: !!notJudged } : {});
   add('Transaction hierarchy and hidden samplers', '', { transactionHierarchy: A.transactionHierarchy ?? {}, hiddenSamplers: A.hiddenSamplers ?? [] }, { transactionHierarchy: B.transactionHierarchy ?? {}, hiddenSamplers: B.hiddenSamplers ?? [] });
   ctx.rows.push(...rows);
   return { checked: rows.length, equal: rows.filter(r => r.status === 'equal').length, differs: rows.filter(r => r.status === 'differs').length };
