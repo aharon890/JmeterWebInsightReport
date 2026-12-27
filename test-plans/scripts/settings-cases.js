@@ -535,7 +535,7 @@ function defineCases(ctx) {
             add(c50('rundata-true' + sfx, [[RD, 'true']], { ds, row: 'WIR-P-027', property: RD, value: 'true', control: 'C50-base' + sfx,
                 expect: [e.exit(0), e.file(NAME + '-run-data.jsonl.gz')] }));
             add(c50('rundata-word' + sfx, [[RD, 'yes']], { ds, row: 'WIR-P-027', property: RD, value: 'yes', control: 'C50-rundata-true' + sfx,
-                expect: [e.exit(0), e.file(NAME + '-run-data.jsonl.gz', false), Object.assign(e.warned(RD), { known: 'F-093' })] }));
+                expect: [e.exit(0), e.file(NAME + '-run-data.jsonl.gz', false), e.warned(RD)] }));
             // Apdex: each sampler's score by FEATURES' rule at the T and F given, JMeter's two properties and the
             // plugin's own over T; a T that is no positive number, or above F, warns and gives way to JMeter's.
             const AP = 'webinsight.apdex.threshold';

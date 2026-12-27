@@ -144,15 +144,16 @@ Precedence: **`-J` property > GUI field > default.**
 
 ### Boolean properties accept only `true` or `false`
 
-`junit`, `externaldata`, `failonerror` and `failonassert` are parsed case-insensitively as exactly
-those two words. Not `yes`, not `1`, not `on` — JMeter's own `getPropertyAsBoolean` is
+`junit`, `externaldata`, `rundata`, `failonerror`, `server.failonerror` and `failonassert` are parsed
+case-insensitively as exactly those two words. Not `yes`, not `1`, not `on` — JMeter's own `getPropertyAsBoolean` is
 `Boolean.parseBoolean`, so a wider vocabulary here would mean the same value did two different
 things in two fields of one test plan.
 
 Anything else **warns and is treated as unset**, so the GUI/JMX field decides where there is one
 (the JUnit checkbox) and the default decides everywhere else — `failonerror=0` leaves
 `failonerror` on. Treating it as `false` would still void a ticked checkbox, just noisily.
-The warning names the property and its value. On `jmeter -g` and `build-report` it is on the console
+The warning names the property and its value (`build-report` does not read `rundata`, so it says nothing of it).
+On `jmeter -g` and `build-report` it is on the console
 (`WEB-INSIGHT-REPORT: WARNING - …`), like the warning about a number written as a word, a file name that is
 refused, or server data that cannot be read. `jmeter -g` reads the three `failon…` switches only in a run that has
 something for them to decide, and warns of one only then. A listener run writes the warning to `jmeter.log`.

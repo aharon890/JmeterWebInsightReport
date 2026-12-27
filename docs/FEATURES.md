@@ -1623,8 +1623,8 @@ All settings can be overridden via JMeter `-J` properties. CLI properties take p
 | `webinsight.report.externaldata` | `false` — `true` always writes the chart data to a sibling `-data.js` (see [External Data Mode](#external-data-mode)) |
 | `webinsight.report.externaldata.threshold` | `10000000` (characters) — the size above which the chart data goes to the sibling file |
 
-`junit`, `externaldata`, `failonerror`, `server.failonerror` and `failonassert` accept only `true` or `false`,
-case-insensitively. Anything else warns and is treated as **unset**: on a listener run `junit`
+`junit`, `externaldata`, `rundata`, `failonerror`, `server.failonerror` and `failonassert` accept only `true` or
+`false`, case-insensitively. Anything else warns and is treated as **unset**: on a listener run `junit`
 then falls back to the GUI checkbox, so `-Jwebinsight.report.junit=yes` warns rather than
 silently voiding a ticked box, and on `-g -o`, which has no checkbox, it is off; the others fall
 back to their defaults — `failonerror=0` leaves the default `true` in force.
