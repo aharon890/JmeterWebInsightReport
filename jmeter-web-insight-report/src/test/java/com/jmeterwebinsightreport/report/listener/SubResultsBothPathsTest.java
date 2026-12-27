@@ -26,6 +26,7 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * One run, two reports, one count: the listener's, which receives a redirect's hops and a page's embedded resources
@@ -404,5 +405,7 @@ class SubResultsBothPathsTest {
         assertEquals(engine.buildReportData("run").getMetadata().getSamplesWithNoEnd(), rebuilt.getMetadata().getSamplesWithNoEnd(),
                 "the transactions with a huge negative time");
         assertEquals(Map.of("Order", 1L), rebuilt.getMetadata().getSamplesWithNoEnd());
+        assertFalse(engine.buildReportData("run").getMetadata().isWholeRunHasOneWithNoEnd(), "it is a step of Buy");
+        assertFalse(rebuilt.getMetadata().isWholeRunHasOneWithNoEnd(), "in the rebuilt report too: the whole run's average is right");
     }
 }
