@@ -62,6 +62,7 @@ run carries a check, a threshold and a counter, adds a `demo` tab after Server. 
 | `timeResolution` | no | `s` when the tool's file had whole-second times; the report says so in its Notes. Default `ms`. |
 | `notMeasured` | no | Sample fields the tool does not record: `bytes`, `sentBytes`, `latency`, `connect`, `user`, `iteration`. Only these read "not measured"; a field simply left out of a sample keeps JMeter's default. |
 | `trendStatistics` | no | Since 1.1. The statistics the tool's summary lists for a trend, such as k6's `options.summaryTrendStats`: `["avg", "min", "med", "max", "p(90)", "p(95)", "p(99)"]`. The tool's tab offers p(99) only when it is listed. |
+| `enginesKnown` | no | Since 1.2. `true` when the producer knows which engine ran each sample, as the listener does: a sample without an `engine` then ran on the computer that started the run. Without it the threads' names and the samples decide ([distributed testing](../FEATURES.md#distributed-testing)). |
 
 ### `sample`: one request or transaction
 
@@ -80,7 +81,8 @@ run carries a check, a threshold and a counter, adds a `demo` tab after Server. 
 | `topLevel` | no | Whether a listener in the test plan received it on its own. Default: true when it has no `parent`. |
 | `samples`, `errors` | no | JMeter's statistical rows. Default 1, and 1 error for a failed sample. |
 | `bytes`, `sentBytes`, `latency`, `connect`, `threads`, `url`, `method` | no | As JMeter records them. |
-| `engine` | no | Since 1.2. The engine that ran it, in a run on several: JMeter's remote host, or a results file's `Hostname` column. `threads` counts that engine's threads, and the report adds the engines up. |
+| `engine` | no | Since 1.2. The remote engine that ran it, by JMeter's name for it. `threads` counts that engine's threads, and the report adds the engines up. |
+| `hostname` | no | Since 1.2. A results file's `Hostname` column: the computer its engine ran on. Two computers are two engines; one computer may run several. |
 | `timings` | no | The tool's timing parts in ms, to the hundredth: `blocked`, `connecting`, `tlsHandshaking`, `sending`, `waiting`, `receiving`. Shown on the tool's tab. |
 | `responseBody` | no | A failed sample's body, exactly as the report carries it: failed samples only, cut at `webinsight.error.body.maxsize`. |
 
@@ -107,8 +109,9 @@ None of them is ever a verdict. The report's verdict is the test's asserts, what
 
 ## Versions
 
-This release writes run data `1.1` and reads `1.x`. Web Insight Report 4.5.x wrote `1.0`; 1.1 added a threshold's
-`statistic`, `measuredValue`, `metricType` and `metricContains`, and the run record's `trendStatistics`, all optional.
+This release writes run data `1.2` and reads `1.x`. Web Insight Report 4.5.x wrote `1.0`; 1.1 added a threshold's
+`statistic`, `measuredValue`, `metricType` and `metricContains`, and the run record's `trendStatistics`; 1.2 a sample's
+`engine` and `hostname`, and the run record's `enginesKnown`. All are optional.
 A minor version only adds optional fields or record types, which an older 1.x reader skips: 4.5.x reads a 1.1 file and
 shows its thresholds without their measured values. A major version (2.0) is refused with a sentence naming the version found and the versions
 read; no numbers are shown.
