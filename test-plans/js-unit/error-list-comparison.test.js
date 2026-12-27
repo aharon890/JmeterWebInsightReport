@@ -4,6 +4,9 @@
  * requests it gets and lists them by start, sampler and user; the file has them as they ended. The comparison took the file's
  * order, and called a right report wrong as soon as the failed requests of two users overlapped.
  *
+ * Also what its "Run report vs rebuilt" takes for the same: the allowance for the last digits of a calculated figure let a time
+ * since 1970 be up to 1.8 seconds off (C-0823).
+ *
  * The test beds' copy has the same rule, with tests that compare whole pages (scripts/jmeter/jmeter-vs-web-insight-report.test.mjs).
  * No JMeter, no report: the results files are written here.
  */
@@ -78,6 +81,30 @@ test('past 500: the report of the run may list one that the file has just after 
     // one lost at the beginning for the 501st, or one from the end of the file, is no such change of places
     for (const wrong of [MANY.slice(1, 501), [...MANY.slice(0, 499), MANY[518]]])
         assert.notDeepStrictEqual(await expected(MANY, { records: byStart(wrong) }), listed(byStart(wrong)));
+});
+
+/** The groups that differ between the report of a run and its rebuild, each with how many of its values. */
+async function differing(plant, { rebuilt = () => {}, say = (r) => `${r.item}: ${r.diff}` } = {}) {
+    const { compareRunReportWithRebuilt } = await import(pathToFileURL(COMPARISON).href);
+    const report = (change) => {
+        const data = { runWindow: { start: 1798362000000, end: 1798362003100 }, samplers: [{ name: 'Search', sampleCount: 5, exact: { stdDev: 1.0500740714614165 } }],
+            errorRecords: [{ timestamp: 1798362000500, sampler: 'Search', code: '500', message: 'x' }] };
+        change(data);
+        return { data, shown: { tiles: {} } };
+    };
+    const rows = [];
+    compareRunReportWithRebuilt({ rows, jtl: null }, report(plant), report(rebuilt));
+    return rows.filter((r) => r.status === 'differs').map(say);
+}
+
+test('run report vs rebuilt: a time or a count off by 1 differs, a figure off in its last digit does not', async () => {
+    assert.deepStrictEqual(await differing(() => {}), []);
+    assert.deepStrictEqual(await differing((d) => { d.samplers[0].exact.stdDev = 1.0500740714614158; }), []);
+    assert.deepStrictEqual(await differing((d) => { d.samplers[0].exact.stdDev = 3; }, { rebuilt: (d) => { d.samplers[0].exact.stdDev = 3.0000000000000004; } }), []);
+    assert.deepStrictEqual(await differing((d) => { d.runWindow.start++; }), ['Run window: 1']);
+    assert.deepStrictEqual(await differing((d) => { d.errorRecords[0].timestamp += 1000; }), ['Error records (first 500: time, sampler, code, message): 1']);
+    assert.deepStrictEqual(await differing((d) => { d.samplers[0].sampleCount++; }), ['Samplers table values: 1']);
+    assert.match((await differing((d) => { d.runWindow.start++; }, { say: (r) => r.reference }))[0], /whole numbers and times exactly, decimals within 1e-9 relative/);
 });
 
 (async () => {

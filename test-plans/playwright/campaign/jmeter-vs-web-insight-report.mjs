@@ -35,8 +35,9 @@
 //   - an Error Summary key "sampler|code" is written "sampler | code" at its LAST "|" (keyLabel), where replacing the
 //     first one split a sampler name that holds a "|" (js/incomplete-sanitization). No fixture WIR runs has one, so
 //     every result is the same as the beds' copy's.
-// Since then changed together with the beds' copies: what Error Details is held to (expectedErrorRecords, listenerSwaps) and two notes,
-// on 2026-12-27; ../../js-unit/error-list-comparison.test.js holds this copy to it.
+// Since then changed together with the beds' copies, on 2026-12-27: what Error Details is held to (expectedErrorRecords,
+// listenerSwaps), whole numbers compared exactly in "Run report vs rebuilt", and two notes;
+// ../../js-unit/error-list-comparison.test.js holds this copy to it.
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -1105,7 +1106,7 @@ function flatten(value, prefix, out) {
   for (const k of keys) flatten(value[k], prefix ? `${prefix}.${k}` : k, out);
   return out;
 }
-function compareRunReportWithRebuilt(ctx, runReport, rebuilt) {
+export function compareRunReportWithRebuilt(ctx, runReport, rebuilt) {
   const A = runReport.data, B = rebuilt.data;
   const rows = [];
   const add = (item, label, a, b) => {
@@ -1114,10 +1115,11 @@ function compareRunReportWithRebuilt(ctx, runReport, rebuilt) {
     let differs = 0; const examples = [];
     for (const k of keys) {
       const va = fa.get(k), vb = fb.get(k);
-      const close = typeof va === 'number' && typeof vb === 'number' && Math.abs(va - vb) <= 1e-9 * Math.max(1, Math.abs(va), Math.abs(vb));
+      // for the last digits of a calculated figure; whole numbers (times, counts) are the same or not: a time since 1970 could be 1.8 s off
+      const close = typeof va === 'number' && typeof vb === 'number' && !(Number.isInteger(va) && Number.isInteger(vb)) && Math.abs(va - vb) <= 1e-9 * Math.max(1, Math.abs(va), Math.abs(vb));
       if (!close && !bothMissingOrSame(va, vb)) { differs++; if (examples.length < 4) examples.push(`${k || '(value)'}: ${va === undefined ? 'absent' : formatPlain(va)} vs ${vb === undefined ? 'absent' : formatPlain(vb)}`); }
     }
-    rows.push({ source: RUN_REPORT_VS_REBUILT, section: 'Run report vs rebuilt', item, label, wir_exact: `${groupThousands(keys.size - differs)} of ${groupThousands(keys.size)} values equal`, wir_shown: null, jmeter_exact: null, jmeter_shown: null, diff: differs, diff_pct: keys.size ? (differs * 100) / keys.size : 0, status: differs ? 'differs' : 'equal', reference: 'web-insight-report vs web-insight-report-rebuilt (chartData; numbers equal within 1e-9 relative)', note: examples.length ? `First differences (run report vs rebuilt): ${examples.join('; ')}${differs > examples.length ? '; ...' : ''}` : '' });
+    rows.push({ source: RUN_REPORT_VS_REBUILT, section: 'Run report vs rebuilt', item, label, wir_exact: `${groupThousands(keys.size - differs)} of ${groupThousands(keys.size)} values equal`, wir_shown: null, jmeter_exact: null, jmeter_shown: null, diff: differs, diff_pct: keys.size ? (differs * 100) / keys.size : 0, status: differs ? 'differs' : 'equal', reference: 'web-insight-report vs web-insight-report-rebuilt (chartData; whole numbers and times exactly, decimals within 1e-9 relative)', note: examples.length ? `First differences (run report vs rebuilt): ${examples.join('; ')}${differs > examples.length ? '; ...' : ''}` : '' });
   };
   add('Summary tiles as the page shows them', '', runReport.shown.tiles, rebuilt.shown.tiles);
   add('Totals', '', { totalSampleCount: A.totalSampleCount ?? A.requestSampleCount, totalErrorCount: A.totalErrorCount ?? A.requestErrorCount, topLevelSampleCount: A.topLevelSampleCount, topLevelErrorCount: A.topLevelErrorCount, apdexThreshold: A.apdexThreshold }, { totalSampleCount: B.totalSampleCount ?? B.requestSampleCount, totalErrorCount: B.totalErrorCount ?? B.requestErrorCount, topLevelSampleCount: B.topLevelSampleCount, topLevelErrorCount: B.topLevelErrorCount, apdexThreshold: B.apdexThreshold });
@@ -1582,7 +1584,7 @@ function body() {
     var rrTable = rrShown.length ? '<div class="scroll"><table><thead><tr><th>What</th><th>Sampler / series</th><th>Values equal</th><th>Values that differ</th><th>Status</th><th>First differences (report written during the run vs rebuilt)</th></tr></thead><tbody>' + rrShown.map(function (r) {
       return '<tr class="' + esc(r.status) + '"><td>' + esc(r.item) + '</td><td>' + esc(r.label) + '</td><td>' + esc(r.wir_exact) + '</td><td class="num">' + fmt(r.diff) + (r.diff ? ' (' + pct(r.diff_pct) + ')' : '') + '</td><td>' + st(r.status) + '</td><td class="note">' + esc(r.note.replace(/^First differences \(run report vs rebuilt\): /, '')) + '</td></tr>';
     }).join('') + '</tbody></table></div>' : '<p class="empty">Nothing to show with the current filter.</p>';
-    html += block('run-vs-rebuilt', 'Run report vs rebuilt: where the two Web Insight Reports differ', rrTable, counts(rr), 'The report the listener wrote during the run against the one jmeter -g rebuilt from results.jtl with the same jar, value by value (numbers equal within 1e-9 relative). Transaction controllers and per-second percentiles above 128 samples per second (a random sample) are expected to differ.');
+    html += block('run-vs-rebuilt', 'Run report vs rebuilt: where the two Web Insight Reports differ', rrTable, counts(rr), 'The report the listener wrote during the run against the one jmeter -g rebuilt from results.jtl with the same jar, value by value (whole numbers and times exactly, decimals within 1e-9 relative). Transaction controllers and per-second percentiles above 128 samples per second (a random sample) are expected to differ.');
   }
   document.getElementById('main').innerHTML = html;
 }
