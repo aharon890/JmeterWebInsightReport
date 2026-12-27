@@ -353,10 +353,9 @@ saved with sub-results, as JMeter does by default. The limits are named below. J
 file afterwards count its every row.
 A transaction without a parent sample is written after its requests, and is a sample of its own beside
 them, as JMeter's Aggregate Report counts it.
-Five things hide sub-results from a `-g` report, which then counts them as samples of their own:
+Four things hide sub-results from a `-g` report, which then counts them as samples of their own:
 `subresults.disable_renaming=true` (or functional mode); a script that adds them with
-`addSubResult(result, false)`, because then the names have no such numbers; a script that adds them with
-`prev.addRawSubResult(result)` and gives the result no thread name; a script that gives a sub-result a
+`addSubResult(result, false)`, because then the names have no such numbers; a script that gives a sub-result a
 start outside its request's time, before it or after its end, as a post-processor does that measures something of its own
 and adds it with `prev.storeSubResult(result)`; and a script that renames the request (`prev.setSampleLabel`) after the
 Debug PostProcessor added its part, which keeps the old name.

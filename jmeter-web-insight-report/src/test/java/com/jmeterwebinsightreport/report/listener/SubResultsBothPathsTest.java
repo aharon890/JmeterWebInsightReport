@@ -349,6 +349,17 @@ class SubResultsBothPathsTest {
         bothCount(6, 0);
     }
 
+    /** A script gave its request a part and no thread's name: JMeter counts no threads into that one either (F-872). */
+    @Test
+    void aPartWithoutAThreadIsNeverCounted() throws IOException {
+        SampleResult login = sample("Login", "Users 1-1", 0, 20, "200");
+        login.addRawSubResult(sample("measured by a script", "", 5, 10, "200"));
+        run.add(login);
+        run.add(sample("Home", "Users 1-1", 30, 10, "200"));
+
+        bothCount(2, 0);
+    }
+
     /** "Item" at 5 ms, then a sampler of the plan named "Item-0" that took no time, but for the second visit's. */
     @Test
     void aFastSamplerNamedLikeAFirstSubResultIsCounted() throws IOException {

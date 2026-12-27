@@ -1,0 +1,17 @@
+timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,bytes,sentBytes,grpThreads,allThreads,URL,Latency,IdleTime,Connect
+1798383275443,95,Item-0,200,OK,Thread Group 2-2,text,true,,1782,1251,2,6,http://127.0.0.1:48620/page/5?has=f1.r.g2,18,0,0
+1798383275443,18,Item-0-0,200,OK,Thread Group 2-2,text,true,,297,138,2,6,http://127.0.0.1:48620/page/5?has=f1.r.g2,18,0,0
+1798383275462,22,Item-0-1,200,OK,Thread Group 2-2,text,true,,388,273,2,6,http://127.0.0.1:48620/page/f782036?has=i,13,0,0
+1798383275483,99,Item-0,200,OK,Thread Group 2-1,text,true,,1782,1251,2,6,http://127.0.0.1:48620/page/5?has=f1.r.g2,9,0,0
+1798383275483,9,Item-0-0,200,OK,Thread Group 2-1,text,true,,297,138,2,6,http://127.0.0.1:48620/page/5?has=f1.r.g2,9,0,0
+1798383275493,32,Item-0-1,200,OK,Thread Group 2-1,text,true,,388,273,2,6,http://127.0.0.1:48620/page/f568837?has=i,14,0,0
+1798383275493,27,Item-0-2,200,OK,Thread Group 2-1,bin,true,,364,274,2,6,http://127.0.0.1:48620/img/r85322.png,7,0,0
+1798383275462,28,Item-0-2,200,OK,Thread Group 2-2,bin,true,,365,276,2,6,http://127.0.0.1:48620/img/r852708.png,11,0,0
+1798383275520,62,Item-0-3,200,OK,Thread Group 2-1,text,true,,733,566,2,6,http://127.0.0.1:48620/page/g505297?has=r,19,0,1
+1798383275520,19,Item-0-0,302,Found,,text,true,,171,152,0,0,http://127.0.0.1:48620/r?to=%2Fpage%2Fg505297%3Fhas%3Dr,19,0,1
+1798383275485,53,Item-0-3,200,OK,Thread Group 2-2,text,true,,732,564,2,6,http://127.0.0.1:48620/page/g20160?has=r,19,0,0
+1798383275485,19,Item-0-0,302,Found,,text,true,,170,151,0,0,http://127.0.0.1:48620/r?to=%2Fpage%2Fg20160%3Fhas%3Dr,19,0,0
+1798383275548,34,Item-0-2,200,OK,ResDownload-Thread-9,bin,true,,365,276,0,0,http://127.0.0.1:48620/img/r452172.png,20,0,0
+1798383275513,25,Item-0-2,200,OK,ResDownload-Thread-19,bin,true,,365,276,0,0,http://127.0.0.1:48620/img/r447657.png,15,0,0
+1798383275568,14,Item-0-1,200,OK,ResDownload-Thread-19,bin,true,,197,135,0,0,http://127.0.0.1:48620/img/r452172.png,14,0,0
+1798383275513,15,Item-0-0,302,Found,,text,true,,168,141,0,0,http://127.0.0.1:48620/r?to=/img/r447657.png,15,0,0

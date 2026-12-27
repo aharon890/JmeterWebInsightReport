@@ -368,15 +368,26 @@ class TransactionRowsTest {
         assertNull(counted(rows, "TG 1-1", "Page", 1000, 20, 2));
         assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-0", 1000, 10, 2));
         assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-1", 1010, 5, 2));
-        assertNull(counted(rows, "", "Page-0", 1012, 2, 0), "it starts with no sub-result");
-        assertNull(counted(rows, "", "Cart-0", 1010, 2, 0), "another request's name");
-        assertNull(counted(rows, "", "Page-0", 1010, 9, 0), "it outlasts the sub-result");
+        assertNull(counted(rows, "", "Page-0", 1012, 2, -1), "it starts with no sub-result");
+        assertNull(counted(rows, "", "Cart-0", 1010, 2, -1), "another request's name");
+        assertNull(counted(rows, "", "Page-0", 1010, 9, -1), "it outlasts the sub-result");
         assertNull(counted(rows, "", "Page-0", 1010, 2, 2), "JMeter counts no threads into such a row");
         assertEquals("Page-1 of TG 1-1", counted(rows, "", "Page-0", 1010, 2, 0));
         assertEquals("Page-1 of TG 1-1", counted(rows, "TG 1-1", "Page-1", 1012, 3, 0));
         assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-2", 1015, 5, 2));
         assertNull(counted(rows, "TG 1-1", "Home", 1020, 5, 2));
-        assertNull(counted(rows, "", "Page-0", 1015, 5, 0), "its thread has gone on");
+        assertNull(counted(rows, "", "Page-0", 1015, 5, -1), "its thread has gone on");
+    }
+
+    @Test
+    void aRowWithoutAThreadThatCountsNoneIsNeverASample() {
+        TransactionRows rows = new TransactionRows();
+        assertNull(counted(rows, "", "Page-0", 1000, 5, 0), "no row before it names a thread: this is not how JMeter writes a file");
+        assertNull(counted(rows, "TG 1-1", "Page", 1000, 20, 2));
+        assertEquals("Page of TG 1-1", counted(rows, "", "Page-0", 1012, 2, 0), "it starts with no sub-result");
+        assertEquals("Page of TG 1-1", counted(rows, "", "/logo.png", 1012, 2, 0), "a script's own part");
+        assertNull(counted(rows, "", "Page-0", 1012, 2, 2), "it counts threads");
+        assertNull(rows.parentOf("", "Flow", tx(1, 0), 1000, 20, 0, 0), "a transaction's row is never a part");
     }
 
     @Test

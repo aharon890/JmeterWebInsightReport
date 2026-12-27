@@ -72,7 +72,8 @@ import java.util.Set;
  * ({@code SampleResult.addRawSubResult}), and the rest name the thread that did the work
  * ({@code SampleResult.addSubResult}), which is a "ResDownload-Thread-5" when the sampler downloads in
  * parallel. All of them count 0 threads, where the request and its own sub-results count some. So a row
- * without a thread belongs to a sub-result just read that starts with it and holds it, and opens that one's group;
+ * without a thread belongs to a sub-result just read that starts with it and holds it, and opens that one's group (it is
+ * no sample of the run either when no such one is found);
  * a row of another thread belongs to an open group by its name, its time and its 0 threads; and on the request's
  * own thread the count tells the page's next picture from the redirected one's next hop. A file saved without the
  * thread counts leaves the thread's name: only JMeter's own download threads never run a sampler of the plan.
@@ -129,6 +130,8 @@ final class TransactionRows {
     /** The sub-results whose group was opened by such a row, the last one first. */
     private final Deque<Request> openedGroups = new ArrayDeque<>();
     private static final int GROUPS_REMEMBERED = 1_000;
+    /** The last request or sub-result read, of any thread. */
+    private Request lastRead;
     private int rowsRemembered;
     static final int ROWS_REMEMBERED = 50_000;
     /** What JMeter names the threads that download a page's resources ({@code ResourcesDownloader}). */
@@ -210,7 +213,7 @@ final class TransactionRows {
         long realEnd = start + Math.max(0, elapsed) + Math.max(0, idle);
         boolean transactionRow = message != null && message.startsWith(MARKER);
         if (thread == null || thread.isEmpty()) {
-            return transactionRow || threads > 0 ? null : opensAGroup(label, start, realEnd);
+            return transactionRow || threads > 0 ? null : opensAGroup(label, start, realEnd, threads == 0);
         }
         Request last = lastRequestOf(thread);
         boolean cutOff = kind == TransactionKinds.Kind.HOLDS_THE_REST;
@@ -227,6 +230,7 @@ final class TransactionRows {
                     leaveAPlace(open.get(thread));
                 }
                 subResults.computeIfAbsent(start, k -> new ArrayList<>(1)).add(subResult);
+                lastRead = subResult;
                 return new Nesting(request.label, false, request.thread);
             }
         }
@@ -291,7 +295,8 @@ final class TransactionRows {
             if (mayBeATransaction) {
                 pending.put(thread, new Pending(label, start, realEnd, UNTIL_ITS_SPAN_ENDS));
             }
-            requests.put(thread, new Request(thread, label, threads, null, null, start, realEnd, !mayBeATransaction));
+            lastRead = new Request(thread, label, threads, null, null, start, realEnd, !mayBeATransaction);
+            requests.put(thread, lastRead);
         }
         return parent == null ? null : new Nesting(parent, true, thread);
     }
@@ -317,8 +322,12 @@ final class TransactionRows {
      * A row that names no thread: the first of a group inside a sub-result, which starts with it. When two threads'
      * sub-results began in one millisecond, it may be either's, and the group of both is open: the rest of it names
      * a thread or has its own time.
+     *
+     * @param countsNoThreads JMeter counts them into every sample of the run, so without them the row is a part of
+     *                        something, also when it is not found of what: a download thread may have gone on with another
+     *                        user's page in between (F-872). Then it is put under the last row read
      */
-    private Nesting opensAGroup(String label, long start, long realEnd) {
+    private Nesting opensAGroup(String label, long start, long realEnd, boolean countsNoThreads) {
         List<Request> mayBeIts = new ArrayList<>(2);
         for (Map<Long, List<Request>> read : List.of(earlierSubResults, subResults)) {
             for (Request subResult : read.getOrDefault(start, List.of())) {
@@ -342,6 +351,9 @@ final class TransactionRows {
         }
         while (openedGroups.size() > GROUPS_REMEMBERED) {
             openedGroups.removeLast();
+        }
+        if (its == null && countsNoThreads) {
+            its = lastRead;
         }
         return its == null ? null : new Nesting(its.label, false, its.thread);
     }
