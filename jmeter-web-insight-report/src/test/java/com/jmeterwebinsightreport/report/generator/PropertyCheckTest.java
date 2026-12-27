@@ -34,6 +34,65 @@ class PropertyCheckTest {
         assertTrue(m.contains("-q run.properties"), m);
     }
 
+    /** What JMeter's -q makes of a file with these bytes: Properties.load over the stream, a byte a character. */
+    private static List<PropertyCheck.Problem> checkFile(byte[]... parts) throws Exception {
+        java.io.ByteArrayOutputStream file = new java.io.ByteArrayOutputStream();
+        for (byte[] part : parts) {
+            file.write(part);
+        }
+        java.util.Properties p = new java.util.Properties();
+        p.load(new java.io.ByteArrayInputStream(file.toByteArray()));
+        return PropertyCheck.check(p);
+    }
+
+    private static final String TWO_SETTINGS = "webinsight.report.annotations=C:/runs/rules.json\r\n"
+            + "webinsight.report.failonassert=true\r\n";
+
+    /** F-839: PowerShell's >, >> and Out-File write UTF-16, whose names nothing reads; the run said "nothing was declared". */
+    @Test
+    void theSettingsOfAFileInUtf16AreAConfigErrorThatNamesThem() throws Exception {
+        byte[] little = {(byte) 0xFF, (byte) 0xFE};
+        byte[] big = {(byte) 0xFE, (byte) 0xFF};
+        java.nio.charset.Charset le = java.nio.charset.StandardCharsets.UTF_16LE;
+        java.nio.charset.Charset be = java.nio.charset.StandardCharsets.UTF_16BE;
+        String said = "2 settings never reached the plugin: webinsight.report.annotations, webinsight.report.failonassert."
+                + " Their properties file is saved as UTF-16";
+        for (List<PropertyCheck.Problem> p : List.of(
+                checkFile(little, TWO_SETTINGS.getBytes(le)),
+                checkFile(big, TWO_SETTINGS.getBytes(be)),
+                checkFile(little, ("# webinsight.report.title=x\r\n#webinsight.report.title=x\r\n\r\n" + TWO_SETTINGS).getBytes(le)),
+                checkFile("jmeter.save.saveservice.output_format=csv\r\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII),
+                        TWO_SETTINGS.getBytes(le)))) {
+            assertEquals(1, p.size(), p.toString());
+            assertEquals(PropertyCheck.Severity.ERROR, p.get(0).severity());
+            assertTrue(p.get(0).message().startsWith(said), p.get(0).message());
+            assertTrue(p.get(0).message().contains("Set-Content -Encoding ascii"), p.get(0).message());
+            assertFalse(p.get(0).message().contains("rules.json"), "a value may be a secret: " + p.get(0).message());
+        }
+        // >> onto a good file: what stood in it is read, what was added is lost
+        List<PropertyCheck.Problem> added = checkFile(
+                "webinsight.report.title=Checkout\r\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII),
+                "webinsight.report.failonassert=true\r\n".getBytes(le));
+        assertEquals(1, added.size(), added.toString());
+        assertTrue(added.get(0).message().startsWith("1 setting never reached the plugin: webinsight.report.failonassert. Its"),
+                added.get(0).message());
+    }
+
+    /** The mark of UTF-8 joins the first name of the file, so that one setting is lost and the others are read. */
+    @Test
+    void theFirstSettingOfAFileWithAByteOrderMarkIsAConfigError() throws Exception {
+        byte[] mark = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
+        java.nio.charset.Charset utf8 = java.nio.charset.StandardCharsets.UTF_8;
+        List<PropertyCheck.Problem> p = checkFile(mark, TWO_SETTINGS.getBytes(utf8));
+        assertEquals(1, p.size(), p.toString());
+        assertEquals(PropertyCheck.Severity.ERROR, p.get(0).severity());
+        assertTrue(p.get(0).message().startsWith("1 setting never reached the plugin: webinsight.report.annotations. Its"
+                + " properties file is saved as UTF-8 with a byte order mark"), p.get(0).message());
+        assertTrue(checkFile(mark, ("# run\r\n" + TWO_SETTINGS).getBytes(utf8)).isEmpty(), "a comment takes the mark");
+        assertTrue(checkFile(TWO_SETTINGS.getBytes(utf8)).isEmpty(), "and without the mark all is read");
+        assertTrue(checkFile(mark, "jmeter.save.saveservice.output_format=csv\r\n".getBytes(utf8)).isEmpty(), "not ours");
+    }
+
     @Test
     void everyNameThePluginReadsIsKnownAndSaysNothing() {
         for (String name : PropertyCheck.KNOWN) {

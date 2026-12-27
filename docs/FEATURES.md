@@ -1264,6 +1264,7 @@ asked" and "the plugin checked, and here is the answer".
 | `INVALID_RULE` on a client rule, or an annotations file that is not JSON | 1 | `failonerror=false` → 0 |
 | `INVALID_RULE` on a server assert, `SOURCE_FAILED` / `LOW_COVERAGE`, a `serverMetrics` block that does not read, or a missing or refused payload while a server assert is declared | 0, said as `SERVER NOT JUDGED` | `webinsight.report.server.failonerror=true` → 1 |
 | An unquoted `-Jwebinsight.report.x=y` split by PowerShell into a property named `webinsight` | 1 | `failonerror=false` → 0 |
+| `webinsight.*` settings lost to their properties file's encoding: UTF-16, or the first one of a file in UTF-8 with a byte order mark | 1 | `failonerror=false` → 0 (given outside that file) |
 | A refused payload with no enabled server assert declared | 0 (a WARNING finding, and the `WARNING` marker) | none |
 | The report written but its `.json` or `.xml` not | 1 | `failonerror=false` → 0 |
 | No report written at all | 1 | listener run: `failonerror=false` → 0; `-g -o`: none |

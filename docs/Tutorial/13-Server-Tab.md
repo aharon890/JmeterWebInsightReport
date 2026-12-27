@@ -129,6 +129,9 @@ webinsight.report.servermetrics=server.csv
   beside the JTL.
 - Write paths with **forward slashes**. A properties file reads `\t`, `\f`, `\r` and `\n` in
   `C:\tests\run` as control characters; the plugin warns when a path holds one.
+- Save the file as **plain text**: UTF-8 or ANSI in Notepad, `Set-Content -Encoding ascii` in Windows PowerShell.
+  PowerShell's `>`, `>>` and `Out-File` write UTF-16, and JMeter can't read a setting in it: the run ends with
+  `CONFIG ERROR - 2 settings never reached the plugin: …` and exit 1.
 - `-o` must be a folder that does not exist yet, or is empty; never the folder the JTL or the CSV is in.
 - The collector's console lines (`wir-collect: OK …`, the run window, unasked series) are printed by
   `jmeter -g`. A CSV whose header or rows cannot be read is a failed source: its asserts read `NOT JUDGED`

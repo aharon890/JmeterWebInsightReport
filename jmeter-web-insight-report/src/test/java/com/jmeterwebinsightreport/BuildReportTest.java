@@ -286,6 +286,40 @@ class BuildReportTest {
         assertFalse(new File(out, "from-file.html").exists());
     }
 
+    /**
+     * F-839: a rule that must fail the build stood in a file PowerShell wrote with {@code >}, and the command ended
+     * with 0 and "nothing was declared". The same for the one setting a byte order mark takes.
+     */
+    @Test
+    void settingsLostToThePropertiesFilesEncodingAreAConfigError() throws Exception {
+        Path rules = Files.writeString(tmp.resolve("rules.json"), "{\"assertions\":[{\"id\":\"slow\",\"target\":"
+                + "{\"scope\":\"overall\"},\"metric\":\"mean\",\"fail\":{\"gt\":0}}]}");
+        String settings = "webinsight.report.annotations=" + rules.toString().replace('\\', '/')
+                + "\r\nwebinsight.report.failonassert=true\r\n";
+        Path good = Files.writeString(tmp.resolve("good.properties"), settings);
+        Path utf16 = Files.write(tmp.resolve("utf16.properties"), ("\uFEFF" + settings).getBytes(StandardCharsets.UTF_16LE));
+        Path marked = Files.write(tmp.resolve("marked.properties"), ("\uFEFF" + settings).getBytes(StandardCharsets.UTF_8));
+        String runData = jmeterRunData("plain").getPath();
+
+        assertEquals(1, run("--run-data", runData, "--out", tmp.resolve("a").toString(), "--properties", good.toString()));
+        assertTrue(err().contains("WEB-INSIGHT-REPORT: ASSERT FAIL"), err());
+        for (Path lost : List.of(utf16, marked)) {
+            errBytes.reset();
+            assertEquals(1, run("--run-data", runData, "--out", tmp.resolve("b" + lost.getFileName()).toString(),
+                    "--properties", lost.toString()), err());
+            List<String> said = err().lines().filter(l -> l.startsWith("WEB-INSIGHT-REPORT: CONFIG ERROR - "))
+                    .collect(Collectors.toList());
+            assertEquals(1, said.size(), err());
+            assertTrue(said.get(0).contains("never reached the plugin: webinsight.report.annotations"), err());
+            assertEquals(lost == utf16, said.get(0).contains("webinsight.report.failonassert"), err());
+            // The opt-out buys back the exit code, and only that. In a broken file it would be lost as well
+            errBytes.reset();
+            assertEquals(0, run("--run-data", runData, "--out", tmp.resolve("c" + lost.getFileName()).toString(),
+                    "--properties", lost.toString(), "--property", "webinsight.report.failonerror=false"), err());
+            assertTrue(err().contains("WEB-INSIGHT-REPORT: CONFIG ERROR - "), err());
+        }
+    }
+
     @Test
     void aTitleThatIsNotTheRunsTestNameIsRefused() throws Exception {
         // It would give the report another run's identity (A1)

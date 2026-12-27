@@ -955,7 +955,7 @@ public class WebInsightReportListener extends ResultCollector {
             ready = new IfTheHeapIsFull();
 
             // Same check as the exporter's: a setting under a name nothing reads is said, and the
-            // PowerShell -J split is a config error like any other.
+            // PowerShell -J split and a properties file in another encoding are config errors like any other.
             String propertyError = PropertyCheck.emit(
                     PropertyCheck.check(JMeterUtils.getJMeterProperties()), log::warn);
             if (propertyError != null && failOnError()) {

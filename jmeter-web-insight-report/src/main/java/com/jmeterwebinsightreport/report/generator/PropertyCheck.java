@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Consumer;
 
 /**
@@ -22,13 +23,17 @@ import java.util.function.Consumer;
  *
  * <p>Every property is read by its exact name, so a property that arrives under any other name is
  * simply never read — and the run then reports, correctly as far as it knows, that nothing was
- * declared. Three ways that happens, each seen in a real run:
+ * declared. Four ways that happens, each seen in a real run:
  *
  * <ul>
  *   <li><b>PowerShell splits {@code -Jwebinsight.report.x=y} at the first dot</b> (Windows
  *       PowerShell 5.1 hands {@code ["-Jwebinsight", ".report.x=y"]} to a native program). JMeter
  *       then sets one property literally named {@code webinsight}. The annotations and the server
  *       data are lost, the report says nothing was declared, and the run exits 0. An ERROR.</li>
+ *   <li><b>A properties file saved as UTF-16, or as UTF-8 with a byte order mark</b> (Windows PowerShell's
+ *       {@code >}, {@code >>} and {@code Out-File}; Notepad). JMeter reads the file a byte a character, so
+ *       every name of a UTF-16 file arrives with a NUL beside each letter, and the mark of UTF-8 joins the
+ *       file's first name. The same loss as the split, so an ERROR as well (F-839).</li>
  *   <li><b>A typo in a name</b> ({@code webinsight.report.servermetric}). A WARNING with the
  *       nearest known name.</li>
  *   <li><b>A Windows path in a {@code -q} properties file written with single backslashes.</b>
@@ -143,6 +148,7 @@ public final class PropertyCheck {
     /** The rule itself, over plain names and values — what the tests drive. */
     public static List<Problem> check(Map<String, String> properties) {
         List<Problem> problems = new ArrayList<>();
+        addLostToTheEncoding(properties.keySet(), problems);
         for (Map.Entry<String, String> e : properties.entrySet()) {
             String name = e.getKey();
             String value = e.getValue() == null ? "" : e.getValue();
@@ -175,6 +181,46 @@ public final class PropertyCheck {
             }
         }
         return problems;
+    }
+
+    /** What the start of a file in another encoding looks like, read a byte a character or (build-report) as UTF-8. */
+    private static final String[] BYTE_ORDER_MARKS = {
+        "\u00FF\u00FE", "\u00FE\u00FF", "\u00EF\u00BB\u00BF", "\uFEFF", "\uFFFD\uFFFD"};
+
+    /**
+     * The settings whose names a file's encoding spoiled: one ERROR for a file in UTF-16, one for the mark of UTF-8.
+     * They name the settings and never a value. JMeter keeps no word of which file a property came from.
+     */
+    private static void addLostToTheEncoding(Set<String> names, List<Problem> problems) {
+        Set<String> utf16 = new TreeSet<>();
+        Set<String> marked = new TreeSet<>();
+        for (String name : names) {
+            String meant = name.replace("\u0000", "");
+            for (String mark : BYTE_ORDER_MARKS) {
+                if (meant.startsWith(mark)) {
+                    meant = meant.substring(mark.length());
+                    break;
+                }
+            }
+            if (!meant.equals(name) && meant.startsWith("webinsight.")) {
+                (name.indexOf('\u0000') >= 0 ? utf16 : marked).add(meant);
+            }
+        }
+        if (!utf16.isEmpty()) {
+            problems.add(lost(utf16, "is saved as UTF-16, which Windows PowerShell's >, >> and Out-File write and JMeter"
+                    + " cannot read. Save it as plain text"));
+        }
+        if (!marked.isEmpty()) {
+            problems.add(lost(marked, "is saved as UTF-8 with a byte order mark, which becomes part of the file's first"
+                    + " name. Save it without the mark"));
+        }
+    }
+
+    private static Problem lost(Set<String> settings, String why) {
+        boolean one = settings.size() == 1;
+        return new Problem(Severity.ERROR, settings.size() + (one ? " setting" : " settings") + " never reached the"
+                + " plugin: " + String.join(", ", settings) + ". " + (one ? "Its" : "Their") + " properties file " + why
+                + ": Set-Content -Encoding ascii in PowerShell, UTF-8 or ANSI in Notepad");
     }
 
     /**
