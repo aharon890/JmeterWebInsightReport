@@ -78,6 +78,10 @@ else
     build_plugin  || { echo "[EXAMPLE] build failed — reportExample/ is UNCHANGED." >&2; exit 1; }
     deploy_plugin || { echo "[EXAMPLE] deploy failed — reportExample/ is UNCHANGED." >&2; exit 1; }
 fi
+# In UTC, whoever runs this: a report is written in the time zone of the machine that builds it and
+# names that zone, and this page is public. JMeter's launchers read JVM_ARGS, and Java takes the last
+# -Duser.timezone. The page is checked for it below (report_time_zone).
+export JVM_ARGS="${JVM_ARGS:-} -Duser.timezone=UTC"
 command -v node >/dev/null 2>&1 \
     || unchanged "ERROR: node is not on PATH — step 2 writes the demo server data with it."
 
@@ -190,6 +194,13 @@ fi
 # reportExample/, and made the HTML differ on every machine that regenerated it.
 if leaked="$(report_local_path "$HTML" "$PROJECT_DIR" "$RESULTS_DIR" "${JMETER_HOME:-}" "${HOME:-}")"; then
     unchanged "ERROR: the report names a local directory ('$leaked'), and would publish it."
+fi
+
+# Nor its time zone, which would name a city.
+zone="$(report_time_zone "$HTML")" || zone="none"
+if [[ "$zone" != "UTC" ]]; then
+    unchanged "ERROR: the report names the time zone '$zone', not UTC, and would publish it." \
+              "       Something sets another -Duser.timezone after JVM_ARGS (JMETER_OPTS?)."
 fi
 
 mkdir -p "$EXAMPLE_DIR"
