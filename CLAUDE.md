@@ -584,6 +584,10 @@ the report generated only after the last end. The run also waits for a copy that
 it waits 30 s at most (`millisToStart`): a busy engine is given the test too, and never starts.
 `DistributedRunTest` copies a plan with JMeter's own classes; N26 and N27 run real engines.
 
+**Threads are per engine.** JMeter's `allThreads` counts inside one JVM; `core/stats/ActiveThreads` adds the engines up for
+the tile, the line and `maxThreads`, on both paths, and gives no number when it cannot tell them apart. Never take a
+maximum over the rows.
+
 ### Rendering: server-side and client-side, split down the middle
 
 `ThymeleafReportRenderer` renders `templates/report.html`, inlining `report.css`,

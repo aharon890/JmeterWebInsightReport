@@ -55,7 +55,7 @@ The time-series charts support:
 ### Available Charts
 
 **Timeline tab:**
-- Response Time Over Time (per sampler, with a **Max Active Threads** overlay: the most threads running in the window, all thread groups together, as the Max Threads tile counts them — JMeter's Active Threads Over Time draws each group's mean instead)
+- Response Time Over Time (per sampler, with a **Max Active Threads** overlay: the most threads running in the window, all thread groups and engines together, as the Max Threads tile counts them — JMeter's Active Threads Over Time draws each group's mean instead)
 - Throughput Over Time (per sampler)
 - Error Rate Over Time (per sampler)
 - Bytes Throughput Over Time (received/sent bytes per sampler)
@@ -1654,6 +1654,15 @@ test plan, the listener included. The copies of one run work together: the run i
 over the samples of every engine, written on the controller after the last engine ends, and one
 recorded run data file (`webinsight.report.rundata=true`). It has the same totals and the same
 `runId` as `jmeter -g` over the controller's results file (`-l`).
+
+**Threads of a distributed run.** JMeter counts the active threads (`allThreads`) inside each engine, so Max Threads,
+the Max Active Threads line and a `maxThreads` assert add the engines up: engines of 3 and 4 threads that run together
+are 7. An engine counts from the start of its first sample to the end of its last one. In a results file the engines
+are known by the host JMeter puts before a remote thread's name (`10.0.0.1:1099-Users 1-1`), or by the `Hostname`
+column (`jmeter.save.saveservice.hostname=true`). When the rows are of several engines and neither tells them apart, as in
+results files of two test plans put together, Max Threads reads N/A with a note, the line is left out and a `maxThreads`
+assert is not judged. Files with the same thread names in both read as one engine, so save the column before you put
+such files together.
 
 **Use Remote Start All, not per-host Remote Start.** An engine started individually from the
 GUI is a run of its own to JMeter, and gets a report covering only its own host; two such runs
