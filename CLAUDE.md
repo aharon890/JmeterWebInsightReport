@@ -532,7 +532,9 @@ test end or a "Stop Thread" cut off, written without its "Number of samples" mes
 name, read from the whole file first; a name that never completed anywhere in the file cannot be told
 from a request; a transaction that generated no parent sample has its row after its requests', and is nobody's
 child or parent; a request's own sub-results nest by their name, `<request>-<n>` counted from 0, and their
-time, inside the request's). Every whole-run
+time, inside the request's; those of a sub-result carry no thread name or another thread's, and 0 threads). A row that
+may be a step or the plan's next sampler (0 ms) is a step only when a first reading of the whole file shows that it holds
+its transactions' steps, and in doubt stays a sample: a failed sample lost turns a FAIL into a PASS. Every whole-run
 figure reads it: the tiles, the CI/CD JSON, JUnit, `RunIdentity`, the overall asserts (an overall
 `code=`/`class=` rule counts `ErrorSummary.topLevelOccurrenceCount`), the Σ Total row and the Timeline's
 Σ lines (a per-second whole-run accumulator). The transaction hierarchy is a relation between names,
@@ -582,7 +584,9 @@ empty and then populated, RPT-13). Preserve that shape when adding config.
 `activeHosts` holds the started-but-not-ended hosts: the engine is created on the first start and
 the report generated only after the last end. The run also waits for a copy that has not started
 (`EngineCopies.stillToStart`): a short test can end on one engine before the next one has it. In the GUI
-it waits 30 s at most (`millisToStart`): a busy engine is given the test too, and never starts.
+it waits 30 s at most (`millisToStart`): a busy engine is given the test too, and never starts. A run that waits
+is ended at once, its report written, when a newer run begins or JMeter closes (`endWaitingRuns`): runs begin and
+end one after another, under one static lock (`ONE_RUN_AFTER_ANOTHER`), always taken before any other.
 `DistributedRunTest` copies a plan with JMeter's own classes; N26 and N27 run real engines.
 
 **Threads are per engine.** JMeter's `allThreads` counts inside one JVM; `core/stats/ActiveThreads` adds the engines up for

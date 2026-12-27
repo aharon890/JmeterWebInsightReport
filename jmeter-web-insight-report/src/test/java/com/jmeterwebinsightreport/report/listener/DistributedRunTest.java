@@ -383,6 +383,215 @@ class DistributedRunTest {
         assertEquals(inFlightBefore, WebInsightReportListener.runsInFlight());
     }
 
+    // ---- the tester starts again while the first run still waits for the engine that was busy ----
+
+    /** Remote Start All with one engine busy: the other one runs to its end, and the run waits for the first. */
+    private void runThatWaits(HashTree plan, int samples) {
+        int before = reports();
+        Engine busy = new Engine("10.0.0.1:1099", plan);
+        Engine b = new Engine("10.0.0.2:1099", plan);
+        busy.turnedOn();
+        b.turnedOn().starts().samples(samples, true).ends();
+        assertEquals(before, reports(), "the busy engine may still start");
+    }
+
+    private void assertLastRunIs(String json, WebInsightReportListener shown) throws IOException {
+        assertNotNull(shown.getLastRun());
+        assertEquals(summary(json).get("runId").asText(), shown.getLastRun().runId(), "the Rebuild button's run");
+    }
+
+    @Test
+    void theNextRunsReportIsNotReplacedWhenTheFirstRunsWaitIsOver() throws Exception {
+        limitToStart(700);
+        WebInsightReportListener shown = listener("report.html");
+        HashTree plan = planOf(shown);
+        runThatWaits(plan, 5);
+        Engine a = new Engine("10.0.0.1:1099", plan);
+        Engine b = new Engine("10.0.0.2:1099", plan);
+        a.turnedOn().starts();
+        b.turnedOn().starts();
+        a.samples(6, true).ends();
+        b.samples(6, true).ends();
+        assertSamples("report.json", 12, 0);
+
+        waitForReports(2);
+        Thread.sleep(1000);   // longer than the first run would have waited
+        assertEquals(2, reports());
+        assertSamples("report.json", 12, 0);
+        assertLastRunIs("report.json", shown);
+    }
+
+    @Test
+    void theFirstRunsReportIsWrittenBeforeTheNextRunBegins() throws IOException {
+        // Nothing here waits for the 30 seconds.
+        WebInsightReportListener shown = listener("report.html");
+        HashTree plan = planOf(shown);
+        runThatWaits(plan, 5);
+
+        Engine a = new Engine("10.0.0.1:1099", plan);
+        Engine b = new Engine("10.0.0.2:1099", plan);
+        a.turnedOn();
+        assertEquals(0, reports(), "this engine may be busy as well, and then no new run begins");
+        a.starts();
+        assertEquals(1, reports());
+        assertSamples("report.json", 5, 0);
+        assertNull(shown.getLastRun(), "a new run is going");
+        assertEquals(inFlightBefore + 1, WebInsightReportListener.runsInFlight());
+        b.turnedOn().starts();
+        a.samples(6, true).ends();
+        b.samples(6, true).ends();
+        assertEquals(2, reports());
+        assertSamples("report.json", 12, 0);
+        assertLastRunIs("report.json", shown);
+        assertEquals(inFlightBefore, WebInsightReportListener.runsInFlight());
+    }
+
+    @Test
+    void aNextRunWithAnotherReportNameLeavesBothReports() throws IOException {
+        WebInsightReportListener shown = listener("first.html");
+        runThatWaits(planOf(shown), 5);
+        shown.setProperty(WebInsightReportListener.REPORT_FILENAME, "second.html");
+        new Engine("10.0.0.2:1099", planOf(shown)).turnedOn().starts().samples(7, true).ends();
+
+        assertEquals(2, reports());
+        assertSamples("first.json", 5, 0);
+        assertSamples("second.json", 7, 0);
+        assertLastRunIs("second.json", shown);
+    }
+
+    @Test
+    void aRunOnThisComputerAfterItIsTheNextRunToo() throws IOException {
+        WebInsightReportListener shown = listener("report.html");
+        HashTree plan = planOf(shown);
+        runThatWaits(plan, 5);
+        Engine local = new Engine("", plan).turnedOn().starts();
+        assertEquals(1, reports());
+        assertSamples("report.json", 5, 0);
+        local.samples(3, true).ends();
+        assertEquals(2, reports());
+        assertSamples("report.json", 3, 0);
+        assertLastRunIs("report.json", shown);
+    }
+
+    @Test
+    void anotherListenersRunIsTheNextRunToo() throws IOException {
+        // The tester opened another test plan in the meantime.
+        runThatWaits(planOf(listener("report.html")), 5);
+        WebInsightReportListener other = listener("report.html");
+        new Engine("", planOf(other)).turnedOn().starts().samples(3, true).ends();
+        assertEquals(2, reports());
+        assertSamples("report.json", 3, 0);
+        assertLastRunIs("report.json", other);
+    }
+
+    @Test
+    void threeStartsInARowLeaveTheThirdRunsReport() throws IOException {
+        WebInsightReportListener shown = listener("report.html");
+        HashTree plan = planOf(shown);
+        runThatWaits(plan, 5);
+        Engine busyAgain = new Engine("10.0.0.1:1099", plan);
+        Engine b = new Engine("10.0.0.2:1099", plan);
+        busyAgain.turnedOn();
+        b.turnedOn().starts().samples(7, true).ends();
+        assertEquals(1, reports(), "the first run's; the second one waits now");
+        assertSamples("report.json", 5, 0);
+        Engine third = new Engine("10.0.0.2:1099", plan).turnedOn().starts();
+        assertEquals(2, reports());
+        assertSamples("report.json", 7, 0);
+        third.samples(9, true).ends();
+        assertEquals(3, reports());
+        assertSamples("report.json", 9, 0);
+        assertLastRunIs("report.json", shown);
+        assertEquals(inFlightBefore, WebInsightReportListener.runsInFlight());
+    }
+
+    @Test
+    void aRunThatEndsAfterTheNextOneBeganDoesNotWait() throws IOException {
+        // Started on this computer while the first run's engine was still at work, and ended after it.
+        HashTree plan = planOf(listener("first.html"));
+        Engine busy = new Engine("10.0.0.1:1099", plan);
+        Engine b = new Engine("10.0.0.2:1099", plan);
+        busy.turnedOn();
+        b.turnedOn().starts().samples(5, true);
+        Engine local = new Engine("", planOf(listener("second.html"))).turnedOn().starts();
+        b.ends();
+        assertEquals(1, reports());
+        assertSamples("first.json", 5, 0);
+        local.samples(3, true).ends();
+        assertEquals(2, reports());
+        assertSamples("second.json", 3, 0);
+    }
+
+    @Test
+    void anEngineOfTheSameRunThatStartsLateIsNoNextRunForAnyListener() throws IOException {
+        // Two listeners in one plan: the late engine starts the first one's copy before the second one's.
+        HashTree plan = planOf(listener("first.html"), listener("second.html"));
+        Engine a = new Engine("10.0.0.1:1099", plan);
+        Engine b = new Engine("10.0.0.2:1099", plan);
+        a.turnedOn().starts();
+        b.turnedOn();
+        a.samples(4, true).ends();
+        b.starts();
+        assertEquals(0, reports(), "one run, and it goes on");
+        b.samples(6, true).ends();
+        assertEquals(2, reports());
+        assertSamples("first.json", 10, 0);
+        assertSamples("second.json", 10, 0);
+        assertEquals(inFlightBefore, WebInsightReportListener.runsInFlight());
+    }
+
+    @Test
+    void closingJMeterWritesTheReportOfARunThatWaits() throws IOException {
+        runThatWaits(planOf(listener("report.html")), 5);
+        WebInsightReportListener.jmeterCloses();   // what the JVM's shutdown hook calls
+        assertEquals(1, reports());
+        assertSamples("report.json", 5, 0);
+        WebInsightReportListener.jmeterCloses();
+        assertEquals(1, reports(), "nothing waits any more");
+        assertEquals(inFlightBefore, WebInsightReportListener.runsInFlight());
+    }
+
+    @Test
+    void aStartThatMeetsTheFirstRunsReportBeingWrittenWaitsForIt() throws Exception {
+        // The 30 seconds are just over: the report is half written when the new run starts.
+        limitToStart(200);
+        java.util.concurrent.CountDownLatch writing = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch goOn = new java.util.concurrent.CountDownLatch(1);
+        System.setOut(new PrintStream(console, true, StandardCharsets.UTF_8) {
+            @Override
+            public void println(String line) {
+                if (writing.getCount() > 0) {
+                    writing.countDown();
+                    try {
+                        goOn.await(20, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                super.println(line);
+            }
+        });
+        WebInsightReportListener shown = listener("report.html");
+        HashTree plan = planOf(shown);
+        runThatWaits(plan, 5);
+        assertTrue(writing.await(20, java.util.concurrent.TimeUnit.SECONDS));
+        Engine a = new Engine("10.0.0.2:1099", plan).turnedOn();
+        Thread start = new Thread(a::starts);
+        start.start();
+        start.join(500);
+        boolean waited = start.isAlive();
+        goOn.countDown();
+        start.join(20_000);
+        assertTrue(waited, "the new run begins once the older one's report is out");
+        assertNull(shown.getLastRun(), "and the older one is not the last run any more");
+        assertEquals(inFlightBefore + 1, WebInsightReportListener.runsInFlight());
+        a.samples(9, true).ends();
+        assertEquals(2, reports());
+        assertSamples("report.json", 9, 0);
+        assertLastRunIs("report.json", shown);
+        assertEquals(inFlightBefore, WebInsightReportListener.runsInFlight());
+    }
+
     @Test
     void aListenerPastedInTheEditorDoesNotKeepTheRunOfItsOriginalInMemory() throws Exception {
         WebInsightReportListener shown = listener("report.html");

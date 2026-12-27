@@ -147,10 +147,20 @@ public class JtlParser {
             // Every name a transaction row carries anywhere in the file, before any row is read: a
             // transaction the test end or a "Stop Thread" cut off is written without the message, and
             // it can come before the first one that completed (TransactionRows)
-            Rows transactions = new Rows(new TransactionRows(
-                    transactionNames(jtlFile, colLabel, colMessage, headers.size())), sampleTap, colAllThreads < 0);
-
             int expectedColumns = headers.size();
+            java.util.Set<String> names = transactionNames(jtlFile, colLabel, colMessage, expectedColumns);
+            boolean childrenAreSaved = false;
+            if (!names.isEmpty()) {
+                // Whether the file holds the transactions' children: only all of its rows together say so
+                Rows firstReading = new Rows(new TransactionRows(names, false), null, colAllThreads < 0);
+                forEveryRecord(jtlFile, record -> consume(null, record, timestampIsStart, expectedColumns, colTimestamp,
+                        colElapsed, colLabel, colCode, colSuccess, colBytes, colSentBytes, colConnect, colLatency,
+                        colThreads, colMessage, colThread, colUrl, colSampleCount, colErrorCount, colIdle,
+                        colFailure, colHostname, firstReading));
+                childrenAreSaved = firstReading.nesting.showsChildren();
+            }
+            Rows transactions = new Rows(new TransactionRows(names, childrenAreSaved), sampleTap, colAllThreads < 0);
+
             List<String> physicalLines;
             long recordNum = 1;
             while ((physicalLines = readRecordLines(reader)) != null) {
@@ -221,6 +231,7 @@ public class JtlParser {
      * the engine recorded the same sample again (CORE-3). A failure inside the engine is a defect,
      * not a malformed row, and it propagates.
      *
+     * @param engine null for a reading that only wants the nesting
      * @return true if the record yielded a sample, false if it could not be parsed
      * @throws IllegalStateException when the engine fails on a record that parsed
      */
@@ -260,7 +271,10 @@ public class JtlParser {
         }
         long realStart = sample.timestamp;
         TransactionRows.Nesting parent = transactions.nesting.parentOf(sample.thread, sample.label, sample.message,
-                realStart, sample.elapsed, sample.idle);
+                realStart, sample.elapsed, sample.idle, colThreads >= 0 ? sample.threads : -1, !sample.success);
+        if (engine == null) {
+            return true;
+        }
         try {
             // A row is the whole run's when a listener in the plan received it itself: nested in
             // nothing, as JMeter's Aggregate Report in the plan counts it
@@ -329,8 +343,8 @@ public class JtlParser {
     }
 
     /**
-     * The nesting of the rows, and, when a tap is set, their ids: a row's parent is the latest row of its thread with
-     * the parent's name, which JMeter writes before its children (TransactionRows).
+     * The nesting of the rows, and, when a tap is set, their ids: a row's parent is the latest row of the parent's
+     * thread with the parent's name, which JMeter writes before its children (TransactionRows).
      */
     private static final class Rows {
         final TransactionRows nesting;
@@ -347,7 +361,8 @@ public class JtlParser {
         }
 
         void identify(RunSample s, String thread, TransactionRows.Nesting parent) {
-            String key = thread == null ? "" : thread;
+            // A sub-result's row may name another thread than its request's, or none
+            String key = parent != null ? parent.thread : thread == null ? "" : thread;
             Map<String, String> latest = latestByThread.computeIfAbsent(key, k -> new java.util.HashMap<>());
             if (parent != null) {
                 s.parent = latest.get(parent.parent);
@@ -490,27 +505,36 @@ public class JtlParser {
         if (colMessage < 0) {
             return names;
         }
+        forEveryRecord(jtlFile, record -> {
+            if (!record.contains(TransactionRows.MARKER)) {
+                return true;
+            }
+            try {
+                String[] fields = parseCsvLine(record);
+                if (fields.length >= expectedColumns && TransactionRows.childrenIn(fields[colMessage]) > 0) {
+                    names.add(fields[colLabel]);
+                }
+            } catch (RuntimeException e) {
+                // no record: the reading of the rows says so
+            }
+            return true;
+        });
+        return names;
+    }
+
+    /** Hands every record of the file to {@code read}, and line by line one that it says is none. */
+    private static void forEveryRecord(File jtlFile, java.util.function.Predicate<String> read) throws IOException {
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(new FileInputStream(jtlFile), StandardCharsets.UTF_8))) {
             readRecordLines(reader);   // the header
             List<String> lines;
             while ((lines = readRecordLines(reader)) != null) {
                 String record = String.join("\n", lines);
-                if (!record.contains(TransactionRows.MARKER)) {
-                    continue;
-                }
-                String[] fields;
-                try {
-                    fields = parseCsvLine(record);
-                } catch (RuntimeException e) {
-                    continue;
-                }
-                if (fields.length >= expectedColumns && TransactionRows.childrenIn(fields[colMessage]) > 0) {
-                    names.add(fields[colLabel]);
+                if (!record.trim().isEmpty() && !read.test(record) && lines.size() > 1) {
+                    lines.stream().filter(line -> !line.trim().isEmpty()).forEach(read::test);
                 }
             }
         }
-        return names;
     }
 
     private static String readRecord(BufferedReader reader) throws IOException {

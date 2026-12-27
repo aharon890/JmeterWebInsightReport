@@ -16,12 +16,14 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -43,6 +45,8 @@ class SubResultsBothPathsTest {
 
     /** The run, in the order its samples ended. */
     private final List<SampleResult> run = new ArrayList<>();
+    /** The file's rows of each sample and the next one in turn, as two threads that end together write them. */
+    private boolean twoWriteAtOnce;
     private WebInsightReportListener listener;
     private LiveStatisticsEngine engine;
 
@@ -72,10 +76,25 @@ class SubResultsBothPathsTest {
         SampleSaveConfiguration columns = new SampleSaveConfiguration();
         try (PrintWriter out = new PrintWriter(file, "UTF-8")) {
             out.println(CSVSaveService.printableFieldNamesToString(columns));
+            List<String> before = List.of();
             for (SampleResult r : run) {
                 r.setSaveConfig(columns);
                 SampleEvent event = new SampleEvent(r, "Users");
-                CSVSaveService.saveSampleResult(event, out);
+                StringWriter text = new StringWriter();
+                CSVSaveService.saveSampleResult(event, new PrintWriter(text));
+                List<String> rows = text.toString().lines().collect(Collectors.toList());
+                if (twoWriteAtOnce && before.isEmpty() && r != run.get(run.size() - 1)) {
+                    before = rows;
+                } else {
+                    for (int i = 0; i < Math.max(before.size(), rows.size()); i++) {
+                        for (List<String> one : List.of(before, rows)) {
+                            if (i < one.size()) {
+                                out.println(one.get(i));
+                            }
+                        }
+                    }
+                    before = List.of();
+                }
                 listener.sampleOccurred(event);
             }
         }
@@ -159,6 +178,148 @@ class SubResultsBothPathsTest {
         run.add(sample("Home", "Users 1-1", 70, 10, "200"));
 
         bothCount(2, 0);
+    }
+
+    /**
+     * A group as JMeter's HTTP sampler makes it of a response and what followed it: a redirect
+     * ({@code HTTPSamplerBase.followRedirects}) or a page ({@code downloadPageResources}). Nothing has a thread's name
+     * yet, so the first keeps none, and the rest take the name of the thread that does the work, {@code worker}.
+     */
+    private static SampleResult group(String worker, SampleResult first, SampleResult... rest) {
+        String thisThread = Thread.currentThread().getName();
+        Thread.currentThread().setName(worker);
+        try {
+            SampleResult all = new SampleResult(first);
+            all.addRawSubResult(first);
+            for (SampleResult next : rest) {
+                all.addSubResult(next);
+            }
+            return all;
+        } finally {
+            Thread.currentThread().setName(thisThread);
+        }
+    }
+
+    /** What JMeter's thread does with a request's result ({@code JMeterThread.fillThreadInformation}). */
+    private static SampleResult asRequestOf(String thread, SampleResult r) {
+        List<SampleResult> filled = new ArrayList<>(List.of(r));
+        filled.addAll(List.of(r.getSubResults()));
+        for (SampleResult one : filled) {
+            one.setThreadName(thread);
+            one.setGroupThreads(2);
+            one.setAllThreads(2);
+        }
+        return r;
+    }
+
+    /** A page with a redirected picture between two others; {@code worker} downloads the redirected one. */
+    private static SampleResult pageWithARedirectedPicture(String thread, String worker, long at, long hop) {
+        return asRequestOf(thread, group(thread, sample("Page", "", at, 10, "200"),
+                sample("Page", "", at + 10, 2, "200"),
+                group(worker, sample("Page", "", at + 12, hop, "302"), sample("Page", "", at + 12 + hop, 1, "302"),
+                        sample("Page", "", at + 13 + hop, 1, "200")),
+                sample("Page", "", at + 14 + hop, 1, "200")));
+    }
+
+    /** A page with a frame that has two pictures of its own, the second redirected. */
+    private static SampleResult pageWithAFrame(String thread, String frameWorker, String pictureWorker, long at) {
+        return asRequestOf(thread, group(thread, sample("Framed", "", at, 10, "200"),
+                group(frameWorker, sample("Framed", "", at + 10, 4, "200"), sample("Framed", "", at + 14, 2, "200"),
+                        group(pictureWorker, sample("Framed", "", at + 16, 0, "302"), sample("Framed", "", at + 16, 2, "200")),
+                        sample("Framed", "", at + 18, 1, "200")),
+                sample("Framed", "", at + 19, 3, "200")));
+    }
+
+    private static SampleResult transaction(String label, String thread, long at, long took, long idle, SampleResult... steps) {
+        SampleResult t = sample(label, thread, at, took + idle, "200");
+        t.setIdleTime(idle);
+        t.setEndTime(T + at + took + idle);
+        t.setResponseMessage("Number of samples in transaction : " + steps.length + ", number of failing samples : 0");
+        for (SampleResult step : steps) {
+            t.addSubResult(step, false);
+        }
+        return t;
+    }
+
+    /** JMeter writes such a group's first row without a thread, which a results file of any page test holds (F-248). */
+    @Test
+    void aRedirectedPicturesHopsAreThePagesThoughTheFirstNamesNoThread() throws IOException {
+        twoWriteAtOnce = true;
+        run.add(pageWithARedirectedPicture("Users 1-1", "Users 1-1", 0, 3));
+        run.add(pageWithARedirectedPicture("Users 1-2", "Users 1-2", 0, 3));
+        run.add(sample("Fails", "Users 1-1", 30, 5, "500"));
+        run.add(pageWithARedirectedPicture("Users 1-2", "Users 1-2", 30, 0));
+
+        ReportData rebuilt = bothCount(4, 1);
+
+        assertEquals("6 samples, 0 errors, under Page, also inside [Page-2]", rows(rebuilt).get("Page-0"));
+    }
+
+    /** Parallel downloads: the rest of the group names the thread that downloaded it, never the user's. */
+    @Test
+    void aRedirectedPictureDownloadedInParallelIsThePages() throws IOException {
+        twoWriteAtOnce = true;
+        run.add(pageWithARedirectedPicture("Users 1-1", "ResDownload-Thread-5", 0, 3));
+        run.add(pageWithARedirectedPicture("Users 1-2", "ResDownload-Thread-4", 1, 2));
+        // the pool's threads work for any user, and for the next page
+        run.add(pageWithARedirectedPicture("Users 1-1", "ResDownload-Thread-4", 30, 2));
+        run.add(pageWithARedirectedPicture("Users 1-2", "ResDownload-Thread-4", 40, 2));
+        run.add(sample("Page-1", "Users 1-1", 50, 10, "200"));
+
+        bothCount(5, 0);
+    }
+
+    @Test
+    void aFramesPicturesAreThePages() throws IOException {
+        twoWriteAtOnce = true;
+        run.add(pageWithAFrame("Users 1-1", "Users 1-1", "Users 1-1", 0));
+        run.add(pageWithAFrame("Users 1-2", "Users 1-2", "Users 1-2", 0));
+        run.add(pageWithAFrame("Users 1-1", "ResDownload-Thread-1", "ResDownload-Thread-2", 40));
+        run.add(pageWithAFrame("Users 1-2", "ResDownload-Thread-3", "ResDownload-Thread-1", 40));
+        run.add(sample("Home", "Users 1-1", 70, 10, "200"));
+
+        bothCount(5, 0);
+    }
+
+    @Test
+    void groupsInsideATransactionTakeNoPlaceAmongItsRequests() throws IOException {
+        twoWriteAtOnce = true;
+        for (int user = 1; user <= 2; user++) {
+            String thread = "Users 1-" + user;
+            run.add(transaction("Buy", thread, 0, 60, 0, pageWithARedirectedPicture(thread, thread, 0, 3),
+                    pageWithAFrame(thread, "ResDownload-Thread-" + user, "ResDownload-Thread-3", 20), sample("Next", thread, 45, 15, "200")));
+        }
+        run.add(sample("Home", "Users 1-1", 60, 10, "200"));
+
+        bothCount(3, 0);
+    }
+
+    /** Only a sampler's own scripts and debug samplers: the transaction, its step and the next request share a time. */
+    @Test
+    void aTransactionWhoseStepsTookNoTimeHoldsThem() throws IOException {
+        for (long at = 0; at < 200; at += 100) {
+            run.add(transaction("Prepare", "Users 1-1", at, 0, 12, sample("Set variables", "Users 1-1", at + 12, 0, "200")));
+            run.add(transaction("Prepare too", "Users 1-1", at + 12, 0, 0, sample("Set variables", "Users 1-1", at + 12, 0, "200"),
+                    sample("Set more", "Users 1-1", at + 12, 0, "200")));
+            run.add(sample("Home", "Users 1-1", at + 12, 30, "200"));
+            run.add(transaction("Visit", "Users 1-1", at + 42, 20, 0,
+                    transaction("Prepare", "Users 1-1", at + 42, 0, 0, sample("Set variables", "Users 1-1", at + 42, 0, "200")),
+                    sample("Home", "Users 1-1", at + 42, 20, "200")));
+        }
+        bothCount(8, 0);
+    }
+
+    /** The same without parent samples, JMeter's default: every step was received on its own. */
+    @Test
+    void withoutParentSamplesTransactionsOfNoTimeHoldNothing() throws IOException {
+        for (long at = 0; at < 200; at += 100) {
+            run.add(sample("Set variables", "Users 1-1", at, 0, "200"));
+            run.add(transaction("Prepare", "Users 1-1", at, 0, 0));
+            run.get(run.size() - 1).setResponseMessage("Number of samples in transaction : 1, number of failing samples : 0");
+            run.add(sample("Set more", "Users 1-1", at, 0, "200"));
+            run.add(sample("Home", "Users 1-1", at, 30, "200"));
+        }
+        bothCount(8, 0);
     }
 
     /** {@code prev.setSampleLabel(...)} in a post-processor renames the request and leaves its sub-results' names. */
