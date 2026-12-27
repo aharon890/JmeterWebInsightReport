@@ -9,7 +9,7 @@
 # fixtures are live, timer-driven JMeter runs, so duration, totalSamples and every measured
 # number move on every execution. The diff is never empty and nobody reads it twice.
 #
-# The contract "same JTL => same runId" names the fix. Build the goldens from a COMMITTED, fixed
+# The contract "same JTL and same title => same runId" names the fix. Build the goldens from a COMMITTED, fixed
 # JTL through the `-g -o` exporter, never from a live listener run. Then every number is a
 # constant, and a diff means something changed in the code.
 #

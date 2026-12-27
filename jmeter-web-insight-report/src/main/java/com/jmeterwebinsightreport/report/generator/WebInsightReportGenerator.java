@@ -591,7 +591,7 @@ public class WebInsightReportGenerator {
      *
      * <p>Identity answers the question that was actually being asked. The {@code .json} sibling
      * carries the run id of whatever produced it, and the identity contract guarantees that a
-     * {@code -g} re-export of a run's own JTL derives the same id as the listener that ran it —
+     * {@code -g} re-export of a run's own JTL under the same title derives the same id as the listener that ran it —
      * so "is this mine?" is decidable rather than guessed.
      *
      * <p><b>The fallback matters as much as the mechanism.</b> A missing, truncated or

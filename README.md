@@ -113,7 +113,8 @@ Windows PowerShell needs each `-J` argument whole in single quotes (`'-Jwebinsig
 splits an unquoted one at the first dot, and quotes around the value alone don't stop that. The same settings in a
 properties file, given with `-q run.properties`, need no quoting in any shell. Save it as plain text
 (`Set-Content -Encoding ascii` there): PowerShell's `>` and `Out-File` write UTF-16, which JMeter can't read, and the run
-ends with a `CONFIG ERROR` that names the settings it lost.
+ends with a `CONFIG ERROR` that names the settings it lost. Write a letter that is not plain English by its number,
+`\u00DC` for `Ü`: [typed as it is, it can be lost](docs/Tutorial/14-Server-Data.md#letters-in-a-properties-file).
 
 Precedence: **`-J` property > GUI field > default.**
 
@@ -235,11 +236,11 @@ These markers are what a pipeline should grep rather than parsing the block abov
 | `WEB-INSIGHT-REPORT: OK <path>` | stdout | the report was published |
 | `WEB-INSIGHT-REPORT: INCOMPLETE - <reason>` | stderr | the report exists but a sibling does not; the reason names the artifact |
 | `WEB-INSIGHT-REPORT: FAILED <reason>` | stderr | no report was published; the reason names what stopped it (a path, an out of memory with the heap setting to raise), the line under it the exception class |
-| `WEB-INSIGHT-REPORT: CONFIG ERROR - <reason>` | stderr | every artifact is there, but the client gate is not the one your file declared; the reason says how many checks never ran and why |
+| `WEB-INSIGHT-REPORT: CONFIG ERROR - <reason>` | stderr | every artifact is there, but the client gate is not the one your file declared, or nobody can tell whether it is; the reason says why |
 | `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - <reason>` | stderr | server checks the file asked for never ran (a failed collection, coverage under the floor, a server assert that cannot run, a refused payload). The report and the client verdict are complete; the exit code is unchanged unless `webinsight.report.server.failonerror=true`, which prints this as `CONFIG ERROR` instead |
 | `WEB-INSIGHT-REPORT: NEXT - <what to do>` | stdout | enabled server asserts are declared and no server data was given to this report: the window to export, the names, and the command that adds it |
 | `WEB-INSIGHT-REPORT: SKIPPED - <reason>` | stdout | `-n -t … -e -o` with the listener writing into the same `-o` folder: the run's report is already there, so JMeter's report step wrote no second one |
-| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), a setting whose value is ignored (`junit=yes`, a word for a number) or a baseline that is missing or can't be read (a listener run writes most of these to `jmeter.log`), a path mangled by single backslashes in a properties file, or a properties file that holds text saved as UTF-16 in which no setting of this report shows, or one lost to its file's encoding that the run has with the same value |
+| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), a setting whose value is ignored (`junit=yes`, a word for a number) or a baseline that is missing or can't be read (a listener run writes most of these to `jmeter.log`), a path mangled by single backslashes in a properties file, or a properties file that holds text saved as UTF-16 and no setting of this report in it, or a setting lost to its file's encoding that the run has with the same value |
 | `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and the client gate or a server component said FAIL (`-g -o` only; the listener writes it to `jmeter.log`) |
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as JMeter exits, naming the flag that turned this run into exit 1 |
 

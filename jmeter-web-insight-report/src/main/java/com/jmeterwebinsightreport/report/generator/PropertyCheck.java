@@ -3,7 +3,9 @@ package com.jmeterwebinsightreport.report.generator;
 import com.jmeterwebinsightreport.ConsoleText;
 import com.jmeterwebinsightreport.report.exporter.ReportRebuild;
 
+import java.io.IOException;
 import java.io.PrintStream;
+import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -17,6 +19,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -137,8 +140,8 @@ public final class PropertyCheck {
     private PropertyCheck() {
     }
 
-    /** Checks JMeter's property set as it stands. */
-    public static List<Problem> check(Properties properties) {
+    /** Checks JMeter's property set as it stands. {@code files}: its properties files, asked for where one is spoiled. */
+    public static List<Problem> check(Properties properties, Supplier<PropertyFiles> files) {
         if (properties == null) {
             return Collections.emptyList();
         }
@@ -146,21 +149,22 @@ public final class PropertyCheck {
         for (String name : properties.stringPropertyNames()) {
             map.put(name, properties.getProperty(name));
         }
-        return check(map);
+        return check(map, Collections.emptySet(), files);
     }
 
     /** The rule itself, over plain names and values — what the tests drive. */
     public static List<Problem> check(Map<String, String> properties) {
-        return check(properties, Collections.emptySet());
+        return check(properties, Collections.emptySet(), () -> PropertyFiles.UNKNOWN);
     }
 
     /**
      * The same where the names given on the command line are known, as in {@code build-report}: their values win over
      * every file's. JMeter merges {@code -J} and the files into one set and keeps no word of which is which.
      */
-    public static List<Problem> check(Map<String, String> properties, Set<String> fromTheCommandLine) {
+    public static List<Problem> check(Map<String, String> properties, Set<String> fromTheCommandLine,
+                                      Supplier<PropertyFiles> files) {
         List<Problem> problems = new ArrayList<>();
-        addLostToTheEncoding(properties, fromTheCommandLine, problems);
+        addLostToTheEncoding(properties, fromTheCommandLine, files, problems);
         for (Map.Entry<String, String> e : properties.entrySet()) {
             String name = e.getKey();
             String value = e.getValue() == null ? "" : e.getValue();
@@ -204,12 +208,19 @@ public final class PropertyCheck {
             + " cannot read. Save it as plain text";
     private static final String UTF_8_MARK = " is saved as UTF-8 with a byte order mark, which becomes part of the file's first"
             + " name. Save it without the mark";
-    /** ANSI is right in every Notepad: an older one writes a mark with what it calls UTF-8. */
+    /**
+     * ANSI is right in every Notepad: an older one writes a mark with what it calls UTF-8. None of the three keeps every
+     * letter: ascii writes a "?" for it, JMeter reads UTF-8 a byte a character, and build-report reads ANSI as UTF-8.
+     */
     private static final String PLAIN_TEXT = ": Set-Content -Encoding ascii in PowerShell, ANSI in Notepad, UTF-8 without BOM"
-            + " in an editor that offers it";
+            + " in an editor that offers it. Write a letter that is not plain English as \\u and its number, such as \\u00DC"
+            + " for a U with two dots: typed as it is, it can be lost";
 
     /** A line's name, up to what ends one, and its value. */
     private static final Pattern SETTING = Pattern.compile("(webinsight\\.[^=:\\s]+)\\s*[=:]?\\s*(.*)", Pattern.DOTALL);
+
+    /** A file's first line as Java reads it: a backslash before the line's end joins the next one, two are one letter. */
+    private static final Pattern FIRST_LINE = Pattern.compile("(?:[^\\\\\r\n]++|\\\\(?:\r\n|.|$))*+", Pattern.DOTALL);
 
     /**
      * The settings a file's encoding spoiled. A lost name shows in one of three places:
@@ -218,34 +229,40 @@ public final class PropertyCheck {
      *   <li>in the value of an empty name: a blank before a name ends it (an indented line);</li>
      *   <li>in the value of a good one: {@code >>} onto a file whose last line has no line end adds to that line.</li>
      * </ul>
-     * Where none shows, the empty name a line end of UTF-16 makes still tells that such text was read: a WARNING.
+     * One name can hide another: every indented line of UTF-16 has the same empty one, which the next line end takes over
+     * as well. That such text was read still shows, so the files are read again, and what they say counts. A WARNING where
+     * the one in UTF-16 holds no setting of this report; an ERROR where none is in UTF-16 any more, as a lost gate would end
+     * with 0. A file that is not there is no reason by itself: JMeter passes over it, and any argument can look like one.
      */
     private static void addLostToTheEncoding(Map<String, String> properties, Set<String> fromTheCommandLine,
-                                             List<Problem> problems) {
+                                             Supplier<PropertyFiles> files, List<Problem> problems) {
         Map<String, Set<String>> utf16 = new TreeMap<>();
         Map<String, Set<String>> marked = new TreeMap<>();
         Set<String> addedTo = new TreeSet<>();
-        boolean textInUtf16 = false;
+        boolean spoiled = false;
+        boolean mayHide = false;
         for (Map.Entry<String, String> e : properties.entrySet()) {
             String name = e.getKey();
             String value = e.getValue() == null ? "" : e.getValue();
             String meant = plain(name);
             int nul = value.indexOf('\u0000');
+            spoiled |= nul >= 0 || !meant.equals(name);
             if (meant.trim().isEmpty() && !meant.equals(name)) {
-                textInUtf16 |= name.indexOf('\u0000') >= 0;
+                mayHide |= name.indexOf('\u0000') >= 0;
                 addLine(value, nul >= 0 ? utf16 : marked);
             } else if (!meant.equals(name)) {
                 // A blank before the "=" ended the name, and the "=" is then the value's first letter
                 addLine(meant + "=" + plain(value).trim().replaceFirst("^[=:]\\s*", ""),
                         name.indexOf('\u0000') >= 0 ? utf16 : marked);
             } else if (nul >= 0) {
-                // PowerShell writes a letter before its NUL, so the added text begins one character before the first NUL
-                addLine(value.substring(Math.max(0, nul - 1)), utf16);
+                addLine(added(value), utf16);
                 if (name.startsWith("webinsight.")) {
                     addedTo.add(name);
                 }
             }
         }
+        PropertyFiles again = spoiled ? files.get() : PropertyFiles.UNKNOWN;
+        again.texts().forEach(text -> addFile(text, utf16, marked));
         Map<String, String> inUse = new TreeMap<>(properties);
         inUse.keySet().removeAll(addedTo);
         addLost(utf16, UTF_16, inUse, fromTheCommandLine, problems);
@@ -255,9 +272,54 @@ public final class PropertyCheck {
                     + " UTF-16 was added to its properties file (Windows PowerShell's >> writes that), so the value runs on into"
                     + " that text. Save the file as plain text" + PLAIN_TEXT));
         }
-        if (textInUtf16 && utf16.isEmpty() && addedTo.isEmpty()) {
+        if (mayHide && again.texts().stream().noneMatch(text -> text.indexOf('\u0000') >= 0)) {
+            problems.add(new Problem(Severity.ERROR, "nobody can tell which settings of this report a properties file of this"
+                    + " run held: it was saved as UTF-16 when it was read, and it is gone or changed now"
+                    + (again.unread().isEmpty() ? "" : " (could not be read again: " + String.join(", ", again.unread()) + ")")
+                    + ". The next run reads it when it is plain text" + PLAIN_TEXT));
+        } else if (mayHide && utf16.isEmpty() && addedTo.isEmpty()) {
             problems.add(new Problem(Severity.WARNING, "a properties file of this run" + UTF_16 + PLAIN_TEXT));
         }
+    }
+
+    /** What a file holds for this report in text of another encoding. Its values replace the ones Java's reader left. */
+    private static void addFile(String text, Map<String, Set<String>> utf16, Map<String, Set<String>> marked) {
+        StringBuilder inUtf16 = new StringBuilder();
+        for (String line : text.split("\n")) {
+            if (line.indexOf('\u0000') >= 0) {
+                inUtf16.append(plain(added(withoutMark(line)))).append('\n');
+            }
+        }
+        settings(inUtf16.toString()).forEach((name, value) -> utf16.put(name, Collections.singleton(value)));
+        // The mark of UTF-8 takes the first line, and only that, with the lines that continue it
+        Matcher first = FIRST_LINE.matcher(withoutMark(text));
+        if (!withoutMark(text).equals(text) && first.lookingAt() && first.group().indexOf('\u0000') < 0) {
+            settings(first.group()).forEach((name, value) -> marked.put(name, Collections.singleton(value)));
+        }
+    }
+
+    /** The settings of this report in the text, read by Java's own rules. */
+    private static Map<String, String> settings(String text) {
+        Properties read = new Properties();
+        try {
+            read.load(new StringReader(text));
+        } catch (IOException | IllegalArgumentException e) {
+            // A path such as C:/users with a backslash: Java takes that and the u for a letter's number. Each as it stands
+            return settings(text.replace("\\", "\\\\"));
+        }
+        Map<String, String> ours = new TreeMap<>();
+        for (String name : read.stringPropertyNames()) {
+            if (name.startsWith("webinsight.")) {
+                // A backslash before the "=" makes the value a part of the name, and a value is never said
+                ours.put(name.split("[=:\\s]", 2)[0], read.getProperty(name).trim());
+            }
+        }
+        return ours;
+    }
+
+    /** What was added to a line in UTF-16. PowerShell writes a letter before its NUL, so it begins one before the first. */
+    private static String added(String line) {
+        return line.substring(Math.max(0, line.indexOf('\u0000') - 1));
     }
 
     /** The setting of this report a line of the spoiled text gives, when it gives one, with its value. */
@@ -270,14 +332,16 @@ public final class PropertyCheck {
 
     /** The text without what another encoding put beside its letters: NULs, and the mark at its start. */
     private static String plain(String text) {
-        String plain = text.replace("\u0000", "");
+        return withoutMark(text.replace("\u0000", ""));
+    }
+
+    private static String withoutMark(String text) {
         for (String mark : BYTE_ORDER_MARKS) {
-            if (plain.startsWith(mark)) {
-                plain = plain.substring(mark.length());
-                break;
+            if (text.startsWith(mark)) {
+                return text.substring(mark.length());
             }
         }
-        return plain;
+        return text;
     }
 
     /**

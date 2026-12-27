@@ -503,6 +503,25 @@ class BuildReportTest {
     }
 
     /**
+     * The message and Tutorial 14 say to write a letter that is not plain English by its number, because no way of saving
+     * the file is right in both commands: build-report reads UTF-8, JMeter a byte a character.
+     */
+    @Test
+    void aLetterWrittenByItsNumberIsRightHoweverTheFileIsSaved() throws Exception {
+        String runData = jmeterRunData("\u00DCbersicht \u20AC \u4E2D").getPath();
+        String byNumber = "webinsight.report.title=\\u00DCbersicht \\u20AC \\u4E2D\r\n";
+        String asItIs = "webinsight.report.title=\u00DCbersicht \u20AC \u4E2D\r\n";
+        int i = 0;
+        for (Object[] c : new Object[][] {{byNumber, StandardCharsets.US_ASCII, 0}, {asItIs, StandardCharsets.UTF_8, 0},
+                {asItIs, StandardCharsets.US_ASCII, 1}, {asItIs, java.nio.charset.Charset.forName("windows-1252"), 1}}) {
+            String file = Files.write(tmp.resolve(i + ".properties"), ((String) c[0]).getBytes((java.nio.charset.Charset) c[1])).toString();
+            errBytes.reset();
+            assertEquals(c[2], run("--run-data", runData, "--out", tmp.resolve("o" + i++).toString(), "--properties", file), c[1] + err());
+            assertEquals((int) c[2] == 1, err().contains("is not this run's test name"), err());
+        }
+    }
+
+    /**
      * The review of F-839. Two files whose lost setting stands in a value ended with 0 and no word: one that PowerShell's
      * {@code >>} added to after a line with no line end, and one with an indented line. And a lost copy of a setting the
      * run was given with {@code --property} ended with 1, though nothing was missing.
@@ -516,13 +535,21 @@ class BuildReportTest {
         byte[] indented = "\uFEFF  webinsight.report.failonassert = true\r\n".getBytes(StandardCharsets.UTF_16LE);
         String runData = jmeterRunData("plain").getPath();
         String lost = "WEB-INSIGHT-REPORT: CONFIG ERROR - 1 setting never reached the plugin: webinsight.report.failonassert.";
-        for (byte[] bytes : new byte[][] {both, indented}) {
+        // Below another line nothing of an indented setting is left in what Java reads, so the file is read again
+        byte[] below = "\uFEFFsummariser.name=nightly\r\n  webinsight.report.failonassert=true\r\n".getBytes(StandardCharsets.UTF_16LE);
+        for (byte[] bytes : new byte[][] {both, indented, below}) {
             String file = Files.write(tmp.resolve("lost.properties"), bytes).toString();
             errBytes.reset();
             assertEquals(1, run("--run-data", runData, "--out", tmp.resolve("lost").toString(), "--properties", file), err());
             assertTrue(err().contains(lost), err());
         }
         assertFalse(err().contains("has a wrong value"), err());
+        String other = Files.write(tmp.resolve("other.properties"),
+                "\uFEFFsummariser.name=nightly\r\n  summariser.interval=30\r\n".getBytes(StandardCharsets.UTF_16LE)).toString();
+        errBytes.reset();
+        assertEquals(0, run("--run-data", runData, "--out", tmp.resolve("none").toString(), "--properties", other), err());
+        assertFalse(err().contains("CONFIG ERROR"), "no setting of this report in it: " + err());
+        assertTrue(err().contains("WEB-INSIGHT-REPORT: WARNING - a properties file of this run holds text saved as UTF-16"), err());
         String copy = Files.write(tmp.resolve("copy.properties"), indented).toString();
         errBytes.reset();
         assertEquals(0, run("--run-data", runData, "--out", tmp.resolve("copy").toString(), "--properties", copy,
