@@ -399,6 +399,17 @@ class DistributedThreadsTest {
             }
         }
         assertNoNumber(read(rows));
+        // and with pauses, and a name for every sample: no more requests at once than threads, and no two names twice
+        Rows withPauses = new Rows();
+        for (int engine = 1; engine <= 2; engine++) {
+            for (int thread = 1; thread <= 3; thread++) {
+                for (int sample = 0; sample < 50; sample++) {
+                    withPauses.row("user" + (sample * 6 + thread * 2 + engine) + "-10.0.0." + engine, "Users 1-" + thread, 3, 3,
+                            sample * 600 + thread * 200 + engine * 30, 100);
+                }
+            }
+        }
+        assertNoNumber(read(withPauses));
         // and a name for every sample: more names than are kept, and more requests at once than the rows count
         for (int i = 0; i < rows.rows.size(); i++) {
             rows.rows.set(i, rows.rows.get(i).replaceAll("user\\d+-", "user" + i + "-"));

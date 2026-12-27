@@ -142,19 +142,22 @@ class RenamedThreadsTest {
                 for (int pass = 0; at < T0 + 20_000; pass++) {
                     long begin = at;
                     String own = "Users 1-" + thread;
-                    for (int request = 0; request < 3; request++) {
+                    int requests = pass % 2 == 0 ? 3 : 1;
+                    for (int request = 0; request < requests; request++) {
+                        at += 40;
                         long elapsed = 60 + random.nextInt(100);
                         run.add(String.format(style.replace(", no messages", ""), "user" + (pass * 4 + thread) % 30, thread), "GET /" + request, "OK", at, elapsed, 4);
                         run.add(own, "GET /" + request + "-0", "OK", at, elapsed / 2, 4);
                         run.add(own, "GET /" + request + "-1", "OK", at + elapsed / 2, elapsed - elapsed / 2, 4);
-                        at += elapsed + 40;
+                        at += elapsed;
                     }
                     // without its pauses, as JMeter writes it by default: it seems to end while its last request runs.
                     // The message says that it is a transaction, or, where messages are not saved, its pauses do
                     if (messages) {
-                        run.add(own, "Checkout", "Number of samples in transaction : 3, number of failing samples : 0", begin, at - begin - 120, 4);
+                        run.add(own, "Checkout", "Number of samples in transaction : " + requests + ", number of failing samples : 0",
+                                begin, at - begin - 40 * requests, 4);
                     } else {
-                        run.add(own, "Checkout", "", begin, at - begin - 120, 4, 120);
+                        run.add(own, "Checkout", "", begin, at - begin - 40 * requests, 4, 40 * requests);
                     }
                 }
             }
@@ -283,6 +286,28 @@ class RenamedThreadsTest {
             at += sample % 50 == 49 ? 85 : 100;
         }
         assertAsJMeterCounted("two minutes", run);
+    }
+
+    @Test
+    void aClockSetBackWhileLongRequestsRun() throws IOException {
+        // A sample keeps the clock it began with. So the first request of each thread after the step begins before the
+        // last one of the old clock ended, and that is spread over as many seconds as the requests last
+        for (int back : new int[]{16, 90}) {
+            for (int names : new int[]{2, 1000}) {
+                Run run = new Run();
+                for (int thread = 1; thread <= 20; thread++) {
+                    long elapsed = 4000 + thread * 37;
+                    long at = thread * 200;
+                    for (int sample = 0; at < 60_000; sample++) {
+                        long steps = back == 16 ? at / 5000 % 2 : at / 30_000; // a tick to and fro, or once in the run
+                        run.add("user" + (sample + thread * 7) % names + "-Users 1-" + thread, "GET /a", "OK",
+                                T0 + at - steps * back, elapsed, 20);
+                        at += elapsed;
+                    }
+                }
+                assertAsJMeterCounted(back + " ms back, " + names + " names", run);
+            }
+        }
     }
 
     @Test

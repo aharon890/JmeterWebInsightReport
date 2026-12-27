@@ -52,13 +52,16 @@ final class EnginesByName {
     private static final long WINDOW_MS = 5000;
     private static final int MOST_SAMPLES = 100_000;
     private static final long LONGEST_SAMPLE_MS = 3600_000;
-    private static final long LOOK_EVERY_MS = 100;
+    /** No round number, or requests in step with the clock would always be looked at in the same moment of theirs. */
+    private static final long LOOK_EVERY_MS = 90;
     private static final int MOST_PARTNERS = 100;
     /** JMeter writes a request's sub-results right after it, with a few rows of other threads between them. */
     private static final int ROWS_BETWEEN = 20;
     /** Two times of one JVM may differ by this much from what they should be: rounded, or read at a tick of the clock. */
     private static final long ROUNDED_MS = 2;
     private static final long TICK_MS = 20;
+    /** Two samples run side by side when it is for a tenth of their time: a small step of the clock cannot look like it. */
+    private static final int SHARE = 10;
     /** bzm - Parallel Controller: the parent thread's name stands in front, and {@code allThreads} counts the parent alone. */
     private static final Pattern THREAD_OF_A_THREAD = Pattern.compile("\\d-\\d+ - ");
 
@@ -137,12 +140,18 @@ final class EnginesByName {
             this.elapsed = elapsed;
             this.count = count;
         }
+
+        long share() {
+            return Math.max(ROUNDED_MS, elapsed / SHARE);
+        }
     }
 
     /**
-     * The seconds a proof was seen in. JMeter reads the computer's clock again every five seconds, and one sample may then
-     * begin before the one in front of it ended, by a tick of the clock. So it takes three different seconds of five, or
-     * five of the whole run by more than a tick.
+     * The seconds a proof was seen in. JMeter reads the computer's clock again every five seconds. A sample keeps the clock
+     * it began with, so after a step back a thread's next sample may begin before its last one ended, by as much as the
+     * step. That counts for something only when the samples are shorter than ten steps ({@link #SHARE}): for a tick, in the
+     * first tenths of a second after it. So it takes three different seconds of five, or five of the whole run by more
+     * than a tick.
      */
     private static final class Sightings {
         private final TreeSet<Long> seconds = new TreeSet<>();
@@ -265,7 +274,7 @@ final class EnginesByName {
         if (tooManyNames) {
             return moreThanCounted ? null : one;
         }
-        if (!seen.twoThreadsOfOneNumber() && !moreThanCounted || areAScriptsOwn(seen)) {
+        if (!seen.twoThreads.prove() && !moreThanCounted || areAScriptsOwn(seen)) {
             return one;
         }
         Map<Group, String> hosts = hosts(new ArrayList<>(groups.values()), seen.ofTwoJvms());
@@ -320,6 +329,8 @@ final class EnginesByName {
     /** What the kept samples show. */
     private final class Evidence {
         final Map<Set<Group>, Sightings> twoNames = new HashMap<>();
+        /** The same over all names: with a name for every user, two of them seldom meet again. */
+        final Sightings twoThreads = new Sightings();
         final Sightings oneNameTwice = new Sightings();
         /** With the stamp as the samples' start, and as their end: what one JVM wrote shows nothing in one of the two. */
         final Sightings moreByStart = new Sightings();
@@ -337,10 +348,6 @@ final class EnginesByName {
                     lookForMoreThanCounted(inOrder, time, true, moreByEnd);
                 }
             });
-        }
-
-        boolean twoThreadsOfOneNumber() {
-            return twoNames.values().stream().anyMatch(Sightings::prove);
         }
 
         /** The groups that cannot be of one engine. */
@@ -376,10 +383,12 @@ final class EnginesByName {
                     if (b.start - a.start >= a.elapsed) {
                         break;
                     }
-                    if (sideBySide(a, b, ROUNDED_MS)) {
-                        boolean moreThanATick = sideBySide(a, b, TICK_MS);
+                    long share = Math.min(a.share(), b.share());
+                    if (sideBySide(a, b, share)) {
+                        boolean moreThanATick = sideBySide(a, b, Math.max(share, TICK_MS));
                         if (a.thread != b.thread) {
                             twoNames.computeIfAbsent(Set.of(a.thread.group, b.thread.group), k -> new Sightings()).add(b.start, moreThanATick);
+                            twoThreads.add(b.start, moreThanATick);
                         } else {
                             oneNameTwice.add(b.start, moreThanATick);
                         }
@@ -393,7 +402,7 @@ final class EnginesByName {
             int counted = 0;
             for (Sample s : kept) {
                 long start = stampedAtTheEnd ? s.start - s.elapsed : s.start;
-                if (start + ROUNDED_MS < time && time <= start + s.elapsed) {
+                if (start + s.share() < time && time <= start + s.elapsed - s.share()) {
                     running.computeIfAbsent(s.thread.number, k -> new ArrayList<>()).add(s);
                     counted = Math.max(counted, s.count);
                 }
