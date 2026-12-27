@@ -164,7 +164,7 @@ collects a CSV in-process as `jmeter -g` does. See [k6 and other load tools](/Tu
 ### Letters in a properties file
 
 Write every letter that is not plain English as `\u` and its four-digit number: `webinsight.report.title=\u00DCbersicht`
-gives `Übersicht`. That works in every file and for every alphabet. A letter typed as it is depends on how the file was
+gives `Übersicht`. That works for every alphabet, in each of the files below. A letter typed as it is depends on how the file was
 saved and on which command reads it, and no message says that it was lost:
 
 | The file is saved with | `Übersicht` in `jmeter` | `Übersicht` in `build-report` |

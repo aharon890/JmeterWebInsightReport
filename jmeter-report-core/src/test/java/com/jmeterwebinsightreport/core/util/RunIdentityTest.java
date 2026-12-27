@@ -144,7 +144,7 @@ class RunIdentityTest {
     }
 
     /**
-     * <b>D-9, the contract itself: same JTL ⇒ same runId.</b>
+     * <b>D-9, the contract itself: same JTL and same title ⇒ same runId.</b>
      *
      * <p>The listener aggregates samples live; the {@code -g} exporter re-parses the JTL. Both
      * end at {@code LiveStatisticsEngine.buildReportData}, which is why the ids agree — but

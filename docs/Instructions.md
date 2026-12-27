@@ -769,8 +769,8 @@ nothing and demands that `--accept` refuse it.
 
 ## Run Everything
 
-The release tier, every runner below, in three phases (about 15 minutes on a 24-thread PC when the
-fixtures are current, where one after another took about 75, and 3 more for the cost tests):
+The release tier, every runner below, in three phases (about 35 minutes on a 24-thread PC, measured 2026-12-26; about 4 of
+them are the cost tests):
 
 ```bash
 ./test-plans/scripts/run-release.sh
@@ -778,7 +778,7 @@ fixtures are current, where one after another took about 75, and 3 more for the 
 
 It builds and deploys once, runs every runner except the browser tests and the cost tests in
 lanes at the same time, then the browser tests alone (they use most of the CPU on their own, and
-time out beside the other runners), then the cost tests alone (`run-cost-tests.sh`, about 3
+time out beside the other runners), then the cost tests alone (`run-cost-tests.sh`, about 4
 minutes: they time a build, a page and the listener, so they run with nothing beside them). It
 writes each runner's log to `test-results/release/<runner>.log` and prints one line per runner
 with its count and time, and each phase's time. It exits with the number of failed runners. Only
