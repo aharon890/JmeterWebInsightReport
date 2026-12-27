@@ -365,6 +365,9 @@ A results file saved without the `threadName` column gives no `-g` report at all
 error. As a baseline such a file is read, and its every row counts, because no row can be told to follow another.
 JMeter stops in the same way at a file without the thread counts (`grpThreads`, `allThreads`), and there too a
 baseline is read: a sub-result of a sub-result can now and then count as a sample then.
+In a file whose rows name their threads, a row that names none and has a thread count of 0 or an empty one is taken for a
+part of the request before it. JMeter writes no sample of a run like that, but a file joined from two tools can have such
+rows, and they are then missing from the totals.
 
 **Known gaps of a `-g` report, and of a baseline read from a results file.** The run's own report does not read the
 file and counts right in all of these cases:
