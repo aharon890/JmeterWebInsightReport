@@ -37,15 +37,142 @@ class PropertyCheckTest {
         assertTrue(m.contains("-q run.properties, which works in every shell"), m);
     }
 
-    /** What JMeter's -q makes of a file with these bytes: Properties.load over the stream, a byte a character. */
+    /**
+     * What a file with these bytes says: read as JMeter's -q reads it, a byte a character, and as build-report does, as
+     * UTF-8. The two must say the same.
+     */
     private static List<PropertyCheck.Problem> checkFile(byte[]... parts) throws Exception {
+        return checkFileBeside(new java.util.Properties(), parts);
+    }
+
+    /** The same, with settings the run was given another way: -J, or --property. */
+    private static List<PropertyCheck.Problem> checkFileBeside(java.util.Properties given, byte[]... parts) throws Exception {
         java.io.ByteArrayOutputStream file = new java.io.ByteArrayOutputStream();
         for (byte[] part : parts) {
             file.write(part);
         }
-        java.util.Properties p = new java.util.Properties();
-        p.load(new java.io.ByteArrayInputStream(file.toByteArray()));
-        return PropertyCheck.check(p);
+        java.util.Properties jmeter = new java.util.Properties();
+        jmeter.load(new java.io.ByteArrayInputStream(file.toByteArray()));
+        jmeter.putAll(given);
+        java.util.Properties buildReport = new java.util.Properties();
+        buildReport.load(new java.io.InputStreamReader(new java.io.ByteArrayInputStream(file.toByteArray()),
+                java.nio.charset.StandardCharsets.UTF_8));
+        buildReport.putAll(given);
+        List<PropertyCheck.Problem> said = PropertyCheck.check(jmeter);
+        assertEquals(said.toString(), PropertyCheck.check(buildReport).toString());
+        return said;
+    }
+
+    private static final java.nio.charset.Charset ASCII = java.nio.charset.StandardCharsets.US_ASCII;
+    private static final java.nio.charset.Charset LE = java.nio.charset.StandardCharsets.UTF_16LE;
+    private static final java.nio.charset.Charset BE = java.nio.charset.StandardCharsets.UTF_16BE;
+    private static final byte[] LE_MARK = {(byte) 0xFF, (byte) 0xFE};
+    private static final byte[] BE_MARK = {(byte) 0xFE, (byte) 0xFF};
+    private static final byte[] UTF8_MARK = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
+
+    private static void assertSaid(PropertyCheck.Severity severity, String start, PropertyCheck.Problem p) {
+        assertEquals(severity, p.severity(), p.toString());
+        assertTrue(p.message().startsWith(start), p.message());
+        assertFalse(p.message().contains("not-a-secret"), "a value may be a secret: " + p.message());
+        assertFalse(p.message().indexOf('\0') >= 0, p.message());
+        assertTrue(p.message().endsWith("Set-Content -Encoding ascii in PowerShell, ANSI in Notepad, UTF-8 without BOM in an"
+                + " editor that offers it"), p.message());
+    }
+
+    /**
+     * PowerShell's >> onto a good file whose last line has no line end: the first line added joins that line's value, so
+     * no name shows its loss. With failonassert there, a run that must fail ended with 0.
+     */
+    @Test
+    void aLineThatUtf16TextWasAddedToIsAConfigErrorAndSoIsWhatWasAdded() throws Exception {
+        String good = "webinsight.report.junit=true\r\nwebinsight.report.title=not-a-secret";
+        String first = "1 setting never reached the plugin: webinsight.report.failonassert. Its properties file is saved as UTF-16";
+        String title = "webinsight.report.title has a wrong value: ";
+        for (byte[][] added : new byte[][][] {
+                {"webinsight.report.failonassert=true\r\n".getBytes(LE)},
+                {LE_MARK, "webinsight.report.failonassert = true".getBytes(LE)},
+                {"  webinsight.report.failonassert:true\n".getBytes(LE)}}) {
+            byte[] last = added.length == 1 ? new byte[0] : added[1];
+            List<PropertyCheck.Problem> p = checkFile(good.getBytes(ASCII), added[0], last);
+            assertEquals(2, p.size(), p.toString());
+            assertSaid(PropertyCheck.Severity.ERROR, first, p.get(0));
+            assertSaid(PropertyCheck.Severity.ERROR, title, p.get(1));
+        }
+        // Two lines added: the second one's own name shows it
+        List<PropertyCheck.Problem> two = checkFile(good.getBytes(ASCII), TWO_SETTINGS.getBytes(LE));
+        assertEquals(2, two.size(), two.toString());
+        assertSaid(PropertyCheck.Severity.ERROR, "2 settings never reached the plugin: webinsight.report.annotations,"
+                + " webinsight.report.failonassert. Their", two.get(0));
+        // After another tool's line only what was added is this report's to say
+        List<PropertyCheck.Problem> other = checkFile("jmeter.save.saveservice.output_format=csv".getBytes(ASCII),
+                "webinsight.report.failonassert=true\r\n".getBytes(LE));
+        assertEquals(1, other.size(), other.toString());
+        assertSaid(PropertyCheck.Severity.ERROR, first, other.get(0));
+        // Something else added, or UTF-16 the other way round: the value is wrong all the same, and only that is said
+        for (byte[] added : new byte[][] {"#webinsight.report.title=x\r\n".getBytes(LE),
+                "jmeter.reportgenerator.exporter.webinsight.classname=x\r\n".getBytes(LE),
+                "webinsight.report.failonassert=true\r\n".getBytes(BE)}) {
+            List<PropertyCheck.Problem> p = checkFile(good.getBytes(ASCII), added);
+            assertEquals(1, p.size(), p.toString());
+            assertSaid(PropertyCheck.Severity.ERROR, title, p.get(0));
+        }
+    }
+
+    /** A blank before a name ends an empty one, so the lost name stands in the value. */
+    @Test
+    void anIndentedSettingOfAFileInAnotherEncodingIsAConfigError() throws Exception {
+        String indented = "  webinsight.report.annotations = not-a-secret.json";
+        for (byte[][] file : new byte[][][] {
+                {LE_MARK, indented.getBytes(LE)}, {LE_MARK, (indented + "\r\n").getBytes(LE)},
+                {BE_MARK, indented.getBytes(BE)}, {"jmeter.x=1\r\n".getBytes(ASCII), indented.getBytes(LE)}}) {
+            List<PropertyCheck.Problem> p = checkFile(file);
+            assertEquals(1, p.size(), p.toString());
+            assertSaid(PropertyCheck.Severity.ERROR, "1 setting never reached the plugin: webinsight.report.annotations."
+                    + " Its properties file is saved as UTF-16", p.get(0));
+        }
+        List<PropertyCheck.Problem> marked = checkFile(UTF8_MARK, indented.getBytes(ASCII));
+        assertEquals(1, marked.size(), marked.toString());
+        assertSaid(PropertyCheck.Severity.ERROR, "1 setting never reached the plugin: webinsight.report.annotations. Its"
+                + " properties file is saved as UTF-8 with a byte order mark", marked.get(0));
+    }
+
+    /**
+     * Where the lost name left no trace - an indented line that is not the first, whose empty name the next line end
+     * takes over - the file still shows that it is UTF-16. Said, and no error: whose settings it holds nobody can tell.
+     */
+    @Test
+    void aFileInUtf16ThatNamesNoSettingIsAWarning() throws Exception {
+        for (String text : new String[] {"# run\r\n  webinsight.report.annotations=not-a-secret\r\n",
+                "jmeter.save.saveservice.output_format=csv\r\n"}) {
+            for (byte[] bytes : new byte[][] {text.getBytes(LE), text.getBytes(BE)}) {
+                List<PropertyCheck.Problem> p = checkFile(bytes.length > 1 && bytes[0] == 0 ? BE_MARK : LE_MARK, bytes);
+                assertEquals(1, p.size(), p.toString());
+                assertSaid(PropertyCheck.Severity.WARNING, "a properties file of this run is saved as UTF-16", p.get(0));
+            }
+        }
+        assertTrue(checkFile(("# run\r\n\r\n  " + TWO_SETTINGS + "\r\n").getBytes(ASCII)).isEmpty(), "plain text says nothing");
+    }
+
+    /** A setting the run was given another way is not lost: its copy in the broken file fails no run. */
+    @Test
+    void aLostCopyOfASettingTheRunHasIsAWarning() throws Exception {
+        java.util.Properties given = new java.util.Properties();
+        given.setProperty("webinsight.report.failonassert", "true");
+        for (String text : new String[] {"webinsight.report.failonassert=false\r\n", "  webinsight.report.failonassert=false"}) {
+            List<PropertyCheck.Problem> p = checkFileBeside(given, LE_MARK, text.getBytes(LE));
+            assertEquals(1, p.size(), p.toString());
+            assertSaid(PropertyCheck.Severity.WARNING, "webinsight.report.failonassert was given to the run another way, and that"
+                    + " value counts. The properties file it also stands in is saved as UTF-16", p.get(0));
+            p = checkFileBeside(given, UTF8_MARK, text.getBytes(ASCII));
+            assertEquals(1, p.size(), p.toString());
+            assertSaid(PropertyCheck.Severity.WARNING, "webinsight.report.failonassert was given to the run another way, and that"
+                    + " value counts. The properties file it also stands in is saved as UTF-8 with a byte order mark", p.get(0));
+        }
+        // What the run has no other value for is still an error
+        List<PropertyCheck.Problem> p = checkFileBeside(given, LE_MARK, TWO_SETTINGS.getBytes(LE));
+        assertEquals(2, p.size(), p.toString());
+        assertSaid(PropertyCheck.Severity.ERROR, "1 setting never reached the plugin: webinsight.report.annotations. Its", p.get(0));
+        assertSaid(PropertyCheck.Severity.WARNING, "webinsight.report.failonassert was given", p.get(1));
     }
 
     private static final String TWO_SETTINGS = "webinsight.report.annotations=C:/runs/rules.json\r\n"

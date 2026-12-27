@@ -502,6 +502,35 @@ class BuildReportTest {
         }
     }
 
+    /**
+     * The review of F-839. Two files whose lost setting stands in a value ended with 0 and no word: one that PowerShell's
+     * {@code >>} added to after a line with no line end, and one with an indented line. And a lost copy of a setting the
+     * run was given with {@code --property} ended with 1, though nothing was missing.
+     */
+    @Test
+    void whatEndsTheRunIsASettingLostAndNotALostCopyOfOne() throws Exception {
+        byte[] added = "webinsight.report.failonassert=true\r\n".getBytes(StandardCharsets.UTF_16LE);
+        byte[] good = "webinsight.report.filename=checkout.html".getBytes(StandardCharsets.US_ASCII);
+        byte[] both = java.util.Arrays.copyOf(good, good.length + added.length);
+        System.arraycopy(added, 0, both, good.length, added.length);
+        byte[] indented = "\uFEFF  webinsight.report.failonassert = true\r\n".getBytes(StandardCharsets.UTF_16LE);
+        String runData = jmeterRunData("plain").getPath();
+        String lost = "WEB-INSIGHT-REPORT: CONFIG ERROR - 1 setting never reached the plugin: webinsight.report.failonassert.";
+        for (byte[] bytes : new byte[][] {both, indented}) {
+            String file = Files.write(tmp.resolve("lost.properties"), bytes).toString();
+            errBytes.reset();
+            assertEquals(1, run("--run-data", runData, "--out", tmp.resolve("lost").toString(), "--properties", file), err());
+            assertTrue(err().contains(lost), err());
+        }
+        assertFalse(err().contains("has a wrong value"), err());
+        String copy = Files.write(tmp.resolve("copy.properties"), indented).toString();
+        errBytes.reset();
+        assertEquals(0, run("--run-data", runData, "--out", tmp.resolve("copy").toString(), "--properties", copy,
+                "--property", "webinsight.report.failonassert=true"), err());
+        assertFalse(err().contains("CONFIG ERROR"), err());
+        assertTrue(err().contains("WEB-INSIGHT-REPORT: WARNING - webinsight.report.failonassert was given to the run another way"), err());
+    }
+
     @Test
     void aTitleThatIsNotTheRunsTestNameIsRefused() throws Exception {
         // It would give the report another run's identity (A1)

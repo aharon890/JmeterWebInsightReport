@@ -16,6 +16,8 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The {@code webinsight.*} JMeter properties this run received, checked for the mistakes that
@@ -33,7 +35,8 @@ import java.util.function.Consumer;
  *   <li><b>A properties file saved as UTF-16, or as UTF-8 with a byte order mark</b> (Windows PowerShell's
  *       {@code >}, {@code >>} and {@code Out-File}; Notepad). JMeter reads the file a byte a character, so
  *       every name of a UTF-16 file arrives with a NUL beside each letter, and the mark of UTF-8 joins the
- *       file's first name. The same loss as the split, so an ERROR as well (F-839).</li>
+ *       file's first name. The same loss as the split, so an ERROR as well (F-839), unless the run was given the
+ *       setting another way.</li>
  *   <li><b>A typo in a name</b> ({@code webinsight.report.servermetric}). A WARNING with the
  *       nearest known name.</li>
  *   <li><b>A Windows path in a {@code -q} properties file written with single backslashes.</b>
@@ -148,7 +151,7 @@ public final class PropertyCheck {
     /** The rule itself, over plain names and values — what the tests drive. */
     public static List<Problem> check(Map<String, String> properties) {
         List<Problem> problems = new ArrayList<>();
-        addLostToTheEncoding(properties.keySet(), problems);
+        addLostToTheEncoding(properties, problems);
         for (Map.Entry<String, String> e : properties.entrySet()) {
             String name = e.getKey();
             String value = e.getValue() == null ? "" : e.getValue();
@@ -188,40 +191,104 @@ public final class PropertyCheck {
     private static final String[] BYTE_ORDER_MARKS = {
         "\u00FF\u00FE", "\u00FE\u00FF", "\u00EF\u00BB\u00BF", "\uFEFF", "\uFFFD\uFFFD"};
 
+    private static final String UTF_16 = " is saved as UTF-16, which Windows PowerShell's >, >> and Out-File write and JMeter"
+            + " cannot read. Save it as plain text";
+    private static final String UTF_8_MARK = " is saved as UTF-8 with a byte order mark, which becomes part of the file's first"
+            + " name. Save it without the mark";
+    /** ANSI is right in every Notepad: an older one writes a mark with what it calls UTF-8. */
+    private static final String PLAIN_TEXT = ": Set-Content -Encoding ascii in PowerShell, ANSI in Notepad, UTF-8 without BOM"
+            + " in an editor that offers it";
+
+    /** The name a line begins with, up to what ends one. */
+    private static final Pattern SETTING = Pattern.compile("webinsight\\.[^=:\\s]+");
+
     /**
-     * The settings whose names a file's encoding spoiled: one ERROR for a file in UTF-16, one for the mark of UTF-8.
-     * They name the settings and never a value. JMeter keeps no word of which file a property came from.
+     * The settings a file's encoding spoiled: an ERROR for those the run has no value for, a WARNING for a copy of one it
+     * was given another way. They name the settings and never a value. JMeter keeps no word of which file a property came
+     * from. A lost name shows in one of three places:
+     * <ul>
+     *   <li>in the name: a NUL beside each letter, or the mark before the first one;</li>
+     *   <li>in the value of an empty name: a blank before a name ends it (an indented line);</li>
+     *   <li>in the value of a good one: {@code >>} onto a file whose last line has no line end adds to that line.</li>
+     * </ul>
+     * Where none shows, the empty name a line end of UTF-16 makes still tells that such a file was read: a WARNING.
      */
-    private static void addLostToTheEncoding(Set<String> names, List<Problem> problems) {
+    private static void addLostToTheEncoding(Map<String, String> properties, List<Problem> problems) {
         Set<String> utf16 = new TreeSet<>();
         Set<String> marked = new TreeSet<>();
-        for (String name : names) {
-            String meant = name.replace("\u0000", "");
-            for (String mark : BYTE_ORDER_MARKS) {
-                if (meant.startsWith(mark)) {
-                    meant = meant.substring(mark.length());
-                    break;
+        Set<String> addedTo = new TreeSet<>();
+        boolean aFileInUtf16 = false;
+        for (Map.Entry<String, String> e : properties.entrySet()) {
+            String name = e.getKey();
+            String value = e.getValue() == null ? "" : e.getValue();
+            String meant = plain(name);
+            int nul = value.indexOf('\u0000');
+            if (meant.trim().isEmpty() && !meant.equals(name)) {
+                aFileInUtf16 |= name.indexOf('\u0000') >= 0;
+                String lost = settingAtTheStartOf(value);
+                if (lost != null) {
+                    (nul >= 0 ? utf16 : marked).add(lost);
+                }
+            } else if (!meant.equals(name)) {
+                if (meant.startsWith("webinsight.")) {
+                    (name.indexOf('\u0000') >= 0 ? utf16 : marked).add(meant);
+                }
+            } else if (nul >= 0) {
+                // PowerShell writes a letter before its NUL, so the added text begins one character before the first NUL
+                String lost = settingAtTheStartOf(value.substring(Math.max(0, nul - 1)));
+                if (lost != null) {
+                    utf16.add(lost);
+                }
+                if (name.startsWith("webinsight.")) {
+                    addedTo.add(name);
                 }
             }
-            if (!meant.equals(name) && meant.startsWith("webinsight.")) {
-                (name.indexOf('\u0000') >= 0 ? utf16 : marked).add(meant);
-            }
         }
-        if (!utf16.isEmpty()) {
-            problems.add(lost(utf16, "is saved as UTF-16, which Windows PowerShell's >, >> and Out-File write and JMeter"
-                    + " cannot read. Save it as plain text"));
+        addLost(utf16, UTF_16, properties.keySet(), problems);
+        addLost(marked, UTF_8_MARK, properties.keySet(), problems);
+        for (String name : addedTo) {
+            problems.add(new Problem(Severity.ERROR, name + " has a wrong value: its line had no line end when text saved as"
+                    + " UTF-16 was added to its properties file (Windows PowerShell's >> writes that), so the value runs on into"
+                    + " that text. Save the file as plain text" + PLAIN_TEXT));
         }
-        if (!marked.isEmpty()) {
-            problems.add(lost(marked, "is saved as UTF-8 with a byte order mark, which becomes part of the file's first"
-                    + " name. Save it without the mark"));
+        if (aFileInUtf16 && utf16.isEmpty() && addedTo.isEmpty()) {
+            problems.add(new Problem(Severity.WARNING, "a properties file of this run" + UTF_16 + PLAIN_TEXT));
         }
     }
 
-    private static Problem lost(Set<String> settings, String why) {
-        boolean one = settings.size() == 1;
-        return new Problem(Severity.ERROR, settings.size() + (one ? " setting" : " settings") + " never reached the"
-                + " plugin: " + String.join(", ", settings) + ". " + (one ? "Its" : "Their") + " properties file " + why
-                + ": Set-Content -Encoding ascii in PowerShell, UTF-8 or ANSI in Notepad");
+    /** The text without what another encoding put beside its letters: NULs, and the mark at its start. */
+    private static String plain(String text) {
+        String plain = text.replace("\u0000", "");
+        for (String mark : BYTE_ORDER_MARKS) {
+            if (plain.startsWith(mark)) {
+                plain = plain.substring(mark.length());
+                break;
+            }
+        }
+        return plain;
+    }
+
+    private static String settingAtTheStartOf(String line) {
+        Matcher m = SETTING.matcher(plain(line).trim());
+        return m.lookingAt() ? m.group() : null;
+    }
+
+    private static void addLost(Set<String> settings, String why, Set<String> given, List<Problem> problems) {
+        Set<String> lost = new TreeSet<>(settings);
+        lost.removeAll(given);
+        Set<String> copies = new TreeSet<>(settings);
+        copies.retainAll(given);
+        if (!lost.isEmpty()) {
+            boolean one = lost.size() == 1;
+            problems.add(new Problem(Severity.ERROR, lost.size() + (one ? " setting" : " settings") + " never reached the"
+                    + " plugin: " + String.join(", ", lost) + ". " + (one ? "Its" : "Their") + " properties file" + why + PLAIN_TEXT));
+        }
+        if (!copies.isEmpty()) {
+            boolean one = copies.size() == 1;
+            problems.add(new Problem(Severity.WARNING, String.join(", ", copies) + (one ? " was" : " were") + " given to the run"
+                    + " another way, and that value counts. The properties file " + (one ? "it" : "they") + " also "
+                    + (one ? "stands" : "stand") + " in" + why + PLAIN_TEXT));
+        }
     }
 
     /**

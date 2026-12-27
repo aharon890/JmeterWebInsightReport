@@ -826,9 +826,9 @@ function defineCases(ctx) {
         // F-839: a -q file in an encoding JMeter's Properties.load does not read. Windows PowerShell's > and Out-File
         // write UTF-16, whose settings are all lost; -Encoding UTF8 writes a mark that costs the first one.
         const settings = 'webinsight.report.title=FromTheFile\r\nwebinsight.report.junit=true\r\n';
-        const qFile = (id, value, bytes, more) => add(Object.assign({ id, stage: 'C51', dataSet: 'DS1', row: 'WIR-P-036',
+        const qFile = (id, value, bytes, more, ...beside) => add(Object.assign({ id, stage: 'C51', dataSet: 'DS1', row: 'WIR-P-036',
             property: 'webinsight.report.title and .junit in a -q file', value,
-            args: ['-g', plain, '-o', path.join(caseDir(id), 'out'), '-q', w(id, 'run.properties', bytes)] }, more));
+            args: ['-g', plain, '-o', path.join(caseDir(id), 'out'), '-q', w(id, 'run.properties', bytes), ...beside] }, more));
         qFile('C51-q-file-plain', 'plain text', settings, {
             expect: [e.exit(0), e.json('testName', (r) => r.json.testName, 'FromTheFile'), e.file(NAME + '.xml'), e.noConsole(/CONFIG ERROR/, 'no CONFIG ERROR')] });
         qFile('C51-q-file-utf16', 'UTF-16 LE, as Out-File writes it', Buffer.from('\ufeff' + settings, 'utf16le'), { control: 'C51-q-file-plain',
@@ -837,6 +837,17 @@ function defineCases(ctx) {
         qFile('C51-q-file-utf8-mark', 'UTF-8 with a byte order mark', '\ufeff' + settings, { control: 'C51-q-file-plain',
             expect: [e.exit(1), e.report(), e.file(NAME + '.xml'),
                 e.console(/^WEB-INSIGHT-REPORT: CONFIG ERROR - 1 setting never reached the plugin: webinsight\.report\.title\. Its properties file is saved as UTF-8 with a byte order mark.*$/m, 'CONFIG ERROR naming the first setting and the mark')] });
+        // The review of F-839: >> onto a line with no line end puts the lost name into that line's value; and a setting
+        // that -J gives as well is not lost, so its copy in the broken file fails no run.
+        qFile('C51-q-file-utf16-added', 'UTF-16 added by >> to a last line with no line end',
+            Buffer.concat([Buffer.from('webinsight.report.title=FromTheFile'), Buffer.from('webinsight.report.junit=true\r\n', 'utf16le')]), { control: 'C51-q-file-plain',
+                expect: [e.exit(1), e.report(), e.file(NAME + '.xml', false),
+                    e.console(/^WEB-INSIGHT-REPORT: CONFIG ERROR - 1 setting never reached the plugin: webinsight\.report\.junit\. Its properties file is saved as UTF-16.*$/m, 'CONFIG ERROR naming the setting that was added'),
+                    e.console(/^WEB-INSIGHT-REPORT: CONFIG ERROR - webinsight\.report\.title has a wrong value: .*$/m, 'CONFIG ERROR naming the setting it was added to')] });
+        qFile('C51-q-file-utf16-copy', 'UTF-16, and both settings with -J', Buffer.from('\ufeff' + settings, 'utf16le'), { control: 'C51-q-file-utf16',
+            expect: [e.exit(0), e.json('testName', (r) => r.json.testName, 'FromTheCommand'), e.file(NAME + '.xml'), e.noConsole(/CONFIG ERROR/, 'no CONFIG ERROR'),
+                e.console(/^WEB-INSIGHT-REPORT: WARNING - webinsight\.report\.junit, webinsight\.report\.title were given to the run another way.*$/m, 'WARNING naming both settings')] },
+            '-Jwebinsight.report.title=FromTheCommand', '-Jwebinsight.report.junit=true');
     }
     return cases;
 }
