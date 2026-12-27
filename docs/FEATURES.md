@@ -1278,6 +1278,9 @@ unless `failonassert` asks otherwise, also when the report then could not be dra
 listener run that was judged prints its verdict line and honours the flag. The line is between "the plugin did not check what you
 asked" and "the plugin checked, and here is the answer".
 
+The table names the exit code of JMeter itself. On Windows `jmeter.bat` returns 0 even when JMeter ended with 1; for the
+real code start `java -jar <jmeter>/bin/ApacheJMeter.jar` ([Exit codes on Windows](Tutorial/14-Server-Data.md#by-hand-from-a-terminal-windows-macos-linux)).
+
 | What happened | Exit, by default | The flag that changes it |
 |---|---|---|
 | Client gate FAIL, or FAIL on any server component | 0 | `failonassert=true` → 1 |

@@ -309,7 +309,9 @@ In bash, zsh or Git Bash, unquoted or in double quotes, `${timestamp}` becomes n
 report lands as `report_.html`; so it does inside a double-quoted `sh -c "…"`, where the properties file is the way out.
 PowerShell does the same to an argument that stands whole in double quotes. One that is unquoted, or quoted around the
 value only, it cuts at the first dot: the run then ends with `CONFIG ERROR - JMeter received a property named
-"webinsight"` and exit 1.
+"webinsight"` and exit 1. A script that starts JMeter through `jmeter.bat`, as
+`jmeter` does in PowerShell, still gets 0: see
+[Exit codes on Windows](docs/Tutorial/14-Server-Data.md#by-hand-from-a-terminal-windows-macos-linux).
 In cmd single quotes are part of the text: the plugin cannot use such a name, warns (`Ignoring report filename`; a
 listener run writes that to `jmeter.log`, not to the console), and writes `web-insight-report.html`, over the previous
 run's.
