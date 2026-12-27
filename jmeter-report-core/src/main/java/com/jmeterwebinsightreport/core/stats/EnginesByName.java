@@ -37,8 +37,9 @@ import java.util.stream.Collectors;
  *
  * <p>With the proof, what stands in front of the part that two names share is their hosts. The engines are added up when
  * every thread falls to one of them and every two that ran together are proven; else the run has no number. Without the
- * proof there is one engine. So a file with too few samples to show it, a very short run or one with rare and quick
- * requests, reads the busiest engine's count: only the Hostname column, or the listener, tells then.
+ * proof there is one engine. So a file with too few samples to show it (a very short run, rare and quick requests, or
+ * pauses where each engine runs a group of its own) reads the busiest engine's count: only the Hostname column, or the
+ * listener, tells then.
  *
  * <p>One script can still pass for several engines: one that gives its threads numbers of its own in JMeter's form
  * ({@code north-Shop 1-4}), each used by one thread at a time, and as many behind each name as JMeter has threads.

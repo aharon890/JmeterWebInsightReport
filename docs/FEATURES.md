@@ -1694,8 +1694,11 @@ times of their own computers, so keep those clocks in step.
   renames the threads on every engine, or the file is two test plans' results put together. Max Threads reads N/A with a
   note, the line is left out, and a `maxThreads` assert is not judged; the terminal, the log and the JUnit report say why.
   An assert that is not judged does not stop a build.
-- **Without the proof** the count is the busiest engine's, with no note. That happens in a run of a few seconds, and where
-  requests are so rare and quick that those of two engines hardly ever overlap.
+- **Without the proof** the count is the busiest engine's, with no note. That happens in a run of a few seconds, where
+  requests are so rare and quick that those of two engines hardly ever overlap, and where each engine runs a thread group
+  of its own and pauses between its requests.
+- **While an engine starts slowly** the count can be a little high: its first row's count holds from the start of its first
+  sample.
 
 **Use Remote Start All, not per-host Remote Start.** An engine started individually from the
 GUI is a run of its own to JMeter, and gets a report covering only its own host; two such runs
