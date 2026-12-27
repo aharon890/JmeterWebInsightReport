@@ -144,7 +144,8 @@ Three built-in palettes available via toggle buttons:
 - **High Contrast** — maximum visual separation
 
 Charts draw a palette for the theme that is on: a colour under 3:1 on the chart's card is swapped for a darker shade of
-its hue in light mode and a lighter one in dark mode. The swatches keep the palette as published.
+its hue in light mode and a lighter one in dark mode. In light mode Okabe-Ito's sky blue becomes a slate blue and its
+yellow an olive. The swatches keep the palette as published.
 
 ### Per-Sampler Color Override
 Click the **color dot** next to any sampler name in the filter bar to open a color picker:

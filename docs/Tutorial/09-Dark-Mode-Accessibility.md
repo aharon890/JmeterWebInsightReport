@@ -92,12 +92,12 @@ Palette selection is in the filter bar, not the header. See [Filter Bar](08-Filt
 
 Every line and bar keeps at least 3:1 against the chart's card, in both themes, also in a request's opened row, and so
 does the request's dot in the filter bar. A colour that would be paler than that in the light theme is drawn in a darker
-shade of its hue: Default's green, gold, light blue, orange and pink, and its red by a touch; Okabe-Ito's orange, sky
-blue, yellow and grey, and its pink and pale blue by a touch; High Contrast's orange and cyan, and its green by a touch.
-So are the colours a chart fixes itself (Max Active
-Threads, the response codes, the percentile bars, the timing parts). The shades keep the colours of one chart as far
-apart as the published palette does, for a red-green colour-blind reader too. The colour picker's swatches show the
-palette as published, and a colour you pick yourself is drawn as you picked it.
+shade of its hue: Default's green, gold, light blue, orange and pink, and its red by a touch; Okabe-Ito's orange and
+grey, and its pink and pale blue by a touch; High Contrast's orange and cyan, and its green by a touch. So are the
+colours a chart fixes itself (Max Active Threads, the response codes, the percentile bars, the timing parts). Two of
+Okabe-Ito's change more than that: its sky blue is drawn as a slate blue and its yellow as an olive. So the colours of
+one chart stay as far apart as the published palette's are, for a red-green colour-blind reader too. The colour picker's
+swatches show the palette as published, and a colour you pick yourself is drawn as you picked it.
 
 ## Switched off, and still readable
 
