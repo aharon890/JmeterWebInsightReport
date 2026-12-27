@@ -72,6 +72,10 @@ import java.util.Set;
  * own thread the count tells the page's next picture from the redirected one's next hop. A file saved without the
  * thread counts leaves the thread's name: only JMeter's own download threads never run a sampler of the plan.
  *
+ * <p>Such a row on the request's own thread takes no place among the N of the transaction around it. The place it
+ * leaves goes only to a row inside that transaction's time: a transaction can be read as a parent sample that it is
+ * not, and the places would then swallow as many of the samples that follow it.
+ *
  * <p>A transaction's row is never a request's sub-result, whatever its name: a controller that generates no
  * parent sample has its row written after its requests, starts with the first of them, and a loop's index
  * ("Checkout-${__jm__Orders__idx}") counts from 0 too.
@@ -184,6 +188,9 @@ final class TransactionRows {
             if (request != null) {
                 Request subResult = request.take(label, start, realEnd, threads);
                 requests.put(thread, subResult);
+                if (subResult.isAfterAGroupOnItsThread()) {
+                    leaveAPlace(open.get(thread));
+                }
                 subResults.computeIfAbsent(start, k -> new ArrayList<>(1)).add(subResult);
                 return new Nesting(request.label, false, request.thread);
             }
@@ -193,7 +200,7 @@ final class TransactionRows {
         boolean childrenCameFirst = transactionRow && last != null && last.ranInside(start, realEnd);
         if (transaction != null && !childrenCameFirst && start >= transaction.start && start < transaction.realEnd) {
             open.computeIfAbsent(thread, k -> new ArrayDeque<>())
-                    .addLast(new Open(transaction.label, transaction.children, transaction.realEnd));
+                    .addLast(new Open(transaction.label, transaction.children, transaction.start, transaction.realEnd));
             if (transaction.children != UNTIL_ITS_SPAN_ENDS) {
                 parentSampleTransactions.add(transaction.label);
             }
@@ -205,11 +212,21 @@ final class TransactionRows {
                 && start >= stack.peekLast().realEnd) {
             stack.removeLast();
         }
+        while (stack != null && !stack.isEmpty() && !stack.peekLast().hasAPlaceFor(start, realEnd)) {
+            stack.removeLast();
+        }
         if (stack != null && !stack.isEmpty()) {
             Open innermost = stack.peekLast();
             parent = innermost.label;
-            if (innermost.left != UNTIL_ITS_SPAN_ENDS && --innermost.left == 0) {
-                stack.removeLast();
+            if (innermost.left != UNTIL_ITS_SPAN_ENDS) {
+                innermost.left--;
+                if (innermost.leftFree > innermost.left) {
+                    innermost.leftFree--;
+                    leaveAPlace(stack);
+                }
+                if (innermost.left == 0) {
+                    stack.removeLast();
+                }
             }
         }
 
@@ -228,6 +245,23 @@ final class TransactionRows {
             requests.put(thread, new Request(thread, label, threads, null, null, start, realEnd, !mayBeATransaction));
         }
         return parent == null ? null : new Nesting(parent, true, thread);
+    }
+
+    /** The row read was a sub-result's own sub-result, or came after one: it takes no place, and leaves one free. */
+    private static void leaveAPlace(Deque<Open> stack) {
+        if (stack == null) {
+            return;
+        }
+        for (Iterator<Open> outwards = stack.descendingIterator(); outwards.hasNext();) {
+            Open transaction = outwards.next();
+            if (transaction.left == UNTIL_ITS_SPAN_ENDS) {
+                return;
+            }
+            if (transaction.leftFree < transaction.left) {
+                transaction.leftFree++;
+                return;
+            }
+        }
     }
 
     /**
@@ -366,6 +400,8 @@ final class TransactionRows {
         boolean opened;
         /** Whether its thread wrote another row since. */
         boolean readOn;
+        /** Of a request: whether one of its sub-results had sub-results on the request's own thread. */
+        private boolean hadAGroupOnItsThread;
         private static final int NO_SUB_RESULTS = -1;
 
         @SuppressWarnings("checkstyle:ParameterNumber")
@@ -448,6 +484,19 @@ final class TransactionRows {
             return group;
         }
 
+        /** Whether it is one of those, or a sub-result of the same request that came after them. */
+        boolean isAfterAGroupOnItsThread() {
+            return request().hadAGroupOnItsThread;
+        }
+
+        private Request request() {
+            Request request = this;
+            while (request.outer != null) {
+                request = request.outer;
+            }
+            return request;
+        }
+
         /** Take the row {@link #holds} said is this request's: the request the thread's next row may belong to. */
         Request take(String row, long rowStart, long rowEnd, int rowThreads) {
             if (names == null) {
@@ -455,6 +504,9 @@ final class TransactionRows {
             }
             names = nameBefore(row, next);
             next++;
+            if (opened) {
+                request().hadAGroupOnItsThread = true;
+            }
             return new Request(thread, row, rowThreads, this, names, rowStart, rowEnd, mayBeRenamed);
         }
 
@@ -483,12 +535,22 @@ final class TransactionRows {
         final String label;
         /** Children still to come, or {@link #UNTIL_ITS_SPAN_ENDS}. */
         int left;
+        /** How many of those places {@link #leaveAPlace} left. */
+        int leftFree;
+        final long start;
         final long realEnd;
 
-        Open(String label, int left, long realEnd) {
+        Open(String label, int left, long start, long realEnd) {
             this.label = label;
             this.left = left;
+            this.start = start;
             this.realEnd = realEnd;
+        }
+
+        /** Whether the thread's next row is a step: any row by the count, and one inside its time when a place was left free. */
+        boolean hasAPlaceFor(long rowStart, long rowEnd) {
+            return left == UNTIL_ITS_SPAN_ENDS || left > leftFree
+                    || rowStart >= start && rowStart < realEnd && rowEnd <= realEnd + CLOCK_MILLIS;
         }
     }
 }

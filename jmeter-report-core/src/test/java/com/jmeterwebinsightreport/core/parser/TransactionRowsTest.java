@@ -378,6 +378,57 @@ class TransactionRowsTest {
         assertNull(counted(rows, "TG 1-1", "Item-2", 1009, 1, 2));
     }
 
+    /* A redirected picture's hops take no place among the N of the transaction around their page. */
+
+    /** A page of 20 ms whose second picture is redirected twice: two rows of its hops name the page's thread. */
+    private static void pageWithARedirectedPicture(TransactionRows rows, String in, long start) {
+        assertEquals(in, counted(rows, "TG 1-1", "Page", start, 20, 2));
+        assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-0", start, 10, 2));
+        assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-1", start + 10, 10, 2));
+        assertEquals("Page-1 of TG 1-1", counted(rows, "", "Page-0", start + 10, 2, 0));
+        assertEquals("Page-1 of TG 1-1", counted(rows, "TG 1-1", "Page-1", start + 12, 3, 0));
+        assertEquals("Page-1 of TG 1-1", counted(rows, "TG 1-1", "Page-2", start + 15, 5, 0));
+    }
+
+    @Test
+    void thePlacesOfAPicturesHopsGoToTheTransactionsNextSteps() {
+        TransactionRows rows = new TransactionRows();
+        assertNull(parentOf(rows, "TG 1-1", "Visit", tx(3, 0), 1000, 100, 0));
+        assertEquals("Visit", parentOf(rows, "TG 1-1", "Buy", tx(2, 0), 1000, 50, 0));
+        pageWithARedirectedPicture(rows, "Buy of TG 1-1", 1000);
+        assertEquals("Buy of TG 1-1", counted(rows, "TG 1-1", "Pay", 1020, 30, 2));
+        assertEquals("Visit of TG 1-1", counted(rows, "TG 1-1", "Home", 1050, 30, 2));
+        assertEquals("Visit of TG 1-1", counted(rows, "TG 1-1", "Search", 1080, 20, 2));
+        assertNull(counted(rows, "TG 1-1", "Bye", 1100, 5, 2));
+    }
+
+    @Test
+    void thePlacesOfAPicturesHopsAreNotForTheSamplesAfterTheTransaction() {
+        // Order around Prepare around a step of 0 ms and two pauses, without parent samples: Prepare is read as one
+        TransactionRows rows = new TransactionRows();
+        for (long at = 1000; at < 3000; at += 1000) {
+            counted(rows, "TG 1-1", "Token", at, 0, 2);
+            parentOf(rows, "TG 1-1", "Prepare", tx(4, 0), at, 0, 20);
+            parentOf(rows, "TG 1-1", "Order", tx(1, 0), at, 0, 20);
+            pageWithARedirectedPicture(rows, "Prepare of TG 1-1", at + 20);
+            assertNull(counted(rows, "TG 1-1", "Pay", at + 40, 5, 2));
+            assertNull(counted(rows, "TG 1-1", "Ship", at + 45, 5, 2));
+        }
+    }
+
+    @Test
+    void norAreTheyWhenAParentSampleLiesBetween() {
+        // Order, with a parent sample, around Prepare around a step of 0 ms and pauses, which is read as one with it
+        TransactionRows rows = new TransactionRows();
+        parentOf(rows, "TG 1-1", "Prepare", tx(4, 0), 1000, 6, 45);
+        parentOf(rows, "TG 1-1", "Order", tx(3, 0), 1000, 13, 58);
+        assertEquals("Order of TG 1-1", counted(rows, "TG 1-1", "Token", 1013, 0, 2));
+        pageWithARedirectedPicture(rows, "Order of TG 1-1", 1014);
+        assertEquals("Order of TG 1-1", counted(rows, "TG 1-1", "Pay", 1051, 7, 2));
+        counted(rows, "TG 1-1", "Cart", 1071, 25, 2);
+        assertNull(counted(rows, "TG 1-1", "Bye", 1096, 5, 2));
+    }
+
     /* A file saved without the thread counts, -1 here. */
 
     @Test
