@@ -11979,7 +11979,17 @@ WIR.asserts = (function () {
      * 200 — and the worst of those is not the worst of the run. */
     var worstIndex = null;
 
-    /* `memo`: where the answer is kept, keyed by rule id — the per-render worstIndex unless the
+    /* The name a per-render memo keeps a rule's answer under: its row's key (rowKeys), the id only for
+       a rule no row holds, undefined (nothing kept) for one with neither. Two rules judged under one
+       id are judged by their own bands, and memoised by id the second read the first's answer: its
+       worst match, so the wrong band in the breach list and the margin sort, and its Budget, so 5% of
+       a limit was drawn as a full red bar (F-797). */
+    function memoSlot(rule) {
+        return typeof rule.key === 'string' && rule.key !== '' ? 'key:' + rule.key
+            : rule.id !== undefined ? 'id:' + rule.id : undefined;
+    }
+
+    /* `memo`: where the answer is kept (memoSlot) — the per-render worstIndex unless the
        caller hands its own. The Summary strip does (L9): it reads the rules the run was GATED on,
        which share their ids with the draft rules the table reads, so one memo would hand the table
        the gated rule's worst match and the strip the draft's. */
@@ -11987,11 +11997,7 @@ WIR.asserts = (function () {
         if (!rule) return null;
         if (!memo && !worstIndex) worstIndex = Object.create(null);
         var index = memo || worstIndex;
-        /* By the row's key (rowKeys), the id only for a rule no row holds: two rules judged under
-           one id are judged by their own bands, and memoised by id the second read the first's
-           worst match — its status, so the wrong band in the breach list and the margin sort. */
-        var slot = typeof rule.key === 'string' && rule.key !== '' ? 'key:' + rule.key
-            : rule.id !== undefined ? 'id:' + rule.id : undefined;
+        var slot = memoSlot(rule);
         if (slot !== undefined && Object.prototype.hasOwnProperty.call(index, slot)) {
             return index[slot];
         }
@@ -12450,11 +12456,12 @@ WIR.asserts = (function () {
     function attainmentOf(rule) {
         if (!rule || !rule.fail || !GATES[rule.status]) return null;
         if (!attainmentIndex) attainmentIndex = Object.create(null);
-        if (Object.prototype.hasOwnProperty.call(attainmentIndex, rule.id)) {
-            return attainmentIndex[rule.id];
+        var slot = memoSlot(rule);
+        if (slot !== undefined && Object.prototype.hasOwnProperty.call(attainmentIndex, slot)) {
+            return attainmentIndex[slot];
         }
         var value = attainmentFor(rule, buildRun(globalChartData));
-        attainmentIndex[rule.id] = value;
+        if (slot !== undefined) attainmentIndex[slot] = value;
         return value;
     }
 

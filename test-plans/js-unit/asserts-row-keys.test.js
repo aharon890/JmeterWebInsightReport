@@ -308,6 +308,68 @@ test('two rules sharing an id are each measured from their own worst match', () 
     assert.strictEqual(W.asserts._breachMargin(rules[1]), 0.25);
 });
 
+/** What the Budget column shows per drawn row: number, bar width, bar colour, tooltip. Null for an empty cell. */
+function budgets(WIR) {
+    return WIR.asserts._rulesBody().split('<tr ').filter((s) => /^class="wir-rule-row/.test(s)).map((tr) => {
+        const cell = /<td class="wir-num wir-budget"([^>]*)>(.*?)<\/td>/.exec(tr);
+        assert.ok(cell, 'a row with no Budget cell');
+        if (cell[2] === '') return null;
+        return [/wir-budget-pct">([^<]*)</.exec(cell[2])[1], /width:(\d+)%/.exec(cell[2])[1],
+            /wir-budget-fill (wir-budget-\w+)/.exec(cell[2])[1], attr('<td' + cell[1] + '>', 'title')];
+    });
+}
+
+/* p95 is 5 ms and the mean 3, so p95 uses 500% of a limit of 1 and 5% of one of 100, and the mean 75% of one of 4.
+   The mean reads without its unit: the harness's page carries no metric vocabulary. */
+const OVER = ['500%', '100', 'wir-budget-over', 'Worst measured 5 ms against fail > 1 ms \u2014 500% of the budget'];
+const LITTLE = ['5%', '5', 'wir-budget-ok', 'Worst measured 5 ms against fail > 100 ms \u2014 5% of the budget'];
+const MOST = ['75%', '75', 'wir-budget-ok', 'Worst measured 3 against fail > 4 \u2014 75% of the budget'];
+
+test('two rules sharing an id each show their own Budget: number, bar, colour and tooltip', () => {
+    // attainmentOf memoised per render by rule id, so the second row drawn read the first's: 500% and a full
+    // red bar on a rule that passed at 5% of its limit (F-797).
+    assert.deepStrictEqual(budgets(page(TWINS.slice(0, 2))), [OVER, LITTLE], 'two rules with no id, one sampler and metric');
+    // The same id written on two metrics. The FAIL is drawn first, whatever the file's order.
+    const named = [
+        { id: 'checkout', target: { sampler: 'A' }, metric: 'mean', fail: { gt: 4 } },
+        { id: 'checkout', target: { sampler: 'A' }, metric: 'p95', fail: { gt: 1 } },
+        { id: 'checkout', target: { sampler: 'A' }, metric: 'p95', fail: { gt: 100 } },
+        { id: 'checkout', target: { sampler: 'A' }, metric: 'p95', warn: { gt: 100 } }
+    ];
+    assert.deepStrictEqual(budgets(page(named)), [OVER, MOST, LITTLE, null], 'one id written on four rules');
+    // ... and each as the same rule alone on a page shows it.
+    named.forEach((rule, i) => assert.deepStrictEqual(budgets(page([rule])), [[MOST, OVER, LITTLE, null][i]]));
+});
+
+test('the sort by Budget and the CSV read each row\'s own Budget where rules share an id', () => {
+    const W = page([
+        { id: 'checkout', target: { sampler: 'A' }, metric: 'p95', fail: { gt: 100 } },
+        { id: 'checkout', target: { sampler: 'A' }, metric: 'p95', fail: { gt: 10 } },
+        { id: 'checkout', target: { sampler: 'A' }, metric: 'mean', fail: { gt: 4 } }
+    ]);
+    const shown = () => budgets(W).map((b) => b[0]);
+    const csv = () => {
+        const out = JSON.parse(JSON.stringify(W.table.csvRows('assertsTable')));
+        const at = out.headers.indexOf('Budget');
+        return out.rows.map((r) => r[at]);
+    };
+    // Was the first rule's 5% on all three, and so no order to sort them in.
+    W.table.sortBy('assertsTable', 'budget');
+    assert.deepStrictEqual(shown(), ['75%', '50%', '5%'], 'the most used first');
+    assert.deepStrictEqual(csv(), ['75%', '50%', '5%']);
+    W.table.sortBy('assertsTable', 'budget');
+    assert.deepStrictEqual(shown(), ['5%', '50%', '75%'], 'and the other way round');
+    assert.deepStrictEqual(csv(), ['5%', '50%', '75%']);
+});
+
+test('an edit of one of two rules sharing an id moves that row\'s Budget alone', () => {
+    const W = page(TWINS.slice(0, 2));
+    press(W, rowOf(W, 'a-p95', 1).buttons['wir-edit-btn']);
+    W.asserts.setBand('fail', 'value', '10');
+    W.asserts.saveEditor();
+    assert.deepStrictEqual(budgets(W).map((b) => b[0]), ['500%', '50%']);
+});
+
 test('draftCount pairs rules sharing an id by occurrence, as markDrafts does', () => {
     // Keyed by id with the last rule winning, an edit to the FIRST of two rules called a-p95 was
     // compared against nothing it had changed: 0 unsaved changes beside an EDITED row.
