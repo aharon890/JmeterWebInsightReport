@@ -48,12 +48,12 @@ public class ReportDataSerializer {
     }
 
     /**
-     * The chart data, as the page reads it inline.
+     * The chart data, which the page reads inline or from the file beside it.
      *
-     * <p>This and {@link #externalDataJsContent} are the only two ways in, and each takes every
-     * argument (GAP-6). Shorter forms used to fill the rest with null, and one that left out the
-     * evaluation built a page with no gate, no metric vocabulary and no annotations document —
-     * a payload no report ships, one argument away from shipping.
+     * <p>This is the only way in, and it takes every argument (GAP-6). Shorter forms used to fill
+     * the rest with null, and one that left out the evaluation built a page with no gate, no metric
+     * vocabulary and no annotations document — a payload no report ships, one argument away from
+     * shipping. It is built here, where a serialisation problem should surface.
      *
      * @param evaluation the gate, so the report's Asserts tab has the rules, the
      *        results, the metric vocabulary and the annotations document. The page is one file
@@ -63,69 +63,31 @@ public class ReportDataSerializer {
      * @param serverMetrics the collector's payload, or null — the series the Server tab will
      *        chart and the server asserts will be judged over, carried in the same map as
      *        everything else so it is counted by the external-data threshold and present in
-     *        every output (inline, external and streamed all go through here)
+     *        both outputs
      * @param server the server gates as judged, or null — {@code serverGates[]}/{@code serverKpis[]} for the Server tab
      */
-    public String serializeChartData(ReportData reportData, ReportAnnotations annotations,
-                                      ComparisonResult comparison,
-                                      com.jmeterwebinsightreport.report.gate.GateEvaluation evaluation,
-                                      com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload serverMetrics,
-                                      com.jmeterwebinsightreport.report.gate.ServerGateEvaluation server)
-            throws JsonProcessingException {
-        return objectMapper.writeValueAsString(
-                chartDataOf(reportData, annotations, comparison, evaluation, serverMetrics, server));
-    }
-
-    /**
-     * The same payload, as the sidecar the report's {@code <script src>} loads, written to any
-     * {@link java.io.Writer}.
-     *
-     * <p>Split out so report generation can <em>stage</em> the payload alongside the rest of the
-     * set and publish all four together, rather than committing this one to its final name while
-     * the HTML that references it has not been rendered yet. The chart data map is built eagerly
-     * here — it is cheap and it is where a serialisation problem should surface — but the JSON
-     * itself is still streamed, never materialised as a String: for a large soak run that meant
-     * building the whole payload once and then allocating a second full copy to prepend the
-     * wrapper, tripling transient heap inside the JMeter JVM at the worst possible moment.
-     *
-     * @param assignmentPrefix the JS assignment the report's &lt;script src&gt; expects
-     * @param evaluation the gate, and the rest as {@link #serializeChartData}, which this takes
-     *        argument for argument
-     */
-    public com.jmeterwebinsightreport.core.util.AtomicFileWriter.ContentWriter externalDataJsContent(
-            ReportData reportData, ReportAnnotations annotations, ComparisonResult comparison,
-            String assignmentPrefix,
-            com.jmeterwebinsightreport.report.gate.GateEvaluation evaluation,
-            com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload serverMetrics,
-            com.jmeterwebinsightreport.report.gate.ServerGateEvaluation server) {
-        Map<String, Object> chartData =
-                chartDataOf(reportData, annotations, comparison, evaluation, serverMetrics, server);
-
-        // Through the one sidecar writer the threshold path uses too, which writes a __proto__ key
-        // in the form the browser keeps as a key (N2).
-        return ObjectLiteralWriter.assignment(assignmentPrefix, writer -> {
-            // AUTO_CLOSE_TARGET must be off: writeValue would otherwise close the writer and
-            // the trailing ";" would never be written (and the report would fail to parse).
-            JsonGenerator generator = objectMapper.getFactory().createGenerator(writer);
-            generator.disable(JsonGenerator.Feature.AUTO_CLOSE_TARGET);
-            objectMapper.writeValue(generator, chartData);
-            generator.flush();
-        });
-    }
-
-    /** The one map both forms write, so the inline page and the sidecar cannot carry different data. */
-    private Map<String, Object> chartDataOf(ReportData reportData, ReportAnnotations annotations,
-            ComparisonResult comparison,
-            com.jmeterwebinsightreport.report.gate.GateEvaluation evaluation,
-            com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload serverMetrics,
-            com.jmeterwebinsightreport.report.gate.ServerGateEvaluation server) {
+    public ChartData chartData(ReportData reportData, ReportAnnotations annotations,
+                               ComparisonResult comparison,
+                               com.jmeterwebinsightreport.report.gate.GateEvaluation evaluation,
+                               com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload serverMetrics,
+                               com.jmeterwebinsightreport.report.gate.ServerGateEvaluation server) {
         Map<String, Object> chartData = buildChartDataMap(reportData);
         addAnnotations(chartData, annotations);
         GatePayloadBuilder.addTo(chartData, evaluation, annotations, reportData);
         addComparison(chartData, comparison);
         ServerMetricsPayloadWriter.addTo(chartData, serverMetrics, server);
         GatePayloadBuilder.addServerTo(chartData, server);
-        return chartData;
+        return new ChartData(objectMapper, chartData);
+    }
+
+    /** The whole text of {@link #chartData}, however long: a report asks for no more than its page takes. */
+    public String serializeChartData(ReportData reportData, ReportAnnotations annotations,
+                                      ComparisonResult comparison,
+                                      com.jmeterwebinsightreport.report.gate.GateEvaluation evaluation,
+                                      com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload serverMetrics,
+                                      com.jmeterwebinsightreport.report.gate.ServerGateEvaluation server)
+            throws JsonProcessingException {
+        return chartData(reportData, annotations, comparison, evaluation, serverMetrics, server).json();
     }
 
     private void addAnnotations(Map<String, Object> chartData, ReportAnnotations annotations) {

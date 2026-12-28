@@ -12,8 +12,8 @@ import com.jmeterwebinsightreport.report.gate.GateEvaluation;
 import com.jmeterwebinsightreport.core.assertion.AssertionStatus;
 import com.jmeterwebinsightreport.report.annotation.AnnotationLoader;
 import com.jmeterwebinsightreport.report.annotation.ReportAnnotations;
+import com.jmeterwebinsightreport.report.template.ChartData;
 import com.jmeterwebinsightreport.report.template.JunitXmlWriter;
-import com.jmeterwebinsightreport.report.template.ObjectLiteralWriter;
 import com.jmeterwebinsightreport.report.template.PageWords;
 import com.jmeterwebinsightreport.report.template.ReportDataSerializer;
 import com.jmeterwebinsightreport.report.template.ThymeleafReportRenderer;
@@ -349,25 +349,15 @@ public class WebInsightReportGenerator {
             configuration.getIgnoredValues().accept(collected.problem());
         }
 
-        // 5. Decide inline vs external, but do not write the payload yet — see step 7.
-        boolean useExternalData = configuration.isExternalDataMode();
-        String chartDataJson;
-        String pendingPayload = null;
-        File dataFile = artifacts.file(ReportArtifacts.Kind.DATA);
-
+        // 5. Decide inline vs external, but do not write the payload yet — see step 7. The threshold counts
+        // UTF-16 chars rather than bytes; near-identical for this ASCII-heavy JSON.
+        ChartData chartData = serializer.chartData(reportData, annotations, comparison,
+                evaluation, serverMetrics, serverGates);
+        String chartDataJson = configuration.isExternalDataMode() ? null
+                : chartData.jsonUpTo(configuration.getExternalDataThreshold());
+        boolean useExternalData = chartDataJson == null;
         if (useExternalData) {
             chartDataJson = "{}"; // Placeholder for the inline template variable
-        } else {
-            chartDataJson = serializer.serializeChartData(reportData, annotations, comparison,
-                    evaluation, serverMetrics, serverGates);
-
-            // Check if size exceeds threshold — switch to external data mode. (length() is
-            // UTF-16 chars rather than bytes; near-identical for this ASCII-heavy JSON.)
-            if (chartDataJson.length() > configuration.getExternalDataThreshold()) {
-                useExternalData = true;
-                pendingPayload = chartDataJson;
-                chartDataJson = "{}";
-            }
         }
 
         // 6. Render Thymeleaf template with inlined resources, annotations, and comparison
@@ -397,19 +387,7 @@ public class WebInsightReportGenerator {
             // The payload is staged first and therefore published first: the page that loads it
             // must never appear in the directory ahead of it.
             if (useExternalData) {
-                if (pendingPayload != null) {
-                    // Threshold path: the payload is already a String, so stream it out rather
-                    // than concatenating the wrapper onto a copy of it. Through the one sidecar
-                    // writer, which writes a __proto__ key so the browser keeps it (N2).
-                    final String payload = pendingPayload;
-                    publication.stage(dataFile, ObjectLiteralWriter.assignment(EXTERNAL_DATA_VAR,
-                            writer -> writer.write(payload)));
-                } else {
-                    // Forced path: never materialise the payload as a String at all.
-                    publication.stage(dataFile, serializer.externalDataJsContent(
-                            reportData, annotations, comparison, EXTERNAL_DATA_VAR, evaluation,
-                            serverMetrics, serverGates));
-                }
+                publication.stage(artifacts.file(ReportArtifacts.Kind.DATA), chartData.sidecar(EXTERNAL_DATA_VAR));
                 artifacts.written(ReportArtifacts.Kind.DATA);
             }
 

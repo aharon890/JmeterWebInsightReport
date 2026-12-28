@@ -1445,7 +1445,9 @@ and the report's file name.
 
 ## External Data Mode
 
-For very large tests (data exceeding ~10MB), the report automatically switches to external data mode:
+For very large tests (data exceeding ~10MB), the report automatically switches to external data mode. Past
+that size the data is never held as one text, so the switch costs no more memory than
+`externaldata=true` does:
 - Chart data is written to a separate `.js` file, named after the report:
   `<report-basename>-data.js`, or `web-insight-data.js` when the report keeps its default
   name. Derived rather than fixed, so two reports in one directory cannot share one payload.
@@ -1487,6 +1489,11 @@ same file through a JMeter with no WIR. "Opens" is Chromium (Playwright's), over
 
 The chart data grows with the seconds that have samples times the samplers, and hardly with the rows:
 3,000,000 rows over 8 hours make about the same sidecar as 1,000,000.
+
+The "automatic mode" column is of WIR 5.2.1, which wrote all of the chart data into one text to learn that it is too
+long for the page, and so needed about twice the memory of `externaldata=true`. Since then the automatic mode writes the
+file the same way as `externaldata=true`, so read that column for both: an 8-hour run of 100 samplers and a 24-hour run
+of 10 build at JMeter's default 1 GB.
 
 | Run (rows) | JMeter's own dashboard, heap after GC | WIR, automatic mode | WIR, `externaldata=true` | Sidecar | Opens |
 |---|---|---|---|---|---|

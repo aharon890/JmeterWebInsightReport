@@ -308,8 +308,8 @@ class ReportDataSerializerTest {
     void theStreamedPayloadCarriesTheSameBlock() throws Exception {
         ReportData data = createMinimalReportData();
         java.io.StringWriter out = new java.io.StringWriter();
-        serializer.externalDataJsContent(data, null, null, "window.__WIR_DATA__=", GateEvaluation.none(),
-                serverPayload(1, 2), null).writeTo(out);
+        serializer.chartData(data, null, null, GateEvaluation.none(), serverPayload(1, 2), null)
+                .sidecar("window.__WIR_DATA__=").writeTo(out);
         String js = out.toString();
         assertTrue(js.startsWith("window.__WIR_DATA__="));
         assertTrue(js.endsWith(";"));
@@ -345,7 +345,7 @@ class ReportDataSerializerTest {
         assertTrue(inline.contains("prom.corp/api"), "the URL itself still travels, only its userinfo is masked");
 
         java.io.StringWriter out = new java.io.StringWriter();
-        serializer.externalDataJsContent(data, a, null, "window.__WIR_DATA__=", e, null, null).writeTo(out);
+        serializer.chartData(data, a, null, e, null, null).sidecar("window.__WIR_DATA__=").writeTo(out);
         assertFalse(out.toString().contains("CANARY"), out.toString());
         assertTrue(out.toString().contains("PROM_KEY"));
     }
@@ -1005,9 +1005,9 @@ class ReportDataSerializerTest {
     private String writtenSidecar(ReportData data, String prefix) throws Exception {
         java.io.File out = java.io.File.createTempFile("wir-external", ".js");
         out.deleteOnExit();
-        com.jmeterwebinsightreport.core.util.AtomicFileWriter.write(out, serializer.externalDataJsContent(
-                data, null, null, prefix, com.jmeterwebinsightreport.report.gate.GateEvaluation.none(),
-                null, null));
+        com.jmeterwebinsightreport.core.util.AtomicFileWriter.write(out, serializer.chartData(
+                data, null, null, com.jmeterwebinsightreport.report.gate.GateEvaluation.none(),
+                null, null).sidecar(prefix));
         return new String(java.nio.file.Files.readAllBytes(out.toPath()),
                 java.nio.charset.StandardCharsets.UTF_8);
     }

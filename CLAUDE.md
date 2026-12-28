@@ -995,9 +995,10 @@ name** by `WebInsightReportGenerator.externalDataFilename`: only the default
 that exact string); any configured report name gets `<name>-data.js`. It used to be a
 constant, and two large reports in one directory then shared one payload — the second run
 won, so the first report drew run 2's charts above run 1's own header cards and sampler
-table, and the template's presence-only guard could not see it. Forced mode
-(`-Jwebinsight.report.externaldata=true`) streams straight to disk rather than
-materializing the payload as a String inside the JMeter JVM.
+table, and the template's presence-only guard could not see it. Both the threshold and
+forced mode (`-Jwebinsight.report.externaldata=true`) stream it to disk from one `ChartData`:
+the text for the page is given up at the threshold (`ChartData.jsonUpTo`), so the whole payload
+is never a String inside the JMeter JVM (F-421: 8 hours of 100 requests did not build at 1 GB).
 
 The sidecar is evaluated as JavaScript, not parsed as JSON, and the two differ on one key: in an
 object literal `"__proto__": v` sets the prototype instead of adding a key, so a component named

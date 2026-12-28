@@ -6,7 +6,8 @@
 #  samplers in 1,000,000 rows (generate-large-jtl.py, a fixed seed, so the same bytes every run), with
 #  `jmeter -g` at JMeter's own default heap, and hold the build, its files and its first chart to
 #  limits. L05-L06 run a small fixed local load (cost-overhead-test.jmx: JMeter's own dummy sampler, no
-#  network) with and without the listener, held to JMeter's own summariser. L07 is a known difference.
+#  network) with and without the listener, held to JMeter's own summariser. L07 builds 8 hours of 100
+#  samplers at that same default heap.
 #
 #  The oracles are never WIR's own numbers: JMeter's log lines time the build's two parts (JMeter's own
 #  dashboard, then WIR's exporter), the JVM's GC log and a Java agent (CostProbe.java) its memory and
@@ -18,15 +19,12 @@
 #  much more than today. The release tier runs this alone, after its browser tests (run-release.sh's
 #  COST_PHASE), because the lanes beside it would move the times.
 #
-#  A case that meets a candidate holds today's behaviour as KNOWN (the pattern of run-error-tests.sh
-#  N11): it stays green while the difference is there, says so, and FAILs the day it is gone.
-#
 #  WIR_COST_PLANT=<fault> plants a fault, to show the checks red: small-heap (L01's build at -Xmx320m,
 #  as a WIR that needs three times today's memory), slow-build (WIR's part of the build read five
 #  times longer), big-payload (20 MB more in the sidecar before it is measured and drawn), slow-page
 #  (the page blocks 6 s before its charts), slow-listener (a JSR223 Listener beside WIR's that sleeps
-#  60 ms a sample, in the runs with the listener) and known-gone (L07 built as if the difference were
-#  gone: with -Jwebinsight.report.externaldata=true at 2 GB).
+#  60 ms a sample, in the runs with the listener) and one-text (L07 built with a threshold no chart data
+#  passes, so all of it is one text in the page, as it was before F-421).
 #
 #  Needs JMeter with the plugin deployed, Python 3, a JDK (javac, jar), Node and the Playwright
 #  install under test-plans/playwright. About 4 minutes.
@@ -48,9 +46,6 @@ COST_PLANT="${WIR_COST_PLANT:-}"
 COST_CHECKS="$COST/checks.tsv"
 COST_PORTS_FROM=45900
 COST_PORTS_TO=45949
-
-# Known differences, each a candidate of M-WIR-COST-01; empty one once its difference is gone
-KNOWN_AUTO_MODE_HEAP=C-0362  # auto mode holds the whole chart payload as one String: 8 h of 100 samplers need more than 1 GB
 
 # --- The limits, with their reasons (M-WIR-COST-01, 2026-12-23) ----------------------------
 # JMeter 5.6.3's own default heap (bin/jmeter and jmeter.bat): what a user who changed nothing has.
@@ -258,44 +253,25 @@ cost_one L06 "The listener keeps at least half the throughput of an unthrottled 
 rm -rf "$COST"/fixed-*/listener "$COST"/free-*/listener
 
 # =============================================================================
-# L07: an 8-hour run of 100 samplers at JMeter's default heap (known: $KNOWN_AUTO_MODE_HEAP)
+# L07: an 8-hour run of 100 samplers at JMeter's default heap (F-421)
 # =============================================================================
-# The report decides inline or sidecar by building the whole chart payload as one String first
-# (WebInsightReportGenerator, step 5); only -Jwebinsight.report.externaldata=true streams it to disk.
-# The payload grows with seconds x samplers, so 8 hours of 100 samplers need more than JMeter's 1 GB in
-# the automatic mode, where the forced mode builds the same file at 1 GB and JMeter's own dashboard
-# keeps at most 271 MB after a collection (M-WIR-COST-01: OutOfMemoryError in
-# ReportDataSerializer.serializeChartData). Built with no option, as a user would. The plant builds it
-# with the forced mode at 2 GB, a build that succeeds as it would once the difference is gone.
+# The chart data grows with seconds x samplers: 250 million characters here. The report used to write it all
+# into one String to learn that it is too long for the page, which took between 1792 and 2048 MiB of heap;
+# now it gives up at the threshold and streams the file, which took between 768 and 896 MiB. JMeter's own
+# dashboard keeps at most 271 MB after a collection (M-WIR-COST-01). Built with no option, as a user would.
 echo ""
 echo "[L07] An 8-hour run of 100 samplers (1,000,000 rows) through jmeter -g at JMeter's default heap ..."
 WIDE_FILE="$COST/long-8h-100.jtl"
 "$PYTHON" "$GEN" "$WIDE_FILE" --rows 1000000 --samplers 100 --hours 8 --summary "$COST/long-8h-100.json" \
     > "$COST/long-8h-100.generate.log" 2>&1
 WIDE_RUN="$COST/long-8h-100"
-if [[ "$COST_PLANT" == known-gone ]]; then
-    cost_g "$WIDE_FILE" "$WIDE_RUN" "-Xms1g -Xmx2g -XX:MaxMetaspaceSize=256m" -Jwebinsight.report.externaldata=true
+if [[ "$COST_PLANT" == one-text ]]; then
+    cost_g "$WIDE_FILE" "$WIDE_RUN" "$COST_HEAP_DEFAULT" -Jwebinsight.report.externaldata.threshold=2000000000
 else
     cost_g "$WIDE_FILE" "$WIDE_RUN" "$COST_HEAP_DEFAULT"
 fi
 rm -f "$WIDE_FILE"
-L07_HEAP_LABEL="$COST_HEAP_LABEL"
-[[ "$COST_PLANT" == known-gone ]] && L07_HEAP_LABEL="2g"
-L07_LINE="$(check judge build-ok "$WIDE_RUN" "$L07_HEAP_LABEL")"
-L07_BUILT="${L07_LINE%%$'\t'*}"
-L07_NOTE="${L07_LINE#*$'\t'}"
-if [[ -z "$KNOWN_AUTO_MODE_HEAP" ]]; then
-    cost_one L07 "An 8-hour run of 100 samplers builds at JMeter's default heap" "$L07_LINE"
-elif [[ "$L07_BUILT" == FAIL && "$(check build "$WIDE_RUN")" == *"oom=0"* ]]; then
-    cost_check L07 FAIL "not built, and not for memory: $L07_NOTE"
-    record L07 "An 8-hour run of 100 samplers builds at JMeter's default heap" FAIL "not built, and not for memory: $L07_NOTE"
-elif [[ "$L07_BUILT" == FAIL ]]; then
-    cost_check L07 KNOWN "known: $KNOWN_AUTO_MODE_HEAP, $L07_NOTE"
-    record L07 "An 8-hour run of 100 samplers builds at JMeter's default heap" PASS "known: $KNOWN_AUTO_MODE_HEAP, $L07_NOTE"
-else
-    cost_check L07 FAIL "the difference $KNOWN_AUTO_MODE_HEAP reports is gone ($L07_NOTE): empty KNOWN_AUTO_MODE_HEAP"
-    record L07 "An 8-hour run of 100 samplers builds at JMeter's default heap" FAIL "the difference $KNOWN_AUTO_MODE_HEAP reports is gone ($L07_NOTE): empty KNOWN_AUTO_MODE_HEAP"
-fi
+cost_one L07 "An 8-hour run of 100 samplers builds at JMeter's default heap" "$(check judge build-ok "$WIDE_RUN" "$COST_HEAP_LABEL")"
 rm -rf "$WIDE_RUN/report"
 
 print_summary "COST TEST SUMMARY"
