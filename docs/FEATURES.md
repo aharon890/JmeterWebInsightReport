@@ -48,7 +48,8 @@ The time-series charts support:
 - **One time range for every chart** — a chart drawn after a zoom opens at the same part of the run: a Samplers row, a tab
   opened for the first time, and every chart after a change in the filter bar or of the theme
 - **Legend toggle** — click legend items to show/hide individual series
-- **Legend truncation** — sampler names longer than 30 characters are cut to 27 and an ellipsis in chart legends; hover tooltip shows full name
+- **Legend truncation** — sampler names longer than 30 characters are cut to 27 and an ellipsis in chart legends; hover tooltip shows full name. An emoji or an accented letter at the cut is
+  left out whole
 - **Hide/show charts** — hide individual charts via "Hide" button on any tab (Timeline, Errors, Compare); "Show N Hidden Charts" restores them
 - **Drag-and-drop reorder** — drag charts by grip handle to rearrange them on the Timeline, Errors and Compare tabs; the layout of each tab is [remembered for this report](#what-a-browser-remembers)
 - **Cross-chart synchronization** — zoom or hover one chart over time, and every other chart over time follows. The Percentiles

@@ -791,9 +791,24 @@ var SLANTED_NAME_MARGIN = 10;   // the grid's left, where the names need no more
 var SLANTED_NAME_APART = 16;    // two names nearer than this along the axis are written over each other
 var SLANTED_NAME_CLEAR = 20;    // left-out names leave the others this far apart: ECharts drops the first one below it
 
+/**
+ * The first `length` characters of a name that is too long for its place, and never a part of one: what a reader sees as one
+ * character (an emoji, a flag, a letter and its accent) can take two places or more, and one that would be cut is left out.
+ * Half an emoji showed as a broken box, and a chart that drew one could not be saved as SVG (F-309). A browser without
+ * Intl.Segmenter keeps an emoji whole, and may cut a joined one between its parts.
+ */
+var characters = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+function wholeCharacters(name, length) {
+    var next = name.charCodeAt(length);
+    if (!(next >= 0x300)) return name.substring(0, length);   // a plain letter there, or the end: nothing to part
+    var from = characters ? characters.segment(name).containing(length).index
+        : next >= 0xDC00 && next <= 0xDFFF ? length - 1 : length;
+    return name.substring(0, from);
+}
+
 /** A request's name as those axes write it: its beginning and three dots when it is over 25 characters. */
 function slantedName(name) {
-    return name.length > 25 ? name.substring(0, 22) + '...' : name;
+    return name.length > 25 ? wholeCharacters(name, 22) + '...' : name;
 }
 
 function slantedNamesAxis(names) {
@@ -2034,7 +2049,7 @@ function getDataZoom(chart, sliderBottom) {
 }
 
 function truncateLegendName(name) {
-    return name.length > 30 ? name.substring(0, 27) + '...' : name;
+    return name.length > 30 ? wholeCharacters(name, 27) + '...' : name;
 }
 
 /**
@@ -2315,7 +2330,7 @@ function initHeatmapChart(data) {
                 if (bd && Object.keys(bd).length > 1) {
                     html += '<br/><span style="font-size:0.8em;color:#888;">──────</span>';
                     for (var name in bd) {
-                        var short = name.length > 35 ? name.substring(0, 32) + '...' : name;
+                        var short = name.length > 35 ? wholeCharacters(name, 32) + '...' : name;
                         html += '<br/><span style="font-size:0.85em;">' + escapeHtml(short) + ': ' + escapeHtml(bd[name]) + '</span>';
                     }
                 }
@@ -7931,7 +7946,7 @@ function initWhatChanged(data) {
         if (!name) return '';
         maxLen = maxLen || 40;
         if (name.length <= maxLen) return name;
-        return name.substring(0, maxLen - 1) + '\u2026';
+        return wholeCharacters(name, maxLen - 1) + '\u2026';
     }
 
     /* Build HTML */
