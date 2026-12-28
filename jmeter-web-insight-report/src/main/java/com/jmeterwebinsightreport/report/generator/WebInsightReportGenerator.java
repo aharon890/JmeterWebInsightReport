@@ -394,10 +394,6 @@ public class WebInsightReportGenerator {
             if (useExternalData) {
                 publication.stage(artifacts.file(ReportArtifacts.Kind.DATA), chartData.sidecar(EXTERNAL_DATA_VAR));
                 artifacts.written(ReportArtifacts.Kind.DATA);
-                String tooLong = tooLongForChrome(artifacts.filename(ReportArtifacts.Kind.DATA), chartData.sidecarLength());
-                if (tooLong != null) {
-                    configuration.getIgnoredValues().accept(tooLong);
-                }
             }
 
             publication.stage(outputFile, html);
@@ -420,6 +416,10 @@ public class WebInsightReportGenerator {
             // 11. Four renames, under a lock so another process sharing this directory cannot
             // interleave its own four with them.
             publishOrRecord(publication, artifacts, outputDir);
+            // Only now: a report that could not be put in place has nothing to open in another browser
+            if (useExternalData) {
+                warn(tooLongForChrome(artifacts.filename(ReportArtifacts.Kind.DATA), chartData.sidecarLength()));
+            }
         }
 
         return artifacts;
