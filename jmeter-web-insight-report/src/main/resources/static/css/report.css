@@ -1425,6 +1425,7 @@ tr.sampler-expanded .sampler-expand-icon {
     text-align: left;
     white-space: pre-line;   /* Regression Thresholds' note has paragraphs */
     overflow-wrap: anywhere;
+    box-sizing: border-box;  /* the page's * rule leaves ::after out, and keepNoteInside counts padding and border in */
     width: max-content;
     max-width: var(--note-width, 300px);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
@@ -3422,8 +3423,9 @@ body.dark-mode .wir-table-columns-menu { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.
     }
 
     /* Every column of every table is on the sheet (F-315). On the screen a table wider than its box scrolls; on paper the
-       box only cut it off, without a mark. So the box lets go, and the two tables that can be wider than a sheet are made
-       to fit it: a name, a target or a rule's words take the lines they need, a number never. */
+       box only cut it off, without a mark, and one table too wide made the browser print the whole report smaller. So the
+       box lets go, and the tables are made to fit it: a name, a message or a rule's words take the lines they need, a
+       number never. */
     .table-wrapper,
     .wir-table-wrap {
         overflow: visible !important;
@@ -3466,6 +3468,70 @@ body.dark-mode .wir-table-columns-menu { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.
 
     #samplerTable .sampler-name-cell {
         min-width: 14em !important;
+    }
+
+    /* The other tables, on the 604 px an A4 sheet leaves them: a cell breaks between words, and only what can be of any
+       length (a name, a message, a metric's tags) breaks inside one. A heading's longest word keeps its column's width. */
+    :is(#errorSummaryTable, #errorDetailsTable, #assertsTable, #comparisonTable, .wir-tool-table, .what-changed-totals) {
+        table-layout: auto !important;
+        font-size: 0.65rem;
+    }
+
+    /* Thirteen and fifteen columns */
+    :is(#comparisonTable, .what-changed-totals) {
+        font-size: 0.5rem;
+    }
+
+    :is(#errorSummaryTable, #errorDetailsTable, #assertsTable, #comparisonTable, .wir-tool-table, .what-changed-totals) :is(th, td) {
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        overflow: visible !important;
+        white-space: normal !important;
+        font-size: inherit !important;
+    }
+
+    :is(#errorSummaryTable, #errorDetailsTable, #assertsTable, .wir-tool-table) :is(th, td):not(.wir-tool-name) {
+        padding: 4px !important;
+    }
+
+    :is(#comparisonTable, .what-changed-totals) :is(th, td) {
+        padding: 4px 0.25em !important;
+    }
+
+    /* "# Samples" stays one word: its own rule is the stronger one */
+    :is(#errorSummaryTable, #errorDetailsTable, #assertsTable, #comparisonTable, .wir-tool-table, .what-changed-totals) .wir-sort-btn,
+    #comparisonTable .cmp-pair,
+    #comparisonTable .cmp-side {
+        white-space: normal;
+        font-size: inherit;
+    }
+
+    :is(#errorSummaryTable, #errorDetailsTable) td[title],
+    #comparisonTable td[data-col-id="name"],
+    #assertsTable .wir-followup-row code,
+    .wir-tool-table :is(.wir-tool-name, .wir-tool-request, .wir-tool-tags, code) {
+        overflow-wrap: anywhere;
+    }
+
+    #assertsTable :is(.wir-target, .wir-rule-id, .wir-rule-desc, .wir-link),
+    .wir-tool-table .wir-link,
+    #comparisonTable .status-badge {
+        font-size: inherit !important;
+    }
+
+    #comparisonTable .status-badge {
+        padding: 1px 0.4em !important;
+    }
+
+    /* A change goes under its number, as a pair of two tools has it */
+    #comparisonTable sup {
+        display: block;
+    }
+
+    .wir-tool-table .wir-tool-bar {
+        width: 100%;
+        min-width: 5em;
     }
 
     /* Print every tab, not just the one that happens to be active. */

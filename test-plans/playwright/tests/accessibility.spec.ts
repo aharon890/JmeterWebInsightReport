@@ -446,13 +446,19 @@ async function cutOff(page: Page, tab: string): Promise<string[]> {
         if (width === 320) {
           // a chip's colours open inside the window, whichever chip it is
           await showTab(page, 'summary');
-          const dots = page.locator('#samplerFilterList .sampler-color-dot:visible');
-          for (let i = 0; i < Math.min(4, await dots.count()); i++) {
+          // a button each; Σ Total's dot is only a mark, its colour is fixed
+          const dots = page.locator('#samplerFilterList button.sampler-color-dot:visible');
+          const popup = page.locator('.color-picker-popup.open');
+          const count = await dots.count();
+          expect(count, 'chips with a colour to pick').toBeGreaterThan(0);
+          for (let i = 0; i < Math.min(4, count); i++) {
             await dots.nth(i).focus();
             await page.keyboard.press('Enter');
-            const box = (await page.locator('.color-picker-popup.open').boundingBox())!;
+            await expect(popup, `the picker of chip ${i + 1}`).toBeVisible();
+            const box = (await popup.boundingBox())!;
             expect(box.x >= 0 && box.x + box.width <= width, `the picker of chip ${i + 1}: ${box.x} to ${box.x + box.width}`).toBe(true);
             await page.keyboard.press('Escape');
+            await expect(popup, `the picker of chip ${i + 1} after Escape`).toHaveCount(0);
           }
         }
       } finally {
