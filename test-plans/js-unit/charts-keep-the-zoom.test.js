@@ -364,13 +364,29 @@ test('a handle moved in past the part\'s own start leaves the other end too, and
     assert.strictEqual(seconds(p, 'compare-rt-chart'), '1700..2200');
 });
 
-test('a part marked on the slider of a chart that had followed is taken as it is', () => {
-    const p = anHour();
-    const { slider, px } = sliderOf(p, 'throughput-chart');
+/** Marks a part on a chart's slider, from and to in seconds. */
+function mark(p, id, from, to) {
+    const { slider, px } = sliderOf(p, id);
     slider._onBrushStart({ offsetX: 0, offsetY: 0 });
     slider._updateBrushRect(0, 0);
-    slider._displayables.brushRect.setShape({ x: px(1000), y: 0, width: px(1000), height: 18 });
+    slider._displayables.brushRect.setShape({ x: px(from), y: 0, width: px(to - from), height: 18 });
     slider._onBrushEnd({});
+}
+
+test('a part marked from the end of the slider, where the chart began or ended already, is taken as it is too', () => {
+    // Only one end moved then, and it was taken for that end's handle: the part began at 100 s, where the kept one did.
+    let p = anHour(3600, 300, 100, 700);
+    mark(p, 'throughput-chart', 0, 1010);
+    assert.strictEqual(seconds(p, 'response-time-chart'), '0..1200', 'from the left end');
+    assert.strictEqual(seconds(p, 'compare-rt-chart').split('..').map((s) => Math.round(+s / 10)).join(), '0,101');
+    p = anHour(3600, 300, 2900, 3500);
+    mark(p, 'throughput-chart', 2590, 3600);
+    assert.strictEqual(seconds(p, 'response-time-chart').split('..')[0], '2400', 'up to the right end');
+});
+
+test('a part marked on the slider of a chart that had followed is taken as it is', () => {
+    const p = anHour();
+    mark(p, 'throughput-chart', 1000, 2000);
     assert.strictEqual(seconds(p, 'throughput-chart'), '1000..2000');
     assert.strictEqual(seconds(p, 'response-time-chart'), '900..2100', 'another chart');
     assert.strictEqual(seconds(p, 'compare-rt-chart'), '1000..2000');

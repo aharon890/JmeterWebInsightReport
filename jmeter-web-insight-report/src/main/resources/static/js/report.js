@@ -4137,7 +4137,8 @@ function turnedPart(chart, event) {
     var width = view.end - view.start, lastWidth = last.end - last.start;
     /* the wheel and a drag on the plot send a batch, the slider does not */
     var bySlider = event.from && !event.batch;
-    var marked = bySlider && startMoved && endMoved && Math.abs(width - lastWidth) > 1;
+    /* and the slider asks for an animation while a handle or its bar is dragged, never for a mark */
+    var marked = bySlider && (!event.animation || startMoved && endMoved) && Math.abs(width - lastWidth) > 1;
     var still = event.batch || startMoved === endMoved ? null : startMoved ? 'end' : 'start';
     if (!timeWindow || marked || !(lastWidth > 0)) inHand = { chart: chart, still: null, was: view, kept: view };
     else if (chart !== inHand.chart || still !== inHand.still) inHand = { chart: chart, still: still, was: last, kept: timeWindow };
