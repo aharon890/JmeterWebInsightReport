@@ -88,6 +88,12 @@ Both CSS classes (`dark-mode` + `cb-mode`) can be applied simultaneously.
   (`prefers-reduced-motion: reduce`), the report turns off its CSS animations and transitions —
   toasts, tab switches and the slide-over panels appear without moving.
 
+## Small windows and large text
+
+The report can be used in a window from 320 px wide, which is also what a 1280 px window leaves at 400 % zoom. A row of
+controls that does not fit goes on in a second line, the two Error Breakdown charts stand one under the other, and the page
+does not scroll sideways: a wide table and the tab bar scroll inside their own box.
+
 ## Color Palettes
 
 Chart line colors are controlled separately from semantic colors:

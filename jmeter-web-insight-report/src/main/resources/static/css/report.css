@@ -186,6 +186,18 @@ body {
     margin: 0 auto;
 }
 
+/* In a window too narrow for one of these rows it goes on in a second line: nothing is cut, and the page does not
+   scroll sideways (F-302). Where the row fits, wrap changes nothing. */
+.time-range-selector,
+.filter-btn-group,
+.chart-header-actions {
+    flex-wrap: wrap;
+}
+
+.filter-sampler-list label {
+    max-width: 100%;
+}
+
 .filter-sampler-list {
     display: flex;
     flex-wrap: wrap;
@@ -304,6 +316,7 @@ label.checked .sampler-checkbox-box {
 }
 
 .sampler-name {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 200px;
@@ -1141,7 +1154,7 @@ body > .wir-hover-box {
 .top-sampler-name {
     font-weight: 600;
     flex: 1;
-    min-width: 0;
+    min-width: 120px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1495,7 +1508,6 @@ tr.sampler-expanded .sampler-expand-icon {
     display: flex;
     gap: 6px;
     align-items: center;
-    flex-shrink: 0;
 }
 
 .chart-drag-handle {
@@ -1739,6 +1751,12 @@ th[draggable="true"]:active {
 }
 
 /* Responsive */
+.error-breakdown-charts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 24px;
+}
+
 @media (max-width: 1024px) {
     .summary-cards {
         grid-template-columns: repeat(2, 1fr);
@@ -1766,6 +1784,22 @@ th[draggable="true"]:active {
     }
     .chart-container {
         height: 300px;
+    }
+    .report-header h1 {
+        overflow-wrap: anywhere;
+    }
+    .filter-bar {
+        padding: 8px 16px;
+    }
+    .report-section {
+        padding: 16px;
+    }
+    .top-sampler-name {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .error-breakdown-charts {
+        grid-template-columns: minmax(0, 1fr);
     }
     .tab-btn {
         padding: 10px 16px;

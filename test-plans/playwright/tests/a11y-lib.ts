@@ -19,7 +19,6 @@ export const CANDIDATE = {
   greyOnTint: 'C-0274',
   placeholder: 'C-0274',
   paletteScope: 'C-0276',
-  reflow: 'C-0282',
   state: 'C-0279',
   hiddenFocus: 'C-0281',
 };

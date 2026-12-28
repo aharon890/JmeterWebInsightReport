@@ -1275,6 +1275,7 @@ function initFilterBar(data) {
             e.preventDefault();
             e.stopPropagation();
             openColorPicker(dotWrapper, name, idx, dot);
+            keepPickerInside(dotWrapper.querySelector('.color-picker-popup.open'));
         });
 
         dotWrapper.appendChild(dot);
@@ -1452,6 +1453,21 @@ function openColorPicker(parent, samplerName, samplerIdx, dotEl, slotColor) {
     parent.appendChild(popup);
     closeOnClickElsewhere(popup, dotEl);
     focusIn(popup);
+}
+
+/* Slide an open picker sideways until it is inside the card that scrolls (or the page): from a
+   dot near either end of a wide legend it ran past the card's edge, which clips it. */
+function keepPickerInside(popup, box) {
+    if (!popup || !popup.getBoundingClientRect) return;
+    popup.style.left = '0px';
+    popup.style.right = 'auto';
+    var r = popup.getBoundingClientRect();
+    var b = box ? box.getBoundingClientRect()
+        : { left: 0, right: document.documentElement.clientWidth };
+    var shift = 0;
+    if (r.right > b.right - 4) shift = b.right - 4 - r.right;
+    if (r.left + shift < b.left + 4) shift = b.left + 4 - r.left;
+    popup.style.left = shift + 'px';
 }
 
 /** Closes a picker from inside it, and gives the keyboard back to its dot. */
@@ -23215,21 +23231,6 @@ WIR.serverKpis = (function () {
 
     function legendDomId(key) {
         return 'serverLegend-' + key;
-    }
-
-    /* Slide an open picker sideways until it is inside the card that scrolls (or the page): from a
-       dot near either end of a wide legend it ran past the card's edge, which clips it. */
-    function keepPickerInside(popup, box) {
-        if (!popup || !popup.getBoundingClientRect) return;
-        popup.style.left = '0px';
-        popup.style.right = 'auto';
-        var r = popup.getBoundingClientRect();
-        var b = box ? box.getBoundingClientRect()
-            : { left: 0, right: document.documentElement.clientWidth };
-        var shift = 0;
-        if (r.right > b.right - 4) shift = b.right - 4 - r.right;
-        if (r.left + shift < b.left + 4) shift = b.left + 4 - r.left;
-        popup.style.left = shift + 'px';
     }
 
     function legendDotId(key, i) {

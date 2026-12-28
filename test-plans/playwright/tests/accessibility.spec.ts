@@ -400,28 +400,61 @@ async function pastTheEdge(page: Page): Promise<{ scrollWidth: number; width: nu
   });
 }
 
-/** At 320 px the Time Range row (its label, the clock button, two inputs and Reset) keeps one line, 525 px wide. */
-const REFLOW_320 = [/#timeRangeSelector div\.time-range-selector/, /span\.time-range-sep/, /#timeRangeEnd input\.time-range-input/, /button\.filter-link-btn/];
+/**
+ * The controls a box cuts off without scrolling (the Metric group's Max at 320 px, until F-302), and a Top 5 row's name
+ * that is not whole to read. pastTheEdge does not see either: their boxes hide what is past their edge.
+ */
+async function cutOff(page: Page, tab: string): Promise<string[]> {
+  return page.evaluate((t) => {
+    const out: string[] = [];
+    const roots = [document.querySelector('header.report-header'), document.getElementById('filterBar'), document.getElementById('tab-' + t)];
+    roots.forEach((root) => (root ? Array.from(root.querySelectorAll('button, input, select')) : []).forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0 || el.closest('table')) return;   // a table scrolls in its own box
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const o = getComputedStyle(a).overflowX;
+        if (o === 'auto' || o === 'scroll') return;
+        const b = a.getBoundingClientRect();
+        if ((o === 'hidden' || o === 'clip') && (r.right > b.right + 1 || r.left < b.left - 1)) {
+          out.push(`${el.tagName.toLowerCase()} "${(el.textContent || el.id).trim()}" is cut by ${a.id || a.className}`);
+          return;
+        }
+      }
+    }));
+    document.querySelectorAll('#tab-' + t + ' .top-sampler-name').forEach((n) => {
+      if (n.clientWidth < 60 || n.scrollWidth > n.clientWidth + 1) out.push(`the Top 5 name "${n.textContent}" shows ${n.clientWidth} of ${n.scrollWidth} px`);
+    });
+    return out;
+  }, tab);
+}
 
 [320, 768].forEach((width, wi) => {
   ['E26', 'E02'].forEach((id, ii) => {
-    test(`[${checkId(39 + wi * 2 + ii)}] reflow: at ${width} px no tab of ${id} but Server reaches past the window, but the pinned ones`, async ({ browser }) => {
+    test(`[${checkId(39 + wi * 2 + ii)}] [R] reflow: at ${width} px no tab of ${id} but Server reaches past the window, and nothing is cut off (F-302)`, async ({ browser }) => {
       const { context, page } = await openReport(browser, id, MODES[0], { width, height: 800 });
       try {
         const tabs = (await visibleTabs(page)).filter((t) => t !== 'server');
         const problems: string[] = [];
-        let pinnedSeen = false;
         for (const tab of tabs) {
           await page.evaluate((t) => (document.querySelector(`.tab-btn[data-tab="${t}"]`) as HTMLElement).click(), tab);
           await settle(page);
           const r = await pastTheEdge(page);
-          for (const e of r.elements) {
-            if (width === 320 && REFLOW_320.some((re) => re.test(e))) { pinnedSeen = true; continue; }
-            problems.push(`${tab}: ${e} (window ${r.width}, page ${r.scrollWidth})`);
+          for (const e of r.elements) problems.push(`${tab}: ${e} (window ${r.width}, page ${r.scrollWidth})`);
+          if (width === 320) for (const c of await cutOff(page, tab)) problems.push(`${tab}: ${c}`);
+        }
+        expect(problems).toEqual([]);
+        if (width === 320) {
+          // a chip's colours open inside the window, whichever chip it is
+          await showTab(page, 'summary');
+          const dots = page.locator('#samplerFilterList .sampler-color-dot:visible');
+          for (let i = 0; i < Math.min(4, await dots.count()); i++) {
+            await dots.nth(i).focus();
+            await page.keyboard.press('Enter');
+            const box = (await page.locator('.color-picker-popup.open').boundingBox())!;
+            expect(box.x >= 0 && box.x + box.width <= width, `the picker of chip ${i + 1}: ${box.x} to ${box.x + box.width}`).toBe(true);
+            await page.keyboard.press('Escape');
           }
         }
-        expect(problems, 'elements past the window that no candidate explains').toEqual([]);
-        if (width === 320) expect(pinnedSeen, `${CANDIDATE.reflow} is pinned at 320 px and nothing it names reaches past the window now`).toBe(true);
       } finally {
         await context.close();
       }
