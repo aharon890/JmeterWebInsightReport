@@ -1052,7 +1052,12 @@ function initAllPendingCharts() {
     });
     connectCharts();
     chartInstances.forEach(function (c) {
-        try { c.resize(); } catch (e) { /* ignore */ }
+        try {
+            c.resize();
+            /* Painted now: ECharts paints a new size in the next frame, and a print takes the page before it. Every chart
+               of a tab not on screen went on paper as it was laid out while hidden, 100 px wide (F-251). */
+            c.getZr().flush();
+        } catch (e) { /* ignore */ }
     });
 }
 
