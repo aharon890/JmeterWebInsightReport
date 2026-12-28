@@ -862,12 +862,14 @@ export function changedPlaces(records, fileHasNames, fileHasIdleTime = true) {
 // 7,256 places for the 500th in four real runs it was 1 ms off, and it can be 16 ms where Windows counts that coarsely. Not found: a
 // missing request after which its user did nothing more. What JMeter hands on in one piece counts as one: a transaction with a parent
 // sample and the rows after it that start inside it (or at its very end, up to its number of steps), a request and its parts ("Page-0").
+// Two rare right lists can still be called wrong: one with a failed sample that says it took longer than it did (a script that sets its
+// times), and one of a plan with a Parallel Controller (threads of its own) inside a transaction with a parent sample.
 const CLOCK_STEP_MS = 20;
 function missedEarlier(fileHasIdleTime) {
   const users = new Map(), groups = new Map();
   // "Readers 1-7" is a user of the thread group "Readers 1"; one named otherwise is not judged
-  const groupOf = user => { const [name, text, number] = user.match(/^(.*) (\d+)-\d+$/) ?? []; if (name === undefined) return null; const key = `${text} ${number}`;
-    return groups.get(key) ?? groups.set(key, { text, number, wentOn: Infinity, lastEnd: -Infinity }).get(key); };
+  const groupOf = user => { const [, group, text] = user.match(/^((.*) \d+)-\d+$/) ?? []; if (group === undefined) return null;
+    return groups.get(group) ?? groups.set(group, { text, wentOn: Infinity, lastEnd: -Infinity }).get(group); };
   const isPartOf = (request, label) => label.startsWith(request + '-') && /^\d+(-\d+)*$/.test(label.slice(request.length + 1));
   return {
     goesOn({ user, label, start, end }, steps, allFound) {
@@ -884,11 +886,12 @@ function missedEarlier(fileHasIdleTime) {
       if (steps) u.transactionEnd = end;
     },
     read({ user, end }, isListed) { const u = users.get(user); if (!isListed) u.lacksOne = true; else if (u.group) u.group.lastEnd = Math.max(u.group.lastEnd, end); },
-    // Several load generators ("host1-Readers 1-7", "host2-Readers 1-7") hand on their requests in batches, each in its own time: there each
-    // thread group is held to its own requests alone
+    // Several load generators hand on their requests in batches, each in its own time, and each writes its host before the names of its thread
+    // groups, which may be others than the next one's ("host1-Browse 1-7", "host2-Buy 2-7"). So where the names begin in two ways before a
+    // dash, each thread group is held to its own requests alone, also in one JMeter with "API-Browse" and "Web-Buy"
     some() {
-      const all = [...groups.values()], groupNames = new Set(all.map(({ text, number }) => `${number} ${text.slice(Math.max(0, text.lastIndexOf('-')))}`));
-      const together = groupNames.size < all.length ? all : [{ wentOn: Math.min(...all.map(g => g.wentOn)), lastEnd: Math.max(...all.map(g => g.lastEnd)) }];
+      const all = [...groups.values()], fronts = new Set(all.map(({ text }) => text.split(' ')[0].replace(/(^|-)[^-]*$/, '')).filter(Boolean));
+      const together = fronts.size > 1 ? all : [{ wentOn: Math.min(...all.map(g => g.wentOn)), lastEnd: Math.max(...all.map(g => g.lastEnd)) }];
       return together.some(g => g.wentOn < g.lastEnd - CLOCK_STEP_MS);
     },
   };

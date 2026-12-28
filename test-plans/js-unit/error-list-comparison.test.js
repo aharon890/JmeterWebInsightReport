@@ -131,13 +131,13 @@ test('past 500: the requests of a transaction with a parent sample are handed on
     assert.deepStrictEqual(await expected(file, { records: others.slice(0, 500) }), listed(others.slice(0, 500)));
 });
 
-test('past 500: the batches of several load generators may come to the report in another order', async () => {
-    const [a, b] = ['host1-users 1-', 'host2-users 1-'].map((name, i) => inTurn(400, usersOf(3, name), (n) => 1000 + 10 * n + 3 * i));
+for (const [of, ...names] of [['one thread group', 'host1-users 1-', 'host2-users 1-'], ['a thread group each', 'host1-browse 1-', 'host2-buy 2-']]) test(`past 500: the batches of several load generators may come to the report in another order (${of})`, async () => {
+    const [a, b] = names.map((name, i) => inTurn(400, usersOf(3, name), (n) => 1000 + 10 * n + 3 * i));
     const batches = [a, b, a, b, a, b, a].flatMap((of, i) => of.slice(100 * (i >> 1), 100 * (i >> 1) + 100));
     const other = byStart([...a.slice(0, 200), ...b.slice(0, 300)]);
     assert.deepStrictEqual(await expected(batches, { records: other }), listed(other));
     // all of one user of the second, the next ones of the first in their place
-    const rest = other.filter((f) => f.user !== 'host2-users 1-2'), lost = byStart([...rest, ...a.slice(200, 700 - rest.length)]);
+    const rest = other.filter((f) => f.user !== `${names[1]}2`), lost = byStart([...rest, ...a.slice(200, 700 - rest.length)]);
     assert.notDeepStrictEqual(await expected(batches, { records: lost }), listed(lost));
 });
 
