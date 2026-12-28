@@ -16,7 +16,7 @@ const test = (name, fn) => tests.push({ name, fn });
 
 const PAGE = 'out/web-insight-report.html';
 const page = (times, markers, extra = '') => '<p id="reportGeneratedAt" data-generated-at="2026-12-23T22:00:00Z">Generated: 2026</p>'
-    + times.map((t) => `<tr><td>${t}.000</td><td>1234.50</td></tr>`).join('')
+    + times.map((t) => `<tr><td>${t}.000</td><td>1234.50</td><td><button aria-label="Details of GET /a, ${t}.000"></button></td></tr>`).join('')
     + markers.map((t) => `<span class="timeline-marker-time">${t}</span>`).join('')
     + '<script>var x = "{\\"reportTimeZone\\":\\"UTC\\",\\"reportTimeZoneOffsetMinutes\\":0}"</script>' + extra;
 const build = (html, json = '{"generatedAt" : "2026-12-23 22:00:00 UTC", "mean" : 1234.5}', dir = '/a/one') =>
@@ -67,6 +67,9 @@ test('a zone moves the times and nothing else', () => {
     assert.deepStrictEqual(failures(machine.compareBuilds('x', utc, build(other.replace('1234.50', '1234.51')), machine.withoutTimes)), ['x ' + PAGE]);
     // times left in UTC are seen, in both places
     assert.deepStrictEqual(failures(machine.zoneTimes('x', utc.files[PAGE], ny)), ['x Errors tab times', 'x marker times']);
+    // so is a button that names another time than its row
+    const button = ', ' + ny.first[0] + '.000"';
+    assert.deepStrictEqual(failures(machine.zoneTimes('x', other.replace(button, ', ' + wall.first[0] + '.000"'), ny)), ["x each error's button names its row's time"]);
 });
 
 test('after a clock change, times that keep the offset of the run\'s start fail', () => {
