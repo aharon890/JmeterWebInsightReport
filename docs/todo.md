@@ -57,8 +57,6 @@ Medium:
 - The Asserts toolbar counts leave out NO VALUE, so the parts don't add up to "declared"
   (report.js:8946).
 - An INVALID client rule still draws the bold fail line on the Timeline (report.js:15404).
-- The Summary chart loses "+ Assert from chart" after a palette/theme change: no `attachChart` in
-  `initSummaryResponseTimeChart`. Found by reading, not seen in a browser.
 - With Σ Total checked, the error charts ignore the sampler filter.
 - The page does not type-check `loadValidity.target`/`tolerance` (a boolean, object or array)
   the way Java does.

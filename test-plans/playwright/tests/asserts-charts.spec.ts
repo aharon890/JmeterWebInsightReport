@@ -304,6 +304,25 @@ test.describe('The chart agrees with the table', () => {
       'the Summary chart drew no rule lines on first paint').toBe(true);
   });
 
+  test('F-741: after a control of the filter bar the Summary chart keeps its handles, and "+ Assert from chart" its click', async ({ page }) => {
+    // Every control draws the chart anew, and that left the lines alone: no name, no handle, and a click that opened nothing.
+    await loadClean(page, 'E25');
+    const handles = () => page.evaluate(() => {
+      const chart = (window as any).echarts.getInstanceByDom(document.getElementById('summary-response-time-chart'));
+      return ((chart.getOption().graphic || [])[0]?.elements || []).filter((e: any) => /^wir-(handle|chart-label)-/.test(e.id)).length;
+    });
+    await page.click('.filter-toggle-btn[data-metric="p95"]');
+    await expect.poll(handles, { message: 'P95: names and handles on the Summary chart' }).toBeGreaterThan(0);
+    const before = await handles();
+    await page.click('#paletteToggle .filter-toggle-btn[data-palette="okabe-ito"]');
+    await page.waitForTimeout(700);
+    expect(await handles(), 'names and handles after a palette').toBe(before);
+    await page.click('.wir-place-btn[data-chart="summary-response-time-chart"]');
+    const box = (await page.locator('#summary-response-time-chart').boundingBox())!;
+    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.3);
+    await expect(page.locator('.wir-place-btn[data-chart="summary-response-time-chart"]'), 'the click was lost').toHaveText('+ Assert from chart');
+  });
+
   test('committing a drag moves the line, not just the row', async ({ page }) => {
     // commitDrag called render(), which redraws the tab. The chart kept the old threshold,
     // so the dashed line, the table row and the file a save would write disagreed about the

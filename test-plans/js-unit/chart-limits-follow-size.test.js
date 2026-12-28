@@ -1,7 +1,7 @@
 /**
  * A limit's drag handle and name stand on its line at every size the chart takes (F-746): in Fullscreen a 450 ms handle
  * stood at 589 of the bigger axis, and one click on it wrote that as the limit. The same with a tab shown after its charts
- * were drawn anew while hidden (F-753).
+ * were drawn anew while hidden (F-753). And the Summary chart has them at all after a control of the filter bar (F-741).
  */
 'use strict';
 
@@ -71,6 +71,36 @@ test('a new size draws a chart without rules once, not a second time for handles
     chart.setOption = function () { drawnAgain++; return setOption.apply(chart, arguments); };
     chart.resize({ width: 1600, height: 1000 });
     assert.strictEqual(drawnAgain, 0);
+});
+
+test('F-741: after a control of the filter bar the Summary chart has its limits\' names and handles, and takes a click for a new one', () => {
+    const { page } = chartWithRule();
+    page.WIR.serverKpis.refresh = () => { };
+    page.pendingChartInits = [{ tab: 'timeline' }, { tab: 'errors' }];   // tabs not opened yet
+    /* the card the chart is in, which gets the button "+ Assert from chart" */
+    let button = null;
+    const clicks = [];
+    page.document.createElement = () => Object.assign(page.getElement('the button'), { addEventListener: (name, fn) => clicks.push(fn) });
+    page.document.querySelectorAll = (what) => (what === '.wir-place-btn' && button ? [button] : []);
+    page.getElement('summary-response-time-chart').closest = () => ({
+        querySelector: (what) => (what === '.wir-place-btn' ? button : null), appendChild: (b) => { button = b; }
+    });
+    page.initSummaryResponseTimeChart(page.globalChartData);
+    page.refreshRuleLines();   // as the page does once its rules are read
+    const summary = () => page.chart('summary-response-time-chart');
+    const first = summary();
+    assert.deepStrictEqual(marks(page, first), RIGHT, 'as opened');
+    page.refreshAllCharts();
+    assert.notStrictEqual(summary(), first, 'the chart was not drawn anew');
+    const seen = drawn(summary()).map((g) => g.id).sort();
+    assert.ok(['wir-chart-label-r1-fail', 'wir-chart-label-r1-warn', 'wir-handle-r1-fail', 'wir-handle-r1-warn'].every((id) => seen.includes(id)),
+        'names and handles after the control: ' + (seen.join(', ') || 'none'));
+    assert.deepStrictEqual(marks(page, summary()), RIGHT);
+
+    clicks[0]();
+    assert.strictEqual(button.textContent, 'Click the chart\u2026');
+    try { summary().getZr().trigger('click', { offsetX: 400, offsetY: 150 }); } catch (e) { /* the editor it opens next needs a browser */ }
+    assert.strictEqual(button.textContent, '+ Assert from chart', 'the click on the chart was lost');
 });
 
 run(tests);

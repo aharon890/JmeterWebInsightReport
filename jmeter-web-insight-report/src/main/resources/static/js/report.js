@@ -2134,7 +2134,12 @@ function finalizeTimelineChart(chart, opts, chartDomId, chartType) {
     /* Threshold lines are rules now, so the chart has to be interactive: drag a line
        to retune, click to place a new one. Wired here so every timeline chart gets
        it rather than each initialiser remembering to. */
-    if (chartDomId && window.WIR && WIR.asserts && WIR.asserts.attachChart) {
+    if (chartDomId) attachRules(chart, chartDomId, chartType);
+}
+
+/** The limits' names and handles on a chart, and the click that places a new limit: for every new chart that draws limits. */
+function attachRules(chart, chartDomId, chartType) {
+    if (window.WIR && WIR.asserts && WIR.asserts.attachChart) {
         WIR.asserts.attachChart(chart, chartDomId, chartType);
     }
 }
@@ -2204,6 +2209,9 @@ function initSummaryResponseTimeChart(data) {
         series: series,
         dataZoom: getDataZoom(chart)
     });
+    /* Drawn anew by every control of the filter bar and by the theme: without this the lines came back alone, with no name,
+       no handle and a dead "+ Assert from chart", until a rule was changed (F-741). */
+    attachRules(chart, 'summary-response-time-chart', 'responseTime');
 }
 
 /* ============================================================
@@ -3129,9 +3137,7 @@ function refreshRuleLines() {
             }]
         });
 
-        if (window.WIR && WIR.asserts && WIR.asserts.attachChart) {
-            WIR.asserts.attachChart(chart, entry.id, entry.type);
-        }
+        attachRules(chart, entry.id, entry.type);
     });
 }
 
