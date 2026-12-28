@@ -1,6 +1,6 @@
 /**
- * What opened with the mouse alone (F-262): a request's chip in the filter bar and its colour, a Requests row's charts, an
- * Errors row's details, and the i beside a name. Each is a real control with its name and its state, and a list that can
+ * What went with the mouse alone (F-262): a request's chip in the filter bar and its colour, a Requests row's charts, an
+ * Errors row's details, and the i beside a name; and the order of the charts, the order and the width of a table's columns (F-286). Each is a real control with its name and its state, and a list that can
  * hold hundreds is one stop of the Tab key with the arrow keys inside it, as in the Live Insight Dashboard.
  * What a browser makes of it (Tab itself, a visible focus) is keyboard.spec.ts.
  *
@@ -169,6 +169,65 @@ test('the i beside a name and a heading: its words show while the keyboard is on
         icon.focus();
         icon.press('Enter');
         assert.strictEqual(open(), false);
+    }
+});
+
+test('Up and Down on a chart\'s ☰ move it past the next one shown, which is remembered, and the keyboard stays on it', () => {
+    const { page, $, $$, at } = openPage(), kept = {};
+    page.WIR.reportMemory.write = (name, value) => { kept[name] = value; };
+    page.initChartDragDrop();
+    page.nameChartButtons();
+    const order = () => $$('#timelineChartContainer .timeline-chart-section').filter((s) => !s.classList.contains('chart-hidden')).map((s) => s.getAttribute('data-chart-id'));
+    const said = () => page.document.getElementById('chartSays').textContent, was = order(), card = $('[data-chart-id="' + was[1] + '"]');
+    assert.strictEqual($$('.chart-drag-handle').length, 13);
+    assert.ok($$('.chart-drag-handle').every((h) => h.tabIndex === 0 && /^Move: ./.test(h.getAttribute('aria-label'))));
+    $('[data-chart-id="' + was[2] + '"]').classList.add('chart-hidden');
+
+    const handle = card.querySelector('.chart-drag-handle');
+    handle.focus();
+    assert.strictEqual(handle.press('ArrowDown'), false, 'the page does not scroll as well');
+    assert.deepStrictEqual(order(), [was[0], was[3], was[1], ...was.slice(4)], 'past the hidden one');
+    assert.deepStrictEqual([at() === handle, said()], [true, page.headingText(card) + ': 3 of ' + (was.length - 1)]);
+    assert.deepStrictEqual(Array.from(kept.chartLayout).filter((c) => !c.hidden).map((c) => c.id), order());
+    handle.press('ArrowUp');
+    handle.press('ArrowUp');
+    assert.deepStrictEqual(order(), [was[1], was[0], ...was.slice(3)]);
+    handle.press('ArrowUp');
+    assert.deepStrictEqual([order()[0], said()], [was[1], page.headingText(card) + ': 1 of ' + (was.length - 1)], 'there is none before it');
+});
+
+test('Alt and the arrow keys on a heading move its column, and with Shift change its width, as JMeter\'s tables have it', () => {
+    const { page, $, $$, at } = openPage(true), kept = {};
+    page.WIR.reportMemory.write = (name, value) => { kept[name] = value; };
+    page.initColumnDragDrop();
+    page.initColumnResize();
+    const heads = () => $$('#samplerTable thead th'), names = () => heads().map((th) => th.querySelector('.wir-sort-btn').textContent.trim());
+    const cells = () => $$('#samplerTable tbody tr')[0].cells.map((c) => c.getAttribute('data-was')), said = () => page.document.getElementById('chartSays').textContent;
+    $$('#samplerTable tbody tr')[0].cells.forEach((c, i) => c.setAttribute('data-was', i));
+    page.WIR.table.toggleColumn('samplerTable', '2');
+    const button = heads()[1].querySelector('.wir-sort-btn');
+    button.focus();
+    assert.strictEqual(button.press('ArrowRight', { altKey: true }), false, 'not the browser\'s Forward');
+    assert.deepStrictEqual([names().slice(0, 5), cells().slice(0, 5)], [['Sampler', 'Errors', 'Error %', '# Samples', 'Average (ms)'], ['0', '2', '3', '1', '4']], 'past the hidden Errors');
+    assert.deepStrictEqual([at() === button, said()], [true, '# Samples: column 3 of 14']);
+    assert.deepStrictEqual(Array.from(kept.columnOrder).slice(0, 5), [0, 2, 3, 1, 4]);
+    button.press('ArrowLeft', { altKey: true });
+    button.press('ArrowLeft', { altKey: true });
+    assert.strictEqual(button.press('ArrowLeft', { altKey: true }), false, 'nor its Back, at the edge');
+    assert.deepStrictEqual([names()[0], said()], ['# Samples', '# Samples: column 1 of 14']);
+    assert.strictEqual(button.press('ArrowLeft'), true, 'without Alt the key is the page\'s');
+
+    for (const [table, id] of [['samplerTable', '1'], ['errorDetailsTable', 'message']]) {
+        const th = $('#' + table + ' th[data-col-id="' + id + '"]'), sort = th.querySelector('.wir-sort-btn'), width = () => parseInt(th.style.width, 10);
+        sort.focus();
+        assert.strictEqual(sort.press('ArrowRight', { altKey: true, shiftKey: true }), false);
+        const wide = width();
+        sort.press('ArrowRight', { altKey: true, shiftKey: true });
+        assert.ok(wide > 0 && $('#' + table).classList.contains('cols-frozen'), table);
+        assert.match(said(), /: \d+ px wide$/);
+        assert.ok(kept.columnWidths, 'remembered');
+        assert.match(sort.getAttribute('aria-keyshortcuts'), /Alt\+Shift\+ArrowRight$/);
+        assert.strictEqual(/Alt\+ArrowRight/.test(sort.getAttribute('aria-keyshortcuts')), table === 'samplerTable', 'the errors\' columns do not move');
     }
 });
 

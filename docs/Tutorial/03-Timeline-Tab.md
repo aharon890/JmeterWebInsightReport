@@ -58,7 +58,7 @@ Every chart has these controls in its header:
 
 | Control | Location | Behavior |
 |---------|----------|----------|
-| **Drag handle** (☰) | Left of title | Drag to reorder charts; the order is remembered for this report |
+| **Drag handle** (☰) | Left of title | Drag to reorder charts, or press **↑** and **↓** on it; the order is remembered for this report |
 | **Hide** | Right of title | Removes the whole chart section; **Show N Hidden Charts** brings it back |
 | **Fullscreen** | Right of title | Expands chart to full viewport; click again to exit |
 | **Save PNG** | Right of title | Downloads this chart alone as a PNG image, at twice its size on screen |

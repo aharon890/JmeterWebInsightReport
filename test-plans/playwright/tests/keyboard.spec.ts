@@ -22,7 +22,6 @@ import { MAC, pressTab } from './helpers';
 test.describe.configure({ timeout: 180000 });
 
 const KEY_CANDIDATE = {
-  drag: CANDIDATE.drag,
   state: CANDIDATE.state,
   hiddenFocus: CANDIDATE.hiddenFocus,
   names: CANDIDATE.selectName,
@@ -144,6 +143,9 @@ async function unreached(page: Page, tab: string): Promise<string[]> {
       }
       // a row that opens: the button in it that says so (aria-expanded) does what a click on the row does
       if (el.tagName === 'TR') return !!el.querySelector('.wir-row-open[aria-expanded][data-w24-stop]');
+      // a heading: its button sorts, and has the keys that move the column and change its width (WIR-W24-054)
+      const th = el.closest('thead th');
+      if (th) return !!th.querySelector('.wir-sort-btn[aria-keyshortcuts][data-w24-stop]');
       return false;
     };
     for (const root of roots) {
@@ -198,17 +200,6 @@ async function walkLists(page: Page): Promise<number> {
     }
   }
   return held;
-}
-
-/** What a pointer reaches and the keyboard does not, today: each kind names its candidate. */
-const MOUSE_ONLY: Array<{ re: RegExp; candidate: string; what: string }> = [
-  { re: /^span\.chart-drag-handle grab$/, candidate: KEY_CANDIDATE.drag, what: 'a chart\'s drag handle (chart order)' },
-  { re: /^th\.[\w-]*(\[draggable\])? pointer$|^th\.\S*\[draggable\]/, candidate: KEY_CANDIDATE.drag, what: 'a column header (drag to reorder)' },
-];
-
-function explain(entry: string): string | null {
-  const hit = MOUSE_ONLY.find((m) => m.re.test(entry));
-  return hit ? hit.candidate : null;
 }
 
 /**
@@ -280,11 +271,7 @@ WALKS.forEach((w, wi) => {
             else problems.push(`${tab}: ${s.desc} is focused under ${s.hidden}`);
           }
         }
-        for (const u of await unreached(page, tab)) {
-          const c = explain(u);
-          if (c) pinned.add(c);
-          else problems.push(`${tab}: a pointer can use ${u}, the keyboard never reaches it`);
-        }
+        for (const u of await unreached(page, tab)) problems.push(`${tab}: a pointer can use ${u}, the keyboard never reaches it`);
       }
       expect(problems).toEqual([]);
       // Chromium alone leaves a focused button more than half past the box's edge; WebKit and Firefox scroll it into sight (the three
@@ -347,6 +334,40 @@ test('[WIR-W24-049] [R] keyboard: a request is picked, coloured and opened, and 
       await page.keyboard.press('Space');
       await expect(page.locator(table + ' ' + opened)).toHaveCount(0);
     }
+  } finally {
+    await context.close();
+  }
+});
+
+test('[WIR-W24-054] [R] keyboard: a chart, a column and a column\'s width are moved without a mouse, and are as they were left after a reload (F-286)', async ({ browser }) => {
+  const { context, page } = await openReport(browser, 'E26', MODES[0]);
+  try {
+    const charts = () => page.$$eval('#timelineChartContainer .timeline-chart-section', (ss) => ss.map((x) => x.getAttribute('data-chart-id')));
+    const columns = () => page.$$eval('#samplerTable thead th', (ts) => ts.map((x) => x.getAttribute('data-col-id')));
+    const width = () => page.$eval('#samplerTable th[data-col-id="1"]', (th) => th.getBoundingClientRect().width);
+    await showTab(page, 'timeline');
+    const was = await charts();
+    const handle = page.locator(`[data-chart-id="${was[0]}"] .chart-drag-handle`);
+    await handle.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(handle).toBeFocused();
+    expect((await charts()).slice(0, 2)).toEqual([was[1], was[0]]);
+    await showTab(page, 'samplers');
+    const sort = page.locator('#samplerTable th[data-col-id="1"] .wir-sort-btn');
+    await sort.focus();
+    await page.keyboard.press('Alt+ArrowRight');
+    await expect(sort).toBeFocused();
+    expect((await columns()).slice(0, 3)).toEqual(['0', '2', '1']);
+    expect(await page.locator('#samplerTable tbody tr[data-sampler] td:nth-child(2)').first().innerText(), 'the cells went with it').not.toBe('');
+    const before = await width();
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Alt+Shift+ArrowRight');
+    expect(await width()).toBeCloseTo(Math.round(before) + 48, 0);
+    await expect(page.locator('#resetWidthsBtn')).toBeVisible();
+    await page.reload();
+    await showTab(page, 'samplers');
+    expect((await charts()).slice(0, 2)).toEqual([was[1], was[0]]);
+    expect((await columns()).slice(0, 3)).toEqual(['0', '2', '1']);
+    expect(await width()).toBeCloseTo(Math.round(before) + 48, 0);
   } finally {
     await context.close();
   }

@@ -4371,7 +4371,7 @@ function headingText(card) {
         .map(function (n) { return n.textContent; }).join('').trim();
 }
 
-/** Nine charts have nine buttons called "Save PNG": to a screen reader each says its chart's name too. */
+/** Nine charts have nine buttons called "Save PNG": to a screen reader each says its chart's name too, and ☰ what it does. */
 function nameChartButtons() {
     Array.prototype.forEach.call(document.querySelectorAll('.chart-section-header'), nameButtonsOf);
 }
@@ -4380,6 +4380,13 @@ function nameButtonsOf(header) {
     Array.prototype.forEach.call(header.querySelectorAll('.chart-header-actions button'), function (b) {
         b.setAttribute('aria-label', b.textContent + ': ' + headingText(header));
     });
+    var handle = header.querySelector('.chart-drag-handle');
+    if (handle) handle.setAttribute('aria-label', 'Move: ' + headingText(header));
+}
+
+/** Read out by a screen reader: what a key has just done, where nothing on the page says it in words. */
+function sayAloud(words) {
+    document.getElementById('chartSays').textContent = wholeCharacters(words, 1000);
 }
 
 /* The keys a chart has, told to a screen reader (aria-describedby) and shown on the chart while the keyboard is on it
@@ -4423,7 +4430,7 @@ function listenToKeys(el) {
         if (e.key === 'Escape') tellKeys(el, chart);
         else if (onLegend) el.setAttribute('data-keys', said);
         else el.removeAttribute('data-keys');
-        document.getElementById('chartSays').textContent = wholeCharacters(said, 1000);
+        sayAloud(said);
     });
 }
 
@@ -4849,11 +4856,30 @@ function initChartDragDropForContainer(containerId, layoutName) {
         } else {
             container.insertBefore(draggedChart, target.nextSibling);
         }
-
-        saveChartLayoutFor(container, layoutName);
-        /* Resize all charts after reorder */
-        setTimeout(function () { chartInstances.forEach(function (c) { c.resize(); }); }, 100);
+        keepChartOrder(container, layoutName);
     });
+
+    /* The same with the keyboard (F-286): Up and Down on the ☰ */
+    container.addEventListener('keydown', function (e) {
+        var step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+        if (!step || e.ctrlKey || e.altKey || e.metaKey || !e.target.matches('.chart-drag-handle')) return;
+        e.preventDefault();
+        var shown = function () { return Array.prototype.slice.call(container.querySelectorAll('.timeline-chart-section:not(.chart-hidden)')); };
+        var section = e.target.closest('.timeline-chart-section'), next = shown()[shown().indexOf(section) + step];
+        if (next) {
+            /* the neighbour goes round it: a section that is moved loses the keyboard, and its charts' boxes */
+            container.insertBefore(next, step > 0 ? section : section.nextSibling);
+            section.scrollIntoView({ block: 'nearest' });
+            keepChartOrder(container, layoutName);
+        }
+        sayAloud(headingText(section) + ': ' + (shown().indexOf(section) + 1) + ' of ' + shown().length);
+    });
+}
+
+function keepChartOrder(container, layoutName) {
+    saveChartLayoutFor(container, layoutName);
+    /* Resize all charts after reorder */
+    setTimeout(function () { chartInstances.forEach(function (c) { c.resize(); }); }, 100);
 }
 
 /* Chart order and visibility, remembered for this report */
@@ -7593,6 +7619,7 @@ function swallowHeldKey() {
  * ============================================================ */
 
 var MIN_COL_WIDTH = 56;
+var COL_WIDTH_STEP = 16;   /* a key's */
 var MAX_AUTOFIT_WIDTH = 800;
 var RESIZABLE_TABLES = ['samplerTable', 'comparisonTable', 'errorSummaryTable', 'errorDetailsTable'];
 var colResizeState = null;
@@ -7612,6 +7639,15 @@ function initColumnResizeForTable(tableId) {
     for (var i = 0; i < headers.length; i++) {
         addColumnResizeHandle(table, headers[i]);
     }
+    onColumnKeys(table, true, function (th, step) {
+        freezeColumnWidths(table);
+        var width = Math.max(MIN_COL_WIDTH, Math.round(th.getBoundingClientRect().width) + step * COL_WIDTH_STEP);
+        setColumnWidth(th, width);
+        syncTableWidth(table);
+        saveColumnWidths(tableId);
+        updateResetWidthsBtn(tableId);
+        return width + ' px wide';
+    });
     restoreColumnWidths(tableId);
 }
 
@@ -7947,9 +7983,33 @@ function initColumnDragDropForTable(tableId, orderName) {
         })(i);
     }
 
+    /* Alt with the arrow keys on a heading moves its column over the next one shown */
+    onColumnKeys(table, false, function (th, step) {
+        var to = th;
+        do to = step > 0 ? to.nextElementSibling : to.previousElementSibling; while (to && to.style.display === 'none');
+        if (to && to.getAttribute('draggable')) {
+            reorderColumns(table, th.cellIndex, to.cellIndex, orderName);
+            th.querySelector('.wir-sort-btn').focus();   /* a cell that is moved loses the keyboard */
+        }
+        var shown = Array.prototype.filter.call(table.tHead.rows[0].cells, function (h) { return h.getAttribute('draggable') && h.style.display !== 'none'; });
+        return 'column ' + (shown.indexOf(th) + 1) + ' of ' + shown.length;
+    });
+
     if (savedOrder && Array.isArray(savedOrder)) {
         applyColumnOrder(table, savedOrder);
     }
+}
+
+/* A heading's keys are those of JMeter's own tables (Java's JTable, F-286): Alt with Left and Right moves the column, and
+   with Shift as well makes it narrower or wider. `act` does it and says where the column is now. */
+function onColumnKeys(table, shift, act) {
+    table.tHead.addEventListener('keydown', function (e) {
+        var step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+        if (!step || !e.altKey || e.shiftKey !== shift || e.ctrlKey || e.metaKey || !e.target.matches('.wir-sort-btn')) return;
+        e.preventDefault();   /* Alt+Left is the browser's Back */
+        var name = e.target.textContent.trim();
+        sayAloud(name + ': ' + act(e.target.closest('th'), step));
+    });
 }
 
 function reorderColumns(table, fromIdx, toIdx, orderName) {
@@ -9722,6 +9782,8 @@ WIR.table = (function () {
             btn.id = id + '-sort-' + col;
             /* Over the button the header's own title (what the column is) would not show */
             btn.title = (th.title ? th.title + '\n' : '') + 'Sort by ' + c.label;
+            btn.setAttribute('aria-keyshortcuts', (th.getAttribute('draggable') ? 'Alt+ArrowLeft Alt+ArrowRight ' : '')
+                + 'Alt+Shift+ArrowLeft Alt+Shift+ArrowRight');
             /* the header's content moves into the button; a column-resize handle stays the header's own */
             Array.prototype.slice.call(th.childNodes).forEach(function (n) {
                 if (!(n.classList && n.classList.contains('col-resize-handle'))) btn.appendChild(n);

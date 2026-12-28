@@ -142,6 +142,8 @@ the same line.
 - **Drag a header's right edge** to resize that column; **double-click** the edge to fit it to its
   contents. Widths are remembered for this report, and **Reset Widths** (shown once a width is set) returns every column
   to its automatic width
+- **With the keyboard:** on a header, **Alt** with **←** and **→** moves its column, and **Alt+Shift** with them makes it
+  narrower or wider, as in JMeter's own tables
 
 ### Row Hiding
 

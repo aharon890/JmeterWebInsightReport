@@ -160,6 +160,7 @@ function makeDocument(options) {
         get tBodies() { return this.children.filter((c) => c.localName === 'tbody'); }
         get rows() { return this.querySelectorAll('tr'); }
         get cells() { return this.children.filter((c) => /^t[dh]$/.test(c.localName)); }
+        get cellIndex() { return this.parentElement.cells.indexOf(this); }
         get nextSibling() { const all = this.parentNode.childNodes; return all[all.indexOf(this) + 1] || null; }
         get nextElementSibling() { const all = this.parentElement.children; return all[all.indexOf(this) + 1] || null; }
         get previousElementSibling() { const all = this.parentElement.children; return all[all.indexOf(this) - 1] || null; }
@@ -170,6 +171,7 @@ function makeDocument(options) {
         get shown() { for (let e = this; e; e = e.parentElement) if (e.style.display === 'none' || (e.classList.contains('tab-panel') && !e.classList.contains('active'))) return false; return this.isConnected; }
         getClientRects() { return this.shown ? [this.getBoundingClientRect()] : []; }
         getBoundingClientRect() { const [width, height] = this.shown ? sizes(this) : [0, 0]; return { left: 0, top: 0, right: width, bottom: height, x: 0, y: 0, width, height }; }
+        scrollIntoView() { }
         get clientWidth() { return this.getBoundingClientRect().width; }
         get clientHeight() { return this.getBoundingClientRect().height; }
         get offsetWidth() { return this.clientWidth; }
