@@ -727,8 +727,6 @@ test.describe('W22: offline and print (M-WIR-DISPLAY-04)', () => {
 const PRINTED_LABELS_E02 = ['+ Add assert', '+ Add your first assert', '+ Assert from chart', 'Copy Summary', 'Copy Verdict',
   'Copy assertions', 'Copy file', 'Edit document…', 'Generate from run…', 'Generate from this run…', 'Open file…'];
 
-/* ---------------------------------------------------------------- planted faults */
-
 test.describe('W22: a long run on paper (F-251)', () => {
   test('[WIR-W22-111] the heatmap of an hour is printed to its last minute, and not its first minutes alone', async ({ browser, browserName }) => {
     test.skip(browserName !== 'chromium', NO_PDF);
@@ -742,6 +740,8 @@ test.describe('W22: a long run on paper (F-251)', () => {
     }
   });
 });
+
+/* ---------------------------------------------------------------- planted faults */
 
 /** A copy of a report with one thing changed: a planted fault. */
 function mutant(source: string, change: (html: string) => string, dir: string, name: string, withSidecar = true): string {
@@ -781,6 +781,7 @@ test.describe('W22: each check fails on its planted fault', () => {
     } finally { await o.context.close(); }
   };
   const faults: { checkId: string; name: string; what: string; source: string; change: (h: string) => string; sidecar?: boolean;
+    /** Prints in a check of its own, where printRun is not the whole of it. */ prints?: boolean;
     run: (browser: Browser, file: string) => Promise<string[]> }[] = [
     { checkId: 'WIR-W22-101', name: 'echarts-from-cdn', what: 'the inlined ECharts replaced by the template\'s CDN tag', source: 'E02',
       change: once(ECHARTS_INLINE, `$1${CDN}`), run: async (b, f) => staticProblems(f).concat(await offlineRun(b, f)) },
@@ -800,17 +801,17 @@ test.describe('W22: each check fails on its planted fault', () => {
       change: once('</title>', '</title><style>@media print { #summary-response-time-chart canvas { visibility: hidden !important } }</style>'), run: printRun },
     { checkId: 'WIR-W22-108', name: 'summary-chart-taller-than-a-page', what: 'the Summary chart\'s box made taller than a sheet on paper', source: 'E02',
       change: once('</title>', '</title><style>@media print { #summary-response-time-chart { height: 2400px !important } }</style>'), run: printRun },
-    { checkId: 'WIR-W22-110', name: 'charts-painted-a-frame-late', what: 'the charts resized for paper are painted in the next frame, as ECharts does it (F-251)', source: 'E02',
+    { checkId: 'WIR-W22-110', name: 'charts-painted-a-frame-late', what: 'the charts resized for paper are painted in the next frame, as ECharts does it (F-251)', source: 'E02', prints: true,
       change: once('c.getZr().flush();', ''), run: async (b, f) => (await printRun(b, f)).filter((p) => p.includes('a tab not on screen')) },
-    { checkId: 'WIR-W22-112', name: 'long-heatmap-in-parts', what: 'a long heatmap goes on paper with the part ECharts draws in the first frame (F-251)', source: 'E02',
+    { checkId: 'WIR-W22-112', name: 'long-heatmap-in-parts', what: 'a long heatmap goes on paper with the part ECharts draws in the first frame (F-251)', source: 'E02', prints: true,
       change: once('            drawInOneGo(c);\n', ''), run: async (b, f) => {
         const o = await openOffline(b, f);
-        try { return await emptyTenthsOfALongHeatmap(o.page); } finally { await o.context.close(); }
+        try { return (await emptyTenthsOfALongHeatmap(o.page)).filter((p) => p.startsWith('no cell between')); } finally { await o.context.close(); }
       } },
   ];
   for (const f of faults) {
     test(`[${f.checkId}] planted on ${f.source}: ${f.name}, ${f.what}`, async ({ browser, browserName }, testInfo) => {
-      test.skip((f.run === printRun || Number(f.checkId.slice(-3)) >= 110) && browserName !== 'chromium', NO_PDF);
+      test.skip((f.run === printRun || f.prints) && browserName !== 'chromium', NO_PDF);
       const file = mutant(getReportPath(f.source), f.change, testInfo.outputPath('planted'), f.name, f.sidecar !== false);
       const d = await f.run(browser, file);
       testInfo.annotations.push({ type: 'found', description: `${d.length} problems; first: ${d[0] || 'none'}` });
