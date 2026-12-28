@@ -26,6 +26,9 @@ class ResultsFilesOfRealRunsTest {
         "picture-redirected-in-a-transaction, 2, 0",
         "frame-in-a-transaction, 2, 0",
         "picture-redirected-beside-a-failure, 8, 2",
+        // Two users load a page with a frame at once. One thread downloads a picture for each, and the first hop of the first
+        // user's picture, whose row names no thread, comes after the other user's (F-872)
+        "pictures-of-two-users-on-one-download-thread, 2, 0",
         // JMeter's Debug PostProcessor adds a part to its request, that mostly took no time: once and twice, after a request
         // that took none, and in transactions with and without a parent sample, whose next step fails now and then
         "debug-postprocessor, 84, 5",

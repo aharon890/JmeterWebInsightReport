@@ -26,6 +26,7 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * One run, two reports, one count: the listener's, which receives a redirect's hops and a page's embedded resources
@@ -348,6 +349,17 @@ class SubResultsBothPathsTest {
         bothCount(6, 0);
     }
 
+    /** A script gave its request a part and no thread's name: JMeter counts no threads into that one either (F-872). */
+    @Test
+    void aPartWithoutAThreadIsNeverCounted() throws IOException {
+        SampleResult login = sample("Login", "Users 1-1", 0, 20, "200");
+        login.addRawSubResult(sample("measured by a script", "", 5, 10, "200"));
+        run.add(login);
+        run.add(sample("Home", "Users 1-1", 30, 10, "200"));
+
+        bothCount(2, 0);
+    }
+
     /** "Item" at 5 ms, then a sampler of the plan named "Item-0" that took no time, but for the second visit's. */
     @Test
     void aFastSamplerNamedLikeAFirstSubResultIsCounted() throws IOException {
@@ -370,5 +382,41 @@ class SubResultsBothPathsTest {
         run.add(sample("Home", "Users 1-1", 40, 10, "200"));
 
         bothCount(2, 0);
+    }
+
+    /** A transaction that generates a parent sample, as JMeter writes it when it ended, or when the end of the test cut it off. */
+    private static SampleResult parentSample(String label, long at, long end, String message, SampleResult... steps) {
+        SampleResult transaction = SampleResult.createTestSample(T + at, end < 0 ? 0 : T + end);
+        transaction.setSampleLabel(label);
+        transaction.setThreadName("Users 1-1");
+        transaction.setResponseCode(steps.length == 0 ? "" : "200");
+        transaction.setResponseMessage(message);
+        transaction.setSuccessful(true);
+        for (SampleResult step : steps) {
+            transaction.addSubResult(step, false);
+        }
+        return transaction;
+    }
+
+    /** The user was in "Order" in "Buy". Its script took no time, and "Order" was in the pause before its first step (F-860). */
+    @Test
+    void theStepsOfATransactionThatTheEndOfTheTestCutOffCountWithIt() throws IOException {
+        String finished = "Number of samples in transaction : %d, number of failing samples : 0";
+        run.add(parentSample("Buy", 0, 60, String.format(finished, 3),
+                sample("Cart", "Users 1-1", 0, 30, "200"),
+                sample("Set token", "Users 1-1", 30, 0, "200"),
+                parentSample("Order", 30, 60, String.format(finished, 1), sample("Pay", "Users 1-1", 30, 30, "200"))));
+        run.add(parentSample("Buy", 100, 130, "",
+                sample("Cart", "Users 1-1", 100, 30, "200"),
+                sample("Set token", "Users 1-1", 130, 0, "200"),
+                parentSample("Order", 130, -1, "")));
+
+        ReportData rebuilt = bothCount(2, 0);
+
+        assertEquals(engine.buildReportData("run").getMetadata().getSamplesWithNoEnd(), rebuilt.getMetadata().getSamplesWithNoEnd(),
+                "the transactions with a huge negative time");
+        assertEquals(Map.of("Order", 1L), rebuilt.getMetadata().getSamplesWithNoEnd());
+        assertFalse(engine.buildReportData("run").getMetadata().isWholeRunHasOneWithNoEnd(), "it is a step of Buy");
+        assertFalse(rebuilt.getMetadata().isWholeRunHasOneWithNoEnd(), "in the rebuilt report too: the whole run's average is right");
     }
 }

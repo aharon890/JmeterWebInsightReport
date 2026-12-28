@@ -3,6 +3,8 @@ package com.jmeterwebinsightreport.core.model;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
+import java.util.Collections;
+import java.util.Map;
 
 /**
  * Metadata about the test execution — name, start/end times, duration, thread counts, etc.
@@ -17,6 +19,8 @@ public class TestMetadata {
     private boolean totalThreadsKnown = true;
     private boolean computersApart;
     private int transactionsNotKnown;
+    private Map<String, Long> samplesWithNoEnd = Collections.emptyMap();
+    private boolean wholeRunHasOneWithNoEnd;
     /** long, not int: (int) casting the engine's AtomicLong overflowed silently past
      *  2^31 samples — reachable on a multi-day soak at high rate. */
     private long totalSamples;
@@ -119,6 +123,26 @@ public class TestMetadata {
 
     public void setTransactionsNotKnown(int transactionsNotKnown) {
         this.transactionsNotKnown = transactionsNotKnown;
+    }
+
+    /**
+     * How many samples JMeter wrote without an end, by name. Their time is 0 minus their start, a huge negative one, and
+     * it is in the average, the minimum and the standard deviation as it is in JMeter's own reports.
+     */
+    @JsonIgnore
+    public Map<String, Long> getSamplesWithNoEnd() {
+        return samplesWithNoEnd;
+    }
+
+    /** Whether one of {@link #getSamplesWithNoEnd()} is a sample of the whole run, not a part of another one. */
+    @JsonIgnore
+    public boolean isWholeRunHasOneWithNoEnd() {
+        return wholeRunHasOneWithNoEnd;
+    }
+
+    public void setSamplesWithNoEnd(Map<String, Long> samplesWithNoEnd, boolean wholeRunHasOneWithNoEnd) {
+        this.samplesWithNoEnd = samplesWithNoEnd;
+        this.wholeRunHasOneWithNoEnd = wholeRunHasOneWithNoEnd;
     }
 
     public long getTotalSamples() {

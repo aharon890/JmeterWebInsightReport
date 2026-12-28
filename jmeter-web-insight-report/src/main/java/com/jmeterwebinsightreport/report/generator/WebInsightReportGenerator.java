@@ -204,10 +204,8 @@ public class WebInsightReportGenerator {
             configuration.getIgnoredValues().accept(PageWords.forTool(run.getToolName())
                     .get(run.isTotalThreadsKnown() ? "computersNote" : "enginesNote"));
         }
-        String transactionsNote = PageWords.transactionsNote(run);
-        if (transactionsNote != null) {
-            configuration.getIgnoredValues().accept(transactionsNote);
-        }
+        warn(PageWords.transactionsNote(run));
+        warn(PageWords.noEndNote(run));
 
         // 2. Load baseline for comparison if configured
         ComparisonResult comparison = null;
@@ -225,10 +223,8 @@ public class WebInsightReportGenerator {
                 ComparisonThresholds thresholds = buildComparisonThresholds(annotations);
                 comparison = new ComparisonResult(baselineData, reportData, thresholds);
                 log.info("Baseline comparison loaded from: {}", configuration.getBaselineJtlFile());
-                String baselineNote = PageWords.baselineTransactionsNote(baselineData);
-                if (baselineNote != null) {
-                    configuration.getIgnoredValues().accept(baselineNote);
-                }
+                warn(PageWords.baselineTransactionsNote(baselineData));
+                warn(PageWords.baselineNoEndNote(baselineData));
             } catch (BaselineReader.NotABaseline e) {
                 configuration.getIgnoredValues().accept("Baseline not read, comparison skipped: " + e.getMessage());
             } catch (Exception e) {
@@ -966,6 +962,13 @@ public class WebInsightReportGenerator {
             return name.substring(0, name.lastIndexOf('.')) + ".html";
         }
         return name + ".html";
+    }
+
+    /** A note of the page, where a setting that is ignored is said: whoever reads only the terminal has it too. */
+    private void warn(String note) {
+        if (note != null) {
+            configuration.getIgnoredValues().accept(note);
+        }
     }
 
     /** The resolved name without its {@code .html} suffix. */

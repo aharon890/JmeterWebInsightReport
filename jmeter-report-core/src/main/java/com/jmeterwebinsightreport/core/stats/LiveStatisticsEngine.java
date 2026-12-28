@@ -93,6 +93,10 @@ public class LiveStatisticsEngine {
      *  window definitions. */
     private final AtomicLong lastSampleEnd = new AtomicLong(Long.MIN_VALUE);
 
+    /** The samples with no end ({@link #hasNoEnd}) by name, and whether one of them is the whole run's. */
+    private final Map<String, Long> samplesWithNoEnd = new ConcurrentHashMap<>();
+    private volatile boolean wholeRunHasOneWithNoEnd;
+
     private long rampUpDurationMillis;
     private ApdexThresholds apdexThresholds = ApdexThresholds.DEFAULT;
 
@@ -196,6 +200,12 @@ public class LiveStatisticsEngine {
             namesSeenTopLevel.add(samplerName);
         } else if (inApdex) {
             wholeRun.addToApdex(responseTime, n, failed);
+        }
+        if (hasNoEnd(timestamp, responseTime)) {
+            samplesWithNoEnd.merge(samplerName, 1L, Long::sum);
+            if (topLevel) {
+                wholeRunHasOneWithNoEnd = true;
+            }
         }
 
         // Time-series bucketing (1-second granularity). A sample counts in the second it ended, as
@@ -375,6 +385,17 @@ public class LiveStatisticsEngine {
     /** Where a sample's per-second figures go: the second it ended, start + elapsed (T7). */
     public static long endOf(long start, long elapsed) {
         return start + Math.max(0, elapsed);
+    }
+
+    /**
+     * Whether JMeter wrote the sample without an end. A test that ends while a user waits at the start of a transaction
+     * that begins with another one leaves the outer one's end at 0, so its time is 0 minus its start, about minus 1.8
+     * trillion ms (F-871). JMeter's own reports count it as it is, and so do these figures; the page and the console say
+     * that the average is wrong. Half its start, because a file's start can be another time zone's, and Statistical mode
+     * adds other samples' times to it.
+     */
+    public static boolean hasNoEnd(long start, long elapsed) {
+        return elapsed < 0 && elapsed <= -(start / 2);
     }
 
     /**
@@ -570,6 +591,7 @@ public class LiveStatisticsEngine {
         metadata.setTotalThreads(threads.max);
         metadata.setTotalThreadsKnown(threads.known);
         metadata.setComputersApart(threads.computersApart);
+        metadata.setSamplesWithNoEnd(new TreeMap<>(samplesWithNoEnd), wholeRunHasOneWithNoEnd);
         /* One instant for both: the formatted text the JSON carries, and the ISO the page turns into
            the reader's zone (SF38). Millisecond precision, which every browser's Date.parse takes. */
         Instant generatedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
@@ -858,6 +880,8 @@ public class LiveStatisticsEngine {
         explicitTransactions.clear();
         transactionControllerParents.clear();
         namesSeenTopLevel.clear();
+        samplesWithNoEnd.clear();
+        wholeRunHasOneWithNoEnd = false;
         totalSamples.set(0);
         totalErrors.set(0);
         transactionRowSamples.set(0);

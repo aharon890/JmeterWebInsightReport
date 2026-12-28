@@ -1,0 +1,19 @@
+timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,bytes,sentBytes,grpThreads,allThreads,URL,Latency,IdleTime,Connect
+1798372228798,193,Home,200,OK,Shoppers 14 14-1,text,true,,2,0,1,24,null,0,0,0
+1798372229185,12,Home,200,OK,Shoppers 1 1-1,text,true,,2,0,1,24,null,0,0,0
+1798372228991,74,Buy,500,"Number of samples in transaction : 3, number of failing samples : 1",Shoppers 14 14-1,,false,,4,0,1,24,null,0,200,0
+1798372228991,31,Cart,200,OK,Shoppers 14 14-1,text,true,,2,0,1,24,null,0,0,0
+1798372229022,1,Build the order,500,no stock,Shoppers 14 14-1,text,false,,0,0,1,24,null,0,0,0
+1798372229223,42,Pay,200,OK,Shoppers 14 14-1,text,true,,2,0,1,24,null,0,0,0
+1798372229265,193,Home,200,OK,Shoppers 14 14-1,text,true,,2,0,1,24,null,0,0,0
+1798372229197,71,Buy,500,"Number of samples in transaction : 3, number of failing samples : 1",Shoppers 1 1-1,,false,,4,0,1,24,null,0,202,0
+1798372229197,30,Cart,200,OK,Shoppers 1 1-1,text,true,,2,0,1,24,null,0,0,0
+1798372229228,0,Build the order,500,no stock,Shoppers 1 1-1,text,false,,0,0,1,24,null,0,0,0
+1798372229429,41,Pay,200,OK,Shoppers 1 1-1,text,true,,2,0,1,24,null,0,0,0
+1798372229471,12,Home,200,OK,Shoppers 1 1-1,text,true,,2,0,1,24,null,0,0,0
+1798372229458,31,Buy,500,,Shoppers 14 14-1,,false,,2,0,1,3,null,0,0,0
+1798372229458,31,Cart,200,OK,Shoppers 14 14-1,text,true,,2,0,1,24,null,0,0,0
+1798372229489,0,Build the order,500,no stock,Shoppers 14 14-1,text,false,,0,0,1,24,null,0,0,0
+1798372229483,32,Buy,500,,Shoppers 1 1-1,,false,,2,0,1,2,null,0,0,0
+1798372229483,32,Cart,200,OK,Shoppers 1 1-1,text,true,,2,0,1,24,null,0,0,0
+1798372229515,0,Build the order,500,no stock,Shoppers 1 1-1,text,false,,0,0,1,24,null,0,0,0

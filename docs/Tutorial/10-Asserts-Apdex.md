@@ -381,7 +381,9 @@ Plus one state that belongs to the run rather than to a rule:
    a gate exists to prevent — and so is a metric that does not exist at the scope it was asked
    for, such as `stdDev` on a whole-run rule or `maxThreads` on a per-sampler one. So are a band
    with two operators (`{"gt": 100, "lt": 50}`) even beside a readable sibling band, a band
-   nothing can breach (`{"lt": -19}` — no metric here is ever negative), a threshold that is not
+   nothing can breach (`{"lt": -19}` — no metric here is ever negative, but for the average of a run that
+   JMeter wrote [a huge negative time](../FEATURES.md#transaction-controller-hierarchy) for, which passes
+   every upper limit), a threshold that is not
    a finite number (`{"gt": 1e400}` is past the largest double, so it reads as Infinity), and a
    rule carrying the key `observe` or `onMissing`, which is refused rather than ignored. All are
    rejected before anything is resolved.

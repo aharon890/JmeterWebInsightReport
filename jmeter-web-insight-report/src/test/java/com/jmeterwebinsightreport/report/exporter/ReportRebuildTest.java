@@ -492,4 +492,88 @@ class ReportRebuildTest {
         assertEquals(10, ReportRebuild.parseRunData(work.resolve("report-run-data.jsonl.gz").toFile(), config, name -> null)
                 .getMetadata().getTransactionsNotKnown(), "in the run data");
     }
+
+    private static final String COLUMNS = "timeStamp,elapsed,label,responseCode,responseMessage,threadName,success,bytes,Latency,IdleTime";
+    private static final String ONE_STEP = ",200,\"Number of samples in transaction : 1, number of failing samples : 0\",Users 1-1,true,9,0,0";
+
+    /** Order &gt; Pay &gt; Card, both with a parent sample: {@code finished} passes, and the users the end cut off in the pause before Card. */
+    private static List<String> orders(int finished, int cutOff) {
+        List<String> rows = new ArrayList<>(List.of(COLUMNS));
+        long at = 1_798_383_869_000L;
+        for (int i = 0; i < finished; i++, at += 100) {
+            rows.addAll(List.of(at + ",80,Order" + ONE_STEP, at + ",80,Pay" + ONE_STEP, at + ",80,Card,200,OK,Users 1-1,true,9,70,0"));
+        }
+        for (int i = 0; i < cutOff; i++, at++) {
+            rows.addAll(List.of(at + ",-" + at + ",Order,,,Users 1-" + i + ",true,0,0,0", at + ",0,Pay,,,Users 1-" + i + ",true,0,0,0"));
+        }
+        return rows;
+    }
+
+    /**
+     * F-871, the owner's choice: the numbers are JMeter's, so the average is minus some hundred billion ms and a limit on it
+     * passes; the page and the terminal say so and why.
+     */
+    @Test
+    void aHugeNegativeTimeStaysInTheAverageAndIsWarnedAbout() throws IOException {
+        Path file = Files.write(work.resolve("cut-off.jtl"), orders(10, 3));
+        Path rules = Files.writeString(work.resolve("rules.json"), "{\"assertions\":[{\"target\":{\"scope\":\"overall\"},\"metric\":\"mean\",\"fail\":{\"gt\":50}}]}");
+        List<String> said = new ArrayList<>();
+        Map<String, String> settings = Map.of("webinsight.report.filename", "report.html", "webinsight.report.rundata", "true",
+                "webinsight.report.baseline", file.toString(), "webinsight.report.annotations", rules.toString());
+        ReportConfiguration config = ReportRebuild.configuration(work.toFile(), settings::get, said::add);
+        ReportData run = ReportRebuild.parse(file.toFile(), config, settings::get);
+        ReportArtifacts report = ReportRebuild.generateAndAnnounce(config, run, null, System.out, null);
+
+        assertTrue(run.getWholeRun().getMeanResponseTime() < -100_000_000_000d, "as JMeter shows it");
+        assertEquals("PASS", report.gate().status().name(), "and an assert judges that number");
+        assertFalse(report.anyGateFailsBuild());
+
+        assertEquals(2, said.size(), () -> "one line of the run and one of the baseline: " + said);
+        String wrong = " average, minimum and standard deviation of Order (3 rows) and the whole run are wrong";
+        assertTrue(said.get(0).startsWith("The" + wrong + ": JMeter wrote a huge negative time for each user"), said.get(0));
+        assertTrue(said.get(1).startsWith("The baseline's" + wrong + ", and so is the difference to this run: JMeter"), said.get(1));
+        String page = Files.readString(work.resolve("report.html")).replace("&#39;", "'");
+        assertTrue(page.contains("id=\"noEndNote\">" + said.get(0) + "</p>"), "under the summary");
+        assertTrue(page.contains("id=\"baselineNoEndNote\">" + said.get(1) + "</p>"), "on the Compare tab");
+
+        List<String> again = new ArrayList<>();
+        ReportConfiguration fromRunData = ReportRebuild.configuration(work.toFile(), Map.of("webinsight.report.filename", "again.html")::get, again::add);
+        ReportRebuild.generateAndAnnounce(fromRunData, ReportRebuild.parseRunData(work.resolve("report-run-data.jsonl.gz").toFile(),
+                fromRunData, name -> null), null, System.out, null);
+        assertEquals(said.subList(0, 1), again, "built from the run data");
+    }
+
+    /** A healthy run says nothing: nor does a time a few ms below 0 (the clock was set), nor a cut-off transaction of 0 ms. */
+    @Test
+    void anOrdinaryRunHasNoSuchWarning() throws IOException {
+        List<String> rows = orders(10, 0);
+        rows.add("1798383871000,-4,Search,200,OK,Users 1-1,true,9,0,0");
+        rows.add("1798383871000,0,Order,,,Users 1-1,true,0,0,0");
+        Path file = Files.write(work.resolve("healthy.jtl"), rows);
+        List<String> said = new ArrayList<>();
+        ReportConfiguration config = ReportRebuild.configuration(work.toFile(), Map.of("webinsight.report.filename", "report.html")::get, said::add);
+        ReportRebuild.generateAndAnnounce(config, ReportRebuild.parse(file.toFile(), config, name -> null), null, System.out, null);
+
+        assertEquals(List.of(), said);
+        assertFalse(Files.readString(work.resolve("report.html")).contains("id=\"noEndNote\""));
+    }
+
+    @Test
+    void theWarningNamesTheFiveTransactionsWithTheMostRows() throws IOException {
+        List<String> rows = orders(1, 1);
+        long at = 1_798_383_880_000L;
+        for (int i = 0; i < 6; i++) {
+            for (int times = 0; times <= i; times++, at++) {
+                rows.add(at + ",-" + at + ",Flow " + i + ",,,Users 1-1,true,0,0,0");
+            }
+        }
+        Path file = Files.write(work.resolve("many.jtl"), rows);
+        List<String> said = new ArrayList<>();
+        ReportConfiguration config = ReportRebuild.configuration(work.toFile(), Map.of("webinsight.report.filename", "report.html")::get, said::add);
+        ReportRebuild.generateAndAnnounce(config, ReportRebuild.parse(file.toFile(), config, name -> null), null, System.out, null);
+
+        assertTrue(said.size() == 1 && said.get(0).contains(
+                " of Flow 5 (6 rows), Flow 4 (5 rows), Flow 3 (4 rows), Flow 2 (3 rows), Flow 1 (2 rows), 2 more and the whole run are"),
+                said.toString());
+    }
 }

@@ -569,6 +569,7 @@ public class JtlParser {
         private final int threads;
         private final int idle;
         private final int latency;
+        private final int dataType;
         private final boolean timestampIsStart;
 
         KindsColumns(Map<String, Integer> headers, boolean timestampIsStart) {
@@ -584,6 +585,7 @@ public class JtlParser {
             threads = headers.getOrDefault("allThreads", headers.getOrDefault("grpThreads", -1));
             idle = headers.getOrDefault("IdleTime", -1);
             latency = headers.getOrDefault("Latency", -1);
+            dataType = headers.getOrDefault("dataType", -1);
             this.timestampIsStart = timestampIsStart;
         }
 
@@ -617,7 +619,8 @@ public class JtlParser {
                         fields[code], Boolean.parseBoolean(fields[success].trim()), threads < 0 ? -1 : parseIntSafe(fields[threads]),
                         timestampIsStart ? stamp : stamp - took - idled,
                         timestampIsStart ? stamp + Math.max(0, took) + idled : stamp,
-                        took, idled, latency < 0 ? 0 : parseLongSafe(fields[latency]), bytes < 0 ? 0 : parseLongSafe(fields[bytes]));
+                        took, idled, latency < 0 ? 0 : parseLongSafe(fields[latency]), bytes < 0 ? 0 : parseLongSafe(fields[bytes]))
+                        .withDataType(dataType < 0 ? null : fields[dataType]);
             } catch (NumberFormatException e) {
                 return null;
             }

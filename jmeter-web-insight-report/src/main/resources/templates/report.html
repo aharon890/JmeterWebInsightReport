@@ -264,6 +264,9 @@
                      report.js puts the same sentence on the Σ Total row's Apdex -->
                 <p class="wir-window-note wir-population-note" id="apdexCountNote" th:if="${apdexCountNote != null}"
                    th:text="${apdexCountNote}">The Apdex also counts the requests inside a transaction.</p>
+                <!-- JMeter's numbers stay as they are, and the page says why the average cannot be used (F-871) -->
+                <p class="wir-window-note wir-population-note" id="noEndNote" th:if="${noEndNote != null}"
+                   th:text="${noEndNote}">The average is wrong: JMeter wrote a huge negative time for a transaction.</p>
                 <!-- A results file does not name a sample's transaction, and some can be read either way (TransactionKinds) -->
                 <p class="wir-window-note wir-population-note" id="transactionsNote" th:if="${transactionsNote != null}"
                    th:text="${transactionsNote}">The results file does not show whether some samples ran inside a transaction.</p>
@@ -788,6 +791,8 @@
                 <!-- As the note under the summary, of the baseline's results file (TransactionKinds) -->
                 <p class="wir-window-note wir-population-note" id="baselineTransactionsNote" th:if="${baselineTransactionsNote != null}"
                    th:text="${baselineTransactionsNote}">The baseline's results file does not show whether some samples ran inside a transaction.</p>
+                <p class="wir-window-note wir-population-note" id="baselineNoEndNote" th:if="${baselineNoEndNote != null}"
+                   th:text="${baselineNoEndNote}">The baseline's average is wrong: JMeter wrote a huge negative time for a transaction.</p>
                 <!-- A pair of two tools: how the two tools time a request (spec 004) -->
                 <div class="cmp-notes" id="comparisonNotes" style="display:none;"></div>
             </section>

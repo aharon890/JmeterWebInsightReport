@@ -751,7 +751,10 @@ reading `jmeter.log`, which by default has no Console appender at all:
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as the process exits, naming the flag that turned this run into exit 1: `webinsight.report.failonerror`, `webinsight.report.server.failonerror` or `webinsight.report.failonassert`. Printed only when the plugin arranges the exit itself — on the listener path, for every case; on `-g -o`, for a configuration error and for `failonassert`. An artifact failure on `-g -o` (`FAILED`, or `INCOMPLETE` under `failonerror`) reaches JMeter as an export error, and JMeter exits 1 without this line |
 
 A `WARNING` also says for how many transactions and requests the results file leaves open what ran inside them, in this
-run or in the baseline ([known gaps](../FEATURES.md#transaction-controller-hierarchy)).
+run or in the baseline ([known gaps](../FEATURES.md#transaction-controller-hierarchy)). Another one names the
+transactions for which JMeter wrote a huge negative time because users were stopped at their start: the average is wrong
+then, an assert on it can pass that should fail, and the warning does not change the exit code. A listener run has that one on the
+console too, but the baseline's only in `jmeter.log`.
 
 Every line WIR prints on the console spells its typography in ASCII, so a Windows console's code page cannot turn
 it into a byte a CI log cannot read: a reason's em dash prints as ` - `, `≥` as `>=` and the criteria's middle dot

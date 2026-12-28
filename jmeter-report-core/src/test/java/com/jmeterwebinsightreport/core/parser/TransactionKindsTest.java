@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import static com.jmeterwebinsightreport.core.parser.TransactionKinds.Kind.HOLDS_NOTHING;
 import static com.jmeterwebinsightreport.core.parser.TransactionKinds.Kind.HOLDS_THE_NEXT;
+import static com.jmeterwebinsightreport.core.parser.TransactionKinds.Kind.HOLDS_THE_REST;
 import static com.jmeterwebinsightreport.core.parser.TransactionKinds.Kind.NOT_KNOWN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -102,6 +103,101 @@ class TransactionKindsTest {
         kinds.done();
         assertEquals(HOLDS_THE_NEXT, kinds.of(prepare));
         assertEquals(0, kinds.notKnown());
+    }
+
+    private int stoppedInside(String label, String dataType, long start, long elapsed) {
+        kinds.read(new TransactionKinds.Row(++line, "TG 1-1", label, "", "200", true, 1, start, start + Math.max(0, elapsed), elapsed,
+                0, 0, 20).withDataType(dataType));
+        return line;
+    }
+
+    /** "Buy" around "Pay" was finished once, both with a parent sample. */
+    private void aWholeVisit() {
+        transaction("Buy", 2, 1000, 30, 0, 20);
+        row("TG 1-1", "Cart", 1000, 10, 10);
+        transaction("Pay", 1, 1010, 20, 0, 10);
+        row("TG 1-1", "Card", 1010, 20, 10);
+    }
+
+    @Test
+    void whatTheEndOfAThreadCutOffHoldsTheRestOfItsRows() {
+        aWholeVisit();
+        int buy = stoppedInside("Buy", "", 1040, 30);
+        row("TG 1-1", "Cart", 1040, 30, 10);
+        int pay = stoppedInside("Pay", "", 1070, 0);
+        row("TG 1-1", "Card", 1070, 0, 10);
+        kinds.done();
+        assertEquals(HOLDS_THE_REST, kinds.of(buy));
+        assertEquals(HOLDS_THE_REST, kinds.of(pay));
+        assertEquals(0, kinds.notKnown());
+    }
+
+    @Test
+    void noneInWhichNothingRanTurnsItIntoARequest() {
+        aWholeVisit();
+        int buy = stoppedInside("Buy", "", 1040, 30);
+        int extras = transaction("Extras", 0, 1050, 0, 0, 0);
+        int pay = stoppedInside("Pay", "", 1050, 20);
+        row("TG 1-1", "Card", 1050, 20, 10);
+        kinds.done();
+        assertEquals(HOLDS_THE_REST, kinds.of(buy));
+        assertEquals(HOLDS_NOTHING, kinds.of(extras));
+        assertEquals(HOLDS_THE_REST, kinds.of(pay));
+        assertEquals(0, kinds.notKnown());
+    }
+
+    @Test
+    void norDoesItNeedANameWhenJMeterGaveItNoEnd() {
+        // No user ever finished it, but only a transaction can have the time 0 minus its start
+        int pay = stoppedInside("Pay", "", 1_798_383_869_528L, -1_798_383_869_528L);
+        row("TG 1-1", "Card", 1_798_383_869_528L, 0, 0);
+        kinds.done();
+        assertEquals(HOLDS_THE_REST, kinds.of(pay));
+    }
+
+    @Test
+    void aRequestThatOnlyLooksLikeOneHoldsNothing() {
+        // The last request but one of the user, with the name of a transaction and without a message
+        aWholeVisit();
+        int withAType = stoppedInside("Pay", "text", 1040, 10);
+        row("TG 1-1", "Card", 1050, 0, 10);
+        kinds.done();
+        assertEquals(HOLDS_NOTHING, kinds.of(withAType), "a transaction has no type of data");
+
+        kinds = new TransactionKinds(true, true);
+        aWholeVisit();
+        int notSaved = stoppedInside("Pay", null, 1040, 10);
+        row("TG 1-1", "Card", 1050, 0, 10);
+        kinds.done();
+        assertEquals(HOLDS_NOTHING, kinds.of(notSaved), "the file does not say its type");
+
+        kinds = new TransactionKinds(true, true);
+        aWholeVisit();
+        int another = stoppedInside("Card", "", 1040, 10);
+        row("TG 1-1", "Home", 1050, 0, 10);
+        kinds.done();
+        assertEquals(HOLDS_NOTHING, kinds.of(another), "it is no transaction's name");
+
+        kinds = new TransactionKinds(true, true);
+        aWholeVisit();
+        int before = stoppedInside("Pay", "", 1040, 10);
+        row("TG 1-1", "Card", 1050, 5, 10);
+        kinds.done();
+        assertEquals(HOLDS_NOTHING, kinds.of(before), "its thread went on after its end");
+    }
+
+    @Test
+    void aTransactionWithoutAParentSampleIsAroundTheOneThatWasCutOffInIt() {
+        aWholeVisit();
+        int buy = stoppedInside("Buy", "", 1040, 30);
+        row("TG 1-1", "Cart", 1040, 10, 10);
+        int pay = transaction("Pay", 1, 1050, 20, 0, 10);
+        row("TG 1-1", "Card", 1050, 20, 10);
+        int visit = transaction("Visit", 1, 1040, 30, 0, 20);
+        kinds.done();
+        assertEquals(HOLDS_THE_REST, kinds.of(buy));
+        assertEquals(HOLDS_THE_NEXT, kinds.of(pay));
+        assertEquals(HOLDS_NOTHING, kinds.of(visit), "its row was written when it ended, after its steps");
     }
 
     @Test

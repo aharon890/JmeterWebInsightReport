@@ -1,0 +1,67 @@
+timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,bytes,sentBytes,grpThreads,allThreads,URL,Latency,IdleTime,Connect
+1798381354406,976,Visit,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-1,,true,,4199,0,2,3,null,0,184,0
+1798381354406,976,Visit,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-2,,true,,4199,0,2,3,null,0,184,0
+1798381354406,0,Browse,200,"Number of samples in transaction : 0, number of failing samples : 0",Users 1-1,,true,,0,0,2,3,null,0,0,0
+1798381354590,976,Browse,200,"Number of samples in transaction : 7, number of failing samples : 0",Users 1-1,,true,,4199,0,2,3,null,0,0,0
+1798381354406,0,Browse,200,"Number of samples in transaction : 0, number of failing samples : 0",Users 1-2,,true,,0,0,2,3,null,0,0,0
+1798381354592,51,Login,,,Users 1-1,text,true,,693,0,2,3,null,0,0,0
+1798381354641,2,Login-0,200,OK,Users 1-1,text,true,,693,0,2,3,null,0,0,0
+1798381354643,680,Search,200,OK,Users 1-1,text,true,,530,0,2,3,null,0,0,0
+1798381354590,976,Browse,200,"Number of samples in transaction : 7, number of failing samples : 0",Users 1-2,,true,,4199,0,2,3,null,0,0,0
+1798381355323,0,Search-0,200,OK,Users 1-1,text,true,,530,0,2,3,null,0,0,0
+1798381355323,45,Login,,,Users 1-1,text,true,,693,0,2,3,null,0,0,0
+1798381354592,51,Login,,,Users 1-2,text,true,,693,0,2,3,null,0,0,0
+1798381355368,0,Login-0,200,OK,Users 1-1,text,true,,693,0,2,3,null,0,0,0
+1798381355369,33,Search,200,OK,Users 1-1,text,true,,530,0,2,3,null,0,0,0
+1798381354641,2,Login-0,200,OK,Users 1-2,text,true,,693,0,2,3,null,0,0,0
+1798381354643,680,Search,200,OK,Users 1-2,text,true,,530,0,2,3,null,0,0,0
+1798381355402,0,Search-0,200,OK,Users 1-1,text,true,,530,0,2,3,null,0,0,0
+1798381355323,0,Search-0,200,OK,Users 1-2,text,true,,530,0,2,3,null,0,0,0
+1798381355402,45,Login,,,Users 1-1,text,true,,693,0,2,3,null,0,0,0
+1798381355323,46,Login,,,Users 1-2,text,true,,693,0,2,3,null,0,0,0
+1798381355446,1,Login-0,200,OK,Users 1-1,text,true,,693,0,2,3,null,0,0,0
+1798381355368,1,Login-0,200,OK,Users 1-2,text,true,,693,0,2,3,null,0,0,0
+1798381355447,33,Search,200,OK,Users 1-1,text,true,,530,0,2,3,null,0,0,0
+1798381355369,31,Search,200,OK,Users 1-2,text,true,,530,0,2,3,null,0,0,0
+1798381355480,0,Search-0,200,OK,Users 1-1,text,true,,530,0,2,3,null,0,0,0
+1798381355400,0,Search-0,200,OK,Users 1-2,text,true,,530,0,2,3,null,0,0,0
+1798381355480,18,Open shop,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-1,,true,,530,0,2,3,null,0,68,0
+1798381355400,47,Login,,,Users 1-2,text,true,,693,0,2,3,null,0,0,0
+1798381355446,1,Login-0,200,OK,Users 1-2,text,true,,693,0,2,3,null,0,0,0
+1798381355449,31,Search,200,OK,Users 1-2,text,true,,530,0,2,3,null,0,0,0
+1798381355480,0,Search-0,200,OK,Users 1-2,text,true,,530,0,2,3,null,0,0,0
+1798381355548,18,Account,200,OK,Users 1-1,text,true,,530,0,2,3,null,0,0,0
+1798381355480,18,Open shop,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-2,,true,,530,0,2,3,null,0,68,0
+1798381355566,0,Account-0,200,OK,Users 1-1,text,true,,530,0,2,3,null,0,0,0
+1798381355548,18,Account,200,OK,Users 1-2,text,true,,530,0,2,3,null,0,0,0
+1798381355566,0,Account-0,200,OK,Users 1-2,text,true,,530,0,2,3,null,0,0,0
+1798381355682,31,Browse,200,OK,Users 1-1,text,true,,530,0,2,3,null,0,0,0
+1798381355713,0,Browse-0,200,OK,Users 1-1,text,true,,530,0,2,3,null,0,0,0
+1798381355682,31,Browse,200,OK,Users 1-2,text,true,,530,0,2,3,null,0,0,0
+1798381355713,0,Browse-0,200,OK,Users 1-2,text,true,,530,0,2,3,null,0,0,0
+1798381355821,397,Visit,,,Users 1-1,,false,,3139,0,2,2,null,0,0,0
+1798381355821,0,Browse,200,"Number of samples in transaction : 0, number of failing samples : 0",Users 1-1,,true,,0,0,2,3,null,0,0,0
+1798381356062,156,Browse,,,Users 1-1,,false,,3139,0,2,2,null,0,0,0
+1798381356062,45,Login,,,Users 1-1,text,true,,693,0,2,3,null,0,0,0
+1798381356106,1,Login-0,200,OK,Users 1-1,text,true,,693,0,2,3,null,0,0,0
+1798381356107,31,Search,200,OK,Users 1-1,text,true,,530,0,2,3,null,0,0,0
+1798381356138,0,Search-0,200,OK,Users 1-1,text,true,,530,0,2,3,null,0,0,0
+1798381356139,45,Login,,,Users 1-1,text,true,,693,0,2,3,null,0,0,0
+1798381356184,0,Login-0,200,OK,Users 1-1,text,true,,693,0,2,3,null,0,0,0
+1798381356184,31,Search,200,OK,Users 1-1,text,true,,530,0,2,3,null,0,0,0
+1798381356215,0,Search-0,200,OK,Users 1-1,text,true,,530,0,2,3,null,0,0,0
+1798381356215,3,Login,,,Users 1-1,text,false,,693,0,2,2,null,0,0,0
+1798381356218,0,Login-0,200,OK,Users 1-1,text,true,,693,0,2,2,null,0,0,0
+1798381355819,399,Visit,,,Users 1-2,,false,,3139,0,2,2,null,0,0,0
+1798381355819,0,Browse,200,"Number of samples in transaction : 0, number of failing samples : 0",Users 1-2,,true,,0,0,2,3,null,0,0,0
+1798381356060,158,Browse,,,Users 1-2,,false,,3139,0,2,2,null,0,0,0
+1798381356060,45,Login,,,Users 1-2,text,true,,693,0,2,3,null,0,0,0
+1798381356105,0,Login-0,200,OK,Users 1-2,text,true,,693,0,2,3,null,0,0,0
+1798381356105,31,Search,200,OK,Users 1-2,text,true,,530,0,2,3,null,0,0,0
+1798381356136,0,Search-0,200,OK,Users 1-2,text,true,,530,0,2,3,null,0,0,0
+1798381356137,44,Login,,,Users 1-2,text,true,,693,0,2,3,null,0,0,0
+1798381356181,0,Login-0,200,OK,Users 1-2,text,true,,693,0,2,3,null,0,0,0
+1798381356182,31,Search,200,OK,Users 1-2,text,true,,530,0,2,3,null,0,0,0
+1798381356213,0,Search-0,200,OK,Users 1-2,text,true,,530,0,2,3,null,0,0,0
+1798381356213,5,Login,,,Users 1-2,text,false,,693,0,2,2,null,0,0,0
+1798381356218,0,Login-0,200,OK,Users 1-2,text,true,,693,0,2,2,null,0,0,0
