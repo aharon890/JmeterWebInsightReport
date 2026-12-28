@@ -105,6 +105,10 @@ final class ResultsHeader {
         return inTheFile;
     }
 
+    char delimiter() {
+        return delimiter;
+    }
+
     String[] split(String record) {
         return JtlParser.parseCsvLine(record, delimiter);
     }

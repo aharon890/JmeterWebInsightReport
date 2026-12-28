@@ -507,7 +507,7 @@ public class JtlParser {
                 line += lines.size();
                 if (!found) {
                     String record = RecordReader.joined(lines);
-                    found = record.contains(TransactionRows.MARKER) || FirstSubResults.mayBeIn(record);
+                    found = record.contains(TransactionRows.MARKER) || FirstSubResults.mayBeIn(record, header.delimiter());
                     before.addLast(lines);
                     if (!found) {
                         if (before.size() > RECORDS_BEFORE) {

@@ -37,9 +37,15 @@ final class FirstSubResults {
     /** The rows that say nothing of the names beyond those. */
     private int notRemembered;
 
-    /** Whether the record may be a row of such a name, before it is split. */
-    static boolean mayBeIn(String record) {
-        return record.contains(FIRST + ',') || record.contains(FIRST + '"');
+    /** Whether the record may be a row of such a name, before it is split at that delimiter. */
+    static boolean mayBeIn(String record, char delimiter) {
+        for (int at = record.indexOf(FIRST); at >= 0; at = record.indexOf(FIRST, at + 1)) {
+            int end = at + FIRST.length();
+            if (end < record.length() && (record.charAt(end) == delimiter || record.charAt(end) == '"')) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** A row of a thread, and the request that is the row before it there. */
