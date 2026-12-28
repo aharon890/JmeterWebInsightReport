@@ -10,11 +10,12 @@ import java.io.PrintStream;
 import java.net.JarURLConnection;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.nio.file.InvalidPathException;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -65,14 +66,28 @@ public final class PluginCopies {
                 + ". Remove the copies you do not want and start JMeter again";
     }
 
-    /** The JARs that hold the plugin, the one whose classes are used first. */
+    /**
+     * The JARs that hold the plugin, the one whose classes are used first. JMeter resolves the path of {@code lib/ext} and takes
+     * {@code search_paths} as they are typed, so one JAR can be on the class path in two spellings: it is one copy, and who
+     * removed "the other" would have none.
+     */
     private static List<File> copies(ClassLoader classPath) throws IOException, URISyntaxException {
-        Set<File> jars = new LinkedHashSet<>();
+        Map<File, File> jars = new LinkedHashMap<>();
         for (URL found : Collections.list(classPath.getResources(IN_EVERY_COPY))) {
             if (found.openConnection() instanceof JarURLConnection) {
-                jars.add(new File(((JarURLConnection) found.openConnection()).getJarFileURL().toURI()));
+                File jar = new File(((JarURLConnection) found.openConnection()).getJarFileURL().toURI());
+                jars.putIfAbsent(resolved(jar), jar);
             }
         }
-        return new ArrayList<>(jars);
+        return new ArrayList<>(jars.values());
+    }
+
+    /** The file itself, links followed: {@code getCanonicalFile} leaves a link as it is on Windows. */
+    private static File resolved(File jar) {
+        try {
+            return jar.toPath().toRealPath().toFile();
+        } catch (IOException | InvalidPathException e) {
+            return jar.getAbsoluteFile();
+        }
     }
 }

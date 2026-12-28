@@ -60,6 +60,20 @@ class PluginCopiesTest {
         assertNull(problem(only, only), "one JAR that is on the class path twice");
     }
 
+    /** As with search_paths=../lib/ext. Called two copies, who removed "the other" had none left. */
+    @Test
+    void oneJarInTwoSpellingsOfItsPathIsOneCopy() throws Exception {
+        File only = jar("jmeter-web-insight-report-5.3.0.jar", PluginCopies.IN_EVERY_COPY);
+        Files.createDirectory(dir.resolve("bin"));
+        File typed = new File(dir.toFile(), "bin/../" + only.getName());
+        assertNull(problem(only, typed));
+        assertNull(problem(typed, only));
+
+        File newer = jar("jmeter-web-insight-report-5.4.0.jar", PluginCopies.IN_EVERY_COPY);
+        assertEquals("more than one copy of this plugin is in JMeter. This run uses " + only + " (version 5.3.0); also there: "
+                + newer + ". Remove the copies you do not want and start JMeter again", problem(only, typed, newer));
+    }
+
     /** The name is written out, so a listener that moves would switch the check off without a word. */
     @Test
     void theClassEveryCopyHasIsTheListener() {
