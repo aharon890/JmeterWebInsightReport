@@ -155,7 +155,7 @@ function whatChanged(rows) {
         change: { p95: (is - was) / was * 100, errorRate: 0, mean: 0, p99: 0, throughput: 0 }
     }));
     scope.initWhatChanged({ hasComparison: true, sameTool: true, metadata: {}, comparisonDiffs });
-    return drawn.whatChangedContent.innerHTML.replace(/<[^>]*>/g, '');
+    return drawn.whatChangedContent.innerHTML.split(/<[^>]*>/).join('');   // what a reader sees: the texts between the tags
 }
 
 test('What Changed: an improvement is judged and written from the exact change, as a regression is (F-173)', () => {
