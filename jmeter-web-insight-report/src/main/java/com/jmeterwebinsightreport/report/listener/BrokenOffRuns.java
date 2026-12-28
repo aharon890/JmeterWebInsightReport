@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Notices a run that JMeter breaks off without telling its listeners that it ended (F-715). Its engine then ends on an error that
+ * Notices a run that JMeter breaks off without telling the report's listener that it ended (F-715). Its engine then ends on an error that
  * nobody reads - an Open Model schedule it cannot parse, another listener that fails at the start - and JMeter exits 0 as after a
  * good test, with no report. The one sign of it is the engine's thread: it is over, and no end came.
  *
@@ -43,6 +43,8 @@ final class BrokenOffRuns implements Runnable {
                 // No daemon: once the engine is gone, this may be the last thread that keeps the JVM from exiting 0.
                 new Thread(watch, "Web Insight Report: watching JMeter's engine").start();
             }
+            // Here and not where it is turned on: an engine that is not watched must never be waited for
+            listener.watched();
             watch.listeners.add(listener);
         }
     }

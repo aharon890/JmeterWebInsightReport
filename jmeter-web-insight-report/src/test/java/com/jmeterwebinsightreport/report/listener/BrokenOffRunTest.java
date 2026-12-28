@@ -95,6 +95,16 @@ class BrokenOffRunTest {
         assertEquals(0, exit, said.toString());
     }
 
+    /** Its end came, and no engine runs it anew: waited for again, a good run was called FAILED. */
+    @Test
+    void aListenerTurnedOnByAnotherThreadIsNotWaitedFor() throws Exception {
+        List<String> said = run("turned-on-by-another-thread");
+
+        assertTrue(reportWritten(), said.toString());
+        assertEquals(0, count(said, "WEB-INSIGHT-REPORT: FAILED"), said.toString());
+        assertEquals(0, exit, said.toString());
+    }
+
     /** As Ctrl+C or JMeter's own "could not stop test": the JVM is told to end while the test runs. */
     @Test
     void anExitWhileTheTestRunsKeepsItsCode() throws Exception {

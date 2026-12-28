@@ -22,8 +22,8 @@ import java.io.File;
  * One small test in a JVM of its own, run by JMeter's own engine as {@code jmeter -n} runs it: {@link BrokenOffRunTest} starts it
  * and reads what it says and its exit code.
  *
- * <p>Arguments: the output folder, how the test goes ({@code to-its-end}, {@code refused-group}, {@code failing-listener} or
- * {@code exits-7}), then any property as {@code name=value}.
+ * <p>Arguments: the output folder, how the test goes ({@code to-its-end}, {@code refused-group}, {@code failing-listener},
+ * {@code exits-7} or {@code turned-on-by-another-thread}), then any property as {@code name=value}.
  */
 public final class BrokenOffRunMain {
 
@@ -34,8 +34,9 @@ public final class BrokenOffRunMain {
     /** JMeter saves the results file of a test without an end from a shutdown hook. */
     static final String HOOK_ENDED = "a shutdown hook that takes its time has ended";
 
-    /** Static, because JMeter gives each user a copy of the sampler made from its properties alone. */
+    /** Static, as the next one, because JMeter gives each user a copy of the plan's elements made from their properties alone. */
     private static boolean exits;
+    private static WebInsightReportListener report;
 
     private BrokenOffRunMain() {
     }
@@ -56,7 +57,7 @@ public final class BrokenOffRunMain {
 
         String how = args[1];
         exits = "exits-7".equals(how);
-        WebInsightReportListener report = new WebInsightReportListener();
+        report = new WebInsightReportListener();
         report.setProperty(WebInsightReportListener.REPORT_OUTPUT_DIR, args[0]);
         HashTree tree = new ListedHashTree();
         HashTree plan = tree.add(new TestPlan("plan"));
@@ -68,6 +69,9 @@ public final class BrokenOffRunMain {
             plan.add(oneUser(new RefusedGroup())).add(new SlowSample());
         }
         plan.add(report);
+        if ("turned-on-by-another-thread".equals(how)) {
+            plan.add(new TurnsTheReportOn());
+        }
         StandardJMeterEngine engine = new StandardJMeterEngine();
         engine.configure(tree);
         engine.runTest();
@@ -120,6 +124,35 @@ public final class BrokenOffRunMain {
 
         @Override
         public void testEnded(String host) {
+        }
+    }
+
+    /** Turns the report's listener on again once it has heard the end, on a thread that is no engine's. */
+    public static final class TurnsTheReportOn extends AbstractTestElement implements TestStateListener {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public void testStarted() {
+        }
+
+        @Override
+        public void testStarted(String host) {
+        }
+
+        @Override
+        public void testEnded() {
+            Thread another = new Thread(() -> report.setRunningVersion(true));
+            another.start();
+            try {
+                another.join();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+
+        @Override
+        public void testEnded(String host) {
+            testEnded();
         }
     }
 

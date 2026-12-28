@@ -173,7 +173,7 @@ public class WebInsightReportListener extends ResultCollector {
     private transient boolean runSetUp;
     /** So the "a stuck host means no report" caution is logged once, not per deferral. */
     private transient boolean deferralWarningLogged;
-    /** From when JMeter turned this element on until the end of its test: see {@link BrokenOffRuns}. */
+    /** From when {@link BrokenOffRuns} watches this element's test until its end. */
     private transient volatile boolean endToCome;
     /** When the run this element keeps began, by {@link #ORDER}. */
     private transient long begunAt;
@@ -302,12 +302,16 @@ public class WebInsightReportListener extends ResultCollector {
     public void setRunningVersion(boolean runningVersion) {
         super.setRunningVersion(runningVersion);
         if (runningVersion) {
-            endToCome = true;
             BrokenOffRuns.watch(this);
             if (engineCopies != null) {
                 engineCopies.turnedOn(this);
             }
         }
+    }
+
+    /** {@link BrokenOffRuns} watches the engine that runs this element's test. */
+    void watched() {
+        endToCome = true;
     }
 
     /**
@@ -320,9 +324,10 @@ public class WebInsightReportListener extends ResultCollector {
             return false;
         }
         endToCome = false;
-        String what = "JMeter broke this test off and told no listener that it ended, so there is no report. The usual causes are an "
-                + "Open Model schedule JMeter cannot read (a mistyped unit, a variable that was not filled) and a listener that "
-                + "failed at the start; jmeter.log names the second only. Samples that ran before it are in the results file (-l)";
+        String what = "JMeter broke this test off and did not tell this report's listener that it ended, so there is no report. The "
+                + "usual causes are an Open Model schedule JMeter cannot read (a mistyped unit, a variable that was not filled) and "
+                + "a listener that failed at the start; jmeter.log names the second only. Samples that ran before it are in the "
+                + "results file (-l)";
         System.err.println(ConsoleText.line("WEB-INSIGHT-REPORT: FAILED " + what));
         log.error("{}", what);
         RunDataRecorder recorder = runDataRecorder;

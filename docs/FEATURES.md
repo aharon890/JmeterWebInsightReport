@@ -1395,13 +1395,13 @@ metric name is the user's input, not the plugin crashing.
 
 ### A test that JMeter breaks off
 
-JMeter ends some tests without telling its listeners, writes no word of it on the console, and exits 0. It does so when an
+JMeter ends some tests without telling every listener, writes no word of it on the console, and exits 0. It does so when an
 Open Model Thread Group has a schedule it cannot read (`random_arrivals(10 sek)`, or `rate(${rps}/sec)` with a variable
 nobody filled), and when a listener fails at the start, such as a Backend Listener with an address it cannot use. In a
 `jmeter -n` run the report's listener notices it:
 
 ```
-WEB-INSIGHT-REPORT: FAILED JMeter broke this test off and told no listener that it ended, so there is no report. …
+WEB-INSIGHT-REPORT: FAILED JMeter broke this test off and did not tell this report's listener that it ended, so there is no report. …
 WEB-INSIGHT-REPORT: exiting 1 because webinsight.report.failonerror=true
 ```
 

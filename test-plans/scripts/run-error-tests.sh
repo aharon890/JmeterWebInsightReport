@@ -1781,7 +1781,8 @@ record "N34" "Two copies of the plugin" "$N34_STATUS" "$N34_NOTE"
 # schedule JMeter cannot read. JMeter's engine ends on that error, tells no listener that the test ended, says nothing
 # and exits 0. The listener has to say it: one FAILED line, the exit line, exit 1, no OK line and no report. The user
 # that runs is not cut off, and the results file JMeter saves in its own shutdown hook is whole. With failonerror=false
-# only the exit code changes.
+# only the exit code changes. And no run before it is called broken off: the consoles of N01 to N34, those of the stopped
+# and the shut down JMeter (N18, N19) among them, hold no such line.
 # =============================================================================
 echo ""
 echo "[N35] A test that JMeter breaks off ..."
@@ -1809,6 +1810,21 @@ n35_run() {
 }
 n35_run default 1 1
 n35_run not-fatal 0 0 -Jwebinsight.report.failonerror=false
+# n35_consoles <command...>: over every console of this suite but N35's own
+n35_consoles() {
+    find "$RESULTS_BASE" -type f \( -name '*.console' -o -name 'console*.log' -o -name 'jmeter-stdout*.log' \) \
+        ! -path "$N35_DIR/*" -exec "$@" {} +
+}
+for n35_stopped in N18 N19; do
+    file_exists "$ROBUST/$n35_stopped/console.log" \
+        || { N35_STATUS="FAIL"; N35_NOTE="$(append_note "$N35_NOTE" "$n35_stopped left no console to look at")"; }
+done
+n35_false="$(n35_consoles grep -l 'JMeter broke this test off' | sed "s|^$RESULTS_BASE/||" | tr '\n' ' ')"
+if [[ -n "$n35_false" ]]; then
+    N35_STATUS="FAIL"; N35_NOTE="$(append_note "$N35_NOTE" "runs that were not broken off say so: $n35_false")"
+elif [[ "$N35_STATUS" == PASS ]]; then
+    N35_NOTE="$(n35_consoles ls | wc -l | tr -d ' ') other consoles do not say it"
+fi
 record "N35" "A test that JMeter breaks off" "$N35_STATUS" "$N35_NOTE"
 
 print_summary "ERROR HANDLING TEST SUMMARY"
