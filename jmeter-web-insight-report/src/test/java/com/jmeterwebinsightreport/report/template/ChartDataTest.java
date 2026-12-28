@@ -62,5 +62,6 @@ class ChartDataTest {
         StringWriter file = new StringWriter();
         data.sidecar("window.__WIR_DATA__=").writeTo(file);
         assertEquals("window.__WIR_DATA__=" + data.json() + ";", file.toString());
+        assertEquals(file.toString().length(), data.sidecarLength(), "characters, not bytes");
     }
 }

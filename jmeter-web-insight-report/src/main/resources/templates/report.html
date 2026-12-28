@@ -920,7 +920,9 @@
     <!-- ECharts library: inlined for self-contained report -->
     <script th:if="${inlineEchartsJs != null and !inlineEchartsJs.isEmpty()}" th:utext="${inlineEchartsJs}"></script>
     <script th:unless="${inlineEchartsJs != null and !inlineEchartsJs.isEmpty()}" src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
-    <!-- External data (large reports): loaded via <script src> so it works from file:// too -->
+    <!-- External data (large reports): loaded via <script src> so it works from file:// too. Its load event comes for a
+         file that is there, also when the browser does not run it (F-426) -->
+    <script th:if="${externalDataMode}">document.addEventListener('load', function (e) { if (e.target.tagName === 'SCRIPT') { window.WIR_DATA_FILE_FOUND = true; } }, true);</script>
     <script th:if="${externalDataMode}" th:src="${externalDataFilename}"></script>
     <!--/* The page's words and the fields the run's tool does not record (spec 001): report.js reads both. */-->
     <script th:inline="javascript">
@@ -1001,6 +1003,16 @@
                 chartData = null;
                 wirAssertsUnavailable(dataFileName + ' belongs to a different test run');
             }
+        } else if (window.WIR_DATA_FILE_FOUND) {
+            // The file is next to the page, so "keep it next to this HTML file" would be wrong (F-426). Chrome and
+            // Edge run no script of 536,870,888 characters or more and say nothing about it; a copy that was
+            // cut short ends here too.
+            wirBanner('not-run', '#fef2f2', '#991b1b', [
+                'This browser could not run ' + dataFileName + ' — charts and the Asserts tab are unavailable.',
+                'The file is next to this page, but it is either too long for this browser or not whole. ' +
+                'Chrome and Edge run no file of 512 MB or more: open this report in Firefox or Safari.'
+            ]);
+            wirAssertsUnavailable('This browser could not run ' + dataFileName);
         } else {
             // A missing payload is a different failure: nothing is WRONG here, it is only
             // absent, so it keeps its own message and the page still renders what it has.

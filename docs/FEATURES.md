@@ -1339,7 +1339,7 @@ The greppable markers, one line each:
 | `WEB-INSIGHT-REPORT: NEXT - <what to do>` | stdout | enabled server asserts are declared and no server data was given: the window to export, the names, the command that adds it. The Server tab shows the same, with a CSV template, and the CI/CD JSON carries `window` and `serverData` |
 | `WEB-INSIGHT-REPORT: SKIPPED - <reason>` | stdout | `-n -t … -e -o` with the listener writing into the same `-o` folder: the run's report is already there, so JMeter's report step wrote no second one |
 | `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - <reason>` | stderr | server checks the file asked for never ran (a failed collection, coverage under the floor, a server assert that cannot run, a refused payload). The report and the client verdict are complete; the exit code is unchanged unless `webinsight.report.server.failonerror=true`, which prints this as `CONFIG ERROR` instead |
-| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), a setting whose value is ignored, a baseline that is missing or cannot be read, or server data that cannot be read and that no assert needs (a listener run writes most of these to `jmeter.log`), a path mangled by single backslashes in a properties file, or a properties file that holds text saved as UTF-16 and no setting of this report in it, or a setting lost to its file's encoding that the run has with the same value |
+| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), a setting whose value is ignored, a baseline that is missing or cannot be read, server data that cannot be read and that no assert needs, or chart data longer than Chrome and Edge run (a listener run writes most of these to `jmeter.log`), a path mangled by single backslashes in a properties file, or a properties file that holds text saved as UTF-16 and no setting of this report in it, or a setting lost to its file's encoding that the run has with the same value |
 | `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and a gate said FAIL; `-g -o` only (a listener run logs `webinsight.report.failonassert=true and a gate said FAIL — this run will exit 1` to `jmeter.log` instead) |
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as the process exits 1 over a flag, naming `webinsight.report.failonerror`, `webinsight.report.server.failonerror` or `webinsight.report.failonassert`. Not printed when a `-g -o` run exits 1 over an artifact that was not written: JMeter reports that step's failure itself |
 
@@ -1463,7 +1463,13 @@ that size the data is never held as one text, so the switch costs no more memory
   plausible-looking chart is read by nobody once the numbers below it look reasonable. A
   **missing** payload is a different case and has its own message — nothing is wrong there, only
   absent, so the page still renders what it has.
-- Missing or foreign, the rules, the server asserts and their verdicts travelled in that file, so
+- **Chrome and Edge run no `.js` file of 512 MB or more** (536,870,888 characters), and say nothing about it. That is
+  8 hours of 221 requests (measured), or about 24 hours of 70: the file grows by about 2.4 MB a request over 8 hours.
+  Firefox and Safari open such a report. Building one says so, with the file's length:
+  `WEB-INSIGHT-REPORT: WARNING - web-insight-data.js is 606,972,361 characters long, …` on the console of `jmeter -g`
+  and `build-report`, and in `jmeter.log` on a run with the listener. The page then says that this browser could not run
+  the file, not that the file is missing; it says the same of a file that was cut short while it was copied.
+- Missing, not run or foreign, the rules, the server asserts and their verdicts travelled in that file, so
   the Asserts and Server tabs and both Summary cards say **UNAVAILABLE** and why (the Summary
   server card only when the header carries a server chip), and the header's verdicts — rendered
   from the run itself — stand. The page then offers **no Download** of `report-annotations.json`:
@@ -1504,7 +1510,7 @@ of 10 build at JMeter's default 1 GB.
 | 8 h, 100 samplers (1,000,000) | 271 MB | out of memory at 1 GB; builds at 2 GB (1,833 MB) | builds at 1 GB, the heap full | 247.5 MB | 3.7 s |
 | 48 h, 10 samplers (6,000,000) | 378 MB | out of memory at 1 and 2 GB; builds at 4 GB (2,344 MB, 123 s) | out of memory at 1 GB | 182.7 MB | 2.6 s |
 | 8 h, 200 samplers (1,000,000) | | | builds at 4 GB | 487.2 MB | draws |
-| 8 h, 250 samplers (1,000,000) | | | builds at 4 GB | 607.0 MB | no chart: the page says it could not load `web-insight-data.js` |
+| 8 h, 250 samplers (1,000,000) | | | builds at 4 GB | 607.0 MB | no chart: Chrome and Edge do not run a file that long (the build and the page say so; WebKit and Firefox draw it) |
 | 8 h, 500 samplers (1,000,000) | 813 MB | out of memory at 1, 2, 4 and 6 GB | builds at 4 GB (2,673 MB) | 1,205.8 MB | the page crashes |
 | 48 h, 100 samplers (6,000,000) | 904 MB | out of memory at 1, 2, 4 and 6 GB | builds at 6 GB, the heap full | 1,481.2 MB | no chart in 300 s |
 

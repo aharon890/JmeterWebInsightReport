@@ -22,6 +22,7 @@ public final class ChartData {
 
     private final ObjectMapper mapper;
     private final Map<String, Object> data;
+    private long sidecarLength;
 
     ChartData(ObjectMapper mapper, Map<String, Object> data) {
         this.mapper = mapper;
@@ -37,7 +38,7 @@ public final class ChartData {
     public String jsonUpTo(long longest) throws IOException {
         StringWriter text = new StringWriter();
         try {
-            mapper.writeValue(new UpTo(longest, text), data);
+            mapper.writeValue(new Counted(text, longest), data);
         } catch (TooLong e) {
             return null;
         }
@@ -51,7 +52,7 @@ public final class ChartData {
      */
     public AtomicFileWriter.ContentWriter sidecar(String assignmentPrefix) {
         // Through the one sidecar writer, which writes a __proto__ key in the form the browser keeps as a key (N2)
-        return ObjectLiteralWriter.assignment(assignmentPrefix, writer -> {
+        AtomicFileWriter.ContentWriter file = ObjectLiteralWriter.assignment(assignmentPrefix, writer -> {
             // AUTO_CLOSE_TARGET must be off: writeValue would otherwise close the writer and
             // the trailing ";" would never be written (and the report would fail to parse).
             JsonGenerator generator = mapper.getFactory().createGenerator(writer);
@@ -59,43 +60,55 @@ public final class ChartData {
             mapper.writeValue(generator, data);
             generator.flush();
         });
+        return writer -> {
+            Counted counted = new Counted(writer, Long.MAX_VALUE);
+            file.writeTo(counted);
+            counted.flush();
+            sidecarLength = counted.written;
+        };
+    }
+
+    /** How many characters the file has, once {@link #sidecar} wrote it. */
+    public long sidecarLength() {
+        return sidecarLength;
     }
 
     private static final class TooLong extends IOException {
         private static final long serialVersionUID = 1L;
     }
 
-    /** Lets so many characters through and refuses the rest. */
-    private static final class UpTo extends FilterWriter {
-        private long left;
+    /** Counts the characters written, and refuses more than {@code longest}. */
+    private static final class Counted extends FilterWriter {
+        private final long longest;
+        private long written;
 
-        UpTo(long longest, Writer out) {
+        Counted(Writer out, long longest) {
             super(out);
-            this.left = longest;
+            this.longest = longest;
         }
 
-        private void take(int characters) throws TooLong {
-            left -= characters;
-            if (left < 0) {
+        private void count(int characters) throws TooLong {
+            written += characters;
+            if (written > longest) {
                 throw new TooLong();
             }
         }
 
         @Override
         public void write(int c) throws IOException {
-            take(1);
+            count(1);
             out.write(c);
         }
 
         @Override
         public void write(char[] text, int from, int length) throws IOException {
-            take(length);
+            count(length);
             out.write(text, from, length);
         }
 
         @Override
         public void write(String text, int from, int length) throws IOException {
-            take(length);
+            count(length);
             out.write(text, from, length);
         }
     }

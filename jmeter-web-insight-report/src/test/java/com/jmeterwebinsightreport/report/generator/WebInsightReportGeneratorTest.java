@@ -17,6 +17,15 @@ class WebInsightReportGeneratorTest {
 
     private static final String DEFAULT = "web-insight-report.html";
 
+    /** F-426: 8 hours of 221 requests is over it, 8 hours of 220 is not. */
+    @Test
+    void chartDataThatChromeDoesNotRunIsNamedWithItsLength() {
+        assertNull(WebInsightReportGenerator.tooLongForChrome("web-insight-data.js", 536_870_887L));
+        assertEquals("nightly-data.js is 536,870,888 characters long, and Chrome and Edge run no file of more than "
+                        + "536,870,887: this report shows no charts there and its tab can crash. Open it in Firefox or Safari.",
+                WebInsightReportGenerator.tooLongForChrome("nightly-data.js", 536_870_888L));
+    }
+
     // ---- the plain cases -----------------------------------------------------
 
     @Test

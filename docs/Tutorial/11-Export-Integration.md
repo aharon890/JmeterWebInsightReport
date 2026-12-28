@@ -746,7 +746,7 @@ reading `jmeter.log`, which by default has no Console appender at all:
 | `WEB-INSIGHT-REPORT: NEXT - <what to do>` | stdout | enabled server asserts are declared and no server data was given to this report: the window to export, the component/metric names, and the command that adds it |
 | `WEB-INSIGHT-REPORT: SKIPPED - <reason>` | stdout | `-n -t … -e -o` with the listener writing into the same `-o` folder: the run's report is already there, so the exporter wrote no second one ([Two report generation paths](#two-report-generation-paths)). A server data file the command named was not read, and the line says so |
 | `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - <reason>` | stderr | server checks the file asked for never ran — a failed collection, coverage under the floor, a server assert that cannot run, a refused payload. The report and the client verdict are complete and the exit code is unchanged |
-| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (a typo, with the nearest name), a setting whose value is ignored (`junit=yes`, a threshold that is no number, a file name that is refused, a baseline that is missing or can't be read, server data that cannot be read and that no assert needs; on `-g -o` and `build-report`, while a listener run writes most of these to `jmeter.log`), a path a properties file mangled (single backslashes), or a properties file that holds text saved as UTF-16 and no setting of this report in it, or a setting lost to its file's encoding that the run has with the same value |
+| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (a typo, with the nearest name), a setting whose value is ignored (`junit=yes`, a threshold that is no number, a file name that is refused, a baseline that is missing or can't be read, server data that cannot be read and that no assert needs, chart data longer than Chrome and Edge run; on `-g -o` and `build-report`, while a listener run writes most of these to `jmeter.log`), a path a properties file mangled (single backslashes), or a properties file that holds text saved as UTF-16 and no setting of this report in it, or a setting lost to its file's encoding that the run has with the same value |
 | `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and the client gate or a server component said FAIL. `-g -o` only; the listener writes the same fact to `jmeter.log` |
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as the process exits, naming the flag that turned this run into exit 1: `webinsight.report.failonerror`, `webinsight.report.server.failonerror` or `webinsight.report.failonassert`. Printed only when the plugin arranges the exit itself — on the listener path, for every case; on `-g -o`, for a configuration error and for `failonassert`. An artifact failure on `-g -o` (`FAILED`, or `INCOMPLETE` under `failonerror`) reaches JMeter as an export error, and JMeter exits 1 without this line |
 
@@ -1128,7 +1128,12 @@ For very large tests (chart data above the threshold, 10 MB by default):
   A **missing** payload is a different failure and keeps its own message: nothing is wrong there,
   only absent, so the page still renders what it has.
 
-  Either way the asserts, the server asserts and their verdicts were in that file. The Asserts and
+  When the file is there and the browser did not run it, the page says that instead. Chrome and Edge run no
+  `.js` file of 512 MB or more (about 8 hours of 221 requests): open the report in Firefox or Safari. The build
+  warned of it (`WEB-INSIGHT-REPORT: WARNING - web-insight-data.js is … characters long`; in `jmeter.log` on a run
+  with the listener). A file that was cut short while it was copied reads the same: copy it again.
+
+  In each case the asserts, the server asserts and their verdicts were in that file. The Asserts and
   Server tabs and the Summary's Asserts card (and its server card, on a run with a server chip in
   the header) say **UNAVAILABLE** and why, the header keeps the verdicts the
   run was judged by, and the page offers no Download of `report-annotations.json` — a file saved

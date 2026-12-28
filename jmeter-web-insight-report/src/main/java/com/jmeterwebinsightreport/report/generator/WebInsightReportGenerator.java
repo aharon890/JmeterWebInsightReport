@@ -48,6 +48,7 @@ public class WebInsightReportGenerator {
     // <script> tag rather than fetch(), so large reports still work when opened from file://.
     private static final String EXTERNAL_DATA_FILENAME = "web-insight-data.js";
     private static final String EXTERNAL_DATA_VAR = "window.__WIR_DATA__=";
+    static final long LONGEST_SCRIPT_IN_CHROME = 536_870_887L;
 
     /**
      * How long to wait for the directory lock before publishing without it.
@@ -389,6 +390,10 @@ public class WebInsightReportGenerator {
             if (useExternalData) {
                 publication.stage(artifacts.file(ReportArtifacts.Kind.DATA), chartData.sidecar(EXTERNAL_DATA_VAR));
                 artifacts.written(ReportArtifacts.Kind.DATA);
+                String tooLong = tooLongForChrome(artifacts.filename(ReportArtifacts.Kind.DATA), chartData.sidecarLength());
+                if (tooLong != null) {
+                    configuration.getIgnoredValues().accept(tooLong);
+                }
             }
 
             publication.stage(outputFile, html);
@@ -414,6 +419,18 @@ public class WebInsightReportGenerator {
         }
 
         return artifacts;
+    }
+
+    /**
+     * What to tell the tester about chart data that Chrome and Edge do not run (F-426), or null when they do. Measured in
+     * Chromium 145: a script of 536,870,887 characters runs, one more and it is passed over in silence; at about twice
+     * that the tab crashes. Firefox 146 and WebKit 26 run it.
+     */
+    static String tooLongForChrome(String filename, long characters) {
+        return characters <= LONGEST_SCRIPT_IN_CHROME ? null : String.format(Locale.ROOT,
+                "%s is %,d characters long, and Chrome and Edge run no file of more than %,d: this report shows no "
+                        + "charts there and its tab can crash. Open it in Firefox or Safari.",
+                filename, characters, LONGEST_SCRIPT_IN_CHROME);
     }
 
     /**
