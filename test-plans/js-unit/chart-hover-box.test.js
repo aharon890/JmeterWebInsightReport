@@ -26,8 +26,9 @@ test('F-738: every element ECharts draws in is a level of its own, so no box lea
 /** A hover box's element with a text of `lines` lines of 20 px in a chart that has room for 384 px. */
 function box(lines) {
     const attributes = {};
-    return { style: { pointerEvents: 'auto' }, scrollTop: 0, scrollHeight: lines * 20, clientHeight: Math.min(lines * 20, 384),
-        getAttribute: (k) => (k in attributes ? attributes[k] : null), setAttribute: (k, v) => { attributes[k] = String(v); } };
+    return { style: { pointerEvents: 'none' }, scrollTop: 0, scrollHeight: lines * 20, clientHeight: Math.min(lines * 20, 384),
+        getAttribute: (k) => (k in attributes ? attributes[k] : null), setAttribute: (k, v) => { attributes[k] = String(v); },
+        removeAttribute: (k) => { delete attributes[k]; } };
 }
 const linesAt = (time) => [{ axisValue: time, seriesIndex: 0, dataIndex: 3 }];
 
@@ -44,11 +45,11 @@ test('F-742: every chart\'s box is kept inside its chart, the charts of a row an
     page.initDetailChart('bytes', 'Login', 'row-2');
     const loose = page.chartInstances.filter((chart) => {
         const tip = chart.getOption().tooltip[0];
-        return !(tip.confine === true && tip.enterable === true && tip.className === 'wir-hover-box');
+        return !(tip.confine === true && !tip.enterable && tip.className === 'wir-hover-box');
     });
     assert.strictEqual(page.chartInstances.length, 12);
-    assert.strictEqual(loose.length, 0, loose.length + ' of 12 charts have a box that can leave the chart');
-    assert.ok(/\.wir-hover-box\s*\{[^}]*max-height:[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior:\s*contain;/.test(read('css/report.css')),
+    assert.strictEqual(loose.length, 0, loose.length + ' of 12 charts have a box that can leave the chart, or that takes the mouse from it');
+    assert.ok(/\.wir-hover-box\s*\{[^}]*max-height:[^}]*overflow-y:\s*auto;/.test(read('css/report.css')),
         'report.css gives the box no height to scroll in');
     assert.strictEqual(page.chart('heatmap-chart').getOption().tooltip[0].position([0, 0], linesAt(1), box(3)), 'top', 'the heatmap\'s box stays above its cell');
 });
@@ -61,13 +62,47 @@ test('F-742: a Server chart\'s box, which hangs on the page, is no higher than i
     }
 });
 
-test('F-742: a list that has to scroll takes the mouse, a short one lets it through to the chart', () => {
+test('F-742: a list that has to scroll says how, a short one says nothing, and both let the mouse through to the chart', () => {
     const tip = {};
     chartPage(runOf(0, 2, {})).keepHoverBoxInChart(tip);
     const short = box(6), long = box(42);
     assert.strictEqual(tip.position([0, 0], linesAt(1), short), undefined, 'ECharts places it beside the pointer');
     tip.position([0, 0], linesAt(1), long);
-    assert.deepStrictEqual([short.style.pointerEvents, long.style.pointerEvents], ['none', 'auto']);
+    const says = (b) => b.getAttribute('data-wir-scrolls') !== null;
+    assert.deepStrictEqual([says(short), says(long)], [false, true]);
+    assert.deepStrictEqual([short.style.pointerEvents, long.style.pointerEvents], ['none', 'none']);
+    long.scrollHeight = long.clientHeight;   // the same element with a shorter list
+    tip.position([0, 0], linesAt(2), long);
+    assert.strictEqual(says(long), false);
+    assert.ok(/\.wir-hover-box\[data-wir-scrolls\]::after\s*\{[^}]*content:\s*'Shift \+ wheel scrolls this list';/.test(read('css/report.css')),
+        'report.css says nothing about Shift and the wheel');
+});
+
+test('F-742: Shift and the wheel scroll a long list; the wheel alone, a short list and a closed box leave it to the chart', () => {
+    const page = chartPage(runOf(0, 2, {}));
+    const listeners = [];
+    const el = { addEventListener: (type, fn, options) => listeners.push({ type, fn, options }) };
+    const chart = {};
+    page.echarts.getInstanceByDom = (asked) => (asked === el ? chart : null);
+    page.scrollBoxWithShift(el);
+    page.scrollBoxWithShift(el);   // the chart drawn anew in the same element
+    assert.deepStrictEqual(listeners.map((l) => [l.type, l.options.capture, l.options.passive]), [['wheel', true, false]]);
+    const wheel = (event) => {
+        let taken = 0;
+        listeners[0].fn({ deltaX: 0, deltaY: 0, preventDefault: () => taken++, stopPropagation: () => taken++, ...event });
+        return taken;
+    };
+    assert.strictEqual(wheel({ shiftKey: true, deltaY: 100 }), 0, 'no box yet');
+    chart.__wirHoverBox = box(42);
+    assert.strictEqual(wheel({ deltaY: 100 }), 0, 'the wheel alone zooms');
+    assert.strictEqual(chart.__wirHoverBox.scrollTop, 0);
+    assert.strictEqual(wheel({ shiftKey: true, deltaY: 100 }), 2);
+    assert.strictEqual(wheel({ shiftKey: true, deltaX: 50 }), 2, 'a browser that turns the wheel sideways with Shift');
+    assert.strictEqual(chart.__wirHoverBox.scrollTop, 150);
+    chart.__wirHoverBox.style.visibility = 'hidden';
+    assert.strictEqual(wheel({ shiftKey: true, deltaY: 100 }), 0, 'a closed box');
+    chart.__wirHoverBox = box(6);
+    assert.strictEqual(wheel({ shiftKey: true, deltaY: 100 }), 0, 'a short list');
 });
 
 test('F-742: a list scrolled down starts at its top again at another time, and stays where it is at the same one', () => {
@@ -150,6 +185,9 @@ function twoCharts() {
         for (const what of ['datazoom', 'hidetip', 'showtip']) {
             page.chart(id).on(what, (e) => asked.push({ id, what, x: e.x, y: e.y }));
         }
+        // ECharts opens a box for a movement of the mouse, but not outside a browser: here it is the movement that is seen
+        const mouse = page.chart(id).getZr().handler;
+        mouse.dispatch = (what, e) => asked.push({ id, what, x: e.zrX, y: e.zrY });
     }
     return { page, asked, seen: (id, what) => asked.filter((a) => a.id === id && a.what === what) };
 }
@@ -163,19 +201,20 @@ test('F-723: a zoom with the mouse at rest closes the old box on every chart, th
     chart.dispatchAction({ type: 'dataZoom', start: 30, end: 50 });
     assert.ok(seen('response-time-chart', 'hidetip').length >= 2 && seen('throughput-chart', 'hidetip').length >= 2, 'a box was left to open again');
     await settled();
-    assert.deepStrictEqual(seen('response-time-chart', 'showtip').map((a) => [a.x, a.y]), [[400, 150]]);
-    assert.strictEqual(asked[asked.length - 1].what, 'showtip', 'asked before the other chart had followed');
-    assert.strictEqual(seen('throughput-chart', 'showtip').length, 0, 'the other chart was asked for the same pixel');
+    assert.deepStrictEqual(seen('response-time-chart', 'mousemove').map((a) => [a.x, a.y]), [[400, 150]]);
+    assert.strictEqual(asked[asked.length - 1].what, 'mousemove', 'asked before the other chart had followed');
+    assert.strictEqual(seen('throughput-chart', 'mousemove').length, 0, 'the other chart was asked for the same pixel');
+    assert.strictEqual(asked.filter((a) => a.what === 'showtip').length, 0, 'the action showTip closes the linked charts\' boxes');
 });
 
 test('F-723: with the mouse on no chart a zoom opens no box', async () => {
-    const { page, seen } = twoCharts();
+    const { page, asked } = twoCharts();
     page.chart('response-time-chart').getZr().trigger('mousemove', { offsetX: 400, offsetY: 150 });
     page.chart('response-time-chart').getZr().trigger('globalout', {});
     page.resetTimeRange();
     page.chart('throughput-chart').dispatchAction({ type: 'dataZoom', start: 20, end: 60 });
     await settled();
-    assert.strictEqual(seen('response-time-chart', 'showtip').length + seen('throughput-chart', 'showtip').length, 0);
+    assert.deepStrictEqual(asked.filter((e) => e.what === 'showtip' || e.what === 'mousemove'), []);
 });
 
 run(tests);

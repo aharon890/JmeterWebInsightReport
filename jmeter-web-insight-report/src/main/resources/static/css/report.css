@@ -859,7 +859,19 @@ sup.delta-neutral { color: var(--color-text-secondary); }
 .wir-hover-box {
     max-height: calc(100% - 16px);
     overflow-y: auto;
-    overscroll-behavior: contain;
+}
+
+/* The list is longer than the box: how to read on, at the box's foot whatever part of the list is shown */
+.wir-hover-box[data-wir-scrolls]::after {
+    content: 'Shift + wheel scrolls this list';
+    position: sticky;
+    bottom: -10px;
+    display: block;
+    margin: 4px -10px -10px;
+    padding: 3px 10px;
+    background: inherit;
+    border-top: 1px solid var(--color-border);
+    font-size: 11px;
 }
 
 body > .wir-hover-box {

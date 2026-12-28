@@ -13,16 +13,21 @@ import { loadClean, switchTab } from './helpers';
 
 const TIMELINE = ['response-time-chart', 'throughput-chart', 'error-rate-chart', 'bytes-throughput-chart'];
 
-/** The report with `count` samplers more, each a copy of its first one, every chart drawn anew. */
+/** The report with `count` samplers more, each a copy of its first one, every chart drawn anew. The first one did not run in
+ *  every second, and a box leaves such a request out: the copies have a value in each, so the box is as long everywhere. */
 async function withSamplers(page: Page, count: number): Promise<void> {
   await page.evaluate((n) => {
     const w = window as any;
     const d = w.globalChartData;
     const from = d.samplers[0].name;
+    const filled = (v: any): any => Array.isArray(v) && v.length === d.timestamps.length
+      ? v.map((x: any) => (x == null ? v.find((y: any) => y != null) : x))
+      : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, filled(x)])) : v;
+    const everySecond = filled(d.perSamplerSeries[from]);
     for (let i = 1; i <= n; i++) {
       const name = String(i).padStart(3, '0') + ' Request';
       d.samplers.push({ ...d.samplers[0], name });
-      d.perSamplerSeries[name] = d.perSamplerSeries[from];
+      d.perSamplerSeries[name] = everySecond;
       if (d.heatmapData && d.heatmapData.perSampler) d.heatmapData.perSampler[name] = d.heatmapData.perSampler[from];
       if (d.baseline && d.baseline.perSamplerSeries) d.baseline.perSamplerSeries[name] = d.baseline.perSamplerSeries[from];
       w.samplerVisibility[name] = true;
@@ -56,7 +61,7 @@ async function boxes(page: Page): Promise<Box[]> {
       const r = el.getBoundingClientRect();
       const c = el.parentElement!.getBoundingClientRect();
       let covered = 0;
-      for (let y = Math.max(r.top, 0) + 8; y < Math.min(r.bottom, window.innerHeight); y += 18) {
+      for (let y = Math.max(r.top, 0) + 8; y < Math.min(r.bottom - 2, window.innerHeight); y += 18) {
         const top = document.elementFromPoint(r.left + r.width / 2, y);
         if (top && top !== el && !el.contains(top)) covered++;
       }
@@ -90,28 +95,28 @@ test.describe('F-742: with many samplers', () => {
     });
   }
 
-  test('a list too long for its chart scrolls under the wheel, starts at its top at another time, and a short one lets the mouse through', async ({ page }) => {
+  test('a list too long for its chart scrolls with Shift and the wheel, says so, starts at its top at another time, and lets the mouse through', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await loadClean(page, 'E02');
     await switchTab(page, 'timeline');
     const mouse = () => page.evaluate((sel) => {
       const b = document.querySelector(sel) as HTMLElement;
       return { takes: getComputedStyle(b).pointerEvents, at: b.scrollTop, scrolls: b.scrollHeight > b.clientHeight + 1,
-        cutSideways: b.scrollWidth > b.clientWidth + 1 };
+        cutSideways: b.scrollWidth > b.clientWidth + 1, says: getComputedStyle(b, '::after').content };
     }, '#response-time-chart > .wir-hover-box');
     await page.locator('#response-time-chart').evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await pointAt(page, 'response-time-chart', 0.4, 0.5);
-    expect(await mouse(), 'a few samplers').toEqual({ takes: 'none', at: 0, scrolls: false, cutSideways: false });
+    expect(await mouse(), 'a few samplers').toEqual({ takes: 'none', at: 0, scrolls: false, cutSideways: false, says: 'none' });
 
     await withSamplers(page, 38);
     await pointAt(page, 'response-time-chart', 0.4, 0.5);
-    expect(await mouse(), '38 more').toEqual({ takes: 'auto', at: 0, scrolls: true, cutSideways: false });
-    const box = own(await boxes(page), 'response-time-chart')!;
+    expect(await mouse(), '38 more').toEqual({ takes: 'none', at: 0, scrolls: true, cutSideways: false, says: '"Shift + wheel scrolls this list"' });
     const zoom = () => page.evaluate(() => (window as any).echarts.getInstanceByDom(document.getElementById('response-time-chart')).getOption().dataZoom[0].end);
     const before = await zoom();
     const scrolled = await page.evaluate(() => window.scrollY);
-    await page.mouse.move(box.left + 60, box.top + 60, { steps: 4 });
+    await page.keyboard.down('Shift');
     for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 200);
+    await page.keyboard.up('Shift');
     await page.waitForTimeout(300);
     const end = await page.evaluate(() => {
       const b = document.querySelector('#response-time-chart > .wir-hover-box') as HTMLElement;
@@ -119,11 +124,37 @@ test.describe('F-742: with many samplers', () => {
     });
     expect(end.last, 'px left under the last line').toBeLessThanOrEqual(1);
     expect(end.page, 'the page scrolled along').toBe(scrolled);
-    expect(await zoom(), 'the wheel zoomed the chart under the box').toBe(before);
+    expect(await zoom(), 'Shift and the wheel zoomed the chart').toBe(before);
 
-    await pointAt(page, 'response-time-chart', 0.1, 0.9);
+    await pointAt(page, 'response-time-chart', 0.2, 0.5);
     expect((await mouse()).at, 'the list at another time').toBe(0);
   });
+
+  // A long box took the mouse: a hand moving on at an ordinary speed ran into it, and it kept the time it had
+  for (const [way, from] of [['right', 0.35], ['left', 0.85]] as const) {
+    test(`a hand moving ${way} over the chart gets the box of the time it stops at, however long the list is`, async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await loadClean(page, 'E02');
+      await switchTab(page, 'timeline');
+      await withSamplers(page, 38);
+      await page.locator('#response-time-chart').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      const time = async () => own(await boxes(page), 'response-time-chart')?.text.trim().split('\n')[0];
+      await pointAt(page, 'response-time-chart', 0.6, 0.5);
+      const there = await time();
+      expect(there, 'the box of the point').toMatch(/^\d\d:\d\d:\d\d/);
+      await page.mouse.move(2, 2);
+      await page.waitForTimeout(700);
+      await pointAt(page, 'response-time-chart', from, 0.5);
+      expect(await time(), 'where the hand starts').not.toBe(there);
+      const chart = (await page.locator('#response-time-chart').boundingBox())!;
+      for (let i = 1; i <= 20; i++) {
+        await page.mouse.move(chart.x + chart.width * (from + (0.6 - from) * i / 20), chart.y + chart.height * 0.5);
+        await page.waitForTimeout(15);
+      }
+      await page.waitForTimeout(700);
+      expect(await time(), 'where it stops').toBe(there);
+    });
+  }
 
   test('the Server tab: 20 instances, the box inside its chart and the window, and the board does not cut it', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -186,7 +217,8 @@ test.describe('F-755: a Server chart with long names', () => {
 });
 
 test.describe('F-723: a zoom with the mouse at rest', () => {
-  /** The first line of each chart's box, and the time of the point nearest to the mouse. */
+  /** The time each chart's box begins with (the run's own time may follow it in brackets), and the time of the point nearest
+   *  to the mouse. */
   const read = (page: Page, x: number) => page.evaluate((px) => {
     const w = window as any;
     const chart = w.echarts.getInstanceByDom(document.getElementById('response-time-chart'));
@@ -196,7 +228,7 @@ test.describe('F-723: a zoom with the mouse at rest', () => {
       .reduce((a: number, b: number) => (Math.abs(b - at) < Math.abs(a - at) ? b : a));
     const time = (id: string) => {
       const box = document.querySelector('#' + id + ' > .wir-hover-box') as HTMLElement | null;
-      return box && getComputedStyle(box).visibility !== 'hidden' ? box.innerText.split('\n')[0] : 'no box';
+      return box && getComputedStyle(box).visibility !== 'hidden' ? box.innerText.trim().split(/\s/)[0] : 'no box';
     };
     return { under: w.formatTime(new Date(near)), own: time('response-time-chart'), linked: time('throughput-chart') };
   }, x);

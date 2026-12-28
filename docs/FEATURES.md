@@ -39,7 +39,7 @@ The time-series charts support:
   a dot, as JMeter's charts draw it. A chart with more than 10,000 such points has no dots: choose a wider Granularity,
   which joins them
 - **Hover tooltips** — exact values at any data point; a series with no value at that time is left out. The box stays inside
-  its chart; a list too long for it scrolls: move the mouse into the box and turn the wheel
+  its chart; a list too long for it scrolls with Shift and the mouse wheel, and says so
 - **Zoom** — mouse wheel over the chart to zoom into a time range
 - **Pan** — click-drag a zoomed chart to scroll the view without losing zoom level
 - **Time range slider** — draggable slider at the bottom of each chart, except the charts of an opened Samplers or

@@ -723,15 +723,15 @@ function withPlainTooltips(option, chart) {
  * samplers 7 of a box's 22 rows stood above the window, and the linked charts' boxes lay on 3 more (F-742).
  *
  * ECharts asks `position` each time it places the box, once the text is in it. That is when a list at another time goes
- * back to its top, and when a list that has to scroll takes the mouse; any other lets it through to the chart, as before,
- * or a hand moving right would run into the box and leave the chart.
+ * back to its top, and when the box says that its list scrolls (report.css). Every box lets the mouse through to the
+ * chart: a hand moving on would run into one that took it, and the box would keep the time it had. So Shift and the
+ * wheel scroll the list from the chart (scrollBoxWithShift); the wheel alone zooms.
  */
 function keepHoverBoxInChart(tip, chart) {
     if (tip.className === 'wir-hover-box') return;
     var place = tip.position;
     tip.className = 'wir-hover-box';
     tip.confine = true;
-    tip.enterable = true;
     tip.position = function (point, params, box) {
         var p = Array.isArray(params) ? params[0] : params;
         var at = p && (p.axisValue !== undefined ? String(p.axisValue) : [p.componentType, p.seriesIndex, p.dataIndex, p.name].join());
@@ -740,9 +740,24 @@ function keepHoverBoxInChart(tip, chart) {
             box.scrollTop = 0;
         }
         if (chart) chart.__wirHoverBox = box;   // the keyboard's user is read what is in it (boxInWords)
-        box.style.pointerEvents = box.scrollHeight > box.clientHeight ? 'auto' : 'none';
+        box.removeAttribute('data-wir-scrolls');   // its line takes room: a list is measured without it
+        if (box.scrollHeight > box.clientHeight) box.setAttribute('data-wir-scrolls', '');
         return typeof place === 'function' ? place.apply(this, arguments) : place;   // undefined: beside the pointer
     };
+}
+
+/** Shift and the wheel over a chart scroll its hover box, when the list in it is longer than the box. */
+function scrollBoxWithShift(el) {
+    if (el.__wirScrollsBox) return;   // a chart drawn anew stands in the same element
+    el.__wirScrollsBox = true;
+    el.addEventListener('wheel', function (e) {
+        var chart = e.shiftKey && echarts.getInstanceByDom(el);
+        var box = chart && chart.__wirHoverBox;
+        if (!box || box.style.visibility === 'hidden' || box.scrollHeight <= box.clientHeight) return;
+        box.scrollTop += e.deltaY || e.deltaX;   // with Shift some browsers turn the wheel sideways
+        e.preventDefault();
+        e.stopPropagation();
+    }, { capture: true, passive: false });
 }
 
 /* ECharts places a time axis's ticks in the browser's zone and writes its own date text (a crosshair's
@@ -784,6 +799,7 @@ function createChart(el) {
     if (isDarkTheme()) chart.setOption({ backgroundColor: 'transparent' });
     linkByTime(chart);
     askAgainAfterZoom(chart);
+    scrollBoxWithShift(el);
     HANDLE_REDRAW_EVENTS.forEach(function (name) { chart.on(name, function () { nameChart(chart); }); });
     chart.group = unlinkedChartGroup;   // overRunTime links a chart over the run, createServerChart a Server tab's
     chartInstances.push(chart);
@@ -4311,9 +4327,11 @@ function zoomFromLinkedChart(from, chart) {
 /* The chart under the mouse and the place on it, { chart, x, y }; null when the mouse is on none. */
 var underMouse = null;
 
+/* As a movement of the mouse there asks it, so the linked charts' boxes open too: ECharts closes those for the action
+   showTip, which it takes for one chart's alone. */
 var askUnderMouse = debounce(function () {
     if (!underMouse || underMouse.chart.isDisposed()) return;
-    underMouse.chart.dispatchAction({ type: 'showTip', x: underMouse.x, y: underMouse.y });
+    underMouse.chart.getZr().handler.dispatch('mousemove', { zrX: underMouse.x, zrY: underMouse.y });
 }, 0);
 
 /**
@@ -4564,7 +4582,7 @@ function pointAtValue(chart, at) {
     return boxInWords(chart.__wirHoverBox);
 }
 
-/** Page Up and Page Down scroll a hover box that is longer than its chart, as the wheel does; any other leaves them to the page. */
+/** Page Up and Page Down scroll a hover box that is longer than its chart, as Shift and the wheel do; any other leaves them to the page. */
 function scrollBox(box, way) {
     if (!box || box.scrollHeight <= box.clientHeight) return null;
     box.scrollTop += way * box.clientHeight * 0.9;
