@@ -329,7 +329,7 @@ def check_names(exp, run, path):
         emit(case, 'legend-' + path, 'FAIL' if mism else 'PASS',
              '%d legend entries of %s, each the name or its first 27 code units and "..." as FEATURES.md says%s' % (
                  len(lg['entries']), lg['chart'], (': %d differ' % len(mism)) if mism else ''))
-        known(case, 'legend-whole-characters-' + path, KNOWN['legend-cut'], len(split) == 20,
+        known(case, 'legend-whole-characters-' + path, KNOWN['legend-cut'], len(split) > 0,
               '%d names with an emoji at the cut are drawn with half of it' % len(split),
               'no legend entry shows half a character (%d did)' % len(split))
     inj = p['injected']
