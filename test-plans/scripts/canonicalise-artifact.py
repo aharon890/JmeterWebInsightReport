@@ -3,8 +3,8 @@
 
 What is dropped, and why each one:
 
-  runId          a fingerprint of the run, designed to change. Its contract is "same JTL =>
-                 same runId; distinct executions => distinct runId" -- pinning it would assert
+  runId          a fingerprint of the run, designed to change. Its contract is "same JTL and same
+                 title => same runId; distinct executions => distinct runId" -- pinning it would assert
                  that a value built to change never changes, which is the opposite of the
                  contract. It is the one field that MUST be excluded from any such comparison.
   generatedAt    wall clock.

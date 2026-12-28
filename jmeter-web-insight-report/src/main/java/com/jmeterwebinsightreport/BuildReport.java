@@ -7,6 +7,7 @@ import com.jmeterwebinsightreport.report.exporter.ReportRebuild;
 import com.jmeterwebinsightreport.report.generator.ExitPolicy;
 import com.jmeterwebinsightreport.report.generator.NonZeroExit;
 import com.jmeterwebinsightreport.report.generator.PropertyCheck;
+import com.jmeterwebinsightreport.report.generator.PropertyFiles;
 import com.jmeterwebinsightreport.report.generator.ReportArtifacts;
 import com.jmeterwebinsightreport.report.generator.ReportConfiguration;
 
@@ -90,7 +91,8 @@ public final class BuildReport {
         // The console is all there is here: no log beside it, so each is said once
         Consumer<String> ignored = PropertyCheck.ignoredValues(err, null);
 
-        String propertyError = PropertyCheck.emit(PropertyCheck.check(settings, o.fromTheCommandLine().keySet()), err, null);
+        String propertyError = PropertyCheck.emit(PropertyCheck.check(settings, o.fromTheCommandLine().keySet(),
+                () -> PropertyFiles.of(o.propertiesFile, StandardCharsets.UTF_8)), err, null);
         settingsThatDoNothingHere(o, settings).forEach(ignored);
         boolean failOnError = ExitPolicy.failOnError(props.apply(NonZeroExit.FAIL_ON_ERROR), ignored);
         boolean failOnServerError = ExitPolicy.failOnServerError(props.apply(NonZeroExit.FAIL_ON_SERVER_ERROR), ignored);

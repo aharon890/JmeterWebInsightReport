@@ -47,6 +47,12 @@ class PropertyCheckTest {
 
     /** The same, with settings the run was given another way: -J, or --property. */
     private static List<PropertyCheck.Problem> checkFileBeside(java.util.Properties given, byte[]... parts) throws Exception {
+        return checkFileBeside(given, true, parts);
+    }
+
+    /** And with a file that is there to be read again, or not. */
+    private static List<PropertyCheck.Problem> checkFileBeside(java.util.Properties given, boolean found, byte[]... parts)
+            throws Exception {
         java.io.ByteArrayOutputStream file = new java.io.ByteArrayOutputStream();
         for (byte[] part : parts) {
             file.write(part);
@@ -58,11 +64,17 @@ class PropertyCheckTest {
         buildReport.load(new java.io.InputStreamReader(new java.io.ByteArrayInputStream(file.toByteArray()),
                 java.nio.charset.StandardCharsets.UTF_8));
         buildReport.putAll(given);
-        List<PropertyCheck.Problem> said = PropertyCheck.check(jmeter);
-        assertEquals(said.toString(), PropertyCheck.check(buildReport).toString());
+        List<PropertyCheck.Problem> said = PropertyCheck.check(jmeter, () -> again(file.toByteArray(), ISO, found));
+        assertEquals(said.toString(), PropertyCheck.check(buildReport,
+                () -> again(file.toByteArray(), java.nio.charset.StandardCharsets.UTF_8, found)).toString());
         return said;
     }
 
+    private static PropertyFiles again(byte[] file, java.nio.charset.Charset charset, boolean found) {
+        return found ? new PropertyFiles(List.of(new String(file, charset)), List.of()) : PropertyFiles.UNKNOWN;
+    }
+
+    private static final java.nio.charset.Charset ISO = java.nio.charset.StandardCharsets.ISO_8859_1;
     private static final java.nio.charset.Charset ASCII = java.nio.charset.StandardCharsets.US_ASCII;
     private static final java.nio.charset.Charset LE = java.nio.charset.StandardCharsets.UTF_16LE;
     private static final java.nio.charset.Charset BE = java.nio.charset.StandardCharsets.UTF_16BE;
@@ -76,7 +88,8 @@ class PropertyCheckTest {
         assertFalse(p.message().contains("not-a-secret"), "a value may be a secret: " + p.message());
         assertFalse(p.message().indexOf('\0') >= 0, p.message());
         assertTrue(p.message().endsWith("Set-Content -Encoding ascii in PowerShell, ANSI in Notepad, UTF-8 without BOM in an"
-                + " editor that offers it"), p.message());
+                + " editor that offers it. Write a letter that is not plain English as \\u and its number, such as \\u00DC for"
+                + " a U with two dots: typed as it is, it can be lost"), p.message());
     }
 
     /**
@@ -136,15 +149,149 @@ class PropertyCheckTest {
                 + " properties file is saved as UTF-8 with a byte order mark", marked.get(0));
     }
 
+    private static final String INDENTED = "  webinsight.report.annotations = not-a-secret.json\r\n"
+            + "\twebinsight.report.failonassert=true\r\n";
+
     /**
-     * Where the lost name left no trace - an indented line that is not the first, whose empty name the next line end
-     * takes over - the file still shows that UTF-16 is in it. Said, and no error: whose settings that text holds nobody
-     * can tell, and a comment that {@code >>} added to a good file looks the same.
+     * Java gives every indented line of UTF-16 the same empty name, and each overwrites the last: of these files it keeps
+     * one setting or none. Read again, each file names them all.
      */
     @Test
+    void theIndentedSettingsOfAFileInUtf16AreAllNamed() throws Exception {
+        String two = "2 settings never reached the plugin: webinsight.report.annotations, webinsight.report.failonassert."
+                + " Their properties file holds text saved as UTF-16";
+        for (String before : new String[] {"", "summariser.name=nightly\r\n", "    # the settings of the night\r\n", "\r\n"}) {
+            for (String after : new String[] {"", "\r\n", "summariser.name=nightly\r\n"}) {
+                String text = before + INDENTED + after;
+                for (byte[][] file : new byte[][][] {{LE_MARK, text.getBytes(LE)}, {BE_MARK, text.getBytes(BE)},
+                        {"jmeter.x=1\r\n".getBytes(ASCII), text.getBytes(LE)}}) {
+                    List<PropertyCheck.Problem> p = checkFile(file);
+                    assertEquals(1, p.size(), text + p);
+                    assertSaid(PropertyCheck.Severity.ERROR, two, p.get(0));
+                }
+            }
+        }
+        // One of them in a value: the added text begins behind it
+        List<PropertyCheck.Problem> added = checkFile("jmeter.x=1".getBytes(ASCII), INDENTED.getBytes(LE));
+        assertEquals(1, added.size(), added.toString());
+        assertSaid(PropertyCheck.Severity.ERROR, two, added.get(0));
+    }
+
+    /** A gate switched on again on an indented line, behind an older "false": nothing was said of it but a WARNING. */
+    @Test
+    void theValueOfAnIndentedSettingIsComparedToo() throws Exception {
+        java.util.Properties given = new java.util.Properties();
+        given.setProperty(FAIL_ON_ASSERT, "false");
+        List<PropertyCheck.Problem> p = checkFileBeside(given, LE_MARK, ("# run\r\n  " + FAIL_ON_ASSERT + "=true\r\n").getBytes(LE));
+        assertEquals(1, p.size(), p.toString());
+        assertSaid(PropertyCheck.Severity.ERROR, FAIL_ON_ASSERT + " stands twice with different values", p.get(0));
+        given.setProperty(FAIL_ON_ASSERT, "true");
+        p = checkFileBeside(given, LE_MARK, ("# run\r\n  " + FAIL_ON_ASSERT + "=true\r\n").getBytes(LE));
+        assertEquals(1, p.size(), p.toString());
+        assertSaid(PropertyCheck.Severity.WARNING, FAIL_ON_ASSERT + " has the same value in the run", p.get(0));
+        // Java takes the backslashes of a Windows path out of UTF-16, so the same path looked like another one
+        given.setProperty("webinsight.report.annotations", "C:\\runs\\rules.json");
+        for (String path : new String[] {"C:\\\\runs\\\\rules.json", "C\\:\\\\runs\\\\rules.json"}) {
+            p = checkFileBeside(given, LE_MARK, ("webinsight.report.annotations=" + path + "\r\n").getBytes(LE));
+            assertEquals(1, p.size(), p.toString());
+            assertSaid(PropertyCheck.Severity.WARNING, "webinsight.report.annotations has the same value in the run", p.get(0));
+        }
+        // A backslash and a u that Java can't read as a letter is no reason to stop
+        p = checkFile(LE_MARK, "  webinsight.report.annotations=C:\\users\\rules.json\r\n\r\n".getBytes(LE));
+        assertEquals(1, p.size(), p.toString());
+        assertSaid(PropertyCheck.Severity.ERROR, "1 setting never reached the plugin: webinsight.report.annotations. Its", p.get(0));
+    }
+
+    /**
+     * Where the file is not there to be read again, nobody can tell what stood on its indented lines: a CONFIG ERROR,
+     * beside what is known, because a WARNING would let a gate that was lost end with 0.
+     */
+    @Test
+    void aFileInUtf16ThatIsNotFoundAgainIsAConfigError() throws Exception {
+        String notFound = "nobody can tell which settings of this report a properties file of this run held: it was saved as"
+                + " UTF-16 when it was read, and it is gone or changed now";
+        for (String text : new String[] {"# run\r\n" + INDENTED, "summariser.name=nightly\r\n", "\r\n"}) {
+            List<PropertyCheck.Problem> p = checkFileBeside(new java.util.Properties(), false, LE_MARK, text.getBytes(LE));
+            assertEquals(1, p.size(), p.toString());
+            assertSaid(PropertyCheck.Severity.ERROR, notFound, p.get(0));
+        }
+        List<PropertyCheck.Problem> p = checkFileBeside(new java.util.Properties(), false, LE_MARK, INDENTED.getBytes(LE));
+        assertEquals(2, p.size(), p.toString());
+        assertSaid(PropertyCheck.Severity.ERROR, "1 setting never reached the plugin: webinsight.report.annotations. Its", p.get(0));
+        assertSaid(PropertyCheck.Severity.ERROR, notFound, p.get(1));
+        // Every file was found and none is in UTF-16: it was changed since, and is not the one that was read
+        java.util.Properties jmeter = new java.util.Properties();
+        jmeter.setProperty("\0", "");
+        p = PropertyCheck.check(jmeter, () -> new PropertyFiles(List.of("webinsight.report.junit=true"), List.of()));
+        assertEquals(1, p.size(), p.toString());
+        assertSaid(PropertyCheck.Severity.ERROR, notFound, p.get(0));
+        // One of them is in UTF-16, without a setting: that explains what was read. Another one that is not there may never
+        // have been, so it stops no run
+        p = PropertyCheck.check(jmeter, () -> new PropertyFiles(List.of("a\0=\0b\0"), List.of("gone.properties")));
+        assertEquals(1, p.size(), p.toString());
+        assertSaid(PropertyCheck.Severity.WARNING, "a properties file of this run holds text saved as UTF-16", p.get(0));
+        // The files are looked for only where a file is spoiled
+        assertTrue(PropertyCheck.check(new java.util.Properties(), () -> {
+            throw new AssertionError("no file is spoiled");
+        }).isEmpty());
+    }
+
+    /** A line that ends in a backslash goes on in the next one, the first line behind a mark too. */
+    @Test
+    void theFirstSettingBehindAMarkIsReadWithTheLinesThatContinueIt() throws Exception {
+        java.util.Properties given = new java.util.Properties();
+        given.setProperty("webinsight.report.title", "Nightly run");
+        for (String text : new String[] {"webinsight.report.title=Nightly run\r\n", "webinsight.report.title=Nightly \\\r\n    run\r\n",
+                "webinsight.report.title=Nightly \\\n  \\\nrun\nwebinsight.report.junit=true", "webinsight.report.title=Night\\\rly run\r"}) {
+            List<PropertyCheck.Problem> p = checkFileBeside(given, UTF8_MARK, text.getBytes(ASCII));
+            assertEquals(1, p.size(), text + p);
+            assertSaid(PropertyCheck.Severity.WARNING, "webinsight.report.title has the same value in the run", p.get(0));
+        }
+        // A backslash of its own ends no line, and the line after it was read
+        List<PropertyCheck.Problem> p = checkFile(UTF8_MARK, "webinsight.report.baseline=C:\\\\\r\nwebinsight.report.junit=true".getBytes(ASCII));
+        assertEquals(1, p.size(), p.toString());
+        assertSaid(PropertyCheck.Severity.ERROR, "1 setting never reached the plugin: webinsight.report.baseline. Its", p.get(0));
+        // Behind a mark Java takes a comment for a name, so the line it "continues" in is lost
+        p = checkFile(UTF8_MARK, "# in C:\\runs\\\r\nwebinsight.report.junit=true".getBytes(ASCII));
+        assertEquals(1, p.size(), p.toString());
+        assertSaid(PropertyCheck.Severity.ERROR, "1 setting never reached the plugin: webinsight.report.junit. Its", p.get(0));
+    }
+
+    /** A backslash before the sign that ends a name makes the value a part of it: not of the name that is said. */
+    @Test
+    void aValueThatIsPartOfALostNameIsNotShown() throws Exception {
+        for (String end : new String[] {"\\=", "\\:", "\\ "}) {
+            String line = "  webinsight.report.annotations" + end + "not-a-secret.json\r\n";
+            for (byte[][] file : new byte[][][] {{LE_MARK, line.getBytes(LE)}, {BE_MARK, line.getBytes(BE)}, {UTF8_MARK, line.getBytes(ASCII)}}) {
+                List<PropertyCheck.Problem> p = checkFile(file);
+                assertEquals(1, p.size(), end + p);
+                assertSaid(PropertyCheck.Severity.ERROR, "1 setting never reached the plugin: webinsight.report.annotations. Its", p.get(0));
+            }
+        }
+    }
+
+    /** Two files with the mark and an indented first line: both names are the mark alone, and the second hid the first. */
+    @Test
+    void theFirstSettingOfEachFileWithAMarkIsNamed() throws Exception {
+        String user = "  webinsight.report.failonassert=true\r\nwebinsight.report.junit=true\r\n";
+        java.util.Properties jmeter = new java.util.Properties();
+        List<String> texts = new java.util.ArrayList<>();
+        for (String text : new String[] {user, "  # run\r\nwebinsight.report.title=A\r\n"}) {
+            byte[] file = ("\uFEFF" + text).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            jmeter.load(new java.io.ByteArrayInputStream(file));
+            texts.add(new String(file, ISO));
+        }
+        List<PropertyCheck.Problem> p = PropertyCheck.check(jmeter, () -> new PropertyFiles(texts, List.of()));
+        assertEquals(1, p.size(), p.toString());
+        assertSaid(PropertyCheck.Severity.ERROR, "1 setting never reached the plugin: webinsight.report.failonassert. Its"
+                + " properties file is saved as UTF-8 with a byte order mark", p.get(0));
+    }
+
+    /** A file in UTF-16 with no setting of this report: said, and no error. A comment that {@code >>} added looks the same. */
+    @Test
     void aFileInUtf16ThatNamesNoSettingIsAWarning() throws Exception {
-        for (String text : new String[] {"# run\r\n  webinsight.report.annotations=not-a-secret\r\n",
-                "jmeter.save.saveservice.output_format=csv\r\n", "# checked\r\n", "\r\n"}) {
+        for (String text : new String[] {"# run\r\n  # webinsight.report.annotations=not-a-secret\r\n",
+                "summariser.name=nightly\r\n  jmeter.save.saveservice.output_format=csv\r\n", "jmeter.save.saveservice.output_format=csv\r\n", "# checked\r\n", "\r\n"}) {
             for (byte[] bytes : new byte[][] {text.getBytes(LE), text.getBytes(BE)}) {
                 List<PropertyCheck.Problem> p = checkFile(bytes.length > 1 && bytes[0] == 0 ? BE_MARK : LE_MARK, bytes);
                 assertEquals(1, p.size(), p.toString());
@@ -221,7 +368,9 @@ class PropertyCheckTest {
         java.util.Map<String, String> settings = new java.util.TreeMap<>();
         settings.put(FAIL_ON_ASSERT, "false");
         settings.put(FAIL_ON_ASSERT.replaceAll("(.)", "$1\0"), "\0t\0r\0u\0e\0");
-        List<PropertyCheck.Problem> p = PropertyCheck.check(settings, java.util.Collections.singleton(FAIL_ON_ASSERT));
+        java.util.function.Supplier<PropertyFiles> file = () -> new PropertyFiles(List.of(FAIL_ON_ASSERT.replaceAll("(.)", "$1\0")
+                + "=\0t\0r\0u\0e\0"), List.of());
+        List<PropertyCheck.Problem> p = PropertyCheck.check(settings, java.util.Collections.singleton(FAIL_ON_ASSERT), file);
         assertEquals(1, p.size(), p.toString());
         assertSaid(PropertyCheck.Severity.WARNING, FAIL_ON_ASSERT + ": the value of the command line counts. A properties file"
                 + " it also stands in holds text saved as UTF-16", p.get(0));

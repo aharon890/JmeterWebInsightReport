@@ -858,6 +858,21 @@ function defineCases(ctx) {
             expect: [e.exit(0), e.json('testName', (r) => r.json.testName, 'FromTheFile'), e.file(NAME + '.xml'), e.noConsole(/CONFIG ERROR/, 'no CONFIG ERROR'),
                 e.console(/^WEB-INSIGHT-REPORT: WARNING - webinsight\.report\.junit, webinsight\.report\.title have the same values in the run.*$/m, 'WARNING naming both settings')] },
             '-Jwebinsight.report.title=FromTheFile', '-Jwebinsight.report.junit=true');
+        // Of indented lines in UTF-16 Java's reader keeps nothing, so WIR reads the file again, by its path on JMeter's
+        // command line: here one with a blank. Without a setting of WIR in it the same file is only a WARNING.
+        const indented = (id, value, lines, expect) => add({ id, stage: 'C51', dataSet: 'DS1', row: 'WIR-P-036', control: 'C51-q-file-plain',
+            property: 'webinsight.report.title and .junit in a -q file', value,
+            args: ['-q', w(id, 'run one.properties', Buffer.from('\ufeff' + lines.join('\r\n') + '\r\n', 'utf16le')), '-g', plain, '-o', path.join(caseDir(id), 'out')], expect });
+        indented('C51-q-file-utf16-indented', 'UTF-16, both settings on indented lines below another one',
+            ['summariser.name=nightly', '  webinsight.report.title=FromTheFile', '\twebinsight.report.junit=true'],
+            [e.exit(1), e.report(), e.file(NAME + '.xml', false),
+                e.console(/^WEB-INSIGHT-REPORT: CONFIG ERROR - 2 settings never reached the plugin: webinsight\.report\.junit, webinsight\.report\.title\. Their properties file holds text saved as UTF-16.*$/m, 'CONFIG ERROR naming both settings and UTF-16')]);
+        indented('C51-q-file-utf16-not-ours', 'UTF-16, with no setting of WIR in it', ['summariser.name=nightly', '  summariser.interval=30'],
+            [e.exit(0), e.report(), e.noConsole(/CONFIG ERROR/, 'no CONFIG ERROR'),
+                e.console(/^WEB-INSIGHT-REPORT: WARNING - a properties file of this run holds text saved as UTF-16.*$/m, 'WARNING naming UTF-16')]);
+        // The way to write a letter that the message and the documents give: right in every encoding
+        qFile('C51-q-file-letter-by-number', 'a letter written as \\u00DC', 'webinsight.report.title=\\u00DCbersicht \\u20AC \\u4E2D\r\n', { control: 'C51-q-file-plain',
+            expect: [e.exit(0), e.json('testName', (r) => r.json.testName, '\u00DCbersicht \u20AC \u4E2D'), e.noConsole(/CONFIG ERROR/, 'no CONFIG ERROR')] });
     }
     return cases;
 }

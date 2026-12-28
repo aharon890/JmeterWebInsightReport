@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Web Insight Report — the release tier in three phases (about 20 minutes)
+#  Web Insight Report — the release tier in three phases (about 35 minutes,
+#  measured 2026-12-26 on a 24-thread PC)
 #
 #  Every release runner. One after another they took about 75 minutes (2026-11-24,
 #  a 24-thread PC); they wait on JMeter's timers and JVM start-ups far more than
