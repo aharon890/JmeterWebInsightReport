@@ -765,6 +765,13 @@ sup.delta-neutral { color: var(--color-text-secondary); }
     margin-bottom: 0;
 }
 
+/* A chart's hover box stays on its own chart's level. ECharts gives the box the level 9999999, so with a chart in
+   Fullscreen (level 9999) the boxes of the linked charts behind it lay over its own (F-738). ECharts marks every
+   element it draws in with this attribute. */
+[_echarts_instance_] {
+    isolation: isolate;
+}
+
 /* Table CSV Export Button */
 .table-section-header {
     display: flex;
