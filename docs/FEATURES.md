@@ -492,7 +492,9 @@ The Errors tab provides four views:
 1. **Error Breakdown** — side-by-side:
    - Pie/donut chart by HTTP status code (fixed color per code: 500=red, 401=blue, etc.), each
      slice labelled with its error class (`500 · HTTP`)
-   - Bar chart by sampler (uses sampler palette colors)
+   - Bar chart by sampler (uses sampler palette colors). It makes room for the first names, up to 40 % of its width:
+     in a phone's window a long first name is still cut at the edge, and some names are left out. Pointing at a bar
+     shows the whole name
 2. **Error Timeline** — scatter plot showing individual error occurrences over time, colored by
    sampler. The report keeps the details of the first 500 failed samples; past that the timeline
    plots those 500 and says so under the chart, with the time of the last one plotted

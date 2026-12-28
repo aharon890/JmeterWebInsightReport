@@ -169,8 +169,8 @@ public final class PropertyCheck {
             String name = e.getKey();
             String value = e.getValue() == null ? "" : e.getValue();
             if (name.equals("webinsight")) {
-                problems.add(new Problem(Severity.ERROR, "JMeter received a property named \"webinsight\" "
-                        + "with the value \"" + value + "\". That is what Windows PowerShell makes of an "
+                problems.add(new Problem(Severity.ERROR, "JMeter received a property named \"webinsight\". "
+                        + "That is what Windows PowerShell makes of an "
                         + "unquoted -Jwebinsight.report." + afterDot(value) + ": it splits the argument at "
                         + "the first dot, so the setting never reached the plugin. Put each whole -J argument in "
                         + "single quotes ('-Jwebinsight.report.annotations=a.json'; in double quotes PowerShell "
@@ -183,7 +183,7 @@ public final class PropertyCheck {
             }
             if (!KNOWN.contains(name)) {
                 String near = nearest(name);
-                problems.add(new Problem(Severity.WARNING, "the JMeter property " + name + " is not one the "
+                problems.add(new Problem(Severity.WARNING, "the JMeter property " + withoutValue(name) + " is not one the "
                         + "Web Insight plugin reads, so it does nothing"
                         + (near != null ? " - did you mean " + near + "?" : "")));
             }
@@ -443,10 +443,16 @@ public final class PropertyCheck {
     }
 
     /** The value's key part: ".report.annotations=a.json" → "annotations=…" for the sentence. */
+    /** The setting's name in what PowerShell split off; "x" where the value is anything else, which may be a secret (F-869). */
     private static String afterDot(String value) {
-        String v = value.startsWith(".report.") ? value.substring(".report.".length()) : value;
-        int eq = v.indexOf('=');
-        return eq > 0 ? v.substring(0, eq) + "=..." : "x=...";
+        Matcher split = Pattern.compile("\\.report\\.([\\w.]+)=.*", Pattern.DOTALL).matcher(value);
+        return (split.matches() ? split.group(1) : "x") + "=...";
+    }
+
+    /** A name that took a value in, as {@code webinsight.report.title\=x} in a file does, without that value (F-869). */
+    private static String withoutValue(String name) {
+        String only = name.split("[=:\\s]", 2)[0];
+        return only.equals(name) ? name : only + "=...";
     }
 
     private static boolean hasControlCharacter(String value) {

@@ -35,6 +35,24 @@ class PropertyCheckTest {
         assertTrue(m.contains("('-Jwebinsight.report.annotations=a.json'; in double quotes PowerShell empties ${timestamp})"), m);
         assertFalse(m.contains("(\"-J"), m);
         assertTrue(m.contains("-q run.properties, which works in every shell"), m);
+        assertFalse(m.contains("report-annotations.json"), m);
+    }
+
+    /** F-869: a build's log is read by many, and what was typed in the wrong place may be a secret: the name is said, never the value. */
+    @Test
+    void aValueInTheWrongPlaceIsNeverRepeated() {
+        String[][] typed = {
+                {"webinsight", "https://user:made-up-token@host/x", "-Jwebinsight.report.x=..."},
+                {"webinsight", "https://user:made-up-token=1@host/x", "-Jwebinsight.report.x=..."},
+                {"webinsight", ".report.title=made-up-token", "-Jwebinsight.report.title=..."},
+                {"webinsight.report.titel=made-up-token", "", "property webinsight.report.titel=... is not one"},
+                {"webinsight.report.titel made-up-token", "", "property webinsight.report.titel=... is not one"}};
+        for (String[] t : typed) {
+            List<PropertyCheck.Problem> p = check(t[0], t[1]);
+            assertEquals(1, p.size(), t[0]);
+            assertTrue(p.get(0).message().contains(t[2]), p.get(0).message());
+            assertFalse(p.get(0).message().contains("made-up-token"), p.get(0).message());
+        }
     }
 
     /**
