@@ -411,8 +411,20 @@ class ServerParityTest {
                 for (int i = 0; i < expect.size(); i++) {
                     checkResult(evaluation.results().get(i), expect.get(i), evaluation);
                 }
-                // What only a SET can raise: a shared id (R2-2/R3-8) is a WARNING - never a refusal,
-                // both asserts are judged above - and the page shows the same finding, live.
+                // What only a SET can raise: an id written twice (R2-2/R3-8, Decision 20) is an ERROR - never a
+                // refusal, both asserts are judged above - and the page shows the same finding, live.
+                if (docCase.has("sharedIds")) {
+                    List<String> expected = new ArrayList<>();
+                    docCase.get("sharedIds").forEach(s ->
+                            expected.add("ERROR | " + s.get("id").asText() + " | " + s.get("message").asText()));
+                    List<String> raised = new ArrayList<>();
+                    for (AssertionValidator.Finding f : evaluation.findings()) {
+                        if (f.message().contains(" server asserts have the id ")) {
+                            raised.add(f.severity().name() + " | " + f.ruleId() + " | " + f.message());
+                        }
+                    }
+                    assertEquals(expected, raised, "the document's findings about an id written twice");
+                }
                 if (docCase.has("warnings")) {
                     List<String> expected = new ArrayList<>();
                     docCase.get("warnings").forEach(w ->

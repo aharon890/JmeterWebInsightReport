@@ -325,7 +325,8 @@ keystroke against this run's real numbers.
 Inline, on the field, not a wall on submit. The editor refuses to save:
 
 - a **duplicate id** — ids name JUnit testcases, so two rules sharing one make the outputs
-  ambiguous;
+  ambiguous. Left empty, the rule gets [a name of its own](10-Asserts-Apdex.md#a-rule-without-an-id), and
+  the field shows it as its placeholder;
 - a rule with **no bands** — it can never decide anything, so there is nothing to save;
 - a band value that is **not a number** — `5o0` is a band someone meant, so it is not dropped
   in silence;
@@ -628,7 +629,7 @@ problem, list and findings (`formatVersion` 2.0, since 4.8.3):
   what it judges (`target` and `targetKind`, or `component`, `query`, `reduce` and `across`), its
   `metric` and `unit`, `enabled`, the bands and `criteria`. So a run's JSON and this output can be
   compared key for key.
-- `id` is the file's, or the id a run derives when the file gives none; `idDerived` says which.
+- `id` is the file's, or the name a run gives a rule without one (never one another rule has); `idDerived` says which.
 - An assert the file alone makes unjudgeable carries `notJudged` (`INVALID_RULE` or `DISABLED`) and
   `reason`, in the run's own words. Nothing else is judged: no run is read.
 - `findings` is what a run would report about that part's file, as the report JSON writes it; a finding

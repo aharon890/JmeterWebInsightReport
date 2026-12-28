@@ -58,7 +58,7 @@ subset is legitimate.
 
 | Field | Required | Notes |
 |---|---|---|
-| `id` | no | Unique. Names the JUnit testcase and appears in every failure message. Derived from the target and metric when omitted. |
+| `id` | no | Unique. Names the JUnit testcase and appears in every failure message. Left out, the rule gets [a name of its own](#a-rule-without-an-id) from its target and metric. |
 | `target` | **yes** | Exactly one form — see below. |
 | `metric` | **yes** | Case-insensitive. `p95` ≡ `p95.0`, `median` ≡ `p50`. What follows the `p` is read as Java reads a double, so `p95d`, `p+95` and `p9.5e1` are p95 too; the rule is reported under the canonical name, and a percentile below 0.001 is named in E notation: `p0.0001` is reported as `p1.0E-4`. |
 | `fail`, `warn` | **at least one** | Predicates. `fail` is tested first. A rule with neither cannot decide anything and is `NOT_JUDGED / INVALID_RULE`. |
@@ -513,9 +513,26 @@ report — and names the rule and the fix:
 - an **unreachable warn band** — `warn > 500` beside `fail > 400` can never fire, because
   `fail` is tested first. Verdicts stay correct, so the loader warns; the report's editor says
   so under the form and still saves the rule.
-- **duplicate ids** — an ERROR finding, because ids name JUnit testcases and CI/CD entries and two
+- **an `id` written twice** — an ERROR finding, because ids name JUnit testcases and CI/CD entries and two
   rules sharing one make those ambiguous. Both rules are still judged and the run does not exit
-  non-zero over it, so rename one.
+  non-zero over it (the [STRICT line](11-Export-Integration.md) refuses it), so rename one. Only a written
+  `id` can repeat: a rule without one never gets a name another rule has.
+
+#### A rule without an id
+
+Such a rule is named after its target and metric: a p95 limit on `GET /api/v1/orders` is
+`api-v1-orders-p95`. No two rules of a file get the same name:
+
+- the first rule in the file that fits the short name gets it;
+- the next one gets the name of its whole request, the method included: `post-api-v1-orders-p95`;
+- when that is taken too, as with two limits on one request, a number follows the short name:
+  `api-v1-orders-p95-2`.
+
+A name you wrote yourself always stays with its rule. The report's page, the console, JUnit and the CI/CD
+JSON all use the same names. The page leaves the rule without an `id` in your file as long as you don't edit
+that rule: a rule you add, copy or edit there is saved with the name it shows. A name nobody wrote can move to
+another rule when you add, remove or reorder rules, so give a rule an `id` when a pipeline or a dashboard
+looks for it by name.
 
 **An unrecognised key is not one of them.** This plugin parses one specific shape, and a key
 outside it — a field from a newer version, a note you added by hand, something another tool

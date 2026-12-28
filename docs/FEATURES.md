@@ -616,6 +616,10 @@ Full reference with the meaning and the fix for each:
 - **`NOT_JUDGED` never moves the verdict in either direction.** It cannot fail a run and cannot
   pass one. A mistyped metric name never turns the verdict to FAIL when no measured number
   exceeded anything; it is a configuration error, reported as one.
+- **Every rule has a name of its own.** A rule or server assert without an `id` is named after what it judges,
+  and never with a name another one of the file has: `api-v1-orders-p95`, then `post-api-v1-orders-p95`, then
+  `api-v1-orders-p95-2`. The page, the console, JUnit and the CI/CD JSON use the same names. An `id` written
+  twice is an ERROR finding; both rules are still judged.
 - **A broken rule is loud, and countable on its own.** The finding names it with a
   "did you mean", the JUnit `<failure>` carries the sentence, and the CI/CD JSON publishes
   `gate.notJudged.invalidRule`. Strictness is the pipeline's opt-in: the STRICT line under
@@ -1265,7 +1269,8 @@ jq -e '(.gate.failed // 0) == 0 and (.serverStatus // "PASS") != "FAIL"' web-ins
 **STRICT** — DEFAULT, and also no check the file asked for that never ran, as far as the JSON can
 show it: `INVALID_RULE` on the client gate or any server component; `SOURCE_FAILED` or
 `LOW_COVERAGE` on any server component (every one builds, so none is exempt); and any ERROR
-finding (an annotations file that could not be read, a refused payload a server assert needed).
+finding (an annotations file that could not be read, a refused payload a server assert needed, an `id`
+written on two rules or on two server asserts).
 Meant for `failonerror=false`. What it cannot see is an artifact that failed to be written — the
 exit code reports that, and no JSON can.
 

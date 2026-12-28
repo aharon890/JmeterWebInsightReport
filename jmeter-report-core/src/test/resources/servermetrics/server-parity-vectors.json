@@ -20,9 +20,10 @@
   "the assert (Java: its WARNING findings; the browser: what the editor and a drag show) - they",
   "decide nothing, so only the sentence can drift, and it is the sentence a reader acts on.",
   "`documentCases` judge several asserts in one block (`asserts`, the file's own key), for what",
-  "only a set can show (shared ids). Their `warnings`, when present, is the exact, ordered list of",
+  "only a set can show (an id written twice). Their `sharedIds`, when present, is the exact, ordered",
+  "list of the ERROR findings for that, as {id, message}; `warnings`, when present, is the exact, ordered list of",
   "WARNING findings the document raises, as {id, message} (Java: every WARNING in findings(); the",
-  "browser: the live duplicate-id findings, then each assert's own warnings). Their `findings`, when",
+  "browser: each assert's own warnings). Their `findings`, when",
   "present, is the exact, ordered list of EVERY finding the document raises, ERRORs and WARNINGs, as",
   "{severity, id, message} (Java: ServerGateEvaluation.findings(), in its phases - the mapper's, then",
   "KpiUsability's per assert, then the payload's, then the evaluator's run-time refusals, each said",
@@ -7454,7 +7455,8 @@
  ],
  "documentCases": [
   {
-   "name": "two id-less KPIs on one query derive one id, and each is judged on its own",
+   "_comment": "Decision 20: the second gets a name of its own, and nobody is told off for a name nobody wrote.",
+   "name": "two id-less KPIs on one query get two names, and each is judged on its own",
    "asserts": [
     {
      "component": "c",
@@ -7485,17 +7487,12 @@
      "actual": 700
     },
     {
-     "id": "c-lag",
+     "id": "c-lag-2",
      "status": "PASS",
      "actual": 400
     }
    ],
-   "warnings": [
-    {
-     "id": "c-lag",
-     "message": "2 server asserts are judged under the id 'c-lag', so the CI/CD JSON, the JUnit report and every finding name them alike and cannot tell them apart. Give each its own \"id\" (an assert written without one is named after its component and its metric or query)"
-    }
-   ]
+   "sharedIds": []
   },
   {
    "name": "two KPIs sharing an explicit id are both judged, in declaration order",
@@ -7535,16 +7532,16 @@
      "actual": 700
     }
    ],
-   "warnings": [
+   "sharedIds": [
     {
      "id": "dup",
-     "message": "2 server asserts are judged under the id 'dup', so the CI/CD JSON, the JUnit report and every finding name them alike and cannot tell them apart. Give each its own \"id\" (an assert written without one is named after its component and its metric or query)"
+     "message": "2 server asserts have the id 'dup', so the CI/CD JSON, the JUnit report and every finding name them alike and cannot tell them apart. Give each its own \"id\", or leave it out: an assert without one gets a name of its own"
     }
    ]
   },
   {
-   "_comment": "M7d X (R2-2/R3-8): a shared id is a WARNING, never a refusal - each assert is still judged on its own. One finding per id, in the order each id first appears, counting the ids as they are judged (trimmed).",
-   "name": "every shared id is one warning, in first-appearance order, ids compared trimmed",
+   "_comment": "M7d X (R2-2/R3-8, Decision 20): an id written twice is an ERROR finding, never a refusal - each assert is still judged on its own. One finding per id, in the order each id first appears, counting the ids as they are judged (trimmed).",
+   "name": "every shared id is one finding, in first-appearance order, ids compared trimmed",
    "asserts": [
     {
      "id": "a",
@@ -7646,14 +7643,14 @@
      "actual": 95
     }
    ],
-   "warnings": [
+   "sharedIds": [
     {
      "id": "a",
-     "message": "3 server asserts are judged under the id 'a', so the CI/CD JSON, the JUnit report and every finding name them alike and cannot tell them apart. Give each its own \"id\" (an assert written without one is named after its component and its metric or query)"
+     "message": "3 server asserts have the id 'a', so the CI/CD JSON, the JUnit report and every finding name them alike and cannot tell them apart. Give each its own \"id\", or leave it out: an assert without one gets a name of its own"
     },
     {
      "id": "b",
-     "message": "2 server asserts are judged under the id 'b', so the CI/CD JSON, the JUnit report and every finding name them alike and cannot tell them apart. Give each its own \"id\" (an assert written without one is named after its component and its metric or query)"
+     "message": "2 server asserts have the id 'b', so the CI/CD JSON, the JUnit report and every finding name them alike and cannot tell them apart. Give each its own \"id\", or leave it out: an assert without one gets a name of its own"
     }
    ]
   },

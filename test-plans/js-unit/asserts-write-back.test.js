@@ -28,11 +28,12 @@ const test = (name, fn) => tests.push({ name, fn });
 
 /** A Java payload rule ships what the evaluator uses: no unknown keys, no declared target, no band
     it could not read — the page takes those from the document at load (withDeclaredKeys,
-    withDeclaredBands), so a test that let ruleFromJson's carry ride the payload proves nothing. */
+    withDeclaredBands, withAutomaticNames), so a test that let ruleFromJson's carry ride the payload proves nothing. */
 function asShipped(rule) {
     delete rule.unreadable;
     delete rule.extra;
     delete rule.declaredTarget;
+    delete rule.automatic;
     return rule;
 }
 
@@ -42,13 +43,13 @@ function page(entries) {
     return loadReportPage({
         runId: 'write-back',
         annotationsDocument: doc,
-        assertions: entries.map((r, i) => asShipped(A0._ruleFromJson(r, i))),
+        assertions: A0._rulesFromJson(entries).map(asShipped),
         samplers: [{ name: 'A', count: 10, p95: 5 }],
         overall: { totalSamples: 10 }
     });
 }
 
-test('two id-less rules that derive one id each keep their own entry on a Save', () => {
+test('two id-less rules on one sampler and metric each keep their own entry on a Save', () => {
     const WIR = page([
         { target: { sampler: 'A' }, metric: 'p95', fail: { gt: 1 }, team: 'first' },
         { target: { sampler: 'A' }, metric: 'p95', fail: { gt: 2 }, team: 'second' }

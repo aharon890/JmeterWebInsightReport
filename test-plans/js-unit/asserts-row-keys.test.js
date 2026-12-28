@@ -3,8 +3,8 @@
  * (client-id-keyed-handlers) — driven through the page's own lifecycle (harness.loadReportPage),
  * with no browser.
  *
- * Java judges two rules under one id: two id-less rules on one sampler and metric both derive
- * `a-p95`, and each is judged on its own. The table's buttons were keyed by that id, so the two
+ * Java judges two rules of one written id, each on its own, and says so in an ERROR finding (two
+ * without an id get two names since Decision 20: automatic-names.test.js). The table's buttons were keyed by that id, so the two
  * rows were one row to every one of them: Disable on either flipped both, Delete removed both,
  * Duplicate copied the last whichever was pressed, Edit opened the last and Save replaced the last,
  * and the matches toggle opened both. The server board moved to per-row keys long ago (R1-2); this
@@ -25,11 +25,11 @@ const A0 = loadReportJs().asserts;
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
 
-/* Two id-less rules that derive one id, `a-p95` — the first FAILs (p95 5 > 1), the second PASSes —
+/* Two rules of one written id, `a-p95` — the first FAILs (p95 5 > 1), the second PASSes —
    and a third with an id of its own. */
 const TWINS = [
-    { target: { sampler: 'A' }, metric: 'p95', fail: { gt: 1 } },
-    { target: { sampler: 'A' }, metric: 'p95', fail: { gt: 100 } },
+    { id: 'a-p95', target: { sampler: 'A' }, metric: 'p95', fail: { gt: 1 } },
+    { id: 'a-p95', target: { sampler: 'A' }, metric: 'p95', fail: { gt: 100 } },
     { id: 'a-mean', target: { sampler: 'A' }, metric: 'mean', fail: { gt: 100 } }
 ];
 
@@ -42,7 +42,7 @@ function page(rules = TWINS) {
         overall: { totalSamples: 10 },
         serverCatalogue: loadCatalogue()
     };
-    const judged = A0.evaluate(rules.map((r, i) => A0._ruleFromJson(r, i)), chartData);
+    const judged = A0.evaluate(A0._rulesFromJson(rules), chartData);
     chartData.assertions = JSON.parse(JSON.stringify(judged.rules));
     chartData.gate = JSON.parse(JSON.stringify(judged.gate));
     return loadReportPage(chartData);
@@ -101,7 +101,7 @@ function state(WIR) {
         r.fail ? r.fail.value : null, r.draftState || null])));
 }
 
-test('precondition: two rules judged under one derived id', () => {
+test('precondition: two rules judged under one written id', () => {
     const W = page();
     assert.deepStrictEqual(W.asserts._state.rules.map((r) => r.id), ['a-p95', 'a-p95', 'a-mean']);
     assert.strictEqual(W.asserts._draftCount(), 0);
@@ -202,7 +202,8 @@ test('a key is the page\'s, never the file\'s', () => {
     const text = W.document.text();
     assert.ok(!/"key"/.test(text), 'a row key was written to the file');
     assert.deepStrictEqual(JSON.parse(text).assertions.map((a) => Object.keys(a).sort()),
-        [['enabled', 'fail', 'metric', 'target'], ['fail', 'metric', 'target'], ['fail', 'id', 'metric', 'target']]);
+        [['enabled', 'fail', 'id', 'metric', 'target'], ['fail', 'id', 'metric', 'target'],
+            ['fail', 'id', 'metric', 'target']]);
 });
 
 test('a restored draft whose rules carry no key, or a key another rule holds, gets a key of its own for each', () => {
@@ -240,12 +241,12 @@ function fakeChart() {
 
 test('two rules sharing an id on one chart each get a drag handle, and each handle retunes its own row', () => {
     // ECharts keys a graphic element by its id, and the handles were `wir-handle-<rule id>-<kind>`:
-    // two id-less run-mean rules, both `run-mean`, drew ONE fail handle between them — the second
+    // two rules called `run-mean` drew ONE fail handle between them — the second
     // replacing the first — so the first could not be dragged at all. (Run-scoped, because a
     // sampler rule draws only while the sampler filter shows its sampler, and this page has none.)
     const W = page([
-        { target: { scope: 'overall' }, metric: 'mean', fail: { gt: 100 } },
-        { target: { scope: 'overall' }, metric: 'mean', fail: { gt: 200 } }
+        { id: 'run-mean', target: { scope: 'overall' }, metric: 'mean', fail: { gt: 100 } },
+        { id: 'run-mean', target: { scope: 'overall' }, metric: 'mean', fail: { gt: 200 } }
     ]);
     const chart = fakeChart();
     W.asserts.attachChart(chart, 'response-time-chart', 'responseTime');
@@ -270,8 +271,8 @@ test('of two rules sharing an id on one chart, only the strictest fail line is d
     // The binding fail line was picked by id, so both run-mean lines were "the strictest": two bold
     // lines, and the reader could not tell which limit binds.
     const W = page([
-        { target: { scope: 'overall' }, metric: 'mean', fail: { gt: 200 } },
-        { target: { scope: 'overall' }, metric: 'mean', fail: { gt: 100 } }
+        { id: 'run-mean', target: { scope: 'overall' }, metric: 'mean', fail: { gt: 200 } },
+        { id: 'run-mean', target: { scope: 'overall' }, metric: 'mean', fail: { gt: 100 } }
     ]);
     const lines = JSON.parse(JSON.stringify(W.asserts.markLines('responseTime')
         .filter((l) => l.label && /^run-mean fail/.test(l.label.formatter))
@@ -283,8 +284,8 @@ test('two rules sharing an id are each a rule the chart speaks about (REV-11)', 
     // rulesForChart de-duplicated by rule id, so of two run-mean rules each drawing its own line
     // the seam listed one, and the strictest-first order lost the other.
     const W = page([
-        { target: { scope: 'overall' }, metric: 'mean', fail: { gt: 200 } },
-        { target: { scope: 'overall' }, metric: 'mean', warn: { gt: 50 }, fail: { gt: 100 } }
+        { id: 'run-mean', target: { scope: 'overall' }, metric: 'mean', fail: { gt: 200 } },
+        { id: 'run-mean', target: { scope: 'overall' }, metric: 'mean', warn: { gt: 50 }, fail: { gt: 100 } }
     ]);
     const rules = W.asserts._rulesForChart('responseTime');
     assert.strictEqual(rules.length, 2, JSON.parse(JSON.stringify(rules.map((r) => r.key))).join(', '));
@@ -298,8 +299,8 @@ test('two rules sharing an id are each measured from their own worst match', () 
     // a FAIL, measured against the second rule's fail band (> 100) instead of the warn band (> 4)
     // it was judged WARN by — a margin of -0.95 for a rule past its line by a quarter.
     const W = page([
-        { target: { sampler: 'A' }, metric: 'p95', fail: { gt: 1 } },
-        { target: { sampler: 'A' }, metric: 'p95', warn: { gt: 4 }, fail: { gt: 100 } }
+        { id: 'a-p95', target: { sampler: 'A' }, metric: 'p95', fail: { gt: 1 } },
+        { id: 'a-p95', target: { sampler: 'A' }, metric: 'p95', warn: { gt: 4 }, fail: { gt: 100 } }
     ]);
     const rules = W.asserts._state.rules;
     assert.deepStrictEqual(JSON.parse(JSON.stringify(rules.map((r) => [r.id, r.status]))),

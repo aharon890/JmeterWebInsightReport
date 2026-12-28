@@ -56,7 +56,7 @@
       "properties": {
         "id": {
           "type": "string",
-          "description": "Unique. Names the JUnit testcase and appears in every failure message. Derived from the target and metric when omitted - and a derived name is NOT written back if the report saves the file, because it is the plugin's name and not yours."
+          "description": "Unique: written on two rules it is an ERROR finding. Names the JUnit testcase and appears in every failure message. When omitted, the rule gets a name from its target and metric that no other rule of the file has - and that name is NOT written back if the report saves the file, because it is the plugin's name and not yours."
         },
         "description": {
           "type": "string",
@@ -324,7 +324,7 @@
       "properties": {
         "id": {
           "type": "string",
-          "description": "Names the JUnit testcase and every message. Derived from the component and the metric or query when omitted."
+          "description": "Unique: written on two asserts it is an ERROR finding. Names the JUnit testcase and every message. When omitted, the assert gets a name from its component and its metric or query that no other assert of the file has."
         },
         "description": {
           "type": "string",

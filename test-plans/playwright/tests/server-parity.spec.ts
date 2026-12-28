@@ -154,10 +154,13 @@ const judgeInPage = ({ v, client }: { v: any; client: any }) => {
       const kpis = SK.kpisFromDocument(documentBlock(d));
       return SK.evaluate(kpis, configFor(null), v.payload, run).map(shape);
     }),
-    // What only a set raises (R2-2/R3-8): the shared-id WARNINGs, then each assert's own.
+    // What only a set raises (R2-2/R3-8, Decision 20): an ERROR for each id written twice.
+    documentSharedIds: (v.documentCases || []).map((d: any) =>
+      SK.duplicateIdFindings(SK.kpisFromDocument(documentBlock(d)))),
+    // Each assert's own WARNING findings.
     documentWarnings: (v.documentCases || []).map((d: any) => {
       const kpis = SK.kpisFromDocument(documentBlock(d));
-      const raised = SK.duplicateIdFindings(kpis).map((f: any) => ({ id: f.ruleId, message: f.message }));
+      const raised: any[] = [];
       kpis.forEach((k: any) => SK._kpiWarnings(k).forEach((m: string) => raised.push({ id: k.id, message: m })));
       return raised;
     }),
@@ -217,6 +220,10 @@ test.describe('Server parity — the vectors, in a real report', () => {
     (vectors.documentCases || []).forEach((d: any, i: number) => {
       expect(results.documents[i].length, `results for ${d.name}`).toBe(d.expect.length);
       d.expect.forEach((e: any, j: number) => check(results.documents[i][j], e, `${d.name} [${j}]`));
+      if (d.sharedIds !== undefined) {
+        expect(results.documentSharedIds[i], `findings about an id written twice in ${d.name}`)
+          .toEqual(d.sharedIds.map((s: any) => ({ severity: 'error', ruleId: s.id, message: s.message })));
+      }
       if (d.warnings !== undefined) {
         expect(results.documentWarnings[i], `WARNING findings for ${d.name}`).toEqual(d.warnings);
       }

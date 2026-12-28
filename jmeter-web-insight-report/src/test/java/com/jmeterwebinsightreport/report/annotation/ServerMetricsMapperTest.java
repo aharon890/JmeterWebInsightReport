@@ -665,7 +665,7 @@ class ServerMetricsMapperTest {
     }
 
     @Test
-    void aSharedIdIsOneWarningAndRefusesNothing() throws Exception {
+    void aWrittenIdThatRepeatsIsOneErrorAndRefusesNothing() throws Exception {
         ServerMetricsMapper.Result r = map("{" + COMP + ",\"asserts\":[" + kpi("") + "," + kpi("\"across\":\"avg\"")
                 + ",{\"id\":\" lag \",\"component\":\"k\",\"query\":\"q\",\"reduce\":{\"kind\":\"min\"},\"fail\":{\"lt\":1}}]}");
         assertEquals(3, r.config().kpis().size());
@@ -675,10 +675,11 @@ class ServerMetricsMapperTest {
         }
         assertEquals(1, r.findings().size(), r.findings().toString());
         AssertionValidator.Finding f = r.findings().get(0);
-        assertEquals(AssertionValidator.Severity.WARNING, f.severity());
+        assertEquals(AssertionValidator.Severity.ERROR, f.severity());
+        assertEquals(0, r.config().errorCount(), "an ERROR to read, not a config error: the exit code stays");
         assertEquals("lag", f.ruleId(), "filed under the id, trimmed as it is judged");
-        assertTrue(f.message().startsWith("3 server asserts are judged under the id 'lag'"), f.message());
-        assertTrue(f.message().endsWith("named after its component and its metric or query)"), f.message());
+        assertTrue(f.message().startsWith("3 server asserts have the id 'lag'"), f.message());
+        assertTrue(f.message().endsWith("or leave it out: an assert without one gets a name of its own"), f.message());
     }
 
     @Test

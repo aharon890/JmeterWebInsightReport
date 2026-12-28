@@ -9733,6 +9733,37 @@ WIR.toolTab = (function () {
 }());
 
 /* ============================================================
+ *  WIR.automaticNames - core AutomaticNames.unique: the names of a file's rules, never the same twice
+ *  where the file gives none (Decision 20). Both tabs name their rules through it, and
+ *  automatic-names.json pins it and Java's.
+ *
+ *  `rules` is the file's list, each { name, whole }: the written name with whole null, or the short
+ *  automatic name and the longer one made of the whole request or query. A written name is never given
+ *  to another rule; the first rule that wants a short name gets it, over the whole file; a later one
+ *  gets its whole name, or a number after the short one.
+ * ============================================================ */
+WIR.automaticNames = function (rules) {
+    'use strict';
+    var taken = Object.create(null);
+    var take = function (name) {
+        if (taken[name]) return false;
+        taken[name] = true;
+        return true;
+    };
+    rules.forEach(function (r) { if (r.whole === null) taken[r.name] = true; });
+    var named = rules.map(function (r) { return r.whole === null || take(r.name); });
+    return rules.map(function (r, i) {
+        if (named[i]) return r.name;
+        var name = r.whole;
+        for (var n = 2; !take(name); n++) name = r.name + '-' + n;
+        return name;
+    });
+};
+
+/* AutomaticNames.WHOLE_LENGTH: the most characters of a request's or a query's text in a name. */
+WIR.automaticNames.WHOLE_LENGTH = 80;
+
+/* ============================================================
  *  WIR.javaText — writing a number, and reading a text field, the way Java does.
  *
  *  Every number a mirror sentence quotes is one Java also prints — into the CI/CD JSON's
@@ -13625,7 +13656,7 @@ WIR.asserts = (function () {
      *
      * <p>Rules sharing an id are paired by OCCURRENCE, as markDrafts pairs them: the j-th rule
      * called X against the j-th loaded rule called X. Keyed by id with the last rule winning, two
-     * id-less rules deriving one id (`a-p95` twice) were one entry on each side: an edit to the
+     * rules of one written id (`a-p95` twice) were one entry on each side: an edit to the
      * first was compared against nothing it had changed — "0 unsaved changes" beside an EDITED
      * row — and deleting one of them, or adding a third, was no change at all.
      */
@@ -13678,8 +13709,8 @@ WIR.asserts = (function () {
      * Download wrote it.
      *
      * <p>Rules sharing an id are paired by OCCURRENCE, as loadedEntryFor pairs them: the j-th rule
-     * called X against the j-th loaded rule called X. Two id-less rules on one sampler and metric
-     * both derive `a-p95`, and keyed by id alone each was compared against the LAST loaded one — so
+     * called X against the j-th loaded rule called X. Two rules of one written name are both judged,
+     * and keyed by id alone each was compared against the LAST loaded one — so
      * an Edit document… that retuned some other rule drew the first of them EDITED as well, and
      * "Drafts only" showed two rules beside "1 unsaved change".
      */
@@ -13697,8 +13728,34 @@ WIR.asserts = (function () {
         });
     }
 
+    /**
+     * The names of the rules the file gives none, as the next run gives them (AutomaticNames): asked again
+     * whenever the list changes, because one rule's name depends on the others. `automatic` holds the two
+     * names a rule can get, from its file entry (ruleFromJson); a rule without it keeps the name it has.
+     * Returns `rules`, named in place.
+     */
+    function nameRules(rules) {
+        var names = WIR.automaticNames(rules.map(function (r) {
+            return r.automatic || { name: r.id, whole: null };
+        }));
+        rules.forEach(function (r, i) { if (r.automatic) r.id = names[i]; });
+        return rules;
+    }
+
+    /**
+     * The automatic name a new rule gets beside the others, none of which moves for it: what a Save
+     * without a typed name writes, and what a seeded rule is called. `exceptKey` is the row being edited.
+     */
+    function freeName(target, metric, exceptKey) {
+        var list = state.rules.filter(function (r) { return !exceptKey || r.key !== exceptKey; })
+            .map(function (r) { return { name: r.id, whole: null }; });
+        list.push({ name: deriveId(target, metric), whole: deriveId(target, metric, true) });
+        return WIR.automaticNames(list).pop();
+    }
+
     /** Re-evaluate every rule as it currently stands, drafts included. */
     function recomputeDraftGate() {
+        nameRules(state.rules);
         var evaluated = evaluateAll(state.rules, buildRun(globalChartData));
         /* Keep the draft markers and the row keys, which the evaluator has no reason to know
            about (withResult copies them already; said here, where a reader looks for it). */
@@ -13715,8 +13772,7 @@ WIR.asserts = (function () {
     /*
      * Every row of the Assertion Rules table is addressed by a KEY this page mints — 'r1', 'r2' —
      * never by its rule's id (client-id-keyed-handlers), as the Server board's rows have been since
-     * R1-2. Java judges two rules under one id: two id-less rules on one sampler and metric both
-     * derive `a-p95`, and each is judged on its own. Keyed by that id, the two rows were one row to
+     * R1-2. Java judges two rules of one written name (an ERROR finding), each on its own. Keyed by that id, the two rows were one row to
      * every button: Disable flipped both, Delete removed both, Duplicate copied the last, Edit
      * opened the last and its Save replaced the last, and the matches toggle opened both.
      *
@@ -13976,6 +14032,10 @@ WIR.asserts = (function () {
         if (!source) return;
         var copy = cloneRule(source);
         copy.id = uniqueId(source.id + '-copy');
+        /* A copy is named, as the Server tab's is: the copy of a rule the file gives no name was written
+           without one, and the next run called it something else than this row. */
+        copy.idDeclared = true;
+        delete copy.automatic;
         copy.draftState = 'new';
         copy.key = newKey();
         state.rules = state.rules.concat([copy]);
@@ -14148,12 +14208,12 @@ WIR.asserts = (function () {
         var loaded = docBase().assertions || [];
         if (entriesCache.list !== loaded || entriesCache.length !== loaded.length) {
             var byId = Object.create(null);
-            loaded.forEach(function (a, i) {
-                if (!a || typeof a !== 'object') return;
+            var entries = loaded.filter(function (a) { return a && typeof a === 'object'; });
+            /* Read only where the name is not written: ruleFromJson costs more than the name. */
+            nameRules(entries.map(function (a) {
                 var written = writtenRuleId(a);
-                var id = written !== '' ? written : ruleFromJson(a, i).id;
-                (byId[id] = byId[id] || []).push(a);
-            });
+                return written !== '' ? { id: written } : ruleFromJson(a, loaded.indexOf(a));
+            })).forEach(function (r, i) { (byId[r.id] = byId[r.id] || []).push(entries[i]); });
             entriesCache = { list: loaded, length: loaded.length, byId: byId };
         }
         return entriesCache.byId;
@@ -14235,6 +14295,10 @@ WIR.asserts = (function () {
         /* Only when there is one, so a readable rule's object, draft snapshot and comparison are
            what they were. */
         if (Object.keys(unreadable).length) rule.unreadable = unreadable;
+        /* The two names Java can give it (nameRules), made of the metric as the file writes it. */
+        if (written === '' && target.kind !== 'invalid') {
+            rule.automatic = { name: id, whole: deriveId(target, metricName, true) };
+        }
         return withDeclaredEntry(rule, entry);
     }
 
@@ -14280,6 +14344,15 @@ WIR.asserts = (function () {
             if (rule.extra === undefined && rule.declaredTarget === undefined) {
                 withDeclaredEntry(rule, loadedEntryFor(rule, i, all));
             }
+        });
+        return rules;
+    }
+
+    /** Java's rules, each unnamed one given the two names it can get: the payload ships the one it got. */
+    function withAutomaticNames(rules) {
+        rules.forEach(function (rule, i, all) {
+            var entry = rule.idDeclared === false ? loadedEntryFor(rule, i, all) : null;
+            if (entry) rule.automatic = ruleFromJson(entry, i).automatic;
         });
         return rules;
     }
@@ -14854,7 +14927,7 @@ WIR.asserts = (function () {
             if (legacyProblem) return legacyProblem;
             /* With the legacy loadValidity block migrated in, as the run reads the same file. */
             var entries = migrateLoadValidity(doc);
-            var rules = entries.map(ruleFromJson);
+            var rules = nameRules(entries.map(ruleFromJson));
             /* Whether the block changed — asked HERE, before the document is adopted, of what this
                slice would write now (N1). ruleToJson used to carry a rule's unknown keys through from
                the adopted document, so asked after the adopt, a retired `"observe": true` typed into
@@ -15105,7 +15178,7 @@ WIR.asserts = (function () {
         var unit = metricUnit(e.metric);
 
         var rule = {
-            id: e.id.trim() || deriveId(target, e.metric),
+            id: e.id.trim() || freeName(target, e.metric, e.editingKey),
             description: e.description.trim(),
             target: target,
             metric: e.metric,
@@ -15151,8 +15224,9 @@ WIR.asserts = (function () {
        what the editor shows, what ruleFromJson names an id-less rule, and what the engine judges
        it under are one id. Java's String.replace replaces EVERY occurrence, so 'regex:' and '.'
        are removed with split/join; an empty `samplers` slugs as 'group', and a missing metric
-       (null, not '') as 'metric'. */
-    function deriveId(target, metric) {
+       (null, not '') as 'metric'. With `whole` it is AssertionRule.wholeName: every segment of the
+       target, cut only where a name gets too long to read. */
+    function deriveId(target, metric, whole) {
         var samplers = target.samplers || [];
         var base = target.kind === 'overall' ? 'run'
             : target.kind === 'match' ? String(target.match || '').split('regex:').join('')
@@ -15161,8 +15235,10 @@ WIR.asserts = (function () {
             : target.sampler || '';
         var parts = String(base).toLowerCase().replace(/[^a-z0-9]+/g, '-')
             .split('-').filter(Boolean);
-        if (parts.length > 3) parts = parts.slice(-3);
-        var slug = parts.join('-').slice(0, 28) || 'rule';
+        if (parts.length > 3 && !whole) parts = parts.slice(-3);
+        var slug = whole ? parts.join('-').slice(0, WIR.automaticNames.WHOLE_LENGTH).replace(/-+$/, '')
+            : parts.join('-').slice(0, 28);
+        slug = slug || 'rule';
         return slug + '-' + (metric === null || metric === undefined
             ? 'metric' : String(metric).split('.').join(''));
     }
@@ -15200,8 +15276,9 @@ WIR.asserts = (function () {
             return 'Add a warn or fail band — without one the rule can never decide anything.';
         }
 
+        /* Against the names the file writes: an automatic one makes way for a written one (nameRules). */
         var duplicate = state.rules.some(function (r) {
-            return r.id === rule.id && r.id !== editor.editingId;
+            return r.id === rule.id && r.id !== editor.editingId && !r.automatic;
         });
         if (duplicate) {
             return 'Rule id "' + rule.id + '" is already used. Ids name JUnit testcases, so ' +
@@ -15380,7 +15457,7 @@ WIR.asserts = (function () {
            pattern is typed. An attribute change does not disturb the field's own value. */
         var idField = document.getElementById('editorId');
         if (idField) {
-            idField.setAttribute('placeholder', deriveId(rule.target, editor.metric) + ' (auto)');
+            idField.setAttribute('placeholder', freeName(rule.target, editor.metric, editor.editingKey) + ' (auto)');
         }
     }
 
@@ -16007,7 +16084,7 @@ WIR.asserts = (function () {
         return section('Details',
             '<div class="wir-meta-grid">' +
             '<label>Rule id<input type="text" class="wir-input" id="editorId" value="' +
-            esc(editor.id) + '" placeholder="' + esc(deriveId(editorRule().target, editor.metric)) +
+            esc(editor.id) + '" placeholder="' + esc(freeName(editorRule().target, editor.metric, editor.editingKey)) +
             ' (auto)" oninput="WIR.asserts.setField(\'id\', this.value)"></label>' +
             '<label>Description<input type="text" class="wir-input" id="editorDescription" ' +
             'value="' + esc(editor.description) + '" ' +
@@ -16442,7 +16519,7 @@ WIR.asserts = (function () {
      *
      * <p>The gap this closes: every assertable cell carried an identical ⊕ whether or not that
      * sampler and metric were already gated, so the likeliest mistake in the whole feature was
-     * seeding a second rule for something already covered — and uniqueId names it
+     * seeding a second rule for something already covered — and freeName names it
      * `fast-api-p95-2` without a word, producing two rules and two JUnit testcases for one
      * intention.
      *
@@ -16927,7 +17004,7 @@ WIR.asserts = (function () {
             if (m.name === metric) unit = m.unit;
         });
         return {
-            id: uniqueId(deriveId(target, metric)),
+            id: freeName(target, metric),
             description: 'Generated from this run',
             target: target,
             metric: metric,
@@ -16944,7 +17021,8 @@ WIR.asserts = (function () {
     function applyWizard() {
         var created = wizardRules();
         created.forEach(function (rule) {
-            rule.id = uniqueId(rule.id);
+            /* Again, because the rules before it are in the list now. */
+            rule.id = freeName(rule.target, rule.metric);
             rule.key = newKey();
             state.rules = state.rules.concat([rule]);
         });
@@ -17857,7 +17935,7 @@ WIR.asserts = (function () {
                    its graphic elements by id — without it the warn handle would replace the fail
                    handle rather than sit beside it. The rule is named by its row KEY (rowKeys),
                    as the Server tab's handles name theirs: by id, two rules judged under one
-                   (two id-less run-mean rules) drew one handle between them. */
+                   (`run-mean` written twice) drew one handle between them. */
                 id: 'wir-handle-' + entry.rule.key + '-' + entry.kind,
                 /* The anchor (`position`) is the band's own pixel — what a drag reads and what
                    _handleValue converts back — and only the drawn rect moves (layoutHandles). */
@@ -18255,7 +18333,8 @@ WIR.asserts = (function () {
                does not ship (CN24), so the baseline and the build write the same file and an
                unedited page is no change. Each loaded rule a row key of its own, which its working
                copy shares: a Discard puts every row back under the key it had (rowKeys). */
-            state.loadedRules = keyRules(withDeclaredKeys(withDeclaredBands(((data && data.assertions) || []).map(cloneRule))));
+            state.loadedRules = keyRules(withAutomaticNames(withDeclaredKeys(withDeclaredBands(
+                ((data && data.assertions) || []).map(cloneRule)))));
             state.rules = state.loadedRules.map(cloneRule);
             state.findings = (data && data.assertFindings) || [];
             /* Recomputed lazily by baselineText(), and cleared here rather than there: a second
@@ -18731,6 +18810,8 @@ WIR.asserts = (function () {
         rerender: render,
 
         _ruleFromJson: ruleFromJson,
+        /* A whole list, as the mapper reads it: an unnamed rule's name depends on the others. */
+        _rulesFromJson: function (entries) { return nameRules(entries.map(ruleFromJson)); },
         /* LoadValidityMigration's twin — the parity vectors' migrationCases drive it. */
         _migrateLoadValidity: migrateLoadValidity,
         _bandFromJson: bandFromJson,
@@ -18933,8 +19014,8 @@ WIR.serverKpis = (function () {
 
     /*
      * Every board row, and every handler on it, is keyed by a KEY the page mints — never by the
-     * KPI's id. Java accepts two KPIs with one id (written twice, or derived twice from one
-     * query: two id-less KPIs on `cpu` are both `prom-cpu`) and judges each on its own. Keyed by
+     * KPI's id. Java judges two KPIs of one written id each on its own, beside an ERROR finding, and an
+     * automatic name moves to the next KPI when the one before it goes (nameKpis). Keyed by
      * id, the board kept one verdict for both rows, Edit opened the first and Save replaced the
      * last, Delete removed every KPI with that id, and the baked verdict of a deleted KPI was
      * shown under another one that took its name (R1-2, R2-2, R3-8, R1-13).
@@ -18989,8 +19070,9 @@ WIR.serverKpis = (function () {
      * the shipped file's — so a key the board holds under another id than it shipped with, a row
      * renamed in the editor, answers to its board id first. Offered under its shipped id in the same
      * sweep, it went to a new assert written with the old id ahead of the renamed row (review D).
-     * Equal text implies an equal id (a declared id is in the text; a derived one comes from the
-     * component and the metric or query, which are too), so the id-keyed readers are unaffected.
+     * Equal text implies an equal id where the file writes one. A derived one also depends on the
+     * asserts before it (AutomaticNames), so an assert that lost a namesake keeps its row here, by its
+     * text, under its new name.
      *
      * <p>What is left: two same-id asserts that one apply leaves on ONE component and changes both of
      * — one deleted and the other retuned, both retuned and reordered, or one moved onto the other's
@@ -23231,22 +23313,44 @@ WIR.serverKpis = (function () {
     }
 
     /* ServerKpi.deriveId: a catalogue assert is component-metric; a custom one is named after its
-       component (the collection source while it names none, or the old implicit gate) and query. */
-    function deriveKpiId(source, query, gate, metric) {
+       component (the collection source while it names none, or the old implicit gate) and query, with
+       more of the query in it where `whole` asks for it (ServerKpi.wholeName). */
+    function deriveKpiId(source, query, gate, metric, whole) {
         if (metric !== null && metric !== undefined) {
             return (gate === null || gate === undefined ? 'component' : kpiSlug(gate)) + '-' + kpiSlug(metric);
         }
         var s = gate !== null && gate !== undefined && gate !== 'server' ? kpiSlug(gate)
             : source === null ? 'source' : kpiSlug(source);
         var q = query === null ? 'query' : kpiSlug(query);
-        if (q.length > 40) q = q.substring(0, 40).replace(/-+$/, '');
+        var length = whole ? WIR.automaticNames.WHOLE_LENGTH : 40;
+        if (q.length > length) q = q.substring(0, length).replace(/-+$/, '');
         return s + '-' + q;
     }
 
+    /** The name of each of `kpis`, as the next run gives them (ServerMetricsMapper.map, AutomaticNames). */
+    function namesOf(kpis) {
+        return WIR.automaticNames(kpis.map(function (k) {
+            var name = function (whole) {
+                return deriveKpiId(k.source, k.query === '' ? null : k.query, k.component, k.metric, whole);
+            };
+            return k.idDeclared === false ? { name: name(false), whole: name(true) } : { name: k.id, whole: null };
+        }));
+    }
+
     /**
-     * ServerMetricsMapper.sharedIds: a WARNING for every id two or more asserts are judged under,
-     * in the order each id first appears (R2-2, R3-8). Lenient, as Java is: both are still judged,
-     * on their own rows; what cannot be told apart is the name the CI/CD JSON and JUnit print.
+     * `kpis`, each one the file gives no name named in place: asked again whenever the list changes,
+     * because one assert's name depends on the others.
+     */
+    function nameKpis(kpis) {
+        var names = namesOf(kpis);
+        kpis.forEach(function (k, i) { k.id = names[i]; });
+        return kpis;
+    }
+
+    /**
+     * ServerMetricsMapper.sharedIds: an ERROR for every id written on two or more asserts, in the
+     * order each id first appears (R2-2, R3-8, Decision 20). Both are still judged, on their own
+     * rows; what cannot be told apart is the name the CI/CD JSON and JUnit print.
      */
     function duplicateIdFindings(kpis) {
         var counts = Object.create(null);
@@ -23259,14 +23363,14 @@ WIR.serverKpis = (function () {
             counts[k.id]++;
         });
         return order.filter(function (id) { return counts[id] > 1; }).map(function (id) {
-            return { severity: 'warning', ruleId: id, message: sharedIdText(id, counts[id]) };
+            return { severity: 'error', ruleId: id, message: sharedIdText(id, counts[id]) };
         });
     }
 
     function sharedIdText(id, count) {
-        return count + " server asserts are judged under the id '" + id + "', so the CI/CD JSON, the "
-            + 'JUnit report and every finding name them alike and cannot tell them apart. Give each its '
-            + 'own "id" (an assert written without one is named after its component and its metric or query)';
+        return count + " server asserts have the id '" + id + "', so the CI/CD JSON, the JUnit report "
+            + 'and every finding name them alike and cannot tell them apart. Give each its own "id", '
+            + 'or leave it out: an assert without one gets a name of its own';
     }
 
     /* The two names a component id may not take: the JUnit report has already spent them. */
@@ -24007,13 +24111,13 @@ WIR.serverKpis = (function () {
         /* `asserts`, the file's key since D25. A leftover `kpis` is never read as the list — the
            mapper refuses it at block level (blockProblems), and reading it here would judge on the
            page what the next run refuses to judge at all. */
-        return (b.asserts || []).map(function (written) {
+        return nameKpis((b.asserts || []).map(function (written) {
             var k = WIR.javaText.jacksonCopy(written);
             var kpi = kpiFromJson(k, components, blockLoad);
             kpi.declared = k;
             kpi.base = JSON.stringify(canonicalJson(kpi));
             return kpi;
-        });
+        }));
     }
 
     /* ---- refusing a KPI outright (KpiUsability.refusal) ---------------------- */
@@ -25391,6 +25495,13 @@ WIR.serverKpis = (function () {
         return state.declaredKpis.some(function (k) { return k.key !== exceptKey && k.id === id; });
     }
 
+    /** True when the file writes this id on a KPI other than the one under `exceptKey`. */
+    function idWritten(id, exceptKey) {
+        return state.declaredKpis.some(function (k) {
+            return k.key !== exceptKey && k.id === id && k.idDeclared !== false;
+        });
+    }
+
     /** The KPI the form currently describes, parsed through the production parser. */
     function editorKpi() {
         var e = editor;
@@ -25450,7 +25561,19 @@ WIR.serverKpis = (function () {
             condition[e.loadOp] = numberOrText(javaTrim(e.loadValue));
             json.requiresLoad = condition;
         }
-        return kpiFromJson(json, declaredComponents());
+        var kpi = kpiFromJson(json, declaredComponents());
+        /* With the Id field empty: the name a Save gives it in this list, which the placeholder shows. */
+        if (!kpi.idDeclared) {
+            var at = -1;
+            var list = state.declaredKpis.map(function (k, i) {
+                if (k.key !== e.editingKey) return k;
+                at = i;
+                return kpi;
+            });
+            if (at < 0) at = list.push(kpi) - 1;
+            kpi.id = namesOf(list)[at];
+        }
+        return kpi;
     }
 
     /** The reducer kind and across a catalogue metric brings, or null. */
@@ -25505,16 +25628,14 @@ WIR.serverKpis = (function () {
         /* An empty Id is no refusal (SF27): Java derives the id of an assert the file leaves
            unnamed (ServerKpi.deriveId — component and metric, or component and query), kpiFromJson
            derives the same one, and the field shows it as its placeholder. The editor alone used to
-           demand one, while + metric and Generate wrote id-less asserts all along. A derived id
-           another assert already has is still refused, below. */
-        /* Only an id this edit INTRODUCES is refused. Java accepts two KPIs with one id, so a
-           file may already carry them, and refusing every Save on either would make a band on a
-           duplicate impossible to retune without renaming it first. */
-        if (kpi.id !== editor.originalId && idTaken(kpi.id, editor.editingKey)) {
-            return kpi.idDeclared
-                ? 'Another server assert already has that id.'
-                : "Another server assert is already called '" + kpi.id + "', the id this one would be given — "
-                    + 'give it an id.';
+           demand one, while + metric and Generate wrote id-less asserts all along. A derived id is
+           never one another assert has (nameKpis). */
+        /* Only an id this edit WRITES is refused, and only when the file writes it already: an assert
+           without one makes way. A file may carry one id twice (an ERROR finding, both judged), and
+           refusing every Save on either would make a band on a duplicate impossible to retune without
+           renaming it first. */
+        if (kpi.idDeclared && kpi.id !== editor.originalId && idWritten(kpi.id, editor.editingKey)) {
+            return 'Another server assert already has that id.';
         }
         return saveRefusal(kpi);
     }
@@ -26384,7 +26505,7 @@ WIR.serverKpis = (function () {
 
     /** Adopt the edited set, persist it, and re-render everything that reads it. */
     function commit(kpis) {
-        state.declaredKpis = kpis;
+        state.declaredKpis = nameKpis(kpis);
         /* The persist withdraws any Undo still offered (F5) — the empty-component toast's included,
            whose Undo would take the component and this assert with it (SF44). */
         WIR.document.persist();
@@ -28600,7 +28721,7 @@ WIR.serverKpis = (function () {
             var n = 2;
             while (idTaken(source.id + '-' + n, null)) n++;
             copy.id = source.id + '-' + n;
-            copy.idDeclared = true;                // a copy is named: two derived ids would collide
+            copy.idDeclared = true;                // a copy is named, so its name shows whose copy it is
             copy.key = newKey();
             /* A new KPI, written in this build's own shape. Its unknown keys (`extra`) come with it. */
             copy.declared = null;
@@ -28620,8 +28741,8 @@ WIR.serverKpis = (function () {
             commit(next);
         },
 
-        /* One row. By id, Delete removed every KPI sharing the id — both of two id-less KPIs on
-           one query — and the pill counted one change. */
+        /* One row. By id, Delete removed every KPI sharing the id — both of two KPIs of one
+           written id — and the pill counted one change. */
         remove: function (key) {
             /* Instant, as before, but no longer final (U2): the whole document is captured first,
                so the Undo puts the row back with its key, its baked verdict and every other
@@ -28869,7 +28990,7 @@ WIR.serverKpis = (function () {
         componentProblems: componentProblems,
         setCatalogue: setCatalogue,
         catalogueType: catalogueType,
-        /** The shared-id WARNINGs a set of parsed asserts raises — the vectors' documentCases. */
+        /** The ERRORs about an id written twice that a set of parsed asserts raises — the vectors' documentCases. */
         duplicateIdFindings: duplicateIdFindings,
         /** Every finding a block raises, in Java's phases (SF18) — the vectors' documentCases' `findings`. */
         documentFindings: documentFindings,

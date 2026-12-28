@@ -199,10 +199,15 @@ for (const d of (VECTORS.documentCases || [])) {
         const results = SK.evaluate(kpis, configFor(null), VECTORS.payload, run);
         assert.strictEqual(results.length, d.expect.length, 'one result per declared KPI');
         d.expect.forEach((expect, i) => checkResult(results[i], expect));
-        /* What only a set raises: a shared id is a WARNING (R2-2/R3-8), then each assert's own,
-           as Java orders its WARNING findings - the mapper's, then KpiUsability's per assert. */
+        /* What only a set raises: an id written twice is an ERROR (R2-2/R3-8, Decision 20). */
+        if (d.sharedIds !== undefined) {
+            assert.deepStrictEqual(JSON.parse(JSON.stringify(SK.duplicateIdFindings(kpis))),
+                d.sharedIds.map((s) => ({ severity: 'error', ruleId: s.id, message: s.message })),
+                'the findings about an id written twice');
+        }
+        /* Each assert's own WARNING findings, as KpiUsability orders them. */
         if (d.warnings !== undefined) {
-            const raised = SK.duplicateIdFindings(kpis).map((f) => ({ id: f.ruleId, message: f.message }));
+            const raised = [];
             kpis.forEach((k) => SK._kpiWarnings(k).forEach((m) => raised.push({ id: k.id, message: m })));
             assert.deepStrictEqual(JSON.parse(JSON.stringify(raised)), d.warnings,
                 'the WARNING findings of the document');

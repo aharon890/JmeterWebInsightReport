@@ -285,6 +285,15 @@ public final class AssertionTarget {
 
     /** A stable, filesystem-and-id-safe stem derived from the target, for auto-generated ids. */
     public String slug() {
+        return slug(3, 28);
+    }
+
+    /** {@link #slug()} of the whole target, cut only where a name gets too long to read: {@link AutomaticNames}. */
+    public String wholeSlug() {
+        return slug(Integer.MAX_VALUE, AutomaticNames.WHOLE_LENGTH).replaceAll("-+$", "");
+    }
+
+    private String slug(int segments, int length) {
         String base;
         switch (kind) {
             case OVERALL:  base = "run"; break;
@@ -302,12 +311,12 @@ public final class AssertionTarget {
         }
         // Last few segments: a REST path's tail identifies it far better than its host prefix,
         // and ids appear in JUnit testcase names where length is a real cost.
-        if (parts.size() > 3) {
-            parts = new ArrayList<>(parts.subList(parts.size() - 3, parts.size()));
+        if (parts.size() > segments) {
+            parts = new ArrayList<>(parts.subList(parts.size() - segments, parts.size()));
         }
         String slug = String.join("-", parts);
-        if (slug.length() > 28) {
-            slug = slug.substring(0, 28);
+        if (slug.length() > length) {
+            slug = slug.substring(0, length);
         }
         return slug.isEmpty() ? "rule" : slug;
     }

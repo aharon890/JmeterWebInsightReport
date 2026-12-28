@@ -12,7 +12,7 @@ import java.util.List;
  * <p>A {@link Judged}, like a server-metric KPI — the one seam the two share, so a gate's
  * arithmetic can count either without knowing which it has.
  */
-public final class AssertionRule implements Judged {
+public final class AssertionRule implements Judged, AutomaticNames.Nameable<AssertionRule> {
 
     private final String id;
     private final boolean idDeclared;
@@ -40,6 +40,20 @@ public final class AssertionRule implements Judged {
         this.id = this.idDeclared ? b.id.trim() : deriveId();
     }
 
+    /** {@code r} under another automatic name; everything the file wrote stays. */
+    private AssertionRule(AssertionRule r, String automaticName) {
+        this.id = automaticName;
+        this.idDeclared = false;
+        this.description = r.description;
+        this.target = r.target;
+        this.metricName = r.metricName;
+        this.metric = r.metric;
+        this.warn = r.warn;
+        this.fail = r.fail;
+        this.enabled = r.enabled;
+        this.declarationProblems = r.declarationProblems;
+    }
+
     /**
      * Whether the AUTHOR named this rule, as opposed to this class naming it for them.
      *
@@ -48,18 +62,27 @@ public final class AssertionRule implements Judged {
      * name into {@code assertions[]} would silently add a key the tester never typed — on a save
      * they made for an unrelated reason. Round-trip fidelity needs to know the difference.
      */
-    public boolean idDeclared() { return idDeclared; }
+    @Override public boolean idDeclared() { return idDeclared; }
 
     /**
      * {@code slug(target)-metric}, matching the design's rule for an omitted id.
      *
      * <p>Ids reach the CI/CD JSON, JUnit testcase names and every failure message, so an
-     * auto-derived one has to be both stable across runs and readable in a CI log.
+     * auto-derived one has to be both stable across runs and readable in a CI log. Two rules of
+     * one file can derive the same one: {@link AutomaticNames} then gives the later one another.
      */
     private String deriveId() {
-        String metricPart = metricName == null ? "metric" : metricName.replace(".", "");
-        return target.slug() + "-" + metricPart;
+        return target.slug() + metricPart();
     }
+
+    private String metricPart() {
+        return "-" + (metricName == null ? "metric" : metricName.replace(".", ""));
+    }
+
+    /** The derived id with the whole target in it: {@code post-api-v1-orders-p95} where the short one is {@code api-v1-orders-p95}. */
+    @Override public String wholeName() { return target.wholeSlug() + metricPart(); }
+
+    @Override public AssertionRule named(String automaticName) { return new AssertionRule(this, automaticName); }
 
     @Override public String id() { return id; }
     @Override public String description() { return description; }

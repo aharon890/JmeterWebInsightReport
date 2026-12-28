@@ -3,6 +3,7 @@ package com.jmeterwebinsightreport.report.annotation;
 import com.jmeterwebinsightreport.core.assertion.AssertionRule;
 import com.jmeterwebinsightreport.core.assertion.AssertionTarget;
 import com.jmeterwebinsightreport.core.assertion.AssertionValidator;
+import com.jmeterwebinsightreport.core.assertion.AutomaticNames;
 import com.jmeterwebinsightreport.core.assertion.Predicate;
 import com.jmeterwebinsightreport.core.assertion.SamplerWords;
 import com.jmeterwebinsightreport.core.assertion.Usability;
@@ -98,7 +99,7 @@ public final class AssertionRuleMapper {
             // INVALID_RULE and loud.
             rules.add(builder.build());
         }
-        return new Result(rules, findings);
+        return new Result(AutomaticNames.unique(rules), findings);
     }
 
     /**
