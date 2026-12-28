@@ -901,6 +901,9 @@ function zipTimeSeries(timestamps, values, opts) {
  * with data, and draw at the window's middle: a sampler that started late had its first point
  * drawn at run start + half a window however late it began (S17's "Admin Dashboard", 240 s in,
  * drawn 235 s early), and the last point fell past the axis's end.
+ *
+ * A window where the series has no value has no point, so a line joins across it. A stacked series says so with a point of no
+ * value (everyWindow, see stacked).
  */
 function aggregateTimeSeries(timestamps, values, granularityMs, opts) {
     if (!timestamps || timestamps.length === 0) return [];
@@ -912,7 +915,10 @@ function aggregateTimeSeries(timestamps, values, granularityMs, opts) {
     var sum = 0, wsum = 0, count = 0, maxv = -Infinity;
 
     function flush() {
-        if (count === 0) return;
+        if (count === 0) {
+            if (opts.everyWindow && bucketStart !== null) result.push([bucketStart, null]);
+            return;
+        }
         var v;
         if (mode === 'max') {
             v = maxv;
@@ -934,13 +940,14 @@ function aggregateTimeSeries(timestamps, values, granularityMs, opts) {
     }
 
     for (var i = 0; i < timestamps.length; i++) {
-        if (values[i] == null) continue;
+        if (values[i] == null && !opts.everyWindow) continue;
         var key = Math.floor(timestamps[i] / granularityMs) * granularityMs;
         if (key !== bucketStart) {
             flush();
             bucketStart = key;
             sum = 0; wsum = 0; count = 0; maxv = -Infinity;
         }
+        if (values[i] == null) continue;
         var val = values[i];
         if (mode === 'max') {
             if (val > maxv) maxv = val;
@@ -955,6 +962,16 @@ function aggregateTimeSeries(timestamps, values, granularityMs, opts) {
     }
     flush();
     return result;
+}
+
+/**
+ * The same folding for a series drawn on top of others. ECharts stacks by a point's place in its series, not by its time, so
+ * all of a stack need the same windows: a code missing from some stood on another window's bars, over a gap or across the bar
+ * below it (F-210).
+ */
+function stacked(opts) {
+    opts.everyWindow = true;
+    return opts;
 }
 
 /**
@@ -2665,7 +2682,7 @@ function initConnectLatencyChart(data) {
         type: 'line',
         stack: 'breakdown',
         areaStyle: { opacity: 0.6 },
-        data: zipTimeSeries(data.timestamps, connectAgg, { mode: 'wavg', counts: b.connectWeights }),
+        data: zipTimeSeries(data.timestamps, connectAgg, stacked({ mode: 'wavg', counts: b.connectWeights })),
         smooth: true,
         symbol: 'none',
         lineStyle: { width: 1 },
@@ -2676,7 +2693,7 @@ function initConnectLatencyChart(data) {
         type: 'line',
         stack: 'breakdown',
         areaStyle: { opacity: 0.6 },
-        data: zipTimeSeries(data.timestamps, latencyAgg, { mode: 'wavg', counts: b.latencyWeights }),
+        data: zipTimeSeries(data.timestamps, latencyAgg, stacked({ mode: 'wavg', counts: b.latencyWeights })),
         smooth: true,
         symbol: 'none',
         lineStyle: { width: 1 },
@@ -2687,7 +2704,7 @@ function initConnectLatencyChart(data) {
         type: 'line',
         stack: 'breakdown',
         areaStyle: { opacity: 0.6 },
-        data: zipTimeSeries(data.timestamps, processingAgg, { mode: 'wavg', counts: b.processingWeights }),
+        data: zipTimeSeries(data.timestamps, processingAgg, stacked({ mode: 'wavg', counts: b.processingWeights })),
         smooth: true,
         symbol: 'none',
         lineStyle: { width: 1 },
@@ -2746,7 +2763,7 @@ function initResponseCodesChart(data) {
             type: 'bar',
             stack: 'codes',
             /* A rate per window, as JMeter's Codes per Second divides each window by its width */
-            data: zipTimeSeries(data.timestamps, byCode[code], aggOptsForMetric('throughput')),
+            data: zipTimeSeries(data.timestamps, byCode[code], stacked(aggOptsForMetric('throughput'))),
             itemStyle: { color: color },
             barMaxWidth: 20
         });
@@ -2755,7 +2772,9 @@ function initResponseCodesChart(data) {
     injectRampUpMarkArea(series, data);
 
     finalizeTimelineChart(chart, {
-        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: function (params) {
+            return timeChartTooltip(params, plainTooltipValue);   // a code with no response in the window is left out
+        } },
         legend: { data: codes, bottom: 10, type: 'scroll' },
         yAxis: { type: 'value', name: 'Responses/s', min: 0 },
         series: series
