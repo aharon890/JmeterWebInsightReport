@@ -148,6 +148,45 @@ test.describe('F-742: with many samplers', () => {
   });
 });
 
+test.describe('F-723: a zoom with the mouse at rest', () => {
+  /** The first line of each chart's box, and the time of the point nearest to the mouse. */
+  const read = (page: Page, x: number) => page.evaluate((px) => {
+    const w = window as any;
+    const chart = w.echarts.getInstanceByDom(document.getElementById('response-time-chart'));
+    const at = chart.convertFromPixel({ xAxisIndex: 0 }, px);
+    const [from, to] = chart.getModel().getComponent('dataZoom', 0).getValueRange();
+    const near = w.globalChartData.timestamps.filter((t: number) => t >= from && t <= to)
+      .reduce((a: number, b: number) => (Math.abs(b - at) < Math.abs(a - at) ? b : a));
+    const time = (id: string) => {
+      const box = document.querySelector('#' + id + ' > .wir-hover-box') as HTMLElement | null;
+      return box && getComputedStyle(box).visibility !== 'hidden' ? box.innerText.split('\n')[0] : 'no box';
+    };
+    return { under: w.formatTime(new Date(near)), own: time('response-time-chart'), linked: time('throughput-chart') };
+  }, x);
+
+  for (const across of [0.35, 0.5, 0.7]) {
+    test(`the box, and the linked chart's, name the time under the mouse at ${across} of the width`, async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 1100 });
+      await loadClean(page, 'E02');
+      await switchTab(page, 'timeline');
+      const box = (await page.locator('#response-time-chart').boundingBox())!;
+      const x = Math.round(box.width * across);
+      await page.mouse.move(box.x + x - 3, box.y + box.height * 0.45);
+      await page.mouse.move(box.x + x, box.y + box.height * 0.45);
+      await page.waitForTimeout(700);
+      const before = await read(page, x);
+      expect(before.own).toBe(before.under);
+      for (let turn = 0; turn < 3; turn++) {
+        await page.mouse.wheel(0, -300);
+        await page.waitForTimeout(700);
+        const after = await read(page, x);
+        expect(after.own, `the box after ${turn + 1} turns`).toBe(after.under);
+        expect(after.linked, `the linked box after ${turn + 1} turns`).toBe(after.under);
+      }
+    });
+  }
+});
+
 test.describe('F-738: a chart in Fullscreen', () => {
   for (const id of ['response-time-chart', 'throughput-chart']) {
     test(`${id}: its own box is under no other chart's`, async ({ page }) => {

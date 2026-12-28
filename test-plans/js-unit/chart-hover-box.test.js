@@ -74,4 +74,44 @@ test('F-742: a list scrolled down starts at its top again at another time, and s
     assert.strictEqual(long.scrollTop, 0);
 });
 
+/** The Response Time and Throughput charts of 90 s, and what each is asked for from now on. */
+function twoCharts() {
+    const data = runOf(Date.UTC(2026, 11, 22), 90, { Login: (i) => 100 + i, Search: () => 200 });
+    const page = chartPage(data);
+    page.initResponseTimeChart(data);
+    page.initThroughputChart(data);
+    page.connectCharts();
+    const asked = [];
+    for (const id of ['response-time-chart', 'throughput-chart']) {
+        for (const what of ['datazoom', 'hidetip', 'showtip']) {
+            page.chart(id).on(what, (e) => asked.push({ id, what, x: e.x, y: e.y }));
+        }
+    }
+    return { page, asked, seen: (id, what) => asked.filter((a) => a.id === id && a.what === what) };
+}
+const settled = () => new Promise((done) => setTimeout(done, 30));
+
+test('F-723: a zoom with the mouse at rest closes the old box on every chart, then asks once for the one under the mouse', async () => {
+    const { page, asked, seen } = twoCharts();
+    const chart = page.chart('response-time-chart');
+    chart.getZr().trigger('mousemove', { offsetX: 400, offsetY: 150 });
+    chart.dispatchAction({ type: 'dataZoom', start: 20, end: 60 });
+    chart.dispatchAction({ type: 'dataZoom', start: 30, end: 50 });
+    assert.ok(seen('response-time-chart', 'hidetip').length >= 2 && seen('throughput-chart', 'hidetip').length >= 2, 'a box was left to open again');
+    await settled();
+    assert.deepStrictEqual(seen('response-time-chart', 'showtip').map((a) => [a.x, a.y]), [[400, 150]]);
+    assert.strictEqual(asked[asked.length - 1].what, 'showtip', 'asked before the other chart had followed');
+    assert.strictEqual(seen('throughput-chart', 'showtip').length, 0, 'the other chart was asked for the same pixel');
+});
+
+test('F-723: with the mouse on no chart a zoom opens no box', async () => {
+    const { page, seen } = twoCharts();
+    page.chart('response-time-chart').getZr().trigger('mousemove', { offsetX: 400, offsetY: 150 });
+    page.chart('response-time-chart').getZr().trigger('globalout', {});
+    page.resetTimeRange();
+    page.chart('throughput-chart').dispatchAction({ type: 'dataZoom', start: 20, end: 60 });
+    await settled();
+    assert.strictEqual(seen('response-time-chart', 'showtip').length + seen('throughput-chart', 'showtip').length, 0);
+});
+
 run(tests);

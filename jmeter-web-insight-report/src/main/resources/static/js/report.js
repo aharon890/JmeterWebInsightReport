@@ -775,6 +775,7 @@ function createChart(el) {
     };
     if (isDarkTheme()) chart.setOption({ backgroundColor: 'transparent' });
     linkByTime(chart);
+    askAgainAfterZoom(chart);
     chart.group = unlinkedChartGroup;   // overRunTime links a chart over the run, createServerChart a Server tab's
     chartInstances.push(chart);
     return chart;
@@ -4041,6 +4042,29 @@ function zoomFromLinkedChart(from, chart) {
     if (!part) return { type: 'dataZoom', start: 0, end: 100, wirHandedOn: true };
     if (chart.__wirTimeAxis !== from.__wirTimeAxis && !isDuringRun(part)) return null;
     return { type: 'dataZoom', startValue: chart.__wirTimeAxis.at(part.start), endValue: chart.__wirTimeAxis.at(part.end), wirHandedOn: true };
+}
+
+/* The chart under the mouse and the place on it, { chart, x, y }; null when the mouse is on none. */
+var underMouse = null;
+
+var askUnderMouse = debounce(function () {
+    if (!underMouse || underMouse.chart.isDisposed()) return;
+    underMouse.chart.dispatchAction({ type: 'showTip', x: underMouse.x, y: underMouse.y });
+}, 0);
+
+/**
+ * After a zoom the hover box says what is under the mouse now. ECharts opens its last box again once a chart is redrawn,
+ * by the places its points had before (apache/echarts #20991): the zoom had cut points off at the left, so with the mouse
+ * at rest the box named a later time and that time's values (F-723). So a zoom closes the box on every chart it reaches,
+ * and when all of them have followed, the chart under the mouse is asked again, as a movement of the mouse asks it.
+ */
+function askAgainAfterZoom(chart) {
+    chart.getZr().on('mousemove', function (event) { underMouse = { chart: chart, x: event.offsetX, y: event.offsetY }; });
+    chart.getZr().on('globalout', function () { underMouse = null; });
+    chart.on('datazoom', function () {
+        chart.dispatchAction({ type: 'hideTip', escapeConnect: true });
+        askUnderMouse();
+    });
 }
 
 /** A client chart over the run: linked with the others, and with the Time Range. Said before its options are set, which
