@@ -4130,7 +4130,7 @@ var inHand = { chart: null };
  */
 function turnedPart(chart, event) {
     var view = timeWindowOf(chart);
-    if (!view) return null;
+    if (!view || !isDuringRun(view)) return view;   // not kept, so the chart in hand stays the one it was
 
     var last = !timeWindow ? view : chart === inHand.chart ? inHand.view : viewOf(chart, zoomOnAxis(chart, timeWindow));
     var startMoved = Math.abs(view.start - last.start) > 1, endMoved = Math.abs(view.end - last.end) > 1;

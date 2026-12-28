@@ -376,6 +376,13 @@ test('a part marked on the slider of a chart that had followed is taken as it is
     assert.strictEqual(seconds(p, 'compare-rt-chart'), '1000..2000');
 });
 
+test('a Compare chart turned past this run\'s end leaves the chart in hand as it was', () => {
+    const p = anHour(7200, 600, 1810, 2300);
+    p.chart('compare-rt-chart').dispatchAction({ type: 'dataZoom', startValue: 4000000, endValue: 5000000 });
+    for (let i = 0; i < 3; i++) drag(p, 'response-time-chart', 1);
+    assert.strictEqual(all(p, ['response-time-chart', 'compare-tp-chart']).join(), 'response-time-chart 1813..2303,compare-tp-chart 1813..2303');
+});
+
 test('F-193: a row\'s chart of a request seen in one window only is as long as the run', () => {
     const p = page();
     p.globalChartData.perSamplerSeries.Late.responseTime = p.globalChartData.timestamps.map((t, i) => (i === 100 ? 900 : null));
