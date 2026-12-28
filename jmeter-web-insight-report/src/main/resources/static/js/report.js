@@ -13,7 +13,7 @@
  *  7. Timeline Charts ................. (summary, responseTime, throughput, errorRate, bytes, connectLatency, responseCodes, percentileBar, scatter)
  *  8. Timeline Markers & Assert Lines . (getTimelineMarkLines, getAssertMarkLines)
  *  9. Error Tab Charts ................ (errorByType, errorBySampler, errorTimeline)
- * 10. Chart Utilities ................. (tooltip, formatTime, toolbox, fullscreen, visibility, drag-drop, sync)
+ * 10. Chart Utilities ................. (tooltip, formatTime, save as a picture, fullscreen, visibility, drag-drop, sync)
  * 11. Dark Mode ....................... (toggleDarkMode, getChartTheme)
  * 12. Sampler Table ................... (search, column toggle, sorting, column drag-drop)
  * 13. Transaction Hierarchy ........... (initTransactionHierarchy)
@@ -2122,7 +2122,6 @@ function timelineEnds() {
 function finalizeTimelineChart(chart, opts, chartDomId, chartType) {
     overRunTime(chart, formatTimeAxis);
     var defaults = {
-        toolbox: getToolbox(chart),
         tooltip: { trigger: 'axis', axisPointer: { type: 'cross' }, formatter: chartTooltipFormatter },
         legend: { data: (opts.series || []).map(function (s) { return s.name; }), bottom: 10, type: 'scroll', formatter: truncateLegendName, tooltip: legendNameTooltip() },
         grid: { left: 60, right: 30, top: 40, bottom: 90 },
@@ -2199,7 +2198,6 @@ function initSummaryResponseTimeChart(data) {
     widenForRuleLines(chart, yAxes, series, 'responseTime');
 
     chart.setOption({
-        toolbox: getToolbox(chart),
         tooltip: {
             trigger: 'axis',
             axisPointer: { type: 'cross' },
@@ -2326,7 +2324,6 @@ function initHeatmapChart(data) {
     overRunTime(chart, heatmapColumnLabel, columnsOnAxis(timestamps));
 
     chart.setOption({
-        toolbox: getToolbox(chart),
         tooltip: {
             position: 'top',
             formatter: function (params) {
@@ -2876,7 +2873,6 @@ function initPercentileBarChart(data) {
     });
 
     chart.setOption({
-        toolbox: getToolbox(chart),
         tooltip: {
             trigger: 'axis',
             axisPointer: { type: 'shadow' },
@@ -3548,7 +3544,6 @@ function initErrorTimelineChart(data) {
     injectRampUpMarkArea(series, data);
 
     chart.setOption({
-        toolbox: getToolbox(chart),
         tooltip: {
             trigger: 'item',
             formatter: function (params) {
@@ -4225,28 +4220,36 @@ function connectCharts() {
 }
 
 /* ============================================================
- *  Chart export toolbox (common config) — includes SVG export
+ *  Save a chart as a picture: Save PNG and Save SVG on its card
  * ============================================================ */
 
-function getToolbox(chart) {
-    /* A dark chart is transparent on screen (createChart), and a transparent PNG of light text is
-       unreadable wherever it is pasted: a saved dark image paints the card it sat on. */
-    var png = { title: 'Save as PNG', pixelRatio: 2 };
-    if (isDarkTheme() && chart && chart.getDom) png.backgroundColor = chartPaperColor(chart.getDom());
-    return {
-        show: true,
-        right: 4,
-        top: 0,
-        feature: {
-            saveAsImage: png,
-            myExportSvg: {
-                show: true,
-                title: 'Save as SVG',
-                icon: 'path://M14,3V5H17.59L7.76,14.83L9.17,16.24L19,6.41V10H21V3M19,19H5V5H12V3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V12H19V19Z',
-                onclick: function () { exportChartAsSvg(chart); }
-            }
-        }
-    };
+/* The two are buttons of the card and not icons in the chart: ECharts' own icon saves every chart linked with this one
+   in one picture, the Timeline's nine on 2,446 by 9,600 pixels (F-328), and no key reaches what is drawn on a canvas. */
+
+/** The chart on the card this button stands on; null, and said so, when none is drawn there. */
+function chartToSave(btn) {
+    var el = btn.closest('.report-section').querySelector('.chart-container');
+    var chart = el && echarts.getInstanceByDom(el);
+    if (!chart) showToast('There is no chart to save');
+    return chart || null;
+}
+
+/** That chart alone, at twice its size. A chart is transparent on screen, and a transparent picture of light text is
+ *  unreadable wherever it is pasted: it is painted on the card it sat on. */
+function saveChartPng(btn) {
+    var chart = chartToSave(btn);
+    if (chart) savePicture(chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: chartPaperColor(chart.getDom()) }), 'echarts.png');
+}
+
+function saveChartSvg(btn) {
+    exportChartAsSvg(chartToSave(btn));
+}
+
+function savePicture(url, name) {
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
 }
 
 /* Export ONE chart as a true SVG. The charts use the canvas renderer (getDataURL svg would
@@ -4256,7 +4259,7 @@ function exportChartAsSvg(chart) {
     var tmp = null, svgChart = null;
     try {
         var opt = chart.getOption();
-        /* As the PNG does (getToolbox): a dark chart's SVG carries the card it sat on. */
+        /* As the PNG does (saveChartPng): a dark chart's SVG carries the card it sat on. */
         if (isDarkTheme()) opt.backgroundColor = chartPaperColor(chart.getDom());
         var w = chart.getWidth() || 800;
         var h = chart.getHeight() || 400;
@@ -4265,11 +4268,7 @@ function exportChartAsSvg(chart) {
         document.body.appendChild(tmp);
         svgChart = echarts.init(tmp, getChartTheme(), { renderer: 'svg' });
         svgChart.setOption(opt);
-        var url = svgChart.getDataURL({ type: 'svg' });
-        var a = document.createElement('a');
-        a.href = url;
-        a.download = 'chart.svg';
-        a.click();
+        savePicture(svgChart.getDataURL({ type: 'svg' }), 'chart.svg');
     } catch (e) {
         if (typeof showToast === 'function') showToast('SVG export not supported for this chart');
     } finally {
@@ -7881,7 +7880,6 @@ function initCompareRTChart(data) {
     var maxElapsed = getCompareElapsedMax(data);
 
     chart.setOption({
-        toolbox: getToolbox(chart),
         tooltip: { trigger: 'axis', axisPointer: { type: 'cross' }, formatter: compareTooltipFormatter },
         legend: { data: series.map(function (s) { return s.name; }), bottom: 10, type: 'scroll', formatter: truncateLegendName, tooltip: legendNameTooltip() },
         grid: { left: 60, right: 30, top: 40, bottom: 90 },
@@ -7914,7 +7912,6 @@ function initCompareTPChart(data) {
     var maxElapsed = getCompareElapsedMax(data);
 
     chart.setOption({
-        toolbox: getToolbox(chart),
         tooltip: { trigger: 'axis', axisPointer: { type: 'cross' }, formatter: compareTpTooltipFormatter },
         legend: { data: series.map(function (s) { return s.name; }), bottom: 10, type: 'scroll', formatter: truncateLegendName, tooltip: legendNameTooltip() },
         grid: { left: 60, right: 30, top: 40, bottom: 90 },

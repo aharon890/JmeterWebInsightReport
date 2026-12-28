@@ -61,8 +61,8 @@ Every chart has these controls in its header:
 | **Drag handle** (☰) | Left of title | Drag to reorder charts; the order is remembered for this report |
 | **Hide** | Right of title | Removes the whole chart section; **Show N Hidden Charts** brings it back |
 | **Fullscreen** | Right of title | Expands chart to full viewport; click again to exit |
-| **PNG export** | Chart toolbox (top-right) | Downloads chart as PNG image |
-| **SVG export** | Chart toolbox | Downloads chart as SVG vector |
+| **Save PNG** | Right of title | Downloads this chart alone as a PNG image, at twice its size on screen |
+| **Save SVG** | Right of title | Downloads this chart as SVG vector |
 
 ![Chart Controls](images/08h-chart-controls.png)
 

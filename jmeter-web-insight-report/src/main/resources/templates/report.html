@@ -332,7 +332,9 @@
             <section class="report-section">
                 <div class="chart-section-header">
                     <h2>Response Time Over Time</h2>
-                    <div>
+                    <div class="chart-header-actions">
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -382,6 +384,8 @@
                     <h2>Response Time Over Time</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -394,6 +398,8 @@
                     <h2>Throughput Over Time</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -406,6 +412,8 @@
                     <h2>Error Rate Over Time</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -418,6 +426,8 @@
                     <h2>Bytes Throughput Over Time</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -430,6 +440,8 @@
                     <h2>Connect Time vs Latency vs Processing</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -442,6 +454,8 @@
                     <h2>Response Codes Over Time</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -454,6 +468,8 @@
                     <h2>Response Time Percentiles Comparison</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -466,6 +482,8 @@
                     <h2>Response Time Scatter Plot</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -478,6 +496,8 @@
                     <h2>Response Time Heatmap</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -611,6 +631,8 @@
                     <h2>Error Timeline</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleErrorChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -725,6 +747,8 @@
                     <h2>Response Time Comparison</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleCompareChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -737,6 +761,8 @@
                     <h2>Throughput Comparison</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleCompareChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>

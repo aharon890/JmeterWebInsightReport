@@ -1398,6 +1398,7 @@ tr.sampler-expanded .sampler-expand-icon {
 
 .chart-section-header {
     display: flex;
+    flex-wrap: wrap;   /* a narrow window puts the buttons under the title */
     align-items: center;
     margin-bottom: 16px;
     gap: 8px;
@@ -1405,7 +1406,7 @@ tr.sampler-expanded .sampler-expand-icon {
 
 .chart-section-header h2 {
     margin-bottom: 0;
-    flex: 1;
+    flex: 1 1 200px;
 }
 
 .chart-header-actions {
@@ -1429,6 +1430,7 @@ tr.sampler-expanded .sampler-expand-icon {
 }
 
 .chart-hide-btn,
+.chart-save-btn,
 .chart-fullscreen-btn {
     background: var(--color-bg);
     border: 1px solid var(--color-border);
@@ -1442,6 +1444,7 @@ tr.sampler-expanded .sampler-expand-icon {
 }
 
 .chart-hide-btn:hover,
+.chart-save-btn:hover,
 .chart-fullscreen-btn:hover {
     background: var(--color-border);
     color: var(--color-text);
@@ -3255,6 +3258,7 @@ body.dark-mode .wir-table-columns-menu { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.
     .notes-toolbar,
     .table-csv-btn,
     .chart-hide-btn,
+    .chart-save-btn,
     .chart-fullscreen-btn,
     .chart-drag-handle,
     .col-resize-handle,

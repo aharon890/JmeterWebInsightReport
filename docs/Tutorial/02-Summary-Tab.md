@@ -99,7 +99,7 @@ A line chart showing response time trends per sampler during the test.
 - **Zoom** — scroll the mouse wheel over the chart
 - **Pan** — click-drag while zoomed
 - **Time range slider** — draggable slider at bottom of chart
-- **PNG/SVG export** — the two icons in the chart toolbox (top-right)
+- **Save PNG** / **Save SVG** — save this chart as a picture
 - **+ Assert from chart** — and the rule lines drawn on it, as on the Timeline tab's response
   time chart (see [Timeline](03-Timeline-Tab.md#threshold-lines-are-rules))
 

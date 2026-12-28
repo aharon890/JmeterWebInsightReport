@@ -62,10 +62,10 @@ The time-series charts support:
   axis: they stay as they are, and the comparison's own slider moves that chart alone
 - **Timer/Clock toggle** — switch between wall-clock time (14:30:50) and elapsed timer (1:20:15) on every chart with a time axis, the heatmap included. Adaptive precision: seconds shown when zoomed in, hidden for long tests. Time Range selector always shows full date+time.
 - **Smart Y-axis units** — response time axes auto-adapt: ms for fast responses, sec/min/hr for slow ones. Unit determined by the max value in the chart. Tooltips also show human-readable durations (e.g., `5m 50s` instead of `350000 ms`).
-- **PNG export** — the download arrow in the toolbox (top-right) of the Summary chart, the Timeline's charts, the Error
-  Timeline and the Compare tab's charts. The Error Breakdown charts and the charts of an opened Samplers or Server row
-  have no toolbox ([which charts have it](Tutorial/11-Export-Integration.md#chart-pngsvg-export))
-- **SVG export** — the button next to PNG, for vector graphics
+- **PNG export** — **Save PNG** on the card of the Summary chart, the Timeline's charts, the Error Timeline and the Compare
+  tab's charts saves that chart alone, at twice its size on screen. The Error Breakdown charts and the charts of an opened
+  Samplers or Server row have no such button ([which charts have it](Tutorial/11-Export-Integration.md#chart-pngsvg-export))
+- **SVG export** — **Save SVG**, the button next to it, for vector graphics
 - **CSV export** — every data table downloads the rows and columns it shows (see [Table CSV Export](#table-csv-export))
 - **Fullscreen** — expand any chart to full viewport
 - **Ramp-up marking** — semi-transparent overlay on the ramp-up period (when configured)
