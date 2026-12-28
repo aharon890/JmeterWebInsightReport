@@ -7647,13 +7647,13 @@ function whatChangedRequestText(d) {
 }
 
 /**
- * What made a compared row a regression, as What Changed names it: every figure that crossed its threshold, in the
- * Compare table's column order, the error rate in points and the others in percent of the baseline
- * ("+6.7 points Error %, +12.0% Average, +10.1% on the 95% Line"). The changes are the exact ones it is judged by
- * (comparisonCrossed): from the page's rounded figures, half of a very low throughput read as "0.0%".
+ * A compared row's changes of these figures, as What Changed names them: in the Compare table's column order, the error
+ * rate in points and the others in percent of the baseline ("+6.7 points Error %, +12.0% Average, +10.1% on the 95% Line").
+ * They are the exact ones the row is judged by (comparisonCrossed): from the page's rounded figures, half of a very low
+ * throughput read as "0.0%", and a fall of 14.851% as "-14.8%" (F-173).
  */
-function regressionFigures(diff) {
-    var crossed = diff.crossed || [], by = diff.change || {};
+function changedFigures(diff, figures) {
+    var by = diff.change || {};
     var signed = function (v) { return (v > 0 ? '+' : '') + v.toFixed(1); };
     var change = {
         errorRate: function () { return signed(by.errorRate) + ' points ' + figureWord('errorPct'); },
@@ -7662,8 +7662,13 @@ function regressionFigures(diff) {
         p99: function () { return signed(by.p99) + '% on the ' + figureWord('p99'); },
         throughput: function () { return signed(by.throughput) + '% ' + figureWord('throughput'); }
     };
-    return Object.keys(change).filter(function (m) { return crossed.indexOf(m) !== -1; })
+    return Object.keys(change).filter(function (m) { return figures.indexOf(m) !== -1; })
         .map(function (m) { return change[m](); }).join(', ');
+}
+
+/** What made a compared row a regression: every figure that crossed its threshold. */
+function regressionFigures(diff) {
+    return changedFigures(diff, diff.crossed || []);
 }
 
 /**
@@ -7677,7 +7682,7 @@ function whatChangedLists(diffs) {
     diffs.forEach(function (diff) {
         if (diff.isNew) lists.newSamplers.push(diff);
         else if (diff.regression) lists.regressions.push(diff);
-        else if (diff.p95PctChange != null && diff.p95PctChange < -5) lists.improvements.push(diff);
+        else if (p95(diff) < -5) lists.improvements.push(diff);
     });
     lists.regressions.sort(function (a, b) { return p95(b) - p95(a); });
     lists.improvements.sort(function (a, b) { return p95(a) - p95(b); });
@@ -7703,13 +7708,6 @@ function initWhatChanged(data) {
         maxLen = maxLen || 40;
         if (name.length <= maxLen) return name;
         return name.substring(0, maxLen - 1) + '\u2026';
-    }
-
-    /* Format a signed percentage */
-    function fmtPct(val) {
-        if (val == null) return '';
-        var sign = val > 0 ? '+' : '';
-        return sign + val.toFixed(1) + '%';
     }
 
     /* Build HTML */
@@ -7777,7 +7775,7 @@ function initWhatChanged(data) {
         html += '<span class="status-badge badge-pass" style="font-size:0.65rem;padding:2px 8px;margin-right:6px;">Improvements (' + improvements.length + ')</span>';
         var topImp = improvements.slice(0, 3);
         var impNames = topImp.map(function (d) {
-            return escapeHtml(truncateName(d.name)) + ' (' + fmtPct(d.p95PctChange) + ' on the ' + figureWord('p95') + ')';
+            return escapeHtml(truncateName(d.name)) + ' (' + changedFigures(d, ['p95']) + ')';
         });
         html += impNames.join(', ');
         if (improvements.length > 3) html += ', \u2026and ' + (improvements.length - 3) + ' more';

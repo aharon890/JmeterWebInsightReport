@@ -354,8 +354,6 @@ public class ReportDataSerializer {
             d.put("deltaMax", change(curr.getMaxResponseTime(), base.getMaxResponseTime()));
             d.put("deltaThroughput", change(curr.getThroughput(), base.getThroughput()));
             d.put("deltaRecvKBs", change(curr.getReceivedBytesPerSec() / 1024.0, base.getReceivedBytesPerSec() / 1024.0));
-            d.put("meanPctChange", round2(diff.getMeanPctChange()));
-            d.put("p95PctChange", round2(diff.getP95PctChange()));
             if (bothSides) {
                 putBaseline(d, base);
             }

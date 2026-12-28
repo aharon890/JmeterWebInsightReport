@@ -145,6 +145,27 @@ test('a REGRESSION: a change over its limit, not one on it, a throughput that fe
     assert.strictEqual(regressionFigures(row), '+2.0 points Error %, +10.0% on the 95% Line, -20.5% Throughput');
 });
 
+/* As the Notes tab writes it, from the changes as Java ships them: a P95 from `was` to `is` ms. */
+function whatChanged(rows) {
+    const scope = loadReportScope();
+    const drawn = { whatChangedSection: { style: {} }, whatChangedContent: { innerHTML: '' } };
+    scope.document.getElementById = (id) => drawn[id];
+    const comparisonDiffs = rows.map(([name, was, is]) => ({
+        name, isNew: false, removed: false, regression: false, crossed: [], currP95: is, deltaP95: is - was,
+        change: { p95: (is - was) / was * 100, errorRate: 0, mean: 0, p99: 0, throughput: 0 }
+    }));
+    scope.initWhatChanged({ hasComparison: true, sameTool: true, metadata: {}, comparisonDiffs });
+    return drawn.whatChangedContent.innerHTML.replace(/<[^>]*>/g, '');
+}
+
+test('What Changed: an improvement is judged and written from the exact change, as a regression is (F-173)', () => {
+    assert.strictEqual(whatChanged([['Login', 101, 86]]), 'Improvements (1)Login (-14.9% on the 95% Line)', '-14.851%');
+    assert.strictEqual(whatChanged([['Search', 1019, 968]]), 'Improvements (1)Search (-5.0% on the 95% Line)', '-5.005% is better by more than 5%');
+    assert.strictEqual(whatChanged([['Order', 100, 95]]), 'No significant changes detected.', '-5% is not');
+    assert.strictEqual(whatChanged([['Search', 1019, 968], ['Login', 101, 86], ['Order', 100, 95]]),
+        'Improvements (2)Login (-14.9% on the 95% Line), Search (-5.0% on the 95% Line)', 'the best first');
+});
+
 test('a CSV figure: fixed decimals when asked, the number as it is otherwise, nothing for no number', () => {
     const { fmtNum } = loadReportScope();
     assert.strictEqual(fmtNum(1.005, 1), '1.0');

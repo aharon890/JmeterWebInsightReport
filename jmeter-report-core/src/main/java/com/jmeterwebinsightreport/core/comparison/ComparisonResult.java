@@ -237,21 +237,5 @@ public class ComparisonResult {
         public Map<String, Double> getChanges() { return Collections.unmodifiableMap(changes); }
         public boolean isNew() { return isNew; }
         public boolean isRemoved() { return removed; }
-
-        /**
-         * Get percentage change for a delta. Positive = worse (for response times).
-         */
-        // The deltas are null for BOTH a new sampler (no baseline) and a removed one (no
-        // current), so these must guard on the delta itself — checking only `baseline` let a
-        // removed sampler through and unboxed a null Double.
-        public double getP95PctChange() {
-            if (deltaP95 == null || baseline == null || baseline.getPercentile95() == 0) return 0;
-            return (deltaP95 / baseline.getPercentile95()) * 100.0;
-        }
-
-        public double getMeanPctChange() {
-            if (deltaMean == null || baseline == null || baseline.getMeanResponseTime() == 0) return 0;
-            return (deltaMean / baseline.getMeanResponseTime()) * 100.0;
-        }
     }
 }
