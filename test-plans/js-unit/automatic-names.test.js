@@ -106,6 +106,18 @@ test('client: a document with a written name in it: the automatic one makes way'
     assert.deepStrictEqual(written(WIR), doc);
 });
 
+test('client: unsaved changes that an older version kept, with one name on two rules, get two names', () => {
+    let WIR = page([GET, POST]);
+    WIR.asserts.toggleEnabled(WIR.asserts._keyOf('api-v1-orders-p95'));
+    const captured = JSON.parse(WIR.document.capture());
+    captured.record.slices.asserts.rules.forEach((r) => { r.id = 'api-v1-orders-p95'; delete r.automatic; });
+    WIR = page([GET, POST]);
+    WIR.document.reinstate(JSON.stringify(captured));
+    assert.deepStrictEqual(names(WIR), ['api-v1-orders-p95', 'post-api-v1-orders-p95']);
+    assert.strictEqual(WIR.document.count(), 1, 'one rule was switched off');
+    assert.deepStrictEqual(written(WIR).assertions, [Object.assign({}, GET, { enabled: false }), POST]);
+});
+
 test('server: the first assert deleted, the next one keeps its row and gets the short name', () => {
     const WIR = page([], { components: { c: { type: 'custom' } }, asserts: [LAG, LAG_AVG] });
     assert.deepStrictEqual(kpiNames(WIR), ['c-lag', 'c-lag-2']);

@@ -12718,18 +12718,24 @@ WIR.asserts = (function () {
         return true;
     }
 
-    /* x and the remembered view name a rule by its id and its occurrence among rules sharing it, as
-       draftCount pairs them: the page's row keys are minted per page. */
+    /* x and the remembered view name a rule by its id and its occurrence among rules sharing it: the
+       page's row keys are minted per page. A rule of the file has the name it has there, so a hidden
+       one stays hidden, and no other goes with it, when an automatic name moves (pairRules). */
     var hideKeys = {};
     function hideKeyOf(rule) {
         return hideKeys[rule.key] || String(rule.id);
     }
     function refreshHideKeys() {
         var seen = Object.create(null);
-        hideKeys = {};
-        state.rules.forEach(function (r) {
+        var keyFor = function (r) {
             var n = seen[r.id] = (seen[r.id] || 0) + 1;
-            hideKeys[r.key] = String(r.id) + '#' + n;
+            return String(r.id) + '#' + n;
+        };
+        var ofFile = (state.loadedRules || []).map(keyFor);
+        var pairs = pairRules(state.rules, state.loadedRules || []);
+        hideKeys = {};
+        state.rules.forEach(function (r, i) {
+            hideKeys[r.key] = pairs[i].at >= 0 ? ofFile[pairs[i].at] : keyFor(r);
         });
     }
 
@@ -12908,9 +12914,9 @@ WIR.asserts = (function () {
      *       is still refused but for another reason, its unmatched target is another name, it was
      *       renamed (the next run files it under the new id), or the finding is of a kind the
      *       page cannot re-check. Counted: the next run checks it again;</li>
-     *   <li>'gone' — no rule in the draft carries the id, and none reads as the file's rule but for
-     *       its id: deleted, or renamed and edited at once — and a rule still broken is in the
-     *       live banner under its new id;</li>
+     *   <li>'moved' — the rule is as the file had it, and its automatic name is another one now: the
+     *       rule that had that name went, or a rule was given this one's. Counted: the finding stands;</li>
+     *   <li>'gone' — no rule of the draft is the file's rule (pairRules): it was deleted;</li>
      *   <li>null — the rule is as the file had it, the finding still says what the edited rule
      *       says, or the finding is about no rule.</li>
      * </ul>
@@ -12921,28 +12927,16 @@ WIR.asserts = (function () {
      * <p>One finding is about no rule's state, though it is filed under one: the legacy
      * loadValidity block's migration notice (migrationNoticeMark).
      */
-    function findingMark(f, run) {
+    function findingMark(f, run, pairs) {
         if (isMigrationNotice(f)) return migrationNoticeMark();
-        var label = String(f && f.ruleId);
         var loadedRules = state.loadedRules || [];
-        var loaded = null;
-        loadedRules.forEach(function (r) {
-            if (!loaded && r.id === label) loaded = r;
-        });
-        /* AssertionRuleMapper's label for a rule with no id: its position in the file. */
-        var at = /^assertions\[(\d+)\]$/.exec(label);
-        if (!loaded && at) loaded = loadedRules[Number(at[1])] || null;
-        if (!loaded) return null;
-        var now = null;
-        state.rules.forEach(function (r) { if (!now && r.id === loaded.id) now = r; });
-        var renamed = false;
-        if (!now) {
-            now = renamedRule(loaded);
-            if (!now) return 'gone';
-            renamed = true;
-        } else if (!ruleChanged(loaded.id)) {
-            return null;
-        }
+        var was = findingRuleAt(f);
+        if (was < 0) return null;
+        var loaded = loadedRules[was], now = null, same = false;
+        pairs.forEach(function (p, i) { if (p.at === was) { now = state.rules[i]; same = p.same; } });
+        if (!now) return 'gone';
+        var renamed = now.id !== loaded.id;
+        if (same) return renamed ? 'moved' : null;
         if (f.severity === 'error') {
             if (loaded.notJudged !== 'INVALID_RULE') return 'edited';
             var refused = refusalOf(now, run);
@@ -12952,6 +12946,17 @@ WIR.asserts = (function () {
         if (loaded.notJudged !== 'NO_MATCH') return 'edited';
         if (!targetUnmatched(now, run)) return 'fixed';
         return !renamed && targetText(now, state.rules) === targetText(loaded, loadedRules) ? null : 'edited';
+    }
+
+    /* Where the file has the rule a finding is filed under, or -1. */
+    function findingRuleAt(f) {
+        var label = String(f && f.ruleId), loadedRules = state.loadedRules || [];
+        for (var i = 0; i < loadedRules.length; i++) {
+            if (loadedRules[i].id === label) return i;
+        }
+        /* AssertionRuleMapper's label for a rule with no id: its position in the file. */
+        var at = /^assertions\[(\d+)\]$/.exec(label);
+        return at && loadedRules[+at[1]] ? +at[1] : -1;
     }
 
     /**
@@ -13026,46 +13031,11 @@ WIR.asserts = (function () {
         return JSON.stringify(ruleToJson(rule, list.indexOf(rule), list).target);
     }
 
-    /* A rule of the draft that reads as `loaded` does but for its id, under an id the file did not
-       have: the same rule, renamed. Asked as a file would write both, so the order of a rule's
-       fields is not an edit. Each key is copied as an own key (putOwn): assigned, a "__proto__" key
-       set the copy's prototype and dropped out of the comparison, so a rule renamed with only that
-       value changed read as the file's rule, renamed (REV-1). */
-    function renamedRule(loaded) {
-        var loadedRules = state.loadedRules || [];
-        var fileIds = Object.create(null);
-        loadedRules.forEach(function (r) { fileIds[r.id] = true; });
-        var butId = function (rule, list) {
-            var json = ruleToJson(rule, list.indexOf(rule), list);
-            var copy = {};
-            Object.keys(json).forEach(function (k) { if (k !== 'id') WIR.document.putOwn(copy, k, json[k]); });
-            return JSON.stringify(copy);
-        };
-        var was = butId(loaded, loadedRules);
-        var found = null;
-        state.rules.forEach(function (r) {
-            if (!found && !fileIds[r.id] && butId(r, state.rules) === was) found = r;
-        });
-        return found;
-    }
-
-    /* Whether the first rule judged under `id` reads differently now from the one the file had —
-       as a file would write it, so a rule's position and spelling are one answer everywhere. */
-    function ruleChanged(id) {
-        var firstWith = function (list) {
-            var found = null;
-            (list || []).forEach(function (r, i, all) {
-                if (found === null && r.id === id) found = JSON.stringify(ruleToJson(r, i, all));
-            });
-            return found;
-        };
-        return firstWith(state.rules) !== firstWith(state.loadedRules);
-    }
-
     var FINDING_MARK_TEXT = {
         fixed: 'fixed in this draft',
         gone: 'no rule in this draft is called this',
-        edited: 'the rule is edited in this draft — the next run checks it again'
+        edited: 'the rule is edited in this draft — the next run checks it again',
+        moved: 'this draft calls the rule '        /* and its name */
     };
 
     /* The marks a finding no longer stands under — struck through, and not counted. */
@@ -13077,7 +13047,15 @@ WIR.asserts = (function () {
         if (!state.findings.length) { host.innerHTML = ''; return; }
 
         var run = buildRun(globalChartData);
-        var marked = state.findings.map(function (f) { return { f: f, mark: findingMark(f, run) }; });
+        var pairs = pairRules(state.rules, state.loadedRules || []);
+        var marked = state.findings.map(function (f) {
+            var mark = findingMark(f, run, pairs), text = FINDING_MARK_TEXT[mark];
+            if (mark === 'moved') {
+                var was = findingRuleAt(f);
+                pairs.forEach(function (p, i) { if (p.at === was) text += state.rules[i].id; });
+            }
+            return { f: f, mark: mark, text: text };
+        });
         var standing = marked.filter(function (m) { return !FINDING_MARK_SETTLED[m.mark]; }).length;
         /* Which document the list describes (Q8), keyed on this tab's own slice: a server edit does
            not change a client finding. */
@@ -13123,7 +13101,7 @@ WIR.asserts = (function () {
                     + (m.mark ? ' data-wir-finding-mark="' + m.mark + '"' : '') + '>' +
                     '<code class="wir-rule-id">' + esc(f.ruleId) + '</code> ' +
                     '<span class="wir-finding-text">' + esc(f.message) + '</span>' +
-                    (m.mark ? ' <span class="wir-finding-mark">' + esc(FINDING_MARK_TEXT[m.mark]) + '</span>' : '') +
+                    (m.mark ? ' <span class="wir-finding-mark">' + esc(m.text) + '</span>' : '') +
                     '</div>';
             }).join('') +
             '</div>';
@@ -13643,6 +13621,64 @@ WIR.asserts = (function () {
 
 
     /**
+     * Which rule of `others` each rule of `rules` is: {at: its place there, or -1 for none; same: a file
+     * would write both alike}. Every rule of `others` is taken once. The one answer for the count, the
+     * NEW / EDITED marks, the marks on the findings and the rows of a replaced document.
+     *
+     * <p>A name says it last: an automatic one depends on the rules before it, so it passes to another
+     * rule when one goes, or when somebody writes it. In this order, over all rules each time:
+     * <ol>
+     *   <li>the same text on the same row, and the same text. Two rules that read alike pair in file order;</li>
+     *   <li>the same row (`key`), as after an edit in the form;</li>
+     *   <li>the same text but for the id: a rule renamed in the document;</li>
+     *   <li>for rules without an id, the same request and metric (`whole`): one retuned in the document;</li>
+     *   <li>the same id, in file order.</li>
+     * </ol>
+     */
+    function pairRules(rules, others) {
+        var side = function (list) {
+            return list.map(function (r, i) {
+                var json = ruleToJson(r, i, list);
+                return { key: r.key, id: r.id, whole: r.automatic && r.automatic.whole, json: json, text: JSON.stringify(json) };
+            });
+        };
+        var here = side(rules), there = side(others);
+        var pairs = here.map(function () { return { at: -1, same: false }; });
+        var used = [];
+        [
+            function (r) { return r.key && r.key + ' ' + r.text; },
+            function (r) { return r.text; },
+            function (r) { return r.key; },
+            function (r) { return textButId(r.json); },
+            function (r) { return r.whole; },
+            function (r) { return r.id; }
+        ].forEach(function (nameOf, pass) {
+            var free = Object.create(null), any = false;
+            there.forEach(function (r, i) {
+                var name = used[i] ? null : nameOf(r);
+                if (name) { (free[name] = free[name] || []).push(i); any = true; }
+            });
+            if (!any) return;
+            here.forEach(function (r, i) {
+                var name = pairs[i].at < 0 ? nameOf(r) : null;
+                if (!name || !free[name] || !free[name].length) return;
+                pairs[i] = { at: free[name].shift(), same: pass < 2 };
+                used[pairs[i].at] = true;
+            });
+        });
+        return pairs;
+    }
+
+    /* A rule as a file writes it, but for its id. Each key is copied as an own key (putOwn): assigned, a
+       "__proto__" key set the copy's prototype and dropped out of the comparison, so a rule renamed with
+       only that value changed read as the file's rule, renamed (REV-1). */
+    function textButId(json) {
+        var copy = {};
+        Object.keys(json).forEach(function (k) { if (k !== 'id') WIR.document.putOwn(copy, k, json[k]); });
+        return JSON.stringify(copy);
+    }
+
+    /**
      * How many changes are pending, counted off the document rather than off markers.
      *
      * <p>`draftState` marks a rule the session touched, and a deletion left no rule to mark at
@@ -13654,34 +13690,13 @@ WIR.asserts = (function () {
      * <p>Counting the candidate document against the loaded one covers all three, and covers
      * every block added later without a second draft mechanism per block.
      *
-     * <p>Rules sharing an id are paired by OCCURRENCE, as markDrafts pairs them: the j-th rule
-     * called X against the j-th loaded rule called X. Keyed by id with the last rule winning, two
-     * rules of one written id (`a-p95` twice) were one entry on each side: an edit to the
-     * first was compared against nothing it had changed — "0 unsaved changes" beside an EDITED
-     * row — and deleting one of them, or adding a third, was no change at all.
+     * <p>Each rule is compared with the file's rule it IS (pairRules), never with whichever has its
+     * name: a name moves to the next rule when the first one goes, and one change then counted as two.
      */
     function draftCount() {
-        var texts = function (rules) {
-            var byId = Object.create(null);
-            (rules || []).forEach(function (r, i, all) {
-                (byId[r.id] = byId[r.id] || []).push(JSON.stringify(ruleToJson(r, i, all)));
-            });
-            return byId;
-        };
-        var before = texts(state.loadedRules);
-        var after = texts(state.rules);
-
-        var n = 0;
-        Object.keys(after).forEach(function (id) {
-            var was = before[id] || [];
-            after[id].forEach(function (text, j) {
-                if (was[j] === undefined || was[j] !== text) n++;              /* added or edited */
-            });
-        });
-        Object.keys(before).forEach(function (id) {
-            var now = after[id] || [];
-            for (var j = now.length; j < before[id].length; j++) n++;          /* deleted */
-        });
+        var pairs = pairRules(state.rules, state.loadedRules || []);
+        var n = pairs.filter(function (p) { return p.at < 0 || !p.same; }).length                /* added or edited */
+            + (state.loadedRules || []).length - pairs.filter(function (p) { return p.at >= 0; }).length;   /* deleted */
 
         var loaded = (globalChartData && globalChartData.annotationsDocument) || {};
         if (liveNotes() !== loaded.testNotes) n++;
@@ -13708,23 +13723,13 @@ WIR.asserts = (function () {
      * document just adopted, and such a change marked nothing and counted nothing while its
      * Download wrote it.
      *
-     * <p>Rules sharing an id are paired by OCCURRENCE, as loadedEntryFor pairs them: the j-th rule
-     * called X against the j-th loaded rule called X. Two rules of one written name are both judged,
-     * and keyed by id alone each was compared against the LAST loaded one — so
-     * an Edit document… that retuned some other rule drew the first of them EDITED as well, and
-     * "Drafts only" showed two rules beside "1 unsaved change".
+     * <p>Against the file's rule each one is (pairRules), as the count: by its name, a new rule that
+     * was given a moved name read EDITED, and the untouched rule that had it read NEW.
      */
     function markDrafts(rules) {
-        var before = Object.create(null);
-        (state.loadedRules || []).forEach(function (r, i, all) {
-            (before[r.id] = before[r.id] || []).push(JSON.stringify(ruleToJson(r, i, all)));
-        });
-        var seen = Object.create(null);
-        rules.forEach(function (r, i, all) {
-            var n = seen[r.id] = (seen[r.id] || 0) + 1;
-            var was = before[r.id] ? before[r.id][n - 1] : undefined;
-            if (was === undefined) r.draftState = 'new';
-            else if (was !== JSON.stringify(ruleToJson(r, i, all))) r.draftState = 'edited';
+        pairRules(rules, state.loadedRules || []).forEach(function (p, i) {
+            if (p.at < 0) rules[i].draftState = 'new';
+            else if (!p.same) rules[i].draftState = 'edited';
         });
     }
 
@@ -13776,8 +13781,8 @@ WIR.asserts = (function () {
      * every button: Disable flipped both, Delete removed both, Duplicate copied the last, Edit
      * opened the last and its Save replaced the last, and the matches toggle opened both.
      *
-     * A key is the page's and never the file's: ruleToJson writes none, draftCount and markDrafts
-     * pair rules by id occurrence and never by key, and no verdict reads one. It lives on the rule
+     * A key is the page's and never the file's: ruleToJson writes none, and no verdict reads one. The
+     * count and the marks pair by it only where the texts differ (pairRules). It lives on the rule
      * object, so it rides every copy (cloneRule, withResult), the draft record and an Undo's
      * capture, and a recompute keeps it.
      */
@@ -13810,20 +13815,14 @@ WIR.asserts = (function () {
     }
 
     /**
-     * Keys for a block that replaced the rules (a document applied, a file opened): the j-th
-     * incoming rule called X takes the key of the j-th rule called X the table has now, so a row
-     * the edit left in place keeps its key — its expanded matches, its focus — and every other is
-     * minted one. Paired by occurrence, as draftCount and markDrafts pair.
+     * Keys for a block that replaced the rules (a document applied, a file opened): a rule that is one
+     * of the table's now (pairRules) takes its key, so a row the edit left in place keeps it: its
+     * expanded matches, its focus. Every other is minted one.
      */
     function keyRulesLike(rules, previous) {
-        var keys = Object.create(null);
-        (previous || []).forEach(function (r) {
-            if (r && r.key) (keys[r.id] = keys[r.id] || []).push(r.key);
-        });
-        var seen = Object.create(null);
-        rules.forEach(function (r) {
-            var n = seen[r.id] = (seen[r.id] || 0) + 1;
-            r.key = keys[r.id] && keys[r.id][n - 1] !== undefined ? keys[r.id][n - 1] : undefined;
+        previous = previous || [];
+        pairRules(rules, previous).forEach(function (p, i) {
+            rules[i].key = p.at >= 0 ? previous[p.at].key : undefined;
         });
         return keyRules(rules);
     }
@@ -14358,6 +14357,20 @@ WIR.asserts = (function () {
     }
 
     /**
+     * A stored draft's rules, each without an id given the two names it can get, and named. A record of
+     * the version before names were unique has none, and two of its rules may share one name.
+     */
+    function withTheirNames(rules) {
+        if (!Array.isArray(rules)) return rules;
+        rules.forEach(function (rule, i, all) {
+            if (rule && typeof rule === 'object' && rule.target && rule.idDeclared === false && !rule.automatic) {
+                rule.automatic = ruleFromJson(ruleToJson(rule, i, all), i).automatic;
+            }
+        });
+        return nameRules(rules);
+    }
+
+    /**
      * A band as the file declared it, in a form JSON can carry: a copy, with a non-finite number
      * written as the text Jackson writes it ("Infinity", "-Infinity", "NaN").
      *
@@ -14877,7 +14890,7 @@ WIR.asserts = (function () {
                none (a record written before rows had keys) or a key another rule holds is minted
                its own (keyRules). */
             var over = state.rules;
-            state.rules = withCarriedBands(saved.rules, over);
+            state.rules = withCarriedBands(withTheirNames(saved.rules), over);
             if (saved.keysCarried !== true) state.rules = withCarriedKeys(state.rules, over);
             state.rules = keyRules(state.rules);
             if (saved.testNotes !== undefined) {
@@ -14943,8 +14956,8 @@ WIR.asserts = (function () {
                    marked against the file (N5) and judged here, never by whichever caller remembers.
                    Nothing is rendered or persisted: that is the caller's. */
                 if (!unchanged) {
-                    markDrafts(rules);
                     state.rules = keyRulesLike(rules, state.rules);
+                    markDrafts(state.rules);
                     recomputeDraftGate();
                 }
                 var textarea = document.getElementById('notesTextarea');
@@ -18479,7 +18492,9 @@ WIR.asserts = (function () {
         },
         /* The mark the findings list puts on one of the build's findings — 'fixed', 'edited',
            'gone' or null — against the run, as renderFindings asks it (asserts-findings.test.js). */
-        _findingMark: function (f) { return findingMark(f, buildRun(globalChartData)); },
+        _findingMark: function (f) {
+            return findingMark(f, buildRun(globalChartData), pairRules(state.rules, state.loadedRules || []));
+        },
 
         open: function () {
             switchTab('asserts');

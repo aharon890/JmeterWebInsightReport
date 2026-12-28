@@ -523,15 +523,17 @@ report — and names the rule and the fix:
 Such a rule is named after its target and metric: a p95 limit on `GET /api/v1/orders` is
 `api-v1-orders-p95`. No two rules of a file get the same name:
 
-- the first rule in the file that fits the short name gets it;
-- the next one gets the name of its whole request, the method included: `post-api-v1-orders-p95`;
+- the first rule in the file that fits the short name gets it. The short name is the last three words of the
+  request, 28 characters at most, so the method is not in it here;
+- the next one gets the name of its whole request, the method included: `post-api-v1-orders-p95`, up to
+  80 characters;
 - when that is taken too, as with two limits on one request, a number follows the short name:
   `api-v1-orders-p95-2`.
 
 A name you wrote yourself always stays with its rule. The report's page, the console, JUnit and the CI/CD
 JSON all use the same names. The page leaves the rule without an `id` in your file as long as you don't edit
 that rule: a rule you add, copy or edit there is saved with the name it shows. A name nobody wrote can move to
-another rule when you add, remove or reorder rules, so give a rule an `id` when a pipeline or a dashboard
+another rule when you add, remove or reorder rules, or write it as the `id` of one, so give a rule an `id` when a pipeline or a dashboard
 looks for it by name.
 
 **An unrecognised key is not one of them.** This plugin parses one specific shape, and a key

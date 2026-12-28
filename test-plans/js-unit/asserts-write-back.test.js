@@ -4,7 +4,7 @@
  * lifecycle (harness.loadReportPage) and read back from WIR.document.text(), the Download's text.
  *
  * Two defects of the same lookup (review:C, M7d X):
- *  - two id-less rules that derive ONE id (Java flags that as a duplicate) both resolved to the LAST
+ *  - two rules of ONE id (then two without an id could share a derived one too) both resolved to the LAST
  *    entry carrying it, so the first rule's Save wrote the second rule's unknown keys over its own;
  *  - every lookup re-parsed every id-less entry, and a draft count writes every rule twice — about
  *    0.13 s per count at 300 id-less rules, on every render.

@@ -16,7 +16,7 @@
  * first and then the file's.
  *
  * The page here: a shipped file whose two server asserts share the id `lag`, on components `a` and
- * `b` — Java judges both and raises one shared-id WARNING (ServerMetricsMapper.sharedIds). The
+ * `b` — Java judges both and raises one shared-id ERROR (ServerMetricsMapper.sharedIds). The
  * baked verdicts line up one per assert, so a row on its own key shows the build's PASS; on a
  * sibling's key it reads EDITED and loses it.
  */

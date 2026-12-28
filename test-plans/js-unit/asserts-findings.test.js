@@ -14,8 +14,9 @@
  *    edited, never gone. The page's document is no witness: the run consumed the block and
  *    documentOf writes none back, so it never carries one, and keyed on it the notice read fixed on
  *    every shipped report from the first load.
+ *  - A rule without an id is found by what it reads as, not by its name, which moves (pairRules).
  *  - REV-1: a rule renamed in the draft is matched to the file's rule as both are written but for
- *    their ids (renamedRule), and the comparison copy assigned each key, so a "__proto__" key set
+ *    their ids (textButId), and the comparison copy assigned each key, so a "__proto__" key set
  *    the copy's prototype instead and dropped out of the comparison: a rule renamed with only its
  *    "__proto__" value changed read as the file's rule, renamed, and its finding as edited.
  */
@@ -35,9 +36,10 @@ const OVERALL = { totalSamples: 10, p95: 50, mean: 30, throughput: 0.0019 };
 /**
  * A page as the build writes it for a file declaring `entries`, with `findings` as the build filed
  * them: annotationsDocument is the document after the migration (documentOf writes no loadValidity
- * block — the run consumed it), and each payload rule carries the verdict the evaluator took.
+ * block — the run consumed it), and each payload rule carries the verdict the evaluator took. The
+ * findings are drawn into `host`, where one is given.
  */
-function page(entries, findings) {
+function page(entries, findings, host) {
     const chartData = {
         runId: 'asserts-findings',
         annotationsDocument: JSON.parse(JSON.stringify({ assertions: entries })),
@@ -45,10 +47,13 @@ function page(entries, findings) {
         overall: OVERALL,
         assertFindings: findings
     };
-    const judged = A0.evaluate(entries.map((r, i) => A0._ruleFromJson(r, i)), chartData);
+    const judged = A0.evaluate(A0._rulesFromJson(entries), chartData);
     chartData.assertions = JSON.parse(JSON.stringify(judged.rules));
     chartData.gate = JSON.parse(JSON.stringify(judged.gate));
-    return loadReportPage(chartData);
+    return loadReportPage(chartData, undefined, host && { browser: (s) => {
+        const was = s.document.getElementById;
+        s.document.getElementById = (id) => (id === 'assertsFindings' ? host : was(id));
+    } });
 }
 
 // ---------------------------------------------------------------------------
@@ -183,6 +188,41 @@ test('REV-1: renamed with its "__proto__" value as the file had it, it is the fi
     open(WIR, doc);
     // Renamed and still unmatched: the next run files the warning again under r2.
     assert.strictEqual(WIR.asserts._findingMark(UNMATCHED), 'edited');
+});
+
+// ---------------------------------------------------------------------------
+// An automatic name that moves takes no finding with it
+// ---------------------------------------------------------------------------
+
+test('a problem stays its rule\'s when the rule before it goes and leaves it its name', () => {
+    const limit = (sampler, fail) => ({ target: { sampler }, metric: 'p95', fail });
+    const file = (second) => [limit('GET /api/v1/orders', { gt: 100 }), second];
+    const about = (severity, ruleId) => ({ severity, ruleId, message: 'as the build said it' });
+    [['error', limit('POST /api/v1/orders', { lt: 0 }), 'INVALID_RULE'],
+        ['warning', limit('POST /api/v1/orders', { gt: 100 }), 'NO_MATCH']].forEach(([severity, second, notJudged]) => {
+        const finding = about(severity, 'post-api-v1-orders-p95');
+        const drop = () => {
+            const host = { innerHTML: '' };
+            const WIR = page(file(second), [finding], host);
+            assert.strictEqual(WIR.asserts._state.loadedRules[1].id, finding.ruleId, 'precondition');
+            assert.strictEqual(WIR.asserts._state.loadedRules[1].notJudged, notJudged, 'precondition');
+            WIR.asserts.deleteRule(WIR.asserts._state.rules[0].key);
+            assert.strictEqual(WIR.asserts._state.rules[0].id, 'api-v1-orders-p95', 'precondition: the name moved');
+            return { WIR, says: host.innerHTML.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ') };
+        };
+        // Was 'gone', struck through under "None of the generated file's problems remains", beside the rule that had it.
+        const { WIR, says } = drop();
+        assert.strictEqual(WIR.asserts._findingMark(finding), 'moved', severity);
+        assert.match(says, /^ 1 configuration problem .* this draft calls the rule api-v1-orders-p95 $/);
+        if (severity === 'error') {
+            const doc = JSON.parse(WIR.document.text());
+            doc.assertions[0].fail = { gt: 100 };
+            open(WIR, doc);
+            assert.strictEqual(WIR.asserts._findingMark(finding), 'fixed', 'repaired under its new name');
+        }
+        WIR.asserts.deleteRule(WIR.asserts._state.rules[0].key);
+        assert.strictEqual(WIR.asserts._findingMark(finding), 'gone', severity);
+    });
 });
 
 // ---------------------------------------------------------------------------

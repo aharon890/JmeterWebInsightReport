@@ -44,8 +44,9 @@
 #            since C6, so there is no observe-only gate to exempt; and any ERROR finding — which is how the two config errors that leave no
 #            gate to count reach the JSON: an annotations file that could not be read (finding
 #            "annotations"), and a refused payload a building gate needed ("serverMetrics.payload",
-#            G8). It is meant for failonerror=false; what it cannot see is an artifact that failed
-#            to be written, which the exit code reports and no JSON can.
+#            G8); and an id written on two rules or two server asserts, each of them judged (G38).
+#            It is meant for failonerror=false; what it cannot see is an artifact that failed to be
+#            written, which the exit code reports and no JSON can.
 #
 # Format: one CASES line naming the golden documents in column order, then one line per idiom —
 # NAME, the expected answer over each case (true = jq -e exits 0, false = exits 1; any other exit
@@ -82,8 +83,9 @@
 #   G32 client PASS, server FAIL          the server half alone refuses it, on both lines
 #   G33 a server assert with no component serverStatus NOT_EVALUATED: DEFAULT passes, STRICT refuses the
 #                                          (no gate) entry's INVALID_RULE
+#   G38 one id on two server asserts      both PASS and an ERROR finding: DEFAULT passes, STRICT refuses it
 #
-CASES      G1    G2    G3    G4    G5    G7    G8    G15   G13   G18   G19   G20   G21   G22   G23   G24   G25   G26   G27   G28   G29   G30   G31   G32   G33
-# NAME     G1    G2    G3    G4    G5    G7    G8    G15   G13   G18   G19   G20   G21   G22   G23   G24   G25   G26   G27   G28   G29   G30   G31   G32   G33    program
-DEFAULT    true  false true  false false true  true  true  false false true  true  true  false true  true  true  true  true  true  true  true  true  false true   (.gate.failed // 0) == 0 and (.serverStatus // "PASS") != "FAIL"
-STRICT     true  false false false false false false true  false false true  true  true  false true  true  false false true  true  true  false true  false false  (.gate.failed // 0) == 0 and (.serverStatus // "PASS") != "FAIL" and (.gate.notJudged.invalidRule // 0) == 0 and ([.serverComponents[]? | .notJudged.invalidRule + .notJudged.sourceFailed + .notJudged.lowCoverage] | add // 0) == 0 and ([.findings[]? | select(.severity == "error")] | length) == 0
+CASES      G1    G2    G3    G4    G5    G7    G8    G15   G13   G18   G19   G20   G21   G22   G23   G24   G25   G26   G27   G28   G29   G30   G31   G32   G33   G38
+# NAME     G1    G2    G3    G4    G5    G7    G8    G15   G13   G18   G19   G20   G21   G22   G23   G24   G25   G26   G27   G28   G29   G30   G31   G32   G33   G38    program
+DEFAULT    true  false true  false false true  true  true  false false true  true  true  false true  true  true  true  true  true  true  true  true  false true  true   (.gate.failed // 0) == 0 and (.serverStatus // "PASS") != "FAIL"
+STRICT     true  false false false false false false true  false false true  true  true  false true  true  false false true  true  true  false true  false false false  (.gate.failed // 0) == 0 and (.serverStatus // "PASS") != "FAIL" and (.gate.notJudged.invalidRule // 0) == 0 and ([.serverComponents[]? | .notJudged.invalidRule + .notJudged.sourceFailed + .notJudged.lowCoverage] | add // 0) == 0 and ([.findings[]? | select(.severity == "error")] | length) == 0

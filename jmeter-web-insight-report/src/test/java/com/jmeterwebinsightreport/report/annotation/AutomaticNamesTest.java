@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
 
@@ -123,7 +124,7 @@ class AutomaticNamesTest {
         assertFalse(other.idDeclared(), "still nobody's own name: it is never written into the file");
         same(rule, other, List.of(AssertionRule::description, AssertionRule::target, AssertionRule::metricName, AssertionRule::metric,
                 AssertionRule::warn, AssertionRule::fail, AssertionRule::enabled, AssertionRule::declarationProblems));
-        assertEquals(AssertionRule.class.getDeclaredFields().length, 10, "a new field? named() must carry it, and this list name it");
+        assertEquals(10, ownFields(AssertionRule.class), "a new field? named() must carry it, and this list name it");
     }
 
     @Test
@@ -140,10 +141,15 @@ class AutomaticNamesTest {
         same(kpi, other, List.of(ServerKpi::description, ServerKpi::enabled, ServerKpi::source, ServerKpi::query, ServerKpi::unit,
                 ServerKpi::reducer, ServerKpi::across, ServerKpi::whenNoData, ServerKpi::requiresLoad, ServerKpi::load, ServerKpi::warn,
                 ServerKpi::fail, ServerKpi::gate, ServerKpi::pack, ServerKpi::metric, ServerKpi::ceiling, ServerKpi::declarationProblems));
-        assertEquals(ServerKpi.class.getDeclaredFields().length, 20, "a new field? named() must carry it, and this list name it");
+        assertEquals(20, ownFields(ServerKpi.class), "a new field? named() must carry it, and this list name it");
         ServerKpi alone = ServerKpi.builder("s", "q").build();
         assertEquals("s-q", alone.declarationLabel());
         assertEquals("other", alone.named("other").declarationLabel(), "without a label: its id, whichever it has");
+    }
+
+    /** Without the ones a tool adds to a class it measures, as the mutation tests do. */
+    private static long ownFields(Class<?> type) {
+        return Arrays.stream(type.getDeclaredFields()).filter(f -> !f.isSynthetic()).count();
     }
 
     private static <T> void same(T one, T other, List<Function<T, Object>> parts) {
