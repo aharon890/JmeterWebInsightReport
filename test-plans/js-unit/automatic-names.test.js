@@ -97,6 +97,15 @@ test('client: a copy of a rule without a name is written with the name its row s
     assert.deepStrictEqual(written(WIR).assertions.map((r) => r.id), [undefined, undefined, 'api-v1-orders-p95-copy']);
 });
 
+test('client: a rule that cannot be read is called by its place, which is never written into the file', () => {
+    const broken = { target: { nothing: 1 }, metric: 'p95', fail: { gt: 1 } };
+    const WIR = page([GET, POST, broken]);
+    assert.deepStrictEqual(names(WIR), ['api-v1-orders-p95', 'post-api-v1-orders-p95', 'assertions[2]']);
+    WIR.asserts.deleteRule(WIR.asserts._keyOf('api-v1-orders-p95'));
+    assert.deepStrictEqual(names(WIR), ['api-v1-orders-p95', 'assertions[1]'], 'its place moved');
+    assert.deepStrictEqual(written(WIR).assertions, [POST, broken]);
+});
+
 test('client: a document with a written name in it: the automatic one makes way', () => {
     const WIR = page([GET, POST]);
     const doc = written(WIR);

@@ -37,7 +37,7 @@ public final class AssertionRule implements Judged, AutomaticNames.Nameable<Asse
                 : Collections.unmodifiableList(new ArrayList<>(b.declarationProblems));
         this.description = b.description == null ? "" : b.description;
         this.idDeclared = b.id != null && !b.id.trim().isEmpty();
-        this.id = this.idDeclared ? b.id.trim() : deriveId();
+        this.id = this.idDeclared ? b.id.trim() : b.placeInFile != null ? b.placeInFile : deriveId();
     }
 
     /** {@code r} under another automatic name; everything the file wrote stays. */
@@ -142,6 +142,7 @@ public final class AssertionRule implements Judged, AutomaticNames.Nameable<Asse
         private final AssertionTarget target;
         private final String metricName;
         private String id;
+        private String placeInFile;
         private String description;
         private Predicate warn;
         private Predicate fail;
@@ -154,6 +155,10 @@ public final class AssertionRule implements Judged, AutomaticNames.Nameable<Asse
         }
 
         public Builder id(String v) { this.id = v; return this; }
+
+        /** What a rule without an id is called where its target gives no name: its place, {@code assertions[3]}. */
+        public Builder placeInFile(String v) { this.placeInFile = v; return this; }
+
         public Builder description(String v) { this.description = v; return this; }
         public Builder warn(Predicate v) { this.warn = v; return this; }
         public Builder fail(Predicate v) { this.fail = v; return this; }

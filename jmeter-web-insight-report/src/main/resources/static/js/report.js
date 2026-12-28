@@ -13758,11 +13758,13 @@ WIR.asserts = (function () {
      * The names of the rules the file gives none, as the next run gives them (AutomaticNames): asked again
      * whenever the list changes, because one rule's name depends on the others. `automatic` holds the two
      * names a rule can get, from its file entry (ruleFromJson); a rule without it keeps the name it has.
+     * One whose target cannot be read is called by its place in the list, as AssertionRuleMapper calls it.
      * Returns `rules`, named in place.
      */
     function nameRules(rules) {
-        var names = WIR.automaticNames(rules.map(function (r) {
-            return r.automatic || { name: r.id, whole: null };
+        var names = WIR.automaticNames(rules.map(function (r, i) {
+            if (!r.automatic) return { name: r.id, whole: null };
+            return r.target.kind === 'invalid' ? { name: 'assertions[' + i + ']', whole: r.automatic.whole } : r.automatic;
         }));
         rules.forEach(function (r, i) { if (r.automatic) r.id = names[i]; });
         return rules;
@@ -14316,7 +14318,7 @@ WIR.asserts = (function () {
            what they were. */
         if (Object.keys(unreadable).length) rule.unreadable = unreadable;
         /* The two names Java can give it (nameRules), made of the metric as the file writes it. */
-        if (written === '' && target.kind !== 'invalid') {
+        if (written === '') {
             rule.automatic = { name: id, whole: deriveId(target, metricName, true) };
         }
         return withDeclaredEntry(rule, entry);
@@ -14498,9 +14500,10 @@ WIR.asserts = (function () {
         return rules;
     }
 
-    /* The id a file entry WROTE, trimmed, '' when none — a number by its value, as Java reads it. */
+    /* The id a file entry WROTE, trimmed as Java trims it (the browser's own trim takes a hard space too), '' when none —
+       a number by its value, as Java reads it. */
     function writtenRuleId(entry) {
-        return entry.id === undefined || entry.id === null ? '' : String(WIR.javaText.text(entry.id)).trim();
+        return entry.id === undefined || entry.id === null ? '' : javaStringTrim(String(WIR.javaText.text(entry.id)));
     }
 
     /* String.trim: everything at or below U+0020, from both ends. */

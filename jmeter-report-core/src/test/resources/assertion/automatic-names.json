@@ -530,6 +530,85 @@
     "assertions[1]",
     "checkout-p95"
    ]
+  },
+  {
+   "name": "a rule that cannot be read is called by its place, and gives way to a rule that has that id",
+   "assertions": [
+    {
+     "target": {
+      "nothing": 1
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "id": "assertions[0]",
+     "target": {
+      "sampler": "GET /checkout"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    }
+   ],
+   "names": [
+    "invalid-target-p95",
+    "assertions[0]"
+   ]
+  },
+  {
+   "name": "a hard space at the end of an id, as copied from a web page, stays",
+   "assertions": [
+    {
+     "id": " checkout\u00a0",
+     "target": {
+      "sampler": "GET /checkout"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    }
+   ],
+   "names": [
+    "checkout\u00a0"
+   ]
+  },
+  {
+   "name": "a null in the list of requests is in no name",
+   "assertions": [
+    {
+     "target": {
+      "samplers": [
+       "Login",
+       null,
+       "Pay"
+      ]
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "samplers": [
+       null
+      ]
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    }
+   ],
+   "names": [
+    "login-pay-p95",
+    "rule-p95"
+   ]
   }
  ],
  "server": [

@@ -194,6 +194,9 @@ class AssertionRuleMapperTest {
         assertEquals(2, r.rules().size());
         assertEquals("assertions[0]", r.rules().get(0).id());
         assertEquals("assertions[1]", r.rules().get(1).id());
+        // A place in the file, not a name somebody wrote: the report's page would write it into the file.
+        assertFalse(r.rules().get(0).idDeclared());
+        assertTrue(mapOf("[{\"id\":\"mine\",\"metric\":\"p95\",\"fail\":{\"gt\":1}}]").rules().get(0).idDeclared());
     }
 
     /**
