@@ -93,7 +93,7 @@ test.describe('Id-less and duplicate-id KPIs are separate rows', () => {
     await withKpis(page, [MAX_FAILS, P50_PASSES]);
 
     // Through the rendered button, which is what carries the row key.
-    await rowsNamed(page, 'kafka-lag').nth(1).locator('button', { hasText: 'Edit' }).click();
+    await rowsNamed(page, 'kafka-lag-2').locator('button', { hasText: 'Edit' }).click();
     await expect(page.locator('#serverEditor select[data-field="kind"]')).toHaveValue('p50');
     await page.evaluate(() => {
       const W = (window as any).WIR.serverKpis;

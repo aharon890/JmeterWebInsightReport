@@ -356,8 +356,8 @@ test.describe('New assert', () => {
 
     await expect(page.locator('.wir-slideover')).toBeVisible();
     await expect(page.locator('.wir-slideover-head')).toContainText('New assert');
-    // The placeholder shows what the engine would derive, so the auto id is never a surprise.
-    await expect(page.locator('#editorId')).toHaveAttribute('placeholder', /-p95 \(auto\)/);
+    // The placeholder shows the name the engine would give, so it is never a surprise: E25 has a fast-api-p95 already.
+    await expect(page.locator('#editorId')).toHaveAttribute('placeholder', 'fast-api-p95-2 (auto)');
   });
 
   test('an Id left empty is a name no other rule has, before and after Save (Decision 20)', async ({ page }) => {
@@ -383,6 +383,7 @@ test.describe('New assert', () => {
       const rule = (sampler: string) => ({ target: { sampler }, metric: 'p95', fail: { gt: 5000 } });
       doc.assertions = [rule('GET /api/v1/orders'), rule('POST /api/v1/orders')];
       if (W.document.replace(doc, null) !== null) throw new Error('refused');
+      W.asserts.rerender();
       return JSON.parse(W.document.text()).assertions;
     });
     await expect(page.locator('#assertsTable tr[data-rule-id="api-v1-orders-p95"]')).toHaveCount(1);

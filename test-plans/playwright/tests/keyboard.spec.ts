@@ -143,9 +143,13 @@ async function unreached(page: Page, tab: string): Promise<string[]> {
       }
       // a row that opens: the button in it that says so (aria-expanded) does what a click on the row does
       if (el.tagName === 'TR') return !!el.querySelector('.wir-row-open[aria-expanded][data-w24-stop]');
-      // a heading: its button sorts, and has the keys that move the column and change its width (WIR-W24-054)
+      // a heading: its button sorts, and where the mouse can move the column or change its width, has the keys for that too
+      // (WIR-W24-054). One without words, over the rows' × and ▼, has nothing to sort; its hand is the look all headings share
       const th = el.closest('thead th');
-      if (th) return !!th.querySelector('.wir-sort-btn[aria-keyshortcuts][data-w24-stop]');
+      if (th) {
+        const byMouse = th.getAttribute('draggable') === 'true' || !!th.querySelector('.col-resize-handle');
+        return !th.textContent!.trim() || !!th.querySelector('.wir-sort-btn' + (byMouse ? '[aria-keyshortcuts]' : '') + '[data-w24-stop]');
+      }
       return false;
     };
     for (const root of roots) {
@@ -489,28 +493,20 @@ test('[WIR-W24-056] [R] mouse: after a click Space, the arrows and Alt+Left are 
   }
 });
 
-test('[WIR-W24-058] [R] mouse: another window in between leaves the keys the page\'s after a click (F-262, F-286, F-297)', async ({ browser, browserName }) => {
-  test.skip(browserName !== 'chromium', 'Playwright keeps every page focused, and only Chromium can be told not to');
+test('[WIR-W24-058] [R] mouse: another window in between leaves the keys the page\'s after a click (F-262, F-286, F-297)', async ({ browser }) => {
   const { context, page } = await openReport(browser, 'E02', MODES[0], { width: 1280, height: 500 });
   try {
-    const cdp = await context.newCDPSession(page);
-    await page.evaluate(() => {
-      (window as any).told = [];
-      addEventListener('blur', () => (window as any).told.push('window left'));
-      document.addEventListener('focusin', () => (window as any).told.push('focus comes'));
+    // A browser without a window never leaves its page (Chromium says hasFocus() with Playwright's focus emulation off too), so
+    // the page is told what a browser tells it then: the focus goes, and comes back to the same element
+    const leaveAndReturn = () => page.evaluate(() => {
+      const at = document.activeElement!;
+      at.dispatchEvent(new FocusEvent('blur'));
+      at.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      window.dispatchEvent(new FocusEvent('blur'));
+      window.dispatchEvent(new FocusEvent('focus'));
+      at.dispatchEvent(new FocusEvent('focus'));
+      at.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
     });
-    const leaveAndReturn = async () => {
-      await page.evaluate(() => { (window as any).told = []; });
-      const other = await context.newPage();
-      await other.bringToFront();
-      await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
-      await expect.poll(() => page.evaluate(() => document.hasFocus()), { message: 'the window is left' }).toBe(false);
-      await page.bringToFront();
-      await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
-      await expect.poll(() => page.evaluate(() => document.hasFocus()), { message: 'and come back to' }).toBe(true);
-      await other.close();
-      expect(await page.evaluate(() => (window as any).told), 'what the browser tells the page').toEqual(['window left', 'focus comes']);
-    };
     await showTab(page, 'samplers');
     const panel = page.locator('#samplerTable .sampler-detail-row');
     await page.locator('#samplerTable .wir-row-open').first().click();
@@ -540,13 +536,19 @@ test('[WIR-W24-057] [R] keyboard: a hover box longer than its chart is scrolled 
     // a chart low enough for any box, as fifty requests make it on a chart of any height
     await page.addStyleTag({ content: '#response-time-chart .wir-hover-box { max-height: 60px !important; }' });
     const id = 'response-time-chart', top = () => page.evaluate((i) => document.querySelector('#' + i + ' .wir-hover-box')!.scrollTop, id);
+    // nine tenths of what is seen, or to the end where that is nearer
+    const pageOn = () => page.evaluate((i) => {
+      const box = document.querySelector('#' + i + ' .wir-hover-box')!;
+      return Math.min(box.clientHeight * 0.9, box.scrollHeight - box.clientHeight);
+    }, id);
     await page.focus('#' + id);
     await page.keyboard.press('ArrowRight');
     await expect.poll(async () => (await boxAndWords(page, id)).box).not.toBeNull();
     expect(await top()).toBe(0);
     const at = await page.evaluate(() => scrollY);
     await page.keyboard.press('PageDown');
-    expect(await top()).toBeGreaterThan(30);
+    expect(await pageOn(), 'the box is longer than its chart').toBeGreaterThan(10);
+    expect(Math.abs(await top() - await pageOn())).toBeLessThan(1);
     await page.keyboard.press('PageUp');
     expect(await top()).toBe(0);
     expect(await page.evaluate(() => scrollY), 'the page stays').toBe(at);
@@ -569,6 +571,7 @@ test('[WIR-W24-052] [R] keyboard: a chart\'s values are read out as its hover bo
   const { context, page } = await openReport(browser, 'E26', MODES[0]);
   try {
     await showTab(page, 'timeline');
+    await page.keyboard.press('Tab');   // the keyboard is in use: after a click alone the browser shows no focus on a chart
     for (const id of ['response-time-chart', 'percentile-bar-chart', 'scatter-chart', 'heatmap-chart']) {
       await page.focus('#' + id);
       const help = await page.evaluate((i) => getComputedStyle(document.getElementById(i)!, '::after').content, id);
