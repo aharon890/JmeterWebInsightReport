@@ -815,12 +815,6 @@ function slantedNamesAxis(names) {
     return { type: 'category', data: names, axisLabel: { rotate: SLANTED_NAME_DEGREES, fontSize: SLANTED_NAME_SIZE, formatter: slantedName } };
 }
 
-/**
- * Lay the chart out so that every name is drawn, and drawn whole: the plot starts as far right as the names of
- * the bars in view need, and never past 40% of the chart, so a phone's width keeps its bars. Where the bars stand
- * too close for a name each, every second (third, ...) one is written. Measured on the chart as it is laid out,
- * and again whenever its size or the zoom changes.
- */
 /** Run `then` whenever a chart has taken a new size: a window, Fullscreen, a tab shown, a moved or resized card. */
 function afterResize(chart, then) {
     var resize = chart.resize;
@@ -831,6 +825,12 @@ function afterResize(chart, then) {
     };
 }
 
+/**
+ * Lay the chart out so that every name is drawn, and drawn whole: the plot starts as far right as the names of
+ * the bars in view need, and never past 40% of the chart, so a phone's width keeps its bars. Where the bars stand
+ * too close for a name each, every second (third, ...) one is written. Measured on the chart as it is laid out,
+ * and again whenever its size or the zoom changes.
+ */
 function fitSlantedNames(chart, names) {
     var slant = SLANTED_NAME_DEGREES * Math.PI / 180;
     var font = SLANTED_NAME_SIZE + 'px ' + ((chart.getOption().textStyle || {}).fontFamily || 'sans-serif');
