@@ -487,6 +487,11 @@ class ThymeleafReportRendererTest {
                 "the summary's 200 group saved no failure message: JMeter's words for it");
         assertTrue(html.contains("Internal Server Error"),
                 "a real failure message must survive — only the 2xx reason phrase is suppressed");
+        // F-262: the button that opens the row's details names its request and its time, the time its first cell shows
+        java.util.regex.Matcher details = java.util.regex.Pattern
+                .compile("aria-label=\"Details of GET /api/items, (\\d\\d:\\d\\d:\\d\\d\\.\\d{3})\"").matcher(html);
+        assertTrue(details.find(), "the button names the request and the time");
+        assertTrue(html.contains("<td>" + details.group(1) + "</td>"), "it is the time of the row's first cell");
     }
 
     /** The class rides in the payload so nothing client-side re-derives it and disagrees. */
