@@ -263,6 +263,59 @@ test('zoomed in, out and in again at a coarse step, no chart shows a longer part
         '1200..3600', '1200..3600', '1200..3600', '1200..3600', '1200..3600']);
 });
 
+/** One movement of a drag on a chart, by so many seconds of the run. */
+function drag(p, id, by) {
+    const [from, to] = zoomOf(p.chart(id)).values;
+    p.chart(id).dispatchAction({ type: 'dataZoom', startValue: from + by * 1000, endValue: to + by * 1000 });
+}
+/** One notch of the wheel with the mouse at `at` (0 to 1) of the chart's width. */
+function notch(p, id, factor, at) {
+    const [from, to] = zoomOf(p.chart(id)).share;
+    const mouse = from + (to - from) * at;
+    turn(p, id, mouse - (mouse - from) * factor, mouse + (to - mouse) * factor);
+}
+const width = (p, id) => { const [from, to] = seconds(p, id).split('..'); return to - from; };
+
+test('dragged on one chart and then on another, over and over, the part keeps its width', () => {
+    const p = runAt(300, 3600);
+    p.chart('response-time-chart').dispatchAction({ type: 'dataZoom', startValue: second(1500), endValue: second(2100) });
+    const shown = [];
+    for (let i = 0; i < 24; i++) {
+        const id = ['throughput-chart', 'summary-response-time-chart', 'response-time-chart'][i % 3];
+        for (let move = 0; move < 4; move++) drag(p, id, i % 2 ? -10 : 10);   // a hand's drag is many movements
+        shown.push(width(p, LINES.find((other) => other !== id)));
+    }
+    assert.strictEqual(Math.max(...shown), 900, 'the longest part another chart showed, s: ' + shown.join(' '));
+    assert.strictEqual(timeRange(p), '08:25:00 to 08:35:00', 'back where it began');
+    stepOf(p, 1);
+    assert.deepStrictEqual(all(p, LINES), LINES.map((id) => id + ' 1500..2100'));
+});
+
+test('zoomed out on one chart and in on another, over and over, the part is as wide as it was', () => {
+    const p = runAt(300, 3600);
+    p.chart('response-time-chart').dispatchAction({ type: 'dataZoom', startValue: second(1500), endValue: second(2100) });
+    const shown = [];
+    for (let i = 0; i < 12; i++) {
+        const at = [0.2, 0.5, 0.7][i % 3];
+        for (let k = 0; k < 3; k++) notch(p, 'throughput-chart', 1.1, at);
+        for (let k = 0; k < 3; k++) notch(p, 'response-time-chart', 1 / 1.1, at);
+        shown.push(width(p, 'summary-response-time-chart'));
+    }
+    assert.ok(Math.max(...shown) <= 900, 'the other chart showed, s: ' + shown.join(' '));
+    stepOf(p, 1);
+    assert.deepStrictEqual(LINES.map((id) => width(p, id)), [600, 600, 600]);
+});
+
+test('zoomed far out on a chart that had followed, the others and the Time Range keep up with it', () => {
+    const p = runAt(300, 7200);
+    p.chart('response-time-chart').dispatchAction({ type: 'dataZoom', startValue: second(3680), endValue: second(3740) });   // a fifth of a window
+    for (let k = 0; k < 24; k++) notch(p, 'throughput-chart', 1.1, 0.5);
+    const [hand, other] = ['throughput-chart', 'response-time-chart'].map((id) => seconds(p, id).split('..').map(Number));
+    const apart = hand.map((end, i) => Math.abs(end - other[i]) / 300);
+    assert.ok(hand[1] - hand[0] > 2700, 'not far out: ' + hand.join('..'));
+    assert.ok(Math.max(...apart) <= 2, 'the chart in hand shows ' + hand.join('..') + ' s, another ' + other.join('..') + ' s');
+});
+
 test('F-193: a row\'s chart of a request seen in one window only is as long as the run', () => {
     const p = page();
     p.globalChartData.perSamplerSeries.Late.responseTime = p.globalChartData.timestamps.map((t, i) => (i === 100 ? 900 : null));

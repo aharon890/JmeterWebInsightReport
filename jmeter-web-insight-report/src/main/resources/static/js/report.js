@@ -4106,7 +4106,36 @@ function timeWindowOf(chart) {
     var share = zoom.getPercentRange();
     if (share[0] <= 0 && share[1] >= 100) return null;
     var ends = zoom.getValueRange();
-    var part = { start: chart.__wirTimeAxis.time(ends[0]), end: chart.__wirTimeAxis.time(ends[1]) };
+    return { start: chart.__wirTimeAxis.time(ends[0]), end: chart.__wirTimeAxis.time(ends[1]) };
+}
+
+/* The chart the reader turned last. When it was taken in hand it showed whole windows, `width` ms of them, and `before`
+   and `after` are the shares of that width which were no part of the reader's zoom (turnedPart). */
+var inHand = { chart: null, width: 0, before: 0, after: 0 };
+
+/**
+ * The part of the run a chart was turned to by the reader's hand; null at the whole of its axis.
+ *
+ * A chart that followed another shows whole windows, which reach further than the part kept. Taken as the new part, they
+ * were widened to whole windows again, so with each change from one chart to another the part grew by a window: 20 minutes
+ * became 100 in eight small drags. What moves with the hand is the part kept: it stays where it was in what the chart
+ * shows, through every movement of a drag, so a drag keeps its width and the wheel makes it wider or narrower by what was
+ * turned. Zoomed out to more than twice what it showed, the rest grows no more, or the others would fall far behind.
+ */
+function turnedPart(chart) {
+    if (!timeWindow || chart !== inHand.chart) {
+        var was = timeWindow ? chart.__wirTimeAxis.shown(timeWindow) : { start: 0, end: 0 };
+        var width = was.end - was.start;
+        inHand = {
+            chart: chart, width: width,
+            before: width > 0 ? Math.max(0, timeWindow.start - was.start) / width : 0,
+            after: width > 0 ? Math.max(0, was.end - timeWindow.end) / width : 0
+        };
+    }
+    var part = timeWindowOf(chart);
+    if (!part) return null;
+    var rest = Math.min(part.end - part.start, 2 * inHand.width);
+    part = { start: part.start + inHand.before * rest, end: part.end - inHand.after * rest };
     /* the first window can open minutes before the run: a part before its first second is that window */
     return part.end <= getTestStart() ? wholeWindows(part) : part;
 }
@@ -4125,12 +4154,14 @@ function setTimeWindow(part) {
     updateTimeRangeDisplay();
 }
 
-/* The other chart's zoom, as the same part of the run: a share of another axis is another time. A part after the run's
-   end means something to the two Compare charts only. */
+/* The other chart's zoom, as the same part of the run: a share of another axis is another time. It is the part kept, which
+   `from` has just written (overRunTime); one after the run's end is not kept, and means something to the two Compare charts
+   only. */
 function zoomFromLinkedChart(from, chart) {
     var part = timeWindowOf(from);
     if (!part) return { type: 'dataZoom', start: 0, end: 100, wirHandedOn: true };
-    if (chart.__wirTimeAxis !== from.__wirTimeAxis && !isDuringRun(part)) return null;
+    if (isDuringRun(part)) part = timeWindow;
+    else if (chart.__wirTimeAxis !== from.__wirTimeAxis) return null;
     var ends = zoomOnAxis(chart, part);
     return { type: 'dataZoom', startValue: ends[0], endValue: ends[1], wirHandedOn: true };
 }
@@ -4164,7 +4195,7 @@ function overRunTime(chart, labels, axis) {
     overTime(chart, labels, axis);
     chart.group = chartGroup;
     chart.on('datazoom', function (event) {
-        if (!event.wirHandedOn) setTimeWindow(timeWindowOf(chart));   // the chart zoomed says it, not each that follows
+        if (!event.wirHandedOn) setTimeWindow(turnedPart(chart));   // the chart zoomed says it, not each that follows
     });
 }
 

@@ -12,6 +12,7 @@ const { loadReportScope, REPORT_JS } = require('./harness');
 const echarts = require(path.resolve(path.dirname(REPORT_JS), 'echarts.min.js'));
 
 const open = [];
+let pages = 0;
 
 /** A page element that keeps what is written on it; every chart is `width` x `height` until it is resized. */
 function element(id, width, height) {
@@ -65,6 +66,10 @@ function chartPage(chartData, options) {
         },
         getInstanceByDom: (el) => byElement.get(el)
     });
+    // ECharts links charts by the name of their group, and every page of a test shares the one ECharts
+    pages++;
+    page.chartGroup += '-' + pages;
+    page.serverChartGroup += '-' + pages;
     page.globalChartData = chartData;
     (chartData.samplers || []).forEach((s) => { page.samplerVisibility[s.name] = true; });
     page.getElement = get;
