@@ -740,8 +740,10 @@ function keepHoverBoxInChart(tip, chart) {
             box.scrollTop = 0;
         }
         if (chart) chart.__wirHoverBox = box;   // the keyboard's user is read what is in it (boxInWords)
+        var top = box.scrollTop;
         box.removeAttribute('data-wir-scrolls');   // its line takes room: a list is measured without it
         if (box.scrollHeight > box.clientHeight) box.setAttribute('data-wir-scrolls', '');
+        box.scrollTop = top;   // a browser may have cut a list at its end back by that line's height (Chromium does not)
         return typeof place === 'function' ? place.apply(this, arguments) : place;   // undefined: beside the pointer
     };
 }
@@ -4328,9 +4330,10 @@ function zoomFromLinkedChart(from, chart) {
 var underMouse = null;
 
 /* As a movement of the mouse there asks it, so the linked charts' boxes open too: ECharts closes those for the action
-   showTip, which it takes for one chart's alone. */
+   showTip, which it takes for one chart's alone. While a button is held a drag zooms by its own movements, and one made up
+   here would be an error in it: then the box is asked for when the button is let go. */
 var askUnderMouse = debounce(function () {
-    if (!underMouse || underMouse.chart.isDisposed()) return;
+    if (!underMouse || underMouse.chart.isDisposed() || underMouse.chart.__wirMouseHeld) return;
     underMouse.chart.getZr().handler.dispatch('mousemove', { zrX: underMouse.x, zrY: underMouse.y });
 }, 0);
 
@@ -4343,6 +4346,8 @@ var askUnderMouse = debounce(function () {
 function askAgainAfterZoom(chart) {
     chart.getZr().on('mousemove', function (event) { underMouse = { chart: chart, x: event.offsetX, y: event.offsetY }; });
     chart.getZr().on('globalout', function () { underMouse = null; });
+    chart.getZr().on('mousedown', function () { chart.__wirMouseHeld = true; });
+    chart.getZr().on('mouseup', function () { chart.__wirMouseHeld = false; askUnderMouse(); });
     chart.on('datazoom', function () {
         chart.dispatchAction({ type: 'hideTip', escapeConnect: true });
         askUnderMouse();

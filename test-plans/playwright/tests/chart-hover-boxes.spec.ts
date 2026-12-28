@@ -125,6 +125,13 @@ test.describe('F-742: with many samplers', () => {
     expect(end.last, 'px left under the last line').toBeLessThanOrEqual(1);
     expect(end.page, 'the page scrolled along').toBe(scrolled);
     expect(await zoom(), 'Shift and the wheel zoomed the chart').toBe(before);
+    const plot = (await page.locator('#response-time-chart').boundingBox())!;
+    await page.mouse.move(plot.x + plot.width * 0.4, plot.y + plot.height * 0.5 + 1); // up or down: the same time
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => {
+      const b = document.querySelector('#response-time-chart > .wir-hover-box') as HTMLElement;
+      return Math.round(b.scrollHeight - b.clientHeight - b.scrollTop);
+    }), 'px left under the last line after a small movement').toBeLessThanOrEqual(1);
 
     await pointAt(page, 'response-time-chart', 0.2, 0.5);
     expect((await mouse()).at, 'the list at another time').toBe(0);
@@ -254,6 +261,30 @@ test.describe('F-723: a zoom with the mouse at rest', () => {
       }
     });
   }
+});
+
+test('F-723: a drag of a zoomed chart goes through without an error, and the box is back when the button is let go', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 1280, height: 1100 });
+  await loadClean(page, 'E02');
+  await switchTab(page, 'timeline');
+  await pointAt(page, 'response-time-chart', 0.5, 0.45);
+  for (let turn = 0; turn < 3; turn++) { await page.mouse.wheel(0, -300); await page.waitForTimeout(300); }
+  const start = () => page.evaluate(() => (window as any).echarts.getInstanceByDom(document.getElementById('response-time-chart')).getModel().getComponent('dataZoom', 0).getValueRange()[0]);
+  const before = await start();
+  const chart = (await page.locator('#response-time-chart').boundingBox())!;
+  const y = chart.y + chart.height * 0.45;
+  await page.mouse.move(chart.x + chart.width * 0.5, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) { await page.mouse.move(chart.x + chart.width * 0.5 + i * 8, y); await page.waitForTimeout(40); }
+  await page.mouse.up();
+  await page.waitForTimeout(700);
+  expect(await start(), 'the drag moved the part shown').toBeLessThan(before);
+  const shown = (await boxes(page)).map((b) => b.chart);
+  expect(shown).toContain('response-time-chart');
+  expect(shown, 'the linked chart').toContain('throughput-chart');
+  expect(errors).toEqual([]);
 });
 
 test.describe('F-738: a chart in Fullscreen', () => {

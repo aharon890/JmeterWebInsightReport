@@ -207,6 +207,20 @@ test('F-723: a zoom with the mouse at rest closes the old box on every chart, th
     assert.strictEqual(asked.filter((a) => a.what === 'showtip').length, 0, 'the action showTip closes the linked charts\' boxes');
 });
 
+test('F-723: while a button is held a drag is left alone, and the box is asked for when it is let go', async () => {
+    const { page, seen } = twoCharts();
+    const zr = page.chart('response-time-chart').getZr();
+    const press = { offsetX: 400, offsetY: 150, event: { zrX: 400, zrY: 150 } };
+    zr.trigger('mousemove', { offsetX: 400, offsetY: 150 });
+    zr.trigger('mousedown', press);
+    page.chart('response-time-chart').dispatchAction({ type: 'dataZoom', start: 20, end: 60 });
+    await settled();
+    assert.strictEqual(seen('response-time-chart', 'mousemove').length, 0, 'a movement made up in the middle of a drag');
+    zr.trigger('mouseup', press);
+    await settled();
+    assert.deepStrictEqual(seen('response-time-chart', 'mousemove').map((a) => [a.x, a.y]), [[400, 150]]);
+});
+
 test('F-723: with the mouse on no chart a zoom opens no box', async () => {
     const { page, asked } = twoCharts();
     page.chart('response-time-chart').getZr().trigger('mousemove', { offsetX: 400, offsetY: 150 });
