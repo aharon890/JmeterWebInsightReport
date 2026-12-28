@@ -36,7 +36,7 @@ var globalChartData = null;
 
 /* Time display mode: 'clock' (wall-clock) or 'timer' (elapsed) */
 var timeDisplayMode = 'clock';
-var visibleTimeRangeMs = 0; /* the span of timeWindow, the whole run's when that is null (setTimeWindow) */
+var visibleTimeRangeMs = 0; /* the span of the part shown, the whole run's when that is null (setTimeWindow) */
 
 /* Virtual "Total" sampler — aggregate across all real samplers */
 var TOTAL_SAMPLER_NAME = '\u03A3 Total';
@@ -2040,9 +2040,10 @@ function getDataZoom(chart, sliderBottom) {
         { type: 'slider', xAxisIndex: 0, bottom: sliderBottom || 38, height: 18 }
     ];
     if (timeWindow) {
+        var ends = zoomOnAxis(chart, timeWindow);
         zoom.forEach(function (z) {
-            z.startValue = chart.__wirTimeAxis.at(timeWindow.start);
-            z.endValue = chart.__wirTimeAxis.at(timeWindow.end);
+            z.startValue = ends[0];
+            z.endValue = ends[1];
         });
     }
     return zoom;
@@ -3816,7 +3817,9 @@ function updateTimeRangeDisplay() {
     if (!startInput || !endInput || !globalChartData || !globalChartData.timestamps) return;
     var ts = globalChartData.timestamps;
     var shown = timeWindow || { start: ts[0], end: ts[ts.length - 1] };
-    startInput.value = formatTimeRangeFull(new Date(shown.start));
+    shown = insideRun(shown);
+    /* the first window can open before the run's first second */
+    startInput.value = formatTimeRangeFull(new Date(Math.max(shown.start, ts[0])));
     endInput.value = formatTimeRangeFull(new Date(shown.end));
 }
 
@@ -3970,14 +3973,18 @@ var serverChartGroup = 'wir-server-linked';
 var unlinkedChartGroup = 'wir-unlinked';
 
 /* How an instant of the run is written on a chart's x axis (at), and which instant a place on that axis is (time):
-   on a time axis itself; on the Compare tab's, the time since the run's start; on the heatmap's, its column. */
+   on a time axis itself; on the Compare tab's, the time since the run's start; on the heatmap's, its column. And how
+   much of a part of the run that axis has (shown). */
 var INSTANTS_ON_AXIS = {
     at: function (instant) { return instant; },
-    time: function (value) { return value; }
+    time: function (value) { return value; },
+    shown: function (part) { return insideRun(part); }
 };
 var ELAPSED_ON_AXIS = {
     at: function (instant) { return instant - getTestStart(); },
-    time: function (value) { return value + getTestStart(); }
+    time: function (value) { return value + getTestStart(); },
+    /* no further than the start; past this run's end the axis goes on when the baseline was longer */
+    shown: function (part) { return { start: Math.max(part.start, getTestStart()), end: part.end }; }
 };
 function columnsOnAxis(instants) {
     return {
@@ -3990,8 +3997,22 @@ function columnsOnAxis(instants) {
             }
             return instant - instants[lo] <= instants[hi] - instant ? lo : hi;
         },
-        time: function (column) { return instants[Math.max(0, Math.min(instants.length - 1, Math.round(column)))]; }
+        time: function (column) { return instants[Math.max(0, Math.min(instants.length - 1, Math.round(column)))]; },
+        shown: function (part) { return part; }   // `at` answers with a column of the axis whatever it is asked
     };
+}
+
+/** A part of the run, no further than the run's axis goes (timelineEnds). */
+function insideRun(part) {
+    var run = timelineEnds();
+    return { start: Math.max(part.start, run.min), end: Math.min(part.end, run.max) };
+}
+
+/** Where a chart's zoom begins and ends, on its own axis, to show a part of the run. Always inside that axis: ECharts
+ *  does not cut a part that sticks out, it moves the whole of it back inside, to another time of the run. */
+function zoomOnAxis(chart, part) {
+    var axis = chart.__wirTimeAxis, shown = axis.shown(part);
+    return [axis.at(shown.start), axis.at(shown.end)];
 }
 
 /** Say that a chart's x axis is time, which function writes its labels, and how the axis writes an instant (as a time
@@ -4052,9 +4073,10 @@ function pointerFromLinkedChart(action, from, chart) {
     };
 }
 
-/* The part of the run the charts over it show, { start, end } in epoch ms; null is the whole run. It is kept here and
-   nowhere else: a zoom on any of those charts writes it, Reset clears it, the Time Range names it, and a chart is made
-   with it (getDataZoom). Each chart used to have its own, so one made after a zoom - a Samplers row, a tab opened for
+/* The part of the run the reader zoomed to, { start, end } in epoch ms; null is the whole run. It is kept here and
+   nowhere else, as the reader made it: a zoom on any chart over the run writes it and Reset clears it. Each chart shows
+   as much of it as its axis has (zoomOnAxis), whether it follows a zoom or is made after one (getDataZoom), and the Time
+   Range names what this run has of it. Each chart used to have its own, so one made after a zoom - a Samplers row, a tab opened for
    the first time, every chart after a change in the filter bar - opened at the whole run beside a Time Range that named
    the part, and a zoom on it threw the reader's part away (F-390, F-398). */
 var timeWindow = null;
@@ -4076,8 +4098,9 @@ function isDuringRun(part) {
 
 function setTimeWindow(part) {
     if (part && !isDuringRun(part)) return;
-    timeWindow = part && { start: part.start, end: Math.min(part.end, timelineEnds().max) };
-    visibleTimeRangeMs = timeWindow ? timeWindow.end - timeWindow.start : getTestDurationMs();
+    timeWindow = part;
+    var shown = part && insideRun(part);
+    visibleTimeRangeMs = shown ? shown.end - shown.start : getTestDurationMs();
     updateTimeRangeDisplay();
 }
 
@@ -4087,7 +4110,8 @@ function zoomFromLinkedChart(from, chart) {
     var part = timeWindowOf(from);
     if (!part) return { type: 'dataZoom', start: 0, end: 100, wirHandedOn: true };
     if (chart.__wirTimeAxis !== from.__wirTimeAxis && !isDuringRun(part)) return null;
-    return { type: 'dataZoom', startValue: chart.__wirTimeAxis.at(part.start), endValue: chart.__wirTimeAxis.at(part.end), wirHandedOn: true };
+    var ends = zoomOnAxis(chart, part);
+    return { type: 'dataZoom', startValue: ends[0], endValue: ends[1], wirHandedOn: true };
 }
 
 /* The chart under the mouse and the place on it, { chart, x, y }; null when the mouse is on none. */

@@ -4,6 +4,9 @@
  * Each chart kept its own zoom, so a chart made after one opened at the whole run beside a Time Range that named the part:
  * a Samplers row, a tab opened for the first time, and every chart at once after nearly any change in the filter bar. A
  * zoom on such a chart then threw the reader's part away on all of them.
+ *
+ * What is kept is the part as the reader made it; what a chart shows of it fits its own axis: ECharts moves a
+ * part that sticks out of an axis to another time.
  */
 'use strict';
 
@@ -135,6 +138,58 @@ test('the Compare charts zoomed to where this run had ended leave the others as 
     assert.deepStrictEqual(zoomOf(p.chart('compare-tp-chart')).values, [320000, 380000]);
     assert.deepStrictEqual(zoomOf(p.chart('response-time-chart')).share, [0, 100]);
     assert.strictEqual(timeRange(p), '08:00:00 to 08:05:00');
+});
+
+/* ---- what a chart shows of the part kept: a run of another length and start, at a coarser step ---- */
+
+const LINES = ['summary-response-time-chart', 'response-time-chart', 'throughput-chart'];
+/** A run of `seconds` seconds that begins `late` seconds after 08:00:00, its baseline, and the charts drawn at `step` s. */
+function runAt(step, seconds, baseline, late) {
+    const data = runOf(START + (late || 0) * 1000, seconds, { Login: (i) => 100 + i % 50 });
+    data.baseline = runOf(START - 86400000, baseline || seconds, { Login: () => 90 });
+    data.hasComparison = true;
+    const p = chartPage(data);
+    p.setTruncationNote = p.appendTruncationNote = p.updateTotalRow = p.applyTicksToTables = () => { };
+    p.initErrorBreakdownCharts = p.initErrorTimelineChart = () => { };
+    p.window.WIR.serverKpis.refresh = () => { };
+    p.chartGranularity = step * 1000;
+    p.initTimeRangeSelector(data);
+    draw(p);
+    return p;
+}
+function draw(p) {
+    ['initSummaryResponseTimeChart', 'initResponseTimeChart', 'initThroughputChart', 'initHeatmapChart', 'initCompareRTChart', 'initCompareTPChart']
+        .forEach((init) => p[init](p.globalChartData));
+    p.connectCharts();
+}
+/** Which seconds of the run a chart shows, "from..to", counted from the run's first. */
+function seconds(p, id) {
+    const zero = id.startsWith('compare') || id === 'heatmap-chart' ? 0 : p.globalChartData.timestamps[0];
+    return zoomOf(p.chart(id)).values.map((v) => Math.round((v - zero) / (id === 'heatmap-chart' ? 1 : 1000))).join('..');
+}
+const all = (p, ids) => ids.map((id) => id + ' ' + seconds(p, id));
+/** Zoom as the wheel does: by a share of the chart's own axis. */
+const turn = (p, id, from, to) => p.chart(id).dispatchAction({ type: 'dataZoom', batch: [{ start: from, end: to }] });
+
+test('a zoom on a Compare chart past this run\'s end shows the others the run\'s last part, not an earlier one', () => {
+    const p = runAt(1, 601, 901);
+    turn(p, 'compare-rt-chart', 50, 90);
+    const want = LINES.concat('heatmap-chart').map((id) => id + ' 450..600').concat('compare-tp-chart 450..810');
+    assert.deepStrictEqual(all(p, LINES.concat('heatmap-chart', 'compare-tp-chart')), want);
+    assert.strictEqual(timeRange(p), '08:07:30 to 08:10:00');
+    p.refreshAllCharts();
+    draw(p);
+    assert.deepStrictEqual(all(p, LINES.concat('heatmap-chart', 'compare-tp-chart')), want, 'drawn anew');
+});
+
+test('a zoom from the run\'s first window ends at the same time on the Compare charts, whatever the step', () => {
+    for (const [step, ends] of [[600, 765], [300, 975], [60, 1059]]) {
+        const p = runAt(step, 3600, 3600, 450);   // the run begins 7.5 min into a window of 10
+        turn(p, 'response-time-chart', 0, 30);
+        assert.ok(seconds(p, 'response-time-chart').endsWith('..' + ends), 'the chart zoomed shows ' + seconds(p, 'response-time-chart'));
+        assert.deepStrictEqual(all(p, ['compare-rt-chart', 'compare-tp-chart']), ['compare-rt-chart 0..' + ends, 'compare-tp-chart 0..' + ends],
+            'at a step of ' + step + ' s');
+    }
 });
 
 test('F-193: a row\'s chart of a request seen in one window only is as long as the run', () => {
