@@ -1559,6 +1559,32 @@ class WirCollectTest {
                 "--annotations", "b", "--out", "c", "--env", "A", "--env", "B"}), "given twice");
     }
 
+    /** F-869: a token typed behind "Bearer" was printed, and the line stays in the build's log. Only its place is said. */
+    @Test
+    void aWordWhereNoneBelongsIsNeverRepeated() {
+        String token = "eyMADEUP.aaa-bbb.ccc";
+        String[][] typed = {
+                {"after --prometheus-token-env", "--prometheus-token-env", "Bearer", token},
+                {"after --prometheus-token-env", "--prometheus-token-env", "PROM_TOKEN", token},
+                {"after --prometheus-token-env", "--prometheus-token-env", "=", token},
+                {"after --prometheus-token-env", "--prometheus-token-env=PROM_TOKEN", token},
+                {"after --out", "--jtl", "run.jtl", "--out", "o.json", token},
+                {"after --out", "--out", "o.json", "prometheus-token-env=" + token},
+                {"after --no-wait", "--no-wait", token},
+                {"at the start", token},
+                {"at the start", "-prometheus-token-env", token},
+                {"at the start", "-H", "Authorization: Bearer " + token},
+        };
+        for (String[] line : typed) {
+            Streams s = new Streams();
+            assertEquals(1, WirCollect.run(java.util.Arrays.copyOfRange(line, 1, line.length), s.outStream(), s.errStream(),
+                    Collections.<String, String>emptyMap()));
+            assertTrue(s.err().startsWith("wir-collect: unexpected argument " + line[0]
+                    + ": an option starts with --, and a value with a blank in it goes in quotes"), s.err());
+            assertFalse((s.out() + s.err()).contains("MADEUP"), "the token stands on the console: " + s.err());
+        }
+    }
+
     @Test
     void aClockOffsetIsASignedDurationAndReachesTheSource() {
         assertEquals(Long.valueOf(-30_000L), WirCollect.clockOffsetMillis("-30s"));

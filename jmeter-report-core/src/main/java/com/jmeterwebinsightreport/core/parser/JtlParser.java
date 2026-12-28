@@ -35,9 +35,6 @@ public class JtlParser {
 
     private static final Logger log = LoggerFactory.getLogger(JtlParser.class);
 
-    /** Safety valve: an unbalanced quote in a malformed file must not swallow the whole file. */
-    private static final int MAX_LINES_PER_RECORD = 1000;
-
     /** How many skipped rows to name individually before summarising. */
     private static final int MAX_REPORTED_ERRORS = 3;
 
@@ -122,7 +119,7 @@ public class JtlParser {
 
         ResultsHeader header = ResultsHeader.of(firstRecord(jtlFile, format), format, jtlFile);
         Map<String, Integer> headers = header.columns();
-        try (LinesAsWritten reader = samples(jtlFile, format, header)) {
+        try (RecordReader reader = samples(jtlFile, format, header)) {
 
             int colTimestamp = headers.get("timeStamp");
             int colElapsed = headers.get("elapsed");
@@ -159,8 +156,8 @@ public class JtlParser {
 
             List<String> physicalLines;
             long recordNum = header.isInTheFile() ? 1 : 0;
-            while ((physicalLines = readRecordLines(reader)) != null) {
-                String record = joined(physicalLines);
+            while ((physicalLines = reader.next()) != null) {
+                String record = RecordReader.joined(physicalLines);
                 long firstLineNum = recordNum + 1;
                 recordNum += physicalLines.size();
                 if (record.trim().isEmpty()) continue;
@@ -475,19 +472,20 @@ public class JtlParser {
     }
 
     /** The file from its first sample on. */
-    private static LinesAsWritten samples(File jtlFile, ResultsFileFormat format, ResultsHeader header) throws IOException {
-        LinesAsWritten reader = new LinesAsWritten(jtlFile, format.encoding());
+    private static RecordReader samples(File jtlFile, ResultsFileFormat format, ResultsHeader header) throws IOException {
+        RecordReader reader = new RecordReader(jtlFile, format);
         if (header.isInTheFile()) {
-            readRecordLines(reader);
+            reader.next();
         }
+        reader.setHeader(header);
         return reader;
     }
 
     /** The header, or the first sample where the file has none; null for an empty file. */
     private static String firstRecord(File jtlFile, ResultsFileFormat format) throws IOException {
-        try (LinesAsWritten reader = new LinesAsWritten(jtlFile, format.encoding())) {
-            List<String> lines = readRecordLines(reader);
-            return lines == null ? null : joined(lines);
+        try (RecordReader reader = new RecordReader(jtlFile, format)) {
+            List<String> lines = reader.next();
+            return lines == null ? null : RecordReader.joined(lines);
         }
     }
 
@@ -499,16 +497,16 @@ public class JtlParser {
                                                         boolean timestampIsStart) throws IOException {
         TransactionKinds kinds = new TransactionKinds(header.columns().containsKey("IdleTime"), timestampIsStart);
         KindsColumns columns = new KindsColumns(header, timestampIsStart);
-        try (LinesAsWritten reader = samples(jtlFile, format, header)) {
+        try (RecordReader reader = samples(jtlFile, format, header)) {
             boolean found = false;
             // The last records before it: among them is the request that it is named after
             Deque<List<String>> before = new ArrayDeque<>();
             int line = header.isInTheFile() ? 1 : 0;
             List<String> lines;
-            while ((lines = readRecordLines(reader)) != null) {
+            while ((lines = reader.next()) != null) {
                 line += lines.size();
                 if (!found) {
-                    String record = joined(lines);
+                    String record = RecordReader.joined(lines);
                     found = record.contains(TransactionRows.MARKER) || FirstSubResults.mayBeIn(record);
                     before.addLast(lines);
                     if (!found) {
@@ -573,7 +571,7 @@ public class JtlParser {
 
         /** The record of these lines, or the record of each when they are none together. */
         void read(List<String> lines, int first, TransactionKinds kinds) {
-            TransactionKinds.Row row = read(joined(lines), first);
+            TransactionKinds.Row row = read(RecordReader.joined(lines), first);
             if (row != null) {
                 kinds.read(row);
             } else if (lines.size() > 1) {
@@ -607,53 +605,6 @@ public class JtlParser {
                 return null;
             }
         }
-    }
-
-    private static String joined(List<String> lines) {
-        return lines.size() == 1 ? lines.get(0) : String.join("", lines);
-    }
-
-    /**
-     * Read the physical lines that make up one logical CSV record.
-     *
-     * <p>The caller gets the individual lines, not just the joined text, because the join is a
-     * heuristic: a line with an odd number of quotes is <em>assumed</em> to open a quoted field
-     * that a later line closes. A single stray quote in an otherwise ordinary row therefore
-     * absorbs the following well-formed rows. Handing back the lines lets the caller parse them
-     * separately when the joined record turns out not to be a record at all, instead of
-     * discarding hundreds of valid samples as "one malformed row".
-     *
-     * @return the record's physical lines, each with its line end, or null at end of file
-     */
-    private static List<String> readRecordLines(LinesAsWritten reader) throws IOException {
-        String line = reader.next();
-        if (line == null) {
-            return null;
-        }
-        List<String> lines = new ArrayList<>(1);
-        lines.add(line);
-        if (isBalanced(line)) {
-            return lines;
-        }
-
-        String next;
-        while (lines.size() < MAX_LINES_PER_RECORD && (next = reader.next()) != null) {
-            lines.add(next);
-            if (!isBalanced(next)) {
-                // This line closes the open quote (an odd count flips the state back).
-                break;
-            }
-        }
-        return lines;
-    }
-
-    /** True when the line has an even number of quote characters, i.e. no field left open. */
-    private static boolean isBalanced(String line) {
-        int quotes = 0;
-        for (int i = 0; i < line.length(); i++) {
-            if (line.charAt(i) == '"') quotes++;
-        }
-        return (quotes & 1) == 0;
     }
 
     /**

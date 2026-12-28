@@ -270,6 +270,9 @@
                 <!-- A results file does not name a sample's transaction, and some can be read either way (TransactionKinds) -->
                 <p class="wir-window-note wir-population-note" id="transactionsNote" th:if="${transactionsNote != null}"
                    th:text="${transactionsNote}">The results file does not show whether some samples ran inside a transaction.</p>
+                <!-- JMeter adds to a results file that is there. A pause looks the same, so the note says what was seen (SecondRunFinder) -->
+                <p class="wir-window-note wir-population-note" id="secondRunNote" th:if="${secondRunNote != null}"
+                   th:text="${secondRunNote}">The results file seems to hold more than one run.</p>
                 <!-- The threads of several engines are added up, and here they could not be: no number, rather than one engine's -->
                 <p class="wir-window-note wir-population-note" id="enginesNote"
                    th:if="${metadata != null and !metadata.totalThreadsKnown}" th:text="${words['enginesNote']}">
@@ -788,7 +791,9 @@
                         </tbody>
                     </table>
                 </div>
-                <!-- As the note under the summary, of the baseline's results file (TransactionKinds) -->
+                <!-- As the notes under the summary, of the baseline's results file (SecondRunFinder, TransactionKinds) -->
+                <p class="wir-window-note wir-population-note" id="baselineSecondRunNote" th:if="${baselineSecondRunNote != null}"
+                   th:text="${baselineSecondRunNote}">The baseline's results file seems to hold more than one run.</p>
                 <p class="wir-window-note wir-population-note" id="baselineTransactionsNote" th:if="${baselineTransactionsNote != null}"
                    th:text="${baselineTransactionsNote}">The baseline's results file does not show whether some samples ran inside a transaction.</p>
                 <p class="wir-window-note wir-population-note" id="baselineNoEndNote" th:if="${baselineNoEndNote != null}"

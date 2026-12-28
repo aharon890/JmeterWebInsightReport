@@ -198,9 +198,13 @@ public class WebInsightReportGenerator {
         com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload serverMetrics =
                 collected.payload();
 
+        TestMetadata run = reportData.getMetadata();
+        String secondRunNote = PageWords.secondRunNote(run);
+        if (secondRunNote != null) {
+            configuration.getIgnoredValues().accept(secondRunNote);
+        }
         // The page has this note under its summary. A rule on the threads decides nothing then, or on a count that may
         // be too low, so the terminal and the log say it too: whoever reads only the exit code sees 0 (F-290).
-        TestMetadata run = reportData.getMetadata();
         if (run != null && (!run.isTotalThreadsKnown() || run.isComputersApart())) {
             configuration.getIgnoredValues().accept(PageWords.forTool(run.getToolName())
                     .get(run.isTotalThreadsKnown() ? "computersNote" : "enginesNote"));
@@ -222,6 +226,10 @@ public class WebInsightReportGenerator {
             try {
                 ReportData baselineData = BaselineReader.read(configuration.getBaselineJtlFile(),
                         JMeterSaveSettings.resultsFile());
+                String baselineSecondRunNote = PageWords.baselineSecondRunNote(baselineData);
+                if (baselineSecondRunNote != null) {
+                    configuration.getIgnoredValues().accept(baselineSecondRunNote);
+                }
                 ComparisonThresholds thresholds = buildComparisonThresholds(annotations);
                 comparison = new ComparisonResult(baselineData, reportData, thresholds);
                 log.info("Baseline comparison loaded from: {}", configuration.getBaselineJtlFile());

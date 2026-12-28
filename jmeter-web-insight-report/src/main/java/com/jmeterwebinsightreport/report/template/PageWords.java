@@ -5,12 +5,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jmeterwebinsightreport.core.assertion.SamplerWords;
 import com.jmeterwebinsightreport.core.model.ReportData;
+import com.jmeterwebinsightreport.core.model.SecondRun;
 import com.jmeterwebinsightreport.core.model.TestMetadata;
 import com.jmeterwebinsightreport.core.util.FormatUtil;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
@@ -61,6 +63,33 @@ public final class PageWords {
     /** {@link #samplerWords(String)} for the tool that recorded {@code run}: JMeter's when there is none. */
     public static SamplerWords samplerWords(ReportData run) {
         return samplerWords(run == null || run.getMetadata() == null ? null : run.getMetadata().getToolName());
+    }
+
+    /**
+     * The note on a results file that seems to hold more than one run (F-859), with what shows it, or null: the page has it
+     * under the summary, and the terminal and the log say it too. Never on a k6 run: the sign is a thread that comes back,
+     * and k6 uses its VUs again.
+     */
+    public static String secondRunNote(TestMetadata run) {
+        return secondRunNote("secondRunNote", run);
+    }
+
+    /** The same of a Compare baseline. The Compare tab has it. */
+    public static String baselineSecondRunNote(ReportData baseline) {
+        return secondRunNote("baselineSecondRunNote", baseline == null ? null : baseline.getMetadata());
+    }
+
+    private static String secondRunNote(String words, TestMetadata of) {
+        SecondRun seen = of == null ? null : of.getSecondRun();
+        String text = seen == null ? "" : forTool(of.getToolName()).get(words);
+        return text.isEmpty() ? null : text
+                .replace("{from}", FormatUtil.formatTimestamp(Instant.ofEpochMilli(seen.getSilentFrom())))
+                .replace("{to}", FormatUtil.formatTimestamp(Instant.ofEpochMilli(seen.getSilentTo())))
+                .replace("{length}", FormatUtil.formatDuration(seen.getSilentTo() - seen.getSilentFrom()))
+                .replace("{counted}", FormatUtil.formatNumber(seen.getCounted()))
+                .replace("{side}", seen.isCountedAfter() ? "after" : "before")
+                .replace("{returned}", FormatUtil.formatNumber(seen.getThreads()))
+                .replace("{name}", seen.getThread());
     }
 
     /**

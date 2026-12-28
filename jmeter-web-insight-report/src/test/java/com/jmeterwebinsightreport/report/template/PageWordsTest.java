@@ -30,8 +30,26 @@ class PageWordsTest {
         for (String column : PageWords.columns()) {
             Map<String, String> words = PageWords.column(column);
             assertEquals(PageWords.keys(), words.keySet(), column + ": every key, and no other");
-            words.forEach((k, v) -> assertFalse(v == null || v.trim().isEmpty(), column + "." + k + " is empty"));
+            Set<String> neverShown = column.equals("k6") ? Set.of("secondRunNote", "baselineSecondRunNote") : Set.of();
+            words.forEach((k, v) -> assertEquals(neverShown.contains(k), v == null || v.trim().isEmpty(), column + "." + k + ": " + v));
         }
+    }
+
+    /** F-859: the sign of a second run is a thread that comes back, and k6 uses its VUs again within one run. */
+    @Test
+    void aK6RunIsNeverCalledTwoRuns() {
+        TestMetadata run = new TestMetadata();
+        run.setSecondRun(new com.jmeterwebinsightreport.core.model.SecondRun(0, 60_000, 3, "Users 1-1", 1, true));
+        com.jmeterwebinsightreport.core.model.ReportData baseline = new com.jmeterwebinsightreport.core.model.ReportData();
+        baseline.setMetadata(run);
+        for (String tool : new String[]{null, "demo"}) {
+            run.setToolName(tool);
+            assertTrue(PageWords.secondRunNote(run).contains("3 threads, such as Users 1-1"), PageWords.secondRunNote(run));
+            assertTrue(PageWords.baselineSecondRunNote(baseline).startsWith("The baseline's "), tool);
+        }
+        run.setToolName("k6");
+        assertNull(PageWords.secondRunNote(run));
+        assertNull(PageWords.baselineSecondRunNote(baseline));
     }
 
     @Test
