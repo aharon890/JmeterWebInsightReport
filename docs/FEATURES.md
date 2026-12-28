@@ -1575,8 +1575,9 @@ The chart data grows with the seconds that have samples times the samplers, and 
 
 The "automatic mode" column is of WIR 5.2.1, which wrote all of the chart data into one text to learn that it is too
 long for the page, and so needed about twice the memory of `externaldata=true`. Since then the automatic mode writes the
-file the same way as `externaldata=true`, so read that column for both: an 8-hour run of 100 samplers and a 24-hour run
-of 10 build at JMeter's default 1 GB.
+file the same way as `externaldata=true`, so read that column for both. With `jmeter -g` an 8-hour run of 100 samplers and
+a 24-hour run of 10 then build at JMeter's default 1 GB, with the heap full, and a 48-hour run of 10 does not. A run with
+the listener needs more: see below the table.
 
 | Run (rows) | JMeter's own dashboard, heap after GC | WIR, automatic mode | WIR, `externaldata=true` | Sidecar | Opens |
 |---|---|---|---|---|---|
@@ -1596,8 +1597,10 @@ environment variable, for example `HEAP="-Xms1g -Xmx4g -XX:MaxMetaspaceSize=256m
 WIR's part of a build, against JMeter's own dashboard on the same file, was 0.13 to 0.33 of it for 10
 to 100 samplers and 0.58 for 500.
 
-The listener builds the same report at the test's end, in the JVM that ran the test: an 8-hour,
-100-sampler run replayed through it built at 4 GB and not at 2 GB, an 8-hour, 10-sampler run at 1 GB.
+The listener builds the same report at the test's end, in the JVM that ran the test, and needs more
+memory for it than `jmeter -g`. An 8-hour, 100-sampler run replayed through it needed about 1.3 GB with
+`externaldata=true`, more than JMeter's default 1 GB (and between 2 and 2.5 GB in the automatic mode of
+5.2.1); an 8-hour, 10-sampler run built at 1 GB.
 While the test runs, at 200 samples a second (10 threads, 30 s) the listener changed nothing JMeter's
 summariser counts (5,970 to 5,973 samples and a mean of 20 ms, with it and without it) and added 1.4 s
 of CPU and about 0.5 s at the test's end; one thread with no wait kept 0.81 to 0.93 of its throughput
