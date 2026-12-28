@@ -746,6 +746,7 @@ function createChart(el) {
         return result;
     };
     if (isDarkTheme()) chart.setOption({ backgroundColor: 'transparent' });
+    linkByTime(chart);
     chart.group = unlinkedChartGroup;   // overRunTime links a chart over the run, createServerChart a Server tab's
     chartInstances.push(chart);
     return chart;
@@ -2230,7 +2231,7 @@ function initHeatmapChart(data) {
         return;
     }
 
-    overRunTime(chart, heatmapColumnLabel);
+    overRunTime(chart, heatmapColumnLabel, columnsOnAxis(timestamps));
 
     chart.setOption({
         toolbox: getToolbox(chart),
@@ -3903,15 +3904,91 @@ var serverChartGroup = 'wir-server-linked';
    tooltip on the body, above the dialog (the 4.1.33 review, finding 7). */
 var unlinkedChartGroup = 'wir-unlinked';
 
-/** Say that a chart's x axis is time, and which function writes its labels. A chart that does not say so is never
- *  treated as one: not by the clock / elapsed toggle, and not by the links between the charts. */
-function overTime(chart, labels) {
+/* How an instant of the run is written on a chart's x axis (at), and which instant a place on that axis is (time):
+   on a time axis itself; on the Compare tab's, the time since the run's start; on the heatmap's, its column. */
+var INSTANTS_ON_AXIS = {
+    at: function (instant) { return instant; },
+    time: function (value) { return value; }
+};
+var ELAPSED_ON_AXIS = {
+    at: function (instant) { return instant - getTestStart(); },
+    time: function (value) { return value + getTestStart(); }
+};
+function columnsOnAxis(instants) {
+    return {
+        /* the column nearest to the instant */
+        at: function (instant) {
+            var lo = 0, hi = instants.length - 1;
+            while (hi - lo > 1) {
+                var mid = (lo + hi) >> 1;
+                if (instants[mid] <= instant) lo = mid; else hi = mid;
+            }
+            return instant - instants[lo] <= instants[hi] - instant ? lo : hi;
+        },
+        time: function (column) { return instants[Math.max(0, Math.min(instants.length - 1, Math.round(column)))]; }
+    };
+}
+
+/** Say that a chart's x axis is time, which function writes its labels, and how the axis writes an instant (as a time
+ *  axis does, unless told otherwise). A chart that does not say so is never treated as one: not by the clock / elapsed
+ *  toggle, and not by the links between the charts. */
+function overTime(chart, labels, axis) {
     chart.__wirTimeAxisFormatter = labels;
+    chart.__wirTimeAxis = axis || INSTANTS_ON_AXIS;
+}
+
+/**
+ * What the charts of one group hand each other is an instant, never a place.
+ *
+ * echarts.connect hands every action of a chart to the others as it stands, and a hover says where it is by place: the
+ * 40th point of the first line. In another chart that is another instant, or a line with no value there, so its box
+ * stayed shut or opened beside its line (F-752), and pointing at a response code opened an unrelated request's box
+ * (F-747). So the chart acted on marks what it hands on, and the one that receives it reads the instant and looks for
+ * it on its own axis. Names (a legend entry) mean the same in both and pass as they are; an item by its place, or a
+ * pixel, is dropped.
+ */
+function linkByTime(chart) {
+    var makeActionFromEvent = chart.makeActionFromEvent;
+    var dispatchAction = chart.dispatchAction;
+    chart.makeActionFromEvent = function () {   // ECharts asks for this only to hand the action to the group
+        var action = makeActionFromEvent.apply(chart, arguments);
+        action.wirFrom = chart;
+        return action;
+    };
+    chart.dispatchAction = function (action) {
+        if (!action || !action.wirFrom) return dispatchAction.apply(chart, arguments);
+        var here = actionFromLinkedChart(action, action.wirFrom, chart);
+        if (here) dispatchAction.call(chart, here);
+    };
+}
+
+/** An action of the linked chart `from`, as it reads on `chart`; null when it means nothing there. */
+function actionFromLinkedChart(action, from, chart) {
+    var here = {};
+    for (var key in action) { if (key !== 'wirFrom') here[key] = action[key]; }
+    if (action.type === 'updateAxisPointer') return pointerFromLinkedChart(action, from, chart);
+    if (action.type === 'showTip' || action.seriesIndex != null || action.dataIndex != null) return null;
+    return here;
+}
+
+/* The other chart's pointer: its instant at half the height of this chart's plot, so the box opens beside it. Its place
+   on the y axis stays there, where the unit is another one. No instant (the mouse left the plot) takes this one's away. */
+function pointerFromLinkedChart(action, from, chart) {
+    var there = (action.axesInfo || []).filter(function (a) { return a.axisDim === 'x'; })[0];
+    if (!there || !from.__wirTimeAxis || !chart.__wirTimeAxis) return { type: 'updateAxisPointer', axesInfo: [] };
+    var value = chart.__wirTimeAxis.at(from.__wirTimeAxis.time(there.value));
+    var plot = chart.getModel().getComponent('grid', 0).coordinateSystem.getRect();
+    return {
+        type: 'updateAxisPointer',
+        x: chart.convertToPixel({ xAxisIndex: 0 }, value),
+        y: plot.y + plot.height / 2,
+        axesInfo: [{ axisDim: 'x', axisIndex: 0, value: value }]
+    };
 }
 
 /** A client chart over the run: linked with the others, and with the Time Range. */
-function overRunTime(chart, labels) {
-    overTime(chart, labels);
+function overRunTime(chart, labels, axis) {
+    overTime(chart, labels, axis);
     chart.group = chartGroup;
     chart.on('datazoom', function () { updateTimeRangeFromChart(chart); });
 }
@@ -7557,7 +7634,7 @@ function initCompareRTChart(data) {
     chartDom.style.height = '400px';
     chartDom.innerHTML = '';
     var chart = createChart(chartDom);
-    overRunTime(chart, compareElapsedFormatter);
+    overRunTime(chart, compareElapsedFormatter, ELAPSED_ON_AXIS);
 
     var metric = currentMetric || 'responseTime';
     var series = buildComparisonSeries(data, metric);
@@ -7591,7 +7668,7 @@ function initCompareTPChart(data) {
     chartDom.style.height = '400px';
     chartDom.innerHTML = '';
     var chart = createChart(chartDom);
-    overRunTime(chart, compareElapsedFormatter);
+    overRunTime(chart, compareElapsedFormatter, ELAPSED_ON_AXIS);
 
     var series = buildComparisonSeries(data, 'throughput');
 
