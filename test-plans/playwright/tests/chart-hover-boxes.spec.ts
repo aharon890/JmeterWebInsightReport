@@ -125,7 +125,7 @@ test.describe('F-742: with many samplers', () => {
     expect((await mouse()).at, 'the list at another time').toBe(0);
   });
 
-  test('the Server tab: 20 instances, every line inside the window, and the board does not cut the box', async ({ page }) => {
+  test('the Server tab: 20 instances, the box inside its chart and the window, and the board does not cut it', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await loadClean(page, 'E26');
     await switchTab(page, 'server');
@@ -141,8 +141,8 @@ test.describe('F-742: with many samplers', () => {
       return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, shown: getComputedStyle(d).visibility !== 'hidden', text: (d as HTMLElement).innerText };
     }).filter((b) => b.shown && b.text)[0]);
     expect(box, 'the row\'s box').toBeTruthy();
-    expect(box.top).toBeGreaterThanOrEqual(0);
-    expect(box.bottom).toBeLessThanOrEqual(800);
+    expect(box.top, 'over the top of its chart').toBeGreaterThanOrEqual(Math.max(0, Math.floor(plot.y)));
+    expect(box.bottom, 'under the foot of its chart').toBeLessThanOrEqual(Math.min(800, Math.ceil(plot.y + plot.height)));
     expect(box.left).toBeGreaterThanOrEqual(0);
     expect(box.right).toBeLessThanOrEqual(1280);
   });

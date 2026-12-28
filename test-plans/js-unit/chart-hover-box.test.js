@@ -53,6 +53,14 @@ test('F-742: every chart\'s box is kept inside its chart, the charts of a row an
     assert.strictEqual(page.chart('heatmap-chart').getOption().tooltip[0].position([0, 0], linesAt(1), box(3)), 'top', 'the heatmap\'s box stays above its cell');
 });
 
+test('F-742: a Server chart\'s box, which hangs on the page, is no higher than its chart lets the others be', () => {
+    const css = read('css/report.css');
+    const px = (rule) => Number((new RegExp('(?:^|\\n)' + rule.replace(/[.>]/g, '\\$&') + '\\s*\\{[^}]*height:\\s*(\\d+)px').exec(css) || [])[1]);
+    for (const chart of ['.wir-server-chart', '.wir-instance-chart']) {
+        assert.ok(px('body > .wir-hover-box') <= px(chart) - 16, 'the box may be ' + px('body > .wir-hover-box') + ' px high, ' + chart + ' is ' + px(chart));
+    }
+});
+
 test('F-742: a list that has to scroll takes the mouse, a short one lets it through to the chart', () => {
     const tip = {};
     chartPage(runOf(0, 2, {})).keepHoverBoxInChart(tip);
