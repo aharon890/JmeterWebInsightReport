@@ -1329,13 +1329,21 @@ function onKeys(box, act) {
 var TEXT_TO_THE_MOUSE = '.sampler-checkbox-box, .sampler-color-dot, .wir-row-open, .assert-badge-mini, .sampler-note-icon, .info-icon';
 
 /* Once a page: whether the focus went to what the mouse had just pressed. A chip is pressed on its label. A click on what
-   the keyboard is at moves no focus, so it keeps its keys. */
+   the keyboard is at leaves it its keys. So does another window in between: on the way back the browser says once more that
+   the focus has come. */
 function watchTheFocus() {
     if (document.__wirFocusWatched) return;
     document.__wirFocusWatched = true;
-    var pressed = null;
-    document.addEventListener('pointerdown', function (e) { pressed = e.target; }, true);
+    var pressed = null, left = null;
+    document.addEventListener('pointerdown', function (e) {
+        var at = document.activeElement;
+        pressed = at && at !== document.body && at.contains(e.target) ? null : e.target;
+    }, true);
+    window.addEventListener('blur', function () { left = document.activeElement; });
     document.addEventListener('focusin', function (e) {
+        var back = e.target === left;
+        left = null;
+        if (back) return;
         var el = e.target.matches('.sampler-checkbox-box') ? e.target.closest('label') : e.target;
         focusByMouse = !!pressed && el.contains(pressed);
     }, true);
@@ -1444,6 +1452,7 @@ function openColorPicker(parent, samplerName, samplerIdx, dotEl, slotColor) {
         swatch.addEventListener('click', function (e) {
             e.preventDefault();
             e.stopPropagation();
+            if (e.detail > 0) focusByMouse = true;   // the colour that had the focus already, or a browser that gives a button none
             /* The palette's own colour for this sampler is no custom colour: picking it clears the
                override, so a dark chart goes on drawing the slot's dark variant. Stored as custom,
                high-contrast's #0000FF was drawn on the dark chart at 1.70:1. */
@@ -1986,6 +1995,7 @@ function initCharts(data) {
 
     window.addEventListener('resize', function () {
         chartInstances.forEach(function (c) { c.resize(); });
+        document.querySelectorAll('.sampler-note-icon.expanded, .info-icon.expanded').forEach(keepNoteInside);
     });
 
     // (Dark/colorblind theme already applied at the top of initCharts via applyThemeFromStorage.)
@@ -4591,7 +4601,7 @@ function zoomByKey(chart, keys, key, step) {
     var from = step ? share[0] + step * width / 4 : share[0] + (width - to) * (around && ends[1] > ends[0] ? (around.place - ends[0]) / (ends[1] - ends[0]) : 0.5);
     from = Math.max(0, Math.min(100 - to, from));
     for (var places = 0; by < 1 && places < 4 && within; places++) within = nextValue(chart, within, 1);
-    if (within && (from !== share[0] || to !== width)) {
+    if (within && (key === '0' || from !== share[0] || to !== width)) {   // 0 also when long steps show this chart whole and the others are zoomed
         chart.dispatchAction({ type: 'dataZoom', batch: [{ dataZoomIndex: 0, start: from, end: from + to }] });
     }
     ends = zoom.getValueRange();

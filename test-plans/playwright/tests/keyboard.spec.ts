@@ -489,6 +489,50 @@ test('[WIR-W24-056] [R] mouse: after a click Space, the arrows and Alt+Left are 
   }
 });
 
+test('[WIR-W24-058] [R] mouse: another window in between leaves the keys the page\'s after a click (F-262, F-286, F-297)', async ({ browser, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Playwright keeps every page focused, and only Chromium can be told not to');
+  const { context, page } = await openReport(browser, 'E02', MODES[0], { width: 1280, height: 500 });
+  try {
+    const cdp = await context.newCDPSession(page);
+    await page.evaluate(() => {
+      (window as any).told = [];
+      addEventListener('blur', () => (window as any).told.push('window left'));
+      document.addEventListener('focusin', () => (window as any).told.push('focus comes'));
+    });
+    const leaveAndReturn = async () => {
+      await page.evaluate(() => { (window as any).told = []; });
+      const other = await context.newPage();
+      await other.bringToFront();
+      await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+      await expect.poll(() => page.evaluate(() => document.hasFocus()), { message: 'the window is left' }).toBe(false);
+      await page.bringToFront();
+      await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+      await expect.poll(() => page.evaluate(() => document.hasFocus()), { message: 'and come back to' }).toBe(true);
+      await other.close();
+      expect(await page.evaluate(() => (window as any).told), 'what the browser tells the page').toEqual(['window left', 'focus comes']);
+    };
+    await showTab(page, 'samplers');
+    const panel = page.locator('#samplerTable .sampler-detail-row');
+    await page.locator('#samplerTable .wir-row-open').first().click();
+    await expect(panel).toHaveCount(1);
+    await page.keyboard.press('ArrowDown');
+    await leaveAndReturn();
+    const at = await page.evaluate(() => { scrollTo(0, 0); return scrollY; });
+    await page.keyboard.press('Space');
+    await expect.poll(() => page.evaluate(() => scrollY), { message: 'Space scrolls the page' }).toBeGreaterThan(at);
+    await expect(panel, 'and did not close the charts').toHaveCount(1);
+
+    await showTab(page, 'timeline');
+    await page.click('#throughput-chart', { position: { x: 200, y: 150 } });
+    await page.keyboard.press('ArrowDown');
+    await leaveAndReturn();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.locator('#chartSays'), 'the arrow keys are not the chart\'s').toHaveText('');
+  } finally {
+    await context.close();
+  }
+});
+
 test('[WIR-W24-057] [R] keyboard: a hover box longer than its chart is scrolled with Page Down, and read out in whole lines (F-297)', async ({ browser }) => {
   const { context, page } = await openReport(browser, 'K2', MODES[0]);
   try {

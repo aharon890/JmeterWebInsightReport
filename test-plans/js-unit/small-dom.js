@@ -1,7 +1,7 @@
 /**
  * As much of a page as report.js needs to run in Node: elements made from the page's HTML, found by the selectors the
- * page uses, with events that bubble, the keyboard focus, and inline handlers (onclick="..."). LID's tests have the same
- * file, tests/js-unit/small-dom.js; what a key does is to be read the same way in both tools.
+ * page uses, with events that bubble, the keyboard focus, and inline handlers (onclick="..."). LID's tests have a
+ * smaller one, tests/js-unit/small-dom.js; what a key does is to be read the same way in both tools.
  *
  * What this is NOT: a browser. Nothing has a place or a style: a hidden tab is read from its class, every element is as
  * wide as `sizes` says, and what is drawn, scrolled or covered is Playwright's (test-plans/playwright). A selector or a
