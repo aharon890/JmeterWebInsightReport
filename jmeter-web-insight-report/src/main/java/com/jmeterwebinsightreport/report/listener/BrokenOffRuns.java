@@ -9,9 +9,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Notices a run that JMeter breaks off without telling the report's listener that it ended (F-715). Its engine then ends on an error that
- * nobody reads - an Open Model schedule it cannot parse, another listener that fails at the start - and JMeter exits 0 as after a
- * good test, with no report. The one sign of it is the engine's thread: it is over, and no end came.
+ * Notices a run that JMeter breaks off without telling the report's listener that it ended (F-715). Its engine then ends on an
+ * error that nobody reads - an Open Model schedule it cannot parse, another listener that fails at the start - and JMeter exits 0
+ * as after a good test, with no report. The one sign of it is the engine's thread: it is over, and no end came.
  *
  * <p>Ctrl+C, a kill and an exit of JMeter's own end the JVM while that thread still runs, so none of them is taken for this and
  * each keeps its exit code. Only for {@code jmeter -n} on this computer: JMeter's window has no exit code to give, and with remote
