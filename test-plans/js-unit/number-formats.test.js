@@ -85,6 +85,34 @@ test('a chart value is a time, but the threads\' line is a whole number of threa
     assert.strictEqual(scope.formatChartValue(3000, 'GET /'), '3.00 s');
 });
 
+/* What a chart's tooltip says of the series under the cursor, its first line (the time) left out. */
+function tooltipLines(scope, formatter, values) {
+    scope.globalChartData = { timestamps: [1700000000000], reportTimeZone: 'UTC' };
+    const params = Object.entries(values).map(([seriesName, v]) => ({ seriesName, marker: '', value: [1700000031000, v] }));
+    return formatter(params).split('<br/>').slice(1).filter(Boolean).map((line) => line.replace(/<\/?b>/g, '').trim());
+}
+
+test('a series with no value under the cursor is left out of the tooltip, never written as 0 (F-257)', () => {
+    const scope = loadReportScope();
+    same(tooltipLines(scope, scope.chartTooltipFormatter, { 'GET /alpha': null, 'GET /beta': 320, [scope.MAX_THREADS_SERIES]: 2 }),
+        ['GET /beta: 320 ms', scope.MAX_THREADS_SERIES + ': 2']);
+    same(tooltipLines(scope, scope.chartTooltipFormatter, { 'GET /alpha': 0, [scope.MAX_THREADS_SERIES]: null }), ['GET /alpha: 0 ms'],
+        'an answer in 0 ms is a value');
+});
+
+test('a detail chart writes a rate and a percent in their own unit, the others as times (F-255)', () => {
+    const scope = loadReportScope();
+    const read = (chart, v) => tooltipLines(scope, scope.detailTooltipFormatter(scope.DETAIL_CHART_RENDERERS[chart]), { x: v })[0];
+    for (const [v, text] of [[8 / 60, '0.13/s'], [1 / 60, '0.02/s'], [1 / 600, '0.0017/s'], [4, '4/s'], [1.6, '1.6/s'], [1234.567, '1234.57/s']]) {
+        assert.strictEqual(read('throughput', v), 'x: ' + text);
+    }
+    for (const [v, text] of [[12.5, '12.5%'], [100 / 9, '11.11%'], [100, '100%'], [0, '0%'], [0.004, '0.004%']]) {
+        assert.strictEqual(read('errorRate', v), 'x: ' + text);
+    }
+    for (const chart of ['throughput', 'errorRate']) assert.strictEqual(read(chart, null), undefined, chart);
+    for (const chart of ['responseTime', 'connectLatency', 'percentiles', 'timingParts']) assert.strictEqual(read(chart, 1200), 'x: 1.20 s', chart);
+});
+
 test('the largest value of a chart, whatever shape its points have', () => {
     const { getMaxFromSeries } = loadReportScope();
     assert.strictEqual(getMaxFromSeries([]), 0);

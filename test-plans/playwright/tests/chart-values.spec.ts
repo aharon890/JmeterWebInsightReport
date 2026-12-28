@@ -182,6 +182,18 @@ async function scatterDiffs(page: Page, rows: any[]): Promise<string[]> {
   return timelineDiffs(page, rows, 'scatter-chart', 'responseTime');
 }
 
+/** What a drawn line chart's tooltip says, every point of its first series through the chart's own formatter. */
+async function tooltipTexts(page: Page, sel: string): Promise<{ value: number | null; text: string }[]> {
+  return page.evaluate((s) => {
+    const chart = (window as any).echarts.getInstanceByDom(document.querySelector(s));
+    const option = chart.getOption();
+    const line = option.series[0];
+    const format = option.tooltip[0].formatter;
+    return line.data.map((d: any) => (Array.isArray(d) ? d : d.value)).map((pair: any) => ({ value: pair[1],
+      text: format([{ seriesName: line.name, marker: '', value: pair }]).split('<br/>').slice(1).join('').replace(/<\/?b>/g, '') }));
+  }, sel);
+}
+
 /** The detail panel of every sampler, in the slots stored for the run: each chart type against its oracle. */
 async function detailDiffs(page: Page, rows: any[], keys: string[]): Promise<string[]> {
   await tab(page, 'samplers');
@@ -206,6 +218,13 @@ async function detailDiffs(page: Page, rows: any[], keys: string[]): Promise<str
         if (!s) { out.push(`detail ${label} ${key}: no ${name || 'line'} series`); return; }
         out.push(...seriesDiffs(`detail ${label} ${key} ${metric}`, s.data as Point[], oracle.series(rows, label, metric), tolFor(metric)));
       };
+      // A rate and a percent in their own unit, a time as a time (F-255), and nothing for a second with no value (F-257)
+      const unit: Record<string, RegExp> = { throughput: /: [\d.]*[1-9][\d.]*\/s$/, errorRate: /: [\d.]+%$/, responseTime: /: .*\d ?m?s$/ };
+      if (unit[key]) {
+        for (const { value, text } of await tooltipTexts(page, sel)) {
+          if (value === null ? text !== '' : !unit[key].test(text)) out.push(`detail ${label} ${key}: the tooltip of ${value} reads "${text}"`);
+        }
+      }
       if (key === 'responseTime' || key === 'throughput') pick(null, key);
       else if (key === 'errorRate') pick('Error Rate', 'errorRate');
       else if (key === 'connectLatency') { pick('Connect Time', 'connectTime'); pick('Latency', 'latency'); pick('Response Time', 'responseTime'); }

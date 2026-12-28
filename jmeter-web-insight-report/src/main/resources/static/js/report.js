@@ -3404,7 +3404,10 @@ function initErrorTimelineChart(data) {
  *  Tooltip formatter
  * ============================================================ */
 
-function chartTooltipFormatter(params) {
+/* A chart over time under the cursor: the time, then each series that has a value there. One with none is left out, as
+   JMeter's graph has no point there and the Throughput and Error Rate charts name none: it read "0 ms", an answer in no
+   time, for a second in which the request did not run (F-257). `write` writes a value with its unit. */
+function timeChartTooltip(params, write) {
     var ts = params[0].value[0];
     var date = new Date(ts);
     var clock = formatTime(date);
@@ -3413,9 +3416,22 @@ function chartTooltipFormatter(params) {
     var secondary = timeDisplayMode === 'timer' ? clock : elapsed;
     var str = primary + ' <span style="color:#94a3b8;">(' + secondary + ')</span><br/>';
     params.forEach(function (p) {
-        str += p.marker + ' ' + escapeHtml(p.seriesName) + ': <b>' + formatChartValue(p.value[1], p.seriesName) + '</b><br/>';
+        if (p.value[1] == null) return;
+        str += p.marker + ' ' + escapeHtml(p.seriesName) + ': <b>' + write(p.value[1], p.seriesName) + '</b><br/>';
     });
     return str;
+}
+
+function chartTooltipFormatter(params) {
+    return timeChartTooltip(params, formatChartValue);
+}
+
+/* The same for a chart of rates or percents ("/s", "%"): at most two decimals, and never 0 for what is not 0, so a
+   request seen once a minute reads 0.02/s. Written as a time, 0.13 a second read "0 ms" and 12.5 % "13 ms" (F-255). */
+function numberTooltipFormatter(unit) {
+    return function (params) {
+        return timeChartTooltip(params, function (v) { return WIR.digits.enDigits(WIR.digits.measured(v, 2)) + unit; });
+    };
 }
 
 /* ============================================================
@@ -3658,8 +3674,7 @@ function pad(n) {
  * A timeline point, formatted for a chart tooltip.
  *
  * Named formatChartValue rather than formatValue because WIR.asserts has its own formatValue
- * with an incompatible contract -- (value, unit) returning an em-dash for null, against this
- * one's (val, seriesName) returning '0 ms'. They never collided only because the second lives
+ * with an incompatible contract -- (value, unit), against this one's (val, seriesName). They never collided only because the second lives
  * inside an IIFE, which made this the single name in the file that would silently rebind if any
  * asserts function were ever lifted out of it. Nothing would throw; thresholds would just start
  * rendering as '1500 ms' where they should read '1500'.
@@ -4742,8 +4757,8 @@ function buildDetailSlot(grid, slotIndex, chartKey, samplerName) {
 var DETAIL_CHART_RENDERERS = {
     /* Single-metric time series charts */
     responseTime: { metrics: [{ key: 'responseTime' }], noDataMsg: 'No response time data', useSamplerColor: true, areaOpacity: 0.15, toolLimits: true },
-    throughput:    { metrics: [{ key: 'throughput' }], noDataMsg: 'No throughput data', useSamplerColor: true, areaOpacity: 0.15, yAxisName: 'req/s' },
-    errorRate:     { metrics: [{ key: 'errorRate', name: 'Error Rate', color: '#ef4444' }], noDataMsg: 'No error rate data', areaOpacity: 0.15, yAxisName: '%' },
+    throughput:    { metrics: [{ key: 'throughput' }], noDataMsg: 'No throughput data', useSamplerColor: true, areaOpacity: 0.15, yAxisName: 'req/s', tooltipUnit: '/s' },
+    errorRate:     { metrics: [{ key: 'errorRate', name: 'Error Rate', color: '#ef4444' }], noDataMsg: 'No error rate data', areaOpacity: 0.15, yAxisName: '%', tooltipUnit: '%' },
 
     /* Multi-metric time series charts */
     connectLatency: {
@@ -4787,6 +4802,11 @@ function markLonePoints(points) {
     return points.map(function (p, i) {
         return has(i) && !has(i - 1) && !has(i + 1) ? { value: p, symbol: 'circle', symbolSize: 5 } : p;
     });
+}
+
+/* A detail chart's tooltip: its values are times unless its entry names their unit. */
+function detailTooltipFormatter(def) {
+    return def.tooltipUnit ? numberTooltipFormatter(def.tooltipUnit) : chartTooltipFormatter;
 }
 
 /** Generic renderer for registry-based detail charts */
@@ -4857,7 +4877,7 @@ function renderDetailTimeSeries(samplerName, containerId, def) {
     }
 
     var opt = {
-        tooltip: { trigger: 'axis', formatter: chartTooltipFormatter },
+        tooltip: { trigger: 'axis', formatter: detailTooltipFormatter(def) },
         grid: { left: 10, right: 10, top: 10, bottom: def.showLegend ? 30 : 25, containLabel: true },
         xAxis: { type: 'time', axisLabel: { fontSize: 9, formatter: formatMiniTimeAxis } },
         yAxis: yAxisOpt,

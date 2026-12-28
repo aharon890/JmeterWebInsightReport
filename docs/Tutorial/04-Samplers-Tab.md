@@ -196,6 +196,8 @@ On a k6 run the third slot is **HTTP Timing Parts Over Time** instead: k6 measur
   - HTTP Timing Parts Over Time, on a run another tool recorded with its timing parts (k6): blocked, connecting,
     TLS, sending, waiting and receiving, each the mean over the requests that ended in that second, at the
     report's own time buckets (spec 002)
+- A chart's tooltip writes its values in the chart's unit: a time (`320 ms`, `1.20 s`), a rate (`0.13/s`) or a percent
+  (`12.5%`), these two with at most two decimals and never `0` when they are not zero
 - A k6 threshold on the request's duration (`p(95)<=600` on Login) is a dashed line at its limit on the
   Response Time and Percentiles charts, labelled `k6 threshold: p(95)<=600`. It is k6's, judged by k6: not an
   assert, and not draggable
