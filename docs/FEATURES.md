@@ -47,8 +47,9 @@ The time-series charts support:
   chart; the Time Range's Reset takes them back to the whole run
 - **One time range for every chart** — a chart drawn after a zoom opens at the same part of the run: a Samplers row, a tab
   opened for the first time, and every chart after a change in the filter bar or of the theme. Above a Granularity of 1 s
-  the charts it applies to show whole windows of it, from the one the part begins in to the one it ends in, and the Time
-  Range names those; back at 1 s it is the part you zoomed to
+  the chart you turn yourself shows exactly what you turned it to. The others the Granularity applies to, and the Time Range,
+  show the whole windows around the part, so they can begin or end a window or two away from it; a part inside the run's
+  last window is shown with the window before it, since one point draws no line. Back at 1 s it is the part you zoomed to
 - **Legend toggle** — click legend items to show/hide individual series
 - **Legend truncation** — sampler names longer than 30 characters are cut to 27 and an ellipsis in chart legends; hover tooltip shows full name. An emoji or an accented letter at the cut is
   left out whole
