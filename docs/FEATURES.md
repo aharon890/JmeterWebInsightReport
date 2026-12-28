@@ -54,9 +54,10 @@ The time-series charts support:
   left out whole
 - **Hide/show charts** — hide individual charts via "Hide" button on any tab (Timeline, Errors, Compare); "Show N Hidden Charts" restores them
 - **Drag-and-drop reorder** — drag charts by grip handle to rearrange them on the Timeline, Errors and Compare tabs; the layout of each tab is [remembered for this report](#what-a-browser-remembers)
-- **Cross-chart synchronization** — zoom or hover one chart over time, and every other chart over time follows. The Percentiles
-  Comparison and the Errors tab's Error Breakdown have no time axis: they stay as they are, and the comparison's own slider
-  moves that chart alone
+- **Cross-chart synchronization** — zoom one chart over time, and every other chart over time follows. Hover a line chart or
+  the Response Codes bars, and the others of them show the same time; the heatmap, the scatter chart and the Error Timeline
+  show a box only for the item under the mouse. The Percentiles Comparison and the Errors tab's Error Breakdown have no time
+  axis: they stay as they are, and the comparison's own slider moves that chart alone
 - **Timer/Clock toggle** — switch between wall-clock time (14:30:50) and elapsed timer (1:20:15) on every chart with a time axis, the heatmap included. Adaptive precision: seconds shown when zoomed in, hidden for long tests. Time Range selector always shows full date+time.
 - **Smart Y-axis units** — response time axes auto-adapt: ms for fast responses, sec/min/hr for slow ones. Unit determined by the max value in the chart. Tooltips also show human-readable durations (e.g., `5m 50s` instead of `350000 ms`).
 - **PNG export** — the download arrow in the toolbox (top-right) of the Summary chart, the Timeline's charts, the Error

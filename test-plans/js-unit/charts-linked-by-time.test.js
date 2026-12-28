@@ -26,12 +26,15 @@ function timeline(granularity, browse) {
     page.initThroughputChart(page.globalChartData);
     page.initErrorRateChart(page.globalChartData);
     page.initBytesThroughputChart(page.globalChartData);
+    page.setTruncationNote = page.appendTruncationNote = () => { };
+    page.globalChartData.responseCodes = { 200: page.globalChartData.timestamps.map(() => 3), 503: page.globalChartData.timestamps.map((t, i) => (i % 7 ? null : 1)) };
+    page.initResponseCodesChart(page.globalChartData);
     page.initScatterChart(page.globalChartData);
     page.initHeatmapChart(page.globalChartData);
     page.connectCharts();
     return page;
 }
-const FOLLOW = ['throughput-chart', 'error-rate-chart', 'bytes-throughput-chart'];
+const FOLLOW = ['throughput-chart', 'error-rate-chart', 'bytes-throughput-chart', 'response-codes-chart'];
 
 /** The hover boxes a chart is asked to open from here on: where, and at which instant. */
 function boxesOf(chart) {
@@ -54,7 +57,7 @@ test('F-752: every chart follows at every second, the first request\'s silent on
         assert.strictEqual(pointedAt(page.chart('response-time-chart')), second(i), 'the chart pointed at');
         for (const id of FOLLOW) if (pointedAt(page.chart(id)) !== second(i)) silent.push(id + ' at ' + i + ' s');
     }
-    assert.strictEqual(silent.length, 0, silent.length + ' of 120 did not follow, the first: ' + silent[0]);
+    assert.strictEqual(silent.length, 0, silent.length + ' of 160 did not follow, the first: ' + silent[0]);
 });
 
 test('F-752: at 10 s the box opens at its own chart\'s instant, not beside it', () => {
@@ -122,6 +125,28 @@ test('the mouse off the plot takes the pointer of the others away too', () => {
     assert.strictEqual(pointedAt(page.chart('throughput-chart')), second(24));
     page.chart('response-time-chart').dispatchAction({ type: 'updateAxisPointer', currTrigger: 'leave' });
     for (const id of ['response-time-chart'].concat(FOLLOW)) assert.strictEqual(pointedAt(page.chart(id)), null, id);
+});
+
+/* What FEATURES.md and Tutorial 03 say of a hover. */
+test('a hover on a line opens a box on the line charts and the Response Codes, and none on a chart of single items', () => {
+    const page = timeline();
+    const data = page.globalChartData;
+    data.errorRecords = [10, 40, 70].map((i) => ({ timestamp: second(i), code: '503', sampler: 'Search' }));
+    page.getFilteredErrorRecords = () => data.errorRecords;
+    page.initErrorTimelineChart(data);
+    page.connectCharts();
+    const items = ['heatmap-chart', 'scatter-chart', 'error-timeline-chart'];
+    const boxes = {};
+    FOLLOW.concat(items).forEach((id) => { boxes[id] = boxesOf(page.chart(id)); });
+    pointAt(page.chart('response-time-chart'), second(40));
+    const open = Object.keys(boxes).filter((id) => boxes[id].some((b) => b.lines > 0));
+    assert.deepStrictEqual(open, FOLLOW);
+    for (const id of items) {
+        assert.strictEqual(page.chart(id).getOption().tooltip[0].trigger, 'item', id);
+        FOLLOW.forEach((line) => { boxes[line].length = 0; });
+        pointAt(page.chart(id), id === 'heatmap-chart' ? 30 : second(30));
+        assert.deepStrictEqual(FOLLOW.filter((line) => boxes[line].length), [], 'a hover on ' + id + ' opened a box');
+    }
 });
 
 test('F-747: an item pointed at opens no box in another chart', () => {

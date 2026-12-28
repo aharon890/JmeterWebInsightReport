@@ -84,7 +84,8 @@ The time-series charts support these interactions:
 | **Pan** | Click-drag while zoomed | Scrolls the zoomed view |
 | **Time range slider** | Drag handles at bottom | Adjusts visible time range |
 | **Legend toggle** | Click legend item | Shows/hides that series |
-| **Cross-chart sync** | Hover/zoom any chart over time | All other charts over time follow; the Percentiles Comparison, whose axis is the requests, keeps its own zoom |
+| **Cross-chart sync** | Zoom any chart over time | All other charts over time follow; the Percentiles Comparison, whose axis is the requests, keeps its own zoom |
+| | Hover a line chart or the Response Codes bars | The others of them show the same time; the heatmap, the scatter chart and the Errors tab's Error Timeline show a box only for the item under the mouse |
 
 The Response Time, Throughput and Error Rate charts add two more:
 
