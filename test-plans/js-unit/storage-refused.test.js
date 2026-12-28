@@ -12,7 +12,9 @@
 'use strict';
 
 const assert = require('assert');
-const { loadReportScope } = require('./harness');
+const fs = require('fs');
+const path = require('path');
+const { loadReportJs, loadReportPage, loadReportScope, REPORT_JS } = require('./harness');
 
 const refuse = () => { throw new Error('SecurityError: the store is refused'); };
 
@@ -95,7 +97,72 @@ for (const [how, refusal] of Object.entries(REFUSALS)) {
         page.toggleFilterRowNum(2, false);
         assert.strictEqual(page.elements.filterRow2.classList.contains('hidden-row'), true);
     });
+
+    test(how + ': an assert edited on the page stays edited, can be saved, and an Undo brings the old one back', () => {
+        const WIR = loadReportPage(judgedRun(), undefined, { browser: refusal });
+        const enabled = () => WIR.asserts._state.rules.map((r) => r.enabled !== false).join();
+        const inTheFile = () => JSON.parse(WIR.document.text()).assertions.map((a) => a.enabled !== false).join();
+        assert.strictEqual(enabled(), 'true,true', 'the page opens with the run\'s asserts');
+        const before = WIR.document.capture();
+        WIR.asserts.toggleEnabled(WIR.asserts._keyOf('slow'));
+        assert.strictEqual(enabled(), 'false,true');
+        assert.strictEqual(WIR.asserts._draftCount(), 1, 'one unsaved change');
+        assert.strictEqual(inTheFile(), 'false,true', 'the file a Download writes has it');
+        WIR.document.reinstate(before);
+        assert.strictEqual(enabled(), 'true,true');
+        assert.strictEqual(WIR.asserts._draftCount(), 0);
+    });
 }
+
+/** The chart data of a run with two asserts, judged. */
+function judgedRun() {
+    const rules = [
+        { id: 'slow', target: { sampler: 'A' }, metric: 'p95', fail: { gt: 100 } },
+        { id: 'mean', target: { sampler: 'A' }, metric: 'mean', fail: { gt: 100 } }
+    ];
+    const data = { runId: 'aaaa', annotationsDocument: { assertions: rules }, samplers: [{ name: 'A', count: 10, p95: 5, mean: 3 }] };
+    const A = loadReportJs().asserts;
+    const judged = plain(A.evaluate(rules.map((r, i) => A._ruleFromJson(r, i)), data));
+    return Object.assign(data, { assertions: judged.rules, gate: judged.gate });
+}
+
+/**
+ * Every place in the text that names the browser's store outside a comment and with no `try` around it, by line.
+ * The bare name is enough to throw where a browser refuses, so a test for null before a use guards nothing.
+ */
+function unguarded(text) {
+    const found = { all: 0, bare: [] };
+    for (const m of text.matchAll(/\b(?:localStorage|sessionStorage)\b/g)) {
+        const line = text.slice(text.lastIndexOf('\n', m.index) + 1, m.index);
+        if (text.lastIndexOf('/*', m.index) > text.lastIndexOf('*/', m.index) || line.includes('//')) continue;
+        found.all++;
+        let guarded = false;
+        for (let at = m.index, closed = 0; at > 0 && !guarded; at--) {
+            if (text[at] === '}') closed++;
+            else if (text[at] === '{' && closed > 0) closed--;
+            else if (text[at] === '{') {
+                const head = text.slice(Math.max(0, at - 200), at);
+                guarded = /\btry\s*$/.test(head);
+                if (/\bfunction\b[^{}]*$/.test(head)) break;   // a guard around where it is defined is none where it is called
+            }
+        }
+        if (!guarded) found.bare.push(text.slice(0, m.index).split('\n').length + ': ' + (line + m[0]).trim());
+    }
+    return found;
+}
+
+test('no line of the page names the store outside a guard', () => {
+    const page = unguarded(fs.readFileSync(REPORT_JS, 'utf8'));
+    assert.ok(page.all >= 7, 'the search went blind: ' + page.all + ' uses found');
+    assert.deepStrictEqual(page.bare, []);
+    const template = path.resolve(path.dirname(REPORT_JS), '../../templates/report.html');
+    assert.deepStrictEqual(unguarded(fs.readFileSync(template, 'utf8')).bare, []);
+    // What the search is for: the theme's read as it was, a test for null, a call out of a guard.
+    assert.strictEqual(unguarded("function a() {\n    if (localStorage.getItem('k') === 'true') { b(); }\n}").bare.length, 1);
+    assert.strictEqual(unguarded('function a() { if (window.localStorage) { try { b(); } catch (e) { } } }').bare.length, 1);
+    assert.strictEqual(unguarded('try { c.on(function () { sessionStorage.clear(); }); } catch (e) { }').bare.length, 1);
+    assert.strictEqual(unguarded('function a() { try { if (b) { localStorage.clear(); } } catch (e) { } }').bare.length, 0);
+});
 
 test('a store that has room again is written, and read, as before', () => {
     const page = open(REFUSALS['the store reads and has no room']);
