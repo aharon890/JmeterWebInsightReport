@@ -113,4 +113,5 @@ buttons, and the small ×, ⊕, ☰ and CSV buttons. It reads at 4.5:1 or more i
 | Presentations (projector) | High Contrast palette, Thick lines, Dark mode |
 | Printing | High Contrast palette, Thin lines, Light mode |
 
-In Chrome and Edge, printing or saving as PDF puts every tab on paper with its charts, whichever tab is open.
+In Chrome and Edge, printing or saving as PDF puts every tab on paper with its charts, whichever tab is open. The charts
+over time are printed at the part of the run they are zoomed to; press **Reset** first for the whole run.
