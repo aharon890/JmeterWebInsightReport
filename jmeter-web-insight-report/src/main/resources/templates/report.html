@@ -707,8 +707,8 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr th:each="er, iter : ${errorRecords}" th:data-error-idx="${iter.index}" th:data-time="${er.timestamp}" th:data-sampler="${er.samplerName}" class="error-row-main" onclick="toggleErrorDetail(this)">
-                                    <td th:text="${#dates.format(new java.util.Date(er.timestamp), 'HH:mm:ss.SSS')}">00:00:00</td>
+                                <tr th:each="er, iter : ${errorRecords}" th:with="when=${#dates.format(new java.util.Date(er.timestamp), 'HH:mm:ss.SSS')}" th:data-error-idx="${iter.index}" th:data-time="${er.timestamp}" th:data-sampler="${er.samplerName}" class="error-row-main" onclick="toggleErrorDetail(this)">
+                                    <td th:text="${when}">00:00:00</td>
                                     <td th:text="${er.samplerName}" th:title="${er.samplerName}">Sampler</td>
                                     <td th:text="${er.responseCode}" th:title="${er.responseCode}">500</td>
                                     <td><span class="error-class" th:classappend="'error-class-' + ${er.errorClass}"
@@ -721,7 +721,7 @@
                                         th:text="${er.responseMessage}" th:title="${er.responseMessage}">Error</td>
                                     <td th:text="${er.threadName}" th:title="${er.threadName}">Thread</td>
                                     <td style="text-align:center;"><button type="button" class="wir-row-open" tabindex="-1" aria-expanded="false"
-                                        th:aria-label="${'Details of ' + er.samplerName + ', ' + #dates.format(new java.util.Date(er.timestamp), 'HH:mm:ss.SSS')}">&#9660;</button></td>
+                                        th:aria-label="${'Details of ' + er.samplerName + ', ' + when}">&#9660;</button></td>
                                     <td><button type="button" class="wir-row-hide" title="Hide this row" aria-label="Hide this row">&times;</button></td>
                                 </tr>
                             </tbody>
