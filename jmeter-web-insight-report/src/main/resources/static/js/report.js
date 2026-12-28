@@ -805,6 +805,16 @@ function slantedNamesAxis(names) {
  * too close for a name each, every second (third, ...) one is written. Measured on the chart as it is laid out,
  * and again whenever its size or the zoom changes.
  */
+/** Run `then` whenever a chart has taken a new size: a window, Fullscreen, a tab shown, a moved or resized card. */
+function afterResize(chart, then) {
+    var resize = chart.resize;
+    chart.resize = function () {
+        var result = resize.apply(chart, arguments);
+        then();
+        return result;
+    };
+}
+
 function fitSlantedNames(chart, names) {
     var slant = SLANTED_NAME_DEGREES * Math.PI / 180;
     var font = SLANTED_NAME_SIZE + 'px ' + ((chart.getOption().textStyle || {}).fontFamily || 'sans-serif');
@@ -835,12 +845,7 @@ function fitSlantedNames(chart, names) {
     }
 
     fit();
-    var resize = chart.resize;
-    chart.resize = function () {
-        var result = resize.apply(chart, arguments);
-        fit();
-        return result;
-    };
+    afterResize(chart, fit);
     chart.on('datazoom', debounce(function () { if (!chart.isDisposed()) fit(); }, 150));
 }
 
@@ -17933,19 +17938,13 @@ WIR.asserts = (function () {
      * different number: dragging a 1500 ms line from a handle at pixel 117 committed 1286, a
      * value the tester never saw and never chose. Resizing does the same thing.
      *
-     * So placement is re-run on `dataZoom`, on a legend selection and on `resize` — and on
-     * nothing else; see the note in addDragHandles about the `finished` event that used to be
-     * here.
+     * So placement is re-run on `dataZoom`, on a legend selection and whenever the chart takes a
+     * new size (afterResize) — and on nothing else; see the note in addDragHandles about the
+     * `finished` event that used to be here. The size is the chart's, not the window's: a
+     * listener on the window alone missed Fullscreen, where a 450 ms handle stood at 589 and one
+     * click on it wrote that as the limit (F-746), and a tab shown after its charts were rebuilt
+     * while hidden (F-753).
      */
-    /* Every chart currently showing handles, so one page-level resize listener can redraw
-       them all. There used to be one window listener per chart INSTANCE, and
-       refreshAllCharts disposes and rebuilds every chart — so three closures leaked per
-       call, each pinning a dead chart, from all ~10 call sites: every sampler-filter
-       toggle and metric switch, not just a drag commit. Measured at +3 per rebuild,
-       never removed. Pruning on push keeps this bounded without a dispose hook. */
-    var handleCharts = [];
-    var resizeBound = false;
-
     /* The events that re-place them are the top-level HANDLE_REDRAW_EVENTS, which the Server tab's
        handles listen to as well (REV-15). */
 
@@ -17964,17 +17963,10 @@ WIR.asserts = (function () {
         HANDLE_REDRAW_EVENTS.forEach(function (name) {
             chart.on(name, function () { drawDragHandles(chart, chartType); });
         });
-
-        handleCharts = handleCharts.filter(function (h) { return !h.chart.isDisposed(); });
-        handleCharts.push({ chart: chart, chartType: chartType });
-
-        if (!resizeBound) {
-            resizeBound = true;
-            window.addEventListener('resize', function () {
-                handleCharts = handleCharts.filter(function (h) { return !h.chart.isDisposed(); });
-                handleCharts.forEach(function (h) { drawDragHandles(h.chart, h.chartType); });
-            });
-        }
+        afterResize(chart, function () {
+            /* On a tab not on screen it measures nothing; the tab's charts take their size as it is shown. */
+            if (chart.getDom().offsetWidth) drawDragHandles(chart, chartType);
+        });
     }
 
     /* The handles' rects are laid out by the top-level layoutHandles (F11), which the Server tab's
@@ -17990,8 +17982,10 @@ WIR.asserts = (function () {
         var aggregate = shown ? runAggregate(chartType) : null;
         if (!rules.length && !aggregate) {
             /* Deleting or disabling the last rule must take its handle with it, or an
-               orphan sits over a line that is no longer drawn. */
-            chart.setOption({ graphic: [] }, { replaceMerge: 'graphic' });
+               orphan sits over a line that is no longer drawn. A chart that has none is not drawn
+               a second time for it, at every size it takes. */
+            if (chart.__wirHasHandles) chart.setOption({ graphic: [] }, { replaceMerge: 'graphic' });
+            chart.__wirHasHandles = false;
             return;
         }
 
@@ -18043,6 +18037,7 @@ WIR.asserts = (function () {
         elements = elements.concat(chartLabelElements(chart, anchored, placed, aggregate));
 
         if (elements.length) {
+            chart.__wirHasHandles = true;
             chart.setOption({ graphic: elements }, { replaceMerge: 'graphic' });
         }
     }
@@ -22572,7 +22567,7 @@ WIR.serverKpis = (function () {
      * tab — refreshAllCharts rebuilds every chart wherever the reader is) measured a 100px
      * container and put them on top of the axis labels at x=-78. Re-placed on every window
      * resize and from switchTab once the tab is shown and resized — the two moments a chart's
-     * size changes. The client charts learned the same lesson (handleCharts).
+     * size changes. The client charts learned the same lesson (addDragHandles).
      */
     function placeHandles() {
         Object.keys(charts).forEach(function (key) {

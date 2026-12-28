@@ -359,6 +359,29 @@ test.describe('The chart agrees with the table', () => {
       .toBeCloseTo(rule.fail.value, 0);
   });
 
+  test('F-746: in Fullscreen, and after Exit, every handle still means its own value', async ({ page }) => {
+    // The handles were placed again on a window resize only. In Fullscreen the plot is twice as high, and a 450 ms
+    // handle stood at 589: one click on it wrote that as the limit.
+    await openTimeline(page, 'p95');
+    const button = page.locator('.timeline-chart-section[data-chart-id="response-time-chart"] .chart-fullscreen-btn');
+    const off = () => page.evaluate(() => {
+      const w = window as any;
+      const chart = w.echarts.getInstanceByDom(document.getElementById('response-time-chart'));
+      return w.WIR.asserts._rulesForChart('responseTime').filter((r: any) => r.fail).map((r: any) => {
+        const line = chart.convertToPixel({ gridIndex: 0 }, [0, r.fail.value])[1];
+        const handle = chart.convertToPixel({ gridIndex: 0 }, [0, w.WIR.asserts._handleValue(chart, r.id, 'responseTime')])[1];
+        return Math.abs(line - handle);
+      });
+    });
+    const before = await off();
+    expect(before.length, 'no rule with a fail limit on the chart').toBeGreaterThan(0);
+    for (const step of ['in Fullscreen', 'after Exit']) {
+      await button.click();
+      await page.waitForTimeout(600);
+      for (const px of await off()) expect(px, `px between a line and its handle ${step}`).toBeLessThan(1);
+    }
+  });
+
   test('the line moves for every way of changing a rule, not just dragging', async ({ page }) => {
     // commitDrag called refreshAllCharts and nothing else did, so editing, deleting,
     // disabling, discarding, converting and the wizard all left the dashed line on the old
