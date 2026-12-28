@@ -1339,7 +1339,7 @@ The greppable markers, one line each:
 | `WEB-INSIGHT-REPORT: NEXT - <what to do>` | stdout | enabled server asserts are declared and no server data was given: the window to export, the names, the command that adds it. The Server tab shows the same, with a CSV template, and the CI/CD JSON carries `window` and `serverData` |
 | `WEB-INSIGHT-REPORT: SKIPPED - <reason>` | stdout | `-n -t … -e -o` with the listener writing into the same `-o` folder: the run's report is already there, so JMeter's report step wrote no second one |
 | `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - <reason>` | stderr | server checks the file asked for never ran (a failed collection, coverage under the floor, a server assert that cannot run, a refused payload). The report and the client verdict are complete; the exit code is unchanged unless `webinsight.report.server.failonerror=true`, which prints this as `CONFIG ERROR` instead |
-| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), a setting whose value is ignored, a baseline that is missing or cannot be read, server data that cannot be read and that no assert needs, or chart data longer than Chrome and Edge run (a listener run writes most of these to `jmeter.log`), a path mangled by single backslashes in a properties file, or a properties file that holds text saved as UTF-16 and no setting of this report in it, or a setting lost to its file's encoding that the run has with the same value |
+| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), a setting whose value is ignored, a baseline that is missing or cannot be read, server data that cannot be read and that no assert needs, chart data longer than Chrome and Edge run (a listener run writes most of these to `jmeter.log`), a path mangled by single backslashes in a properties file, or a properties file that holds text saved as UTF-16 and no setting of this report in it, a setting lost to its file's encoding that the run has with the same value, or [two copies of the plugin](#two-copies-of-the-plugin) |
 | `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and a gate said FAIL; `-g -o` only (a listener run logs `webinsight.report.failonassert=true and a gate said FAIL — this run will exit 1` to `jmeter.log` instead) |
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as the process exits 1 over a flag, naming `webinsight.report.failonerror`, `webinsight.report.server.failonerror` or `webinsight.report.failonassert`. Not printed when a `-g -o` run exits 1 over an artifact that was not written: JMeter reports that step's failure itself |
 
@@ -1350,6 +1350,21 @@ run or in the baseline ([known gaps](#transaction-controller-hierarchy)).
 report is where you diagnose the config, and its Asserts tab opens on a banner naming each rule
 that could not run. Both ingestion paths raise it the same way, without a stack trace: a typo'd
 metric name is the user's input, not the plugin crashing.
+
+### Two copies of the plugin
+
+JMeter loads the plugins of `lib/ext` in the order of their file names and takes each class from the first JAR that has it.
+With `jmeter-web-insight-report-5.2.1.jar` left beside a newer one, the 5.2.1 runs, and a setting or a check only the newer
+one knows is not used. A listener run and `jmeter -g` say so on the console when they start, and in `jmeter.log`:
+
+```
+WEB-INSIGHT-REPORT: WARNING - more than one copy of this plugin is in JMeter. This run uses <the JAR that runs> (version X.Y.Z); also there: <the others>. Remove the copies you do not want and start JMeter again
+```
+
+They look at everything JMeter loads, so a copy with another file name or in another folder (`search_paths`,
+`user.classpath`) is found too. The exit code does not change. **Releases up to 5.2.1 cannot say it**: when one of them is
+the JAR that runs, only the version tells. `jq -r '.generator.version' web-insight-report.json` names it since 5.2.0, as the
+page's footer does; an older release writes none. `wir-collect` and `build-report` refuse to start with two JARs in `lib/ext`.
 
 ### JUnit XML Output
 

@@ -15,6 +15,7 @@ import com.jmeterwebinsightreport.report.generator.ExitPolicy;
 import com.jmeterwebinsightreport.report.generator.NonZeroExit;
 import com.jmeterwebinsightreport.report.generator.BooleanSetting;
 import com.jmeterwebinsightreport.report.generator.OutputDirectories;
+import com.jmeterwebinsightreport.report.generator.PluginCopies;
 import com.jmeterwebinsightreport.report.generator.PropertyCheck;
 import com.jmeterwebinsightreport.report.generator.PropertyFiles;
 import com.jmeterwebinsightreport.report.generator.ReportArtifacts;
@@ -383,6 +384,7 @@ public class WebInsightReportListener extends ResultCollector {
             if (!runSetUp) {
                 runSetUp = true;
                 log.info("Web Insight Report Listener: test started");
+                PluginCopies.warnOnce(System.err, log::warn);   // now, not after hours of a test run by the wrong copy
                 if (!countedInFlight) {
                     countedInFlight = true;
                     RUNS_IN_FLIGHT.incrementAndGet();

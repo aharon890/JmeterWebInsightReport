@@ -8,6 +8,7 @@ import com.jmeterwebinsightreport.report.generator.ExitPolicy;
 import com.jmeterwebinsightreport.report.generator.NonZeroExit;
 import com.jmeterwebinsightreport.report.generator.BooleanSetting;
 import com.jmeterwebinsightreport.report.generator.OutputDirectories;
+import com.jmeterwebinsightreport.report.generator.PluginCopies;
 import com.jmeterwebinsightreport.report.generator.PropertyCheck;
 import com.jmeterwebinsightreport.report.generator.PropertyFiles;
 import com.jmeterwebinsightreport.report.generator.ReportArtifacts;
@@ -109,6 +110,7 @@ public class WebInsightDataExporter extends AbstractDataExporter {
                        ReportGeneratorConfiguration reportGeneratorConfiguration)
             throws ExportException {
         log.info("Web Insight Data Exporter: starting report generation from JTL: {}", jtlFile);
+        PluginCopies.warnOnce(System.err, log::warn);
 
         // A setting that arrived under a name nothing reads (the PowerShell -J split, a properties file in
         // another encoding, a typo) is said before anything is generated, and the first two are config errors

@@ -37,7 +37,8 @@ place the suite version is defined.
 1. Download `jmeter-web-insight-report-X.Y.Z.jar` from the
    [latest release](https://github.com/aharon890/JmeterWebInsightReport/releases/latest).
 2. Copy it into `$JMETER_HOME/lib/ext/`, removing any older `jmeter-web-insight-report-*.jar`
-   first. One plugin JAR belongs there, never two.
+   first. One plugin JAR belongs there, never two: with two, JMeter runs the one whose name sorts first,
+   which is usually the older ([how to see which one ran](docs/FEATURES.md#two-copies-of-the-plugin)).
 3. To generate the report with `jmeter -g results.jtl -o dir`, register the exporter by adding one
    line to `$JMETER_HOME/bin/reportgenerator.properties`:
 
@@ -67,9 +68,10 @@ It auto-detects `JMETER_HOME` (env var â†’ a project-local `apache-jmeter-*/` â†
 JMETER_HOME=/opt/apache-jmeter-5.6.3 ./scripts/build-and-deploy.sh
 ```
 
-To install by hand, copy **only** the shaded fat JAR:
+To install by hand, remove the older JAR and copy **only** the shaded fat JAR:
 
 ```bash
+rm -f $JMETER_HOME/lib/ext/jmeter-web-insight-report-*.jar
 cp jmeter-web-insight-report/target/jmeter-web-insight-report-*.jar $JMETER_HOME/lib/ext/
 ```
 

@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  Web Insight Report — Error Handling & Negative Scenario Tests
-#  Tests N01-N33: robustness under edge-case and invalid inputs; N10-N20 are results files as users
+#  Tests N01-N34: robustness under edge-case and invalid inputs; N10-N20 are results files as users
 #  save them (each save setting, a cut file, two runs in one file, a stopped JMeter, as a baseline);
 #  N21-N25 are many and odd inputs (500 odd sampler names, 709 errors, bodies at the size limit, a
 #  binary body, rules over more than 200 samplers); N26-N27 are distributed runs (two jmeter-server
 #  engines and a controller on 127.0.0.1, then one engine killed); N28-N32 are hostile text (markup in
 #  every field a JMeter or k6 run carries, a hostile sidecar, the collector's bearer token); N33 is a
-#  JMeter whose heap is full when the listener builds its report
+#  JMeter whose heap is full when the listener builds its report; N34 is a JMeter with two copies of the
+#  plugin
 #
 #  Assumes the plugin is already deployed (run ./scripts/build-and-deploy.sh).
 # =============================================================================
@@ -1730,6 +1731,41 @@ if file_exists "$N33_DIR/report/web-insight-report.html"; then
     N33_STATUS="FAIL"; N33_NOTE="$(append_note "$N33_NOTE" "a report was written, so the heap was not full")"
 fi
 record "N33" "The heap is full when the report is built" "$N33_STATUS" "$N33_NOTE"
+
+# =============================================================================
+# N34: two copies of the plugin in one JMeter (F-712)
+#
+# JMeter uses the first copy and says nothing, so an older JAR left behind is the one that runs. The second copy here
+# is the deployed JAR under another name, in a folder JMeter searches too (search_paths): lib/ext stays as it is for
+# the lanes that run beside this one. The listener and jmeter -g each name both, once, and write their report. N01, a
+# run with one copy, must not say it.
+# =============================================================================
+echo ""
+echo "[N34] Two copies of the plugin ..."
+N34_DIR="$RESULTS_BASE/N34"
+fresh_dir "$N34_DIR/another"
+N34_JAR="$(ls "$JMETER_HOME"/lib/ext/jmeter-web-insight-report-*.jar 2>/dev/null | head -1)"
+cp "$N34_JAR" "$N34_DIR/another/jmeter-web-insight-report-99.0.0.jar" 2> "$N34_DIR/copy.log"
+N34_STATUS="PASS"
+N34_NOTE=""
+# n34_judge <listener|g> <exit code>: one route's console and report
+n34_judge() {
+    local n
+    n="$(grep -c "^WEB-INSIGHT-REPORT: WARNING - more than one copy of this plugin is in JMeter. This run uses .*$(basename "$N34_JAR") (version .*jmeter-web-insight-report-99.0.0.jar" "$N34_DIR/$1.console")"
+    [[ "$n" -eq 1 ]] || { N34_STATUS="FAIL"; N34_NOTE="$(append_note "$N34_NOTE" "$1: $n lines that name both copies, not 1")"; }
+    [[ "$2" -eq 0 ]] || { N34_STATUS="FAIL"; N34_NOTE="$(append_note "$N34_NOTE" "$1: exit $2, not 0")"; }
+    file_exists "$N34_DIR/$1/web-insight-report.html" || { N34_STATUS="FAIL"; N34_NOTE="$(append_note "$N34_NOTE" "$1: no report")"; }
+}
+run_jmeter -n -t "$SINGLE" -l "$N34_DIR/results.jtl" -Jthreads=1 -Jduration=1 -Jrampup=0 \
+    -Jsearch_paths="$N34_DIR/another" -Jwebinsight.report.output="$N34_DIR/listener" > "$N34_DIR/listener.console" 2>&1
+n34_judge listener $?
+run_jmeter -g "$N34_DIR/results.jtl" -o "$N34_DIR/g" -Jsearch_paths="$N34_DIR/another" > "$N34_DIR/g.console" 2>&1
+n34_judge g $?
+if grep -q "more than one copy" "$N01_DIR/jmeter-stdout.log"; then
+    N34_STATUS="FAIL"; N34_NOTE="$(append_note "$N34_NOTE" "N01, with one copy, says it too")"
+fi
+rm -rf "$N34_DIR/another"
+record "N34" "Two copies of the plugin" "$N34_STATUS" "$N34_NOTE"
 
 print_summary "ERROR HANDLING TEST SUMMARY"
 

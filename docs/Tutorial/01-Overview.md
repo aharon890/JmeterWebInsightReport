@@ -34,8 +34,9 @@ The report is a **single self-contained HTML file** — no server, no CDN, no in
 1. Download `jmeter-web-insight-report-X.Y.Z.jar` from the
    [latest release](https://github.com/aharon890/JmeterWebInsightReport/releases/latest).
 2. Copy it into `$JMETER_HOME/lib/ext/`, removing any older `jmeter-web-insight-report-*.jar`
-   first. One plugin JAR belongs there, never two — it is self-contained, so nothing else from
-   this project goes beside it.
+   first. One plugin JAR belongs there, never two: JMeter would run the one whose name sorts first, usually the
+   older ([Features](../FEATURES.md#two-copies-of-the-plugin)). It is self-contained, so nothing else from this
+   project goes beside it.
 3. For `jmeter -g results.jtl -o dir`, register the exporter with one line in
    `$JMETER_HOME/bin/reportgenerator.properties`:
 
