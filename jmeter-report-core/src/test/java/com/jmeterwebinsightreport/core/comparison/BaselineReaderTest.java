@@ -133,6 +133,21 @@ class BaselineReaderTest {
         assertEquals(BaselineReader.Kind.NEITHER, BaselineReader.kindOf(text, saved));
     }
 
+    /** _file_encoding may name an encoding this Java does not know. */
+    @Test
+    void theSaveSettingsAreAskedForAResultsFileOnly() throws IOException {
+        BaselineReader.SaveSettings unusable = () -> {
+            throw new IOException("no such encoding");
+        };
+        for (boolean gzip : new boolean[]{false, true}) {
+            assertEquals(3, samples(BaselineReader.read(file("run-data.jsonl", gzip, JMETER_RUN, SAMPLES), unusable)));
+        }
+        File jtl = file("baseline.jtl", false, JTL_HEADER, JTL_ROWS);
+        IOException e = assertThrows(IOException.class, () -> BaselineReader.read(jtl, unusable));
+        assertEquals("no such encoding", e.getMessage());
+        assertEquals(3, samples(BaselineReader.read(jtl, () -> ResultsFileFormat.JMETER_DEFAULT)));
+    }
+
     @Test
     void runDataIsReadByTheRunDataReaderPlainAndGzipped() throws IOException {
         for (boolean gzip : new boolean[]{false, true}) {

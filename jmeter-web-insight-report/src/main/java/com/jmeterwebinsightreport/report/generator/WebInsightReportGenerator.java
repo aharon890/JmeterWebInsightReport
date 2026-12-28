@@ -225,7 +225,7 @@ public class WebInsightReportGenerator {
             // A JMeter results file or run data of any tool, read by what its first bytes are (spec 004)
             try {
                 ReportData baselineData = BaselineReader.read(configuration.getBaselineJtlFile(),
-                        JMeterSaveSettings.resultsFile());
+                        JMeterSaveSettings::resultsFile);
                 String baselineSecondRunNote = PageWords.baselineSecondRunNote(baselineData);
                 if (baselineSecondRunNote != null) {
                     configuration.getIgnoredValues().accept(baselineSecondRunNote);

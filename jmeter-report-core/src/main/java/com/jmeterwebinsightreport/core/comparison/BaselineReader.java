@@ -60,7 +60,21 @@ public final class BaselineReader {
         }
     }
 
+    /** How a results file was saved, for a reader that has to ask JMeter for it. */
+    @FunctionalInterface
+    public interface SaveSettings {
+        ResultsFileFormat resultsFile() throws IOException;
+    }
+
     private BaselineReader() {
+    }
+
+    /**
+     * {@link #read(File, ResultsFileFormat)} by the settings of the JMeter this runs in. Run data is not saved by them, so they
+     * are not asked for it: an encoding there that Java does not know cost a comparison that needs none (F-279).
+     */
+    public static ReportData read(File file, SaveSettings settings) throws IOException {
+        return kindOf(file) == Kind.RUN_DATA ? read(file) : read(file, settings.resultsFile());
     }
 
     /** {@link #read(File, ResultsFileFormat)} for a results file saved with JMeter's defaults. */
