@@ -35,8 +35,8 @@
 //   - an Error Summary key "sampler|code" is written "sampler | code" at its LAST "|" (keyLabel), where replacing the
 //     first one split a sampler name that holds a "|" (js/incomplete-sanitization). No fixture WIR runs has one, so
 //     every result is the same as the beds' copy's.
-// Since then changed together with the beds' copies, on 2026-12-27: what Error Details is held to (expectedErrorRecords,
-// changedPlaces), whole numbers compared exactly in "Run report vs rebuilt", and two notes;
+// Since then changed together with the beds' copies, on 2026-12-27 and 28: what Error Details is held to (expectedErrorRecords,
+// changedPlaces, missedEarlier), whole numbers compared exactly in "Run report vs rebuilt", and two notes;
 // ../../js-unit/error-list-comparison.test.js holds this copy to it.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -470,7 +470,7 @@ export async function readResultsFile(file, { startIsTimestamp, apdexThreshold, 
       for (const req of ['timeStamp', 'elapsed', 'label', 'success']) if (ix[req] === undefined) throw new Error(`results.jtl has no "${req}" column`);
       r.missingColumns = optional.filter(c => ix[c] === undefined);
       r.threadColumn = ix.allThreads !== undefined ? 'allThreads' : ix.grpThreads !== undefined ? 'grpThreads' : null;
-      places = changedPlaces(recordsOfTheRun, ix.threadName !== undefined);
+      places = changedPlaces(recordsOfTheRun, ix.threadName !== undefined, ix.IdleTime !== undefined);
       return;
     }
     if (f.length < header.length) { r.malformedRows++; return; }
@@ -484,6 +484,10 @@ export async function readResultsFile(file, { startIsTimestamp, apdexThreshold, 
     const success = f[ix.success].toLowerCase() === 'true';
     const isTransactionController = message.startsWith('Number of samples in transaction');
     const isEmptyTransactionController = message.startsWith('Number of samples in transaction : 0');
+    // its own time: a file stamped by the end gives the start less the time the sample took and paused (IdleTime)
+    const idle = ix.IdleTime !== undefined ? Number(f[ix.IdleTime]) || 0 : 0, began = startIsTimestamp ? ts : start - idle;
+    const own = { start: began, end: began + Math.max(0, elapsed) + idle, label, code, user: ix.threadName !== undefined ? f[ix.threadName] : '' };
+    places.goesOn(own, isTransactionController ? Number(message.match(/\d+/)?.[0]) || 0 : 0);
     r.rows++;
     if (isTransactionController) r.transactionControllerRows++;
     if (isEmptyTransactionController) r.emptyTransactionControllerRows++;
@@ -518,11 +522,8 @@ export async function readResultsFile(file, { startIsTimestamp, apdexThreshold, 
         cross.byJmeterKey.set(key, (cross.byJmeterKey.get(key) ?? 0) + 1);
         r.failedWithoutTransactionControllersByCode.set(code, (r.failedWithoutTransactionControllersByCode.get(code) ?? 0) + 1);
         // The report keeps the first 500 failed requests; a transaction's own row is none (F-045).
-        // Its time is the start, which a file stamped by the end gives less the time the sample took and paused (IdleTime).
-        const idle = ix.IdleTime !== undefined ? Number(f[ix.IdleTime]) || 0 : 0;
-        const failure = { start: startIsTimestamp ? ts : start - idle, label, code, user: ix.threadName !== undefined ? f[ix.threadName] : '' };
-        if (r.firstFailures.length < FIRST_ERRORS_KEPT) r.firstFailures.push(failure);
-        places.read(failure);
+        if (r.firstFailures.length < FIRST_ERRORS_KEPT) r.firstFailures.push(own);
+        places.read(own);
       }
     }
   };
@@ -830,26 +831,69 @@ const NO_SWAPS = { left: [], taken: [], notJudged: null };
 // The report of the run gets its samples from JMeter, not from the file, and JMeter hands them to one after the other. When it lacks
 // processor time, seconds pass in between, and thousands of requests of other users. So past FIRST_ERRORS_KEPT the report may rightly
 // list some that the file has later (taken), for as many before (left). What one user did comes to both in one order all the same, so
-// a right list has each user's first failed requests, none left out in between. That is the whole rule: how far apart changed places
-// lie, or how many there are, says nothing (each such limit called right reports wrong). A fault of the plugin that passes here is
-// found in the report rebuilt from the file: the same code keeps its list, and no places change there. Only a load generator that
-// sends two batches at once breaks a user's order. Without the users' names nobody can tell a right change from a wrong one
-// (notJudged: why). read gets the failed requests in the file's order.
-export function changedPlaces(records, fileHasNames) {
+// a right list has each user's first failed requests, none left out in between, and lacks none that the report had before one it lists
+// (missedEarlier). That is the whole rule: how far apart changed places lie, or how many there are, says nothing (each such limit
+// called right reports wrong). A fault of the plugin that passes here is found in the report rebuilt from the file: the same code keeps
+// its list, and no places change there. Only a load generator that sends two batches at once breaks a user's order. Without the users'
+// names nobody can tell a right change from a wrong one (notJudged: why). goesOn gets every row in the file's order (steps: how many
+// requests a transaction says it holds), and read after it each failed request.
+export function changedPlaces(records, fileHasNames, fileHasIdleTime = true) {
   const noNames = !fileHasNames ? 'results.jtl has no threadName column' : records.every(r => r.thread) ? null : 'the report has no user names';
   const nameOf = user => (noNames ? '' : user), stillToFind = new Map(), usersListed = new Set(records.map(r => nameOf(r.thread)));
   for (const r of records) { const k = recordKey(r.timestamp, r.sampler, r.code, nameOf(r.thread)); stillToFind.set(k, (stillToFind.get(k) ?? 0) + 1); }
-  const left = [], taken = [], leftOut = new Set();
+  const left = [], taken = [], leftOut = new Set(), earlier = missedEarlier(fileHasIdleTime), isJudged = !noNames && records.length === FIRST_ERRORS_KEPT;
   let place = 0, found = 0, inBetween = false;
   return {
+    goesOn(row, steps) { if (isJudged) earlier.goesOn(row, steps, found === records.length); },
     read(f) {
       const isFirst = place++ < FIRST_ERRORS_KEPT;
       if (!isFirst && found === records.length) return;
       const user = nameOf(f.user), k = recordKey(f.start, f.label, f.code, user), n = stillToFind.get(k) ?? 0, isListed = n > 0;
       if (isListed) { found++; stillToFind.set(k, n - 1); if (leftOut.has(user)) inBetween = true; } else if (usersListed.has(user)) leftOut.add(user);
       if (isListed !== isFirst) (isListed ? taken : left).push(f);
+      if (isJudged) earlier.read(f, isListed);
     },
-    swaps: () => (!taken.length || left.length !== taken.length || (inBetween && !noNames) ? NO_SWAPS : { left, taken, notJudged: noNames }),
+    swaps: () => (!taken.length || left.length !== taken.length || (!noNames && (inBetween || earlier.some())) ? NO_SWAPS : { left, taken, notJudged: noNames }),
+  };
+}
+// Whether the list lacks a request that the report had before one it lists, as when all failed requests of one user are lost (F-876). JMeter
+// hands on what a user did before that user begins anything new. So when the user of a missing request had gone on before a listed one
+// ended, the report had the missing one first. The only limit in it is for JMeter's clock, which is set right every 5 seconds: at 3 of
+// 7,256 places for the 500th in four real runs it was 1 ms off, and it can be 16 ms where Windows counts that coarsely. Not found: a
+// missing request after which its user did nothing more. What JMeter hands on in one piece counts as one: a transaction with a parent
+// sample and the rows after it that start inside it (or at its very end, up to its number of steps), a request and its parts ("Page-0").
+// Two rare right lists can still be called wrong: one with a failed sample that says it took longer than it did (a script that sets its
+// times), and one of a plan with a Parallel Controller (threads of its own) inside a transaction with a parent sample.
+const CLOCK_STEP_MS = 20;
+function missedEarlier(fileHasIdleTime) {
+  const users = new Map(), groups = new Map();
+  // "Readers 1-7" is a user of the thread group "Readers 1"; one named otherwise is not judged
+  const groupOf = user => { const [, group, text] = user.match(/^((.*) \d+)-\d+$/) ?? []; if (group === undefined) return null;
+    return groups.get(group) ?? groups.set(group, { text, wentOn: Infinity, lastEnd: -Infinity }).get(group); };
+  const isPartOf = (request, label) => label.startsWith(request + '-') && /^\d+(-\d+)*$/.test(label.slice(request.length + 1));
+  return {
+    goesOn({ user, label, start, end }, steps, allFound) {
+      let u = users.get(user);
+      if (!u) { if (allFound) return; users.set(user, (u = { group: groupOf(user), label: '', busyUntil: -Infinity, transactionEnd: -Infinity, stepsLeft: 0, lacksOne: false })); }
+      const isPart = isPartOf(u.label, label), isStep = u.stepsLeft > 0 && (!fileHasIdleTime || start <= u.transactionEnd + 1);
+      if (!isPart && !isStep && start >= u.busyUntil) {
+        if (u.lacksOne && u.group) u.group.wentOn = Math.min(u.group.wentOn, start);
+        u.lacksOne = false; u.stepsLeft = 0;
+        if (allFound) { users.delete(user); return; }
+      }
+      u.busyUntil = Math.max(u.busyUntil, end);
+      if (!isPart) { u.label = label; u.stepsLeft = Math.max(0, u.stepsLeft - 1) + steps; }
+      if (steps) u.transactionEnd = end;
+    },
+    read({ user, end }, isListed) { const u = users.get(user); if (!isListed) u.lacksOne = true; else if (u.group) u.group.lastEnd = Math.max(u.group.lastEnd, end); },
+    // Several load generators hand on their requests in batches, each in its own time, and each writes its host before the names of its thread
+    // groups, which may be others than the next one's ("host1-Browse 1-7", "host2-Buy 2-7"). So where the names begin in two ways before a
+    // dash, each thread group is held to its own requests alone, also in one JMeter with "API-Browse" and "Web-Buy"
+    some() {
+      const all = [...groups.values()], fronts = new Set(all.map(({ text }) => text.split(' ')[0].replace(/(^|-)[^-]*$/, '')).filter(Boolean));
+      const together = fronts.size > 1 ? all : [{ wentOn: Math.min(...all.map(g => g.wentOn)), lastEnd: Math.max(...all.map(g => g.lastEnd)) }];
+      return together.some(g => g.wentOn < g.lastEnd - CLOCK_STEP_MS);
+    },
   };
 }
 
