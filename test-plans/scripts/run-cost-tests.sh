@@ -257,7 +257,8 @@ rm -rf "$COST"/fixed-*/listener "$COST"/free-*/listener
 # =============================================================================
 # The chart data grows with seconds x samplers: 250 million characters here. The report used to write it all
 # into one String to learn that it is too long for the page, which took between 1792 and 2048 MiB of heap;
-# now it gives up at the threshold and streams the file, which took between 768 and 896 MiB. JMeter's own
+# now it gives up at the threshold and streams the file, as externaldata=true did, which took between 768 and
+# 896 MiB (both measured on 5.2.1's code). JMeter's own
 # dashboard keeps at most 271 MB after a collection (M-WIR-COST-01). Built with no option, as a user would.
 echo ""
 echo "[L07] An 8-hour run of 100 samplers (1,000,000 rows) through jmeter -g at JMeter's default heap ..."
