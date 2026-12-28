@@ -117,12 +117,12 @@ test('a colour dot is a button that opens the picker on the colour in use, and a
 });
 
 for (const [what, table, wide, detail, name] of [
-    ['a request\'s name opens its charts', '#samplerTable', NAMES.length, '.sampler-detail-row', (b, i) => b.textContent.trim() === NAMES[i]],
-    ['an error\'s mark opens its details', '#errorDetailsTable', 3, '.error-detail-row', (b) => /^Details of /.test(b.getAttribute('th:aria-label').replace(/^\$\{'/, ''))]]) {
+    ['a request\'s ▼ opens its charts', '#samplerTable', NAMES.length, '.sampler-detail-row', 'Charts of '],
+    ['an error\'s ▼ opens its details', '#errorDetailsTable', 3, '.error-detail-row', 'Details of ']]) {
     test(what + ', says whether they are open, and the rows are one stop of the Tab key', () => {
         const { $$, at, stops } = openPage(true), openers = () => $$(table + ' .wir-row-open');
         assert.strictEqual(openers().length, wide);
-        openers().forEach((b, i) => { assert.strictEqual(b.nodeName, 'BUTTON'); assert.ok(name(b, i)); assert.strictEqual(b.getAttribute('aria-expanded'), 'false'); });
+        openers().forEach((b) => { assert.strictEqual(b.nodeName, 'BUTTON'); assert.ok(b.getAttribute('th:aria-label').startsWith("${'" + name)); assert.strictEqual(b.getAttribute('aria-expanded'), 'false'); });
         const all = openers();
         assert.deepStrictEqual(stops(table).filter((b) => b.matches('.wir-row-open')).map(tag), [tag(all[0])]);
         all[0].focus();
@@ -138,13 +138,66 @@ for (const [what, table, wide, detail, name] of [
     });
 }
 
+test('a request\'s name is text that can be marked and copied: it is in no button', () => {
+    const { $$ } = openPage(true), names = $$('#samplerTable .sampler-name-text');
+    assert.deepStrictEqual(names.map((n) => n.textContent), NAMES);
+    assert.strictEqual(names.filter((n) => n.closest('button')).length, 0);
+    assert.ok(names.every((n) => n.parentElement.children.indexOf(n.parentElement.querySelector('.wir-row-open')) < n.parentElement.children.indexOf(n)), 'the ▼ stands before it, which shows a cut name whole');
+});
+
+test('after a click the keys are the page\'s: Space and the arrows scroll it, Alt+Left goes back; with the keyboard they are the control\'s', () => {
+    const { page, $, $$, at, chip } = openPage(true);
+    page.initChartDragDrop();
+    page.initColumnDragDrop();
+    page.initColumnResize();
+    page.initNoteIcons();
+    const click = (what, focused) => { what.dispatchEvent({ type: 'pointerdown' }); (focused || what).focus(); what.click(); return focused || what; };
+    const isThePages = (el, keys, why) => keys.forEach(([key, more]) => { el.focus(); assert.strictEqual(el.press(key, more), true, why + ': ' + key); });
+    const rows = () => $$('#samplerTable .sampler-detail-row').length, charts = () => $$('#timelineChartContainer .timeline-chart-section').map((s) => s.getAttribute('data-chart-id')).join();
+    const columns = () => $$('#samplerTable thead th').map((th) => th.getAttribute('data-col-id')).join(), was = [charts(), columns()];
+
+    const opener = click($$('#samplerTable .wir-row-open')[0]);
+    assert.strictEqual(rows(), 1);
+    assert.strictEqual(opener.press('ArrowDown'), true);
+    assert.strictEqual(tag(at()), tag(opener), 'the keyboard stays');
+    opener.press(' ');
+    assert.deepStrictEqual([rows(), at() === opener], [1, false], 'Space leaves the charts open, and goes to the page');
+
+    const label = chip(NAMES[1]), box = click(label.querySelector('.sampler-name'), label.querySelector('input'));
+    assert.strictEqual(box.checked, false, 'the click itself');
+    assert.strictEqual(box.press('ArrowRight'), true);
+    box.press(' ');
+    assert.deepStrictEqual([box.checked, at() === box], [false, false]);
+
+    const handle = click($('#timelineChartContainer .chart-drag-handle'));
+    isThePages(handle, [['ArrowDown'], [' ']], 'a chart\'s ☰');
+    const heading = click($$('#samplerTable thead .wir-sort-btn')[1]);
+    isThePages(heading, [['ArrowLeft', { altKey: true }], ['ArrowRight', { altKey: true, shiftKey: true }]], 'a heading');
+    assert.deepStrictEqual([charts(), columns()], was);
+    assert.strictEqual($('#samplerTable').classList.contains('cols-frozen'), false);
+
+    const dot = label.querySelector('.sampler-color-dot');
+    click(dot);
+    const swatch = click($('.color-picker-popup.open .color-swatch'));
+    assert.strictEqual(tag($('.color-picker-popup.open')), null);
+    assert.deepStrictEqual([at() === dot, swatch.press('ArrowRight')], [false, true], 'a colour clicked on does not leave the arrows with the chips');
+
+    $('.tab-btn').press('Tab');
+    handle.focus();
+    assert.strictEqual(handle.press('ArrowDown'), false, 'come to with the Tab key it has its keys');
+    assert.notStrictEqual(charts(), was[0]);
+    handle.dispatchEvent({ type: 'pointerdown' });
+    assert.strictEqual(handle.press('ArrowUp'), false, 'and a click on what the keyboard is at leaves them');
+});
+
 test('a search that hides the row the Tab key would come to leaves the table a stop that is shown', () => {
     const { page, $$, stops } = openPage(true), t = page.WIR.table.table('samplerTable');
-    assert.strictEqual(stops('#samplerTable').filter((b) => b.matches('.wir-row-open'))[0].textContent, NAMES[0]);
+    const nameOf = (b) => b.closest('tr').getAttribute('data-sampler');
+    assert.strictEqual(nameOf(stops('#samplerTable').filter((b) => b.matches('.wir-row-open'))[0]), NAMES[0]);
     t.state.q = 'odd';
     page.WIR.table.applyRows('samplerTable');
     const stop = stops('#samplerTable').filter((b) => b.matches('.wir-row-open'));
-    assert.deepStrictEqual(stop.map((b) => b.textContent), [NAMES[2]]);
+    assert.deepStrictEqual(stop.map(nameOf), [NAMES[2]]);
     stop[0].focus();
     stop[0].press('End');
     assert.strictEqual(tag(page.document.activeElement), tag(stop[0]), 'the hidden rows are passed over');

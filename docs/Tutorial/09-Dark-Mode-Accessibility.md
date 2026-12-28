@@ -76,11 +76,13 @@ Both CSS classes (`dark-mode` + `cb-mode`) can be applied simultaneously.
   keyboard focus only, not on a mouse click.
 - **Charts:** Every chart takes the keyboard: its values, its legend and its zoom have keys, and a screen reader reads out
   what a hover box shows. See [the Timeline tab](03-Timeline-Tab.md#with-the-keyboard) for the keys.
-- **Lists and tables:** The filter bar's samplers, the rows of the Samplers table and those of the Error Details are one
-  stop of the Tab key each, with the arrow keys inside. See [the filter bar](08-Filter-Bar.md#with-the-keyboard) and
+- **Lists and tables:** The filter bar's samplers, the ▼ of the Samplers table's rows and those of the Error Details are one
+  stop of the Tab key each, with the arrow keys inside. A row's PASS or FAIL, its note and its × are stops of their own. See [the filter bar](08-Filter-Bar.md#with-the-keyboard) and
   [the Samplers table](04-Samplers-Tab.md#expandcollapse).
 - **Order and width:** What is dragged has keys too: a chart's ☰ (**↑** and **↓**), a table's columns (**Alt** with **←**
   and **→**) and their widths (**Alt+Shift** with them).
+- **After a mouse click:** The keys are the page's. The arrow keys and Space scroll it and Alt+← goes back, whatever was
+  clicked: a chart, a sampler, a row's ▼, a chart's ☰ or a heading (where Space sorts again, as a button does).
 - **A chart's name:** To a screen reader every chart says what it is, the part of the run it shows and its lines, five of
   them by name: "Throughput Over Time, line chart, 10:00:00 to 10:20:00, 2 of 3 lines: Login, Search". The name follows a
   zoom and a line you hide.

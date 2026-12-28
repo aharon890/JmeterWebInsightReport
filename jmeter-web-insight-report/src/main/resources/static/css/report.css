@@ -624,12 +624,6 @@ label.checked .sampler-checkbox-box {
     color: var(--color-text-secondary);
 }
 
-.sampler-name-cell .wir-row-open {
-    display: flex;
-    flex: 1;
-    min-width: 0;
-}
-
 .sampler-name-cell .sampler-name-text {
     flex: 1;
     min-width: 0;
@@ -638,8 +632,8 @@ label.checked .sampler-checkbox-box {
     white-space: nowrap;
 }
 
-/* The name a narrow column cuts is whole while the keyboard is on it, as the mouse has its title */
-.wir-row-open:focus-visible .sampler-name-text {
+/* The name a narrow column cuts is whole while the keyboard is on its row's ▼, as the mouse has its title */
+.wir-row-open:focus-visible ~ .sampler-name-text {
     white-space: normal;
     overflow-wrap: anywhere;
 }
@@ -3383,8 +3377,7 @@ body.dark-mode .wir-table-columns-menu { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.
     .wir-toast,
     .wir-row-hide,
     .wir-seed-btn,
-    .sampler-expand-icon,
-    .error-row-main .wir-row-open,
+    .wir-row-open,
     .wir-asserts-table th:last-child,
     .wir-asserts-table .wir-actions {
         display: none !important;

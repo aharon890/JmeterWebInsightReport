@@ -202,9 +202,12 @@ function makeDocument(options) {
             if (box) this.checked = !this.checked;
             if (this.dispatchEvent({ type: 'click' })) { if (box) { this.dispatchEvent({ type: 'input' }); this.dispatchEvent({ type: 'change' }); } } else if (box) this.checked = !this.checked;
         }
-        /** A key on this element as a browser gives it: Enter and Space press a button, Space a check box. */
+        /** A key on this element as a browser gives it: Enter and Space press a button, Space a check box, unless a listener
+         *  has taken the focus off it. True: nothing was done with it on the page, so the browser does what it does. */
         press(key, more) {
+            const focusedHere = document.activeElement === this;
             if (!this.dispatchEvent({ type: 'keydown', key, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, ...more })) return false;
+            if (focusedHere && document.activeElement !== this) return true;
             if (this.localName === 'button' && (key === 'Enter' || key === ' ')) this.click();
             if (this.localName === 'input' && this.getAttribute('type') === 'checkbox' && key === ' ') this.click();
             return true;

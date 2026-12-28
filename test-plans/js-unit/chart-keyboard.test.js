@@ -299,6 +299,7 @@ test('the keys of a chart that was clicked, and those with Ctrl, stay the browse
     el.focus();
     for (const key of ['ArrowDown', 'End', '+', 'Escape']) assert.strictEqual(el.press(key), true, key + ' after a click');
     page.document.querySelector('.tab-btn').focus();
+    page.document.querySelector('.tab-btn').press('Tab');
     el.focus();
     for (const key of ['ArrowRight', '+', '0']) assert.strictEqual(el.press(key, { ctrlKey: true }), true, 'Ctrl ' + key);
     assert.strictEqual(el.press('Tab'), true);

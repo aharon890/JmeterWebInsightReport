@@ -1314,6 +1314,37 @@ function chipBox(name) {
     return box;
 }
 
+/* ---- The keys of a chart, a list, a chart's ☰ and a table's headings answer only where the keyboard has brought the focus. A
+   click gives what it hits the focus too, and must not turn its keys on: Space and the arrows go on scrolling the page for
+   the mouse's user, and Alt+Left is the browser's Back. */
+var focusByMouse = false;
+
+/** `act` gets the keys pressed inside `box`, but never those with Ctrl or the Windows or Mac key: they are the browser's. */
+function onKeys(box, act) {
+    watchTheFocus();
+    box.addEventListener('keydown', function (e) { if (!focusByMouse && !e.ctrlKey && !e.metaKey) act(e); });
+}
+
+/* What was plain text to the mouse and became a control for the keyboard: a browser's Space presses it after a click too. */
+var TEXT_TO_THE_MOUSE = '.sampler-checkbox-box, .sampler-color-dot, .wir-row-open, .assert-badge-mini, .sampler-note-icon, .info-icon';
+
+/* Once a page: whether the focus went to what the mouse had just pressed. A chip is pressed on its label. A click on what
+   the keyboard is at moves no focus, so it keeps its keys. */
+function watchTheFocus() {
+    if (document.__wirFocusWatched) return;
+    document.__wirFocusWatched = true;
+    var pressed = null;
+    document.addEventListener('pointerdown', function (e) { pressed = e.target; }, true);
+    document.addEventListener('focusin', function (e) {
+        var el = e.target.matches('.sampler-checkbox-box') ? e.target.closest('label') : e.target;
+        focusByMouse = !!pressed && el.contains(pressed);
+    }, true);
+    document.addEventListener('keydown', function (e) {
+        if (!e.altKey && !e.ctrlKey && !e.metaKey) pressed = null;
+        if (focusByMouse && e.key === ' ' && e.target.matches(TEXT_TO_THE_MOUSE)) e.target.blur();   // so it scrolls the page
+    }, true);
+}
+
 /* ---- A list that can hold hundreds of controls is one stop for the Tab key (F-262): the arrow keys, Home and End move
    inside it, as in the Live Insight Dashboard's. What has the focus is the stop, all others have tabindex -1. */
 
@@ -1326,9 +1357,9 @@ function oneTabStop(list, controls, perRow) {
         Array.prototype.forEach.call(list.querySelectorAll('[tabindex="0"]'), function (x) { if (x.matches(controls)) x.tabIndex = -1; });
         e.target.tabIndex = 0;
     });
-    list.addEventListener('keydown', function (e) {
+    onKeys(list, function (e) {
         var step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -(perRow || 1), ArrowDown: perRow || 1, Home: -Infinity, End: Infinity }[e.key];
-        if (!step || e.ctrlKey || e.altKey || e.metaKey || !e.target.matches(controls)) return;
+        if (!step || e.altKey || !e.target.matches(controls)) return;
         var all = Array.prototype.filter.call(list.querySelectorAll(controls), function (x) { return isShownIn(list, x); });
         e.preventDefault();
         all[Math.max(0, Math.min(all.length - 1, all.indexOf(e.target) + step))].focus();
@@ -1469,10 +1500,10 @@ function keepPickerInside(popup, box) {
     popup.style.left = shift + 'px';
 }
 
-/** Closes a picker from inside it, and gives the keyboard back to its dot. */
+/** Closes a picker from inside it, and gives the keyboard back to its dot; a colour clicked on leaves it to the page. */
 function closePicker(popup, dotEl) {
     popup.classList.remove('open');
-    dotEl.focus({ preventScroll: true });
+    if (!focusByMouse) dotEl.focus({ preventScroll: true });
 }
 
 /* A click outside an open picker closes it — on every opening, a kept popup's second included: the
@@ -4422,22 +4453,19 @@ function tellKeys(el, chart) {
 }
 
 /* Once an element, which outlives its charts: every control of the filter bar makes them anew. `at` is the value the
-   keyboard is at, `entry` the name in the legend, `open` whether it opened the hover box. A click gives the chart the
-   focus too, and must not turn the keys on: Up and Down would then stop scrolling the page for the mouse's user. */
+   keyboard is at, `entry` the name in the legend, `open` whether it opened the hover box. */
 function listenToKeys(el) {
-    var keys = el.__wirKeys = { at: null, entry: null, open: false }, byMouse = false;
-    el.addEventListener('pointerdown', function () { byMouse = byMouse || document.activeElement !== el; });
+    var keys = el.__wirKeys = { at: null, entry: null, open: false };
     el.addEventListener('blur', function () {
         var chart = echarts.getInstanceByDom(el);
-        byMouse = false;
         if (!chart || !chart.getModel()) return;
         if (keys.open || keys.entry !== null) leaveChart(chart, keys);
         keys.entry = null;
         openToKeys(chart);
     });
-    el.addEventListener('keydown', function (e) {
+    onKeys(el, function (e) {
         var chart = echarts.getInstanceByDom(el), onLegend = /^(Arrow(Up|Down)|Enter| )$/.test(e.key);
-        if (byMouse || e.target !== el || e.ctrlKey || e.altKey || e.metaKey || !chart || !chart.getModel()) return;
+        if (e.target !== el || e.altKey || !chart || !chart.getModel()) return;
         var said = chartKey(chart, keys, e.key, e.shiftKey);
         if (said === null) return;
         e.preventDefault();
@@ -4901,9 +4929,9 @@ function initChartDragDropForContainer(containerId, layoutName) {
     });
 
     /* The same with the keyboard (F-286): Up and Down on the ☰ */
-    container.addEventListener('keydown', function (e) {
+    onKeys(container, function (e) {
         var step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
-        if (!step || e.ctrlKey || e.altKey || e.metaKey || !e.target.matches('.chart-drag-handle')) return;
+        if (!step || e.altKey || !e.target.matches('.chart-drag-handle')) return;
         e.preventDefault();
         var shown = function () { return Array.prototype.slice.call(container.querySelectorAll('.timeline-chart-section:not(.chart-hidden)')); };
         var section = e.target.closest('.timeline-chart-section'), next = shown()[shown().indexOf(section) + step];
@@ -5391,8 +5419,8 @@ function initNoteIcons() {
     });
 }
 
-/* The control in a row that opens what belongs to it: its name on Requests, its ▼ on Error Details. A click anywhere on
-   the row does the same (its onclick), so a press on the control is that click. */
+/* The ▼ in a row that opens what belongs to it, on Requests and on Error Details. A click anywhere on the row does the same
+   (its onclick), so a press on the ▼ is that click. The name beside it is no button: the text in one cannot be marked. */
 var ROW_OPENER = '.wir-row-open';
 
 function sayRowOpen(row, open) {
@@ -7868,8 +7896,8 @@ function autoFitColumn(table, th) {
 }
 
 /* A td that clips its overflow reports a clipped scrollWidth, so for the sampler
- * cell — a flex row whose name span, inside its button, is the thing actually being
- * ellipsised — measure the children and add them up instead. */
+ * cell — a flex row whose name span is the thing actually being ellipsised —
+ * measure the children and add them up instead. */
 function measureCellContent(cell) {
     var width = cell.scrollWidth;
     var inner = cell.firstElementChild;
@@ -7878,8 +7906,7 @@ function measureCellContent(cell) {
         for (var i = 0; i < inner.children.length; i++) {
             var kid = inner.children[i];
             if (getComputedStyle(kid).display === 'none') continue;
-            var text = kid.classList.contains('wir-row-open') ? kid.firstElementChild : kid;
-            sum += Math.max(text.scrollWidth, Math.ceil(kid.getBoundingClientRect().width)) + 4;
+            sum += Math.max(kid.scrollWidth, Math.ceil(kid.getBoundingClientRect().width)) + 4;
         }
         if (sum > width) width = sum;
     }
@@ -8044,9 +8071,9 @@ function initColumnDragDropForTable(tableId, orderName) {
 /* A heading's keys are those of JMeter's own tables (Java's JTable, F-286): Alt with Left and Right moves the column, and
    with Shift as well makes it narrower or wider. `act` does it and says where the column is now. */
 function onColumnKeys(table, shift, act) {
-    table.tHead.addEventListener('keydown', function (e) {
+    onKeys(table.tHead, function (e) {
         var step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-        if (!step || !e.altKey || e.shiftKey !== shift || e.ctrlKey || e.metaKey || !e.target.matches('.wir-sort-btn')) return;
+        if (!step || !e.altKey || e.shiftKey !== shift || !e.target.matches('.wir-sort-btn')) return;
         e.preventDefault();   /* Alt+Left is the browser's Back */
         var name = e.target.textContent.trim();
         sayAloud(name + ': ' + act(e.target.closest('th'), step));
@@ -17602,7 +17629,7 @@ WIR.asserts = (function () {
                 badge = document.createElement('button');
                 badge.type = 'button';
                 badge.className = 'assert-badge-mini';
-                cell.insertBefore(badge, cell.querySelector(ROW_OPENER));
+                cell.insertBefore(badge, cell.querySelector('.sampler-name-text'));
             }
             badge.className = 'assert-badge-mini assert-badge-' + verdict.toLowerCase();
             badge.textContent = chipLabel(verdict);

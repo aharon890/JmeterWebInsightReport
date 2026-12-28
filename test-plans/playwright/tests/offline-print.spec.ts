@@ -342,8 +342,8 @@ async function detailAndServerProblems(page: Page, hasServerSeries: boolean): Pr
 /** Buttons whose text is the page's information, not an action: a column's name (a sort header), a verdict badge, an
  *  assert's name, a cell's verdict mark, a count of matches. They belong on paper. */
 const CONTENT_BUTTONS = ['button.status-badge', 'button.wir-gate-badge', 'button.wir-kpi-name', 'button.wir-cell-verdict', 'button.wir-link',
-  // since F-262: a request's name, which opens its row, its PASS or FAIL, and the i whose words are its title
-  'button.wir-row-open', 'button.assert-badge-mini', 'button.sampler-note-icon', 'button.info-icon'];
+  // since F-262: a request's PASS or FAIL, and the i whose words are its title
+  'button.assert-badge-mini', 'button.sampler-note-icon', 'button.info-icon'];
 
 /** The controls the printed page shows today, the kinds C-0259 lists: measured 2026-12-22 over the 26 fixtures. */
 const PRINTED_CONTROLS_TODAY = [

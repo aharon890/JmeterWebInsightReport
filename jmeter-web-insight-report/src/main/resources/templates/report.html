@@ -550,13 +550,14 @@
                                 style="cursor:pointer;" onclick="toggleSamplerDetail(this)">
                                 <td class="sampler-name-td" th:title="${stat.samplerName}">
                                     <div class="sampler-name-cell">
-                                        <span class="sampler-expand-icon" title="Click to expand charts" aria-hidden="true">&#9660;</span>
+                                        <button type="button" class="wir-row-open sampler-expand-icon" tabindex="-1" aria-expanded="false" title="Click to expand charts"
+                                              th:aria-label="${'Charts of ' + stat.samplerName}">&#9660;</button>
                                         <button type="button" class="assert-badge-mini"
                                               th:if="${assertResults != null and assertResults.containsKey(stat.samplerName)}"
                                               th:classappend="'assert-badge-' + ${assertResults.get(stat.samplerName).overallStatus.name().toLowerCase()}"
                                               th:text="${assertResults.get(stat.samplerName).overallStatus.name()}">PASS</button>
                                         <span th:if="${stat.transactionController}" class="tc-icon" th:title="${words['transactionController']}">&#9654;</span>
-                                        <button type="button" class="wir-row-open" tabindex="-1" aria-expanded="false"><span class="sampler-name-text" th:text="${stat.samplerName}" th:title="${stat.samplerName}">Sampler</span></button>
+                                        <span class="sampler-name-text" th:text="${stat.samplerName}" th:title="${stat.samplerName}">Sampler</span>
                                         <button type="button" class="sampler-note-icon"
                                               th:if="${samplerNotes != null and samplerNotes.containsKey(stat.samplerName)}"
                                               th:title="${samplerNotes.get(stat.samplerName)}" th:aria-label="${samplerNotes.get(stat.samplerName)}"

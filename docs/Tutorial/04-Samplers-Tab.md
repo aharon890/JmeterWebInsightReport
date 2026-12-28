@@ -172,8 +172,8 @@ Click any sampler row to expand an inline detail panel:
 - **Click row** → detail panel appears below the row
 - **Chevron** changes from ▼ (grey) to ▲ (blue)
 - **Click row again** → panel collapses, chevron reverts
-- **With the keyboard:** Tab to the names, **↑** and **↓** go from row to row, **Enter** opens and closes the panel. A name
-  the column cuts is shown whole while the keyboard is on it
+- **With the keyboard:** Tab to the first row's ▼, **↑** and **↓** go from row to row, **Enter** opens and closes the panel.
+  A name the column cuts is shown whole while the keyboard is on its ▼
 
 ### Chart Slots
 

@@ -393,13 +393,13 @@ test('[WIR-W24-053] [R] keyboard: Compare\'s i says its words while the keyboard
   try {
     await showTab(page, 'samplers');
     const cut = () => page.evaluate(() => {
-      const text = document.activeElement!.querySelector('.sampler-name-text')!;
+      const text = document.activeElement!.parentElement!.querySelector('.sampler-name-text')!;
       return text.scrollWidth > text.clientWidth + 1;
     });
     // a column made narrow, as a reader's own width does
     await page.addStyleTag({ content: '#samplerTable td.sampler-name-td, #samplerTable .sampler-name-cell { max-width: 160px !important; min-width: 0 !important; }' });
     const row = await page.evaluate(() => Array.from(document.querySelectorAll('#samplerTable .wir-row-open')).findIndex((b) => {
-      const text = b.querySelector('.sampler-name-text')!;
+      const text = b.parentElement!.querySelector('.sampler-name-text')!;
       return b.getClientRects().length > 0 && text.scrollWidth > text.clientWidth + 1;
     }));
     expect(row, 'a name is cut').toBeGreaterThanOrEqual(0);
@@ -428,6 +428,48 @@ test('[WIR-W24-050] keyboard: the time range is set by a chart\'s own keys, and 
     expect((await range())[0] > zoomed[0], 'the part shown moved on').toBe(true);
     await page.keyboard.press('0');
     expect(await range()).toEqual(whole);
+  } finally {
+    await context.close();
+  }
+});
+
+test('[WIR-W24-056] [R] mouse: after a click Space, the arrows and Alt+Left are the page\'s, and a request\'s name can be marked (F-262, F-286)', async ({ browser }) => {
+  const { context, page } = await openReport(browser, 'E02', MODES[0], { width: 1280, height: 500 });
+  try {
+    const scrolls = async (key: string, what: string) => {
+      const at = await page.evaluate(() => { scrollTo(0, 0); return scrollY; });
+      await page.keyboard.press(key);
+      await expect.poll(() => page.evaluate(() => scrollY), { message: `${key} after a click on ${what}` }).toBeGreaterThan(at);
+    };
+    await showTab(page, 'samplers');
+    const row = page.locator('#samplerTable tbody tr[data-sampler]').first(), panel = page.locator('#samplerTable .sampler-detail-row');
+    await row.locator('.wir-row-open').click();
+    await expect(panel).toHaveCount(1);
+    await scrolls('ArrowDown', 'a request\'s ▼');
+    await row.locator('.wir-row-open').click();
+    await row.locator('.wir-row-open').click();
+    await scrolls('Space', 'a request\'s ▼');
+    await expect(panel, 'Space did not close the charts').toHaveCount(1);
+
+    const name = row.locator('.sampler-name-text');
+    await name.dblclick();
+    expect((await page.evaluate(() => String(getSelection()))).trim(), 'a word of the name is marked').not.toBe('');
+    expect(await name.innerText()).toContain((await page.evaluate(() => String(getSelection()))).trim());
+
+    const chip = page.locator('#samplerFilterList label[data-sampler-name]').nth(1);
+    await chip.locator('.sampler-name').click();
+    await expect(chip.locator('input')).not.toBeChecked();
+    await scrolls('ArrowDown', 'a chip');
+    await scrolls('Space', 'a chip');
+    await expect(chip.locator('input'), 'Space did not press it again').not.toBeChecked();
+
+    const columns = () => page.$$eval('#samplerTable thead th', (ts) => ts.map((x) => x.getAttribute('data-col-id')).join());
+    const was = await columns();
+    await page.locator('#samplerTable th[data-col-id="1"] .wir-sort-btn').click();
+    await page.evaluate(() => addEventListener('keydown', (e) => { (window as any).backIsTheBrowsers = !e.defaultPrevented; e.preventDefault(); }));
+    await page.keyboard.press('Alt+ArrowLeft');
+    expect(await page.evaluate(() => (window as any).backIsTheBrowsers), 'Alt+Left is the browser\'s Back').toBe(true);
+    expect(await columns()).toBe(was);
   } finally {
     await context.close();
   }
