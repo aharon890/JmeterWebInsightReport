@@ -58,11 +58,11 @@ Every chart has these controls in its header:
 
 | Control | Location | Behavior |
 |---------|----------|----------|
-| **Drag handle** (☰) | Left of title | Drag to reorder charts; the order is remembered for this report |
+| **Drag handle** (☰) | Left of title | Drag to reorder charts, or press **↑** and **↓** on it; the order is remembered for this report |
 | **Hide** | Right of title | Removes the whole chart section; **Show N Hidden Charts** brings it back |
 | **Fullscreen** | Right of title | Expands chart to full viewport; click again to exit |
-| **PNG export** | Chart toolbox (top-right) | Downloads chart as PNG image |
-| **SVG export** | Chart toolbox | Downloads chart as SVG vector |
+| **Save PNG** | Right of title | Downloads this chart alone as a PNG image, at twice its size on screen |
+| **Save SVG** | Right of title | Downloads this chart as SVG vector |
 
 ![Chart Controls](images/08h-chart-controls.png)
 
@@ -86,6 +86,26 @@ The time-series charts support these interactions:
 | **Legend toggle** | Click legend item | Shows/hides that series |
 | **Cross-chart sync** | Zoom any chart over time | All other charts over time follow; the Percentiles Comparison, whose axis is the requests, keeps its own zoom |
 | | Hover a line chart or the Response Codes bars | The others of them show the same time; the heatmap, the scatter chart and the Errors tab's Error Timeline show a box only for the item under the mouse |
+
+### With the keyboard
+
+Every chart of the report is one stop of the Tab key. While the keyboard is on a chart, its keys are shown at the top of
+the chart, and they do what the mouse does:
+
+| Key | Effect |
+|-----|--------|
+| **←** / **→** | The value before or after: its hover box opens. **Home** and **End** go to the first and the last |
+| **↑** / **↓** | An entry of the legend; **Enter** or **Space** hides or shows it. A long legend turns its pages |
+| **+** / **-** | Zooms in or out around the value the keyboard is at; without one, **+** goes to the value nearest to the middle |
+| **Shift** with **←** / **→** | Moves the part shown by a quarter of its width |
+| **0** | Shows the whole run |
+| **Page Down** / **Page Up** | Scrolls a hover box that is longer than its chart |
+| **Esc** | Closes the box |
+
+A chart has only the keys it needs: the heatmap has no legend, and the Errors tab's Error Breakdown has no zoom. On the
+heatmap, the scatter chart and the Error Timeline, whose boxes are about one item, **←** and **→** go from item to item in
+the order of time. What a box shows is also read out by a screen reader, the first 1,000 characters of it, with how many
+lines are left ("and 18 more"). After a click on a chart the arrow keys scroll the page, as anywhere else.
 
 The Response Time, Throughput and Error Rate charts add two more:
 

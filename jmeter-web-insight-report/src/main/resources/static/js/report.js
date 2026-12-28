@@ -13,7 +13,7 @@
  *  7. Timeline Charts ................. (summary, responseTime, throughput, errorRate, bytes, connectLatency, responseCodes, percentileBar, scatter)
  *  8. Timeline Markers & Assert Lines . (getTimelineMarkLines, getAssertMarkLines)
  *  9. Error Tab Charts ................ (errorByType, errorBySampler, errorTimeline)
- * 10. Chart Utilities ................. (tooltip, formatTime, toolbox, fullscreen, visibility, drag-drop, sync)
+ * 10. Chart Utilities ................. (tooltip, formatTime, save as a picture, fullscreen, visibility, drag-drop, sync)
  * 11. Dark Mode ....................... (toggleDarkMode, getChartTheme)
  * 12. Sampler Table ................... (search, column toggle, sorting, column drag-drop)
  * 13. Transaction Hierarchy ........... (initTransactionHierarchy)
@@ -708,11 +708,11 @@ function plainTooltipValue(v) {
     if (typeof v === 'number') return isFinite(v) ? String(v) : '-';
     return v == null ? '-' : String(v);
 }
-function withPlainTooltips(option) {
+function withPlainTooltips(option, chart) {
     var tips = option && option.tooltip;
     (Array.isArray(tips) ? tips : (tips ? [tips] : [])).forEach(function (t) {
         if (t && !t.formatter && !t.valueFormatter) t.valueFormatter = plainTooltipValue;
-        if (t) keepHoverBoxInChart(t);
+        if (t) keepHoverBoxInChart(t, chart);
     });
     return option;
 }
@@ -726,7 +726,7 @@ function withPlainTooltips(option) {
  * back to its top, and when a list that has to scroll takes the mouse; any other lets it through to the chart, as before,
  * or a hand moving right would run into the box and leave the chart.
  */
-function keepHoverBoxInChart(tip) {
+function keepHoverBoxInChart(tip, chart) {
     if (tip.className === 'wir-hover-box') return;
     var place = tip.position;
     tip.className = 'wir-hover-box';
@@ -739,6 +739,7 @@ function keepHoverBoxInChart(tip) {
             box.setAttribute('data-wir-at', at);
             box.scrollTop = 0;
         }
+        if (chart) chart.__wirHoverBox = box;   // the keyboard's user is read what is in it (boxInWords)
         box.style.pointerEvents = box.scrollHeight > box.clientHeight ? 'auto' : 'none';
         return typeof place === 'function' ? place.apply(this, arguments) : place;   // undefined: beside the pointer
     };
@@ -766,17 +767,24 @@ function createChart(el) {
     installPlainChartNumbers();
     var chart = echarts.init(el, getChartTheme());
     var setOption = chart.setOption;
+    var dispose = chart.dispose;
     chart.setOption = function (option) {
-        withPlainTooltips(option);
+        withPlainTooltips(option, chart);
         withLonePoints(option);
         if (option && typeof option === 'object' && option.useUTC === undefined) option.useUTC = true;
         var result = setOption.apply(chart, arguments);
         installReportClockLabel(chart);
+        openToKeys(chart);
         return result;
+    };
+    chart.dispose = function () {
+        closeToKeys(el);
+        return dispose.apply(chart, arguments);
     };
     if (isDarkTheme()) chart.setOption({ backgroundColor: 'transparent' });
     linkByTime(chart);
     askAgainAfterZoom(chart);
+    HANDLE_REDRAW_EVENTS.forEach(function (name) { chart.on(name, function () { nameChart(chart); }); });
     chart.group = unlinkedChartGroup;   // overRunTime links a chart over the run, createServerChart a Server tab's
     chartInstances.push(chart);
     return chart;
@@ -1195,10 +1203,6 @@ function initFilterBar(data) {
         totalLabel.style.fontWeight = '700';
         if (samplerVisibility[TOTAL_SAMPLER_NAME]) totalLabel.classList.add('checked');
 
-        var checkBox = document.createElement('span');
-        checkBox.className = 'sampler-checkbox-box';
-        checkBox.textContent = '\u2713';
-
         var dotWrapper = document.createElement('span');
         dotWrapper.style.position = 'relative';
         dotWrapper.style.display = 'inline-block';
@@ -1207,10 +1211,7 @@ function initFilterBar(data) {
         dot.style.background = getTotalColor();
         dotWrapper.appendChild(dot);
 
-        var cb = document.createElement('input');
-        cb.type = 'checkbox';
-        cb.checked = samplerVisibility[TOTAL_SAMPLER_NAME];
-        cb.value = TOTAL_SAMPLER_NAME;
+        var cb = chipBox(TOTAL_SAMPLER_NAME);
         cb.addEventListener('change', function () {
             samplerVisibility[TOTAL_SAMPLER_NAME] = cb.checked;
             totalLabel.classList.toggle('checked', cb.checked);
@@ -1221,9 +1222,8 @@ function initFilterBar(data) {
         nameSpan.className = 'sampler-name';
         nameSpan.textContent = TOTAL_SAMPLER_NAME;
 
-        totalLabel.appendChild(checkBox);
-        totalLabel.appendChild(dotWrapper);
         totalLabel.appendChild(cb);
+        totalLabel.appendChild(dotWrapper);
         totalLabel.appendChild(nameSpan);
         container.appendChild(totalLabel);
 
@@ -1258,17 +1258,15 @@ function initFilterBar(data) {
             label.style.fontWeight = '600';
         }
 
-        /* Visible checkbox box */
-        var checkBox = document.createElement('span');
-        checkBox.className = 'sampler-checkbox-box';
-        checkBox.textContent = '\u2713';
-
         var dotWrapper = document.createElement('span');
         dotWrapper.style.position = 'relative';
         dotWrapper.style.display = 'inline-block';
 
-        var dot = document.createElement('span');
+        var dot = document.createElement('button');
+        dot.type = 'button';
         dot.className = 'sampler-color-dot';
+        dot.tabIndex = -1;
+        dot.setAttribute('aria-label', 'Colour of ' + name);
         dot.style.background = getColorForSampler(name, idx);
         dot.setAttribute('data-sampler', name);
         dot.setAttribute('data-idx', idx);
@@ -1276,14 +1274,12 @@ function initFilterBar(data) {
             e.preventDefault();
             e.stopPropagation();
             openColorPicker(dotWrapper, name, idx, dot);
+            keepPickerInside(dotWrapper.querySelector('.color-picker-popup.open'));
         });
 
         dotWrapper.appendChild(dot);
 
-        var cb = document.createElement('input');
-        cb.type = 'checkbox';
-        cb.checked = samplerVisibility[name];
-        cb.value = name;
+        var cb = chipBox(name);
         cb.addEventListener('change', function () {
             samplerVisibility[name] = cb.checked;
             label.classList.toggle('checked', cb.checked);
@@ -1296,18 +1292,103 @@ function initFilterBar(data) {
         nameSpan.title = name;
 
         label.appendChild(cb);
-        label.appendChild(checkBox);
         label.appendChild(dotWrapper);
         label.appendChild(nameSpan);
         container.appendChild(label);
     });
+    if (!container.__wirOneStop) oneTabStop(container, CHIP_CONTROLS);
+    keepTabStop(container, CHIP_CONTROLS);
+}
 
+var CHIP_CONTROLS = '.sampler-checkbox-box, button.sampler-color-dot';
+
+/** A chip's check box: a click anywhere on the chip presses it, its label. */
+function chipBox(name) {
+    var box = document.createElement('input');
+    box.type = 'checkbox';
+    box.className = 'sampler-checkbox-box';
+    box.checked = samplerVisibility[name];
+    box.value = name;
+    box.tabIndex = -1;
+    box.setAttribute('aria-label', name);
+    return box;
+}
+
+/* ---- The keys of a chart, a list, a chart's ☰ and a table's headings answer only where the keyboard has brought the focus. A
+   click gives what it hits the focus too, and must not turn its keys on: Space and the arrows go on scrolling the page for
+   the mouse's user, and Alt+Left is the browser's Back. */
+var focusByMouse = false;
+
+/** `act` gets the keys pressed inside `box`, but never those with Ctrl or the Windows or Mac key: they are the browser's. */
+function onKeys(box, act) {
+    watchTheFocus();
+    box.addEventListener('keydown', function (e) { if (!focusByMouse && !e.ctrlKey && !e.metaKey) act(e); });
+}
+
+/* What was plain text to the mouse and became a control for the keyboard: a browser's Space presses it after a click too. */
+var TEXT_TO_THE_MOUSE = '.sampler-checkbox-box, .sampler-color-dot, .wir-row-open, .assert-badge-mini, .sampler-note-icon, .info-icon';
+
+/* Once a page: whether the focus went to what the mouse had just pressed. A chip is pressed on its label. A click on what
+   the keyboard is at moves no focus, so it keeps its keys. */
+function watchTheFocus() {
+    if (document.__wirFocusWatched) return;
+    document.__wirFocusWatched = true;
+    var pressed = null;
+    document.addEventListener('pointerdown', function (e) { pressed = e.target; }, true);
+    document.addEventListener('focusin', function (e) {
+        var el = e.target.matches('.sampler-checkbox-box') ? e.target.closest('label') : e.target;
+        focusByMouse = !!pressed && el.contains(pressed);
+    }, true);
+    document.addEventListener('keydown', function (e) {
+        if (!e.altKey && !e.ctrlKey && !e.metaKey) pressed = null;
+        if (focusByMouse && e.key === ' ' && e.target.matches(TEXT_TO_THE_MOUSE)) e.target.blur();   // so it scrolls the page
+    }, true);
+}
+
+/* ---- A list that can hold hundreds of controls is one stop for the Tab key (F-262): the arrow keys, Home and End move
+   inside it, as in the Live Insight Dashboard's. What has the focus is the stop, all others have tabindex -1. */
+
+/** `controls`: the selector of what the keys move between; `perRow`: how many Up and Down pass over. Once a list, which
+ *  is there for good; what is in it may be built anew. */
+function oneTabStop(list, controls, perRow) {
+    list.__wirOneStop = true;
+    list.addEventListener('focusin', function (e) {
+        if (!e.target.matches(controls)) return;
+        Array.prototype.forEach.call(list.querySelectorAll('[tabindex="0"]'), function (x) { if (x.matches(controls)) x.tabIndex = -1; });
+        e.target.tabIndex = 0;
+    });
+    onKeys(list, function (e) {
+        var step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -(perRow || 1), ArrowDown: perRow || 1, Home: -Infinity, End: Infinity }[e.key];
+        if (!step || e.altKey || !e.target.matches(controls)) return;
+        var all = Array.prototype.filter.call(list.querySelectorAll(controls), function (x) { return isShownIn(list, x); });
+        e.preventDefault();
+        all[Math.max(0, Math.min(all.length - 1, all.indexOf(e.target) + step))].focus();
+    });
+}
+
+/** After what a list shows has changed: the Tab key still finds one control in it, and one that can be seen. */
+function keepTabStop(list, controls) {
+    var all = Array.prototype.slice.call(list.querySelectorAll(controls));
+    var stop = all.filter(function (x) { return x.tabIndex === 0; })[0];
+    if (stop && isShownIn(list, stop)) return;
+    if (stop) stop.tabIndex = -1;
+    for (var i = 0; i < all.length; i++) {
+        if (isShownIn(list, all[i])) { all[i].tabIndex = 0; return; }
+    }
+}
+
+/** Whether nothing between a control and its list is hidden; the list itself may be, on a tab that is not open. */
+function isShownIn(list, el) {
+    for (var x = el; x && x !== list; x = x.parentElement) if (x.style.display === 'none') return false;
+    return true;
 }
 
 /* `slotColor`: the colour the line draws in with no colour picked, where that is not its palette
    slot — a server instance's place in serverLineColors. Picking it then changes nothing, as
    picking a sampler's own slot does. */
 function openColorPicker(parent, samplerName, samplerIdx, dotEl, slotColor) {
+    /* It takes the keyboard while it is open: on the colour in use, else the first */
+    var focusIn = function (popup) { (popup.querySelector('.selected') || popup.querySelector('.color-swatch')).focus({ preventScroll: true }); };
     // Close any open pickers
     document.querySelectorAll('.color-picker-popup.open').forEach(function (p) {
         p.classList.remove('open');
@@ -1322,11 +1403,14 @@ function openColorPicker(parent, samplerName, samplerIdx, dotEl, slotColor) {
         markSelectedSwatch(existing, samplerName, samplerIdx, slot);
         existing.classList.add('open');
         closeOnClickElsewhere(existing, dotEl);
+        focusIn(existing);
         return;
     }
 
     var popup = document.createElement('div');
     popup.className = 'color-picker-popup open';
+    popup.setAttribute('role', 'dialog');
+    popup.setAttribute('aria-label', dotEl.getAttribute('aria-label'));
     popup.__wirSlot = slot;
 
     // Build swatches from all palettes
@@ -1350,8 +1434,11 @@ function openColorPicker(parent, samplerName, samplerIdx, dotEl, slotColor) {
     });
 
     allColors.forEach(function (color) {
-        var swatch = document.createElement('div');
+        var swatch = document.createElement('button');
+        swatch.type = 'button';
         swatch.className = 'color-swatch';
+        swatch.tabIndex = -1;
+        swatch.setAttribute('aria-label', color);
         swatch.style.background = color;
         swatch.setAttribute('data-color', color);
         swatch.addEventListener('click', function (e) {
@@ -1361,7 +1448,7 @@ function openColorPicker(parent, samplerName, samplerIdx, dotEl, slotColor) {
                override, so a dark chart goes on drawing the slot's dark variant. Stored as custom,
                high-contrast's #0000FF was drawn on the dark chart at 1.70:1. */
             if (!customColors[samplerName] && color.toUpperCase() === String(popup.__wirSlot).toUpperCase()) {
-                popup.classList.remove('open');
+                closePicker(popup, dotEl);
                 return;
             }
             applyCustomColor(samplerName, color, dotEl, popup);
@@ -1375,6 +1462,7 @@ function openColorPicker(parent, samplerName, samplerIdx, dotEl, slotColor) {
     customRow.style.cssText = 'grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin-top: 4px;';
     var colorInput = document.createElement('input');
     colorInput.type = 'color';
+    colorInput.setAttribute('aria-label', 'Custom...');
     colorInput.value = slotColor ? (customColors[samplerName] || slotColor) : getColorForSampler(samplerName, samplerIdx);
     colorInput.style.cssText = 'width: 28px; height: 28px; border: none; cursor: pointer; padding: 0;';
     colorInput.addEventListener('input', function () {
@@ -1386,9 +1474,36 @@ function openColorPicker(parent, samplerName, samplerIdx, dotEl, slotColor) {
     customRow.appendChild(colorInput);
     customRow.appendChild(customLabel);
     popup.appendChild(customRow);
+    popup.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePicker(popup, dotEl); });
+    popup.addEventListener('focusout', function (e) {
+        if (e.relatedTarget && !popup.contains(e.relatedTarget)) popup.classList.remove('open');
+    });
+    oneTabStop(popup, '.color-swatch', 8);
 
     parent.appendChild(popup);
     closeOnClickElsewhere(popup, dotEl);
+    focusIn(popup);
+}
+
+/* Slide an open picker sideways until it is inside the card that scrolls (or the page): from a
+   dot near either end of a wide legend it ran past the card's edge, which clips it. */
+function keepPickerInside(popup, box) {
+    if (!popup || !popup.getBoundingClientRect) return;
+    popup.style.left = '0px';
+    popup.style.right = 'auto';
+    var r = popup.getBoundingClientRect();
+    var b = box ? box.getBoundingClientRect()
+        : { left: 0, right: document.documentElement.clientWidth };
+    var shift = 0;
+    if (r.right > b.right - 4) shift = b.right - 4 - r.right;
+    if (r.left + shift < b.left + 4) shift = b.left + 4 - r.left;
+    popup.style.left = shift + 'px';
+}
+
+/** Closes a picker from inside it, and gives the keyboard back to its dot; a colour clicked on leaves it to the page. */
+function closePicker(popup, dotEl) {
+    popup.classList.remove('open');
+    if (!focusByMouse) dotEl.focus({ preventScroll: true });
 }
 
 /* A click outside an open picker closes it — on every opening, a kept popup's second included: the
@@ -1422,14 +1537,17 @@ function paletteSlotColor(idx) {
 function markSelectedSwatch(popup, samplerName, samplerIdx, slotColor) {
     var current = String(customColors[samplerName] || slotColor || paletteSlotColor(samplerIdx)).toUpperCase();
     Array.prototype.forEach.call(popup.querySelectorAll('.color-swatch'), function (s) {
-        s.classList.toggle('selected', String(s.getAttribute('data-color')).toUpperCase() === current);
+        var selected = String(s.getAttribute('data-color')).toUpperCase() === current;
+        s.classList.toggle('selected', selected);
+        s.setAttribute('aria-pressed', String(selected));
     });
+    keepTabStop(popup, '.color-swatch');
 }
 
 function applyCustomColor(samplerName, color, dotEl, popup) {
     customColors[samplerName] = color;
     dotEl.style.background = color;
-    popup.classList.remove('open');
+    closePicker(popup, dotEl);
     saveCustomColors();
     refreshAllCharts();
 }
@@ -2122,7 +2240,6 @@ function timelineEnds() {
 function finalizeTimelineChart(chart, opts, chartDomId, chartType) {
     overRunTime(chart, formatTimeAxis);
     var defaults = {
-        toolbox: getToolbox(chart),
         tooltip: { trigger: 'axis', axisPointer: { type: 'cross' }, formatter: chartTooltipFormatter },
         legend: { data: (opts.series || []).map(function (s) { return s.name; }), bottom: 10, type: 'scroll', formatter: truncateLegendName, tooltip: legendNameTooltip() },
         grid: { left: 60, right: 30, top: 40, bottom: 90 },
@@ -2199,7 +2316,6 @@ function initSummaryResponseTimeChart(data) {
     widenForRuleLines(chart, yAxes, series, 'responseTime');
 
     chart.setOption({
-        toolbox: getToolbox(chart),
         tooltip: {
             trigger: 'axis',
             axisPointer: { type: 'cross' },
@@ -2326,7 +2442,6 @@ function initHeatmapChart(data) {
     overRunTime(chart, heatmapColumnLabel, columnsOnAxis(timestamps));
 
     chart.setOption({
-        toolbox: getToolbox(chart),
         tooltip: {
             position: 'top',
             formatter: function (params) {
@@ -2876,7 +2991,6 @@ function initPercentileBarChart(data) {
     });
 
     chart.setOption({
-        toolbox: getToolbox(chart),
         tooltip: {
             trigger: 'axis',
             axisPointer: { type: 'shadow' },
@@ -3548,7 +3662,6 @@ function initErrorTimelineChart(data) {
     injectRampUpMarkArea(series, data);
 
     chart.setOption({
-        toolbox: getToolbox(chart),
         tooltip: {
             trigger: 'item',
             formatter: function (params) {
@@ -4225,28 +4338,333 @@ function connectCharts() {
 }
 
 /* ============================================================
- *  Chart export toolbox (common config) — includes SVG export
+ *  The keyboard on a chart
  * ============================================================ */
 
-function getToolbox(chart) {
-    /* A dark chart is transparent on screen (createChart), and a transparent PNG of light text is
-       unreadable wherever it is pasted: a saved dark image paints the card it sat on. */
-    var png = { title: 'Save as PNG', pixelRatio: 2 };
-    if (isDarkTheme() && chart && chart.getDom) png.backgroundColor = chartPaperColor(chart.getDom());
-    return {
-        show: true,
-        right: 4,
-        top: 0,
-        feature: {
-            saveAsImage: png,
-            myExportSvg: {
-                show: true,
-                title: 'Save as SVG',
-                icon: 'path://M14,3V5H17.59L7.76,14.83L9.17,16.24L19,6.41V10H21V3M19,19H5V5H12V3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V12H19V19Z',
-                onclick: function () { exportChartAsSvg(chart); }
-            }
+/* ECharts draws a chart's values, its zoom and its legend into a picture that only a mouse can use (F-297). So the chart's
+   element takes the focus, has its card's heading as its name, and the keys do what the mouse does, through the same
+   actions: the zoom is kept, and the linked charts follow, as they do then. What the hover box shows is read out
+   (#chartSays). The keys and their words are the Live Insight Dashboard's. */
+
+/** Lets the keyboard onto a chart: after each option it is given, so the keys told are those it has. */
+function openToKeys(chart) {
+    var el = chart.getDom();
+    if (!el || !chart.getModel().getSeries().length) return;
+    if (!el.__wirKeys) listenToKeys(el);
+    if (document.activeElement === el) return;
+    el.tabIndex = 0;
+    el.setAttribute('role', 'application');
+    el.setAttribute('aria-roledescription', 'chart');
+    nameChart(chart);
+    tellKeys(el, chart);
+}
+
+/** A chart's name for a screen reader is all it has to say what the picture shows (F-292): "Throughput Over Time, line chart,
+ *  10:00:00 to 10:20:00, 2 of 3 lines: Login, Search". Written again when the part or the lines shown change, but not on the
+ *  chart the reader is at: its name would be read out over the answer to the key. */
+function nameChart(chart) {
+    var el = chart.getDom(), model = chart.getModel();
+    if (!el || !model.getSeries().length || document.activeElement === el) return;
+    var title = chartTitle(el), type = model.getSeries()[0].subType;
+    var kind = { line: 'line chart', bar: 'bar chart', pie: 'pie chart', scatter: 'scatter plot', heatmap: 'heatmap' }[type];
+    if (title.toLowerCase().indexOf(kind) >= 0) kind = '';
+    el.setAttribute('aria-label', [title, kind, rangeInWords(chart), linesInWords(model, type)].filter(Boolean).join(', '));
+}
+
+/** The part of its axis a chart shows, from its first place to its last; '' for a pie. */
+function rangeInWords(chart) {
+    var axis = valueAxis(chart), zoom = chart.getModel().getComponent('dataZoom', 0);
+    if (!axis) return '';
+    var ends = zoom ? zoom.getValueRange() : axis.scale.getExtent();
+    return placeInWords(chart, ends[0]) + ' to ' + placeInWords(chart, ends[1]);
+}
+
+/** The lines a chart shows, by name, the first five of them; '' for a chart of one thing, which its title says. */
+function linesInWords(model, type) {
+    var legend = model.getComponent('legend', 0), all = model.getSeries(), isPie = type === 'pie';
+    var names = legend ? legend.getData().map(function (entry) { return entry.get('name'); })
+        : isPie ? all[0].getData().mapArray(function (i) { return all[0].getData().getName(i); })
+            : all.length > 1 ? all.map(function (series) { return series.name; }) : [];
+    if (!names.length) return '';
+    var shown = names.filter(function (name) { return !legend || legend.isSelected(name); });
+    var word = type === 'line' ? 'line' : isPie ? 'slice' : 'series';
+    return (shown.length < names.length ? shown.length + ' of ' : '') + names.length + ' ' + word + (word === 'series' || names.length === 1 ? '' : 's')
+        + (shown.length ? ': ' + shown.slice(0, 5).map(truncateLegendName).join(', ') : '') + (shown.length > 5 ? ' and ' + (shown.length - 5) + ' more' : '');
+}
+
+/** The chart is gone: a "No data" in its place is read as the text it is. */
+function closeToKeys(el) {
+    if (!el || !el.__wirKeys) return;
+    ['tabindex', 'role', 'aria-roledescription', 'aria-label', 'aria-describedby', 'data-keys'].forEach(function (name) { el.removeAttribute(name); });
+}
+
+/** What a chart is called: its card's heading, a row's chart by its row and what it shows. */
+function chartTitle(el) {
+    var row = el.closest('.sampler-detail-row'), card = el.closest('.report-section');
+    if (el.getAttribute('data-chart-title')) return el.getAttribute('data-chart-title');
+    if (row) {
+        var key = el.closest('.detail-chart-slot').getAttribute('data-chart-key');
+        return row.getAttribute('data-detail-for') + ', ' + detailChartTypes().filter(function (type) { return type.key === key; })[0].label;
+    }
+    if (!card) return '';
+    var part = el.parentElement.querySelector('h3');   // the Error Breakdown's two charts
+    return headingText(card) + (part ? ', ' + part.textContent : '');
+}
+
+/** The words of a card's heading, without the buttons in it. */
+function headingText(card) {
+    return Array.prototype.filter.call(card.querySelector('h2').childNodes, function (n) { return n.nodeType === 3; })
+        .map(function (n) { return n.textContent; }).join('').trim();
+}
+
+/** Nine charts have nine buttons called "Save PNG": to a screen reader each says its chart's name too, and ☰ what it does. */
+function nameChartButtons() {
+    Array.prototype.forEach.call(document.querySelectorAll('.chart-section-header'), nameButtonsOf);
+}
+
+function nameButtonsOf(header) {
+    Array.prototype.forEach.call(header.querySelectorAll('.chart-header-actions button'), function (b) {
+        b.setAttribute('aria-label', b.textContent + ': ' + headingText(header));
+    });
+    var handle = header.querySelector('.chart-drag-handle');
+    if (handle) handle.setAttribute('aria-label', 'Move: ' + headingText(header));
+}
+
+var SAID_AT_MOST = 1000;   // characters
+
+/** Read out by a screen reader: what a key has just done, where nothing on the page says it in words. */
+function sayAloud(words) {
+    document.getElementById('chartSays').textContent = wholeCharacters(words, SAID_AT_MOST);
+}
+
+/* The keys a chart has, told to a screen reader (aria-describedby) and shown on the chart while the keyboard is on it
+   (data-keys). */
+function tellKeys(el, chart) {
+    var model = chart.getModel(), told = document.getElementById('chartHelp');
+    var entry = model.getSeries()[0].subType === 'line' ? 'a line' : 'an entry of the legend';
+    var text = 'Left and right: the values.' + (model.getComponent('legend', 0) ? ' Up and down: ' + entry + ', Enter hides or shows it.' : '')
+        + (model.getComponent('dataZoom', 0) ? ' + and -: zoom, Shift+left and right move it, 0: ' + (chart.__wirTimeAxis ? 'the whole run' : 'all of it') + '.' : '')
+        + ' Escape: close.';
+    var help = Array.prototype.filter.call(told.querySelectorAll('p'), function (p) { return p.textContent === text; })[0];
+    var id = help ? help.id : 'chartKeys' + told.querySelectorAll('p').length;
+    if (!help) told.insertAdjacentHTML('beforeend', '<p id="' + id + '" hidden>' + text + '</p>');
+    el.setAttribute('aria-describedby', id);
+    el.setAttribute('data-keys', text);
+}
+
+/* Once an element, which outlives its charts: every control of the filter bar makes them anew. `at` is the value the
+   keyboard is at, `entry` the name in the legend, `open` whether it opened the hover box. */
+function listenToKeys(el) {
+    var keys = el.__wirKeys = { at: null, entry: null, open: false };
+    el.addEventListener('blur', function () {
+        var chart = echarts.getInstanceByDom(el);
+        if (!chart || !chart.getModel()) return;
+        if (keys.open || keys.entry !== null) leaveChart(chart, keys);
+        keys.entry = null;
+        openToKeys(chart);
+    });
+    onKeys(el, function (e) {
+        var chart = echarts.getInstanceByDom(el), onLegend = /^(Arrow(Up|Down)|Enter| )$/.test(e.key);
+        if (e.target !== el || e.altKey || !chart || !chart.getModel()) return;
+        var said = chartKey(chart, keys, e.key, e.shiftKey);
+        if (said === null) return;
+        e.preventDefault();
+        underMouse = null;
+        /* Enter goes by the entry named on the chart, so any other key ends that; and no help lies over a value. */
+        if (!onLegend) keys.entry = null;
+        if (e.key === 'Escape') tellKeys(el, chart);
+        else if (onLegend) el.setAttribute('data-keys', said);
+        else el.removeAttribute('data-keys');
+        sayAloud(said);
+    });
+}
+
+/** What a key does to a chart: the text to read out, or null when the key means nothing here. */
+function chartKey(chart, keys, key, shift) {
+    var step = { ArrowLeft: -1, ArrowRight: 1, Home: 1, End: -1 }[key], arrow = /^Arrow(Left|Right)$/.test(key);
+    if (key === 'Escape') {
+        leaveChart(chart, keys);
+        return '';
+    }
+    if (/^Page(Up|Down)$/.test(key)) return scrollBox(keys.open && chart.__wirHoverBox, key === 'PageDown' ? 1 : -1);
+    if (/^[-+=_0]$/.test(key) || arrow && shift) return zoomByKey(chart, keys, key, step);
+    if (!step) return legendByKey(chart, keys, key);
+    var marks = oneMarkABox(chart);
+    keys.at = nextValue(chart, arrow ? keys.at : null, step, marks) || nextValue(chart, null, -step, marks);
+    keys.open = !!keys.at;
+    return keys.at ? pointAtValue(chart, keys.at) : '';
+}
+
+/** The axis a chart's values stand on: its time, or the names its bars have; null for a pie. */
+function valueAxis(chart) {
+    var model = chart.getModel();
+    return chart.__wirTimeAxis ? model.getComponent('xAxis', 0).axis : model.getSeries()[0].getBaseAxis() || null;
+}
+
+/** Whether a chart's hover box is about one mark of it (a dot, a cell, a slice), and not about all lines at one time. */
+function oneMarkABox(chart) {
+    return chart.getModel().getComponent('tooltip').get('trigger') !== 'axis';
+}
+
+/**
+ * The value after `at`, one on (step 1) or one back (-1); without an `at` the first or the last one in view; null when
+ * there is none. It is a place on the axis, and with `marks` one mark there. One walk over the points of the lines shown,
+ * once a key: nothing is sorted or kept, so a chart costs nothing more while no key is pressed.
+ */
+function nextValue(chart, at, step, marks) {
+    var model = chart.getModel(), axis = valueAxis(chart), next = null;
+    model.getSeries().forEach(function (series) {
+        if (model.isSeriesFiltered(series)) return;
+        var data = series.getData(), number = marks ? series.seriesIndex : 0;
+        var placeAt = axis && data.mapDimension(axis.dim), across = axis && series.coordinateSystem.getOtherAxis(axis);
+        /* a second in which a request did not run has no number; a name (the Error Timeline's one row) is none either */
+        var numberAt = !axis ? data.mapDimension('value') : across.type === 'category' ? null : data.mapDimension(across.dim);
+        for (var i = 0; i < data.count(); i++) {
+            if (numberAt && isNaN(data.get(numberAt, i))) continue;
+            var index = marks ? data.getRawIndex(i) : 0, place = axis ? data.get(placeAt, i) : index;
+            if (at && step * beyond(at, place, number, index) <= 0) continue;
+            if (!next || step * beyond(next, place, number, index) < 0) next = { place: place, series: number, index: index };
         }
-    };
+    });
+    return next;
+}
+
+/** The value in view nearest to a place on the axis; null when there is none. */
+function valueNearest(chart, place) {
+    var at = { place: place, series: -1, index: -1 }, after = nextValue(chart, at, 1), before = nextValue(chart, at, -1);
+    return after && before ? (after.place - place < place - before.place ? after : before) : after || before;
+}
+
+/** How far a mark is past `value`: by its place, and at one place by its series and its number in it. */
+function beyond(value, place, series, index) {
+    return place - value.place || series - value.series || index - value.index;
+}
+
+/** Opens the hover box at a value and answers with what is in it. */
+function pointAtValue(chart, at) {
+    if (oneMarkABox(chart)) {
+        chart.dispatchAction({ type: 'downplay', escapeConnect: true });
+        chart.dispatchAction({ type: 'highlight', seriesIndex: at.series, dataIndex: at.index, escapeConnect: true });
+        chart.dispatchAction({ type: 'showTip', seriesIndex: at.series, dataIndex: at.index, escapeConnect: true });
+    } else {
+        var axis = valueAxis(chart), plot = chart.getModel().getComponent('grid', 0).coordinateSystem.getRect();
+        var along = axis.toGlobalCoord(axis.dataToCoord(at.place)), upright = axis.dim === 'x';
+        chart.dispatchAction({ type: 'showTip', x: upright ? along : plot.x + plot.width / 2, y: upright ? plot.y + plot.height / 2 : along });
+    }
+    return boxInWords(chart.__wirHoverBox);
+}
+
+/** Page Up and Page Down scroll a hover box that is longer than its chart, as the wheel does; any other leaves them to the page. */
+function scrollBox(box, way) {
+    if (!box || box.scrollHeight <= box.clientHeight) return null;
+    box.scrollTop += way * box.clientHeight * 0.9;
+    return '';
+}
+
+/** What a hover box says, to be read out: its texts one by one, since a box that was closed fades in and is not yet seen. A
+ *  long one ends after a whole line of it: "... API-30: 104 ms and 20 more". */
+function boxInWords(box) {
+    var lines = [[]], length = 0, said = 0;
+    (function read(node) {
+        var isLine = node && /^(BR|DIV)$/.test(node.nodeName);
+        if (isLine) lines.push([]);
+        if (node && node.childNodes.length) Array.prototype.forEach.call(node.childNodes, read);
+        else if (node && /[^\s─]/.test(node.textContent)) lines[lines.length - 1].push(node.textContent.replace(/\s+/g, ' ').trim());
+        if (isLine) lines.push([]);
+    }(box));
+    lines = lines.filter(function (line) { return line.length; }).map(function (line) { return line.join(', '); });
+    while (said < lines.length && (!said || length + lines[said].length < SAID_AT_MOST - 20)) length += lines[said++].length + 2;
+    return lines.slice(0, said).join(', ').replace(', (', ' (').replace(/:, /g, ': ').replace(/, :/g, ':')
+        + (said < lines.length ? ' and ' + (lines.length - said) + ' more' : '');
+}
+
+/** + and - zoom around the value the keyboard is at; without one + goes to the value nearest to the middle, or a chart with
+ *  few would show none, and - widens both ends. Shift with an arrow moves the part shown by a quarter of its width; 0 shows
+ *  all of it. As the wheel does, but never to fewer than two values. */
+function zoomByKey(chart, keys, key, step) {
+    var zoom = chart.getModel().getComponent('dataZoom', 0);
+    if (!zoom) return null;
+    var share = zoom.getPercentRange(), ends = zoom.getValueRange(), width = share[1] - share[0], within = { place: -Infinity };
+    var isAt = function () { return !!keys.at && keys.at.place >= ends[0] && keys.at.place <= ends[1]; };
+    var by = step ? 1 : key === '0' ? Infinity : /[+=]/.test(key) ? 0.7 : 1 / 0.7, to = Math.min(100, width * by);
+    var around = isAt() ? keys.at : by < 1 ? valueNearest(chart, (ends[0] + ends[1]) / 2) : null;
+    var from = step ? share[0] + step * width / 4 : share[0] + (width - to) * (around && ends[1] > ends[0] ? (around.place - ends[0]) / (ends[1] - ends[0]) : 0.5);
+    from = Math.max(0, Math.min(100 - to, from));
+    for (var places = 0; by < 1 && places < 4 && within; places++) within = nextValue(chart, within, 1);
+    if (within && (from !== share[0] || to !== width)) {
+        chart.dispatchAction({ type: 'dataZoom', batch: [{ dataZoomIndex: 0, start: from, end: from + to }] });
+    }
+    ends = zoom.getValueRange();
+    if (keys.open && isAt()) pointAtValue(chart, keys.at); else leaveChart(chart, keys);
+    return rangeInWords(chart);
+}
+
+/** A place on a chart's axis, in words: its name, or its time as the hover boxes write it. */
+function placeInWords(chart, value) {
+    var time = chart.__wirTimeAxis;
+    if (!time) return valueAxis(chart).scale.getLabel({ value: Math.round(value) });
+    var instant = time.time(value);
+    return time === ELAPSED_ON_AXIS || timeDisplayMode === 'timer' ? formatElapsed(instant - getTestStart(), 0) : formatTime(new Date(instant));
+}
+
+/** Up and Down go over the legend's entries, a long legend turning its pages; Enter or Space switches the one named. */
+function legendByKey(chart, keys, key) {
+    var legend = chart.getModel().getComponent('legend', 0), move = { ArrowUp: -1, ArrowDown: 1 }[key];
+    var names = legend ? legend.getData().map(function (entry) { return entry.get('name'); }) : [];
+    if (!names.length || !move && !((key === 'Enter' || key === ' ') && keys.entry !== null)) return null;
+    leaveChart(chart, keys);
+    if (move) {
+        var at = names.indexOf(keys.entry);
+        keys.entry = names[at < 0 ? (move > 0 ? 0 : names.length - 1) : Math.max(0, Math.min(names.length - 1, at + move))];
+        chart.dispatchAction({ type: 'legendScroll', scrollDataIndex: names.indexOf(keys.entry) });
+    } else {
+        /* never a toggle: a linked chart would flip its own state, which need not be this one's */
+        chart.dispatchAction({ type: legend.isSelected(keys.entry) ? 'legendUnSelect' : 'legendSelect', name: keys.entry });
+    }
+    var shown = legend.isSelected(keys.entry);
+    if (shown) chart.dispatchAction({ type: 'highlight', seriesName: keys.entry });
+    return keys.entry + ': ' + (shown ? 'shown, Enter hides it' : 'hidden, Enter shows it');
+}
+
+/** Closes what the keyboard opened on a chart; the next value goes on from where it was. */
+function leaveChart(chart, keys) {
+    keys.open = false;
+    chart.dispatchAction({ type: 'hideTip' });
+    chart.dispatchAction({ type: 'updateAxisPointer', currTrigger: 'leave' });
+    chart.dispatchAction({ type: 'downplay' });
+}
+
+/* ============================================================
+ *  Save a chart as a picture: Save PNG and Save SVG on its card
+ * ============================================================ */
+
+/* The two are buttons of the card and not icons in the chart: ECharts' own icon saves every chart linked with this one
+   in one picture, the Timeline's nine on 2,446 by 9,600 pixels (F-328), and no key reaches what is drawn on a canvas. */
+
+/** The chart on the card this button stands on; null, and said so, when none is drawn there. */
+function chartToSave(btn) {
+    var el = btn.closest('.report-section').querySelector('.chart-container');
+    var chart = el && echarts.getInstanceByDom(el);
+    if (!chart) showToast('There is no chart to save');
+    return chart || null;
+}
+
+/** That chart alone, at twice its size. A chart is transparent on screen, and a transparent picture of light text is
+ *  unreadable wherever it is pasted: it is painted on the card it sat on. */
+function saveChartPng(btn) {
+    var chart = chartToSave(btn);
+    if (chart) savePicture(chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: chartPaperColor(chart.getDom()) }), 'echarts.png');
+}
+
+function saveChartSvg(btn) {
+    exportChartAsSvg(chartToSave(btn));
+}
+
+function savePicture(url, name) {
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
 }
 
 /* Export ONE chart as a true SVG. The charts use the canvas renderer (getDataURL svg would
@@ -4256,7 +4674,7 @@ function exportChartAsSvg(chart) {
     var tmp = null, svgChart = null;
     try {
         var opt = chart.getOption();
-        /* As the PNG does (getToolbox): a dark chart's SVG carries the card it sat on. */
+        /* As the PNG does (saveChartPng): a dark chart's SVG carries the card it sat on. */
         if (isDarkTheme()) opt.backgroundColor = chartPaperColor(chart.getDom());
         var w = chart.getWidth() || 800;
         var h = chart.getHeight() || 400;
@@ -4265,11 +4683,7 @@ function exportChartAsSvg(chart) {
         document.body.appendChild(tmp);
         svgChart = echarts.init(tmp, getChartTheme(), { renderer: 'svg' });
         svgChart.setOption(opt);
-        var url = svgChart.getDataURL({ type: 'svg' });
-        var a = document.createElement('a');
-        a.href = url;
-        a.download = 'chart.svg';
-        a.click();
+        savePicture(svgChart.getDataURL({ type: 'svg' }), 'chart.svg');
     } catch (e) {
         if (typeof showToast === 'function') showToast('SVG export not supported for this chart');
     } finally {
@@ -4294,6 +4708,7 @@ function toggleFullscreen(btn) {
     var entering = !section.classList.contains('chart-fullscreen');
     section.classList.toggle('chart-fullscreen', entering);
     btn.textContent = entering ? 'Exit Fullscreen' : 'Fullscreen';
+    nameButtonsOf(section);
     Array.prototype.forEach.call(chartEls, function (el) {
         if (entering) {
             el.setAttribute('data-wir-height', el.style.height || '');
@@ -4510,11 +4925,30 @@ function initChartDragDropForContainer(containerId, layoutName) {
         } else {
             container.insertBefore(draggedChart, target.nextSibling);
         }
-
-        saveChartLayoutFor(container, layoutName);
-        /* Resize all charts after reorder */
-        setTimeout(function () { chartInstances.forEach(function (c) { c.resize(); }); }, 100);
+        keepChartOrder(container, layoutName);
     });
+
+    /* The same with the keyboard (F-286): Up and Down on the ☰ */
+    onKeys(container, function (e) {
+        var step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+        if (!step || e.altKey || !e.target.matches('.chart-drag-handle')) return;
+        e.preventDefault();
+        var shown = function () { return Array.prototype.slice.call(container.querySelectorAll('.timeline-chart-section:not(.chart-hidden)')); };
+        var section = e.target.closest('.timeline-chart-section'), next = shown()[shown().indexOf(section) + step];
+        if (next) {
+            /* the neighbour goes round it: a section that is moved loses the keyboard, and its charts' boxes */
+            container.insertBefore(next, step > 0 ? section : section.nextSibling);
+            section.scrollIntoView({ block: 'nearest' });
+            keepChartOrder(container, layoutName);
+        }
+        sayAloud(headingText(section) + ': ' + (shown().indexOf(section) + 1) + ' of ' + shown().length);
+    });
+}
+
+function keepChartOrder(container, layoutName) {
+    saveChartLayoutFor(container, layoutName);
+    /* Resize all charts after reorder */
+    setTimeout(function () { chartInstances.forEach(function (c) { c.resize(); }); }, 100);
 }
 
 /* Chart order and visibility, remembered for this report */
@@ -4853,6 +5287,8 @@ function toggleTransactionChildrenVisibility(on) {
     filterLabels.forEach(function (label) {
         label.style.display = showTransactionChildren ? '' : 'none';
     });
+    var chips = document.getElementById('samplerFilterList');
+    if (chips) keepTabStop(chips, CHIP_CONTROLS);
 
     /* The error tables are not collapsed with them: their rows are the failed requests, transaction
        children included, and no transaction's own row stands for them there (E3). */
@@ -4959,6 +5395,59 @@ function openRequestRow(name) {
     row.scrollIntoView({ block: 'center' });
 }
 
+/* The i beside a request's name or a heading says its title to the mouse, and to the keyboard while it is on it (F-262).
+   A press keeps it open, the first one on a note the keyboard has opened too, until the next press or Escape. */
+var NOTE_ICON = '.sampler-note-icon, .info-icon';
+
+function toggleNote(icon) {
+    if (!icon.__wirWhileFocused) icon.classList.toggle('expanded');
+    icon.__wirWhileFocused = false;
+    keepNoteInside(icon);
+}
+
+function closeNote(icon) {
+    icon.__wirWhileFocused = false;
+    icon.classList.remove('expanded');
+}
+
+/** A note stands beside its i, and runs left from the edge of the window, or of the table that scrolls, where it would pass
+ *  it (report.css). */
+function keepNoteInside(icon) {
+    var table = icon.closest('.table-wrapper'), at = icon.getBoundingClientRect();
+    var room = table ? table.getBoundingClientRect() : { left: 0, right: document.documentElement.clientWidth };
+    var width = Math.min(300, room.right - room.left - 16), past = at.left + 24 + width > room.right - 8;
+    icon.classList.toggle('note-runs-left', past);
+    icon.style.setProperty('--note-right', at.right - room.right + 8 + 'px');
+    icon.style.setProperty('--note-width', width + 'px');
+}
+
+function initNoteIcons() {
+    watchTheFocus();
+    document.addEventListener('mouseover', function (e) { if (e.target.matches(NOTE_ICON)) keepNoteInside(e.target); });
+    document.addEventListener('focusin', function (e) {
+        var icon = e.target;
+        if (!icon.matches(NOTE_ICON) || focusByMouse || icon.classList.contains('expanded')) return;
+        icon.__wirWhileFocused = true;
+        icon.classList.add('expanded');
+        keepNoteInside(icon);
+    });
+    document.addEventListener('focusout', function (e) {
+        if (e.target.__wirWhileFocused) closeNote(e.target);
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && e.target.matches(NOTE_ICON)) closeNote(e.target);
+    });
+}
+
+/* The ▼ in a row that opens what belongs to it, on Requests and on Error Details. A click anywhere on the row does the same
+   (its onclick), so a press on the ▼ is that click. The name beside it is no button: the text in one cannot be marked. */
+var ROW_OPENER = '.wir-row-open';
+
+function sayRowOpen(row, open) {
+    var opener = row.querySelector(ROW_OPENER);
+    if (opener) opener.setAttribute('aria-expanded', String(open));
+}
+
 function toggleSamplerDetail(row) {
     if (!row || !globalChartData) return;
 
@@ -4973,11 +5462,13 @@ function toggleSamplerDetail(row) {
         disposeDetailRowCharts(existingDetail);
         existingDetail.remove();
         row.classList.remove('sampler-expanded');
+        sayRowOpen(row, false);
         updateDetailChartToolbarButtons();
         return;
     }
 
     row.classList.add('sampler-expanded');
+    sayRowOpen(row, true);
 
     var chartKeys = getDetailChartConfig();
     var detailRow = buildSamplerDetailRow(row, samplerName, chartKeys);
@@ -5489,6 +5980,7 @@ function toggleErrorDetail(row) {
     var existingDetail = row.nextElementSibling;
     if (existingDetail && existingDetail.classList.contains('error-detail-row')) {
         existingDetail.remove();
+        sayRowOpen(row, false);
         return;
     }
 
@@ -5496,6 +5988,7 @@ function toggleErrorDetail(row) {
     if (!errorRecords || !errorRecords[idx]) return;
 
     var er = errorRecords[idx];
+    sayRowOpen(row, true);
 
     var detailRow = document.createElement('tr');
     detailRow.className = 'error-detail-row';
@@ -7215,6 +7708,7 @@ function swallowHeldKey() {
  * ============================================================ */
 
 var MIN_COL_WIDTH = 56;
+var COL_WIDTH_STEP = 16;   /* a key's */
 var MAX_AUTOFIT_WIDTH = 800;
 var RESIZABLE_TABLES = ['samplerTable', 'comparisonTable', 'errorSummaryTable', 'errorDetailsTable'];
 var colResizeState = null;
@@ -7234,6 +7728,15 @@ function initColumnResizeForTable(tableId) {
     for (var i = 0; i < headers.length; i++) {
         addColumnResizeHandle(table, headers[i]);
     }
+    onColumnKeys(table, true, function (th, step) {
+        freezeColumnWidths(table);
+        var width = Math.max(MIN_COL_WIDTH, Math.round(th.getBoundingClientRect().width) + step * COL_WIDTH_STEP);
+        setColumnWidth(th, width);
+        syncTableWidth(table);
+        saveColumnWidths(tableId);
+        updateResetWidthsBtn(tableId);
+        return width + ' px wide';
+    });
     restoreColumnWidths(tableId);
 }
 
@@ -7568,9 +8071,33 @@ function initColumnDragDropForTable(tableId, orderName) {
         })(i);
     }
 
+    /* Alt with the arrow keys on a heading moves its column over the next one shown */
+    onColumnKeys(table, false, function (th, step) {
+        var to = th;
+        do to = step > 0 ? to.nextElementSibling : to.previousElementSibling; while (to && to.style.display === 'none');
+        if (to && to.getAttribute('draggable')) {
+            reorderColumns(table, th.cellIndex, to.cellIndex, orderName);
+            th.querySelector('.wir-sort-btn').focus();   /* a cell that is moved loses the keyboard */
+        }
+        var shown = Array.prototype.filter.call(table.tHead.rows[0].cells, function (h) { return h.getAttribute('draggable') && h.style.display !== 'none'; });
+        return 'column ' + (shown.indexOf(th) + 1) + ' of ' + shown.length;
+    });
+
     if (savedOrder && Array.isArray(savedOrder)) {
         applyColumnOrder(table, savedOrder);
     }
+}
+
+/* A heading's keys are those of JMeter's own tables (Java's JTable, F-286): Alt with Left and Right moves the column, and
+   with Shift as well makes it narrower or wider. `act` does it and says where the column is now. */
+function onColumnKeys(table, shift, act) {
+    onKeys(table.tHead, function (e) {
+        var step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+        if (!step || !e.altKey || e.shiftKey !== shift || !e.target.matches('.wir-sort-btn')) return;
+        e.preventDefault();   /* Alt+Left is the browser's Back */
+        var name = e.target.textContent.trim();
+        sayAloud(name + ': ' + act(e.target.closest('th'), step));
+    });
 }
 
 function reorderColumns(table, fromIdx, toIdx, orderName) {
@@ -7881,7 +8408,6 @@ function initCompareRTChart(data) {
     var maxElapsed = getCompareElapsedMax(data);
 
     chart.setOption({
-        toolbox: getToolbox(chart),
         tooltip: { trigger: 'axis', axisPointer: { type: 'cross' }, formatter: compareTooltipFormatter },
         legend: { data: series.map(function (s) { return s.name; }), bottom: 10, type: 'scroll', formatter: truncateLegendName, tooltip: legendNameTooltip() },
         grid: { left: 60, right: 30, top: 40, bottom: 90 },
@@ -7914,7 +8440,6 @@ function initCompareTPChart(data) {
     var maxElapsed = getCompareElapsedMax(data);
 
     chart.setOption({
-        toolbox: getToolbox(chart),
         tooltip: { trigger: 'axis', axisPointer: { type: 'cross' }, formatter: compareTpTooltipFormatter },
         legend: { data: series.map(function (s) { return s.name; }), bottom: 10, type: 'scroll', formatter: truncateLegendName, tooltip: legendNameTooltip() },
         grid: { left: 60, right: 30, top: 40, bottom: 90 },
@@ -8300,6 +8825,8 @@ document.addEventListener('DOMContentLoaded', function () {
     initColumnResize();
     initChartDragDrop();
     restoreChartLayout();
+    nameChartButtons();
+    initNoteIcons();
 
     // Close the filter bar's menu on an outside click (a table's Columns menu closes itself, WIR.table)
     document.addEventListener('click', function (e) {
@@ -9326,6 +9853,7 @@ WIR.table = (function () {
             var tr = btn.closest('tr');
             if (tr) hide(id, tr.hasAttribute('data-key') ? tr.getAttribute('data-key') : spec.key(tr));
         }, true);
+        oneTabStop(table.tBodies[0], ROW_OPENER);
         return t;
     }
 
@@ -9342,6 +9870,8 @@ WIR.table = (function () {
             btn.id = id + '-sort-' + col;
             /* Over the button the header's own title (what the column is) would not show */
             btn.title = (th.title ? th.title + '\n' : '') + 'Sort by ' + c.label;
+            btn.setAttribute('aria-keyshortcuts', (th.getAttribute('draggable') ? 'Alt+ArrowLeft Alt+ArrowRight ' : '')
+                + 'Alt+Shift+ArrowLeft Alt+Shift+ArrowRight');
             /* the header's content moves into the button; a column-resize handle stays the header's own */
             Array.prototype.slice.call(th.childNodes).forEach(function (n) {
                 if (!(n.classList && n.classList.contains('col-resize-handle'))) btn.appendChild(n);
@@ -9471,6 +10001,7 @@ WIR.table = (function () {
         });
         tbody.appendChild(frag);
         tbody.appendChild(hidden);
+        keepTabStop(tbody, ROW_OPENER);
         if (t.spec.after) t.spec.after(v);
         finish(id);
         return v;
@@ -17115,7 +17646,8 @@ WIR.asserts = (function () {
                 return;
             }
             if (!badge) {
-                badge = document.createElement('span');
+                badge = document.createElement('button');
+                badge.type = 'button';
                 badge.className = 'assert-badge-mini';
                 cell.insertBefore(badge, cell.querySelector('.sampler-name-text'));
             }
@@ -21710,10 +22242,10 @@ WIR.serverKpis = (function () {
                 + '<div class="wir-server-panel"><div class="wir-panel-head">'
                 + '<div class="wir-panel-title">Value over time</div>' + granularitySelectHtml(k, row.key)
                 + '</div>'
-                + '<div class="wir-server-chart" id="' + esc(chartDomId(row.key)) + '"></div>'
+                + '<div class="wir-server-chart" id="' + esc(chartDomId(row.key)) + '" data-chart-title="' + esc(naming.name + ', Value over time') + '"></div>'
                 + '<div class="wir-server-legend" id="' + esc(legendDomId(row.key)) + '"></div></div>'
                 + '<div class="wir-server-panel"><div class="wir-panel-title">Per instance</div>'
-                + '<div class="wir-instance-chart" id="' + esc(instanceChartDomId(row.key)) + '"></div></div>'
+                + '<div class="wir-instance-chart" id="' + esc(instanceChartDomId(row.key)) + '" data-chart-title="' + esc(naming.name + ', Per instance') + '"></div></div>'
                 + '</div>'
                 + seriesNote(k, series, v)
                 + '</td></tr>';
@@ -22721,8 +23253,8 @@ WIR.serverKpis = (function () {
         drawDragHandles(chart, k);
         var legendEl = document.getElementById(legendDomId(k.key));
         if (legendEl) {
-            legendEl.innerHTML = legendHtml(k.key, seriesComponent(series, k), instanceLabels,
-                drawn.map(function (d) { return d.lineStyle.color; }));
+            fillKeepingFocus(legendEl, legendHtml(k.key, seriesComponent(series, k), instanceLabels,
+                drawn.map(function (d) { return d.lineStyle.color; })));
         }
         /* The server charts are linked (serverChartGroup), so a line hidden on one is hidden on every
            open chart naming an instance alike: each legend follows its own chart, whichever chart
@@ -22750,42 +23282,26 @@ WIR.serverKpis = (function () {
         return selected;
     }
 
-    /* After a legend action reached this chart, its own or a linked chart's: say on its legend what
-       it now draws. */
+    /* After a legend action reached this chart, its own or a linked chart's, from the legend's button or from the chart's
+       keys: keep what it now draws, and say it on its legend. */
     function syncLegend(key, chart, names) {
         if (!chart || chart.isDisposed()) return;
         var legend = (chart.getOption().legend || [])[0] || {};
         var selected = legend.selected || {};
-        var hidden = Object.create(null);
-        names.forEach(function (n) { if (selected[n] === false) hidden[n] = true; });
+        names.forEach(function (n) { if (selected[n] === false) hiddenNames[n] = true; else delete hiddenNames[n]; });
         var box = document.getElementById(legendDomId(key));
         if (!box) return;
         names.forEach(function (n, i) {
             var item = box.children[i];
             if (!item) return;
-            item.classList.toggle('wir-legend-off', !!hidden[n]);
+            item.classList.toggle('wir-legend-off', !!hiddenNames[n]);
             var btn = item.querySelector('.wir-legend-name');
-            if (btn) btn.setAttribute('aria-pressed', hidden[n] ? 'false' : 'true');
+            if (btn) btn.setAttribute('aria-pressed', hiddenNames[n] ? 'false' : 'true');
         });
     }
 
     function legendDomId(key) {
         return 'serverLegend-' + key;
-    }
-
-    /* Slide an open picker sideways until it is inside the card that scrolls (or the page): from a
-       dot near either end of a wide legend it ran past the card's edge, which clips it. */
-    function keepPickerInside(popup, box) {
-        if (!popup || !popup.getBoundingClientRect) return;
-        popup.style.left = '0px';
-        popup.style.right = 'auto';
-        var r = popup.getBoundingClientRect();
-        var b = box ? box.getBoundingClientRect()
-            : { left: 0, right: document.documentElement.clientWidth };
-        var shift = 0;
-        if (r.right > b.right - 4) shift = b.right - 4 - r.right;
-        if (r.left + shift < b.left + 4) shift = b.left + 4 - r.left;
-        popup.style.left = shift + 'px';
     }
 
     function legendDotId(key, i) {
@@ -28673,6 +29189,7 @@ WIR.serverKpis = (function () {
            all (SF38). */
         var type = componentOf(dialog.component).type;
         var metric = (type && hasOwn(type.metrics, dialog.focus) ? type.metrics[dialog.focus] : null) || {};
+        el.setAttribute('data-chart-title', metric.label || dialog.focus);
         chart.setOption({
             backgroundColor: 'transparent',
             grid: { left: 40, right: 8, top: 8, bottom: 20 },
@@ -29299,15 +29816,12 @@ WIR.serverKpis = (function () {
         /** A legend entry's name (by its dot's id): shows or hides that line, as the canvas legend
          *  did. A select or an unselect, never a toggle: the link passes the action to every other
          *  chart, and a toggle there flipped each chart's own state, which need not be this one's.
-         *  Every legend follows through syncLegend. */
+         *  Every legend, and the names kept, follow through syncLegend. */
         toggleInstance: function (id) {
             var entry = hasOwn(legendEntries, id) ? legendEntries[id] : null;
             var chart = entry ? charts[entry.key] : null;
             if (!chart || chart.isDisposed()) return;
-            var hide = !hiddenNames[entry.name];
-            if (hide) hiddenNames[entry.name] = true;
-            else delete hiddenNames[entry.name];
-            chart.dispatchAction({ type: hide ? 'legendUnSelect' : 'legendSelect', name: entry.name });
+            chart.dispatchAction({ type: hiddenNames[entry.name] ? 'legendSelect' : 'legendUnSelect', name: entry.name });
         },
 
         /** Called by switchTab once the tab is shown and its charts resized (R3-4). */

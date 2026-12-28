@@ -1130,7 +1130,7 @@ test.describe('SF37: rule lines in every theme (client half)', () => {
     await expect.poll(seriesColors).toContain('#6b7bff');
   });
 
-  test('[R] SF37: a dark chart\'s PNG and SVG exports paint the card it sat on; a light one\'s PNG paints nothing', async ({ page }) => {
+  test('[R] SF37: a dark chart\'s PNG and SVG exports paint the card it sat on; a light one\'s PNG is on white', async ({ page }) => {
     // Dark charts are transparent on screen, so an export without a background is light text on
     // nothing wherever it is pasted. Removing both background lines left every spec green.
     await openThemedTimeline(page, 'p95', { dark: true });
@@ -1143,13 +1143,17 @@ test.describe('SF37: rule lines in every theme (client half)', () => {
         const c = getComputedStyle(n).backgroundColor;
         if (c && c !== 'transparent' && !/,\s*0\)$/.test(c)) paper = c;
       }
-      const png = chart.getOption().toolbox[0].feature.saveAsImage;
+      const card = el.closest('.report-section')!;
+      const press = (text: string) => (Array.from(card.querySelectorAll('button')).find((b) => b.textContent === text) as HTMLElement).click();
+      let png: string | null = null;
+      const draw = chart.getDataURL;
+      chart.getDataURL = (how: any) => { png = String(how.backgroundColor); return 'data:,'; };
       let href: string | null = null;
       const click = HTMLAnchorElement.prototype.click;
       HTMLAnchorElement.prototype.click = function () { href = (this as HTMLAnchorElement).href; };
-      try { (window as any).exportChartAsSvg(chart); } finally { HTMLAnchorElement.prototype.click = click; }
+      try { press('Save PNG'); press('Save SVG'); } finally { HTMLAnchorElement.prototype.click = click; chart.getDataURL = draw; }
       const svg = href ? decodeURIComponent(String(href).replace(/^data:image\/svg\+xml;charset=utf-8,/i, '')) : '';
-      return { paper, png: png.backgroundColor === undefined ? null : String(png.backgroundColor), svg };
+      return { paper, png, svg };
     });
     const dark = await exported();
     expect(dark.paper, 'a dark card under the chart').not.toBeNull();
@@ -1160,7 +1164,7 @@ test.describe('SF37: rule lines in every theme (client half)', () => {
     await page.evaluate(() => (window as any).toggleDarkMode());
     await page.waitForTimeout(500);
     const light = await exported();
-    expect(light.png, 'a light export keeps ECharts\' own white').toBeNull();
+    expect(light.png, 'a light card is white').toBe('rgb(255, 255, 255)');
   });
 });
 

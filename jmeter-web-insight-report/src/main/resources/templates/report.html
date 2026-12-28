@@ -332,7 +332,9 @@
             <section class="report-section">
                 <div class="chart-section-header">
                     <h2>Response Time Over Time</h2>
-                    <div>
+                    <div class="chart-header-actions">
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -378,10 +380,12 @@
             <div id="timelineChartContainer">
             <section class="report-section timeline-chart-section" data-chart-id="response-time-chart">
                 <div class="chart-section-header">
-                    <span class="chart-drag-handle" title="Drag to reorder">&#9776;</span>
+                    <span class="chart-drag-handle" role="application" aria-roledescription="handle" tabindex="0" title="Drag to reorder, or press the up and down keys">&#9776;</span>
                     <h2>Response Time Over Time</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -390,10 +394,12 @@
 
             <section class="report-section timeline-chart-section" data-chart-id="throughput-chart">
                 <div class="chart-section-header">
-                    <span class="chart-drag-handle" title="Drag to reorder">&#9776;</span>
+                    <span class="chart-drag-handle" role="application" aria-roledescription="handle" tabindex="0" title="Drag to reorder, or press the up and down keys">&#9776;</span>
                     <h2>Throughput Over Time</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -402,10 +408,12 @@
 
             <section class="report-section timeline-chart-section" data-chart-id="error-rate-chart">
                 <div class="chart-section-header">
-                    <span class="chart-drag-handle" title="Drag to reorder">&#9776;</span>
+                    <span class="chart-drag-handle" role="application" aria-roledescription="handle" tabindex="0" title="Drag to reorder, or press the up and down keys">&#9776;</span>
                     <h2>Error Rate Over Time</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -414,10 +422,12 @@
 
             <section class="report-section timeline-chart-section" data-chart-id="bytes-throughput-chart">
                 <div class="chart-section-header">
-                    <span class="chart-drag-handle" title="Drag to reorder">&#9776;</span>
+                    <span class="chart-drag-handle" role="application" aria-roledescription="handle" tabindex="0" title="Drag to reorder, or press the up and down keys">&#9776;</span>
                     <h2>Bytes Throughput Over Time</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -426,10 +436,12 @@
 
             <section class="report-section timeline-chart-section" data-chart-id="connect-latency-chart">
                 <div class="chart-section-header">
-                    <span class="chart-drag-handle" title="Drag to reorder">&#9776;</span>
+                    <span class="chart-drag-handle" role="application" aria-roledescription="handle" tabindex="0" title="Drag to reorder, or press the up and down keys">&#9776;</span>
                     <h2>Connect Time vs Latency vs Processing</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -438,10 +450,12 @@
 
             <section class="report-section timeline-chart-section" data-chart-id="response-codes-chart">
                 <div class="chart-section-header">
-                    <span class="chart-drag-handle" title="Drag to reorder">&#9776;</span>
+                    <span class="chart-drag-handle" role="application" aria-roledescription="handle" tabindex="0" title="Drag to reorder, or press the up and down keys">&#9776;</span>
                     <h2>Response Codes Over Time</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -450,10 +464,12 @@
 
             <section class="report-section timeline-chart-section" data-chart-id="percentile-bar-chart">
                 <div class="chart-section-header">
-                    <span class="chart-drag-handle" title="Drag to reorder">&#9776;</span>
+                    <span class="chart-drag-handle" role="application" aria-roledescription="handle" tabindex="0" title="Drag to reorder, or press the up and down keys">&#9776;</span>
                     <h2>Response Time Percentiles Comparison</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -462,10 +478,12 @@
 
             <section class="report-section timeline-chart-section" data-chart-id="scatter-chart">
                 <div class="chart-section-header">
-                    <span class="chart-drag-handle" title="Drag to reorder">&#9776;</span>
+                    <span class="chart-drag-handle" role="application" aria-roledescription="handle" tabindex="0" title="Drag to reorder, or press the up and down keys">&#9776;</span>
                     <h2>Response Time Scatter Plot</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -474,10 +492,12 @@
 
             <section class="report-section timeline-chart-section" data-chart-id="heatmap-chart">
                 <div class="chart-section-header">
-                    <span class="chart-drag-handle" title="Drag to reorder">&#9776;</span>
+                    <span class="chart-drag-handle" role="application" aria-roledescription="handle" tabindex="0" title="Drag to reorder, or press the up and down keys">&#9776;</span>
                     <h2>Response Time Heatmap</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -502,7 +522,7 @@
                     <button class="column-toggle-btn" id="removeDetailChartBtn" onclick="removeLastDetailSlotGlobal()" style="display:none;">&times; Remove Chart</button>
                 </div>
                 </div>
-                <div class="table-wrapper">
+                <div class="table-wrapper sized-on-paper">
                     <table class="stats-table" id="samplerTable">
                         <thead>
                             <tr>
@@ -530,17 +550,18 @@
                                 style="cursor:pointer;" onclick="toggleSamplerDetail(this)">
                                 <td class="sampler-name-td" th:title="${stat.samplerName}">
                                     <div class="sampler-name-cell">
-                                        <span class="sampler-expand-icon" title="Click to expand charts">&#9660;</span>
-                                        <span class="assert-badge-mini"
+                                        <button type="button" class="wir-row-open sampler-expand-icon" tabindex="-1" aria-expanded="false" title="Click to expand charts"
+                                              th:aria-label="${'Charts of ' + stat.samplerName}">&#9660;</button>
+                                        <button type="button" class="assert-badge-mini"
                                               th:if="${assertResults != null and assertResults.containsKey(stat.samplerName)}"
                                               th:classappend="'assert-badge-' + ${assertResults.get(stat.samplerName).overallStatus.name().toLowerCase()}"
-                                              th:text="${assertResults.get(stat.samplerName).overallStatus.name()}">PASS</span>
+                                              th:text="${assertResults.get(stat.samplerName).overallStatus.name()}">PASS</button>
                                         <span th:if="${stat.transactionController}" class="tc-icon" th:title="${words['transactionController']}">&#9654;</span>
                                         <span class="sampler-name-text" th:text="${stat.samplerName}" th:title="${stat.samplerName}">Sampler</span>
-                                        <span class="sampler-note-icon"
+                                        <button type="button" class="sampler-note-icon"
                                               th:if="${samplerNotes != null and samplerNotes.containsKey(stat.samplerName)}"
-                                              th:title="${samplerNotes.get(stat.samplerName)}"
-                                              onclick="event.stopPropagation();this.classList.toggle('expanded')">i</span>
+                                              th:title="${samplerNotes.get(stat.samplerName)}" th:aria-label="${samplerNotes.get(stat.samplerName)}"
+                                              onclick="event.stopPropagation();toggleNote(this)">i</button>
                                         <button type="button" class="wir-row-hide" title="Hide this row" aria-label="Hide this row">&times;</button>
                                     </div>
                                 </td>
@@ -585,14 +606,14 @@
             <!-- Error breakdown charts -->
             <section class="report-section timeline-chart-section" data-chart-id="error-breakdown" th:if="${errorSummaries != null and !errorSummaries.isEmpty()}">
                 <div class="chart-section-header">
-                    <span class="chart-drag-handle" title="Drag to reorder">&#9776;</span>
+                    <span class="chart-drag-handle" role="application" aria-roledescription="handle" tabindex="0" title="Drag to reorder, or press the up and down keys">&#9776;</span>
                     <h2>Error Breakdown</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleErrorChartVisibility(this)" title="Hide chart">Hide</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px;">
+                <div class="error-breakdown-charts">
                     <div>
                         <h3 style="font-size: 0.9rem; margin-bottom: 8px; color: var(--color-text-secondary);">By Response Code</h3>
                         <div id="error-by-type-chart" style="width: 100%; height: 300px;"></div>
@@ -607,10 +628,12 @@
             <!-- Error timeline -->
             <section class="report-section timeline-chart-section" data-chart-id="error-timeline" th:if="${errorSummaries != null and !errorSummaries.isEmpty()}">
                 <div class="chart-section-header">
-                    <span class="chart-drag-handle" title="Drag to reorder">&#9776;</span>
+                    <span class="chart-drag-handle" role="application" aria-roledescription="handle" tabindex="0" title="Drag to reorder, or press the up and down keys">&#9776;</span>
                     <h2>Error Timeline</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleErrorChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -697,7 +720,8 @@
                                     <td th:unless="${er.messageMeaningless}"
                                         th:text="${er.responseMessage}" th:title="${er.responseMessage}">Error</td>
                                     <td th:text="${er.threadName}" th:title="${er.threadName}">Thread</td>
-                                    <td style="text-align:center;cursor:pointer;color:var(--color-text-secondary);">&#9660;</td>
+                                    <td style="text-align:center;"><button type="button" class="wir-row-open" tabindex="-1" aria-expanded="false"
+                                        th:aria-label="${'Details of ' + er.samplerName + ', ' + #dates.format(new java.util.Date(er.timestamp), 'HH:mm:ss.SSS')}">&#9660;</button></td>
                                     <td><button type="button" class="wir-row-hide" title="Hide this row" aria-label="Hide this row">&times;</button></td>
                                 </tr>
                             </tbody>
@@ -721,10 +745,12 @@
             <div id="compareChartContainer">
             <section class="report-section timeline-chart-section" data-chart-id="compare-rt-chart">
                 <div class="chart-section-header">
-                    <span class="chart-drag-handle" title="Drag to reorder">&#9776;</span>
+                    <span class="chart-drag-handle" role="application" aria-roledescription="handle" tabindex="0" title="Drag to reorder, or press the up and down keys">&#9776;</span>
                     <h2>Response Time Comparison</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleCompareChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -733,10 +759,12 @@
 
             <section class="report-section timeline-chart-section" data-chart-id="compare-tp-chart">
                 <div class="chart-section-header">
-                    <span class="chart-drag-handle" title="Drag to reorder">&#9776;</span>
+                    <span class="chart-drag-handle" role="application" aria-roledescription="handle" tabindex="0" title="Drag to reorder, or press the up and down keys">&#9776;</span>
                     <h2>Throughput Comparison</h2>
                     <div class="chart-header-actions">
                         <button class="chart-hide-btn" onclick="toggleCompareChartVisibility(this)" title="Hide chart">Hide</button>
+                        <button class="chart-save-btn" onclick="saveChartPng(this)">Save PNG</button>
+                        <button class="chart-save-btn" onclick="saveChartSvg(this)">Save SVG</button>
                         <button class="chart-fullscreen-btn" onclick="toggleFullscreen(this)">Fullscreen</button>
                     </div>
                 </div>
@@ -745,7 +773,8 @@
             </div>
 
             <section class="report-section" id="comparison-thresholds-section" style="display:none;">
-                <h2>Regression Thresholds <span class="info-icon" th:title="${words['regressionThresholdsTitle']}">i</span></h2>
+                <h2>Regression Thresholds <button type="button" class="info-icon" th:title="${words['regressionThresholdsTitle']}"
+                    th:aria-label="${words['regressionThresholdsTitle']}" onclick="toggleNote(this)">i</button></h2>
                 <div class="threshold-controls">
                     <label>95% Line increase &gt; <input type="number" id="thP95" step="1" min="-1" style="width:60px;" /> %</label>
                     <label>Error rate increase &gt; <input type="number" id="thErrorRate" step="0.5" min="-1" style="width:60px;" /> %</label>
@@ -926,6 +955,9 @@
     <footer class="report-footer">
         <p th:text="|Generated by JMeter Web Insight Report ${pluginVersion}|">Generated by JMeter Web Insight Report</p>
     </footer>
+
+    <!-- What a key on a chart answers, read out, and what the keys do (report.js, "The keyboard on a chart") -->
+    <div id="chartHelp"><div id="chartSays" class="for-readers" aria-live="polite"></div></div>
 
     <!-- ECharts library: inlined for self-contained report -->
     <script th:if="${inlineEchartsJs != null and !inlineEchartsJs.isEmpty()}" th:utext="${inlineEchartsJs}"></script>

@@ -55,17 +55,19 @@ The time-series charts support:
 - **Legend truncation** — sampler names longer than 30 characters are cut to 27 and an ellipsis in chart legends; hover tooltip shows full name. An emoji or an accented letter at the cut is
   left out whole
 - **Hide/show charts** — hide individual charts via "Hide" button on any tab (Timeline, Errors, Compare); "Show N Hidden Charts" restores them
-- **Drag-and-drop reorder** — drag charts by grip handle to rearrange them on the Timeline, Errors and Compare tabs; the layout of each tab is [remembered for this report](#what-a-browser-remembers)
+- **Drag-and-drop reorder** — drag charts by grip handle to rearrange them on the Timeline, Errors and Compare tabs, or press the up and down keys on the handle; the layout of each tab is [remembered for this report](#what-a-browser-remembers)
 - **Cross-chart synchronization** — zoom one chart over time, and every other chart over time follows. Hover a line chart or
   the Response Codes bars, and the others of them show the same time; the heatmap, the scatter chart and the Error Timeline
   show a box only for the item under the mouse. The Percentiles Comparison and the Errors tab's Error Breakdown have no time
   axis: they stay as they are, and the comparison's own slider moves that chart alone
+- **Keys on every chart** — Tab to a chart, then the arrows for its values and its legend, + and - for the zoom; what the
+  hover box shows is read out by a screen reader ([the keys](Tutorial/03-Timeline-Tab.md#with-the-keyboard))
 - **Timer/Clock toggle** — switch between wall-clock time (14:30:50) and elapsed timer (1:20:15) on every chart with a time axis, the heatmap included. Adaptive precision: seconds shown when zoomed in, hidden for long tests. Time Range selector always shows full date+time.
 - **Smart Y-axis units** — response time axes auto-adapt: ms for fast responses, sec/min/hr for slow ones. Unit determined by the max value in the chart. Tooltips also show human-readable durations (e.g., `5m 50s` instead of `350000 ms`).
-- **PNG export** — the download arrow in the toolbox (top-right) of the Summary chart, the Timeline's charts, the Error
-  Timeline and the Compare tab's charts. The Error Breakdown charts and the charts of an opened Samplers or Server row
-  have no toolbox ([which charts have it](Tutorial/11-Export-Integration.md#chart-pngsvg-export))
-- **SVG export** — the button next to PNG, for vector graphics
+- **PNG export** — **Save PNG** on the card of the Summary chart, the Timeline's charts, the Error Timeline and the Compare
+  tab's charts saves that chart alone, at twice its size on screen. The Error Breakdown charts and the charts of an opened
+  Samplers or Server row have no such button ([which charts have it](Tutorial/11-Export-Integration.md#chart-pngsvg-export))
+- **SVG export** — **Save SVG**, the button next to it, for vector graphics
 - **CSV export** — every data table downloads the rows and columns it shows (see [Table CSV Export](#table-csv-export))
 - **Fullscreen** — expand any chart to full viewport
 - **Ramp-up marking** — semi-transparent overlay on the ramp-up period (when configured)
@@ -290,8 +292,8 @@ Full table with columns: Sampler, # Samples, Errors, Error %, Average, Median, 9
   its requests stay under it
 - **A transaction's ▸** — opens that one transaction in the table; Expand all / Collapse all are the filter bar's
   "Show transaction details" switch
-- **Drag-and-drop column reorder** — drag column headers to rearrange; the order is remembered for this report
-- **Column resize** — drag the divider on the right edge of any column header. Double-click a divider to fit the column to its widest value. Widths are remembered for this report and are keyed to the column, so they survive a reorder or a hide/show. Once any column has been resized a "Reset Widths" button appears in the toolbar to return every column to its automatic width. Also available on the error tables and the Compare table.
+- **Drag-and-drop column reorder** — drag column headers to rearrange, or press Alt with the left and right keys on a header; the order is remembered for this report
+- **Column resize** — drag the divider on the right edge of any column header. Double-click a divider to fit the column to its widest value. With the keyboard, Alt+Shift with the left and right keys on a header. Widths are remembered for this report and are keyed to the column, so they survive a reorder or a hide/show. Once any column has been resized a "Reset Widths" button appears in the toolbar to return every column to its automatic width. Also available on the error tables and the Compare table.
 - **Row hiding** — × on a row hides it and whatever is open under it; "Show N hidden" brings it back
 - **Assert badges** — PASS/WARN/FAIL text badge next to each sampler name, the worst verdict of
   the rules judging that sampler. Click it to list every rule that judged the row, with the

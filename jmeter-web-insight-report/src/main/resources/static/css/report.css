@@ -186,6 +186,18 @@ body {
     margin: 0 auto;
 }
 
+/* In a window too narrow for one of these rows it goes on in a second line: nothing is cut, and the page does not
+   scroll sideways (F-302). Where the row fits, wrap changes nothing. */
+.time-range-selector,
+.filter-btn-group,
+.chart-header-actions {
+    flex-wrap: wrap;
+}
+
+.filter-sampler-list label {
+    max-width: 100%;
+}
+
 .filter-sampler-list {
     display: flex;
     flex-wrap: wrap;
@@ -267,22 +279,34 @@ body {
     font-weight: 500;
 }
 
-.filter-sampler-list input[type="checkbox"] {
-    display: none;
-}
-
+/* A real check box drawn as the report's own: the keyboard and a screen reader have it, the mouse the whole chip */
 .sampler-checkbox-box {
+    appearance: none;
+    -webkit-appearance: none;
+    margin: 0;
     width: 16px;
     height: 16px;
     border: 2px solid var(--color-border);
     border-radius: 2px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    display: grid;
+    place-content: center;
     flex-shrink: 0;
     font-size: 11px;
+    line-height: 1;
     color: transparent;
+    cursor: pointer;
     transition: background 0.15s, border-color 0.15s;
+}
+
+.sampler-checkbox-box::before {
+    content: "\2713";
+}
+
+/* A name the chip cuts is whole while the keyboard is on the chip, as the mouse has its title */
+.filter-sampler-list label:focus-within .sampler-name {
+    max-width: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 label.checked .sampler-checkbox-box {
@@ -292,6 +316,7 @@ label.checked .sampler-checkbox-box {
 }
 
 .sampler-name {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 200px;
@@ -351,9 +376,11 @@ label.checked .sampler-checkbox-box {
 }
 
 .sampler-color-dot {
-    display: inline-block;
+    display: block;
     width: 12px;
     height: 12px;
+    padding: 0;
+    border: 0;
     border-radius: 50%;
     flex-shrink: 0;
     cursor: pointer;
@@ -388,6 +415,7 @@ label.checked .sampler-checkbox-box {
 .color-swatch {
     width: 22px;
     height: 22px;
+    padding: 0;
     border-radius: 4px;
     border: 2px solid transparent;
     cursor: pointer;
@@ -582,12 +610,32 @@ label.checked .sampler-checkbox-box {
     gap: 4px;
 }
 
+.wir-row-open {
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    cursor: pointer;
+    text-align: inherit;
+}
+
+.error-row-main .wir-row-open {
+    color: var(--color-text-secondary);
+}
+
 .sampler-name-cell .sampler-name-text {
     flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* The name a narrow column cuts is whole while the keyboard is on its row's ▼, as the mouse has its title */
+.wir-row-open:focus-visible ~ .sampler-name-text {
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .sampler-name-cell .sampler-expand-icon {
@@ -770,6 +818,39 @@ sup.delta-neutral { color: var(--color-text-secondary); }
    element it draws in with this attribute. */
 [_echarts_instance_] {
     isolation: isolate;
+}
+
+/* The chart the keyboard is on says its keys, or the entry of the legend it is at (data-keys); neither lies over a value being
+   read. */
+[data-keys] {
+    position: relative;
+}
+
+[data-keys]:focus-visible::after {
+    content: attr(data-keys);
+    position: absolute;
+    left: 65px;
+    right: 30px;
+    top: 6px;
+    z-index: 5;
+    padding: 2px 10px;
+    border-radius: 4px;
+    background: #1e293b;
+    color: #e2e8f0;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    text-align: center;
+    pointer-events: none;
+}
+
+/* Read out by a screen reader, seen by nobody. */
+.for-readers {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 /* The box itself (keepHoverBoxInChart): as high as its chart at the most, and then it scrolls; the wheel at the list's
@@ -980,6 +1061,8 @@ body > .wir-hover-box {
     justify-content: center;
     width: 16px;
     height: 16px;
+    padding: 0;
+    border: 0;
     border-radius: 50%;
     background: var(--color-primary, #3b82f6);
     color: #fff;
@@ -1065,7 +1148,7 @@ body > .wir-hover-box {
 .top-sampler-name {
     font-weight: 600;
     flex: 1;
-    min-width: 0;
+    min-width: 120px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1260,7 +1343,9 @@ tr.sampler-expanded .sampler-expand-icon {
 .assert-badge-mini {
     display: inline-block;
     padding: 2px 8px;
+    border: 0;
     border-radius: 4px;
+    font-family: inherit;
     font-size: 0.7rem;
     font-weight: 700;
     letter-spacing: 0.03em;
@@ -1296,6 +1381,8 @@ tr.sampler-expanded .sampler-expand-icon {
     justify-content: center;
     width: 16px;
     height: 16px;
+    padding: 0;
+    border: 0;
     border-radius: 50%;
     background: var(--badge-info-bg);
     color: var(--badge-info-text);
@@ -1309,7 +1396,8 @@ tr.sampler-expanded .sampler-expand-icon {
 }
 
 .sampler-note-icon:hover::after,
-.sampler-note-icon.expanded::after {
+.sampler-note-icon.expanded::after,
+.info-icon.expanded::after {
     content: attr(title);
     position: absolute;
     left: 24px;
@@ -1322,12 +1410,21 @@ tr.sampler-expanded .sampler-expand-icon {
     font-style: normal;
     font-weight: 400;
     color: var(--color-text);
-    white-space: nowrap;
-    max-width: 300px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    text-align: left;
+    white-space: pre-line;   /* Regression Thresholds' note has paragraphs */
+    overflow-wrap: anywhere;
+    width: max-content;
+    max-width: var(--note-width, 300px);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
     z-index: 50;
+}
+
+/* Near the right edge (keepNoteInside): under the i, as far to the left as its words need */
+.note-runs-left.sampler-note-icon::after,
+.note-runs-left.info-icon::after {
+    left: auto;
+    right: var(--note-right);
+    top: 20px;
 }
 
 /* Notes placeholder */
@@ -1398,6 +1495,7 @@ tr.sampler-expanded .sampler-expand-icon {
 
 .chart-section-header {
     display: flex;
+    flex-wrap: wrap;   /* a narrow window puts the buttons under the title */
     align-items: center;
     margin-bottom: 16px;
     gap: 8px;
@@ -1405,14 +1503,13 @@ tr.sampler-expanded .sampler-expand-icon {
 
 .chart-section-header h2 {
     margin-bottom: 0;
-    flex: 1;
+    flex: 1 1 200px;
 }
 
 .chart-header-actions {
     display: flex;
     gap: 6px;
     align-items: center;
-    flex-shrink: 0;
 }
 
 .chart-drag-handle {
@@ -1429,6 +1526,7 @@ tr.sampler-expanded .sampler-expand-icon {
 }
 
 .chart-hide-btn,
+.chart-save-btn,
 .chart-fullscreen-btn {
     background: var(--color-bg);
     border: 1px solid var(--color-border);
@@ -1442,6 +1540,7 @@ tr.sampler-expanded .sampler-expand-icon {
 }
 
 .chart-hide-btn:hover,
+.chart-save-btn:hover,
 .chart-fullscreen-btn:hover {
     background: var(--color-border);
     color: var(--color-text);
@@ -1654,6 +1753,12 @@ th[draggable="true"]:active {
 }
 
 /* Responsive */
+.error-breakdown-charts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 24px;
+}
+
 @media (max-width: 1024px) {
     .summary-cards {
         grid-template-columns: repeat(2, 1fr);
@@ -1681,6 +1786,22 @@ th[draggable="true"]:active {
     }
     .chart-container {
         height: 300px;
+    }
+    .report-header h1 {
+        overflow-wrap: anywhere;
+    }
+    .filter-bar {
+        padding: 8px 16px;
+    }
+    .report-section {
+        padding: 16px;
+    }
+    .top-sampler-name {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .error-breakdown-charts {
+        grid-template-columns: minmax(0, 1fr);
     }
     .tab-btn {
         padding: 10px 16px;
@@ -3255,12 +3376,22 @@ body.dark-mode .wir-table-columns-menu { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.
     .notes-toolbar,
     .table-csv-btn,
     .chart-hide-btn,
+    .chart-save-btn,
     .chart-fullscreen-btn,
     .chart-drag-handle,
     .col-resize-handle,
     #resetWidthsBtn,
     #transactionChildrenBtn,
-    .wir-toast {
+    .wir-toast,
+    .wir-row-hide,
+    .wir-seed-btn,
+    .wir-row-open,
+    .wir-asserts-table th:last-child,
+    .wir-asserts-table .wir-actions {
+        display: none !important;
+    }
+
+    [data-keys]::after {
         display: none !important;
     }
 
@@ -3276,6 +3407,53 @@ body.dark-mode .wir-table-columns-menu { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.
         width: auto !important;
         min-width: 0 !important;
         max-width: none !important;
+    }
+
+    /* Every column of every table is on the sheet (F-315). On the screen a table wider than its box scrolls; on paper the
+       box only cut it off, without a mark. So the box lets go, and the two tables that can be wider than a sheet are made
+       to fit it: a name, a target or a rule's words take the lines they need, a number never. */
+    .table-wrapper,
+    .wir-table-wrap {
+        overflow: visible !important;
+    }
+
+    .wir-target,
+    .wir-rule-id,
+    .wir-rule-desc,
+    .sampler-name-text {
+        display: inline;
+        max-width: none;
+        overflow: visible !important;
+        white-space: normal !important;
+        overflow-wrap: anywhere;
+    }
+
+    /* The Samplers table's fifteen columns: its letters are 1.2 % of its box, so 83 of them stand side by side whatever
+       the paper, and the columns need 80 with counts of seven figures. */
+    .sized-on-paper {
+        container-type: inline-size;
+    }
+
+    #samplerTable {
+        font-size: 0.6rem;
+        font-size: min(0.8rem, 1.2cqw);
+    }
+
+    #samplerTable th,
+    #samplerTable tbody td {
+        padding: 4px 0.25em !important;
+        font-size: inherit !important;
+    }
+
+    #samplerTable .assert-badge-mini,
+    #samplerTable .apdex-badge {
+        min-width: 0;
+        padding: 1px 0.3em;
+        font-size: inherit;
+    }
+
+    #samplerTable .sampler-name-cell {
+        min-width: 14em !important;
     }
 
     /* Print every tab, not just the one that happens to be active. */

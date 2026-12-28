@@ -34,9 +34,10 @@ change the file, and the report's file name.
 
 ## Chart PNG/SVG Export
 
-Two buttons in a chart's toolbox (top-right corner) save it as a picture. Point at one to read its name:
-- **Save as PNG** (an arrow pointing down into a tray) — raster image, good for documents
-- **Save as SVG** (a square with an arrow leaving its top-right corner) — vector image, good for scaling/printing
+Two buttons on a chart's card, beside **Fullscreen**, save it as a picture. Each saves the chart of that card, and that
+chart alone, as it is zoomed and with the lines it shows:
+- **Save PNG** — raster image at twice the chart's size on screen, good for documents
+- **Save SVG** — vector image, good for scaling/printing
 
 | Tab | Charts with the two buttons | Charts without them |
 |-----|-----------------------------|---------------------|

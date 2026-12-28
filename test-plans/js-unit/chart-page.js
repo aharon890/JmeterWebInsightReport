@@ -4,11 +4,18 @@
  * zoom, its axis labels, its place among the linked charts, what one chart hands the others - and for where a mark is
  * drawn. ECharts makes no hover box outside a browser, so a box's text is Playwright's; which instant a chart is
  * pointed at is read here (pointedAt).
+ *
+ * reportPage() is the same over the template's own HTML (small-dom.js): its cards, buttons and rows, and what a click
+ * or a key does to them.
  */
 'use strict';
 
+const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 const { loadReportScope, REPORT_JS } = require('./harness');
+const { makeDocument } = require('./small-dom');
+const TEMPLATE = path.resolve(path.dirname(REPORT_JS), '../../templates/report.html');
 const echarts = require(path.resolve(path.dirname(REPORT_JS), 'echarts.min.js'));
 
 const open = [];
@@ -40,17 +47,43 @@ function chartPage(chartData, options) {
     const { width = 900, height = 400 } = options || {};
     const page = loadReportScope();
     const elements = new Map();
-    const byElement = new Map();
-    const get = (id) => {
+    page.document.getElementById = (id) => {
         if (!elements.has(id)) elements.set(id, element(id, width, height));
         return elements.get(id);
     };
-    page.window.addEventListener = () => { };
-    page.window.removeEventListener = () => { };
-    page.document.getElementById = get;
     page.document.body = element('body', width, height);
     page.document.querySelector = () => null;
     page.document.querySelectorAll = () => [];
+    return withCharts(page, chartData, width, height);
+}
+
+/**
+ * The report's page over `chartData`: the template's HTML with report.js and its charts, every request ticked. What
+ * Thymeleaf writes once a request, an error or a card is there once, with the template's own sample text. Nothing is
+ * started by itself: a test calls the initialisers it is about, and `page.settled()` waits for what they put off.
+ */
+function reportPage(chartData, options) {
+    const { width = 900, height = 400, storage } = options || {};
+    const page = loadReportScope({ storage });
+    const timers = new Set();
+    page.setTimeout = (fn, ms, ...args) => { const id = setTimeout(() => { timers.delete(id); fn(...args); }, ms); timers.add(id); return id; };
+    page.clearTimeout = (id) => { timers.delete(id); clearTimeout(id); };
+    page.settled = async () => { while (timers.size) await new Promise((done) => setTimeout(done, 5)); };
+    page.getComputedStyle = (e) => ({ ...e.style, backgroundColor: e.style.background || 'rgb(255, 255, 255)' });
+    page.CSS = { escape: (s) => String(s).replace(/["\\]/g, '\\$&') };
+    page.document = makeDocument({
+        sizes: (e) => [width, parseInt(e.style.height, 10) || height],
+        runInline: (element, code, event) => vm.runInContext('(function (event) {' + code + '\n})', page).call(element, event)
+    });
+    page.document.write(fs.readFileSync(TEMPLATE, 'utf8'));
+    return withCharts(page, chartData, width, height);
+}
+
+/** ECharts on this page, laying out in Node, over `chartData`. */
+function withCharts(page, chartData, width, height) {
+    const byElement = new Map();
+    page.window.addEventListener = () => { };
+    page.window.removeEventListener = () => { };
     page.echarts = Object.assign(Object.create(echarts), {
         init(el) {
             const chart = echarts.init(null, null, { renderer: 'svg', ssr: true, width, height });
@@ -72,8 +105,8 @@ function chartPage(chartData, options) {
     page.serverChartGroup += '-' + pages;
     page.globalChartData = chartData;
     (chartData.samplers || []).forEach((s) => { page.samplerVisibility[s.name] = true; });
-    page.getElement = get;
-    page.chart = (id) => byElement.get(get(id));
+    page.getElement = (id) => page.document.getElementById(id);
+    page.chart = (id) => byElement.get(page.getElement(id));
     return page;
 }
 
@@ -141,4 +174,4 @@ async function run(tests) {
     process.exit(failed ? 1 : 0);
 }
 
-module.exports = { chartPage, runOf, zoomOf, xLabels, pointedAt, pointAt, run };
+module.exports = { chartPage, reportPage, runOf, zoomOf, xLabels, pointedAt, pointAt, run };

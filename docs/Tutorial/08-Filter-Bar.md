@@ -164,6 +164,13 @@ See [What a browser remembers](../FEATURES.md#what-a-browser-remembers).
 - The checkboxes are one choice for the page: set on one tab, they hold on the next
 - **Re-check** → everything restored
 
+### With the keyboard
+
+The whole list is one stop of the Tab key, however many samplers there are. **←** and **→** go from checkbox to colour dot
+to the next checkbox, **Home** and **End** to the first and the last. **Space** checks and unchecks; **Enter** on a dot opens
+the colour picker, whose colours the arrow keys go over, and **Esc** closes it. A long name is shown whole while the
+keyboard is on it.
+
 ### All / None Buttons
 
 - **All** — checks every checkbox

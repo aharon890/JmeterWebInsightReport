@@ -140,12 +140,14 @@ The badges are outlined, so they read as a comparison rather than an assert verd
 The toolbar every table of the report has: search, status chips with their counts (REGRESSION, NEW,
 REMOVED, OK; several at once), **Group by** status, **Columns**, × on a row and **Show N hidden**, and **CSV**
 (`comparison.csv`, the rows and columns shown). Every header sorts by the column's value, from the mouse or the
-keyboard, and columns can be dragged to a new order and resized. **Apply** keeps the search, the hidden rows
+keyboard, and columns can be dragged to a new order and resized, or moved and resized with
+[the same keys as the Samplers table's](04-Samplers-Tab.md#column-order-and-width). **Apply** keeps the search, the hidden rows
 and the sort, and each cell stays under its own header whatever order the columns are in.
 
 ## Regression Thresholds
 
-Thresholds that determine what constitutes a "regression":
+Thresholds that determine what constitutes a "regression" (the **i** beside the heading says so on the page, to the mouse
+over it and to the keyboard on it):
 
 > **Informational only.** A REGRESSION badge decides nothing outside the page: the comparison is
 > not in the CI/CD JSON or the JUnit XML, and it never changes the exit code. To fail a build on

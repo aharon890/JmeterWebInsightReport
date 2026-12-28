@@ -400,28 +400,61 @@ async function pastTheEdge(page: Page): Promise<{ scrollWidth: number; width: nu
   });
 }
 
-/** At 320 px the Time Range row (its label, the clock button, two inputs and Reset) keeps one line, 525 px wide. */
-const REFLOW_320 = [/#timeRangeSelector div\.time-range-selector/, /span\.time-range-sep/, /#timeRangeEnd input\.time-range-input/, /button\.filter-link-btn/];
+/**
+ * The controls a box cuts off without scrolling (the Metric group's Max at 320 px, until F-302), and a Top 5 row's name
+ * that is not whole to read. pastTheEdge does not see either: their boxes hide what is past their edge.
+ */
+async function cutOff(page: Page, tab: string): Promise<string[]> {
+  return page.evaluate((t) => {
+    const out: string[] = [];
+    const roots = [document.querySelector('header.report-header'), document.getElementById('filterBar'), document.getElementById('tab-' + t)];
+    roots.forEach((root) => (root ? Array.from(root.querySelectorAll('button, input, select')) : []).forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0 || el.closest('table')) return;   // a table scrolls in its own box
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const o = getComputedStyle(a).overflowX;
+        if (o === 'auto' || o === 'scroll') return;
+        const b = a.getBoundingClientRect();
+        if ((o === 'hidden' || o === 'clip') && (r.right > b.right + 1 || r.left < b.left - 1)) {
+          out.push(`${el.tagName.toLowerCase()} "${(el.textContent || el.id).trim()}" is cut by ${a.id || a.className}`);
+          return;
+        }
+      }
+    }));
+    document.querySelectorAll('#tab-' + t + ' .top-sampler-name').forEach((n) => {
+      if (n.clientWidth < 60 || n.scrollWidth > n.clientWidth + 1) out.push(`the Top 5 name "${n.textContent}" shows ${n.clientWidth} of ${n.scrollWidth} px`);
+    });
+    return out;
+  }, tab);
+}
 
 [320, 768].forEach((width, wi) => {
   ['E26', 'E02'].forEach((id, ii) => {
-    test(`[${checkId(39 + wi * 2 + ii)}] reflow: at ${width} px no tab of ${id} but Server reaches past the window, but the pinned ones`, async ({ browser }) => {
+    test(`[${checkId(39 + wi * 2 + ii)}] [R] reflow: at ${width} px no tab of ${id} but Server reaches past the window, and nothing is cut off (F-302)`, async ({ browser }) => {
       const { context, page } = await openReport(browser, id, MODES[0], { width, height: 800 });
       try {
         const tabs = (await visibleTabs(page)).filter((t) => t !== 'server');
         const problems: string[] = [];
-        let pinnedSeen = false;
         for (const tab of tabs) {
           await page.evaluate((t) => (document.querySelector(`.tab-btn[data-tab="${t}"]`) as HTMLElement).click(), tab);
           await settle(page);
           const r = await pastTheEdge(page);
-          for (const e of r.elements) {
-            if (width === 320 && REFLOW_320.some((re) => re.test(e))) { pinnedSeen = true; continue; }
-            problems.push(`${tab}: ${e} (window ${r.width}, page ${r.scrollWidth})`);
+          for (const e of r.elements) problems.push(`${tab}: ${e} (window ${r.width}, page ${r.scrollWidth})`);
+          if (width === 320) for (const c of await cutOff(page, tab)) problems.push(`${tab}: ${c}`);
+        }
+        expect(problems).toEqual([]);
+        if (width === 320) {
+          // a chip's colours open inside the window, whichever chip it is
+          await showTab(page, 'summary');
+          const dots = page.locator('#samplerFilterList .sampler-color-dot:visible');
+          for (let i = 0; i < Math.min(4, await dots.count()); i++) {
+            await dots.nth(i).focus();
+            await page.keyboard.press('Enter');
+            const box = (await page.locator('.color-picker-popup.open').boundingBox())!;
+            expect(box.x >= 0 && box.x + box.width <= width, `the picker of chip ${i + 1}: ${box.x} to ${box.x + box.width}`).toBe(true);
+            await page.keyboard.press('Escape');
           }
         }
-        expect(problems, 'elements past the window that no candidate explains').toEqual([]);
-        if (width === 320) expect(pinnedSeen, `${CANDIDATE.reflow} is pinned at 320 px and nothing it names reaches past the window now`).toBe(true);
       } finally {
         await context.close();
       }
@@ -429,38 +462,69 @@ const REFLOW_320 = [/#timeRangeSelector div\.time-range-selector/, /span\.time-r
   });
 });
 
+test('[WIR-W24-055] [R] reflow: Compare\'s note opens inside a window of 320 to 768 px, and the page does not scroll sideways (F-302)', async ({ browser }) => {
+  for (const width of [320, 400, 560, 768]) {
+    const { context, page } = await openReport(browser, 'CMP', MODES[0], { width, height: 800 });
+    try {
+      await showTab(page, 'compare');
+      const pageWide = () => page.evaluate(() => document.documentElement.scrollWidth);
+      const before = await pageWide();
+      await page.focus('#thP95');
+      await page.keyboard.press('Shift+Tab');
+      await expect(page.locator('.info-icon')).toBeFocused();
+      const note = await page.evaluate(() => {
+        const icon = document.querySelector('.info-icon')!, s = getComputedStyle(icon, '::after');
+        const from = icon.getBoundingClientRect().left + parseFloat(s.left);
+        return { open: s.content !== 'none', from, to: from + parseFloat(s.width) };
+      });
+      expect(note.open, `${width} px: the note is open`).toBe(true);
+      expect(note.from >= 0 && note.to <= width, `${width} px: the note goes from ${note.from} to ${note.to}`).toBe(true);
+      expect(await pageWide(), `${width} px: the page is no wider with it`).toBe(before);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 // ---------------------------------------------------------------- charts (1.1.1)
 
 /**
- * The charts with no text alternative: a drawn ECharts chart whose box has no role img with a name, no aria-label and
- * no ECharts aria description (option aria.enabled, which writes one), on the tab now shown. 1.1.1: "All non-text
+ * The charts with no text alternative: a drawn ECharts chart whose box has no name with a role that carries one, on the
+ * tab now shown. The role is application and not img, since the chart takes keys (WIR-W24-052). 1.1.1: "All non-text
  * content ... has a text alternative".
  */
 async function chartsWithoutText(page: Page, tab: string): Promise<string[]> {
   return page.evaluate((t) => {
-    const w = window as unknown as { echarts: { getInstanceByDom: (el: Element) => { getOption: () => { aria?: Array<{ enabled?: boolean }> | { enabled?: boolean } } } | undefined } };
-    return Array.from(document.querySelectorAll('#tab-' + t + ' [id$="-chart"]')).filter((el) => {
-      const inst = w.echarts.getInstanceByDom(el);
-      if (!inst) return false;
-      const aria = inst.getOption().aria;
-      const enabled = Array.isArray(aria) ? aria.some((x) => x && x.enabled) : !!(aria && aria.enabled);
-      const named = !!(el.getAttribute('aria-label') || el.getAttribute('aria-labelledby')) && el.getAttribute('role') === 'img';
-      return !enabled && !named && !el.querySelector('[aria-label]');
+    const w = window as unknown as { echarts: { getInstanceByDom: (el: Element) => unknown } };
+    return Array.from(document.querySelectorAll('#tab-' + t + ' [_echarts_instance_]')).filter((el) => {
+      if (!w.echarts.getInstanceByDom(el)) return false;
+      return !(el.getAttribute('aria-label') || '').trim() || !['img', 'application'].includes(el.getAttribute('role') || '');
     }).map((el) => el.id);
   }, tab);
 }
 
-test('[WIR-W24-043] charts: every chart of the Summary and the Timeline has a text alternative, but the pinned ones', async ({ browser }) => {
+test('[WIR-W24-043] [R] charts: every chart says to a screen reader what it is, its range and its lines (F-292)', async ({ browser }) => {
   const { context, page } = await openReport(browser, 'E02', MODES[0]);
   try {
     const none: string[] = [];
-    for (const tab of ['summary', 'timeline']) {
+    for (const tab of ['summary', 'timeline', 'errors', 'samplers']) {
       await showTab(page, tab);
+      if (tab === 'samplers') {
+        await page.click('#samplerTable tbody tr[data-sampler] td:nth-child(3)');
+        await expect(page.locator('.sampler-detail-row [_echarts_instance_]').first()).toBeVisible();
+      }
+      expect(await page.locator(`#tab-${tab} [_echarts_instance_]`).count(), `${tab} has charts`).toBeGreaterThan(0);
       none.push(...await chartsWithoutText(page, tab));
     }
-    // today no chart has one (C-0280): pinned as the full list, so a chart given one shows
-    expect(none.length, `${CANDIDATE.charts}: the charts with no text alternative today`).toBeGreaterThanOrEqual(9);
-    expect(none).toContain('response-time-chart');
+    expect(none).toEqual([]);
+    await showTab(page, 'timeline');
+    const name = () => page.getAttribute('#response-time-chart', 'aria-label');
+    const whole = await name();
+    expect(whole).toMatch(/^Response Time Over Time, line chart, \d\d:\d\d:\d\d to \d\d:\d\d:\d\d, \d+ lines: /);
+    // a zoom on another chart is in its name too
+    await page.focus('#throughput-chart');
+    await page.keyboard.press('+');
+    expect(await name(), 'the part now shown').not.toBe(whole);
   } finally {
     await context.close();
   }
@@ -541,16 +605,16 @@ test('[WIR-W24-103] planted: the reflow check finds a header that no longer wrap
   }
 });
 
-test('[WIR-W24-104] planted: the chart check passes a chart once it is named as an image', async ({ browser }) => {
+test('[WIR-W24-104] planted: the chart check finds a chart that lost its name or its role', async ({ browser }) => {
   const { context, page } = await openReport(browser, 'E02', MODES[0]);
   try {
     await showTab(page, 'timeline');
-    const before = await chartsWithoutText(page, 'timeline');
-    await page.evaluate(() => { const el = document.getElementById('throughput-chart')!; el.setAttribute('role', 'img'); el.setAttribute('aria-label', 'Throughput over time'); });
-    const after = await chartsWithoutText(page, 'timeline');
-    expect(before).toContain('throughput-chart');
-    expect(after).not.toContain('throughput-chart');
-    expect(after.length).toBe(before.length - 1);
+    expect(await chartsWithoutText(page, 'timeline')).toEqual([]);
+    await page.evaluate(() => {
+      document.getElementById('throughput-chart')!.removeAttribute('aria-label');
+      document.getElementById('scatter-chart')!.removeAttribute('role');
+    });
+    expect((await chartsWithoutText(page, 'timeline')).sort()).toEqual(['scatter-chart', 'throughput-chart']);
   } finally {
     await context.close();
   }
