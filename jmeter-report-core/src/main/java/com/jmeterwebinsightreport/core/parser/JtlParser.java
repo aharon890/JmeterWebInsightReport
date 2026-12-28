@@ -13,7 +13,6 @@ import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -26,7 +25,8 @@ import java.util.function.IntConsumer;
  * <p>Reads RFC 4180 CSV: fields may be quoted, quoted fields may contain commas and
  * newlines, and a doubled quote inside a quoted field is a literal quote. JMeter writes
  * exactly this format for {@code responseMessage} and assertion text, both of which
- * routinely contain newlines.
+ * routinely contain newlines. Its encoding, the character between its fields and, where no row
+ * names them, its columns are JMeter's to set ({@link ResultsFileFormat}).
  *
  * <p>All parsing state is local to {@link #parse}, so an instance is reusable and safe
  * to call from more than one thread.
@@ -34,11 +34,6 @@ import java.util.function.IntConsumer;
 public class JtlParser {
 
     private static final Logger log = LoggerFactory.getLogger(JtlParser.class);
-
-    /** UTF-8 byte-order mark. JMeter's GUI writes one; it must not become part of the first
-     *  header, or validateHeaders rejects the file with a misleading "Missing required JTL
-     *  column: timeStamp". Written as a code point so the source encoding cannot alter it. */
-    private static final char BOM = (char) 0xFEFF;
 
     /** How many skipped rows to name individually before summarising. */
     private static final int MAX_REPORTED_ERRORS = 3;
@@ -58,6 +53,7 @@ public class JtlParser {
      *  message is a 2xx failure's type of error, as JMeter's HTML report reads it ({@code
      *  ErrorsSummaryConsumer}); off, every such failure is "Assertion failed" (E1). */
     private boolean failureMessageTypesErrors = true;
+    private ResultsFileFormat format = ResultsFileFormat.JMETER_DEFAULT;
     /** Sees every sample fed, with an id and its parent's id: the -g path's run data (spec 001). */
     private Consumer<RunSample> sampleTap;
     private IntConsumer transactionsNotKnownTap = count -> { };
@@ -72,6 +68,10 @@ public class JtlParser {
 
     public void setFailureMessageTypesErrors(boolean failureMessageTypesErrors) {
         this.failureMessageTypesErrors = failureMessageTypesErrors;
+    }
+
+    public void setFormat(ResultsFileFormat format) {
+        this.format = format;
     }
 
     /**
@@ -117,18 +117,9 @@ public class JtlParser {
         int transactionsNotKnown;
         List<String> firstErrors = new ArrayList<>(MAX_REPORTED_ERRORS);
 
-        try (RecordReader reader = new RecordReader(jtlFile)) {
-
-            List<String> header = reader.next();
-            if (header == null) {
-                throw new IOException("Empty JTL file: " + jtlFile);
-            }
-            String headerLine = stripBom(RecordReader.joined(header));
-            rejectXmlJtl(headerLine, jtlFile);
-
-            Map<String, Integer> headers = parseHeaders(headerLine);
-            validateHeaders(headers);
-            reader.setHeaders(headers);
+        ResultsHeader header = ResultsHeader.of(firstRecord(jtlFile, format), format, jtlFile);
+        Map<String, Integer> headers = header.columns();
+        try (RecordReader reader = samples(jtlFile, format, header)) {
 
             int colTimestamp = headers.get("timeStamp");
             int colElapsed = headers.get("elapsed");
@@ -158,21 +149,20 @@ public class JtlParser {
             // The first failed assertion's message: a 2xx failure's type of error (E1)
             int colFailure = failureMessageTypesErrors ? headers.getOrDefault("failureMessage", -1) : -1;
             // Which transactions of the file generated a parent sample, before any row is read (TransactionKinds)
-            TransactionKinds kinds = kindsOfTransactions(jtlFile, headers, timestampIsStart);
+            TransactionKinds kinds = kindsOfTransactions(jtlFile, format, header, timestampIsStart);
             transactionsNotKnown = kinds.notKnown();
             transactionsNotKnownTap.accept(transactionsNotKnown);
             Rows transactions = new Rows(kinds, colIdle >= 0 || !timestampIsStart, sampleTap, colAllThreads < 0);
 
-            int expectedColumns = headers.size();
             List<String> physicalLines;
-            long recordNum = 1;
+            long recordNum = header.isInTheFile() ? 1 : 0;
             while ((physicalLines = reader.next()) != null) {
-                String record = String.join("\n", physicalLines);
+                String record = RecordReader.joined(physicalLines);
                 long firstLineNum = recordNum + 1;
                 recordNum += physicalLines.size();
                 if (record.trim().isEmpty()) continue;
 
-                if (consume(engine, record, (int) firstLineNum, timestampIsStart, expectedColumns, colTimestamp, colElapsed,
+                if (consume(engine, record, (int) firstLineNum, timestampIsStart, header, colTimestamp, colElapsed,
                         colLabel, colCode, colSuccess, colBytes, colSentBytes, colConnect, colLatency,
                         colThreads, colMessage, colThread, colUrl, colSampleCount, colErrorCount, colIdle,
                         colFailure, colHostname, transactions)) {
@@ -192,7 +182,7 @@ public class JtlParser {
                     for (String physical : physicalLines) {
                         line++;
                         if (physical.trim().isEmpty()) continue;
-                        if (consume(engine, physical, line, timestampIsStart, expectedColumns,
+                        if (consume(engine, physical, line, timestampIsStart, header,
                                 colTimestamp, colElapsed, colLabel, colCode, colSuccess, colBytes,
                                 colSentBytes, colConnect, colLatency, colThreads, colMessage,
                                 colThread, colUrl, colSampleCount, colErrorCount, colIdle, colFailure,
@@ -247,14 +237,14 @@ public class JtlParser {
      */
     @SuppressWarnings("checkstyle:ParameterNumber")
     private static boolean consume(LiveStatisticsEngine engine, String record, int line, boolean timestampIsStart,
-                                   int expectedColumns, int colTimestamp, int colElapsed, int colLabel, int colCode,
+                                   ResultsHeader header, int colTimestamp, int colElapsed, int colLabel, int colCode,
                                    int colSuccess, int colBytes, int colSentBytes, int colConnect,
                                    int colLatency, int colThreads, int colMessage, int colThread,
                                    int colUrl, int colSampleCount, int colErrorCount, int colIdle,
                                    int colFailure, int colHostname, Rows transactions) {
         ParsedSample sample;
         try {
-            sample = parseSample(record, expectedColumns, colTimestamp, colElapsed, colLabel,
+            sample = parseSample(record, header, colTimestamp, colElapsed, colLabel,
                     colCode, colSuccess, colBytes, colSentBytes, colConnect, colLatency, colThreads,
                     colMessage, colThread, colUrl, colSampleCount, colErrorCount, colIdle, colFailure,
                     colHostname);
@@ -300,18 +290,18 @@ public class JtlParser {
      * Never touches the engine, so whatever it throws is a parse failure.
      */
     @SuppressWarnings("checkstyle:ParameterNumber")
-    private static ParsedSample parseSample(String record, int expectedColumns,
+    private static ParsedSample parseSample(String record, ResultsHeader header,
                                             int colTimestamp, int colElapsed, int colLabel,
                                             int colCode, int colSuccess, int colBytes,
                                             int colSentBytes, int colConnect, int colLatency,
                                             int colThreads, int colMessage, int colThread,
                                             int colUrl, int colSampleCount, int colErrorCount,
                                             int colIdle, int colFailure, int colHostname) {
-        String[] fields = parseCsvLine(record);
+        String[] fields = header.split(record);
         // A field count nowhere near the header's means this is not a record —
         // most often the tail of a wrongly-joined line. Reject it so the caller
         // can try the physical lines individually.
-        if (fields.length < expectedColumns) {
+        if (fields.length < header.fields()) {
             return null;
         }
 
@@ -481,19 +471,21 @@ public class JtlParser {
         return e.getClass().getSimpleName() + (message != null ? " " + message : "");
     }
 
-    private static String stripBom(String header) {
-        return !header.isEmpty() && header.charAt(0) == BOM ? header.substring(1) : header;
+    /** The file from its first sample on. */
+    private static RecordReader samples(File jtlFile, ResultsFileFormat format, ResultsHeader header) throws IOException {
+        RecordReader reader = new RecordReader(jtlFile, format);
+        if (header.isInTheFile()) {
+            reader.next();
+        }
+        reader.setHeader(header);
+        return reader;
     }
 
-    /**
-     * JMeter can also write results as XML. That yields nonsense headers and then a
-     * misleading "Missing required JTL column" error, so name the real problem instead.
-     */
-    private static void rejectXmlJtl(String headerLine, File jtlFile) throws IOException {
-        if (headerLine.trim().startsWith("<")) {
-            throw new IOException("XML-format JTL is not supported: " + jtlFile.getName()
-                    + ". Re-run with jmeter.save.saveservice.output_format=csv, "
-                    + "or convert the file to CSV.");
+    /** The header, or the first sample where the file has none; null for an empty file. */
+    private static String firstRecord(File jtlFile, ResultsFileFormat format) throws IOException {
+        try (RecordReader reader = new RecordReader(jtlFile, format)) {
+            List<String> lines = reader.next();
+            return lines == null ? null : RecordReader.joined(lines);
         }
     }
 
@@ -501,23 +493,21 @@ public class JtlParser {
      * The transactions' rows of the file and which of them generated a parent sample, and which rows are a part of the request
      * before them: a first reading of the file. It splits no record long before the first that may be one of those.
      */
-    private static TransactionKinds kindsOfTransactions(File jtlFile, Map<String, Integer> headers, boolean timestampIsStart)
-            throws IOException {
-        TransactionKinds kinds = new TransactionKinds(headers.containsKey("IdleTime"), timestampIsStart);
-        KindsColumns columns = new KindsColumns(headers, timestampIsStart);
-        try (RecordReader reader = new RecordReader(jtlFile)) {
-            reader.next();   // the header
-            reader.setHeaders(headers);
+    private static TransactionKinds kindsOfTransactions(File jtlFile, ResultsFileFormat format, ResultsHeader header,
+                                                        boolean timestampIsStart) throws IOException {
+        TransactionKinds kinds = new TransactionKinds(header.columns().containsKey("IdleTime"), timestampIsStart);
+        KindsColumns columns = new KindsColumns(header, timestampIsStart);
+        try (RecordReader reader = samples(jtlFile, format, header)) {
             boolean found = false;
             // The last records before it: among them is the request that it is named after
             Deque<List<String>> before = new ArrayDeque<>();
-            int line = 1;
+            int line = header.isInTheFile() ? 1 : 0;
             List<String> lines;
             while ((lines = reader.next()) != null) {
                 line += lines.size();
                 if (!found) {
                     String record = RecordReader.joined(lines);
-                    found = record.contains(TransactionRows.MARKER) || FirstSubResults.mayBeIn(record);
+                    found = record.contains(TransactionRows.MARKER) || FirstSubResults.mayBeIn(record, header.delimiter());
                     before.addLast(lines);
                     if (!found) {
                         if (before.size() > RECORDS_BEFORE) {
@@ -546,7 +536,7 @@ public class JtlParser {
 
     /** The columns the first reading looks at. */
     private static final class KindsColumns {
-        private final int columns;
+        private final ResultsHeader header;
         private final int start;
         private final int elapsed;
         private final int label;
@@ -561,8 +551,9 @@ public class JtlParser {
         private final int dataType;
         private final boolean timestampIsStart;
 
-        KindsColumns(Map<String, Integer> headers, boolean timestampIsStart) {
-            columns = headers.size();
+        KindsColumns(ResultsHeader header, boolean timestampIsStart) {
+            this.header = header;
+            Map<String, Integer> headers = header.columns();
             start = headers.get("timeStamp");
             elapsed = headers.get("elapsed");
             label = headers.get("label");
@@ -595,8 +586,8 @@ public class JtlParser {
 
         /** The record as {@link #consume} reads it, or null when it is none. */
         private TransactionKinds.Row read(String record, int line) {
-            String[] fields = parseCsvLine(record);
-            if (fields.length < columns) {
+            String[] fields = header.split(record);
+            if (fields.length < header.fields()) {
                 return null;
             }
             try {
@@ -616,34 +607,19 @@ public class JtlParser {
         }
     }
 
-    private Map<String, Integer> parseHeaders(String headerLine) {
-        String[] headers = parseCsvLine(headerLine);
-        Map<String, Integer> map = new LinkedHashMap<>();
-        for (int i = 0; i < headers.length; i++) {
-            map.put(headers[i].trim(), i);
-        }
-        return map;
-    }
-
-    private void validateHeaders(Map<String, Integer> headers) throws IOException {
-        String[] required = {"timeStamp", "elapsed", "label", "responseCode", "success"};
-        for (String h : required) {
-            if (!headers.containsKey(h)) {
-                throw new IOException("Missing required JTL column: " + h);
-            }
-        }
-    }
-
     /**
-     * RFC 4180 CSV record splitter. Handles quoted fields containing commas and newlines,
+     * RFC 4180 CSV record splitter. Handles quoted fields containing the delimiter and newlines,
      * and unescapes a doubled quote to a single literal quote — the old toggle-on-every-quote
      * approach dropped {@code ""} entirely, so {@code say ""hi""} became {@code say hi} and a
      * label no longer matched its baseline counterpart.
+     *
+     * @param record with the line end behind it, or without
      */
-    static String[] parseCsvLine(String line) {
+    static String[] parseCsvLine(String record, char delimiter) {
+        String line = LinesAsWritten.withoutLineEnd(record);
         // Fast path: no quotes at all, so a plain split is exact and avoids per-char copying.
         if (line.indexOf('"') < 0) {
-            return splitUnquoted(line);
+            return splitUnquoted(line, delimiter);
         }
 
         List<String> fields = new ArrayList<>();
@@ -663,7 +639,7 @@ public class JtlParser {
                 }
             } else if (c == '"') {
                 inQuotes = true;
-            } else if (c == ',') {
+            } else if (c == delimiter) {
                 fields.add(field.toString());
                 field.setLength(0);
             } else {
@@ -674,13 +650,13 @@ public class JtlParser {
         return fields.toArray(new String[0]);
     }
 
-    private static String[] splitUnquoted(String line) {
-        int colCount = countChar(line, ',') + 1;
+    private static String[] splitUnquoted(String line, char delimiter) {
+        int colCount = countChar(line, delimiter) + 1;
         String[] result = new String[colCount];
         int fieldIdx = 0;
         int start = 0;
         for (int i = 0; i < line.length(); i++) {
-            if (line.charAt(i) == ',') {
+            if (line.charAt(i) == delimiter) {
                 result[fieldIdx++] = line.substring(start, i);
                 start = i + 1;
             }

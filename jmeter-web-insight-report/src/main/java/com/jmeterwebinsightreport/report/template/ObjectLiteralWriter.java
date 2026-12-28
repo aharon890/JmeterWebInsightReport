@@ -25,9 +25,8 @@ import java.io.Writer;
  * compared by its value after its escapes, as the literal reads it: a key that spells an
  * underscore as a unicode escape is {@code __proto__} too, although Jackson never writes one.
  *
- * <p>Both of the generator's paths to the sidecar go through {@link #assignment}, the one place
- * the wrapper and this rewrite are written: the threshold path (a payload already serialised) and
- * the forced path (streamed straight from Jackson).
+ * <p>The sidecar goes through {@link #assignment}, the one place the wrapper and this rewrite are
+ * written ({@link ChartData#sidecar}).
  *
  * <p>Call {@link #finish()} at the end, never {@link #close()} on the target's behalf: a held
  * string is written by finish, and {@link #flush()} deliberately leaves it held, because a flush
@@ -60,7 +59,7 @@ public final class ObjectLiteralWriter extends FilterWriter {
 
     /**
      * {@code prefix}, then the JSON {@code body} writes, as an object literal, then {@code ;} — the
-     * sidecar. The one writer both paths use, so neither can write the wrapper without the rewrite.
+     * sidecar. The wrapper is never written without the rewrite.
      *
      * @param body writes the payload's JSON text to the writer it is handed, and does not close it
      */
@@ -83,8 +82,7 @@ public final class ObjectLiteralWriter extends FilterWriter {
 
     @Override
     public void write(String s, int off, int len) throws IOException {
-        // In pieces: the threshold path hands over the whole payload as one String, and
-        // toCharArray would copy all of it at once.
+        // In pieces: toCharArray would copy all of a long text at once.
         for (int at = off, end = off + len; at < end; ) {
             int n = Math.min(end - at, chunk.length);
             s.getChars(at, at + n, chunk, 0);

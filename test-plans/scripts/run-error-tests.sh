@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  Web Insight Report — Error Handling & Negative Scenario Tests
-#  Tests N01-N33: robustness under edge-case and invalid inputs; N10-N20 are results files as users
+#  Tests N01-N35: robustness under edge-case and invalid inputs; N10-N20 are results files as users
 #  save them (each save setting, a cut file, two runs in one file, a stopped JMeter, as a baseline);
 #  N21-N25 are many and odd inputs (500 odd sampler names, 709 errors, bodies at the size limit, a
 #  binary body, rules over more than 200 samplers); N26-N27 are distributed runs (two jmeter-server
 #  engines and a controller on 127.0.0.1, then one engine killed); N28-N32 are hostile text (markup in
 #  every field a JMeter or k6 run carries, a hostile sidecar, the collector's bearer token); N33 is a
-#  JMeter whose heap is full when the listener builds its report
+#  JMeter whose heap is full when the listener builds its report; N34 is a JMeter with two copies of the
+#  plugin; N35 is a test that JMeter breaks off
 #
 #  Assumes the plugin is already deployed (run ./scripts/build-and-deploy.sh).
 # =============================================================================
@@ -660,9 +661,6 @@ ROBUST_PLANT="${WIR_ROBUSTNESS_PLANT:-}"
 ROBUST_PORTS_FROM=45400
 ROBUST_PORTS_TO=45499
 # Known differences, each a candidate of M-WIR-ROBUSTNESS-01; empty one once its difference is gone
-KNOWN_ENCODING=C-0291      # a file saved in another encoding is read as UTF-8: its non-ASCII labels change
-KNOWN_DELIMITER=C-0292     # a ; or tab file: "Missing required JTL column: timeStamp", no word of the delimiter
-KNOWN_NO_HEADER=C-0293     # a file with no header row: the same refusal, where JMeter's own report reads it
 KNOWN_BASELINE_LOG=C-0294  # a baseline that loses a row is said only in jmeter.log
 ROBUST_CHECKS="$ROBUST/checks.tsv"
 : > "$ROBUST_CHECKS"
@@ -806,8 +804,7 @@ record "N10" "Default results file: listener and -g equal JMeter's Aggregate Rep
 
 # -----------------------------------------------------------------------------
 # N11: another delimiter, ; and tab (jmeter.save.saveservice.default_delimiter, on the run and on -g).
-# JMeter's own dashboard reads the file. WIR should give the file's own numbers, or refuse naming the
-# delimiter; today it refuses as "Missing required JTL column: timeStamp" (KNOWN_DELIMITER).
+# JMeter's own dashboard reads the file, and WIR gives the file's own numbers (F-293).
 # -----------------------------------------------------------------------------
 echo ""
 echo "[N11] Another delimiter ..."
@@ -823,23 +820,14 @@ for N11_CASE in semicolon tab; do
         robust_g "$N11_DIR/results.jtl" "$N11_DIR/g" "N11 $N11_CASE" "-Jjmeter.save.saveservice.default_delimiter=$N11_DELIM"
         N11_RC=$?
         N11_ROWS="$(facts rows "$N11_DIR/results.jtl" --delimiter "$N11_DELIM")"
-        N11_SEEN=0
-        robust_console "$N11_DIR/g" | grep -q 'WEB-INSIGHT-REPORT: FAILED Missing required JTL column: timeStamp' && N11_SEEN=1
-        N11_WORD="$(robust_known "$KNOWN_DELIMITER" "$N11_SEEN")"
         if ! file_exists "$N11_DIR/g/statistics.json"; then
             N11_ONE="FAIL"; N11_WHY="JMeter's own dashboard did not read the file, so it is not the save setting under test"
-        elif [[ "$N11_WORD" == KNOWN ]]; then
-            N11_ONE="KNOWN"; N11_WHY="known: $KNOWN_DELIMITER, refused as a missing timeStamp column, where JMeter's own dashboard read the file of $(fact records "$N11_ROWS") records"
-        elif [[ "$N11_WORD" == GONE ]]; then
-            N11_ONE="FAIL"; N11_WHY="the refusal $KNOWN_DELIMITER reports is gone: empty KNOWN_DELIMITER and expect the file's numbers or a refusal naming default_delimiter"
         elif [[ $N11_RC -ne 0 ]]; then
-            if robust_console "$N11_DIR/g" | grep -q 'default_delimiter'; then
-                N11_WHY="refused, naming default_delimiter"
-            else
-                N11_ONE="FAIL"; N11_WHY="refused without naming default_delimiter (exit $N11_RC)"
-            fi
+            N11_ONE="FAIL"; N11_WHY="-g exited $N11_RC over a file JMeter's own dashboard read"
         elif [[ "$(facts total "$N11_DIR/g/report.json")" != "samples=$(fact records "$N11_ROWS") errors=$(fact failures "$N11_ROWS")" ]]; then
             N11_ONE="FAIL"; N11_WHY="-g read $(facts total "$N11_DIR/g/report.json"), the file holds $N11_ROWS"
+        elif [[ "$(facts labels "$N11_DIR/g/report.json" "$N11_DIR/g/statistics.json" | head -1)" != differ=0 ]]; then
+            N11_ONE="FAIL"; N11_WHY="labels differ from JMeter's reading of the same file"
         else
             N11_WHY="read: $(facts total "$N11_DIR/g/report.json")"
         fi
@@ -852,8 +840,7 @@ record "N11" "Another delimiter (; and tab)" "$N11_STATUS" "$N11_NOTE"
 
 # -----------------------------------------------------------------------------
 # N12: no header row (the plan's writer with Save Field Names off, from N10's run). JMeter's own
-# dashboard reads it, warning that the header is missing; WIR should read it or refuse naming the
-# setting (print_field_names); today it refuses as a missing timeStamp column (KNOWN_NO_HEADER).
+# dashboard reads it by its save settings, less the first record; WIR gives every record (F-295).
 # -----------------------------------------------------------------------------
 echo ""
 echo "[N12] No header row ..."
@@ -866,30 +853,19 @@ else
     robust_g "$N10_DIR/no-header.jtl" "$N12_DIR/g" "N12 no header"
     N12_RC=$?
     N12_ROWS="$(facts rows "$N10_DIR/no-header.jtl" --no-header)"
-    N12_SEEN=0
-    robust_console "$N12_DIR/g" | grep -q 'WEB-INSIGHT-REPORT: FAILED Missing required JTL column: timeStamp' && N12_SEEN=1
-    N12_WORD="$(robust_known "$KNOWN_NO_HEADER" "$N12_SEEN")"
     if [[ "$(fact headers "$N12_ROWS")" != 0 ]]; then
         N12_STATUS="FAIL"; N12_NOTE="the plan's writer wrote a header row, so this is not the case under test"
     elif ! file_exists "$N12_DIR/g/statistics.json"; then
         N12_STATUS="FAIL"; N12_NOTE="JMeter's own dashboard did not read the file"
-    elif [[ "$N12_WORD" == KNOWN ]]; then
-        N12_NOTE="known: $KNOWN_NO_HEADER, refused as a missing timeStamp column, where JMeter's own dashboard read the file of $(fact records "$N12_ROWS") records (all but the first, its own way)"
-    elif [[ "$N12_WORD" == GONE ]]; then
-        N12_STATUS="FAIL"; N12_NOTE="the refusal $KNOWN_NO_HEADER reports is gone: empty KNOWN_NO_HEADER and expect the file's numbers or a refusal naming print_field_names"
     elif [[ $N12_RC -ne 0 ]]; then
-        if robust_console "$N12_DIR/g" | grep -q 'print_field_names'; then
-            N12_NOTE="refused, naming print_field_names"
-        else
-            N12_STATUS="FAIL"; N12_NOTE="refused without naming print_field_names (exit $N12_RC)"
-        fi
+        N12_STATUS="FAIL"; N12_NOTE="-g exited $N12_RC over a file JMeter's own dashboard read"
     elif [[ "$(facts total "$N12_DIR/g/report.json")" != "samples=$(fact records "$N12_ROWS") errors=$(fact failures "$N12_ROWS")" ]]; then
         N12_STATUS="FAIL"; N12_NOTE="-g read $(facts total "$N12_DIR/g/report.json"), the file holds $N12_ROWS"
     else
         N12_NOTE="read: $(facts total "$N12_DIR/g/report.json")"
     fi
 fi
-[[ "$N12_NOTE" == known:* ]] && robust_check N12 no-header KNOWN "$N12_NOTE" || robust_check N12 no-header "$N12_STATUS" "$N12_NOTE"
+robust_check N12 no-header "$N12_STATUS" "$N12_NOTE"
 record "N12" "No header row" "$N12_STATUS" "$N12_NOTE"
 
 # -----------------------------------------------------------------------------
@@ -953,9 +929,8 @@ record "N14" "XML: refused, saying why" "$N14_STATUS" "$N14_NOTE"
 # -----------------------------------------------------------------------------
 # N15: another file encoding (_file_encoding=ISO-8859-1 in a copy of JMeter's saveservice.properties,
 # named by saveservice_properties on the run and on -g; the plan file is ASCII, so JMeter reads it the
-# same). JMeter's own dashboard reads the labels in the file's encoding; WIR should give the same
-# labels; today it reads UTF-8 and writes U+FFFD for each non-ASCII letter (KNOWN_ENCODING). The
-# counts must be the file's either way.
+# same). JMeter's own dashboard reads the labels in the file's encoding, and WIR gives the same labels
+# and the file's counts (F-279). The baseline is the same run's In-test-plan file: every request finds itself in it.
 # -----------------------------------------------------------------------------
 echo ""
 echo "[N15] Another file encoding ..."
@@ -968,7 +943,8 @@ else
     N15_PROPS="$ROBUST/saveservice-latin1.properties"
     sed 's/^_file_encoding=.*/_file_encoding=ISO-8859-1/' "$JMETER_HOME/bin/saveservice.properties" > "$N15_PROPS"
     robust_plan_run "$N15_DIR" "N15 latin1" "-Jsaveservice_properties=$N15_PROPS"
-    robust_g "$N15_DIR/results.jtl" "$N15_DIR/g" "N15 latin1" "-Jsaveservice_properties=$N15_PROPS"
+    robust_g "$N15_DIR/results.jtl" "$N15_DIR/g" "N15 latin1" "-Jsaveservice_properties=$N15_PROPS" \
+        "-Jwebinsight.report.baseline=$N15_DIR/in-test-plan.jtl"
     N15_ROWS="$(facts rows "$N15_DIR/results.jtl" --encoding iso-8859-1)"
     if [[ "$(fact utf8 "$N15_ROWS")" != invalid ]]; then
         N15_STATUS="FAIL"; N15_NOTE="the file is UTF-8, so the setting did not reach JMeter"
@@ -977,23 +953,19 @@ else
     elif [[ "$(facts total "$N15_DIR/g/report.json")" != "samples=$(fact records "$N15_ROWS") errors=$(fact failures "$N15_ROWS")" ]]; then
         N15_STATUS="FAIL"; N15_NOTE="-g read $(facts total "$N15_DIR/g/report.json"), the file holds $N15_ROWS"
     else
-        N15_LABELS="$(facts labels "$N15_DIR/g/report.json" "$N15_DIR/g/statistics.json")"
-        N15_DIFFER="$(printf '%s\n' "$N15_LABELS" | sed -n 's/^differ=//p')"
-        N15_SEEN=0
-        [[ "${N15_DIFFER:-0}" -gt 0 ]] && printf '%s\n' "$N15_LABELS" | grep -q 'ufffd' && N15_SEEN=1
-        N15_WORD="$(robust_known "$KNOWN_ENCODING" "$N15_SEEN")"
-        if [[ "$N15_WORD" == KNOWN ]]; then
-            N15_NOTE="known: $KNOWN_ENCODING, $N15_DIFFER labels read with U+FFFD where JMeter read the file's own; counts the file's"
-        elif [[ "$N15_WORD" == GONE ]]; then
-            N15_STATUS="FAIL"; N15_NOTE="the labels $KNOWN_ENCODING reports are right now: empty KNOWN_ENCODING"
-        elif [[ "${N15_DIFFER:-0}" != 0 ]]; then
-            N15_STATUS="FAIL"; N15_NOTE="$N15_DIFFER labels differ from JMeter's reading of the same file"
+        N15_LABELS="$(facts labels "$N15_DIR/g/report.json" "$N15_DIR/g/statistics.json" | head -1)"
+        N15_PAGE="$(facts page "$N15_DIR/g/report.html")"
+        N15_BASE="$(facts rows "$N15_DIR/in-test-plan.jtl" --encoding iso-8859-1)"
+        if [[ "$N15_LABELS" != differ=0 ]]; then
+            N15_STATUS="FAIL"; N15_NOTE="$N15_LABELS: labels that are not JMeter's reading of the same file"
+        elif [[ "$(fact baselineSamples "$N15_PAGE")" != "$(fact records "$N15_BASE")" || "$(fact newRequests "$N15_PAGE")" != 0 ]]; then
+            N15_STATUS="FAIL"; N15_NOTE="not the same run as its baseline of $(fact records "$N15_BASE") records: $N15_PAGE"
         else
-            N15_NOTE="the labels and counts JMeter reads"
+            N15_NOTE="the labels and counts JMeter reads, and the baseline's are the same"
         fi
     fi
 fi
-[[ "$N15_NOTE" == known:* ]] && robust_check N15 latin1 KNOWN "$N15_NOTE" || robust_check N15 latin1 "$N15_STATUS" "$N15_NOTE"
+robust_check N15 latin1 "$N15_STATUS" "$N15_NOTE"
 record "N15" "Another file encoding (ISO-8859-1)" "$N15_STATUS" "$N15_NOTE"
 
 # -----------------------------------------------------------------------------
@@ -1141,15 +1113,15 @@ record "N19" "A JMeter shut down (Shutdown)" "$ROBUST_STATUS" "$ROBUST_NOTE"
 
 # -----------------------------------------------------------------------------
 # N20: each of those files given as a baseline (-Jwebinsight.report.baseline) to a -g over N10's
-# results.jtl, where WIR's reader alone reads it. The default file: a comparison with the file's own
-# counts. A file WIR cannot read (; , tab, no header, formatted times, XML) gives no comparison, and the
-# console says why (F-180). One cut inside a record is compared with one record fewer, which only
-# jmeter.log says (KNOWN_BASELINE_LOG).
+# results.jtl, where WIR's reader alone reads it. The default file, and one saved with ; or a tab (-g keeps the
+# comma: the header row says which it is): a comparison with the file's own counts. A file WIR cannot read (no
+# header, formatted times, XML) gives no comparison, and the console says why (F-180). One cut inside a record is
+# compared with one record fewer, which only jmeter.log says (KNOWN_BASELINE_LOG).
 # -----------------------------------------------------------------------------
 echo ""
 echo "[N20] Each file as a baseline ..."
 N20_STATUS="PASS"; N20_NOTE=""
-for N20_CASE in default:N10/in-test-plan.jtl semicolon:N11-semicolon/results.jtl tab:N11-tab/results.jtl \
+for N20_CASE in default:N10/in-test-plan.jtl semicolon:N11-semicolon/in-test-plan.jtl tab:N11-tab/in-test-plan.jtl \
         no-header:N10/no-header.jtl formatted-times:N13/results.jtl xml:N10/xml.jtl mid-row:N16-mid-row/cut.jtl; do
     N20_NAME="${N20_CASE%%:*}"; N20_FILE="$ROBUST/${N20_CASE#*:}"
     N20_DIR="$ROBUST/N20-$N20_NAME"
@@ -1167,8 +1139,9 @@ for N20_CASE in default:N10/in-test-plan.jtl semicolon:N11-semicolon/results.jtl
             N20_SAID=0
             robust_console "$N20_DIR/g" | grep -qi 'baseline' && N20_SAID=1
             case "$N20_NAME" in
-                default)
-                    N20_ROWS="$(facts rows "$N20_FILE")"
+                default|semicolon|tab)
+                    case "$N20_NAME" in semicolon) N20_DELIM=';' ;; tab) N20_DELIM='\t' ;; *) N20_DELIM=',' ;; esac
+                    N20_ROWS="$(facts rows "$N20_FILE" --delimiter "$N20_DELIM")"
                     if [[ "$(fact hasComparison "$N20_PAGE")" != true || "$(fact baselineSamples "$N20_PAGE")" != "$(fact records "$N20_ROWS")" ]]; then
                         N20_ONE="FAIL"; N20_WHY="the comparison is not of the file's $(fact records "$N20_ROWS") records: $N20_PAGE"
                     else
@@ -1765,6 +1738,94 @@ if file_exists "$N33_DIR/report/web-insight-report.html"; then
     N33_STATUS="FAIL"; N33_NOTE="$(append_note "$N33_NOTE" "a report was written, so the heap was not full")"
 fi
 record "N33" "The heap is full when the report is built" "$N33_STATUS" "$N33_NOTE"
+
+# =============================================================================
+# N34: two copies of the plugin in one JMeter (F-712)
+#
+# JMeter uses the first copy and says nothing, so an older JAR left behind is the one that runs. The second copy here
+# is the deployed JAR under another name, in a folder JMeter searches too (search_paths): lib/ext stays as it is for
+# the lanes that run beside this one. The listener and jmeter -g each name both, once, and write their report. N01, a
+# run with one copy, must not say it.
+# =============================================================================
+echo ""
+echo "[N34] Two copies of the plugin ..."
+N34_DIR="$RESULTS_BASE/N34"
+fresh_dir "$N34_DIR/another"
+N34_JAR="$(ls "$JMETER_HOME"/lib/ext/jmeter-web-insight-report-*.jar 2>/dev/null | head -1)"
+cp "$N34_JAR" "$N34_DIR/another/jmeter-web-insight-report-99.0.0.jar" 2> "$N34_DIR/copy.log"
+N34_STATUS="PASS"
+N34_NOTE=""
+# n34_judge <listener|g> <exit code>: one route's console and report
+n34_judge() {
+    local n
+    n="$(grep -c "^WEB-INSIGHT-REPORT: WARNING - more than one copy of this plugin is in JMeter. This run uses .*$(basename "$N34_JAR") (version .*jmeter-web-insight-report-99.0.0.jar" "$N34_DIR/$1.console")"
+    [[ "$n" -eq 1 ]] || { N34_STATUS="FAIL"; N34_NOTE="$(append_note "$N34_NOTE" "$1: $n lines that name both copies, not 1")"; }
+    [[ "$2" -eq 0 ]] || { N34_STATUS="FAIL"; N34_NOTE="$(append_note "$N34_NOTE" "$1: exit $2, not 0")"; }
+    file_exists "$N34_DIR/$1/web-insight-report.html" || { N34_STATUS="FAIL"; N34_NOTE="$(append_note "$N34_NOTE" "$1: no report")"; }
+}
+run_jmeter -n -t "$SINGLE" -l "$N34_DIR/results.jtl" -Jthreads=1 -Jduration=1 -Jrampup=0 \
+    -Jsearch_paths="$N34_DIR/another" -Jwebinsight.report.output="$N34_DIR/listener" > "$N34_DIR/listener.console" 2>&1
+n34_judge listener $?
+run_jmeter -g "$N34_DIR/results.jtl" -o "$N34_DIR/g" -Jsearch_paths="$N34_DIR/another" > "$N34_DIR/g.console" 2>&1
+n34_judge g $?
+if grep -q "more than one copy" "$N01_DIR/jmeter-stdout.log"; then
+    N34_STATUS="FAIL"; N34_NOTE="$(append_note "$N34_NOTE" "N01, with one copy, says it too")"
+fi
+rm -rf "$N34_DIR/another"
+record "N34" "Two copies of the plugin" "$N34_STATUS" "$N34_NOTE"
+
+# =============================================================================
+# N35: a test that JMeter breaks off (F-715)
+#
+# test-plans/broken-off-test.jmx: one user makes 10 samples in two seconds, and an Open Model Thread Group has a
+# schedule JMeter cannot read. JMeter's engine ends on that error, tells no listener that the test ended, says nothing
+# and exits 0. The listener has to say it: one FAILED line, the exit line, exit 1, no OK line and no report. The user
+# that runs is not cut off, and the results file JMeter saves in its own shutdown hook is whole. With failonerror=false
+# only the exit code changes. And no run before it is called broken off: the consoles of N01 to N34, those of the stopped
+# and the shut down JMeter (N18, N19) among them, hold no such line.
+# =============================================================================
+echo ""
+echo "[N35] A test that JMeter breaks off ..."
+N35_DIR="$RESULTS_BASE/N35"
+fresh_dir "$N35_DIR"
+N35_STATUS="PASS"
+N35_NOTE=""
+# n35_run <default|not-fatal> <exit code> <exit lines> [-J...]
+n35_run() {
+    local name="$1" want="$2" lines="$3" rc n rows
+    shift 3
+    run_jmeter -n -t "$TEST_PLANS/broken-off-test.jmx" -l "$N35_DIR/$name.jtl" \
+        -Jwebinsight.report.output="$N35_DIR/$name" "$@" > "$N35_DIR/$name.console" 2>&1
+    rc=$?
+    [[ $rc -eq $want ]] || { N35_STATUS="FAIL"; N35_NOTE="$(append_note "$N35_NOTE" "$name: exit $rc, not $want")"; }
+    n="$(grep -c '^WEB-INSIGHT-REPORT: FAILED JMeter broke this test off' "$N35_DIR/$name.console")"
+    [[ $n -eq 1 ]] || { N35_STATUS="FAIL"; N35_NOTE="$(append_note "$N35_NOTE" "$name: $n FAILED lines, not 1")"; }
+    n="$(grep -c '^WEB-INSIGHT-REPORT: exiting 1 because webinsight.report.failonerror=true' "$N35_DIR/$name.console")"
+    [[ $n -eq $lines ]] || { N35_STATUS="FAIL"; N35_NOTE="$(append_note "$N35_NOTE" "$name: $n exit lines, not $lines")"; }
+    if grep -q '^WEB-INSIGHT-REPORT: OK' "$N35_DIR/$name.console" || file_exists "$N35_DIR/$name/web-insight-report.html"; then
+        N35_STATUS="FAIL"; N35_NOTE="$(append_note "$N35_NOTE" "$name: a report after all")"
+    fi
+    rows="$(grep -c ',GET /steady,200,OK,.*,true,' "$N35_DIR/$name.jtl")"
+    [[ $rows -eq 10 ]] || { N35_STATUS="FAIL"; N35_NOTE="$(append_note "$N35_NOTE" "$name: $rows whole rows in the results file, not 10")"; }
+}
+n35_run default 1 1
+n35_run not-fatal 0 0 -Jwebinsight.report.failonerror=false
+# n35_consoles <command...>: over every console of this suite but N35's own
+n35_consoles() {
+    find "$RESULTS_BASE" -type f \( -name '*.console' -o -name 'console*.log' -o -name 'jmeter-stdout*.log' \) \
+        ! -path "$N35_DIR/*" -exec "$@" {} +
+}
+for n35_stopped in N18 N19; do
+    file_exists "$ROBUST/$n35_stopped/console.log" \
+        || { N35_STATUS="FAIL"; N35_NOTE="$(append_note "$N35_NOTE" "$n35_stopped left no console to look at")"; }
+done
+n35_false="$(n35_consoles grep -l 'JMeter broke this test off' | sed "s|^$RESULTS_BASE/||" | tr '\n' ' ')"
+if [[ -n "$n35_false" ]]; then
+    N35_STATUS="FAIL"; N35_NOTE="$(append_note "$N35_NOTE" "runs that were not broken off say so: $n35_false")"
+elif [[ "$N35_STATUS" == PASS ]]; then
+    N35_NOTE="$(n35_consoles ls | wc -l | tr -d ' ') other consoles do not say it"
+fi
+record "N35" "A test that JMeter breaks off" "$N35_STATUS" "$N35_NOTE"
 
 print_summary "ERROR HANDLING TEST SUMMARY"
 

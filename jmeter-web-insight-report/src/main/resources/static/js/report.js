@@ -3492,7 +3492,10 @@ function initErrorTimelineChart(data) {
  *  Tooltip formatter
  * ============================================================ */
 
-function chartTooltipFormatter(params) {
+/* A chart over time under the cursor: the time, then each series that has a value there. One with none is left out, as
+   JMeter's graph has no point there and the Throughput and Error Rate charts name none: it read "0 ms", an answer in no
+   time, for a second in which the request did not run (F-257). `write` writes a value with its unit. */
+function timeChartTooltip(params, write) {
     var ts = params[0].value[0];
     var date = new Date(ts);
     var clock = formatTime(date);
@@ -3501,9 +3504,22 @@ function chartTooltipFormatter(params) {
     var secondary = timeDisplayMode === 'timer' ? clock : elapsed;
     var str = primary + ' <span style="color:#94a3b8;">(' + secondary + ')</span><br/>';
     params.forEach(function (p) {
-        str += p.marker + ' ' + escapeHtml(p.seriesName) + ': <b>' + formatChartValue(p.value[1], p.seriesName) + '</b><br/>';
+        if (p.value[1] == null) return;
+        str += p.marker + ' ' + escapeHtml(p.seriesName) + ': <b>' + write(p.value[1], p.seriesName) + '</b><br/>';
     });
     return str;
+}
+
+function chartTooltipFormatter(params) {
+    return timeChartTooltip(params, formatChartValue);
+}
+
+/* The same for a chart of rates or percents ("/s", "%"): at most two decimals, and never 0 for what is not 0, so a
+   request seen once a minute reads 0.02/s. Written as a time, 0.13 a second read "0 ms" and 12.5 % "13 ms" (F-255). */
+function numberTooltipFormatter(unit) {
+    return function (params) {
+        return timeChartTooltip(params, function (v) { return WIR.digits.enDigits(WIR.digits.measured(v, 2)) + unit; });
+    };
 }
 
 /* ============================================================
@@ -3746,8 +3762,7 @@ function pad(n) {
  * A timeline point, formatted for a chart tooltip.
  *
  * Named formatChartValue rather than formatValue because WIR.asserts has its own formatValue
- * with an incompatible contract -- (value, unit) returning an em-dash for null, against this
- * one's (val, seriesName) returning '0 ms'. They never collided only because the second lives
+ * with an incompatible contract -- (value, unit), against this one's (val, seriesName). They never collided only because the second lives
  * inside an IIFE, which made this the single name in the file that would silently rebind if any
  * asserts function were ever lifted out of it. Nothing would throw; thresholds would just start
  * rendering as '1500 ms' where they should read '1500'.
@@ -4830,8 +4845,8 @@ function buildDetailSlot(grid, slotIndex, chartKey, samplerName) {
 var DETAIL_CHART_RENDERERS = {
     /* Single-metric time series charts */
     responseTime: { metrics: [{ key: 'responseTime' }], noDataMsg: 'No response time data', useSamplerColor: true, areaOpacity: 0.15, toolLimits: true },
-    throughput:    { metrics: [{ key: 'throughput' }], noDataMsg: 'No throughput data', useSamplerColor: true, areaOpacity: 0.15, yAxisName: 'req/s' },
-    errorRate:     { metrics: [{ key: 'errorRate', name: 'Error Rate', color: '#ef4444' }], noDataMsg: 'No error rate data', areaOpacity: 0.15, yAxisName: '%' },
+    throughput:    { metrics: [{ key: 'throughput' }], noDataMsg: 'No throughput data', useSamplerColor: true, areaOpacity: 0.15, yAxisName: 'req/s', tooltipUnit: '/s' },
+    errorRate:     { metrics: [{ key: 'errorRate', name: 'Error Rate', color: '#ef4444' }], noDataMsg: 'No error rate data', areaOpacity: 0.15, yAxisName: '%', tooltipUnit: '%' },
 
     /* Multi-metric time series charts */
     connectLatency: {
@@ -4875,6 +4890,11 @@ function markLonePoints(points) {
     return points.map(function (p, i) {
         return has(i) && !has(i - 1) && !has(i + 1) ? { value: p, symbol: 'circle', symbolSize: 5 } : p;
     });
+}
+
+/* A detail chart's tooltip: its values are times unless its entry names their unit. */
+function detailTooltipFormatter(def) {
+    return def.tooltipUnit ? numberTooltipFormatter(def.tooltipUnit) : chartTooltipFormatter;
 }
 
 /** Generic renderer for registry-based detail charts */
@@ -4945,7 +4965,7 @@ function renderDetailTimeSeries(samplerName, containerId, def) {
     }
 
     var opt = {
-        tooltip: { trigger: 'axis', formatter: chartTooltipFormatter },
+        tooltip: { trigger: 'axis', formatter: detailTooltipFormatter(def) },
         grid: { left: 10, right: 10, top: 10, bottom: def.showLegend ? 30 : 25, containLabel: true },
         xAxis: { type: 'time', axisLabel: { fontSize: 9, formatter: formatMiniTimeAxis } },
         yAxis: yAxisOpt,
@@ -5340,7 +5360,8 @@ function comparisonRecords(data) {
 
 var CMP_FIGURES = ['samples', 'errors', 'errorPct', 'mean', 'median', 'p90', 'p95', 'p99', 'min', 'max', 'throughput', 'recv'];
 
-/* A compared row's figures, as the Samplers table writes them (the Aggregate Report's patterns), by column id. */
+/* A compared row's figures, as the Samplers table writes them (the Aggregate Report's patterns), by column id. The
+   payload carries them as measured, so each is rounded here and nowhere before (F-173). */
 function comparisonFigures(d) {
     if (d.total) {
         var texts = sigmaTotalCellTexts(totalRowFigures(globalChartData, isTransactionChild)).slice(0, 12);
@@ -5408,6 +5429,7 @@ function comparisonColumns() {
                     if (c === 'recv' && isNotMeasured('bytes')) return null;
                     if (c === 'errorPct') return d.currSamples > 0 ? (d.currErrors || 0) / d.currSamples : null;
                     var v = d[CMP_VALUE[c]];
+                    if (v === 'Infinity') return Infinity;   /* a rate with no window, as formatRate reads it (F-009) */
                     return typeof v === 'number' ? v : null;
                 },
                 text: function (d) {
@@ -5470,13 +5492,14 @@ function comparisonRowHtml(d, order) {
         p99: [d.deltaP99, ' ms'], min: [d.deltaMin, ' ms'], max: [d.deltaMax, ' ms'],
         throughput: [d.deltaThroughput, null, true], recv: [d.deltaRecvKBs, '', true] };
     /* The change beside a figure, one text for both readings of a pair. A throughput's is in its two rates' unit: a
-       pair of one tool ships no baseline rate, which is this run's less the change, as Apply reads it. */
+       pair of one tool ships no baseline rate, which is this run's less the change, as Apply reads it; to twelve digits,
+       or the subtraction's last one could put a baseline of 1/s under 1 and the change in another unit. */
     var changeText = function (c) {
         var val = deltas[c][0];
         if (val == null) return '';
         if (c !== 'throughput') return deltaText(val, deltas[c][1]);
         var baseRate = d.baseThroughput != null ? d.baseThroughput
-            : d.currThroughput != null ? d.currThroughput - val : null;
+            : d.currThroughput != null ? Number((d.currThroughput - val).toPrecision(12)) : null;
         return pairRateDelta(val, baseRate, d.currThroughput);
     };
     var twoTools = comparisonTwoTools();
@@ -7643,13 +7666,13 @@ function whatChangedRequestText(d) {
 }
 
 /**
- * What made a compared row a regression, as What Changed names it: every figure that crossed its threshold, in the
- * Compare table's column order, the error rate in points and the others in percent of the baseline
- * ("+6.7 points Error %, +12.0% Average, +10.1% on the 95% Line"). The changes are the exact ones it is judged by
- * (comparisonCrossed): from the page's rounded figures, half of a very low throughput read as "0.0%".
+ * A compared row's changes of these figures, as What Changed names them: in the Compare table's column order, the error
+ * rate in points and the others in percent of the baseline ("+6.7 points Error %, +12.0% Average, +10.1% on the 95% Line").
+ * They are the exact ones the row is judged by (comparisonCrossed): from the page's rounded figures, half of a very low
+ * throughput read as "0.0%", and a fall of 14.851% as "-14.8%" (F-173).
  */
-function regressionFigures(diff) {
-    var crossed = diff.crossed || [], by = diff.change || {};
+function changedFigures(diff, figures) {
+    var by = diff.change || {};
     var signed = function (v) { return (v > 0 ? '+' : '') + v.toFixed(1); };
     var change = {
         errorRate: function () { return signed(by.errorRate) + ' points ' + figureWord('errorPct'); },
@@ -7658,8 +7681,13 @@ function regressionFigures(diff) {
         p99: function () { return signed(by.p99) + '% on the ' + figureWord('p99'); },
         throughput: function () { return signed(by.throughput) + '% ' + figureWord('throughput'); }
     };
-    return Object.keys(change).filter(function (m) { return crossed.indexOf(m) !== -1; })
+    return Object.keys(change).filter(function (m) { return figures.indexOf(m) !== -1; })
         .map(function (m) { return change[m](); }).join(', ');
+}
+
+/** What made a compared row a regression: every figure that crossed its threshold. */
+function regressionFigures(diff) {
+    return changedFigures(diff, diff.crossed || []);
 }
 
 /**
@@ -7673,7 +7701,7 @@ function whatChangedLists(diffs) {
     diffs.forEach(function (diff) {
         if (diff.isNew) lists.newSamplers.push(diff);
         else if (diff.regression) lists.regressions.push(diff);
-        else if (diff.p95PctChange != null && diff.p95PctChange < -5) lists.improvements.push(diff);
+        else if (p95(diff) < -5) lists.improvements.push(diff);
     });
     lists.regressions.sort(function (a, b) { return p95(b) - p95(a); });
     lists.improvements.sort(function (a, b) { return p95(a) - p95(b); });
@@ -7699,13 +7727,6 @@ function initWhatChanged(data) {
         maxLen = maxLen || 40;
         if (name.length <= maxLen) return name;
         return name.substring(0, maxLen - 1) + '\u2026';
-    }
-
-    /* Format a signed percentage */
-    function fmtPct(val) {
-        if (val == null) return '';
-        var sign = val > 0 ? '+' : '';
-        return sign + val.toFixed(1) + '%';
     }
 
     /* Build HTML */
@@ -7773,7 +7794,7 @@ function initWhatChanged(data) {
         html += '<span class="status-badge badge-pass" style="font-size:0.65rem;padding:2px 8px;margin-right:6px;">Improvements (' + improvements.length + ')</span>';
         var topImp = improvements.slice(0, 3);
         var impNames = topImp.map(function (d) {
-            return escapeHtml(truncateName(d.name)) + ' (' + fmtPct(d.p95PctChange) + ' on the ' + figureWord('p95') + ')';
+            return escapeHtml(truncateName(d.name)) + ' (' + changedFigures(d, ['p95']) + ')';
         });
         html += impNames.join(', ');
         if (improvements.length > 3) html += ', \u2026and ' + (improvements.length - 3) + ' more';

@@ -1,17 +1,12 @@
 package com.jmeterwebinsightreport.core.parser;
 
-import java.io.BufferedReader;
 import java.io.Closeable;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
-import java.util.Map;
 
 /**
  * The records of a JMeter results file, each as the lines it is made of. A quoted field may contain newlines (JMeter writes
@@ -28,34 +23,35 @@ final class RecordReader implements Closeable {
     /** Safety valve: an unbalanced quote in a malformed file must not swallow the whole file. */
     private static final int MAX_LINES_PER_RECORD = 1000;
 
-    private final BufferedReader reader;
+    private final LinesAsWritten reader;
     /** Lines that were read and given back. */
     private final Deque<String> again = new ArrayDeque<>();
-    private int columns;
+    private ResultsHeader header;
     private int start;
     private int elapsed;
     private int success;
 
-    RecordReader(File file) throws IOException {
-        reader = new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8));
+    RecordReader(File file, ResultsFileFormat format) throws IOException {
+        reader = new LinesAsWritten(file, format.encoding());
     }
 
-    /** What a record is held against. The header itself is read before. */
-    void setHeaders(Map<String, Integer> headers) {
-        columns = headers.size();
-        start = headers.get("timeStamp");
-        elapsed = headers.get("elapsed");
-        success = headers.get("success");
+    /** What a record is held against. A header row in the file is read before. */
+    void setHeader(ResultsHeader header) {
+        this.header = header;
+        start = header.columns().get("timeStamp");
+        elapsed = header.columns().get("elapsed");
+        success = header.columns().get("success");
     }
 
+    /** The record as it was written: every line has its own line end. */
     static String joined(List<String> lines) {
-        return lines.size() == 1 ? lines.get(0) : String.join("\n", lines);
+        return lines.size() == 1 ? lines.get(0) : String.join("", lines);
     }
 
     /** The next record's lines, or null at the end of the file. */
     List<String> next() throws IOException {
         List<String> lines = upToTheClosingQuote();
-        if (lines == null || lines.size() == 1 || columns == 0 || isARecord(joined(lines), true)) {
+        if (lines == null || lines.size() == 1 || header == null || isARecord(joined(lines), true)) {
             return lines;
         }
         List<String> behind = lines.subList(1, lines.size());
@@ -84,7 +80,7 @@ final class RecordReader implements Closeable {
     }
 
     private String line() throws IOException {
-        return again.isEmpty() ? reader.readLine() : again.removeFirst();
+        return again.isEmpty() ? reader.next() : again.removeFirst();
     }
 
     private List<String> upToTheClosingQuote() throws IOException {
@@ -110,8 +106,8 @@ final class RecordReader implements Closeable {
 
     /** @param joined it is made of several lines, so what is one field too many is another row's */
     private boolean isARecord(String record, boolean joined) {
-        String[] fields = JtlParser.parseCsvLine(record);
-        return (joined ? fields.length == columns : fields.length >= columns)
+        String[] fields = header.split(record);
+        return (joined ? fields.length == header.fields() : fields.length >= header.fields())
                 && isANumber(fields[start]) && isANumber(fields[elapsed])
                 && ("true".equalsIgnoreCase(fields[success].trim()) || "false".equalsIgnoreCase(fields[success].trim()));
     }

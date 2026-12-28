@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -66,7 +67,7 @@ class ExternalDataProtoKeyTest {
     }
 
     private String sidecar(String name, boolean forced) throws Exception {
-        Path annotations = dir.resolve(name + "-annotations.json");
+        Path annotations = dir.resolve("annotations.json");
         Files.write(annotations, ANNOTATIONS.getBytes(StandardCharsets.UTF_8));
         ReportConfiguration c = new ReportConfiguration();
         c.setOutputDirectory(dir.resolve(name).toFile());
@@ -96,5 +97,11 @@ class ExternalDataProtoKeyTest {
         assertTrue(js.contains("[\"__proto__\"]:"), "the key is written as a computed key");
         assertFalse(BARE_KEY.matcher(js).find(), "a bare \"__proto__\": sets the prototype");
         assertTrue(js.contains("\"component\":\"__proto__\""), "a string VALUE is left as it was");
+    }
+
+    /** F-421: a run whose size decides is written by the same stream as one that is told to write the file. */
+    @Test
+    void bothPathsWriteTheSameFile() throws Exception {
+        assertEquals(sidecar("forced", true), sidecar("threshold", false));
     }
 }

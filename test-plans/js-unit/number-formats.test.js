@@ -85,6 +85,34 @@ test('a chart value is a time, but the threads\' line is a whole number of threa
     assert.strictEqual(scope.formatChartValue(3000, 'GET /'), '3.00 s');
 });
 
+/* What a chart's tooltip says of the series under the cursor, its first line (the time) left out. */
+function tooltipLines(scope, formatter, values) {
+    scope.globalChartData = { timestamps: [1700000000000], reportTimeZone: 'UTC' };
+    const params = Object.entries(values).map(([seriesName, v]) => ({ seriesName, marker: '', value: [1700000031000, v] }));
+    return formatter(params).split('<br/>').slice(1).filter(Boolean).map((line) => line.replace(/<\/?b>/g, '').trim());
+}
+
+test('a series with no value under the cursor is left out of the tooltip, never written as 0 (F-257)', () => {
+    const scope = loadReportScope();
+    same(tooltipLines(scope, scope.chartTooltipFormatter, { 'GET /alpha': null, 'GET /beta': 320, [scope.MAX_THREADS_SERIES]: 2 }),
+        ['GET /beta: 320 ms', scope.MAX_THREADS_SERIES + ': 2']);
+    same(tooltipLines(scope, scope.chartTooltipFormatter, { 'GET /alpha': 0, [scope.MAX_THREADS_SERIES]: null }), ['GET /alpha: 0 ms'],
+        'an answer in 0 ms is a value');
+});
+
+test('a detail chart writes a rate and a percent in their own unit, the others as times (F-255)', () => {
+    const scope = loadReportScope();
+    const read = (chart, v) => tooltipLines(scope, scope.detailTooltipFormatter(scope.DETAIL_CHART_RENDERERS[chart]), { x: v })[0];
+    for (const [v, text] of [[8 / 60, '0.13/s'], [1 / 60, '0.02/s'], [1 / 600, '0.0017/s'], [4, '4/s'], [1.6, '1.6/s'], [1234.567, '1234.57/s']]) {
+        assert.strictEqual(read('throughput', v), 'x: ' + text);
+    }
+    for (const [v, text] of [[12.5, '12.5%'], [100 / 9, '11.11%'], [100, '100%'], [0, '0%'], [0.004, '0.004%']]) {
+        assert.strictEqual(read('errorRate', v), 'x: ' + text);
+    }
+    for (const chart of ['throughput', 'errorRate']) assert.strictEqual(read(chart, null), undefined, chart);
+    for (const chart of ['responseTime', 'connectLatency', 'percentiles', 'timingParts']) assert.strictEqual(read(chart, 1200), 'x: 1.20 s', chart);
+});
+
 test('the largest value of a chart, whatever shape its points have', () => {
     const { getMaxFromSeries } = loadReportScope();
     assert.strictEqual(getMaxFromSeries([]), 0);
@@ -117,6 +145,27 @@ test('a REGRESSION: a change over its limit, not one on it, a throughput that fe
     assert.strictEqual(regressionFigures(row), '+2.0 points Error %, +10.0% on the 95% Line, -20.5% Throughput');
 });
 
+/* As the Notes tab writes it, from the changes as Java ships them: a P95 from `was` to `is` ms. */
+function whatChanged(rows) {
+    const scope = loadReportScope();
+    const drawn = { whatChangedSection: { style: {} }, whatChangedContent: { innerHTML: '' } };
+    scope.document.getElementById = (id) => drawn[id];
+    const comparisonDiffs = rows.map(([name, was, is]) => ({
+        name, isNew: false, removed: false, regression: false, crossed: [], currP95: is, deltaP95: is - was,
+        change: { p95: (is - was) / was * 100, errorRate: 0, mean: 0, p99: 0, throughput: 0 }
+    }));
+    scope.initWhatChanged({ hasComparison: true, sameTool: true, metadata: {}, comparisonDiffs });
+    return drawn.whatChangedContent.innerHTML.split(/<[^>]*>/).join('');   // what a reader sees: the texts between the tags
+}
+
+test('What Changed: an improvement is judged and written from the exact change, as a regression is (F-173)', () => {
+    assert.strictEqual(whatChanged([['Login', 101, 86]]), 'Improvements (1)Login (-14.9% on the 95% Line)', '-14.851%');
+    assert.strictEqual(whatChanged([['Search', 1019, 968]]), 'Improvements (1)Search (-5.0% on the 95% Line)', '-5.005% is better by more than 5%');
+    assert.strictEqual(whatChanged([['Order', 100, 95]]), 'No significant changes detected.', '-5% is not');
+    assert.strictEqual(whatChanged([['Search', 1019, 968], ['Login', 101, 86], ['Order', 100, 95]]),
+        'Improvements (2)Login (-14.9% on the 95% Line), Search (-5.0% on the 95% Line)', 'the best first');
+});
+
 test('a CSV figure: fixed decimals when asked, the number as it is otherwise, nothing for no number', () => {
     const { fmtNum } = loadReportScope();
     assert.strictEqual(fmtNum(1.005, 1), '1.0');
@@ -144,6 +193,9 @@ test('a compared row: both sides as the Samplers table writes them, the error sh
     const text = (figures) => Object.values(figures).join(' | ');
     assert.strictEqual(text(scope.comparisonBaseFigures(row)), '200 | 5 | 2.50% | 10 | 9 | 21 | 30 | 40 | 1 | 50 | 2.0/s | 1.23');
     assert.strictEqual(text(scope.comparisonFigures(row)), '400 | 1 | 0.25% | 11 | 12 | 13 | 14 | 15 | 2 | 16 | 30.0/min | 0.00');
+    // Rounded once, from the figure as measured (F-173)
+    const edge = scope.comparisonFigures({ currSamples: 200, currMean: 100.495, currThroughput: 200 / 10.025, currRecvKBs: 2.125 });
+    same([edge.mean, edge.throughput, edge.recv], ['100', '20.0/s', '2.12']);
     const none = { baseSamples: 0, currSamples: 0 };
     assert.deepStrictEqual([scope.comparisonBaseFigures(none), scope.comparisonFigures(none)].map((x) => [x.samples, x.errors, x.errorPct, x.throughput, x.recv]),
         [['0', '0', '0.00%', '—', '—'], ['—', '0', '0.00%', '—', '—']]);

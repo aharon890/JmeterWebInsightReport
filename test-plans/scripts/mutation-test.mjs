@@ -71,7 +71,8 @@ const PAGE_SCOPES = {
         'makeReportClock', 'formatTime', 'formatTimeRangeFull', 'testSpansMidnight', 'formatElapsed', 'formatClock',
         'formatTimeAxis', 'timeAxisFormatterOver', 'formatMiniTimeAxis', 'formatChartValue', 'formatResponseTime',
         'getResponseTimeUnit', 'makeResponseTimeAxisFormatter', 'formatBytes', 'comparisonFigures', 'comparisonBaseFigures',
-        'comparisonStatus', 'pairRateDelta', 'comparisonCrossed', 'regressionFigures', 'zipElapsed', 'deltaText', 'inlineDelta', 'fmtNum',
+        'comparisonStatus', 'pairRateDelta', 'comparisonCrossed', 'changedFigures', 'regressionFigures', 'whatChangedLists',
+        'zipElapsed', 'deltaText', 'inlineDelta', 'fmtNum',
         'pad'].map((f) => 'page.' + f),
       ...['decimalsFor', 'formatValue', 'formatActual', 'niceUp', 'niceDown', 'seedBands', 'round2', 'onGrain', 'budgetLabel']
         .map((f) => 'asserts.' + f),

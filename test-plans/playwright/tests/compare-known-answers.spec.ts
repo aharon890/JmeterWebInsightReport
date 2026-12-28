@@ -314,7 +314,7 @@ const faults: { name: string; anchor: string; replacement: string; check: 'page'
   { name: 'what-changed-names-two', check: 'whatChanged',
     anchor: 'var topReg = regressions.slice(0, 3);', replacement: 'var topReg = regressions.slice(0, 2);' },
   { name: 'what-changed-quotes-p95-whatever-crossed', check: 'whatChanged',
-    anchor: 'var crossed = diff.crossed || [], by = ', replacement: "var crossed = ['p95'], by = " },
+    anchor: 'return changedFigures(diff, diff.crossed || []);', replacement: "return changedFigures(diff, ['p95']);" },
 ];
 
 test.describe('Compare with known answers: each check sees a planted fault (CMPH)', () => {

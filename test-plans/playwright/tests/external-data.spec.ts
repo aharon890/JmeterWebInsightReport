@@ -247,25 +247,18 @@ test.describe('External data mode', () => {
       .toContainText('belongs to a different test run');
   });
 
-  test('[C] with the sidecar missing or foreign, the Server tab speaks for itself', async ({ page }) => {
+  test('[C] with the sidecar missing or foreign, the Server tab speaks for itself', async ({ page }, testInfo) => {
     // R3-15. The template handed the Server tab the Asserts tab's sentence verbatim — "so the
     // assert rules and their verdicts could not be loaded" — beside a header that can carry a
     // server chip. And nothing pinned the Server tab here at all, so a regression back to the
     // template's "the scripts did not run" placeholder (which is false: they ran, the data did
     // not arrive) would have gone unnoticed.
     //
-    // Missing: the setter drops the assignment, which is what a sidecar that never loaded
-    // leaves behind. Over file:// a route cannot abort a <script src>, so this is the honest way
-    // to remove it.
-    await page.addInitScript(() => {
-      Object.defineProperty(window, '__WIR_DATA__', {
-        configurable: true,
-        set() { /* the sidecar never arrived */ },
-        get() { return undefined; },
-      });
-    });
+    // Missing: a copy of the page alone. A sidecar that is there and leaves no data is another
+    // case with words of its own (F-426, below).
+    const copy = forwardedCopy(testInfo, 'forwarded-server');
     await expectNoJsErrors(page, async () => {
-      await page.goto(getReportUrl(REPORT));
+      await page.goto('file://' + copy);
       await page.waitForLoadState('load');
     });
     await expect(page.locator('[data-wir-payload-error="missing"]')).toHaveCount(1);
@@ -380,6 +373,34 @@ test.describe('External data mode', () => {
       await expect(page.locator('.wir-server-chip')).toHaveCount(0);
       await expect(page.locator('#serverStrip')).toBeEmpty();
     });
+
+  // F-426: the file is next to the page and leaves no data. Chrome and Edge pass over a script of
+  // 536,870,888 characters or more without an error (8 hours of 221 requests), which a script with nothing
+  // to run looks the same as; a file cut short is a syntax error the browser reports itself.
+  for (const [what, body, errors] of [
+    ['passes over in silence', '/* longer than this browser runs */', 0],
+    ['cannot parse', 'window.__WIR_DATA__={"runId":"', 1],
+  ] as [string, string, number][]) {
+    test(`[C] a sidecar the browser ${what} is not called missing`, async ({ page }, testInfo) => {
+      const copy = forwardedCopy(testInfo, 'not-run-' + errors);
+      fs.writeFileSync(path.join(path.dirname(copy), 'E19-report-data.js'), body);
+      const seen: string[] = [];
+      page.on('pageerror', (e) => seen.push(e.message));
+      await page.goto('file://' + copy);
+      await page.waitForLoadState('load');
+
+      const banner = page.locator('[data-wir-payload-error]');
+      await expect(banner).toHaveCount(1);
+      await expect(banner).toHaveAttribute('data-wir-payload-error', 'not-run');
+      await expect(banner).toContainText('This browser could not run E19-report-data.js');
+      await expect(banner).toContainText('open this report in Firefox or Safari');
+      await expect(banner).not.toContainText('Keep it next to this HTML file');
+      await expect(page.locator('#gateStrip')).toContainText('UNAVAILABLE');
+      await expect(page.locator('#gateStrip')).toContainText(
+        'This browser could not run E19-report-data.js, so the assert rules and their verdicts could not be loaded.');
+      expect(seen, 'nothing of the page itself throws').toHaveLength(errors);
+    });
+  }
 
   test('[C] SF3: a draft made on the full report is not restored over the copy that lost its sidecar',
     async ({ page }, testInfo) => {

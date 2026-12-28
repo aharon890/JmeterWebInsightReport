@@ -242,14 +242,14 @@ test.describe('CSV Export — Comparison Table', () => {
       // The change against the baseline, a small number beside the figure on screen, is not in the cell
       expect([row['# Samples'], row['Errors']], s.name).toEqual([String(s.count), String(s.errorCount)]);
       expectFigure(row['Error %'], (100 * s.errorCount) / s.count, 2, '%', s.name + ' Error %');
-      // Average, throughput and KB/sec from the two-decimal figures this table is given, which can read one unit off the
-      // run's own (F-173, open): compare-known-answers.spec.ts holds that difference, this test the file.
-      expectFigure(row['Average (ms)'], d.currMean, 0, '', s.name + ' Average');
+      // The run's own figures as measured, as the Samplers table writes them (F-173)
+      const measured = Object.assign({}, s, s.exact);
+      expectFigure(row['Average (ms)'], measured.mean, 0, '', s.name + ' Average');
       const whole: [string, number][] = [['Median (ms)', s.median], ['90% Line (ms)', s.p90], ['95% Line (ms)', s.p95],
         ['99% Line (ms)', s.p99], ['Min (ms)', s.min], ['Max (ms)', s.max]];
       for (const [column, value] of whole) expectFigure(row[column], value, 0, '', `${s.name} ${column}`);
-      expectRate(row['Throughput'], d.currThroughput, s.name + ' Throughput');
-      expectFigure(row['Received KB/sec'], d.currRecvKBs, 2, '', s.name + ' Received KB/sec');
+      expectRate(row['Throughput'], s.throughput, s.name + ' Throughput');
+      expectFigure(row['Received KB/sec'], measured.receivedBytesPerSec / 1024, 2, '', s.name + ' Received KB/sec');
     }
   });
 });

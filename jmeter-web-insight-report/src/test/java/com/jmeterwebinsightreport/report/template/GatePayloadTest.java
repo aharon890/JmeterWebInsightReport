@@ -423,7 +423,7 @@ class GatePayloadTest {
         GateEvaluation e = GateEvaluation.of(data, a);
 
         java.io.StringWriter out = new java.io.StringWriter();
-        serializer.externalDataJsContent(data, a, null, "window.__WIR_DATA__=", e, null, null).writeTo(out);
+        serializer.chartData(data, a, null, e, null, null).sidecar("window.__WIR_DATA__=").writeTo(out);
 
         String js = out.toString();
         assertTrue(js.contains("\"gate\""), "the external payload must carry the gate");

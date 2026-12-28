@@ -3,15 +3,19 @@ package com.jmeterwebinsightreport.core.comparison;
 import com.jmeterwebinsightreport.core.model.OverallMetrics;
 import com.jmeterwebinsightreport.core.model.ReportData;
 import com.jmeterwebinsightreport.core.parser.JtlParser;
+import com.jmeterwebinsightreport.core.parser.ResultsFileFormat;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
 import java.util.zip.GZIPOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -100,6 +104,48 @@ class BaselineReaderTest {
         assertEquals(BaselineReader.Kind.JMETER_RESULTS, BaselineReader.kindOf(csv));
         IOException e = assertThrows(IOException.class, () -> BaselineReader.read(csv));
         assertTrue(e.getMessage().contains("Missing required JTL column"), e.getMessage());
+        // Nor is it read by the columns this JMeter saves: it may be another JMeter's
+        ResultsFileFormat saved = new ResultsFileFormat(StandardCharsets.UTF_8, ',', Arrays.asList(JTL_HEADER.split(",")));
+        e = assertThrows(IOException.class, () -> BaselineReader.read(csv, saved));
+        assertTrue(e.getMessage().contains("Missing required JTL column"), e.getMessage());
+    }
+
+    @Test
+    void aResultsFileIsReadInTheEncodingAndWithTheDelimiterOfTheJMeterThatReadsIt() throws IOException {
+        for (Charset encoding : new Charset[]{StandardCharsets.ISO_8859_1, StandardCharsets.UTF_16, StandardCharsets.UTF_16LE}) {
+            String text = String.join("\n", JTL_HEADER, JTL_ROWS[0].replace("Login", "Caf\u00e9"), JTL_ROWS[1]).replace(',', ';');
+            File jtl = Files.write(tmp.resolve("baseline.jtl"), text.getBytes(encoding)).toFile();
+            ResultsFileFormat saved = new ResultsFileFormat(encoding, ';', List.of());
+            assertEquals(BaselineReader.Kind.JMETER_RESULTS, BaselineReader.kindOf(jtl, saved), encoding.name());
+            ReportData read = BaselineReader.read(jtl, saved);
+            assertEquals(2, samples(read), encoding.name());
+            assertTrue(read.getSamplerStatistics().stream().anyMatch(s -> "Caf\u00e9".equals(s.getSamplerName())), encoding.name());
+        }
+    }
+
+    @Test
+    void runDataIsRunDataWhateverEncodingJMeterSavesIn() throws IOException {
+        File runData = file("run-data.jsonl", false, JMETER_RUN, SAMPLES);
+        ResultsFileFormat saved = new ResultsFileFormat(StandardCharsets.UTF_16, ',', List.of());
+        assertEquals(BaselineReader.Kind.RUN_DATA, BaselineReader.kindOf(runData, saved));
+        assertEquals(3, samples(BaselineReader.read(runData, saved)));
+        File text = file("notes.txt", false, "hello, world");
+        assertEquals(BaselineReader.Kind.NEITHER, BaselineReader.kindOf(text, saved));
+    }
+
+    /** _file_encoding may name an encoding this Java does not know. */
+    @Test
+    void theSaveSettingsAreAskedForAResultsFileOnly() throws IOException {
+        BaselineReader.SaveSettings unusable = () -> {
+            throw new IOException("no such encoding");
+        };
+        for (boolean gzip : new boolean[]{false, true}) {
+            assertEquals(3, samples(BaselineReader.read(file("run-data.jsonl", gzip, JMETER_RUN, SAMPLES), unusable)));
+        }
+        File jtl = file("baseline.jtl", false, JTL_HEADER, JTL_ROWS);
+        IOException e = assertThrows(IOException.class, () -> BaselineReader.read(jtl, unusable));
+        assertEquals("no such encoding", e.getMessage());
+        assertEquals(3, samples(BaselineReader.read(jtl, () -> ResultsFileFormat.JMETER_DEFAULT)));
     }
 
     @Test

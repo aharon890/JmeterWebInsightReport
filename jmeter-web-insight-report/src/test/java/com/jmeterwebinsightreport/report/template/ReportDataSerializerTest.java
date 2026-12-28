@@ -308,8 +308,8 @@ class ReportDataSerializerTest {
     void theStreamedPayloadCarriesTheSameBlock() throws Exception {
         ReportData data = createMinimalReportData();
         java.io.StringWriter out = new java.io.StringWriter();
-        serializer.externalDataJsContent(data, null, null, "window.__WIR_DATA__=", GateEvaluation.none(),
-                serverPayload(1, 2), null).writeTo(out);
+        serializer.chartData(data, null, null, GateEvaluation.none(), serverPayload(1, 2), null)
+                .sidecar("window.__WIR_DATA__=").writeTo(out);
         String js = out.toString();
         assertTrue(js.startsWith("window.__WIR_DATA__="));
         assertTrue(js.endsWith(";"));
@@ -345,7 +345,7 @@ class ReportDataSerializerTest {
         assertTrue(inline.contains("prom.corp/api"), "the URL itself still travels, only its userinfo is masked");
 
         java.io.StringWriter out = new java.io.StringWriter();
-        serializer.externalDataJsContent(data, a, null, "window.__WIR_DATA__=", e, null, null).writeTo(out);
+        serializer.chartData(data, a, null, e, null, null).sidecar("window.__WIR_DATA__=").writeTo(out);
         assertFalse(out.toString().contains("CANARY"), out.toString());
         assertTrue(out.toString().contains("PROM_KEY"));
     }
@@ -1005,9 +1005,9 @@ class ReportDataSerializerTest {
     private String writtenSidecar(ReportData data, String prefix) throws Exception {
         java.io.File out = java.io.File.createTempFile("wir-external", ".js");
         out.deleteOnExit();
-        com.jmeterwebinsightreport.core.util.AtomicFileWriter.write(out, serializer.externalDataJsContent(
-                data, null, null, prefix, com.jmeterwebinsightreport.report.gate.GateEvaluation.none(),
-                null, null));
+        com.jmeterwebinsightreport.core.util.AtomicFileWriter.write(out, serializer.chartData(
+                data, null, null, com.jmeterwebinsightreport.report.gate.GateEvaluation.none(),
+                null, null).sidecar(prefix));
         return new String(java.nio.file.Files.readAllBytes(out.toPath()),
                 java.nio.charset.StandardCharsets.UTF_8);
     }
@@ -1105,11 +1105,58 @@ class ReportDataSerializerTest {
         JsonNode diffs = comparedChartData(baseline, current).get("comparisonDiffs");
         JsonNode change = diffs.get(0).get("change");
         assertEquals(2.004, change.get("errorRate").asDouble(), 1e-9);
-        assertEquals(2.0, diffs.get(0).get("deltaErrorRate").asDouble(), 1e-9, "what the page shows");
+        assertEquals(2.004, diffs.get(0).get("deltaErrorRate").asDouble(), 1e-9, "what the page writes, +2.0%");
         assertEquals(-50, change.get("throughput").asDouble(), 1e-9);
         assertEquals(100, change.get("p95").asDouble(), 1e-9, "from nothing to something");
         assertEquals(0, change.get("mean").asDouble(), 1e-9);
         assertEquals("[\"p95\",\"errorRate\"]", diffs.get(0).path("crossed").toString());
+    }
+
+    /** The cell that writes a figure rounds it: rounded here too, 100.495 ms read 101 and 7 an hour .0/hour (F-173). */
+    @Test
+    void aComparedRowCarriesItsFiguresAndChangesAsMeasured() throws Exception {
+        ReportData baseline = createFullReportData();
+        ReportData current = createFullReportData();
+        com.jmeterwebinsightreport.core.model.SamplerStatistics was = baseline.getSamplerStatistics().get(0);
+        com.jmeterwebinsightreport.core.model.SamplerStatistics is = current.getSamplerStatistics().get(0);
+        was.setMeanResponseTime(100);
+        is.setMeanResponseTime(100.495);
+        was.setThroughput(30 / 3600.0);
+        is.setThroughput(7 / 3600.0);
+        was.setReceivedBytesPerSec(1024);
+        is.setReceivedBytesPerSec(2.125 * 1024 + 1);
+        JsonNode one = comparedChartData(baseline, current).get("comparisonDiffs").get(0);
+        assertEquals(100.495, one.get("currMean").asDouble(), 1e-12);
+        assertEquals(0.495, one.get("deltaMean").asDouble(), 1e-9);
+        assertEquals(7 / 3600.0, one.get("currThroughput").asDouble(), 1e-15);
+        assertEquals(-23 / 3600.0, one.get("deltaThroughput").asDouble(), 1e-15);
+        assertEquals(2.125 + 1 / 1024.0, one.get("currRecvKBs").asDouble(), 1e-12);
+        assertEquals(1.125 + 1 / 1024.0, one.get("deltaRecvKBs").asDouble(), 1e-12);
+        // The baseline's side, which a pair of two tools shows
+        JsonNode two = comparedChartData(baseline, recordedBy("k6", java.util.List.of(), current)).get("comparisonDiffs").get(0);
+        assertEquals(30 / 3600.0, two.get("baseThroughput").asDouble(), 1e-15);
+    }
+
+    /** One rate worked out from 600 samples and from 200 differs in its last digit: that is no change to show. */
+    @Test
+    void aComparedRowShowsNoChangeWhereOnlyTheDivisionDiffers() throws Exception {
+        ReportData baseline = createFullReportData();
+        ReportData current = createFullReportData();
+        baseline.getSamplerStatistics().get(0).setThroughput(0.1 + 0.2);
+        current.getSamplerStatistics().get(0).setThroughput(0.3);
+        JsonNode d = comparedChartData(baseline, current).get("comparisonDiffs").get(0);
+        assertEquals(0, d.get("deltaThroughput").asDouble(), 0);
+    }
+
+    /** A sampler whose samples all fell in one millisecond has no rate to divide (F-009): ∞/s, as on the Samplers tab. */
+    @Test
+    void aComparedRowWithNoWindowReadsAsTheSamplersTabDoesAndHasNoChange() throws Exception {
+        ReportData baseline = createFullReportData();
+        ReportData current = createFullReportData();
+        current.getSamplerStatistics().get(0).setThroughput(Double.POSITIVE_INFINITY);
+        JsonNode d = comparedChartData(baseline, current).get("comparisonDiffs").get(0);
+        assertEquals("Infinity", d.get("currThroughput").asText());
+        assertTrue(d.get("deltaThroughput").isNull());
     }
 
     // --- Spec 004: the payload names the pair's tools ---

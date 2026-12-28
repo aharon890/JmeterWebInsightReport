@@ -16,7 +16,8 @@ WIR report can be held to it (M-WIR-ROBUSTNESS-01, check family W24).
   drop-last <in> <out>
       a copy with its last record removed (a planted fault: a reader that lost a row)
   page <report.html>
-      the comparison a WIR page carries: "hasComparison=true|false baselineSamples=N baselineErrors=N"
+      the comparison a WIR page carries: "hasComparison=true|false baselineSamples=N baselineErrors=N newRequests=N"
+      (newRequests counts the requests that the baseline has not)
   labels <wir report.json> <jmeter statistics.json>
       the sampler names WIR wrote that JMeter's own dashboard did not read from the same file:
       "differ=N" then one "wir=<name>" line for each
@@ -134,8 +135,9 @@ def cmd_page(args):
     data = chart_data(args[0])
     total = data.get('comparisonTotal') or {}
     base = total.get('baselineOverall') or {}
-    print('hasComparison=%s baselineSamples=%s baselineErrors=%s' % (
-        'true' if data.get('hasComparison') else 'false', base.get('totalSamples', ''), base.get('totalErrors', '')))
+    print('hasComparison=%s baselineSamples=%s baselineErrors=%s newRequests=%d' % (
+        'true' if data.get('hasComparison') else 'false', base.get('totalSamples', ''), base.get('totalErrors', ''),
+        sum(1 for d in data.get('comparisonDiffs') or [] if d.get('isNew'))))
 
 
 def cmd_labels(args):

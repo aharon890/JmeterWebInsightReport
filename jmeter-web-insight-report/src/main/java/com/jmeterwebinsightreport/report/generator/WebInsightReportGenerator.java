@@ -12,8 +12,8 @@ import com.jmeterwebinsightreport.report.gate.GateEvaluation;
 import com.jmeterwebinsightreport.core.assertion.AssertionStatus;
 import com.jmeterwebinsightreport.report.annotation.AnnotationLoader;
 import com.jmeterwebinsightreport.report.annotation.ReportAnnotations;
+import com.jmeterwebinsightreport.report.template.ChartData;
 import com.jmeterwebinsightreport.report.template.JunitXmlWriter;
-import com.jmeterwebinsightreport.report.template.ObjectLiteralWriter;
 import com.jmeterwebinsightreport.report.template.PageWords;
 import com.jmeterwebinsightreport.report.template.ReportDataSerializer;
 import com.jmeterwebinsightreport.report.template.ThymeleafReportRenderer;
@@ -48,6 +48,7 @@ public class WebInsightReportGenerator {
     // <script> tag rather than fetch(), so large reports still work when opened from file://.
     private static final String EXTERNAL_DATA_FILENAME = "web-insight-data.js";
     private static final String EXTERNAL_DATA_VAR = "window.__WIR_DATA__=";
+    static final long LONGEST_SCRIPT_IN_CHROME = 536_870_887L;
 
     /**
      * How long to wait for the directory lock before publishing without it.
@@ -223,7 +224,8 @@ public class WebInsightReportGenerator {
         if (configuration.getBaselineJtlFile() != null && configuration.getBaselineJtlFile().exists()) {
             // A JMeter results file or run data of any tool, read by what its first bytes are (spec 004)
             try {
-                ReportData baselineData = BaselineReader.read(configuration.getBaselineJtlFile());
+                ReportData baselineData = BaselineReader.read(configuration.getBaselineJtlFile(),
+                        JMeterSaveSettings::resultsFile);
                 String baselineSecondRunNote = PageWords.baselineSecondRunNote(baselineData);
                 if (baselineSecondRunNote != null) {
                     configuration.getIgnoredValues().accept(baselineSecondRunNote);
@@ -352,25 +354,15 @@ public class WebInsightReportGenerator {
             configuration.getIgnoredValues().accept(collected.problem());
         }
 
-        // 5. Decide inline vs external, but do not write the payload yet — see step 7.
-        boolean useExternalData = configuration.isExternalDataMode();
-        String chartDataJson;
-        String pendingPayload = null;
-        File dataFile = artifacts.file(ReportArtifacts.Kind.DATA);
-
+        // 5. Decide inline vs external, but do not write the payload yet — see step 7. The threshold counts
+        // UTF-16 chars rather than bytes; near-identical for this ASCII-heavy JSON.
+        ChartData chartData = serializer.chartData(reportData, annotations, comparison,
+                evaluation, serverMetrics, serverGates);
+        String chartDataJson = configuration.isExternalDataMode() ? null
+                : chartData.jsonUpTo(configuration.getExternalDataThreshold());
+        boolean useExternalData = chartDataJson == null;
         if (useExternalData) {
             chartDataJson = "{}"; // Placeholder for the inline template variable
-        } else {
-            chartDataJson = serializer.serializeChartData(reportData, annotations, comparison,
-                    evaluation, serverMetrics, serverGates);
-
-            // Check if size exceeds threshold — switch to external data mode. (length() is
-            // UTF-16 chars rather than bytes; near-identical for this ASCII-heavy JSON.)
-            if (chartDataJson.length() > configuration.getExternalDataThreshold()) {
-                useExternalData = true;
-                pendingPayload = chartDataJson;
-                chartDataJson = "{}";
-            }
         }
 
         // 6. Render Thymeleaf template with inlined resources, annotations, and comparison
@@ -400,19 +392,7 @@ public class WebInsightReportGenerator {
             // The payload is staged first and therefore published first: the page that loads it
             // must never appear in the directory ahead of it.
             if (useExternalData) {
-                if (pendingPayload != null) {
-                    // Threshold path: the payload is already a String, so stream it out rather
-                    // than concatenating the wrapper onto a copy of it. Through the one sidecar
-                    // writer, which writes a __proto__ key so the browser keeps it (N2).
-                    final String payload = pendingPayload;
-                    publication.stage(dataFile, ObjectLiteralWriter.assignment(EXTERNAL_DATA_VAR,
-                            writer -> writer.write(payload)));
-                } else {
-                    // Forced path: never materialise the payload as a String at all.
-                    publication.stage(dataFile, serializer.externalDataJsContent(
-                            reportData, annotations, comparison, EXTERNAL_DATA_VAR, evaluation,
-                            serverMetrics, serverGates));
-                }
+                publication.stage(artifacts.file(ReportArtifacts.Kind.DATA), chartData.sidecar(EXTERNAL_DATA_VAR));
                 artifacts.written(ReportArtifacts.Kind.DATA);
             }
 
@@ -436,9 +416,25 @@ public class WebInsightReportGenerator {
             // 11. Four renames, under a lock so another process sharing this directory cannot
             // interleave its own four with them.
             publishOrRecord(publication, artifacts, outputDir);
+            // Only now: a report that could not be put in place has nothing to open in another browser
+            if (useExternalData) {
+                warn(tooLongForChrome(artifacts.filename(ReportArtifacts.Kind.DATA), chartData.sidecarLength()));
+            }
         }
 
         return artifacts;
+    }
+
+    /**
+     * What to tell the tester about chart data that Chrome and Edge do not run (F-426), or null when they do. Measured in
+     * Chromium 145: a script of 536,870,887 characters runs, one more and it is passed over in silence; at about twice
+     * that the tab crashes. Firefox 146 and WebKit 26 run it.
+     */
+    static String tooLongForChrome(String filename, long characters) {
+        return characters <= LONGEST_SCRIPT_IN_CHROME ? null : String.format(Locale.ROOT,
+                "%s is %,d characters long, and Chrome and Edge run no file of more than %,d: this report shows no "
+                        + "charts there and its tab can crash. Open it in Firefox or Safari.",
+                filename, characters, LONGEST_SCRIPT_IN_CHROME);
     }
 
     /**

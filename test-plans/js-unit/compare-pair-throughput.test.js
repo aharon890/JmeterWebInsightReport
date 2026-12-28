@@ -79,8 +79,8 @@ check('no change reads 0', () => {
     assert.strictEqual(pairDelta(0.25, 0.25), '0');
 });
 
-/* A pair of one tool: Java rounds each rate per second to two decimals, so 13.2/min is 0.22/s and 13.8/min 0.23/s;
-   the baseline's rate is this run's less the change, as Apply reads it. */
+/* A pair of one tool: the payload carries this run's rate and the change as measured (F-173), and the baseline's rate is
+   this run's less the change, as Apply reads it. */
 check('one tool: a rise of a few per minute is written per minute, green', () => {
     assert.deepStrictEqual(superscript(0.22, 0.23), { cls: 'delta-good', text: '+0.6/min' });
 });
@@ -102,6 +102,26 @@ check('one tool: no change, no superscript', () => {
 check('one tool: the figure beside it is unchanged, this run\'s rate as the Samplers table writes it', () => {
     const cell = throughputCell(oneToolScope, row(0.22, 0.23, false));
     assert.ok(cell.indexOf('>13.8/min<sup') >= 0, 'was: ' + cell);
+});
+
+check('a slow request reads its own rate and change, not one rounded per second first (F-173)', () => {
+    for (const [was, now, rate, change] of [
+        [50, 10, '10.0/hour', '-40.0/hour'], [11.8, 43.2, '43.2/hour', '+31.4/hour'], [20, 57, '57.0/hour', '+37.0/hour'],
+        [84, 168, '2.8/min', '+1.4/min'], [1800, 3588, '59.8/min', '+29.8/min'], [30, 41, '41.0/hour', '+11.0/hour']]) {
+        const html = throughputCell(oneToolScope, row(was / 3600, now / 3600, false));
+        assert.ok(html.indexOf('>' + rate + '<sup') >= 0, was + ' to ' + now + ' an hour: ' + html);
+        assert.ok(html.indexOf('>' + change + '</sup>') >= 0, was + ' to ' + now + ' an hour: ' + html);
+    }
+});
+check('a baseline of exactly one a minute stays so, whatever digit the subtraction leaves (F-173)', () => {
+    const now = 26 / 90000;
+    assert.ok((now - (now - 1 / 60)) * 60 < 1, 'the last digit is lost');
+    assert.deepStrictEqual(superscript(1 / 60, now), { cls: 'delta-bad', text: '-1.0/min' });
+});
+check('a rate with no window reads as on the Samplers tab, and no change is told from it (F-009)', () => {
+    const d = Object.assign(row(1, 1, false), { currThroughput: 'Infinity', deltaThroughput: null });
+    const cell = throughputCell(oneToolScope, d);
+    assert.ok(cell.indexOf('\u221e/s') >= 0 && cell.indexOf('<sup') < 0, cell);
 });
 
 console.log(`compare-pair-throughput: ${passed} passed`);

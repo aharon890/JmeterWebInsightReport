@@ -995,9 +995,10 @@ name** by `WebInsightReportGenerator.externalDataFilename`: only the default
 that exact string); any configured report name gets `<name>-data.js`. It used to be a
 constant, and two large reports in one directory then shared one payload — the second run
 won, so the first report drew run 2's charts above run 1's own header cards and sampler
-table, and the template's presence-only guard could not see it. Forced mode
-(`-Jwebinsight.report.externaldata=true`) streams straight to disk rather than
-materializing the payload as a String inside the JMeter JVM.
+table, and the template's presence-only guard could not see it. Both the threshold and
+forced mode (`-Jwebinsight.report.externaldata=true`) stream it to disk from one `ChartData`:
+the text for the page is given up at the threshold (`ChartData.jsonUpTo`), so the whole payload
+is never a String inside the JMeter JVM (F-421: 8 hours of 100 requests did not build at 1 GB).
 
 The sidecar is evaluated as JavaScript, not parsed as JSON, and the two differ on one key: in an
 object literal `"__proto__": v` sets the prototype instead of adding a key, so a component named
@@ -1641,6 +1642,13 @@ arms an exit whose hook `NonZeroExit.prepare` registered before the build began,
 on its own. The exit flags are read before the build too, and 1 MB is set aside for the lines (`IfTheHeapIsFull`): reading
 a property in a full heap can fail by itself, and such a run ended with 0. Keep that order (`EndOfRunErrorTest`, N33). A run judged before the report failed keeps its verdict:
 `WebInsightReportGenerator.judged()` has it, and `reportFailed` prints it and honours `failonassert`.
+
+A test that JMeter breaks off (an Open Model schedule it cannot parse, a listener whose `testStarted` throws) never reaches
+`testEnded`: the engine's run ends on an error in a Future nobody reads, and JMeter exits 0 (F-715). `BrokenOffRuns` watches
+the engine's thread, from `setRunningVersion(true)` on (before any `testStarted`, so the order of the listeners does not
+matter): the thread over and no end heard is the one sign there is, and a signal or a `System.exit` ends the JVM while that
+thread still runs. It exits with `System.exit(1)` once it is the last thread, not through `NonZeroExit.arrange`: that hook's
+`halt` would cut off JMeter's own hook, which saves the results file of such a test (`BrokenOffRunTest`, N35).
 
 `ReportArtifacts.hasConfigProblem()` is deliberately *not* folded into `anyFailed()`: that one
 means "a planned artifact failed" and builds `incompleteReason()` from artifact names. Both

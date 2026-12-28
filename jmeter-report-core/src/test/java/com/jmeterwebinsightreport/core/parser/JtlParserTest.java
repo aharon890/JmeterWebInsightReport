@@ -450,12 +450,12 @@ class JtlParserTest {
 
     @Test
     void parseCsvLine_rfc4180Cases() {
-        assertArrayEquals(new String[]{"a", "b", "c"}, JtlParser.parseCsvLine("a,b,c"));
-        assertArrayEquals(new String[]{"a,b", "c"}, JtlParser.parseCsvLine("\"a,b\",c"));
-        assertArrayEquals(new String[]{"a\"b", "c"}, JtlParser.parseCsvLine("\"a\"\"b\",c"));
-        assertArrayEquals(new String[]{"a\nb", "c"}, JtlParser.parseCsvLine("\"a\nb\",c"));
-        assertArrayEquals(new String[]{"", "", ""}, JtlParser.parseCsvLine(",,"));
-        assertArrayEquals(new String[]{"trailing", ""}, JtlParser.parseCsvLine("trailing,"));
+        assertArrayEquals(new String[]{"a", "b", "c"}, JtlParser.parseCsvLine("a,b,c", ','));
+        assertArrayEquals(new String[]{"a,b", "c"}, JtlParser.parseCsvLine("\"a,b\",c", ','));
+        assertArrayEquals(new String[]{"a\"b", "c"}, JtlParser.parseCsvLine("\"a\"\"b\",c", ','));
+        assertArrayEquals(new String[]{"a\nb", "c"}, JtlParser.parseCsvLine("\"a\nb\",c", ','));
+        assertArrayEquals(new String[]{"", "", ""}, JtlParser.parseCsvLine(",,", ','));
+        assertArrayEquals(new String[]{"trailing", ""}, JtlParser.parseCsvLine("trailing,", ','));
     }
 
     @Test

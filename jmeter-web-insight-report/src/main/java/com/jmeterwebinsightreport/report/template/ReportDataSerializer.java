@@ -48,12 +48,12 @@ public class ReportDataSerializer {
     }
 
     /**
-     * The chart data, as the page reads it inline.
+     * The chart data, which the page reads inline or from the file beside it.
      *
-     * <p>This and {@link #externalDataJsContent} are the only two ways in, and each takes every
-     * argument (GAP-6). Shorter forms used to fill the rest with null, and one that left out the
-     * evaluation built a page with no gate, no metric vocabulary and no annotations document —
-     * a payload no report ships, one argument away from shipping.
+     * <p>This is the only way in, and it takes every argument (GAP-6). Shorter forms used to fill
+     * the rest with null, and one that left out the evaluation built a page with no gate, no metric
+     * vocabulary and no annotations document — a payload no report ships, one argument away from
+     * shipping. It is built here, where a serialisation problem should surface.
      *
      * @param evaluation the gate, so the report's Asserts tab has the rules, the
      *        results, the metric vocabulary and the annotations document. The page is one file
@@ -63,69 +63,31 @@ public class ReportDataSerializer {
      * @param serverMetrics the collector's payload, or null — the series the Server tab will
      *        chart and the server asserts will be judged over, carried in the same map as
      *        everything else so it is counted by the external-data threshold and present in
-     *        every output (inline, external and streamed all go through here)
+     *        both outputs
      * @param server the server gates as judged, or null — {@code serverGates[]}/{@code serverKpis[]} for the Server tab
      */
-    public String serializeChartData(ReportData reportData, ReportAnnotations annotations,
-                                      ComparisonResult comparison,
-                                      com.jmeterwebinsightreport.report.gate.GateEvaluation evaluation,
-                                      com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload serverMetrics,
-                                      com.jmeterwebinsightreport.report.gate.ServerGateEvaluation server)
-            throws JsonProcessingException {
-        return objectMapper.writeValueAsString(
-                chartDataOf(reportData, annotations, comparison, evaluation, serverMetrics, server));
-    }
-
-    /**
-     * The same payload, as the sidecar the report's {@code <script src>} loads, written to any
-     * {@link java.io.Writer}.
-     *
-     * <p>Split out so report generation can <em>stage</em> the payload alongside the rest of the
-     * set and publish all four together, rather than committing this one to its final name while
-     * the HTML that references it has not been rendered yet. The chart data map is built eagerly
-     * here — it is cheap and it is where a serialisation problem should surface — but the JSON
-     * itself is still streamed, never materialised as a String: for a large soak run that meant
-     * building the whole payload once and then allocating a second full copy to prepend the
-     * wrapper, tripling transient heap inside the JMeter JVM at the worst possible moment.
-     *
-     * @param assignmentPrefix the JS assignment the report's &lt;script src&gt; expects
-     * @param evaluation the gate, and the rest as {@link #serializeChartData}, which this takes
-     *        argument for argument
-     */
-    public com.jmeterwebinsightreport.core.util.AtomicFileWriter.ContentWriter externalDataJsContent(
-            ReportData reportData, ReportAnnotations annotations, ComparisonResult comparison,
-            String assignmentPrefix,
-            com.jmeterwebinsightreport.report.gate.GateEvaluation evaluation,
-            com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload serverMetrics,
-            com.jmeterwebinsightreport.report.gate.ServerGateEvaluation server) {
-        Map<String, Object> chartData =
-                chartDataOf(reportData, annotations, comparison, evaluation, serverMetrics, server);
-
-        // Through the one sidecar writer the threshold path uses too, which writes a __proto__ key
-        // in the form the browser keeps as a key (N2).
-        return ObjectLiteralWriter.assignment(assignmentPrefix, writer -> {
-            // AUTO_CLOSE_TARGET must be off: writeValue would otherwise close the writer and
-            // the trailing ";" would never be written (and the report would fail to parse).
-            JsonGenerator generator = objectMapper.getFactory().createGenerator(writer);
-            generator.disable(JsonGenerator.Feature.AUTO_CLOSE_TARGET);
-            objectMapper.writeValue(generator, chartData);
-            generator.flush();
-        });
-    }
-
-    /** The one map both forms write, so the inline page and the sidecar cannot carry different data. */
-    private Map<String, Object> chartDataOf(ReportData reportData, ReportAnnotations annotations,
-            ComparisonResult comparison,
-            com.jmeterwebinsightreport.report.gate.GateEvaluation evaluation,
-            com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload serverMetrics,
-            com.jmeterwebinsightreport.report.gate.ServerGateEvaluation server) {
+    public ChartData chartData(ReportData reportData, ReportAnnotations annotations,
+                               ComparisonResult comparison,
+                               com.jmeterwebinsightreport.report.gate.GateEvaluation evaluation,
+                               com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload serverMetrics,
+                               com.jmeterwebinsightreport.report.gate.ServerGateEvaluation server) {
         Map<String, Object> chartData = buildChartDataMap(reportData);
         addAnnotations(chartData, annotations);
         GatePayloadBuilder.addTo(chartData, evaluation, annotations, reportData);
         addComparison(chartData, comparison);
         ServerMetricsPayloadWriter.addTo(chartData, serverMetrics, server);
         GatePayloadBuilder.addServerTo(chartData, server);
-        return chartData;
+        return new ChartData(objectMapper, chartData);
+    }
+
+    /** The whole text of {@link #chartData}, however long: a report asks for no more than its page takes. */
+    public String serializeChartData(ReportData reportData, ReportAnnotations annotations,
+                                      ComparisonResult comparison,
+                                      com.jmeterwebinsightreport.report.gate.GateEvaluation evaluation,
+                                      com.jmeterwebinsightreport.core.servermetrics.collect.ServerMetricsPayload serverMetrics,
+                                      com.jmeterwebinsightreport.report.gate.ServerGateEvaluation server)
+            throws JsonProcessingException {
+        return chartData(reportData, annotations, comparison, evaluation, serverMetrics, server).json();
     }
 
     private void addAnnotations(Map<String, Object> chartData, ReportAnnotations annotations) {
@@ -337,6 +299,10 @@ public class ReportDataSerializer {
      * One compared row's figures, as the Compare table and the Notes tab read them. {@code bothSides}: a row of a pair
      * of two tools carries the baseline's figures beside this run's, since each of its cells shows both numbers (spec
      * 004); a pair of one tool's row is as it always was, this run's figures and the change.
+     *
+     * <p>Every figure and every change is as measured, and the cell that writes it rounds it, once. Rounded to two decimals
+     * here they were rounded twice: a mean of 100.495 ms read 101 where the Samplers table and JMeter's Aggregate Report
+     * read 100, and a rate below one a second lost its digits (7.0/hour read .0/hour; F-173).
      */
     private static Map<String, Object> diffOf(ComparisonResult.SamplerDiff diff, boolean bothSides) {
         Map<String, Object> d = new LinkedHashMap<>();
@@ -344,8 +310,8 @@ public class ReportDataSerializer {
         d.put("isNew", diff.isNew());
         d.put("removed", diff.isRemoved());
         d.put("regression", diff.isRegression());
-        // Which figures crossed a threshold, and the exact changes that is judged on: the page's figures are rounded, and
-        // an error rate up 2.004 points reads as 2.00 there, not over a limit of 2
+        // Which figures crossed a threshold, and the exact changes in the terms that is judged in: percent of the
+        // baseline, the error rate in points
         d.put("crossed", diff.getCrossed());
         if (!diff.getChanges().isEmpty()) {
             d.put("change", diff.getChanges());
@@ -363,33 +329,31 @@ public class ReportDataSerializer {
 
         d.put("currSamples", curr.getSampleCount());
         d.put("currErrors", curr.getErrorCount());
-        d.put("currErrorRate", round2(curr.getErrorRate()));
-        d.put("currMean", round2(curr.getMeanResponseTime()));
-        d.put("currMedian", round2(curr.getMedianResponseTime()));
-        d.put("currP90", round2(curr.getPercentile90()));
-        d.put("currP95", round2(curr.getPercentile95()));
-        d.put("currP99", round2(curr.getPercentile99()));
-        d.put("currMin", round2(curr.getMinResponseTime()));
-        d.put("currMax", round2(curr.getMaxResponseTime()));
-        d.put("currThroughput", round2(curr.getThroughput()));
-        d.put("currRecvKBs", round2(curr.getReceivedBytesPerSec() / 1024.0));
+        d.put("currErrorRate", fullPrecision(curr.getErrorRate()));
+        d.put("currMean", fullPrecision(curr.getMeanResponseTime()));
+        d.put("currMedian", fullPrecision(curr.getMedianResponseTime()));
+        d.put("currP90", fullPrecision(curr.getPercentile90()));
+        d.put("currP95", fullPrecision(curr.getPercentile95()));
+        d.put("currP99", fullPrecision(curr.getPercentile99()));
+        d.put("currMin", fullPrecision(curr.getMinResponseTime()));
+        d.put("currMax", fullPrecision(curr.getMaxResponseTime()));
+        d.put("currThroughput", rateOnPage(curr.getThroughput()));
+        d.put("currRecvKBs", fullPrecision(curr.getReceivedBytesPerSec() / 1024.0));
 
         if (!diff.isNew()) {
             SamplerStatistics base = diff.getBaseline();
             d.put("deltaSamples", curr.getSampleCount() - base.getSampleCount());
             d.put("deltaErrors", curr.getErrorCount() - base.getErrorCount());
-            d.put("deltaErrorRate", round2(curr.getErrorRate() - base.getErrorRate()));
-            d.put("deltaMean", round2(curr.getMeanResponseTime() - base.getMeanResponseTime()));
-            d.put("deltaMedian", round2(curr.getMedianResponseTime() - base.getMedianResponseTime()));
-            d.put("deltaP90", round2(curr.getPercentile90() - base.getPercentile90()));
-            d.put("deltaP95", round2(curr.getPercentile95() - base.getPercentile95()));
-            d.put("deltaP99", round2(curr.getPercentile99() - base.getPercentile99()));
-            d.put("deltaMin", round2(curr.getMinResponseTime() - base.getMinResponseTime()));
-            d.put("deltaMax", round2(curr.getMaxResponseTime() - base.getMaxResponseTime()));
-            d.put("deltaThroughput", round2(curr.getThroughput() - base.getThroughput()));
-            d.put("deltaRecvKBs", round2((curr.getReceivedBytesPerSec() - base.getReceivedBytesPerSec()) / 1024.0));
-            d.put("meanPctChange", round2(diff.getMeanPctChange()));
-            d.put("p95PctChange", round2(diff.getP95PctChange()));
+            d.put("deltaErrorRate", change(curr.getErrorRate(), base.getErrorRate()));
+            d.put("deltaMean", change(curr.getMeanResponseTime(), base.getMeanResponseTime()));
+            d.put("deltaMedian", change(curr.getMedianResponseTime(), base.getMedianResponseTime()));
+            d.put("deltaP90", change(curr.getPercentile90(), base.getPercentile90()));
+            d.put("deltaP95", change(curr.getPercentile95(), base.getPercentile95()));
+            d.put("deltaP99", change(curr.getPercentile99(), base.getPercentile99()));
+            d.put("deltaMin", change(curr.getMinResponseTime(), base.getMinResponseTime()));
+            d.put("deltaMax", change(curr.getMaxResponseTime(), base.getMaxResponseTime()));
+            d.put("deltaThroughput", change(curr.getThroughput(), base.getThroughput()));
+            d.put("deltaRecvKBs", change(curr.getReceivedBytesPerSec() / 1024.0, base.getReceivedBytesPerSec() / 1024.0));
             if (bothSides) {
                 putBaseline(d, base);
             }
@@ -397,21 +361,33 @@ public class ReportDataSerializer {
         return d;
     }
 
+    /**
+     * The change from the baseline to this run, as measured. 0 where the two are one number but for the last digits of a
+     * division, so that no change is shown for none; null where a rate has no window (F-009), which no change is told from.
+     */
+    private static Double change(double current, double baseline) {
+        double change = current - baseline;
+        if (Double.isNaN(change) || Double.isInfinite(change)) {
+            return null;
+        }
+        return Math.abs(change) <= 1e-12 * Math.max(Math.abs(current), Math.abs(baseline)) ? 0.0 : change;
+    }
+
     /** A run's own figures beside a compared row: a removed sampler's, and the baseline's whole run. */
     private static void putBaseline(Map<String, Object> d, SamplerStatistics base) {
         if (base == null) return;
         d.put("baseSamples", base.getSampleCount());
         d.put("baseErrors", base.getErrorCount());
-        d.put("baseErrorRate", round2(base.getErrorRate()));
-        d.put("baseMean", round2(base.getMeanResponseTime()));
-        d.put("baseMedian", round2(base.getMedianResponseTime()));
-        d.put("baseP90", round2(base.getPercentile90()));
-        d.put("baseP95", round2(base.getPercentile95()));
-        d.put("baseP99", round2(base.getPercentile99()));
-        d.put("baseMin", round2(base.getMinResponseTime()));
-        d.put("baseMax", round2(base.getMaxResponseTime()));
-        d.put("baseThroughput", round2(base.getThroughput()));
-        d.put("baseRecvKBs", round2(base.getReceivedBytesPerSec() / 1024.0));
+        d.put("baseErrorRate", fullPrecision(base.getErrorRate()));
+        d.put("baseMean", fullPrecision(base.getMeanResponseTime()));
+        d.put("baseMedian", fullPrecision(base.getMedianResponseTime()));
+        d.put("baseP90", fullPrecision(base.getPercentile90()));
+        d.put("baseP95", fullPrecision(base.getPercentile95()));
+        d.put("baseP99", fullPrecision(base.getPercentile99()));
+        d.put("baseMin", fullPrecision(base.getMinResponseTime()));
+        d.put("baseMax", fullPrecision(base.getMaxResponseTime()));
+        d.put("baseThroughput", rateOnPage(base.getThroughput()));
+        d.put("baseRecvKBs", fullPrecision(base.getReceivedBytesPerSec() / 1024.0));
     }
 
     private void addComparison(Map<String, Object> chartData, ComparisonResult comparison) {
@@ -904,8 +880,8 @@ public class ReportDataSerializer {
     }
 
     /**
-     * The value as measured, for a figure something JUDGES in the browser (R2-1) — except where
-     * it is not a number JSON can carry: NaN and the infinities still go through round2, which
+     * The value as measured, for a figure something JUDGES in the browser (R2-1) or that the page
+     * rounds itself (a compared row, F-173) — except where it is not a number JSON can carry: NaN and the infinities still go through round2, which
      * is what they always did (NaN became 0), because Jackson would write them as bare tokens and
      * the page's JSON would not parse.
      */

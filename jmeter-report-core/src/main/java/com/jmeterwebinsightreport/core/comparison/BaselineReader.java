@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jmeterwebinsightreport.core.model.ReportData;
 import com.jmeterwebinsightreport.core.parser.JtlParser;
+import com.jmeterwebinsightreport.core.parser.ResultsFileFormat;
 import com.jmeterwebinsightreport.core.rundata.RunDataFormat;
 import com.jmeterwebinsightreport.core.rundata.RunDataReader;
 import com.jmeterwebinsightreport.core.stats.LiveStatisticsEngine;
@@ -18,6 +19,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipException;
@@ -29,6 +31,9 @@ import java.util.zip.ZipException;
  * the run data's "run" record, an XML results file's {@code <testResults}, or a CSV results file's header (or, with no
  * header, a numeric first cell, which the parser then decides on as it always did). Anything else is no baseline, and
  * says so in one sentence naming the file and what a baseline is.
+ *
+ * <p>A results file is read in the encoding and with the delimiter of the JMeter that reads it, as the run's own is. It has
+ * to name its columns itself: it may be another JMeter's, saved with other columns.
  */
 public final class BaselineReader {
 
@@ -55,12 +60,31 @@ public final class BaselineReader {
         }
     }
 
+    /** How a results file was saved, for a reader that has to ask JMeter for it. */
+    @FunctionalInterface
+    public interface SaveSettings {
+        ResultsFileFormat resultsFile() throws IOException;
+    }
+
     private BaselineReader() {
     }
 
-    /** The baseline's report data, read by the reader its content asks for. */
+    /**
+     * {@link #read(File, ResultsFileFormat)} by the settings of the JMeter this runs in. Run data is not saved by them, so they
+     * are not asked for it: an encoding there that Java does not know cost a comparison that needs none (F-279).
+     */
+    public static ReportData read(File file, SaveSettings settings) throws IOException {
+        return kindOf(file) == Kind.RUN_DATA ? read(file) : read(file, settings.resultsFile());
+    }
+
+    /** {@link #read(File, ResultsFileFormat)} for a results file saved with JMeter's defaults. */
     public static ReportData read(File file) throws IOException {
-        switch (kindOf(file)) {
+        return read(file, ResultsFileFormat.JMETER_DEFAULT);
+    }
+
+    /** The baseline's report data, read by the reader its content asks for. */
+    public static ReportData read(File file, ResultsFileFormat format) throws IOException {
+        switch (kindOf(file, format)) {
             case RUN_DATA: {
                 LiveStatisticsEngine engine = new LiveStatisticsEngine();
                 RunDataReader.Result read = new RunDataReader().read(file, engine);
@@ -69,8 +93,11 @@ public final class BaselineReader {
                 }
                 return RunDataReader.reportOf(read, engine);
             }
-            case JMETER_RESULTS:
-                return new JtlParser().parse(file, "Baseline");
+            case JMETER_RESULTS: {
+                JtlParser parser = new JtlParser();
+                parser.setFormat(format.withoutColumns());
+                return parser.parse(file, "Baseline");
+            }
             default:
                 throw new NotABaseline(refusal(file));
         }
@@ -83,12 +110,22 @@ public final class BaselineReader {
                 + RunDataFormat.TYPE_RUN + "\" record)";
     }
 
-    /** What the file is, from its first bytes. */
+    /** What the file is, from its first bytes: run data is always UTF-8, a results file may be in another encoding. */
+    public static Kind kindOf(File file, ResultsFileFormat format) throws IOException {
+        Kind kind = kindOf(file, StandardCharsets.UTF_8);
+        return kind == Kind.NEITHER && kindOf(file, format.encoding()) == Kind.JMETER_RESULTS ? Kind.JMETER_RESULTS : kind;
+    }
+
+    /** {@link #kindOf(File, ResultsFileFormat)} for a results file saved with JMeter's defaults. */
     public static Kind kindOf(File file) throws IOException {
+        return kindOf(file, StandardCharsets.UTF_8);
+    }
+
+    private static Kind kindOf(File file, Charset encoding) throws IOException {
         try (InputStream raw = new BufferedInputStream(new FileInputStream(file), LOOK)) {
             boolean gzip = RunDataReader.isGzip(raw);
             InputStream in = gzip ? new GZIPInputStream(raw, LOOK) : raw;
-            Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8);
+            Reader reader = new InputStreamReader(in, encoding);
             String start = start(reader);
             String first = firstLine(start);
             if (first == null) {

@@ -37,7 +37,8 @@ place the suite version is defined.
 1. Download `jmeter-web-insight-report-X.Y.Z.jar` from the
    [latest release](https://github.com/aharon890/JmeterWebInsightReport/releases/latest).
 2. Copy it into `$JMETER_HOME/lib/ext/`, removing any older `jmeter-web-insight-report-*.jar`
-   first. One plugin JAR belongs there, never two.
+   first. One plugin JAR belongs there, never two: with two, JMeter runs the one whose name sorts first,
+   which is usually the older ([how to see which one ran](docs/FEATURES.md#two-copies-of-the-plugin)).
 3. To generate the report with `jmeter -g results.jtl -o dir`, register the exporter by adding one
    line to `$JMETER_HOME/bin/reportgenerator.properties`:
 
@@ -67,9 +68,10 @@ It auto-detects `JMETER_HOME` (env var → a project-local `apache-jmeter-*/` �
 JMETER_HOME=/opt/apache-jmeter-5.6.3 ./scripts/build-and-deploy.sh
 ```
 
-To install by hand, copy **only** the shaded fat JAR:
+To install by hand, remove the older JAR and copy **only** the shaded fat JAR:
 
 ```bash
+rm -f $JMETER_HOME/lib/ext/jmeter-web-insight-report-*.jar
 cp jmeter-web-insight-report/target/jmeter-web-insight-report-*.jar $JMETER_HOME/lib/ext/
 ```
 
@@ -133,7 +135,7 @@ Precedence: **`-J` property > GUI field > default.**
 | `webinsight.report.rundata` | Also write the run's samples as [run data](docs/Tutorial/18-Run-Data.md) beside the report, in `<name>-run-data.jsonl.gz`: a file `build-report` rebuilds the report from without JMeter, and another run can be compared with | `false` |
 | `webinsight.report.externaldata` | Force the chart payload into a separate `.js` file | `false` |
 | `webinsight.report.externaldata.threshold` | Payload size (chars) above which that happens automatically. Values ≤ 0 are rejected with a warning | `10000000` |
-| `webinsight.report.failonerror` | Exit non-zero when the plugin could not do what it was told: the artifact set is incomplete (the report itself, or its `.json`/`.xml` sibling, could not be written), **or** the client gate could not be built from what the annotations file declared — a rule that cannot run, an annotations file that is not JSON, a `webinsight.report.*` setting PowerShell split into a property named `webinsight`, or settings in a properties file saved as UTF-16. Server-side problems are governed by `webinsight.report.server.failonerror` instead. **On by default**; `=false` makes these exit 0 and changes nothing else — every marker still prints | `true` |
+| `webinsight.report.failonerror` | Exit non-zero when the plugin could not do what it was told: the artifact set is incomplete (the report itself, or its `.json`/`.xml` sibling, could not be written, or [JMeter broke the test off](docs/FEATURES.md#a-test-that-jmeter-breaks-off)), **or** the client gate could not be built from what the annotations file declared — a rule that cannot run, an annotations file that is not JSON, a `webinsight.report.*` setting PowerShell split into a property named `webinsight`, or settings in a properties file saved as UTF-16. Server-side problems are governed by `webinsight.report.server.failonerror` instead. **On by default**; `=false` makes these exit 0 and changes nothing else — every marker still prints | `true` |
 | `webinsight.report.server.failonerror` | Exit non-zero when a server check never ran: a server assert that cannot run, a series that could not be collected (SOURCE FAILED), data under a `collection.coverageFloor` the file sets, a `serverMetrics` block that does not read, a refused or missing server-metrics payload when an enabled server assert is declared. **Off by default**: the server tab is a bonus on the client report, so these are said (`SERVER NOT JUDGED` on stderr, the Server tab, the JSON, JUnit) and never change the exit code unless this is set | `false` |
 | `webinsight.report.server.minimumpoints` | The fewest points a server assert is judged on: steps of the judged window that hold a value from any instance. Under it the assert reads `NOT JUDGED` (`TOO_FEW_POINTS`) (`3 points; webinsight.report.server.minimumpoints asks for 10`), which never fails a build. A value that is not a whole number of 1 or more is ignored, with a warning | none: judged on the points it has |
 | `webinsight.report.failonassert` | Exit non-zero when the client gate's verdict is `FAIL`, or any server component FAILed. **Off by default and staying that way** — a verdict is yours to act on. Fires on `FAIL` only, never on `WARN` or a rule that did not judge | `false` |

@@ -35,7 +35,7 @@ As JMeter's own HTML report, the page reads the same in every browser:
 ## Interactive Charts (Apache ECharts)
 
 The time-series charts support:
-- **Hover tooltips** — exact values at any data point
+- **Hover tooltips** — exact values at any data point; a series with no value at that time is left out
 - **Zoom** — mouse wheel over the chart to zoom into a time range
 - **Pan** — click-drag a zoomed chart to scroll the view without losing zoom level
 - **Time range slider** — draggable slider at the bottom of each chart, except the charts of an opened Samplers or
@@ -1057,7 +1057,7 @@ Regression detection thresholds are configurable. Default: 95% Line increase >10
 ### Sampler Comparison Table
 - All sampler statistics columns: # Samples, Errors, Error %, Average, Median, 90% Line, 95% Line, 99% Line, Min, Max, Throughput, Received KB/sec
 - Current values with inline superscript deltas (red/green, or blue/orange in colorblind mode), each
-  written as the Samplers table writes it; a throughput's delta is in the unit of the larger of its two
+  written as the Samplers table writes it, rounded once from the figure as measured; a throughput's delta is in the unit of the larger of its two
   rates, per second, minute or hour (13.2/min → 13.8/min is `+0.6/min`)
 - A Σ Total row first when Σ Total is ticked (see Virtual "Σ Total" Sampler)
 - Sortable columns, drag-to-reorder, column toggle, row hide, search filter
@@ -1315,7 +1315,7 @@ which a note in the report says, can give another id too. Two things depend on t
   listener run, a total failure to produce anything, whatever stopped it: a folder that cannot be
   written, a page or a chart data file that cannot be put in place (nothing of the run is published
   then, and an earlier report in the folder stays whole), a JMeter that ran out of memory building the
-  report, a missing class;
+  report, a missing class, a test that JMeter breaks off ([below](#a-test-that-jmeter-breaks-off));
 - **a gate that could not be built from what the file declared** — a rule naming an unknown
   metric, an unreadable target, no bands at all, or an annotations file that would not load.
 
@@ -1351,7 +1351,7 @@ after. For the real code everywhere start `java -jar <jmeter>/bin/ApacheJMeter.j
 | `webinsight.*` settings lost to their properties file's encoding: UTF-16 (also where the file is gone or changed when the report is made, so nobody can tell what it held), or the first one of a file in UTF-8 with a byte order mark | 1, also where the run has another value for it from elsewhere (on `jmeter` that includes `-J`); 0 and a `WARNING` where it has the same value, or `build-report`'s command line gave one | `failonerror=false` → 0 (given outside that file) |
 | A refused payload with no enabled server assert declared | 0 (a WARNING finding, and the `WARNING` marker) | none |
 | The report written but its `.json` or `.xml` not | 1 | `failonerror=false` → 0 |
-| No report written at all | 1 | listener run: `failonerror=false` → 0; `-g -o`: none |
+| No report written at all, also when JMeter broke the test off | 1 | listener run: `failonerror=false` → 0; `-g -o`: none |
 
 There is no observe-only component: a metric you only want to watch gets a warn band and no fail
 band, and WARN never moves the exit code.
@@ -1374,7 +1374,7 @@ The greppable markers, one line each:
 | `WEB-INSIGHT-REPORT: NEXT - <what to do>` | stdout | enabled server asserts are declared and no server data was given: the window to export, the names, the command that adds it. The Server tab shows the same, with a CSV template, and the CI/CD JSON carries `window` and `serverData` |
 | `WEB-INSIGHT-REPORT: SKIPPED - <reason>` | stdout | `-n -t … -e -o` with the listener writing into the same `-o` folder: the run's report is already there, so JMeter's report step wrote no second one |
 | `WEB-INSIGHT-REPORT: SERVER NOT JUDGED - <reason>` | stderr | server checks the file asked for never ran (a failed collection, coverage under the floor, a server assert that cannot run, a refused payload). The report and the client verdict are complete; the exit code is unchanged unless `webinsight.report.server.failonerror=true`, which prints this as `CONFIG ERROR` instead |
-| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), a setting whose value is ignored, a baseline that is missing or cannot be read, or server data that cannot be read and that no assert needs (a listener run writes most of these to `jmeter.log`), a path mangled by single backslashes in a properties file, or a properties file that holds text saved as UTF-16 and no setting of this report in it, or a setting lost to its file's encoding that the run has with the same value |
+| `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), a setting whose value is ignored, a baseline that is missing or cannot be read, server data that cannot be read and that no assert needs, chart data longer than Chrome and Edge run (a listener run writes most of these to `jmeter.log`), a path mangled by single backslashes in a properties file, or a properties file that holds text saved as UTF-16 and no setting of this report in it, a setting lost to its file's encoding that the run has with the same value, or [two copies of the plugin](#two-copies-of-the-plugin) |
 | `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and a gate said FAIL; `-g -o` only (a listener run logs `webinsight.report.failonassert=true and a gate said FAIL — this run will exit 1` to `jmeter.log` instead) |
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as the process exits 1 over a flag, naming `webinsight.report.failonerror`, `webinsight.report.server.failonerror` or `webinsight.report.failonassert`. Not printed when a `-g -o` run exits 1 over an artifact that was not written: JMeter reports that step's failure itself |
 
@@ -1392,6 +1392,41 @@ the baseline's only in `jmeter.log`.
 report is where you diagnose the config, and its Asserts tab opens on a banner naming each rule
 that could not run. Both ingestion paths raise it the same way, without a stack trace: a typo'd
 metric name is the user's input, not the plugin crashing.
+
+### A test that JMeter breaks off
+
+JMeter ends some tests without telling every listener, writes no word of it on the console, and exits 0. It does so when an
+Open Model Thread Group has a schedule it cannot read (`random_arrivals(10 sek)`, or `rate(${rps}/sec)` with a variable
+nobody filled), and when a listener fails at the start, such as a Backend Listener with an address it cannot use. In a
+`jmeter -n` run the report's listener notices it:
+
+```
+WEB-INSIGHT-REPORT: FAILED JMeter broke this test off and did not tell this report's listener that it ended, so there is no report. …
+WEB-INSIGHT-REPORT: exiting 1 because webinsight.report.failonerror=true
+```
+
+A Thread Group that already runs goes on to its end first, and JMeter saves the results file (`-l`), so
+`jmeter -g results.jtl -o dir` still makes a report of what ran. With `failonerror=false` the run exits 0 and the `FAILED`
+line stays. Ctrl+C and a killed JMeter keep their own exit codes, as does JMeter's own exit when it cannot stop a test.
+
+The listener does not notice a test that never gets as far as its listeners (a plan JMeter cannot load), one with
+remote engines (`-r`, `-R`), or one started in JMeter's window. In a plan where it is disabled, or lies in a disabled Thread
+Group, there is nobody to notice.
+
+### Two copies of the plugin
+
+JMeter loads the plugins of `lib/ext` in the order of their file names and takes each class from the first JAR that has it.
+With `jmeter-web-insight-report-5.2.1.jar` left beside a newer one, the 5.2.1 runs, and a setting or a check only the newer
+one knows is not used. A listener run and `jmeter -g` say so on the console when they start, and in `jmeter.log`:
+
+```
+WEB-INSIGHT-REPORT: WARNING - more than one copy of this plugin is in JMeter. This run uses <the JAR that runs> (version X.Y.Z); also there: <the others>. Remove the copies you do not want and start JMeter again
+```
+
+They look at everything JMeter loads, so a copy with another file name or in another folder (`search_paths`,
+`user.classpath`) is found too. The exit code does not change. **Releases up to 5.2.1 cannot say it**: when one of them is
+the JAR that runs, only the version tells. `jq -r '.generator.version' web-insight-report.json` names it since 5.2.0, as the
+page's footer does; an older release writes none. `wir-collect` and `build-report` refuse to start with two JARs in `lib/ext`.
 
 ### JUnit XML Output
 
@@ -1487,7 +1522,9 @@ and the report's file name.
 
 ## External Data Mode
 
-For very large tests (data exceeding ~10MB), the report automatically switches to external data mode:
+For very large tests (data exceeding ~10MB), the report automatically switches to external data mode. Past
+that size the data is never held as one text, so the switch costs no more memory than
+`externaldata=true` does:
 - Chart data is written to a separate `.js` file, named after the report:
   `<report-basename>-data.js`, or `web-insight-data.js` when the report keeps its default
   name. Derived rather than fixed, so two reports in one directory cannot share one payload.
@@ -1503,7 +1540,13 @@ For very large tests (data exceeding ~10MB), the report automatically switches t
   plausible-looking chart is read by nobody once the numbers below it look reasonable. A
   **missing** payload is a different case and has its own message — nothing is wrong there, only
   absent, so the page still renders what it has.
-- Missing or foreign, the rules, the server asserts and their verdicts travelled in that file, so
+- **Chrome and Edge run no `.js` file of 512 MB or more** (536,870,888 characters), and say nothing about it. That is
+  8 hours of 221 requests (measured), or about 24 hours of 70: the file grows by about 2.4 MB a request over 8 hours.
+  Firefox and Safari open such a report. Building one says so, with the file's length:
+  `WEB-INSIGHT-REPORT: WARNING - web-insight-data.js is 606,972,361 characters long, …` on the console of `jmeter -g`
+  and `build-report`, and in `jmeter.log` on a run with the listener. The page then says that this browser could not run
+  the file, not that the file is missing; it says the same of a file that was cut short while it was copied.
+- Missing, not run or foreign, the rules, the server asserts and their verdicts travelled in that file, so
   the Asserts and Server tabs and both Summary cards say **UNAVAILABLE** and why (the Summary
   server card only when the header carries a server chip), and the header's verdicts — rendered
   from the run itself — stand. The page then offers **no Download** of `report-annotations.json`:
@@ -1530,6 +1573,12 @@ same file through a JMeter with no WIR. "Opens" is Chromium (Playwright's), over
 The chart data grows with the seconds that have samples times the samplers, and hardly with the rows:
 3,000,000 rows over 8 hours make about the same sidecar as 1,000,000.
 
+The "automatic mode" column is of WIR 5.2.1, which wrote all of the chart data into one text to learn that it is too
+long for the page, and so needed about twice the memory of `externaldata=true`. Since then the automatic mode writes the
+file the same way as `externaldata=true`, so read that column for both. With `jmeter -g` an 8-hour run of 100 samplers and
+a 24-hour run of 10 then build at JMeter's default 1 GB, with the heap full, and a 48-hour run of 10 does not. A run with
+the listener needs more: see below the table.
+
 | Run (rows) | JMeter's own dashboard, heap after GC | WIR, automatic mode | WIR, `externaldata=true` | Sidecar | Opens |
 |---|---|---|---|---|---|
 | 8 h, 10 samplers (1,000,000) | 135 MB | builds at 1 GB (451 MB after GC, 21.7 s) | builds at 1 GB | 30.7 MB | first chart 0.7 s |
@@ -1539,7 +1588,7 @@ The chart data grows with the seconds that have samples times the samplers, and 
 | 8 h, 100 samplers (1,000,000) | 271 MB | out of memory at 1 GB; builds at 2 GB (1,833 MB) | builds at 1 GB, the heap full | 247.5 MB | 3.7 s |
 | 48 h, 10 samplers (6,000,000) | 378 MB | out of memory at 1 and 2 GB; builds at 4 GB (2,344 MB, 123 s) | out of memory at 1 GB | 182.7 MB | 2.6 s |
 | 8 h, 200 samplers (1,000,000) | | | builds at 4 GB | 487.2 MB | draws |
-| 8 h, 250 samplers (1,000,000) | | | builds at 4 GB | 607.0 MB | no chart: the page says it could not load `web-insight-data.js` |
+| 8 h, 250 samplers (1,000,000) | | | builds at 4 GB | 607.0 MB | no chart: Chrome and Edge do not run a file that long (the build and the page say so; WebKit and Firefox draw it) |
 | 8 h, 500 samplers (1,000,000) | 813 MB | out of memory at 1, 2, 4 and 6 GB | builds at 4 GB (2,673 MB) | 1,205.8 MB | the page crashes |
 | 48 h, 100 samplers (6,000,000) | 904 MB | out of memory at 1, 2, 4 and 6 GB | builds at 6 GB, the heap full | 1,481.2 MB | no chart in 300 s |
 
@@ -1548,8 +1597,10 @@ environment variable, for example `HEAP="-Xms1g -Xmx4g -XX:MaxMetaspaceSize=256m
 WIR's part of a build, against JMeter's own dashboard on the same file, was 0.13 to 0.33 of it for 10
 to 100 samplers and 0.58 for 500.
 
-The listener builds the same report at the test's end, in the JVM that ran the test: an 8-hour,
-100-sampler run replayed through it built at 4 GB and not at 2 GB, an 8-hour, 10-sampler run at 1 GB.
+The listener builds the same report at the test's end, in the JVM that ran the test, and needs more
+memory for it than `jmeter -g`. An 8-hour, 100-sampler run replayed through it needed about 1.3 GB with
+`externaldata=true`, more than JMeter's default 1 GB (and between 2 and 2.5 GB in the automatic mode of
+5.2.1); an 8-hour, 10-sampler run built at 1 GB.
 While the test runs, at 200 samples a second (10 threads, 30 s) the listener changed nothing JMeter's
 summariser counts (5,970 to 5,973 samples and a mean of 20 ms, with it and without it) and added 1.4 s
 of CPU and about 0.5 s at the test's end; one thread with no wait kept 0.81 to 0.93 of its throughput
@@ -1609,6 +1660,19 @@ jmeter -g results.jtl -o report-dir/
 
 The JTL must be in JMeter's CSV format (the default); an XML-format JTL is refused, and an XML
 `baseline.jtl` is skipped with a warning on the console (no comparison).
+
+A JTL saved with other settings than JMeter's defaults is read as JMeter's own HTML report reads it, by the settings of
+the JMeter that runs `-g` (or the panel's **Rebuild** button), so give `-g` the settings the run had:
+
+- **Encoding**: `_file_encoding` of JMeter's `saveservice.properties` (UTF-8 unless changed).
+- **Delimiter**: `jmeter.save.saveservice.default_delimiter`. A header row that shows another one wins, and `jmeter.log`
+  says so.
+- **No header row** (`jmeter.save.saveservice.print_field_names=false`): the columns are the ones this JMeter saves, by
+  its `jmeter.save.saveservice.*` settings and `sample_variables`. The first sample counts too (JMeter's own HTML report
+  leaves it out). Rows with another number of fields are refused, with both numbers.
+
+A baseline JTL is read in the same encoding and with the same delimiter. It needs its header row: it may be another
+JMeter's. `build-report` and `wir-collect`, which run without JMeter, read UTF-8 with a header row.
 
 **Setup:** Add one line to `$JMETER_HOME/bin/reportgenerator.properties`:
 ```properties

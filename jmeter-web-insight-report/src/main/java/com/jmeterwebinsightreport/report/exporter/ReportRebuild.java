@@ -11,6 +11,7 @@ import com.jmeterwebinsightreport.core.rundata.RunDataReader;
 import com.jmeterwebinsightreport.core.rundata.RunDataFormat;
 import com.jmeterwebinsightreport.core.parser.JtlParser;
 import com.jmeterwebinsightreport.report.generator.BooleanSetting;
+import com.jmeterwebinsightreport.report.generator.JMeterSaveSettings;
 import com.jmeterwebinsightreport.report.generator.ReportArtifacts;
 import com.jmeterwebinsightreport.report.generator.ReportConfiguration;
 import com.jmeterwebinsightreport.report.generator.WebInsightReportGenerator;
@@ -174,6 +175,7 @@ public final class ReportRebuild {
         parser.setTimestampIsStart(stampedAtStart(props.apply("sampleresult.timestamp.start")));
         parser.setFailureMessageTypesErrors(failureMessageTypesErrors(
                 props.apply("jmeter.save.saveservice.assertion_results_failure_message")));
+        parser.setFormat(JMeterSaveSettings.resultsFile());
         RunDataRecorder recorder = null;
         if (ReportConfiguration.writesRunData(props, config.getIgnoredValues())) {
             // The run's samples as run data, beside the report (spec 001, decision 9): every row the parse feeds, with

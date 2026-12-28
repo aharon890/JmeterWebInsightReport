@@ -86,22 +86,29 @@ class FirstSubResultsTest {
         assertEquals(0, firsts.notKnown());
     }
 
-    private static ReportData parsed(Path folder, String... rows) throws IOException {
+    private static ReportData parsed(Path folder, char delimiter, String... rows) throws IOException {
         Path file = folder.resolve("results.jtl");
-        Files.writeString(file, "timeStamp,elapsed,label,responseCode,threadName,success\n" + String.join("\n", rows) + "\n");
+        String text = "timeStamp,elapsed,label,responseCode,threadName,success\n" + String.join("\n", rows) + "\n";
+        Files.writeString(file, text.replace(',', delimiter));
         return new JtlParser().parse(file.toFile(), "parts");
     }
 
+    /** Whatever stands between the fields: looked for with a comma, a file saved with another delimiter lost samples (F-293). */
     @Test
     void aFileWithoutTransactionsAndMessagesIsReadForThemToo(@TempDir Path folder) throws IOException {
-        ReportData once = parsed(folder, "1700000000000,50,Home,200,TG 1-1,true", "1700000000050,0,Home-0,200,TG 1-1,true");
-        assertEquals(1, once.getWholeRun().getSampleCount());
-        assertEquals(1, once.getMetadata().getTransactionsNotKnown(), "a run this short does not tell: the note says so");
+        for (char delimiter : new char[]{',', ';', '\t'}) {
+            String saved = "saved with '" + delimiter + "': ";
+            ReportData once = parsed(folder, delimiter,
+                    "1700000000000,50,Home,200,TG 1-1,true", "1700000000050,0,Home-0,200,TG 1-1,true");
+            assertEquals(1, once.getWholeRun().getSampleCount(), saved);
+            assertEquals(1, once.getMetadata().getTransactionsNotKnown(), saved + "a run this short does not tell: the note says so");
 
-        ReportData twice = parsed(folder, "1700000000000,50,Home,200,TG 1-1,true", "1700000000000,70,Other,200,TG 1-2,true",
-                "1700000000052,3,Home-0,200,TG 1-1,true",
-                "1700000000100,50,Home,200,TG 1-1,true", "1700000000150,0,Home-0,200,TG 1-1,true");
-        assertEquals(5, twice.getWholeRun().getSampleCount(), "the first one went on after its request");
-        assertEquals(0, twice.getMetadata().getTransactionsNotKnown());
+            ReportData twice = parsed(folder, delimiter,
+                    "1700000000000,50,Home,200,TG 1-1,true", "1700000000000,70,Other,200,TG 1-2,true",
+                    "1700000000052,3,Home-0,200,TG 1-1,true",
+                    "1700000000100,50,Home,200,TG 1-1,true", "1700000000150,0,Home-0,200,TG 1-1,true");
+            assertEquals(5, twice.getWholeRun().getSampleCount(), saved + "the first one went on after its request");
+            assertEquals(0, twice.getMetadata().getTransactionsNotKnown(), saved);
+        }
     }
 }
