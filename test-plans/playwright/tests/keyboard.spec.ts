@@ -386,6 +386,20 @@ test('[WIR-W24-053] [R] keyboard: Compare\'s i says its words while the keyboard
     expect(await words('.info-icon')).toContain(title!.slice(0, 20));
     await page.keyboard.press('Escape');
     expect(await words('.info-icon')).toBe('none');
+    // opened by itself, the first press keeps it open when the keyboard goes on
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    expect(await words('.info-icon'), 'kept').toContain(title!.slice(0, 20));
+    const lines = (space: string) => page.evaluate((s) => {
+      const icon = document.querySelector('.info-icon')!;
+      document.head.insertAdjacentHTML('beforeend', `<style>.info-icon.expanded::after { white-space: ${s} !important; }</style>`);
+      return parseFloat(getComputedStyle(icon, '::after').height);
+    }, space);
+    const shown = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.info-icon')!, '::after').height));
+    expect(title, 'the note has paragraphs').toContain('\n\n');
+    expect(shown, 'and shows them').toBeGreaterThan(await lines('normal') + 20);
   } finally {
     await context.close();
   }

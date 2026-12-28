@@ -5396,26 +5396,46 @@ function openRequestRow(name) {
 }
 
 /* The i beside a request's name or a heading says its title to the mouse, and to the keyboard while it is on it (F-262).
-   A press keeps it open, until the next press or Escape. */
+   A press keeps it open, the first one on a note the keyboard has opened too, until the next press or Escape. */
 var NOTE_ICON = '.sampler-note-icon, .info-icon';
 
 function toggleNote(icon) {
+    if (!icon.__wirWhileFocused) icon.classList.toggle('expanded');
     icon.__wirWhileFocused = false;
-    icon.classList.toggle('expanded');
+    keepNoteInside(icon);
+}
+
+function closeNote(icon) {
+    icon.__wirWhileFocused = false;
+    icon.classList.remove('expanded');
+}
+
+/** A note stands beside its i, and runs left from the edge of the window, or of the table that scrolls, where it would pass
+ *  it (report.css). */
+function keepNoteInside(icon) {
+    var table = icon.closest('.table-wrapper'), at = icon.getBoundingClientRect();
+    var room = table ? table.getBoundingClientRect() : { left: 0, right: document.documentElement.clientWidth };
+    var width = Math.min(300, room.right - room.left - 16), past = at.left + 24 + width > room.right - 8;
+    icon.classList.toggle('note-runs-left', past);
+    icon.style.setProperty('--note-right', at.right - room.right + 8 + 'px');
+    icon.style.setProperty('--note-width', width + 'px');
 }
 
 function initNoteIcons() {
+    watchTheFocus();
+    document.addEventListener('mouseover', function (e) { if (e.target.matches(NOTE_ICON)) keepNoteInside(e.target); });
     document.addEventListener('focusin', function (e) {
         var icon = e.target;
-        if (!icon.matches(NOTE_ICON) || !icon.matches(':focus-visible') || icon.classList.contains('expanded')) return;
+        if (!icon.matches(NOTE_ICON) || focusByMouse || icon.classList.contains('expanded')) return;
         icon.__wirWhileFocused = true;
         icon.classList.add('expanded');
+        keepNoteInside(icon);
     });
     document.addEventListener('focusout', function (e) {
-        if (e.target.__wirWhileFocused) e.target.classList.remove('expanded');
+        if (e.target.__wirWhileFocused) closeNote(e.target);
     });
     document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && e.target.matches(NOTE_ICON)) e.target.classList.remove('expanded');
+        if (e.key === 'Escape' && e.target.matches(NOTE_ICON)) closeNote(e.target);
     });
 }
 

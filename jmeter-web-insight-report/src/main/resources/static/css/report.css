@@ -1411,12 +1411,20 @@ tr.sampler-expanded .sampler-expand-icon {
     font-weight: 400;
     color: var(--color-text);
     text-align: left;
-    white-space: normal;
+    white-space: pre-line;   /* Regression Thresholds' note has paragraphs */
     overflow-wrap: anywhere;
     width: max-content;
-    max-width: 300px;
+    max-width: var(--note-width, 300px);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
     z-index: 50;
+}
+
+/* Near the right edge (keepNoteInside): under the i, as far to the left as its words need */
+.note-runs-left.sampler-note-icon::after,
+.note-runs-left.info-icon::after {
+    left: auto;
+    right: var(--note-right);
+    top: 20px;
 }
 
 /* Notes placeholder */

@@ -24,15 +24,14 @@ function steps(selector) {
         const gap = /^(\s*>\s*|\s+)/.exec(rest);
         if (gap) { within = gap[0].trim() || ' '; rest = rest.slice(gap[0].length); }
         const tests = [];
-        for (let m; (m = /^([a-z][\w-]*|\*)|^\.([\w-]+)|^#([\w-]+)|^\[([\w-]+)(?:(\*?)=(?:"((?:[^"\\]|\\.)*)"|([\w-]+)))?\]|^:not\(([^)]+)\)|^:nth-child\((\d+)\)|^:(focus-visible)/i.exec(rest));) {
-            const [all, tag, cls, id, attr, part, quoted, plain, not, nth, focused] = m;
+        for (let m; (m = /^([a-z][\w-]*|\*)|^\.([\w-]+)|^#([\w-]+)|^\[([\w-]+)(?:(\*?)=(?:"((?:[^"\\]|\\.)*)"|([\w-]+)))?\]|^:not\(([^)]+)\)|^:nth-child\((\d+)\)/i.exec(rest));) {
+            const [all, tag, cls, id, attr, part, quoted, plain, not, nth] = m;
             const value = quoted === undefined ? plain : quoted.replace(/\\([0-9a-f]{1,6}) ?|\\(.)/gi, (x, hex, c) => (hex ? String.fromCodePoint(parseInt(hex, 16)) : c));
             if (tag) tests.push((e) => tag === '*' || e.localName === tag.toLowerCase());
             else if (cls) tests.push((e) => e.classList.contains(cls));
             else if (id) tests.push((e) => e.id === id);
             else if (attr) tests.push((e) => e.hasAttribute(attr) && (value === undefined || (part ? e.getAttribute(attr).includes(value) : e.getAttribute(attr) === value)));
             else if (not) tests.push((e) => !e.matches(not));
-            else if (focused) tests.push((e) => e.isFocused);
             else tests.push((e) => e.parentElement && e.parentElement.children.indexOf(e) === nth - 1);
             rest = rest.slice(all.length);
         }
@@ -170,7 +169,6 @@ function makeDocument(options) {
         get nextSibling() { const all = this.parentNode.childNodes; return all[all.indexOf(this) + 1] || null; }
         get nextElementSibling() { const all = this.parentElement.children; return all[all.indexOf(this) + 1] || null; }
         get previousElementSibling() { const all = this.parentElement.children; return all[all.indexOf(this) - 1] || null; }
-        get isFocused() { return document.activeElement === this; }
         get tabIndex() { return this.hasAttribute('tabindex') ? +this.getAttribute('tabindex') : /^(a|button|input|select|textarea)$/.test(this.localName) ? 0 : -1; }
         set tabIndex(v) { this.setAttribute('tabindex', v); }
         /** On the page and in a tab that is open. */

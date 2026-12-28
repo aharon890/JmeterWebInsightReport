@@ -462,6 +462,30 @@ async function cutOff(page: Page, tab: string): Promise<string[]> {
   });
 });
 
+test('[WIR-W24-055] [R] reflow: Compare\'s note opens inside a window of 320 to 768 px, and the page does not scroll sideways (F-302)', async ({ browser }) => {
+  for (const width of [320, 400, 560, 768]) {
+    const { context, page } = await openReport(browser, 'CMP', MODES[0], { width, height: 800 });
+    try {
+      await showTab(page, 'compare');
+      const pageWide = () => page.evaluate(() => document.documentElement.scrollWidth);
+      const before = await pageWide();
+      await page.focus('#thP95');
+      await page.keyboard.press('Shift+Tab');
+      await expect(page.locator('.info-icon')).toBeFocused();
+      const note = await page.evaluate(() => {
+        const icon = document.querySelector('.info-icon')!, s = getComputedStyle(icon, '::after');
+        const from = icon.getBoundingClientRect().left + parseFloat(s.left);
+        return { open: s.content !== 'none', from, to: from + parseFloat(s.width) };
+      });
+      expect(note.open, `${width} px: the note is open`).toBe(true);
+      expect(note.from >= 0 && note.to <= width, `${width} px: the note goes from ${note.from} to ${note.to}`).toBe(true);
+      expect(await pageWide(), `${width} px: the page is no wider with it`).toBe(before);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 // ---------------------------------------------------------------- charts (1.1.1)
 
 /**

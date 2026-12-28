@@ -226,7 +226,28 @@ test('the i beside a name and a heading: its words show while the keyboard is on
         icon.focus();
         icon.press('Enter');
         assert.strictEqual(open(), false);
+        $('.tab-btn').focus();
+        icon.focus();
+        icon.press('Enter');
+        $('.tab-btn').focus();
+        assert.strictEqual(open(), true, 'the first press on a note that opened by itself keeps it too');
+        icon.press('Enter');
+        icon.dispatchEvent({ type: 'pointerdown' });
+        icon.focus();
+        assert.strictEqual(open(), false, 'the mouse opens it with its click, not by the focus the click gives');
     }
+});
+
+test('a note near the edge of the window, or of a table that scrolls, runs left from it', () => {
+    const { page, $ } = openPage(true), note = $('.info-icon'), inTable = $('#samplerTable .sampler-note-icon'), width = page.document.documentElement.clientWidth;
+    const place = (e, left, right) => { e.getBoundingClientRect = () => ({ left, right }); };
+    const says = (icon, left) => { place(icon, left, left + 16); page.toggleNote(icon); return [icon.classList.contains('note-runs-left'), icon.style['--note-right'], icon.style['--note-width']]; };
+    page.initNoteIcons();
+    assert.deepStrictEqual(says(note, 240)[0], false);
+    assert.deepStrictEqual(says(note, width - 80), [true, '-56px', '300px'], '8 px from the window\'s edge');
+    assert.deepStrictEqual(says(note, width - 332)[0], false, 'just room enough');
+    place(inTable.closest('.table-wrapper'), 20, 300);
+    assert.deepStrictEqual(says(inTable, 120), [true, '-156px', '264px'], 'in a narrow window the table is the room');
 });
 
 test('Up and Down on a chart\'s ☰ move it past the next one shown, which is remembered, and the keyboard stays on it', () => {
