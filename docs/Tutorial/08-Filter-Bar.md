@@ -112,7 +112,7 @@ charts, which always draw 1-second data.
 - **Default:** Wall-clock time (e.g., "14:30:50"), clock icon
 - **Click toggle** → switches to elapsed time (e.g., "1:20:15"), stopwatch icon
 - **Click again** → back to wall-clock
-- Affects the chart X-axis labels
+- Affects the X-axis labels of the charts with a time axis, the heatmap included
 
 ### Filter Presets
 

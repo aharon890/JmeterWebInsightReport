@@ -67,13 +67,16 @@ async function drawn(page: Page, selector: string, ticks: number[] = []): Promis
     const o = inst.getOption();
     const y = o.yAxis && o.yAxis[0];
     const f = y && y.axisLabel && y.axisLabel.formatter;
+    const x = o.xAxis && o.xAxis[0];
+    const fx = x && x.axisLabel && x.axisLabel.formatter;
     return {
       series: (o.series || []).map((s: any) => ({
         name: s.name, type: s.type,
         data: (s.data || []).map((d: any) => (d && !Array.isArray(d) && typeof d === 'object' && 'value' in d
           ? ('name' in d ? { name: d.name, value: d.value } : d.value) : d)),
       })),
-      x: o.xAxis && o.xAxis[0] ? { type: o.xAxis[0].type, data: o.xAxis[0].data } : null,
+      // the heatmap's columns are held as instants and written by the axis's own formatter
+      x: x ? { type: x.type, data: x.data && x.data.map((v: any) => (typeof v === 'number' && typeof fx === 'function' ? fx(String(v)) : v)) } : null,
       y: y ? { name: y.name, data: y.data, ticks: typeof f === 'function' ? ticks.map((v: number) => String(f(v))) : [] } : null,
     };
   }, { selector, ticks });

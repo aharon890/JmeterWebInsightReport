@@ -197,8 +197,7 @@ async function timeRangeDiffs(page: Page, file: string, run: Run = PLAIN_RUN): P
     if (!c || !c.zoom || c.zoom.start !== 0 || c.zoom.end !== 100) d.push(`after Reset ${id} is zoomed: ${JSON.stringify(c && c.zoom)}`);
   }
 
-  // FEATURES: "Time Range selector always shows full date+time", the Timer/Clock toggle included. Last, because one
-  // click on the toggle breaks other labels until a reload (F-191, known).
+  // FEATURES: "Time Range selector always shows full date+time", the Timer/Clock toggle included.
   await page.click('#timeModeToggle');
   await page.waitForTimeout(300);
   const elapsed = await rangeShown(page);

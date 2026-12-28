@@ -746,7 +746,7 @@ function createChart(el) {
         return result;
     };
     if (isDarkTheme()) chart.setOption({ backgroundColor: 'transparent' });
-    chart.group = chartGroup;
+    chart.group = unlinkedChartGroup;   // overRunTime links a chart over the run, createServerChart a Server tab's
     chartInstances.push(chart);
     return chart;
 }
@@ -2035,6 +2035,7 @@ function timelineXAxis() {
 
 /** Apply standard timeline chart options and bind time range sync */
 function finalizeTimelineChart(chart, opts, chartDomId, chartType) {
+    overRunTime(chart, formatTimeAxis);
     var defaults = {
         toolbox: getToolbox(chart),
         tooltip: { trigger: 'axis', axisPointer: { type: 'cross' }, formatter: chartTooltipFormatter },
@@ -2047,7 +2048,6 @@ function finalizeTimelineChart(chart, opts, chartDomId, chartType) {
     /* Merge: opts overrides defaults */
     for (var key in opts) { defaults[key] = opts[key]; }
     chart.setOption(defaults);
-    bindDataZoomToTimeRange(chart);
 
     /* Threshold lines are rules now, so the chart has to be interactive: drag a line
        to retune, click to place a new one. Wired here so every timeline chart gets
@@ -2066,6 +2066,7 @@ function initSummaryResponseTimeChart(data) {
     if (!chartDom || !data.timestamps || data.timestamps.length === 0) return;
 
     var chart = createChart(chartDom);
+    overRunTime(chart, formatTimeAxis);
 
     var series = buildPerSamplerSeries(data, 'responseTime', currentMetric);
 
@@ -2121,8 +2122,6 @@ function initSummaryResponseTimeChart(data) {
         series: series,
         dataZoom: getDataZoom()
     });
-
-    bindDataZoomToTimeRange(chart);
 }
 
 /* ============================================================
@@ -2231,10 +2230,7 @@ function initHeatmapChart(data) {
         return;
     }
 
-    // Build time labels for x-axis
-    var timeLabels = timestamps.map(function (t) {
-        return formatTimeLabel(t);
-    });
+    overRunTime(chart, heatmapColumnLabel);
 
     chart.setOption({
         toolbox: getToolbox(chart),
@@ -2244,7 +2240,7 @@ function initHeatmapChart(data) {
                 var tIdx = params.value[0];
                 var bIdx = params.value[1];
                 var count = params.value[2];
-                var time = tIdx < timeLabels.length ? timeLabels[tIdx] : '';
+                var time = tIdx < timestamps.length ? formatTimeLabel(timestamps[tIdx]) : '';
                 var bin = bIdx < bins.length ? bins[bIdx] : '';
                 var html = escapeHtml(time) + '<br/><strong>' + escapeHtml(bin) + ' ms</strong>: ' + escapeHtml(count) + ' samples';
                 var key = tIdx + ',' + bIdx;
@@ -2262,11 +2258,12 @@ function initHeatmapChart(data) {
         grid: { left: 80, right: 30, top: 20, bottom: 80 },
         xAxis: {
             type: 'category',
-            data: timeLabels,
+            data: timestamps,
             splitArea: { show: false },
             splitLine: { show: false },
             axisLabel: {
-                interval: Math.max(1, Math.floor(timeLabels.length / 15)),
+                formatter: heatmapColumnLabel,
+                interval: Math.max(1, Math.floor(timestamps.length / 15)),
                 rotate: 30,
                 fontSize: 10
             }
@@ -2306,8 +2303,12 @@ function initHeatmapChart(data) {
             { type: 'slider', xAxisIndex: 0, bottom: 30, height: 18 }
         ]
     });
+}
 
-    bindDataZoomToTimeRange(chart);
+/* A heatmap column's label. Its axis holds each column's instant, which ECharts hands over as text, and the label is
+   written as it is drawn: written once when the chart was made, it kept the clock after a click on Elapsed (F-191). */
+function heatmapColumnLabel(instant) {
+    return formatTimeLabel(Number(instant));
 }
 
 function formatTimeLabel(ts) {
@@ -3433,6 +3434,7 @@ function initErrorTimelineChart(data) {
     chartDom.innerHTML = '';
 
     var chart = createChart(chartDom);
+    overRunTime(chart, formatTimeAxis);
 
     // Group errors by sampler for colored scatter
     var samplerMap = {};
@@ -3473,8 +3475,6 @@ function initErrorTimelineChart(data) {
         series: series,
         dataZoom: getDataZoom()
     });
-
-    bindDataZoomToTimeRange(chart);
 
     if (truncated) {
         var lastPlotted = 0;
@@ -3712,12 +3712,12 @@ function toggleTimeMode() {
         btn.innerHTML = timeDisplayMode === 'clock' ? '&#128339;' : '&#9201;';
         btn.title = timeDisplayMode === 'clock' ? 'Showing wall-clock time (click for elapsed)' : 'Showing elapsed time (click for wall-clock)';
     }
-    /* Re-render all chart axis labels; a chart whose labels follow its own span keeps its formatter. A
-       Server-tab chart with none has no time axis - Per instance's is a value axis, which the clock /
-       elapsed formatter printed as "02:00" and "0:00" - and is left alone. */
+    /* Write the labels of every time axis again, each with its own chart's formatter (overTime). A chart with none has
+       no time axis: given the Timeline's formatter, the Percentiles Comparison's request names read "NaN:NaN", Per
+       instance's values "02:00", and the Error Breakdown's ring, which has no axis at all, threw (F-191). */
     chartInstances.forEach(function (c) {
-        if ((c.group === serverChartGroup || c.group === serverPickChartGroup) && !c.__wirTimeAxisFormatter) return;
-        try { c.setOption({ xAxis: { axisLabel: { formatter: c.__wirTimeAxisFormatter || formatTimeAxis } } }); } catch (e) { /* ignore */ }
+        if (!c.__wirTimeAxisFormatter) return;
+        try { c.setOption({ xAxis: { axisLabel: { formatter: c.__wirTimeAxisFormatter } } }); } catch (e) { /* ignore */ }
     });
     /* Update time range display */
     if (globalChartData) updateTimeRangeDisplay();
@@ -3889,20 +3889,34 @@ function samplerCompanionRow(row, className) {
  *  Cross-chart sync
  * ============================================================ */
 
+/* The client's charts over the run: a zoom, a hover or a legend click on one reaches the others. */
 var chartGroup = 'wir-linked';
 /* The Server tab's charts link among themselves, never with the client's: they span the collected
    window on a tab of their own, and once their tooltips sat on the body (5.1) hovering a Timeline
    chart showed a hidden Server chart's tooltip over the Timeline (the Stage 5 review). */
 var serverChartGroup = 'wir-server-linked';
-/* The metric picker's chart links with nothing: it sits in a dialog over the board, and in the board's
-   group hovering it showed every open row's tooltip on the body, above the dialog (the 4.1.33 review,
-   finding 7). A group no echarts.connect names. */
-var serverPickChartGroup = 'wir-server-pick';
+/* A chart that links with nothing: a group no echarts.connect names, and the one every chart is made in.
+   Requests, response codes and bins are no time, so a chart of them shares nothing with the others: in the
+   client's group a zoom to the first third of the run showed the first third of the Percentiles Comparison's
+   requests, and that chart's own slider moved every time chart (F-368). The metric picker's chart stays in it
+   too: it sits in a dialog over the board, and in the board's group hovering it showed every open row's
+   tooltip on the body, above the dialog (the 4.1.33 review, finding 7). */
+var unlinkedChartGroup = 'wir-unlinked';
+
+/** Say that a chart's x axis is time, and which function writes its labels. A chart that does not say so is never
+ *  treated as one: not by the clock / elapsed toggle, and not by the links between the charts. */
+function overTime(chart, labels) {
+    chart.__wirTimeAxisFormatter = labels;
+}
+
+/** A client chart over the run: linked with the others, and with the Time Range. */
+function overRunTime(chart, labels) {
+    overTime(chart, labels);
+    chart.group = chartGroup;
+    chart.on('datazoom', function () { updateTimeRangeFromChart(chart); });
+}
 
 function connectCharts() {
-    chartInstances.forEach(function (c) {
-        if (c.group !== serverChartGroup && c.group !== serverPickChartGroup) c.group = chartGroup;
-    });
     if (typeof echarts !== 'undefined') {
         echarts.connect(chartGroup);
     }
@@ -4917,6 +4931,7 @@ function renderDetailTimeSeries(samplerName, containerId, def) {
     if (!hasAny) { showNoData(chartDom, def.noDataMsg, true); return; }
 
     var chart = createChart(chartDom);
+    overRunTime(chart, formatMiniTimeAxis);
     var ts = globalChartData.timestamps;
     var sIdx = getSamplerIndex(globalChartData, samplerName);
     var series = [];
@@ -5056,6 +5071,7 @@ function initDetailBytes(samplerName, containerId) {
 
     if (hasTimeSeries) {
         var chart = createChart(chartDom);
+        overRunTime(chart, formatMiniTimeAxis);
 
         var series = [];
         var sIdx = getSamplerIndex(globalChartData, samplerName);
@@ -5857,12 +5873,6 @@ function initTimeRangeSelector(data) {
     if (!data.timestamps || data.timestamps.length === 0) return;
     visibleTimeRangeMs = getTestDurationMs();
     updateTimeRangeDisplay();
-}
-
-function bindDataZoomToTimeRange(chart) {
-    chart.on('datazoom', function (params) {
-        updateTimeRangeFromChart(chart);
-    });
 }
 
 function updateTimeRangeFromChart(chart) {
@@ -7547,6 +7557,7 @@ function initCompareRTChart(data) {
     chartDom.style.height = '400px';
     chartDom.innerHTML = '';
     var chart = createChart(chartDom);
+    overRunTime(chart, compareElapsedFormatter);
 
     var metric = currentMetric || 'responseTime';
     var series = buildComparisonSeries(data, metric);
@@ -7580,6 +7591,7 @@ function initCompareTPChart(data) {
     chartDom.style.height = '400px';
     chartDom.innerHTML = '';
     var chart = createChart(chartDom);
+    overRunTime(chart, compareElapsedFormatter);
 
     var series = buildComparisonSeries(data, 'throughput');
 
@@ -22590,7 +22602,7 @@ WIR.serverKpis = (function () {
      */
     function serverTimeAxis(chart, spanMs, axis) {
         var formatter = timeAxisFormatterOver(spanMs);
-        chart.__wirTimeAxisFormatter = formatter;
+        overTime(chart, formatter);
         axis.type = 'time';
         axis.minInterval = serverTimeMinInterval(spanMs);
         axis.axisLabel = { formatter: formatter, hideOverlap: true };
@@ -22619,12 +22631,14 @@ WIR.serverKpis = (function () {
 
     /**
      * A chart of this tab: createChart's, in the Server tab's own connected group (serverChartGroup) - or,
-     * {@code alone}, in a group of its own that nothing connects (serverPickChartGroup), as the picker's is.
+     * {@code alone}, linked with nothing (unlinkedChartGroup), as the picker's is.
      */
     function createServerChart(el, alone) {
         var chart = createChart(el);
-        chart.group = alone ? serverPickChartGroup : serverChartGroup;
-        if (!alone) echarts.connect(serverChartGroup);
+        if (!alone) {
+            chart.group = serverChartGroup;
+            echarts.connect(serverChartGroup);
+        }
         return chart;
     }
 
