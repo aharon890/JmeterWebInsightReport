@@ -453,6 +453,45 @@ test('a hidden row is a rule and not a name: another rule that gets the name sta
     assert.deepStrictEqual(shown(), [SHORT], 'the rule that has the name now went with it');
 });
 
+const LOGIN = { id: 'login', target: { sampler: 'A' }, metric: 'p95', fail: { gt: 100 } };
+const PAY = { id: 'pay', target: { sampler: 'B' }, metric: 'p95', fail: { gt: 100 } };
+
+test('a copy made in the document is the new one, and the rule it was made of the edited one', () => {
+    [LOGIN, { target: LOGIN.target, metric: 'p95', fail: { gt: 100 } }].forEach((first) => {
+        const W = page([first, PAY]);
+        const [login, pay] = keysInOrder(W);
+        const name = names(W)[0][0];
+        rows(W);
+        W.table.hide('assertsTable', login);
+        apply(W, (a) => { a.push(Object.assign({}, a[0], { id: 'login-strict' })); a[0].fail = { gt: 200 }; });
+        assert.deepStrictEqual(names(W), [[name, 'edited'], ['pay', null], ['login-strict', 'new']]);
+        assert.deepStrictEqual(keysInOrder(W).slice(0, 2), [login, pay], 'the copy took the row of its rule');
+        assert.deepStrictEqual(rows(W).map((r) => r.id).sort(), ['login-strict', 'pay'], 'the hidden row went over to the copy');
+        assert.strictEqual(W.asserts._draftCount(), 2);
+    });
+});
+
+test('a hidden copy stays hidden when the rule it was made of is deleted', () => {
+    const W = page([LOGIN, PAY]);
+    press(W, rowOf(W, 'login').buttons['wir-dup-btn']);
+    rows(W);
+    W.table.hide('assertsTable', W.asserts._keyOf('login-copy'));
+    assert.deepStrictEqual(rows(W).map((r) => r.id).sort(), ['login', 'pay'], 'precondition');
+    W.asserts.deleteRule(W.asserts._keyOf('login'));
+    assert.deepStrictEqual(rows(W).map((r) => r.id), ['pay']);
+    assert.strictEqual(W.asserts._draftCount(), 2, 'one rule went and one came');
+});
+
+test('two rules of one id that change over their limits are two changes', () => {
+    const W = page([LOGIN, Object.assign({}, LOGIN, { fail: { gt: 200 } })]);
+    const retune = (key, value) => { W.asserts.edit(key); W.asserts.setBand('fail', 'value', value); W.asserts.saveEditor(); };
+    const [first, second] = keysInOrder(W);
+    retune(first, '200');
+    retune(second, '100');
+    assert.strictEqual(W.asserts._draftCount(), 2);
+    assert.deepStrictEqual(names(W), [['login', 'edited'], ['login', 'edited']]);
+});
+
 // ---------------------------------------------------------------------------
 
 let failed = 0;

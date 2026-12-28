@@ -256,9 +256,12 @@ The list is the one the build found, and it follows your edits to the rule each 
   marked *the rule is edited in this draft*, and still counted. For example, the rule is still
   refused but for another reason, its target is another name that matches nothing, or you renamed
   it. The next run checks it again, under the rule's new id.
-- A finding whose rule you delete is struck through and marked *no rule in this draft is called
-  this*, as is one whose rule you renamed and changed in the same edit. The heading counts only
-  the findings that still stand.
+- A finding whose rule you delete is struck through and marked *the rule is deleted in this
+  draft*. The heading counts only the findings that still stand.
+- A rule without an `id` gets another name when a rule before it goes, or when you give its name to
+  another rule. Its finding still stands, and is marked *this draft calls the rule ...* with the name
+  the table shows now.
+- A `duplicate id` finding stands until you rename or delete one of the rules that share the `id`.
 - An edit that leaves the finding true, such as a new description on a rule whose target still
   matches nothing, leaves the finding unmarked.
 

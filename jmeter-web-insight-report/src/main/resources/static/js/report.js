@@ -10650,11 +10650,11 @@ WIR.document = (function () {
      *             Undo captures (capture), which carries the held ones beside it (F1)
      */
     function buildRecord(own) {
-        var record = { slices: {} };
+        /* Always which file it was written against: a slice's own rows are that file's (restoreRecord). */
+        var record = { slices: {}, shipped: shippedDigest() };
         if (docBase) {
             record.base = docBase;
             record.source = docSource;
-            record.shipped = shippedDigest();
         }
         var heldBase = null;
         slices.forEach(function (s) {
@@ -10686,7 +10686,6 @@ WIR.document = (function () {
             });
             record.base = base;
             record.source = docBase ? docSource : null;
-            record.shipped = shippedDigest();
         }
         return record;
     }
@@ -10839,8 +10838,8 @@ WIR.document = (function () {
         try {
             var saved = JSON.parse(raw);
             var bySlice = (saved && saved.slices) || {};
-            var baseUsable = !!(saved && saved.base && typeof saved.base === 'object' && !Array.isArray(saved.base)
-                    && saved.shipped === shippedDigest());
+            var sameFile = !!saved && saved.shipped === shippedDigest();
+            var baseUsable = !!(sameFile && saved.base && typeof saved.base === 'object' && !Array.isArray(saved.base));
             if (baseUsable) {
                 var base = vettedBase(saved.base, bySlice);
                 if (replace(base, saved.source === undefined ? null : saved.source) === null) {
@@ -10867,7 +10866,7 @@ WIR.document = (function () {
                             collectionId: snap && typeof snap.collectionId === 'string' ? snap.collectionId : null };
                     }
                 }
-                if (s.restore && s.restore(snap)) {
+                if (s.restore && s.restore(snap, sameFile)) {
                     restored = true;
                     restoredSlices.push(s.name);
                 }
@@ -12924,11 +12923,13 @@ WIR.asserts = (function () {
      * same derivation (refusalOf, targetUnmatched) — never by comparing a finding's sentence with
      * anything. A rule this draft breaks is the live "could not run" banner's (renderBrokenBanner).
      *
-     * <p>One finding is about no rule's state, though it is filed under one: the legacy
-     * loadValidity block's migration notice (migrationNoticeMark).
+     * <p>Two findings are about no rule's state, though they are filed under one: the legacy
+     * loadValidity block's migration notice (migrationNoticeMark), and an id written on two rules
+     * (duplicateIdMark).
      */
     function findingMark(f, run, pairs) {
         if (isMigrationNotice(f)) return migrationNoticeMark();
+        if (isDuplicateId(f)) return duplicateIdMark(f);
         var loadedRules = state.loadedRules || [];
         var was = findingRuleAt(f);
         if (was < 0) return null;
@@ -12948,12 +12949,16 @@ WIR.asserts = (function () {
         return !renamed && targetText(now, state.rules) === targetText(loaded, loadedRules) ? null : 'edited';
     }
 
-    /* Where the file has the rule a finding is filed under, or -1. */
+    /* Where the file has the rule a finding is filed under, or -1. Of several with that id, the first
+       that the build judged for this finding's reason: it is about that one. */
     function findingRuleAt(f) {
-        var label = String(f && f.ruleId), loadedRules = state.loadedRules || [];
+        var label = String(f && f.ruleId), loadedRules = state.loadedRules || [], first = -1;
         for (var i = 0; i < loadedRules.length; i++) {
-            if (loadedRules[i].id === label) return i;
+            if (loadedRules[i].id !== label) continue;
+            if (loadedRules[i].notJudged === (f.severity === 'error' ? 'INVALID_RULE' : 'NO_MATCH')) return i;
+            if (first < 0) first = i;
         }
+        if (first >= 0) return first;
         /* AssertionRuleMapper's label for a rule with no id: its position in the file. */
         var at = /^assertions\[(\d+)\]$/.exec(label);
         return at && loadedRules[+at[1]] ? +at[1] : -1;
@@ -12970,6 +12975,18 @@ WIR.asserts = (function () {
         return !!f && f.severity === 'warning' && typeof f.message === 'string'
             && f.message.indexOf("the legacy loadValidity block was migrated into assertions[] as '"
                 + f.ruleId + "'.") === 0;
+    }
+
+    /** AssertionValidator's ERROR for an id that an earlier rule has too: one for each rule after the first. */
+    function isDuplicateId(f) {
+        return !!f && f.severity === 'error' && typeof f.message === 'string' && f.message.indexOf('duplicate id') === 0;
+    }
+
+    /** It stands (null) while the draft still has that many rules of the id, whichever they are; then it is 'fixed'. */
+    function duplicateIdMark(f) {
+        var alike = state.findings.filter(function (o) { return isDuplicateId(o) && o.ruleId === f.ruleId; });
+        var rules = state.rules.filter(function (r) { return r.id === f.ruleId; });
+        return rules.length > alike.indexOf(f) + 1 ? null : 'fixed';
     }
 
     /**
@@ -13033,7 +13050,7 @@ WIR.asserts = (function () {
 
     var FINDING_MARK_TEXT = {
         fixed: 'fixed in this draft',
-        gone: 'no rule in this draft is called this',
+        gone: 'the rule is deleted in this draft',
         edited: 'the rule is edited in this draft — the next run checks it again',
         moved: 'this draft calls the rule '        /* and its name */
     };
@@ -13628,11 +13645,13 @@ WIR.asserts = (function () {
      * <p>A name says it last: an automatic one depends on the rules before it, so it passes to another
      * rule when one goes, or when somebody writes it. In this order, over all rules each time:
      * <ol>
-     *   <li>the same text on the same row, and the same text. Two rules that read alike pair in file order;</li>
-     *   <li>the same row (`key`), as after an edit in the form;</li>
-     *   <li>the same text but for the id: a rule renamed in the document;</li>
+     *   <li>the same row (`key`), whatever was edited in it;</li>
+     *   <li>the same text. Two rules that read alike pair in file order;</li>
+     *   <li>the same id, where the file writes one;</li>
      *   <li>for rules without an id, the same request and metric (`whole`): one retuned in the document;</li>
-     *   <li>the same id, in file order.</li>
+     *   <li>the same text but for the id: a rule renamed in the document. Only for a rule that has no row yet:
+     *       one with a row that is not in `others` is a new rule, and its copied text says nothing;</li>
+     *   <li>the same name, in file order.</li>
      * </ol>
      */
     function pairRules(rules, others) {
@@ -13645,14 +13664,15 @@ WIR.asserts = (function () {
         var here = side(rules), there = side(others);
         var pairs = here.map(function () { return { at: -1, same: false }; });
         var used = [];
+        var renamed = function (r) { return textButId(r.json); };
         [
-            function (r) { return r.key && r.key + ' ' + r.text; },
-            function (r) { return r.text; },
             function (r) { return r.key; },
-            function (r) { return textButId(r.json); },
+            function (r) { return r.text; },
+            function (r) { return r.json.id; },
             function (r) { return r.whole; },
+            renamed,
             function (r) { return r.id; }
-        ].forEach(function (nameOf, pass) {
+        ].forEach(function (nameOf) {
             var free = Object.create(null), any = false;
             there.forEach(function (r, i) {
                 var name = used[i] ? null : nameOf(r);
@@ -13660,10 +13680,11 @@ WIR.asserts = (function () {
             });
             if (!any) return;
             here.forEach(function (r, i) {
-                var name = pairs[i].at < 0 ? nameOf(r) : null;
+                var name = pairs[i].at < 0 && !(nameOf === renamed && r.key) ? nameOf(r) : null;
                 if (!name || !free[name] || !free[name].length) return;
-                pairs[i] = { at: free[name].shift(), same: pass < 2 };
-                used[pairs[i].at] = true;
+                var at = free[name].shift();
+                pairs[i] = { at: at, same: r.text === there[at].text };
+                used[at] = true;
             });
         });
         return pairs;
@@ -13782,7 +13803,7 @@ WIR.asserts = (function () {
      * opened the last and its Save replaced the last, and the matches toggle opened both.
      *
      * A key is the page's and never the file's: ruleToJson writes none, and no verdict reads one. The
-     * count and the marks pair by it only where the texts differ (pairRules). It lives on the rule
+     * count and the marks pair by it first (pairRules). It lives on the rule
      * object, so it rides every copy (cloneRule, withResult), the draft record and an Undo's
      * capture, and a recompute keeps it.
      */
@@ -14879,7 +14900,7 @@ WIR.asserts = (function () {
                so a rule with none has none — see withCarriedKeys for a record without it. */
             return { rules: state.rules.map(withoutResults), testNotes: liveNotes(), keysCarried: true };
         },
-        restore: function (saved) {
+        restore: function (saved, sameFile) {
             /* The guard is HERE, not in the assembler. As a whole-record check it rejected any
                record carrying no `rules` array — which, with one record for two authors, would
                silently drop a server-only draft on every reload. */
@@ -14888,11 +14909,19 @@ WIR.asserts = (function () {
                wrote: an older record's rules do not (withCarriedBands, withCarriedKeys). Each under
                the row key it was saved with, so an Undo puts a row back where it was — and one with
                none (a record written before rows had keys) or a key another rule holds is minted
-               its own (keyRules). */
+               its own (keyRules). Rows count through the file, so the row keys of a record written
+               against another file name other rules here: such a draft is paired with this file by
+               what its rules say, and marked against it. */
             var over = state.rules;
             state.rules = withCarriedBands(withTheirNames(saved.rules), over);
             if (saved.keysCarried !== true) state.rules = withCarriedKeys(state.rules, over);
-            state.rules = keyRules(state.rules);
+            if (sameFile) {
+                keyRules(state.rules);
+            } else {
+                state.rules.forEach(function (r) { delete r.key; delete r.draftState; });
+                keyRulesLike(state.rules, state.loadedRules);
+                markDrafts(state.rules);
+            }
             if (saved.testNotes !== undefined) {
                 var textarea = document.getElementById('notesTextarea');
                 if (textarea) textarea.value = saved.testNotes;
@@ -18491,7 +18520,7 @@ WIR.asserts = (function () {
             };
         },
         /* The mark the findings list puts on one of the build's findings — 'fixed', 'edited',
-           'gone' or null — against the run, as renderFindings asks it (asserts-findings.test.js). */
+           'moved', 'gone' or null — against the run, as renderFindings asks it (asserts-findings.test.js). */
         _findingMark: function (f) {
             return findingMark(f, buildRun(globalChartData), pairRules(state.rules, state.loadedRules || []));
         },

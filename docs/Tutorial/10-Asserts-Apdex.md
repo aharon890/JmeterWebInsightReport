@@ -533,8 +533,8 @@ Such a rule is named after its target and metric: a p95 limit on `GET /api/v1/or
 A name you wrote yourself always stays with its rule. The report's page, the console, JUnit and the CI/CD
 JSON all use the same names. The page leaves the rule without an `id` in your file as long as you don't edit
 that rule: a rule you add, copy or edit there is saved with the name it shows. A name nobody wrote can move to
-another rule when you add, remove or reorder rules, or write it as the `id` of one, so give a rule an `id` when a pipeline or a dashboard
-looks for it by name.
+another rule when you add, remove or reorder rules, or when you give that name to another rule as its `id`. So
+give a rule an `id` when a pipeline or a dashboard looks for it by name.
 
 **An unrecognised key is not one of them.** This plugin parses one specific shape, and a key
 outside it — a field from a newer version, a note you added by hand, something another tool

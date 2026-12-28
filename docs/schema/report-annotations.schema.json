@@ -56,7 +56,7 @@
       "properties": {
         "id": {
           "type": "string",
-          "description": "Unique: written on two rules it is an ERROR finding. Names the JUnit testcase and appears in every failure message. When omitted, the rule gets a name from its target and metric that no other rule of the file has - and the report leaves it out of the file it saves until you edit or copy that rule there."
+          "description": "Unique: written on two rules it is an ERROR finding. Names the JUnit testcase and appears in every failure message. When omitted, the rule gets a name from its target and metric that no other rule of the file has - and the report leaves it out of the file it saves until you edit that rule there. A copy is saved with a name of its own."
         },
         "description": {
           "type": "string",

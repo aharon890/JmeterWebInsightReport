@@ -225,6 +225,46 @@ test('a problem stays its rule\'s when the rule before it goes and leaves it its
     });
 });
 
+test('"deleted" is said of the rule, also where another rule has its name now', () => {
+    const limit = (sampler) => ({ target: { sampler }, metric: 'p95', fail: { gt: 100 } });
+    const host = { innerHTML: '' };
+    const finding = { severity: 'warning', ruleId: 'api-v1-orders-p95', message: 'as the build said it' };
+    const WIR = page([limit('GET /api/v1/orders'), limit('POST /api/v1/orders')], [finding], host);
+    WIR.asserts.deleteRule(WIR.asserts._state.rules[0].key);
+    assert.strictEqual(WIR.asserts._state.rules[0].id, finding.ruleId, 'precondition: the other rule has the name now');
+    assert.match(host.innerHTML.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), / the rule is deleted in this draft $/);
+});
+
+test('one id on two rules: a finding is about the rule that has the problem, and the repeated id is fixed by either', () => {
+    const rule = (sampler, fail) => ({ id: 'dup', target: { sampler }, metric: 'p95', fail: fail || { gt: 100 } });
+    const twice = { severity: 'error', ruleId: 'dup', message: 'duplicate id — ids name JUnit testcases and CI/CD entries' };
+    [[rule('Nowhere'), 'warning', null], [rule('A', { lt: 0 }), 'error', null]].forEach(([second, severity]) => {
+        const about = { severity, ruleId: 'dup', message: 'as the build said it' };
+        const marks = (change) => {
+            const WIR = page([rule('A'), second], [twice, about]);
+            change(WIR, WIR.asserts._state.rules.map((r) => r.key));
+            return Array.from(WIR.asserts._state.findings, (f) => WIR.asserts._findingMark(f));
+        };
+        assert.deepStrictEqual(marks(() => {}), [null, null], severity);
+        assert.deepStrictEqual(marks((W, keys) => W.asserts.deleteRule(keys[0])), ['fixed', null], severity + ': the good one deleted');
+        assert.deepStrictEqual(marks((W, keys) => W.asserts.deleteRule(keys[1])), ['fixed', 'gone'], severity + ': the bad one deleted');
+        assert.deepStrictEqual(marks((W) => { const doc = JSON.parse(W.document.text()); doc.assertions[1].id = 'other'; open(W, doc); }),
+            ['fixed', 'edited'], severity + ': the bad one renamed');
+    });
+});
+
+test('three rules of one id: each of the two findings goes with one of them', () => {
+    const rule = (gt) => ({ id: 'dup', target: { sampler: 'A' }, metric: 'p95', fail: { gt } });
+    const twice = () => ({ severity: 'error', ruleId: 'dup', message: 'duplicate id — ids name JUnit testcases and CI/CD entries' });
+    const WIR = page([rule(100), rule(200), rule(300)], [twice(), twice()]);
+    const marks = () => Array.from(WIR.asserts._state.findings, (f) => WIR.asserts._findingMark(f));
+    assert.deepStrictEqual(marks(), [null, null]);
+    WIR.asserts.deleteRule(WIR.asserts._state.rules[1].key);
+    assert.deepStrictEqual(marks(), [null, 'fixed']);
+    WIR.asserts.deleteRule(WIR.asserts._state.rules[0].key);
+    assert.deepStrictEqual(marks(), ['fixed', 'fixed']);
+});
+
 // ---------------------------------------------------------------------------
 
 let failed = 0;
