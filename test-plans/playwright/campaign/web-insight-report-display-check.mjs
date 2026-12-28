@@ -648,7 +648,9 @@ async function checkTooltips(page, readCharts, expectedValues, granularity, tool
         // A real hover: the mouse on the point.
         await page.mouse.move(pixel.px - 3, pixel.py);
         await page.mouse.move(pixel.px, pixel.py);
-        for (let attempt = 0; attempt < 10 && !text; attempt++) { await page.waitForTimeout(60); text = await readTooltip(page, chart.id); }
+        // The box of the point before stays until the page has drawn the new one: wait for the box that names this point's time.
+        // One that never does is taken as it is, and its value judged.
+        for (let attempt = 0; attempt < 20 && !(text && text.trim().startsWith(record.x_time)); attempt++) { await page.waitForTimeout(60); text = await readTooltip(page, chart.id); }
         shown = tooltipValueFor(text, picked.s.name);
         if (shown != null) method = 'mouse hover';
       }
