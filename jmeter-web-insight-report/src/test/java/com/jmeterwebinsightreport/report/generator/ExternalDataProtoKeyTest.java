@@ -67,7 +67,7 @@ class ExternalDataProtoKeyTest {
     }
 
     private String sidecar(String name, boolean forced) throws Exception {
-        Path annotations = dir.resolve(name + "-annotations.json");
+        Path annotations = dir.resolve("annotations.json");
         Files.write(annotations, ANNOTATIONS.getBytes(StandardCharsets.UTF_8));
         ReportConfiguration c = new ReportConfiguration();
         c.setOutputDirectory(dir.resolve(name).toFile());
