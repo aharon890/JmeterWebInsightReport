@@ -808,7 +808,7 @@ function defineCases(ctx) {
         };
         add(Object.assign(ps('C51-powershell-unquoted', 'SplitByPowerShell', ''), { row: 'WIR-P-036', property: 'a property named exactly webinsight', value: '-Jwebinsight.report.title=SplitByPowerShell, unquoted',
             expect: [e.pred('split and refused, or not split and applied', 'Windows PowerShell 5.1: CONFIG ERROR naming PowerShell, JMeter exit 1 (jmeter.bat errorlevel=1, then 0, Tutorial 14); a shell that does not split: the title, exit 0', (r) => {
-                const split = /CONFIG ERROR - JMeter received a property named "webinsight" with the value "\.report\.title=SplitByPowerShell".*PowerShell.*in single quotes \('-Jwebinsight.*-q run\.properties/.test(r.console);
+                const split = /CONFIG ERROR - JMeter received a property named "webinsight"\. .*PowerShell.*-Jwebinsight\.report\.title=\.\.\..*in single quotes \('-Jwebinsight.*-q run\.properties/.test(r.console);
                 const shell = (read(path.join(r.dir, 'shell')) || '').trim();
                 const applied = r.json && r.json.testName === 'SplitByPowerShell';
                 // Windows PowerShell runs jmeter.bat, which "returns 0 even when the run failed" (Tutorial 14, "Exit codes on
