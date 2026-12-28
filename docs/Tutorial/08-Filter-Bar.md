@@ -109,7 +109,8 @@ charts, which always draw 1-second data.
   the chart you turn yourself shows exactly what you turned it to, and the others and these inputs show the whole buckets
   around the part: 10:00:20 to 10:01:10 at 1min is 10:00:00 to 10:02:00. So they can begin or end a bucket or two away from
   the chart you turn. A part inside the run's last bucket is shown with the bucket before it. Back at 1s it is 10:00:20 to
-  10:01:10 again. The heatmap and the Compare tab's charts are drawn by the second and show the part itself
+  10:01:10 again. If you zoomed on one chart and then on another, it can begin and end up to two buckets inside what the
+  second one showed. The heatmap and the Compare tab's charts are drawn by the second and show the part itself
 - **Reset button** — restores all charts to full time range
 
 ### Timer/Clock Toggle

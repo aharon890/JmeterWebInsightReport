@@ -49,7 +49,8 @@ The time-series charts support:
   opened for the first time, and every chart after a change in the filter bar or of the theme. Above a Granularity of 1 s
   the chart you turn yourself shows exactly what you turned it to. The others the Granularity applies to, and the Time Range,
   show the whole windows around the part, so they can begin or end a window or two away from it; a part inside the run's
-  last window is shown with the window before it, since one point draws no line. Back at 1 s it is the part you zoomed to
+  last window is shown with the window before it, since one point draws no line. Back at 1 s it is the part you zoomed to.
+  If you zoomed on one chart and then on another, it can begin and end up to two windows inside what the second one showed
 - **Legend toggle** — click legend items to show/hide individual series
 - **Legend truncation** — sampler names longer than 30 characters are cut to 27 and an ellipsis in chart legends; hover tooltip shows full name. An emoji or an accented letter at the cut is
   left out whole
