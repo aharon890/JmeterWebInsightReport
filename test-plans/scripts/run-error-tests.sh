@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  Web Insight Report — Error Handling & Negative Scenario Tests
-#  Tests N01-N34: robustness under edge-case and invalid inputs; N10-N20 are results files as users
+#  Tests N01-N35: robustness under edge-case and invalid inputs; N10-N20 are results files as users
 #  save them (each save setting, a cut file, two runs in one file, a stopped JMeter, as a baseline);
 #  N21-N25 are many and odd inputs (500 odd sampler names, 709 errors, bodies at the size limit, a
 #  binary body, rules over more than 200 samplers); N26-N27 are distributed runs (two jmeter-server
 #  engines and a controller on 127.0.0.1, then one engine killed); N28-N32 are hostile text (markup in
 #  every field a JMeter or k6 run carries, a hostile sidecar, the collector's bearer token); N33 is a
 #  JMeter whose heap is full when the listener builds its report; N34 is a JMeter with two copies of the
-#  plugin
+#  plugin; N35 is a test that JMeter breaks off
 #
 #  Assumes the plugin is already deployed (run ./scripts/build-and-deploy.sh).
 # =============================================================================
@@ -1766,6 +1766,43 @@ if grep -q "more than one copy" "$N01_DIR/jmeter-stdout.log"; then
 fi
 rm -rf "$N34_DIR/another"
 record "N34" "Two copies of the plugin" "$N34_STATUS" "$N34_NOTE"
+
+# =============================================================================
+# N35: a test that JMeter breaks off (F-715)
+#
+# test-plans/broken-off-test.jmx: one user makes 10 samples in two seconds, and an Open Model Thread Group has a
+# schedule JMeter cannot read. JMeter's engine ends on that error, tells no listener that the test ended, says nothing
+# and exits 0. The listener has to say it: one FAILED line, the exit line, exit 1, no OK line and no report. The user
+# that runs is not cut off, and the results file JMeter saves in its own shutdown hook is whole. With failonerror=false
+# only the exit code changes.
+# =============================================================================
+echo ""
+echo "[N35] A test that JMeter breaks off ..."
+N35_DIR="$RESULTS_BASE/N35"
+fresh_dir "$N35_DIR"
+N35_STATUS="PASS"
+N35_NOTE=""
+# n35_run <default|not-fatal> <exit code> <exit lines> [-J...]
+n35_run() {
+    local name="$1" want="$2" lines="$3" rc n rows
+    shift 3
+    run_jmeter -n -t "$TEST_PLANS/broken-off-test.jmx" -l "$N35_DIR/$name.jtl" \
+        -Jwebinsight.report.output="$N35_DIR/$name" "$@" > "$N35_DIR/$name.console" 2>&1
+    rc=$?
+    [[ $rc -eq $want ]] || { N35_STATUS="FAIL"; N35_NOTE="$(append_note "$N35_NOTE" "$name: exit $rc, not $want")"; }
+    n="$(grep -c '^WEB-INSIGHT-REPORT: FAILED JMeter broke this test off' "$N35_DIR/$name.console")"
+    [[ $n -eq 1 ]] || { N35_STATUS="FAIL"; N35_NOTE="$(append_note "$N35_NOTE" "$name: $n FAILED lines, not 1")"; }
+    n="$(grep -c '^WEB-INSIGHT-REPORT: exiting 1 because webinsight.report.failonerror=true' "$N35_DIR/$name.console")"
+    [[ $n -eq $lines ]] || { N35_STATUS="FAIL"; N35_NOTE="$(append_note "$N35_NOTE" "$name: $n exit lines, not $lines")"; }
+    if grep -q '^WEB-INSIGHT-REPORT: OK' "$N35_DIR/$name.console" || file_exists "$N35_DIR/$name/web-insight-report.html"; then
+        N35_STATUS="FAIL"; N35_NOTE="$(append_note "$N35_NOTE" "$name: a report after all")"
+    fi
+    rows="$(grep -c ',GET /steady,200,OK,.*,true,' "$N35_DIR/$name.jtl")"
+    [[ $rows -eq 10 ]] || { N35_STATUS="FAIL"; N35_NOTE="$(append_note "$N35_NOTE" "$name: $rows whole rows in the results file, not 10")"; }
+}
+n35_run default 1 1
+n35_run not-fatal 0 0 -Jwebinsight.report.failonerror=false
+record "N35" "A test that JMeter breaks off" "$N35_STATUS" "$N35_NOTE"
 
 print_summary "ERROR HANDLING TEST SUMMARY"
 

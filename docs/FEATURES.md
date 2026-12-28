@@ -1280,7 +1280,7 @@ which a note in the report says, can give another id too. Two things depend on t
   listener run, a total failure to produce anything, whatever stopped it: a folder that cannot be
   written, a page or a chart data file that cannot be put in place (nothing of the run is published
   then, and an earlier report in the folder stays whole), a JMeter that ran out of memory building the
-  report, a missing class;
+  report, a missing class, a test that JMeter breaks off ([below](#a-test-that-jmeter-breaks-off));
 - **a gate that could not be built from what the file declared** — a rule naming an unknown
   metric, an unreadable target, no bands at all, or an annotations file that would not load.
 
@@ -1316,7 +1316,7 @@ after. For the real code everywhere start `java -jar <jmeter>/bin/ApacheJMeter.j
 | `webinsight.*` settings lost to their properties file's encoding: UTF-16 (also where the file is gone or changed when the report is made, so nobody can tell what it held), or the first one of a file in UTF-8 with a byte order mark | 1, also where the run has another value for it from elsewhere (on `jmeter` that includes `-J`); 0 and a `WARNING` where it has the same value, or `build-report`'s command line gave one | `failonerror=false` → 0 (given outside that file) |
 | A refused payload with no enabled server assert declared | 0 (a WARNING finding, and the `WARNING` marker) | none |
 | The report written but its `.json` or `.xml` not | 1 | `failonerror=false` → 0 |
-| No report written at all | 1 | listener run: `failonerror=false` → 0; `-g -o`: none |
+| No report written at all, also when JMeter broke the test off | 1 | listener run: `failonerror=false` → 0; `-g -o`: none |
 
 There is no observe-only component: a metric you only want to watch gets a warn band and no fail
 band, and WARN never moves the exit code.
@@ -1350,6 +1350,26 @@ run or in the baseline ([known gaps](#transaction-controller-hierarchy)).
 report is where you diagnose the config, and its Asserts tab opens on a banner naming each rule
 that could not run. Both ingestion paths raise it the same way, without a stack trace: a typo'd
 metric name is the user's input, not the plugin crashing.
+
+### A test that JMeter breaks off
+
+JMeter ends some tests without telling its listeners, writes no word of it on the console, and exits 0. It does so when an
+Open Model Thread Group has a schedule it cannot read (`random_arrivals(10 sek)`, or `rate(${rps}/sec)` with a variable
+nobody filled), and when a listener fails at the start, such as a Backend Listener with an address it cannot use. In a
+`jmeter -n` run the report's listener notices it:
+
+```
+WEB-INSIGHT-REPORT: FAILED JMeter broke this test off and told no listener that it ended, so there is no report. …
+WEB-INSIGHT-REPORT: exiting 1 because webinsight.report.failonerror=true
+```
+
+A Thread Group that already runs goes on to its end first, and JMeter saves the results file (`-l`), so
+`jmeter -g results.jtl -o dir` still makes a report of what ran. With `failonerror=false` the run exits 0 and the `FAILED`
+line stays. Ctrl+C and a killed JMeter keep their own exit codes, as does JMeter's own exit when it cannot stop a test.
+
+The listener does not notice a test that never gets as far as its listeners (a plan JMeter cannot load), one with
+remote engines (`-r`, `-R`), or one started in JMeter's window. In a plan where it is disabled, or lies in a disabled Thread
+Group, there is nobody to notice.
 
 ### Two copies of the plugin
 

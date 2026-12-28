@@ -1643,6 +1643,13 @@ on its own. The exit flags are read before the build too, and 1 MB is set aside 
 a property in a full heap can fail by itself, and such a run ended with 0. Keep that order (`EndOfRunErrorTest`, N33). A run judged before the report failed keeps its verdict:
 `WebInsightReportGenerator.judged()` has it, and `reportFailed` prints it and honours `failonassert`.
 
+A test that JMeter breaks off (an Open Model schedule it cannot parse, a listener whose `testStarted` throws) never reaches
+`testEnded`: the engine's run ends on an error in a Future nobody reads, and JMeter exits 0 (F-715). `BrokenOffRuns` watches
+the engine's thread, from `setRunningVersion(true)` on (before any `testStarted`, so the order of the listeners does not
+matter): the thread over and no end heard is the one sign there is, and a signal or a `System.exit` ends the JVM while that
+thread still runs. It exits with `System.exit(1)` once it is the last thread, not through `NonZeroExit.arrange`: that hook's
+`halt` would cut off JMeter's own hook, which saves the results file of such a test (`BrokenOffRunTest`, N35).
+
 `ReportArtifacts.hasConfigProblem()` is deliberately *not* folded into `anyFailed()`: that one
 means "a planned artifact failed" and builds `incompleteReason()` from artifact names. Both
 ingestion paths go through `NonZeroExit.arrange(flag, reason)` rather than throwing — the

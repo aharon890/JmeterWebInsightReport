@@ -49,6 +49,8 @@ public final class NonZeroExit {
 
     private static final Logger log = LoggerFactory.getLogger(NonZeroExit.class);
 
+    private static final String EXITING = "WEB-INSIGHT-REPORT: exiting 1 because ";
+
     /** One shutdown hook per JVM, however many reasons it is given. */
     private static final AtomicBoolean HOOKED = new AtomicBoolean(false);
 
@@ -122,7 +124,7 @@ public final class NonZeroExit {
             return;
         }
         try {
-            System.err.println(ConsoleText.line("WEB-INSIGHT-REPORT: exiting 1 because " + flag + "=true"));
+            System.err.println(ConsoleText.line(EXITING + flag + "=true"));
             System.err.flush();
         } finally {
             // Whatever became of the line: a JVM with no heap left cannot build it, and still has to exit 1.
@@ -163,6 +165,15 @@ public final class NonZeroExit {
             // been printed, which is the part CI can actually key on.
             log.error("Could not arrange a non-zero exit: shutdown is already in progress");
         }
+    }
+
+    /**
+     * Ends the JVM with status 1, for a run that has nothing left to do. Unlike the halt that {@link #arrange} asks for, this
+     * lets every shutdown hook end first: after a test that JMeter broke off, its own hook is what saves the results file.
+     */
+    public static void now(String flag) {
+        System.err.println(ConsoleText.line(EXITING + flag + "=true"));
+        System.exit(1);
     }
 
     /** {@link #arrange(String, String)} with {@code cause} in words, which are found only once the exit stands. */

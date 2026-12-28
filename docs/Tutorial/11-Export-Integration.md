@@ -680,7 +680,7 @@ side of the report. These count under `webinsight.report.failonerror`:
 
 | | Example |
 |---|---|
-| it could not produce a complete artifact set | the report itself, its chart data file, its `.json` or `.xml` sibling, or the run data `webinsight.report.rundata=true` asked for could not be written; JMeter ran out of memory building the report |
+| it could not produce a complete artifact set | the report itself, its chart data file, its `.json` or `.xml` sibling, or the run data `webinsight.report.rundata=true` asked for could not be written; JMeter ran out of memory building the report; JMeter broke the test off, for example over an Open Model schedule it cannot read ([what the run says then](../FEATURES.md#a-test-that-jmeter-breaks-off)) |
 | it could not build the client gate your file declared | a client rule that cannot run (`INVALID_RULE`), such as one naming an unknown metric; an annotations file that is missing or would not load at all |
 
 **This is on by default**; `-Jwebinsight.report.failonerror=false` exits 0 instead, and buys back
