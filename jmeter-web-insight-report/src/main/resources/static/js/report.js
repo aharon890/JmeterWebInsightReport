@@ -4105,37 +4105,55 @@ function timeWindowOf(chart) {
     var zoom = chart.getModel().getComponent('dataZoom', 0);
     var share = zoom.getPercentRange();
     if (share[0] <= 0 && share[1] >= 100) return null;
-    var ends = zoom.getValueRange();
+    return viewOf(chart, zoom.getValueRange());
+}
+
+/** Two places on a chart's x axis, as a part of the run. */
+function viewOf(chart, ends) {
     return { start: chart.__wirTimeAxis.time(ends[0]), end: chart.__wirTimeAxis.time(ends[1]) };
 }
 
-/* The chart the reader turned last. When it was taken in hand it showed whole windows, `width` ms of them, and `before`
-   and `after` are the shares of that width which were no part of the reader's zoom (turnedPart). */
-var inHand = { chart: null, width: 0, before: 0, after: 0 };
+/* The chart the reader turned last, what it showed after that (view), and how its present kind of movement began: what it
+   showed (was), the part kept (kept), and which of its ends stands still, when a handle of the slider moves the other. */
+var inHand = { chart: null };
 
 /**
  * The part of the run a chart was turned to by the reader's hand; null at the whole of its axis.
  *
  * A chart that followed another shows whole windows, which reach further than the part kept. Taken as the new part, they
  * were widened to whole windows again, so with each change from one chart to another the part grew by a window: 20 minutes
- * became 100 in eight small drags. What moves with the hand is the part kept: it stays where it was in what the chart
- * shows, through every movement of a drag, so a drag keeps its width and the wheel makes it wider or narrower by what was
- * turned. Zoomed out to more than twice what it showed, the rest grows no more, or the others would fall far behind.
+ * became 100 in eight small drags.
+ *
+ * The rule: an end the hand does not move stands still in the part too, and an end it moves keeps its distance to the
+ * part's; only the wheel changes that distance, by as much as it makes the chart wider or narrower, and to no more than
+ * two windows, or the others would fall far behind. A part marked on the slider is new, and is taken as it is.
  */
-function turnedPart(chart) {
-    if (!timeWindow || chart !== inHand.chart) {
-        var was = timeWindow ? chart.__wirTimeAxis.shown(timeWindow) : { start: 0, end: 0 };
-        var width = was.end - was.start;
-        inHand = {
-            chart: chart, width: width,
-            before: width > 0 ? Math.max(0, timeWindow.start - was.start) / width : 0,
-            after: width > 0 ? Math.max(0, was.end - timeWindow.end) / width : 0
-        };
+function turnedPart(chart, event) {
+    var view = timeWindowOf(chart);
+    if (!view) return null;
+
+    var last = !timeWindow ? view : chart === inHand.chart ? inHand.view : viewOf(chart, zoomOnAxis(chart, timeWindow));
+    var startMoved = Math.abs(view.start - last.start) > 1, endMoved = Math.abs(view.end - last.end) > 1;
+    var width = view.end - view.start, lastWidth = last.end - last.start;
+    /* the wheel and a drag on the plot send a batch, the slider does not */
+    var bySlider = event.from && !event.batch;
+    var marked = bySlider && startMoved && endMoved && Math.abs(width - lastWidth) > 1;
+    var still = event.batch || startMoved === endMoved ? null : startMoved ? 'end' : 'start';
+    if (!timeWindow || marked || !(lastWidth > 0)) inHand = { chart: chart, still: null, was: view, kept: view };
+    else if (chart !== inHand.chart || still !== inHand.still) inHand = { chart: chart, still: still, was: last, kept: timeWindow };
+    inHand.view = view;
+
+    var was = inHand.was, kept = inHand.kept, part = view;
+    var before = Math.max(0, kept.start - was.start), after = Math.max(0, was.end - kept.end);
+    if (inHand.still === 'end' && view.start < kept.end) {
+        /* closer than that to the end that stands, the distance shrinks with what is left */
+        part = { start: view.start + (before && before * Math.min(1, (kept.end - view.start) / (kept.end - was.start))), end: kept.end };
+    } else if (inHand.still === 'start' && view.end > kept.start) {
+        part = { start: kept.start, end: view.end - (after && after * Math.min(1, (view.end - kept.start) / (was.end - kept.start))) };
+    } else if (!inHand.still) {
+        var wider = width / (was.end - was.start), most = 2 * chartGranularity;
+        part = { start: view.start + Math.min(before * wider, most), end: view.end - Math.min(after * wider, most) };
     }
-    var part = timeWindowOf(chart);
-    if (!part) return null;
-    var rest = Math.min(part.end - part.start, 2 * inHand.width);
-    part = { start: part.start + inHand.before * rest, end: part.end - inHand.after * rest };
     /* the first window can open minutes before the run: a part before its first second is that window */
     return part.end <= getTestStart() ? wholeWindows(part) : part;
 }
@@ -4195,7 +4213,7 @@ function overRunTime(chart, labels, axis) {
     overTime(chart, labels, axis);
     chart.group = chartGroup;
     chart.on('datazoom', function (event) {
-        if (!event.wirHandedOn) setTimeWindow(turnedPart(chart));   // the chart zoomed says it, not each that follows
+        if (!event.wirHandedOn) setTimeWindow(turnedPart(chart, event));   // the chart zoomed says it, not each that follows
     });
 }
 

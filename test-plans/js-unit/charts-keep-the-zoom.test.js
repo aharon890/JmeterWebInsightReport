@@ -316,6 +316,66 @@ test('zoomed far out on a chart that had followed, the others and the Time Range
     assert.ok(Math.max(...apart) <= 2, 'the chart in hand shows ' + hand.join('..') + ' s, another ' + other.join('..') + ' s');
 });
 
+/** The slider under a chart, and a place on it in its own pixels. */
+function sliderOf(p, id) {
+    const chart = p.chart(id);
+    const slider = chart._componentsMap[chart.getModel().getComponent('dataZoom', 1).__viewId];
+    return { slider, px: (s) => s * 1000 / (p.globalChartData.timestamps[p.globalChartData.timestamps.length - 1] - p.globalChartData.timestamps[0]) * slider._size[0] };
+}
+/** A handle of the slider (0 the start's, 1 the end's) moved by so many seconds, in three movements, by ECharts' own code. */
+async function moveHandle(p, id, which, by) {
+    for (let i = 0; i < 3; i++) {
+        const { slider, px } = sliderOf(p, id);
+        slider._onDragMove(which, px(by / 3), 0, { event: { preventDefault() { }, stopPropagation() { } } });
+        await new Promise((moved) => setTimeout(moved, 110));   // ECharts sends at most one movement in 100 ms
+    }
+}
+/** 1700..2200 s of an hour at 5 min on Response Time, so the charts that follow show 1500..2400. */
+function anHour(baseline, step, from, to) {
+    const p = runAt(step || 300, 3600, baseline);
+    p.chart('response-time-chart').dispatchAction({ type: 'dataZoom', startValue: second(from || 1700), endValue: second(to || 2200) });
+    return p;
+}
+
+test('one handle of the slider, on a chart that had followed, leaves the other end where it is on every chart', async () => {
+    const OTHERS = ['summary-response-time-chart', 'response-time-chart'];
+    for (const [which, by, hand, others, range, itself] of [
+        [0, -1200, '300..2400', '300..2400', '08:05:00 to 08:40:00', '500..2200'],
+        [1, 900, '1500..3300', '1500..3300', '08:25:00 to 08:55:00', '1700..3100']
+    ]) {
+        const p = anHour();
+        await moveHandle(p, 'throughput-chart', which, by);
+        assert.strictEqual(seconds(p, 'throughput-chart'), hand, 'the chart in hand');
+        assert.strictEqual(all(p, OTHERS).join(), OTHERS.map((id) => id + ' ' + others).join(), 'the others');
+        assert.strictEqual(timeRange(p), range);
+        // drawn by the second, these two show the part itself: the end nobody moved is the one zoomed to
+        assert.strictEqual(all(p, ['heatmap-chart', 'compare-rt-chart']).join(), 'heatmap-chart ' + itself + ',compare-rt-chart ' + itself);
+        stepOf(p, 300);
+        assert.strictEqual(all(p, LINES).join(), LINES.map((id) => id + ' ' + others).join(), 'drawn anew');
+    }
+});
+
+test('a handle moved in past the part\'s own start leaves the other end too, and moved back it leaves the part as it was', async () => {
+    const p = anHour();
+    await moveHandle(p, 'throughput-chart', 0, 600);
+    assert.strictEqual(seconds(p, 'response-time-chart'), '2100..2400');
+    assert.strictEqual(seconds(p, 'compare-rt-chart').split('..')[1], '2200', 'the part\'s end');
+    await moveHandle(p, 'throughput-chart', 0, -600);
+    assert.strictEqual(seconds(p, 'compare-rt-chart'), '1700..2200');
+});
+
+test('a part marked on the slider of a chart that had followed is taken as it is', () => {
+    const p = anHour();
+    const { slider, px } = sliderOf(p, 'throughput-chart');
+    slider._onBrushStart({ offsetX: 0, offsetY: 0 });
+    slider._updateBrushRect(0, 0);
+    slider._displayables.brushRect.setShape({ x: px(1000), y: 0, width: px(1000), height: 18 });
+    slider._onBrushEnd({});
+    assert.strictEqual(seconds(p, 'throughput-chart'), '1000..2000');
+    assert.strictEqual(seconds(p, 'response-time-chart'), '900..2100', 'another chart');
+    assert.strictEqual(seconds(p, 'compare-rt-chart'), '1000..2000');
+});
+
 test('F-193: a row\'s chart of a request seen in one window only is as long as the run', () => {
     const p = page();
     p.globalChartData.perSamplerSeries.Late.responseTime = p.globalChartData.timestamps.map((t, i) => (i === 100 ? 900 : null));
