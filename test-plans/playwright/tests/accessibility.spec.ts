@@ -432,35 +432,42 @@ const REFLOW_320 = [/#timeRangeSelector div\.time-range-selector/, /span\.time-r
 // ---------------------------------------------------------------- charts (1.1.1)
 
 /**
- * The charts with no text alternative: a drawn ECharts chart whose box has no role img with a name, no aria-label and
- * no ECharts aria description (option aria.enabled, which writes one), on the tab now shown. 1.1.1: "All non-text
+ * The charts with no text alternative: a drawn ECharts chart whose box has no name with a role that carries one, on the
+ * tab now shown. The role is application and not img, since the chart takes keys (WIR-W24-052). 1.1.1: "All non-text
  * content ... has a text alternative".
  */
 async function chartsWithoutText(page: Page, tab: string): Promise<string[]> {
   return page.evaluate((t) => {
-    const w = window as unknown as { echarts: { getInstanceByDom: (el: Element) => { getOption: () => { aria?: Array<{ enabled?: boolean }> | { enabled?: boolean } } } | undefined } };
-    return Array.from(document.querySelectorAll('#tab-' + t + ' [id$="-chart"]')).filter((el) => {
-      const inst = w.echarts.getInstanceByDom(el);
-      if (!inst) return false;
-      const aria = inst.getOption().aria;
-      const enabled = Array.isArray(aria) ? aria.some((x) => x && x.enabled) : !!(aria && aria.enabled);
-      const named = !!(el.getAttribute('aria-label') || el.getAttribute('aria-labelledby')) && el.getAttribute('role') === 'img';
-      return !enabled && !named && !el.querySelector('[aria-label]');
+    const w = window as unknown as { echarts: { getInstanceByDom: (el: Element) => unknown } };
+    return Array.from(document.querySelectorAll('#tab-' + t + ' [_echarts_instance_]')).filter((el) => {
+      if (!w.echarts.getInstanceByDom(el)) return false;
+      return !(el.getAttribute('aria-label') || '').trim() || !['img', 'application'].includes(el.getAttribute('role') || '');
     }).map((el) => el.id);
   }, tab);
 }
 
-test('[WIR-W24-043] charts: every chart of the Summary and the Timeline has a text alternative, but the pinned ones', async ({ browser }) => {
+test('[WIR-W24-043] [R] charts: every chart says to a screen reader what it is, its range and its lines (F-292)', async ({ browser }) => {
   const { context, page } = await openReport(browser, 'E02', MODES[0]);
   try {
     const none: string[] = [];
-    for (const tab of ['summary', 'timeline']) {
+    for (const tab of ['summary', 'timeline', 'errors', 'samplers']) {
       await showTab(page, tab);
+      if (tab === 'samplers') {
+        await page.click('#samplerTable tbody tr[data-sampler] td:nth-child(3)');
+        await expect(page.locator('.sampler-detail-row [_echarts_instance_]').first()).toBeVisible();
+      }
+      expect(await page.locator(`#tab-${tab} [_echarts_instance_]`).count(), `${tab} has charts`).toBeGreaterThan(0);
       none.push(...await chartsWithoutText(page, tab));
     }
-    // today no chart has one (C-0280): pinned as the full list, so a chart given one shows
-    expect(none.length, `${CANDIDATE.charts}: the charts with no text alternative today`).toBeGreaterThanOrEqual(9);
-    expect(none).toContain('response-time-chart');
+    expect(none).toEqual([]);
+    await showTab(page, 'timeline');
+    const name = () => page.getAttribute('#response-time-chart', 'aria-label');
+    const whole = await name();
+    expect(whole).toMatch(/^Response Time Over Time, line chart, \d\d:\d\d:\d\d to \d\d:\d\d:\d\d, \d+ lines: /);
+    // a zoom on another chart is in its name too
+    await page.focus('#throughput-chart');
+    await page.keyboard.press('+');
+    expect(await name(), 'the part now shown').not.toBe(whole);
   } finally {
     await context.close();
   }
@@ -541,16 +548,16 @@ test('[WIR-W24-103] planted: the reflow check finds a header that no longer wrap
   }
 });
 
-test('[WIR-W24-104] planted: the chart check passes a chart once it is named as an image', async ({ browser }) => {
+test('[WIR-W24-104] planted: the chart check finds a chart that lost its name or its role', async ({ browser }) => {
   const { context, page } = await openReport(browser, 'E02', MODES[0]);
   try {
     await showTab(page, 'timeline');
-    const before = await chartsWithoutText(page, 'timeline');
-    await page.evaluate(() => { const el = document.getElementById('throughput-chart')!; el.setAttribute('role', 'img'); el.setAttribute('aria-label', 'Throughput over time'); });
-    const after = await chartsWithoutText(page, 'timeline');
-    expect(before).toContain('throughput-chart');
-    expect(after).not.toContain('throughput-chart');
-    expect(after.length).toBe(before.length - 1);
+    expect(await chartsWithoutText(page, 'timeline')).toEqual([]);
+    await page.evaluate(() => {
+      document.getElementById('throughput-chart')!.removeAttribute('aria-label');
+      document.getElementById('scatter-chart')!.removeAttribute('role');
+    });
+    expect((await chartsWithoutText(page, 'timeline')).sort()).toEqual(['scatter-chart', 'throughput-chart']);
   } finally {
     await context.close();
   }

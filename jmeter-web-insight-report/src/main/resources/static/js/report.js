@@ -784,6 +784,8 @@ function createChart(el) {
     if (isDarkTheme()) chart.setOption({ backgroundColor: 'transparent' });
     linkByTime(chart);
     askAgainAfterZoom(chart);
+    chart.on('datazoom', function () { nameChart(chart); });
+    chart.on('legendselectchanged', function () { nameChart(chart); });
     chart.group = unlinkedChartGroup;   // overRunTime links a chart over the run, createServerChart a Server tab's
     chartInstances.push(chart);
     return chart;
@@ -4240,12 +4242,45 @@ function openToKeys(chart) {
     var el = chart.getDom();
     if (!el || !chart.getModel().getSeries().length) return;
     if (!el.__wirKeys) listenToKeys(el);
-    if (document.activeElement === el) return;   // what a screen reader is at does not change its name under it
+    if (document.activeElement === el) return;
     el.tabIndex = 0;
     el.setAttribute('role', 'application');
     el.setAttribute('aria-roledescription', 'chart');
-    el.setAttribute('aria-label', chartTitle(el));
+    nameChart(chart);
     tellKeys(el, chart);
+}
+
+/** A chart's name for a screen reader is all it has to say what the picture shows (F-292): "Throughput Over Time, line chart,
+ *  10:00:00 to 10:20:00, 2 of 3 lines: Login, Search". Written again when the part or the lines shown change, but not on the
+ *  chart the reader is at: its name would be read out over the answer to the key. */
+function nameChart(chart) {
+    var el = chart.getDom(), model = chart.getModel();
+    if (!el || !model.getSeries().length || document.activeElement === el) return;
+    var title = chartTitle(el), type = model.getSeries()[0].subType;
+    var kind = { line: 'line chart', bar: 'bar chart', pie: 'pie chart', scatter: 'scatter plot', heatmap: 'heatmap' }[type];
+    if (title.toLowerCase().indexOf(kind) >= 0) kind = '';
+    el.setAttribute('aria-label', [title, kind, rangeInWords(chart), linesInWords(model, type)].filter(Boolean).join(', '));
+}
+
+/** The part of its axis a chart shows, from its first place to its last; '' for a pie. */
+function rangeInWords(chart) {
+    var axis = valueAxis(chart), zoom = chart.getModel().getComponent('dataZoom', 0);
+    if (!axis) return '';
+    var ends = zoom ? zoom.getValueRange() : axis.scale.getExtent();
+    return placeInWords(chart, ends[0]) + ' to ' + placeInWords(chart, ends[1]);
+}
+
+/** The lines a chart shows, by name, the first five of them; '' for a chart of one thing, which its title says. */
+function linesInWords(model, type) {
+    var legend = model.getComponent('legend', 0), all = model.getSeries(), isPie = type === 'pie';
+    var names = legend ? legend.getData().map(function (entry) { return entry.get('name'); })
+        : isPie ? all[0].getData().mapArray(function (i) { return all[0].getData().getName(i); })
+            : all.length > 1 ? all.map(function (series) { return series.name; }) : [];
+    if (!names.length) return '';
+    var shown = names.filter(function (name) { return !legend || legend.isSelected(name); });
+    var word = type === 'line' ? 'line' : isPie ? 'slice' : 'series';
+    return (shown.length < names.length ? shown.length + ' of ' : '') + names.length + ' ' + word + (word === 'series' || names.length === 1 ? '' : 's')
+        + (shown.length ? ': ' + shown.slice(0, 5).map(truncateLegendName).join(', ') : '') + (shown.length > 5 ? ' and ' + (shown.length - 5) + ' more' : '');
 }
 
 /** The chart is gone: a "No data" in its place is read as the text it is. */
@@ -4423,7 +4458,7 @@ function zoomByKey(chart, keys, key, step) {
     }
     ends = zoom.getValueRange();
     if (keys.open && isAt()) pointAtValue(chart, keys.at); else leaveChart(chart, keys);
-    return placeInWords(chart, ends[0]) + ' to ' + placeInWords(chart, ends[1]);
+    return rangeInWords(chart);
 }
 
 /** A place on a chart's axis, in words: its name, or its time as the hover boxes write it. */
@@ -4431,7 +4466,7 @@ function placeInWords(chart, value) {
     var time = chart.__wirTimeAxis;
     if (!time) return valueAxis(chart).scale.getLabel({ value: Math.round(value) });
     var instant = time.time(value);
-    return time === ELAPSED_ON_AXIS || timeDisplayMode === 'timer' ? formatElapsed(instant - getTestStart()) : formatTime(new Date(instant));
+    return time === ELAPSED_ON_AXIS || timeDisplayMode === 'timer' ? formatElapsed(instant - getTestStart(), 0) : formatTime(new Date(instant));
 }
 
 /** Up and Down go over the legend's entries, a long legend turning its pages; Enter or Space switches the one named. */
@@ -28913,6 +28948,7 @@ WIR.serverKpis = (function () {
            all (SF38). */
         var type = componentOf(dialog.component).type;
         var metric = (type && hasOwn(type.metrics, dialog.focus) ? type.metrics[dialog.focus] : null) || {};
+        el.setAttribute('data-chart-title', metric.label || dialog.focus);
         chart.setOption({
             backgroundColor: 'transparent',
             grid: { left: 40, right: 8, top: 8, bottom: 20 },

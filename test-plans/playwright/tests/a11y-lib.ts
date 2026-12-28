@@ -24,7 +24,6 @@ export const CANDIDATE = {
   drag: 'C-0278',
   state: 'C-0279',
   hiddenFocus: 'C-0281',
-  charts: 'C-0280',
 };
 
 export type ModeName = 'light' | 'dark' | 'light-cb' | 'dark-cb';

@@ -76,6 +76,9 @@ Both CSS classes (`dark-mode` + `cb-mode`) can be applied simultaneously.
   keyboard focus only, not on a mouse click.
 - **Charts:** Every chart takes the keyboard: its values, its legend and its zoom have keys, and a screen reader reads out
   what a hover box shows. See [the Timeline tab](03-Timeline-Tab.md#with-the-keyboard) for the keys.
+- **A chart's name:** To a screen reader every chart says what it is, the part of the run it shows and its lines, five of
+  them by name: "Throughput Over Time, line chart, 10:00:00 to 10:20:00, 2 of 3 lines: Login, Search". The name follows a
+  zoom and a line you hide.
 - **Reduced motion:** When the operating system asks for reduced motion
   (`prefers-reduced-motion: reduce`), the report turns off its CSS animations and transitions —
   toasts, tab switches and the slide-over panels appear without moving.

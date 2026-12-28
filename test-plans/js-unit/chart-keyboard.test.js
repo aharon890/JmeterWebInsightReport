@@ -2,7 +2,7 @@
  * The charts with the keyboard and for a screen reader (F-297): each is one stop of the Tab key with a name and its keys
  * told; Left and Right go over its values, + and - zoom it, Up and Down go over its legend. The keys do what the mouse
  * does through the same actions, so the zoom kept, the Time Range and the linked charts follow (charts-keep-the-zoom,
- * charts-linked-by-time). docs/Tutorial/03-Timeline-Tab.md: "With the keyboard".
+ * charts-linked-by-time). docs/Tutorial/03-Timeline-Tab.md: "With the keyboard". Its name says what it shows (F-292).
  *
  * ECharts opens no hover box outside a browser: read here is where it is asked for. What it says on the page is
  * keyboard.spec.ts.
@@ -53,8 +53,8 @@ test('every chart is a stop of the Tab key with its card\'s name, and its keys a
         'error-by-type-chart': 'Error Breakdown, By Response Code', 'error-by-sampler-chart': 'Error Breakdown, By Sampler', 'error-timeline-chart': 'Error Timeline' };
     for (const [id, name] of Object.entries(names)) {
         const el = page.document.getElementById(id);
-        assert.deepStrictEqual([el.tabIndex, el.getAttribute('role'), el.getAttribute('aria-roledescription'), el.getAttribute('aria-label')],
-            [0, 'application', 'chart', name], id);
+        assert.deepStrictEqual([el.tabIndex, el.getAttribute('role'), el.getAttribute('aria-roledescription')], [0, 'application', 'chart'], id);
+        assert.strictEqual(el.getAttribute('aria-label').slice(0, name.length + 2), name + ', ', id);
         assert.strictEqual(page.document.getElementById(el.getAttribute('aria-describedby')).textContent, el.getAttribute('data-keys'), id);
     }
     const keys = (id) => page.document.getElementById(id).getAttribute('data-keys');
@@ -64,14 +64,35 @@ test('every chart is a stop of the Tab key with its card\'s name, and its keys a
     assert.strictEqual(keys('heatmap-chart'), LINES.replace(' Up and down: a line, Enter hides or shows it.', ''));
 });
 
+test('a chart\'s name says what it is, its range and its lines, and changes with them (F-292)', () => {
+    const page = openPage({ Cart: () => 5, Pay: () => 6, 'Log out': () => 7 }), name = (id) => page.document.getElementById(id).getAttribute('aria-label');
+    const lines = '6 lines: Login, Search, Cart, Pay, Log out and 1 more';
+    assert.strictEqual(name('response-time-chart'), 'Response Time Over Time, line chart, 10:00:00 to 10:00:59, ' + lines);
+    assert.strictEqual(name('scatter-chart'), 'Response Time Scatter Plot, 10:00:00 to 10:00:59, 5 series: Login, Search, Cart, Pay, Log out', 'its title says what it is');
+    assert.strictEqual(name('heatmap-chart'), 'Response Time Heatmap, 10:00:00 to 10:00:59');
+    assert.strictEqual(name('percentile-bar-chart'), 'Response Time Percentiles Comparison, bar chart, Login to Log out, 5 series: P50, P90, P95, P99, Max');
+    assert.match(name('error-by-type-chart'), /^Error Breakdown, By Response Code, pie chart, 2 slices: 404.*, 500/);
+    assert.strictEqual(name('error-by-sampler-chart'), 'Error Breakdown, By Sampler, bar chart, Search to Login');
+
+    const { el, press } = on(page, 'throughput-chart'), before = name('throughput-chart');
+    press('+', 'ArrowDown', 'Enter');
+    assert.strictEqual(name('response-time-chart'), 'Response Time Over Time, line chart, 10:00:08 to 10:00:50, 5 of 6 lines: Search, Cart, Pay, Log out, Max Active Threads');
+    assert.strictEqual(name('throughput-chart'), before, 'a name that changes under the reader would be read out over the answer to the key');
+    page.document.querySelector('.tab-btn').focus();
+    assert.match(name('throughput-chart'), /10:00:08 to 10:00:50, 4 of 5 lines: Search/);
+    page.toggleTimeMode();
+    assert.match(name('response-time-chart'), /line chart, 0:08 to 0:50, /);
+    assert.strictEqual(el.getAttribute('title'), null, 'no second description');
+});
+
 test('a row\'s chart is called by its request and what it shows', async () => {
     const page = openPage(), row = page.document.querySelector('#samplerTable tbody tr');
     row.setAttribute('data-sampler', 'Login');
     page.toggleSamplerDetail(row);
     await page.settled();
     const charts = page.document.querySelectorAll('.detail-chart-container');
-    assert.deepStrictEqual(charts.map((el) => el.getAttribute('aria-label')),
-        ['Login, Response Time Distribution', 'Login, Response Time Over Time', 'Login, Bytes (Received / Sent)']);
+    assert.deepStrictEqual(charts.map((el) => el.getAttribute('aria-label')), ['Login, Response Time Distribution, bar chart, 0-100 to 200-300',
+        'Login, Response Time Over Time, line chart, 10:00:00 to 10:00:59', 'Login, Bytes (Received / Sent), line chart, 10:00:00 to 10:00:59, 2 lines: Received, Sent']);
     assert.deepStrictEqual(charts.map((el) => el.getAttribute('data-keys')),
         [VALUES, LINES.replace(' Up and down: a line, Enter hides or shows it.', ''), LINES]);
 });
@@ -166,7 +187,7 @@ test('bars that lie on their side are gone over from the top down, as the Server
     el.focus();
     ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft'].forEach((k) => el.press(k));
     assert.deepStrictEqual(asked, [0, 2, 2, 0], 'b has no value');
-    assert.strictEqual(el.getAttribute('aria-label'), 'CPU, Per instance');
+    assert.strictEqual(el.getAttribute('aria-label'), 'CPU, Per instance, bar chart, a to c');
 });
 
 test('a hidden line\'s values are no longer gone over', () => {
@@ -215,7 +236,7 @@ test('a chart drawn anew keeps its keys, and one whose place takes a text gives 
     page.pendingChartInits = [{ tab: 'errors' }];
     page.document.querySelector('.tab-btn').focus();
     page.refreshAllCharts();
-    assert.strictEqual(el.getAttribute('aria-label'), 'Throughput Over Time');
+    assert.match(el.getAttribute('aria-label'), /^Throughput Over Time, /);
     el.focus();
     press('ArrowRight');
     data.samplers.forEach((s) => { page.samplerVisibility[s.name] = false; });
