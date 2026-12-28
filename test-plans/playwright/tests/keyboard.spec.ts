@@ -144,11 +144,13 @@ async function unreached(page: Page, tab: string): Promise<string[]> {
       // a row that opens: the button in it that says so (aria-expanded) does what a click on the row does
       if (el.tagName === 'TR') return !!el.querySelector('.wir-row-open[aria-expanded][data-w24-stop]');
       // a heading: its button sorts, and where the mouse can move the column or change its width, has the keys for that too
-      // (WIR-W24-054). One without words, over the rows' × and ▼, has nothing to sort; its hand is the look all headings share
+      // (WIR-W24-054). One without words, over the rows' × and ▼, has nothing to sort: its hand is the look all headings share, and
+      // that such a column can be made wider with the mouse alone is known and left, for it holds one sign
       const th = el.closest('thead th');
       if (th) {
         const byMouse = th.getAttribute('draggable') === 'true' || !!th.querySelector('.col-resize-handle');
-        return !th.textContent!.trim() || !!th.querySelector('.wir-sort-btn' + (byMouse ? '[aria-keyshortcuts]' : '') + '[data-w24-stop]');
+        if (!th.textContent!.trim()) return (el === th || el.matches('.col-resize-handle')) && !th.querySelector('button, a, input');
+        return !!th.querySelector('.wir-sort-btn' + (byMouse ? '[aria-keyshortcuts]' : '') + '[data-w24-stop]');
       }
       return false;
     };

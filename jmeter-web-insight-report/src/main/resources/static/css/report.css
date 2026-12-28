@@ -3425,7 +3425,7 @@ body.dark-mode .wir-table-columns-menu { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.
     /* Every column of every table is on the sheet (F-315). On the screen a table wider than its box scrolls; on paper the
        box only cut it off, without a mark, and one table too wide made the browser print the whole report smaller. So the
        box lets go, and the tables are made to fit it: a name, a message or a rule's words take the lines they need, a
-       number never. */
+       number never. The Server tab's board alone keeps its width, so a report that has one is still printed smaller. */
     .table-wrapper,
     .wir-table-wrap {
         overflow: visible !important;
@@ -3510,8 +3510,19 @@ body.dark-mode .wir-table-columns-menu { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.
     :is(#errorSummaryTable, #errorDetailsTable) td[title],
     #comparisonTable td[data-col-id="name"],
     #assertsTable .wir-followup-row code,
-    .wir-tool-table :is(.wir-tool-name, .wir-tool-request, .wir-tool-tags, code) {
+    .wir-tool-table :is(.wir-tool-name, .wir-tool-request, .wir-tool-tags, [data-col-id="metric"] code, .wir-tool-detail code) {
         overflow-wrap: anywhere;
+    }
+
+    /* An opened error's headers and body: whole, whatever the length of a line */
+    #errorDetailsTable pre {
+        max-height: none !important;
+        white-space: pre-wrap !important;
+        overflow-wrap: anywhere;
+    }
+
+    .wir-tool-table .wir-tool-detail {
+        font-size: inherit;
     }
 
     #assertsTable :is(.wir-target, .wir-rule-id, .wir-rule-desc, .wir-link),
