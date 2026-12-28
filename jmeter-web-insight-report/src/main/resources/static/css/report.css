@@ -3380,7 +3380,13 @@ body.dark-mode .wir-table-columns-menu { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.
     .col-resize-handle,
     #resetWidthsBtn,
     #transactionChildrenBtn,
-    .wir-toast {
+    .wir-toast,
+    .wir-row-hide,
+    .wir-seed-btn,
+    .sampler-expand-icon,
+    .error-row-main .wir-row-open,
+    .wir-asserts-table th:last-child,
+    .wir-asserts-table .wir-actions {
         display: none !important;
     }
 
@@ -3400,6 +3406,53 @@ body.dark-mode .wir-table-columns-menu { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.
         width: auto !important;
         min-width: 0 !important;
         max-width: none !important;
+    }
+
+    /* Every column of every table is on the sheet (F-315). On the screen a table wider than its box scrolls; on paper the
+       box only cut it off, without a mark. So the box lets go, and the two tables that can be wider than a sheet are made
+       to fit it: a name, a target or a rule's words take the lines they need, a number never. */
+    .table-wrapper,
+    .wir-table-wrap {
+        overflow: visible !important;
+    }
+
+    .wir-target,
+    .wir-rule-id,
+    .wir-rule-desc,
+    .sampler-name-text {
+        display: inline;
+        max-width: none;
+        overflow: visible !important;
+        white-space: normal !important;
+        overflow-wrap: anywhere;
+    }
+
+    /* The Samplers table's fifteen columns: its letters are 1.2 % of its box, so 83 of them stand side by side whatever
+       the paper, and the columns need 80 with counts of seven figures. */
+    .sized-on-paper {
+        container-type: inline-size;
+    }
+
+    #samplerTable {
+        font-size: 0.6rem;
+        font-size: min(0.8rem, 1.2cqw);
+    }
+
+    #samplerTable th,
+    #samplerTable tbody td {
+        padding: 4px 0.25em !important;
+        font-size: inherit !important;
+    }
+
+    #samplerTable .assert-badge-mini,
+    #samplerTable .apdex-badge {
+        min-width: 0;
+        padding: 1px 0.3em;
+        font-size: inherit;
+    }
+
+    #samplerTable .sampler-name-cell {
+        min-width: 14em !important;
     }
 
     /* Print every tab, not just the one that happens to be active. */

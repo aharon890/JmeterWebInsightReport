@@ -130,4 +130,6 @@ buttons, and the small ×, ⊕, ☰ and CSV buttons. It reads at 4.5:1 or more i
 | Printing | High Contrast palette, Thin lines, Light mode |
 
 In Chrome and Edge, printing or saving as PDF puts every tab on paper with its charts, whichever tab is open. The charts
-over time are printed at the part of the run they are zoomed to; press **Reset** first for the whole run.
+over time are printed at the part of the run they are zoomed to; press **Reset** first for the whole run. Every column of
+every table is on the sheet: the Samplers table's letters are made as small as its fifteen columns need, and long names and
+rules take more lines. On a landscape sheet they are larger.

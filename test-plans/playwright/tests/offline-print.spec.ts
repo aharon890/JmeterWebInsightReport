@@ -341,7 +341,9 @@ async function detailAndServerProblems(page: Page, hasServerSeries: boolean): Pr
 
 /** Buttons whose text is the page's information, not an action: a column's name (a sort header), a verdict badge, an
  *  assert's name, a cell's verdict mark, a count of matches. They belong on paper. */
-const CONTENT_BUTTONS = ['button.status-badge', 'button.wir-gate-badge', 'button.wir-kpi-name', 'button.wir-cell-verdict', 'button.wir-link'];
+const CONTENT_BUTTONS = ['button.status-badge', 'button.wir-gate-badge', 'button.wir-kpi-name', 'button.wir-cell-verdict', 'button.wir-link',
+  // since F-262: a request's name, which opens its row, its PASS or FAIL, and the i whose words are its title
+  'button.wir-row-open', 'button.assert-badge-mini', 'button.sampler-note-icon', 'button.info-icon'];
 
 /** The controls the printed page shows today, the kinds C-0259 lists: measured 2026-12-22 over the 26 fixtures. */
 const PRINTED_CONTROLS_TODAY = [
@@ -349,8 +351,8 @@ const PRINTED_CONTROLS_TODAY = [
   'button#darkModeToggle', 'button#editDocumentBtn', 'button#emptyAddAssertBtn', 'button#emptyGenerateBtn', 'button#generateAssertsBtn',
   'button#openAssertsBtn', 'button#openFileBtn', 'button#openServerBtn', 'button#saveAssertsBtn', 'button#serverAddComponent',
   'button#serverEditDocumentBtn', 'button#serverExpandAll', 'button#serverLineColorDot', 'button#serverSaveBtn',
-  'button.column-toggle-btn', 'button.filter-toggle-btn', 'button.wir-btn', 'button.wir-group-toggle', 'button.wir-row-hide',
-  'button.wir-row-toggle', 'button.wir-seed-btn', 'button.wir-tree-toggle', 'button.wir-type-card',
+  'button.column-toggle-btn', 'button.filter-toggle-btn', 'button.wir-btn', 'button.wir-group-toggle',
+  'button.wir-row-toggle', 'button.wir-tree-toggle', 'button.wir-type-card',
   'input#thErrorRate', 'input#thMean', 'input#thP95', 'input#thP99', 'input#thThroughput', 'textarea#notesTextarea',
 ];
 
@@ -717,8 +719,7 @@ test.describe('W22: offline and print (M-WIR-DISPLAY-04)', () => {
       expect(pr.controls, CANDIDATE_CONTROLS).toEqual(['button#addAssertBtn', 'button#cbModeToggle', 'button#copyAssertsFileBtn',
         'button#copyAssertsOnlyBtn', 'button#copyVerdictBtn', 'button#darkModeToggle', 'button#editDocumentBtn',
         'button#emptyAddAssertBtn', 'button#emptyGenerateBtn', 'button#generateAssertsBtn', 'button#openFileBtn',
-        'button#saveAssertsBtn', 'button.filter-toggle-btn', 'button.wir-btn', 'button.wir-row-hide', 'button.wir-seed-btn',
-        'button.wir-tree-toggle', 'button.wir-type-card', 'textarea#notesTextarea']);
+        'button#saveAssertsBtn', 'button.filter-toggle-btn', 'button.wir-btn', 'button.wir-tree-toggle', 'button.wir-type-card', 'textarea#notesTextarea']);
       expect(pr.controlLabels, `${CANDIDATE_CONTROLS}: control labels the PDF's text holds`).toEqual(PRINTED_LABELS_E02);
       // every chart outside the Summary tab: the Timeline's nine and the Errors tab's three
       expect(pr.onOtherTabs.sort()).toEqual(['bytes-throughput-chart', 'connect-latency-chart', 'error-by-sampler-chart',
@@ -787,6 +788,64 @@ test.describe('W22: a long run on paper (F-251)', () => {
   });
 });
 
+/**
+ * The columns of the printed tables that are not whole on the sheet (F-315). Under print media, at the two widths Chromium lays
+ * an A4 sheet out in (its own 718 px, and 1077 px when it shrinks a page to fit): what reaches past its table's box. And in the PDF: the
+ * headings of the Samplers and the Asserts table, which a cut leaves out of its text.
+ */
+async function columnsCutOnPaper(page: Page): Promise<string[]> {
+  const out: string[] = [];
+  const size = page.viewportSize()!;
+  const pages = readPdf(await page.pdf(PRINT)).map((p: any) => norm(p.text));
+  await page.emulateMedia({ media: 'print' });
+  for (const width of [718, 1077]) {
+    await page.setViewportSize({ width, height: size.height });
+    out.push(...await page.evaluate((w) => {
+      const found: string[] = [];
+      document.querySelectorAll('.table-wrapper, .wir-table-wrap').forEach((box) => {
+        const edge = box.getBoundingClientRect().right + 1, table = box.querySelector('table');
+        if (!table || !table.tHead || !box.getClientRects().length) return;
+        const past = new Set<string>();
+        Array.from(table.rows).slice(0, 60).forEach((tr) => {
+          if (tr.cells.length !== table.tHead!.rows[0].cells.length) return;
+          Array.from(tr.cells).forEach((cell, i) => {
+            if (cell.getClientRects().length && cell.getBoundingClientRect().right > edge) past.add(table.tHead!.rows[0].cells[i].innerText.trim() || 'column ' + (i + 1));
+          });
+        });
+        if (past.size) found.push(`at ${w} px ${table.id || table.className}: ${Array.from(past).join(', ')} past the edge`);
+      });
+      return found;
+    }, width));
+  }
+  const tables: { id: string; heads: string[] }[] = await page.evaluate(() => ['samplerTable', 'assertsTable'].map((id) => document.getElementById(id))
+    .filter((t): t is HTMLTableElement => !!t && t.getClientRects().length > 0)
+    .map((t) => ({ id: t.id, heads: Array.from(t.tHead!.rows[0].cells).filter((c) => c.getClientRects().length).map((c) => c.innerText.trim()).filter(Boolean) })));
+  for (const t of tables) {
+    const missing = pages.map((text: string) => t.heads.filter((h) => !text.includes(norm(h))));
+    const best = missing.sort((a: string[], b: string[]) => a.length - b.length)[0];
+    if (best.length) out.push(`${t.id}: ${best.join(', ')} is not in the PDF beside its other headings`);
+  }
+  await page.emulateMedia({ media: null });
+  await page.setViewportSize(size);
+  return out;
+}
+
+test.describe('W22: tables on paper (F-315)', () => {
+  // E02 many requests, E25 every kind of rule, K1 long names, K2 another tool's tables, CMP the Compare table
+  ['E02', 'E25', 'K1', 'K2', 'CMP'].forEach((id, i) => {
+    test(`[WIR-W22-${115 + i}] [R] every column of every table is on the sheet (${id})`, async ({ browser, browserName }) => {
+      test.skip(browserName !== 'chromium', NO_PDF);
+      const o = await openOffline(browser, getReportPath(id));
+      try {
+        const cut = await columnsCutOnPaper(o.page);
+        expect(cut, show(cut)).toEqual([]);
+      } finally {
+        await o.context.close();
+      }
+    });
+  });
+});
+
 /* ---------------------------------------------------------------- planted faults */
 
 /** A copy of a report with one thing changed: a planted fault. */
@@ -847,6 +906,11 @@ test.describe('W22: each check fails on its planted fault', () => {
       change: once('</title>', '</title><style>@media print { #summary-response-time-chart canvas { visibility: hidden !important } }</style>'), run: printRun },
     { checkId: 'WIR-W22-108', name: 'summary-chart-taller-than-a-page', what: 'the Summary chart\'s box made taller than a sheet on paper', source: 'E02',
       change: once('</title>', '</title><style>@media print { #summary-response-time-chart { height: 2400px !important } }</style>'), run: printRun },
+    { checkId: 'WIR-W22-120', name: 'samplers-table-too-wide', what: 'the Samplers table wider than the sheet (F-315)', source: 'E02', prints: true,
+      change: once('</title>', '</title><style>@media print { #samplerTable { width: 2400px !important } }</style>'), run: async (b, f) => {
+        const o = await openOffline(b, f);
+        try { return await columnsCutOnPaper(o.page); } finally { await o.context.close(); }
+      } },
     { checkId: 'WIR-W22-110', name: 'charts-painted-a-frame-late', what: 'the charts resized for paper are painted in the next frame, as ECharts does it (F-251)', source: 'E02', prints: true,
       change: once('c.getZr().flush();', ''), run: async (b, f) => (await printRun(b, f)).filter((p) => p.includes('a tab not on screen')) },
     { checkId: 'WIR-W22-112', name: 'long-heatmap-in-parts', what: 'a long heatmap goes on paper with the part ECharts draws in the first frame (F-251)', source: 'E02', prints: true,
