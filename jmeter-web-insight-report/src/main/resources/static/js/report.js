@@ -36,7 +36,7 @@ var globalChartData = null;
 
 /* Time display mode: 'clock' (wall-clock) or 'timer' (elapsed) */
 var timeDisplayMode = 'clock';
-var visibleTimeRangeMs = 0; /* updated on dataZoom events */
+var visibleTimeRangeMs = 0; /* the span of timeWindow, the whole run's when that is null (setTimeWindow) */
 
 /* Virtual "Total" sampler — aggregate across all real samplers */
 var TOTAL_SAMPLER_NAME = '\u03A3 Total';
@@ -1966,11 +1966,19 @@ function injectRampUpMarkArea(series, data) {
  *  Common dataZoom builder with Shift+drag pan support
  * ============================================================ */
 
-function getDataZoom() {
-    return [
+/** The zoom of a chart over the run (overRunTime), opened at the part of the run the other charts show. */
+function getDataZoom(chart, sliderBottom) {
+    var zoom = [
         { type: 'inside', xAxisIndex: 0, moveOnMouseMove: true, moveOnMouseWheel: false },
-        { type: 'slider', xAxisIndex: 0, bottom: 38, height: 18 }
+        { type: 'slider', xAxisIndex: 0, bottom: sliderBottom || 38, height: 18 }
     ];
+    if (timeWindow) {
+        zoom.forEach(function (z) {
+            z.startValue = chart.__wirTimeAxis.at(timeWindow.start);
+            z.endValue = chart.__wirTimeAxis.at(timeWindow.end);
+        });
+    }
+    return zoom;
 }
 
 function truncateLegendName(name) {
@@ -2017,20 +2025,26 @@ function activateTimelineChart(ctx) {
 
 /**
  * The time axis of every client chart over the run — the Timeline tab's, the Summary tab's
- * response-time chart and the error timeline: the run end to end, in the clock or elapsed
- * formatter, and hideOverlap, as the Server tab's charts have it (SF35). Each built its own without
- * it, and at 390px its labels printed over one another, "22:1226:2…" (XLOG-1).
+ * response-time chart, the error timeline and a Samplers row's: the run end to end, in the clock or
+ * elapsed formatter unless given another, and hideOverlap, as the Server tab's charts have it (SF35).
+ * Each built its own without it, and at 390px its labels printed over one another, "22:1226:2…"
+ * (XLOG-1); a row's had no ends either, so a request seen in one window only had an axis of two days
+ * (F-193), and the same share of two charts was not the same time.
  */
-function timelineXAxis() {
+function timelineXAxis(labels, fontSize) {
+    var axisLabel = { formatter: labels || formatTimeAxis, hideOverlap: true };
+    if (fontSize) axisLabel.fontSize = fontSize;
+    var ends = timelineEnds();
+    return { type: 'time', axisLabel: axisLabel, min: ends.min || undefined, max: ends.max || undefined };
+}
+
+/* Above 1 s a point sits at its window's start (T2), and the run's first window can open before
+   its first second: the axis starts there, or that point would be clipped. */
+function timelineEnds() {
     var start = getTestStart();
-    /* Above 1 s a point sits at its window's start (T2), and the run's first window can open before
-       its first second: the axis starts there, or that point would be clipped. */
-    var min = start && chartGranularity > 1000 ? Math.floor(start / chartGranularity) * chartGranularity : start;
     return {
-        type: 'time',
-        axisLabel: { formatter: formatTimeAxis, hideOverlap: true },
-        min: min || undefined,
-        max: start ? start + getTestDurationMs() : undefined
+        min: start && chartGranularity > 1000 ? Math.floor(start / chartGranularity) * chartGranularity : start,
+        max: start ? start + getTestDurationMs() : 0
     };
 }
 
@@ -2044,7 +2058,7 @@ function finalizeTimelineChart(chart, opts, chartDomId, chartType) {
         grid: { left: 60, right: 30, top: 40, bottom: 90 },
         xAxis: timelineXAxis(),
         yAxis: { type: 'value', min: 0 },
-        dataZoom: getDataZoom()
+        dataZoom: getDataZoom(chart)
     };
     /* Merge: opts overrides defaults */
     for (var key in opts) { defaults[key] = opts[key]; }
@@ -2121,7 +2135,7 @@ function initSummaryResponseTimeChart(data) {
         xAxis: timelineXAxis(),
         yAxis: yAxes,
         series: series,
-        dataZoom: getDataZoom()
+        dataZoom: getDataZoom(chart)
     });
 }
 
@@ -2299,10 +2313,7 @@ function initHeatmapChart(data) {
                 itemStyle: { shadowBlur: 10, shadowColor: 'rgba(0, 0, 0, 0.5)' }
             }
         }],
-        dataZoom: [
-            { type: 'inside', xAxisIndex: 0, moveOnMouseMove: true, moveOnMouseWheel: false },
-            { type: 'slider', xAxisIndex: 0, bottom: 30, height: 18 }
-        ]
+        dataZoom: getDataZoom(chart, 30)
     });
 }
 
@@ -3474,7 +3485,7 @@ function initErrorTimelineChart(data) {
         xAxis: timelineXAxis(),
         yAxis: { type: 'category', data: ['Error'], axisLabel: { show: false }, axisTick: { show: false } },
         series: series,
-        dataZoom: getDataZoom()
+        dataZoom: getDataZoom(chart)
     });
 
     if (truncated) {
@@ -3728,31 +3739,10 @@ function updateTimeRangeDisplay() {
     var startInput = document.getElementById('timeRangeStart');
     var endInput = document.getElementById('timeRangeEnd');
     if (!startInput || !endInput || !globalChartData || !globalChartData.timestamps) return;
-    /* Read dataZoom only from a TIME-axis chart — category-axis charts (heatmap, percentile bars)
-     * expose dataZoom start/end as category indexes, which would render as 1970 dates (C25). */
-    var startVal = null, endVal = null;
-    for (var i = 0; i < chartInstances.length; i++) {
-        try {
-            var opt = chartInstances[i].getOption();
-            var xAxis = opt && opt.xAxis && opt.xAxis[0];
-            if (!xAxis || xAxis.type !== 'time') continue;
-            if (opt.dataZoom && opt.dataZoom.length > 0) {
-                var z = opt.dataZoom[0];
-                if (z.startValue != null && z.endValue != null) {
-                    startVal = z.startValue;
-                    endVal = z.endValue;
-                    break;
-                }
-            }
-        } catch (e) { /* ignore */ }
-    }
-    if (startVal == null) {
-        var ts = globalChartData.timestamps;
-        startVal = ts[0];
-        endVal = ts[ts.length - 1];
-    }
-    startInput.value = formatTimeRangeFull(new Date(startVal));
-    endInput.value = formatTimeRangeFull(new Date(endVal));
+    var ts = globalChartData.timestamps;
+    var shown = timeWindow || { start: ts[0], end: ts[ts.length - 1] };
+    startInput.value = formatTimeRangeFull(new Date(shown.start));
+    endInput.value = formatTimeRangeFull(new Date(shown.end));
 }
 
 function pad(n) {
@@ -3967,6 +3957,7 @@ function actionFromLinkedChart(action, from, chart) {
     var here = {};
     for (var key in action) { if (key !== 'wirFrom') here[key] = action[key]; }
     if (action.type === 'updateAxisPointer') return pointerFromLinkedChart(action, from, chart);
+    if (action.type === 'dataZoom') return zoomFromLinkedChart(from, chart);
     if (action.type === 'showTip' || action.seriesIndex != null || action.dataIndex != null) return null;
     return here;
 }
@@ -3986,11 +3977,52 @@ function pointerFromLinkedChart(action, from, chart) {
     };
 }
 
-/** A client chart over the run: linked with the others, and with the Time Range. */
+/* The part of the run the charts over it show, { start, end } in epoch ms; null is the whole run. It is kept here and
+   nowhere else: a zoom on any of those charts writes it, Reset clears it, the Time Range names it, and a chart is made
+   with it (getDataZoom). Each chart used to have its own, so one made after a zoom - a Samplers row, a tab opened for
+   the first time, every chart after a change in the filter bar - opened at the whole run beside a Time Range that named
+   the part, and a zoom on it threw the reader's part away (F-390, F-398). */
+var timeWindow = null;
+
+/** The part of the run a chart is zoomed to; null at the whole of its axis. */
+function timeWindowOf(chart) {
+    var zoom = chart.getModel().getComponent('dataZoom', 0);
+    var share = zoom.getPercentRange();
+    if (share[0] <= 0 && share[1] >= 100) return null;
+    var ends = zoom.getValueRange();
+    return { start: chart.__wirTimeAxis.time(ends[0]), end: chart.__wirTimeAxis.time(ends[1]) };
+}
+
+/* The Compare tab's axis is as long as the longer run, and can be zoomed to where this one had ended. */
+function isDuringRun(part) {
+    var run = timelineEnds();
+    return part.end > run.min && part.start < run.max;
+}
+
+function setTimeWindow(part) {
+    if (part && !isDuringRun(part)) return;
+    timeWindow = part && { start: part.start, end: Math.min(part.end, timelineEnds().max) };
+    visibleTimeRangeMs = timeWindow ? timeWindow.end - timeWindow.start : getTestDurationMs();
+    updateTimeRangeDisplay();
+}
+
+/* The other chart's zoom, as the same part of the run: a share of another axis is another time. A part after the run's
+   end means something to the two Compare charts only. */
+function zoomFromLinkedChart(from, chart) {
+    var part = timeWindowOf(from);
+    if (!part) return { type: 'dataZoom', start: 0, end: 100, wirHandedOn: true };
+    if (chart.__wirTimeAxis !== from.__wirTimeAxis && !isDuringRun(part)) return null;
+    return { type: 'dataZoom', startValue: chart.__wirTimeAxis.at(part.start), endValue: chart.__wirTimeAxis.at(part.end), wirHandedOn: true };
+}
+
+/** A client chart over the run: linked with the others, and with the Time Range. Said before its options are set, which
+ *  ask for the part of the run it opens at. */
 function overRunTime(chart, labels, axis) {
     overTime(chart, labels, axis);
     chart.group = chartGroup;
-    chart.on('datazoom', function () { updateTimeRangeFromChart(chart); });
+    chart.on('datazoom', function (event) {
+        if (!event.wirHandedOn) setTimeWindow(timeWindowOf(chart));   // the chart zoomed says it, not each that follows
+    });
 }
 
 function connectCharts() {
@@ -5059,10 +5091,10 @@ function renderDetailTimeSeries(samplerName, containerId, def) {
     var opt = {
         tooltip: { trigger: 'axis', formatter: detailTooltipFormatter(def) },
         grid: { left: 10, right: 10, top: 10, bottom: def.showLegend ? 30 : 25, containLabel: true },
-        xAxis: { type: 'time', axisLabel: { fontSize: 9, formatter: formatMiniTimeAxis } },
+        xAxis: timelineXAxis(formatMiniTimeAxis, 9),
         yAxis: yAxisOpt,
         series: series,
-        dataZoom: [{ type: 'inside', xAxisIndex: 0 }]
+        dataZoom: getDataZoom(chart).slice(0, 1)   // no slider in a row
     };
     if (def.showLegend) { opt.legend = { data: series.map(function (s) { return s.name; }), bottom: 0, textStyle: { fontSize: 9 }, formatter: truncateLegendName, tooltip: legendNameTooltip() }; }
     chart.setOption(opt);
@@ -5183,7 +5215,7 @@ function initDetailBytes(samplerName, containerId) {
             tooltip: { trigger: 'axis' },
             legend: { data: series.map(function (s) { return s.name; }), bottom: 0, textStyle: { fontSize: 9 }, formatter: truncateLegendName, tooltip: legendNameTooltip() },
             grid: { left: 10, right: 10, top: 10, bottom: 30, containLabel: true },
-            xAxis: { type: 'time', axisLabel: { fontSize: 9, formatter: formatMiniTimeAxis } },
+            xAxis: timelineXAxis(formatMiniTimeAxis, 9),
             yAxis: {
                 type: 'value',
                 axisLabel: {
@@ -5197,7 +5229,7 @@ function initDetailBytes(samplerName, containerId) {
                 min: 0
             },
             series: series,
-            dataZoom: [{ type: 'inside', xAxisIndex: 0 }]
+            dataZoom: getDataZoom(chart).slice(0, 1)
         });
     } else if (sampler) {
         /* Fallback: show simple stats */
@@ -5948,40 +5980,20 @@ function deleteFilterPreset() {
 
 function initTimeRangeSelector(data) {
     if (!data.timestamps || data.timestamps.length === 0) return;
-    visibleTimeRangeMs = getTestDurationMs();
-    updateTimeRangeDisplay();
-}
-
-function updateTimeRangeFromChart(chart) {
-    try {
-        var option = chart.getOption();
-        if (!option || !option.dataZoom || option.dataZoom.length === 0) return;
-        var zoom = option.dataZoom[0];
-        if (zoom.startValue != null && zoom.endValue != null) {
-            visibleTimeRangeMs = zoom.endValue - zoom.startValue;
-        }
-    } catch (e) { /* ignore */ }
-    updateTimeRangeDisplay();
+    setTimeWindow(null);
 }
 
 function resetTimeRange() {
     if (!globalChartData || !globalChartData.timestamps || globalChartData.timestamps.length === 0) return;
 
-    visibleTimeRangeMs = getTestDurationMs();
-
     /* Reset all chart dataZooms */
+    setTimeWindow(null);
     chartInstances.forEach(function (c) {
         try {
-            c.dispatchAction({
-                type: 'dataZoom',
-                start: 0,
-                end: 100
-            });
+            /* every chart is told here, so none hands it on to the others */
+            c.dispatchAction({ type: 'dataZoom', start: 0, end: 100, escapeConnect: true, wirHandedOn: true });
         } catch (e) { /* ignore */ }
     });
-
-    /* Reset input display */
-    initTimeRangeSelector(globalChartData);
 }
 
 /* ============================================================
@@ -7656,7 +7668,7 @@ function initCompareRTChart(data) {
         xAxis: { type: 'value', name: 'Elapsed', axisLabel: { formatter: compareElapsedFormatter }, min: 0, max: maxElapsed },
         yAxis: responseTimeYAxis(getMaxFromSeries(series), 'Response Time'),
         series: series,
-        dataZoom: getDataZoom()
+        dataZoom: getDataZoom(chart)
     });
 }
 
@@ -7689,7 +7701,7 @@ function initCompareTPChart(data) {
         xAxis: { type: 'value', name: 'Elapsed', axisLabel: { formatter: compareElapsedFormatter }, min: 0, max: maxElapsed },
         yAxis: { type: 'value', name: 'Requests/sec', min: 0 },
         series: series,
-        dataZoom: getDataZoom()
+        dataZoom: getDataZoom(chart)
     });
 }
 

@@ -104,7 +104,8 @@ charts, which always draw 1-second data.
 ![Time Range & Presets](images/06g-time-presets.png)
 
 - **Start/End inputs** — read-only, show the current visible time range as date and wall-clock time
-- **Syncs with chart zoom** — when you zoom into a chart, these update
+- **Syncs with chart zoom** — when you zoom into a chart, these update, and every chart over time shows this part of the
+  run, one drawn later included. Changing a filter, the granularity or the colours keeps it
 - **Reset button** — restores all charts to full time range
 
 ### Timer/Clock Toggle

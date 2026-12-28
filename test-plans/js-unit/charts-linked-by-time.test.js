@@ -93,6 +93,29 @@ test('F-752: the Compare tab\'s two charts point at the same time since the star
     }
 });
 
+test('F-752: a Server row whose first instance has no reading for 20 s follows there too', () => {
+    const page = timeline();
+    const row = (id, from) => {
+        const chart = page.createChart(page.getElement(id));
+        chart.group = page.serverChartGroup;
+        const line = (first) => ({ type: 'line', data: Array.from({ length: 90 }, (_, i) => [second(i), i]).filter((p, i) => i >= first) });
+        chart.setOption({
+            tooltip: { trigger: 'axis' }, yAxis: { type: 'value' }, series: [line(from), line(0)],
+            xAxis: page.window.WIR.serverKpis._serverTimeAxis(chart, 90000, { min: START, max: second(89) })
+        });
+        return chart;
+    };
+    const cpu = row('serverChart-cpu', 0);
+    const lag = row('serverChart-lag', 20);
+    page.echarts.connect(page.serverChartGroup);
+    const boxes = boxesOf(lag);
+    for (const at of [5, 40]) {
+        pointAt(cpu, second(at));
+        const beside = Math.abs(Math.round(boxes[boxes.length - 1].x - lag.convertToPixel({ xAxisIndex: 0 }, second(at))));
+        assert.strictEqual(beside, 0, 'at ' + at + ' s the box is ' + beside + ' px beside its line');
+    }
+});
+
 test('the mouse off the plot takes the pointer of the others away too', () => {
     const page = timeline();
     pointAt(page.chart('response-time-chart'), second(24));

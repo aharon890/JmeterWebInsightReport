@@ -41,6 +41,8 @@ The time-series charts support:
 - **Time range slider** — draggable slider at the bottom of each chart, except the charts of an opened Samplers or
   Server row. A Samplers row's time charts zoom with the wheel, pan by dragging and follow a zoom made on another
   chart; the Time Range's Reset takes them back to the whole run
+- **One time range for every chart** — a chart drawn after a zoom opens at the same part of the run: a Samplers row, a tab
+  opened for the first time, and every chart after a change in the filter bar or of the theme
 - **Legend toggle** — click legend items to show/hide individual series
 - **Legend truncation** — sampler names longer than 30 characters are cut to 27 and an ellipsis in chart legends; hover tooltip shows full name
 - **Hide/show charts** — hide individual charts via "Hide" button on any tab (Timeline, Errors, Compare); "Show N Hidden Charts" restores them
