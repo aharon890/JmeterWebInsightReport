@@ -54,6 +54,10 @@ const RESULTS = path.join(ROOT, 'test-results');
 const VIEWPORT = { width: 1280, height: 900 };
 const PRINT = { format: 'A4' as const, margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' } };
 
+/** How much of its box's width a chart's ink covers at least. The donut of the error types is 210 px wide in a box of
+ *  about 490 px, so it covers 43 % with one type; the strip of F-251 covered 23 % there at most. */
+const COVERS = (chart: string) => (chart === 'error-by-type-chart' ? 0.35 : 0.6);
+
 const show = (d: string[]) => d.slice(0, 15).join('\n') + (d.length > 15 ? `\n... and ${d.length - 15} more` : '');
 /** Letters and digits only, lower case: a PDF writes text in runs, cased by CSS, with its own spaces. */
 const norm = (s: string) => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
@@ -560,10 +564,51 @@ async function printProblems(page: Page, offered: string[], active = 'summary'):
     const share = g.covered;
     const onScreen = c.panel === `tab-${active}`;
     if (onScreen) r.activeCharts++;
-    if (share < 0.6) r.problems.push(`${where}: drawn across ${(100 * share).toFixed(0)} % of its box, on ${onScreen ? 'the tab on screen' : 'a tab not on screen'}`);
+    if (share < COVERS(c.id)) r.problems.push(`${where}: drawn across ${(100 * share).toFixed(0)} % of its box, on ${onScreen ? 'the tab on screen' : 'a tab not on screen'}`);
     else if (!onScreen) r.onOtherTabs.push(c.id);
   }
   return r;
+}
+
+/**
+ * An hour of requests in the heatmap, 14,400 cells: which tenths of its plot have no cell in the very frame a print takes.
+ * ECharts draws a series of 3,000 marks and more in parts, one a frame (F-251). Read by a listener of the print media query
+ * behind the report's own, so that no frame passes between the two.
+ */
+async function emptyTenthsOfALongHeatmap(page: Page): Promise<string[]> {
+  await page.click('.tab-btn[data-tab="timeline"]');
+  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    const w = window as any; const seconds = 3600; const start = Date.UTC(2026, 0, 5, 10);
+    const cells = Array.from({ length: seconds }, (_, t) => Array.from({ length: 8 }, (_n, b) => ((t + b) % 2 ? 0 : 1 + (t % 9))));
+    w.initHeatmapChart({ heatmapData: { bins: ['0-50', '50-100', '100-200', '200-300', '300-500', '500-1000', '1000-2000', '2000+'],
+      timestamps: Array.from({ length: seconds }, (_, t) => start + t * 1000), perSampler: { [w.getVisibleSamplerNames()[0]]: cells } } });
+  });
+  await page.click('.tab-btn[data-tab="summary"]');
+  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    const w = window as any;
+    window.matchMedia('print').addEventListener('change', (e) => {
+      if (!e.matches || w.__tenths) return;
+      const canvas = document.querySelector('#heatmap-chart canvas') as HTMLCanvasElement;
+      const s = canvas.width / canvas.clientWidth; const x0 = 80 * s; const width = canvas.width - 110 * s;
+      const image = canvas.getContext('2d')!.getImageData(0, Math.round(20 * s), canvas.width, Math.round(canvas.height - 100 * s));
+      w.__width = canvas.clientWidth;
+      w.__tenths = Array.from({ length: 10 }, (_, n) => {
+        let coloured = 0;
+        for (let x = Math.ceil(x0 + (n * width) / 10); x < x0 + ((n + 1) * width) / 10; x++) for (let y = 0; y < image.height; y += 3) {
+          const i = 4 * (y * image.width + x); const d = image.data;
+          if (d[i + 3] > 0 && Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 60) coloured++;
+        }
+        return coloured;
+      });
+    });
+  });
+  await page.pdf(PRINT);
+  const seen = await page.evaluate(() => ({ tenths: (window as any).__tenths as number[], width: (window as any).__width as number }));
+  if (!seen.tenths) return ['the print media query told nothing'];
+  if (seen.width < 400) return [`the heatmap was ${seen.width} px wide on paper`];
+  return seen.tenths.map((n, i) => (n ? '' : `no cell between ${i * 6} and ${i * 6 + 6} minutes of the hour`)).filter(Boolean);
 }
 
 /* ---------------------------------------------------------------- the tests */
@@ -684,6 +729,20 @@ const PRINTED_LABELS_E02 = ['+ Add assert', '+ Add your first assert', '+ Assert
 
 /* ---------------------------------------------------------------- planted faults */
 
+test.describe('W22: a long run on paper (F-251)', () => {
+  test('[WIR-W22-111] the heatmap of an hour is printed to its last minute, and not its first minutes alone', async ({ browser, browserName }) => {
+    test.skip(browserName !== 'chromium', NO_PDF);
+    const o = await openOffline(browser, getReportPath('E02'));
+    try {
+      const empty = await emptyTenthsOfALongHeatmap(o.page);
+      expect(empty, show(empty)).toEqual([]);
+      expect(o.errors).toEqual([]);
+    } finally {
+      await o.context.close();
+    }
+  });
+});
+
 /** A copy of a report with one thing changed: a planted fault. */
 function mutant(source: string, change: (html: string) => string, dir: string, name: string, withSidecar = true): string {
   const html = fs.readFileSync(source, 'utf8');
@@ -742,11 +801,16 @@ test.describe('W22: each check fails on its planted fault', () => {
     { checkId: 'WIR-W22-108', name: 'summary-chart-taller-than-a-page', what: 'the Summary chart\'s box made taller than a sheet on paper', source: 'E02',
       change: once('</title>', '</title><style>@media print { #summary-response-time-chart { height: 2400px !important } }</style>'), run: printRun },
     { checkId: 'WIR-W22-110', name: 'charts-painted-a-frame-late', what: 'the charts resized for paper are painted in the next frame, as ECharts does it (F-251)', source: 'E02',
-      change: once('c.getZr().flush();', ''), run: printRun },
+      change: once('c.getZr().flush();', ''), run: async (b, f) => (await printRun(b, f)).filter((p) => p.includes('a tab not on screen')) },
+    { checkId: 'WIR-W22-112', name: 'long-heatmap-in-parts', what: 'a long heatmap goes on paper with the part ECharts draws in the first frame (F-251)', source: 'E02',
+      change: once('            drawInOneGo(c);\n', ''), run: async (b, f) => {
+        const o = await openOffline(b, f);
+        try { return await emptyTenthsOfALongHeatmap(o.page); } finally { await o.context.close(); }
+      } },
   ];
   for (const f of faults) {
     test(`[${f.checkId}] planted on ${f.source}: ${f.name}, ${f.what}`, async ({ browser, browserName }, testInfo) => {
-      test.skip(f.run === printRun && browserName !== 'chromium', NO_PDF);
+      test.skip((f.run === printRun || Number(f.checkId.slice(-3)) >= 110) && browserName !== 'chromium', NO_PDF);
       const file = mutant(getReportPath(f.source), f.change, testInfo.outputPath('planted'), f.name, f.sidecar !== false);
       const d = await f.run(browser, file);
       testInfo.annotations.push({ type: 'found', description: `${d.length} problems; first: ${d[0] || 'none'}` });

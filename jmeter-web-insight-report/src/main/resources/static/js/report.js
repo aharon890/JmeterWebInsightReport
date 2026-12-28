@@ -1053,12 +1053,26 @@ function initAllPendingCharts() {
     connectCharts();
     chartInstances.forEach(function (c) {
         try {
+            drawInOneGo(c);
             c.resize();
             /* Painted now: ECharts paints a new size in the next frame, and a print takes the page before it. Every chart
                of a tab not on screen went on paper as it was laid out while hidden, 100 px wide (F-251). */
             c.getZr().flush();
         } catch (e) { /* ignore */ }
     });
+}
+
+/**
+ * From 3,000 marks in a series on, ECharts draws 400 a frame, and paper gets one frame: the heatmap of a run of ten
+ * minutes or more would end after its first minutes, and read as a run that did. Its next layout draws them all.
+ */
+function drawInOneGo(chart) {
+    var inParts = false;
+    var series = chart.getModel().getSeries().map(function (s) {
+        if (s.getData().count() >= s.get('progressiveThreshold')) inParts = true;
+        return { progressive: 0 };
+    });
+    if (inParts) chart.setOption({ series: series }, { lazyUpdate: true });
 }
 
 if (typeof window !== 'undefined' && window.addEventListener) {
