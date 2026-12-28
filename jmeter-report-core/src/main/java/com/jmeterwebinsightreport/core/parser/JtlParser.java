@@ -8,11 +8,8 @@ import com.jmeterwebinsightreport.core.stats.LiveStatisticsEngine;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -37,11 +34,6 @@ import java.util.function.IntConsumer;
 public class JtlParser {
 
     private static final Logger log = LoggerFactory.getLogger(JtlParser.class);
-
-    /** The byte-order mark. JMeter's GUI writes one; it must not become part of the first
-     *  field, or a header is refused with a misleading "Missing required JTL column: timeStamp".
-     *  Written as a code point so the source encoding cannot alter it. */
-    private static final char BOM = (char) 0xFEFF;
 
     /** Safety valve: an unbalanced quote in a malformed file must not swallow the whole file. */
     private static final int MAX_LINES_PER_RECORD = 1000;
@@ -130,7 +122,7 @@ public class JtlParser {
 
         ResultsHeader header = ResultsHeader.of(firstRecord(jtlFile, format), format, jtlFile);
         Map<String, Integer> headers = header.columns();
-        try (BufferedReader reader = samples(jtlFile, format, header)) {
+        try (LinesAsWritten reader = samples(jtlFile, format, header)) {
 
             int colTimestamp = headers.get("timeStamp");
             int colElapsed = headers.get("elapsed");
@@ -168,7 +160,7 @@ public class JtlParser {
             List<String> physicalLines;
             long recordNum = header.isInTheFile() ? 1 : 0;
             while ((physicalLines = readRecordLines(reader)) != null) {
-                String record = String.join("\n", physicalLines);
+                String record = joined(physicalLines);
                 long firstLineNum = recordNum + 1;
                 recordNum += physicalLines.size();
                 if (record.trim().isEmpty()) continue;
@@ -482,19 +474,9 @@ public class JtlParser {
         return e.getClass().getSimpleName() + (message != null ? " " + message : "");
     }
 
-    /** The file in its encoding, from its first character that is not a byte-order mark. */
-    private static BufferedReader open(File jtlFile, ResultsFileFormat format) throws IOException {
-        BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(jtlFile), format.encoding()));
-        reader.mark(1);
-        if (reader.read() != BOM) {
-            reader.reset();
-        }
-        return reader;
-    }
-
     /** The file from its first sample on. */
-    private static BufferedReader samples(File jtlFile, ResultsFileFormat format, ResultsHeader header) throws IOException {
-        BufferedReader reader = open(jtlFile, format);
+    private static LinesAsWritten samples(File jtlFile, ResultsFileFormat format, ResultsHeader header) throws IOException {
+        LinesAsWritten reader = new LinesAsWritten(jtlFile, format.encoding());
         if (header.isInTheFile()) {
             readRecordLines(reader);
         }
@@ -503,7 +485,7 @@ public class JtlParser {
 
     /** The header, or the first sample where the file has none; null for an empty file. */
     private static String firstRecord(File jtlFile, ResultsFileFormat format) throws IOException {
-        try (BufferedReader reader = open(jtlFile, format)) {
+        try (LinesAsWritten reader = new LinesAsWritten(jtlFile, format.encoding())) {
             List<String> lines = readRecordLines(reader);
             return lines == null ? null : joined(lines);
         }
@@ -517,7 +499,7 @@ public class JtlParser {
                                                         boolean timestampIsStart) throws IOException {
         TransactionKinds kinds = new TransactionKinds(header.columns().containsKey("IdleTime"), timestampIsStart);
         KindsColumns columns = new KindsColumns(header, timestampIsStart);
-        try (BufferedReader reader = samples(jtlFile, format, header)) {
+        try (LinesAsWritten reader = samples(jtlFile, format, header)) {
             boolean found = false;
             // The last records before it: among them is the request that it is named after
             Deque<List<String>> before = new ArrayDeque<>();
@@ -625,7 +607,7 @@ public class JtlParser {
     }
 
     private static String joined(List<String> lines) {
-        return lines.size() == 1 ? lines.get(0) : String.join("\n", lines);
+        return lines.size() == 1 ? lines.get(0) : String.join("", lines);
     }
 
     /**
@@ -638,10 +620,10 @@ public class JtlParser {
      * separately when the joined record turns out not to be a record at all, instead of
      * discarding hundreds of valid samples as "one malformed row".
      *
-     * @return the record's physical lines, or null at end of file
+     * @return the record's physical lines, each with its line end, or null at end of file
      */
-    private static List<String> readRecordLines(BufferedReader reader) throws IOException {
-        String line = reader.readLine();
+    private static List<String> readRecordLines(LinesAsWritten reader) throws IOException {
+        String line = reader.next();
         if (line == null) {
             return null;
         }
@@ -652,7 +634,7 @@ public class JtlParser {
         }
 
         String next;
-        while (lines.size() < MAX_LINES_PER_RECORD && (next = reader.readLine()) != null) {
+        while (lines.size() < MAX_LINES_PER_RECORD && (next = reader.next()) != null) {
             lines.add(next);
             if (!isBalanced(next)) {
                 // This line closes the open quote (an odd count flips the state back).
@@ -676,8 +658,11 @@ public class JtlParser {
      * and unescapes a doubled quote to a single literal quote — the old toggle-on-every-quote
      * approach dropped {@code ""} entirely, so {@code say ""hi""} became {@code say hi} and a
      * label no longer matched its baseline counterpart.
+     *
+     * @param record with the line end behind it, or without
      */
-    static String[] parseCsvLine(String line, char delimiter) {
+    static String[] parseCsvLine(String record, char delimiter) {
+        String line = LinesAsWritten.withoutLineEnd(record);
         // Fast path: no quotes at all, so a plain split is exact and avoids per-char copying.
         if (line.indexOf('"') < 0) {
             return splitUnquoted(line, delimiter);
