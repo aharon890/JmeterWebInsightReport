@@ -148,6 +148,43 @@ test.describe('F-742: with many samplers', () => {
   });
 });
 
+test.describe('F-755: a Server chart with long names', () => {
+  for (const width of [1024, 1280]) {
+    test(`at ${width} px its box is inside the window, wherever the mouse is on the chart`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await loadClean(page, 'E26');
+      await switchTab(page, 'server');
+      const key = await page.evaluate(() => {
+        const w = window as any;
+        const d = JSON.parse(JSON.stringify(w.chartData));
+        const kpi = d.serverKpis.find((k: any) => k.id === 'cpu-headroom');
+        d.serverMetrics.series.find((s: any) => s.query === kpi.query).instances
+          .forEach((inst: any, i: number) => { inst.labels = { pod: 'checkout-service-with-a-long-name-' + 'x'.repeat(30) + '-' + i }; });
+        w.WIR.serverKpis.init(d);
+        const k = w.WIR.serverKpis._keyOf('cpu-headroom');
+        w.WIR.serverKpis.toggle(k);
+        return k;
+      });
+      await expect(page.locator('#serverChart-' + key + ' canvas').first()).toBeVisible();
+      await page.locator('#serverChart-' + key).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      const plot = (await page.locator('#serverChart-' + key).boundingBox())!;
+      let seen = 0;
+      for (let step = 1; step < 16; step++) {
+        await page.mouse.move(plot.x + (plot.width * step) / 16, plot.y + plot.height * 0.45);
+        await page.waitForTimeout(600);
+        const box = await page.evaluate(() => (Array.from(document.querySelectorAll('body > .wir-hover-box')) as HTMLElement[])
+          .filter((d) => getComputedStyle(d).visibility !== 'hidden' && Number(getComputedStyle(d).opacity) > 0 && /checkout-service/.test(d.innerText))
+          .map((d) => { const r = d.getBoundingClientRect(); return { left: r.left, right: r.right }; })[0]);
+        if (!box) continue;   // the axis' own margin
+        seen++;
+        expect(box.left, `${step} sixteenths across: the start of the names`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${step} sixteenths across`).toBeLessThanOrEqual(width);
+      }
+      expect(seen, 'places at which the box was read').toBeGreaterThan(8);
+    });
+  }
+});
+
 test.describe('F-723: a zoom with the mouse at rest', () => {
   /** The first line of each chart's box, and the time of the point nearest to the mouse. */
   const read = (page: Page, x: number) => page.evaluate((px) => {

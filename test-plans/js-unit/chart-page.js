@@ -54,6 +54,9 @@ function chartPage(chartData, options) {
         init(el) {
             const chart = echarts.init(null, null, { renderer: 'svg', ssr: true, width, height });
             chart.getDom = () => el;
+            // as in a browser, where a resize with no size takes the element's; without one this mode has none
+            const resize = chart.resize;
+            chart.resize = function (size) { return resize.call(chart, size || { width: el.clientWidth, height: el.clientHeight }); };
             const dispose = chart.dispose;
             chart.dispose = function () { byElement.delete(el); return dispose.apply(chart, arguments); };
             byElement.set(el, chart);

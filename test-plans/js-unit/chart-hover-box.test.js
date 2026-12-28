@@ -74,6 +74,61 @@ test('F-742: a list scrolled down starts at its top again at another time, and s
     assert.strictEqual(long.scrollTop, 0);
 });
 
+/**
+ * Where ECharts puts a box of this size on this chart, for a pointer at x, y: its own placing, over the page's own options. It
+ * shows no box outside a browser, so the box is a stand-in that has a size and keeps the place it is given.
+ */
+function placeOf(chart, size, x, y) {
+    const tip = chart.getModel().getComponent('tooltip');
+    const view = chart._api.getViewOfComponentModel(tip);
+    view._api = { getWidth: () => chart.getWidth(), getHeight: () => chart.getHeight() };
+    let place = null;
+    view._updatePosition(tip, null, x, y, { el: box(3), getSize: () => size, moveTo: (left, top) => { place = [left, top]; } }, linesAt(1));
+    return { left: place[0], top: place[1], right: place[0] + size[0], bottom: place[1] + size[1] };
+}
+/** The places of the pointer, every 10 px over the chart, at which its box stands outside the chart. */
+function outside(chart, size) {
+    const out = [];
+    assert.ok(chart.getWidth() > 0 && chart.getHeight() > 0, 'a chart with no size has no outside');
+    for (let x = 0; x <= chart.getWidth(); x += 10) {
+        for (const y of [50, 200, chart.getHeight() - 40]) {
+            const at = placeOf(chart, size, x, y);
+            assert.ok(isFinite(at.left) && isFinite(at.top), 'the box was put nowhere');
+            if (at.left < 0 || at.top < 0 || at.right > chart.getWidth() || at.bottom > chart.getHeight()) out.push([x, y, at.left, at.top]);
+        }
+    }
+    return out;
+}
+
+test('F-742, F-755: a box as high as its chart lets it, or with long names, stands inside the chart, wherever the mouse is', () => {
+    const data = runOf(Date.UTC(2026, 11, 22), 60, { Login: () => 100 });
+    const page = chartPage(data);
+    page.initResponseTimeChart(data);
+    const chart = page.chart('response-time-chart');
+    const out = outside(chart, [260, 384]).concat(outside(chart, [700, 120]));
+    assert.strictEqual(out.length, 0, out.length + ' places put it outside; the first, [x, y, left, top]: ' + JSON.stringify(out[0]));
+});
+
+test('F-755: a Server chart\'s box with long names starts inside the chart, so inside the window', () => {
+    // 518 px is the box of names of 70 characters, and a row's chart is about 620 px wide in a window of 1024
+    const start = Date.UTC(2026, 11, 22);
+    const page = chartPage(runOf(start, 60, {}), { width: 620, height: 260 });
+    const server = page.WIR.serverKpis;
+    const row = server.kpisFromDocument({ components: [{ component: 'pods', source: 'metrics' }],
+        asserts: [{ id: 'memory', component: 'pods', query: 'memory', reduce: 'max', fail: { gt: 90 } }] })[0];
+    row.key = 'r1';
+    Object.assign(server._state, { declaredKpis: [row], open: { r1: true }, metrics: {
+        window: { start, end: start + 59000 }, sources: [{ id: 'metrics', type: 'prometheus', status: 'OK', stepMillis: 1000 }],
+        series: [{ source: 'metrics', query: 'memory', resolvedQuery: 'memory', status: 'OK', coverage: 1, instances: [
+            { labels: { pod: 'p'.repeat(70) }, points: Array.from({ length: 60 }, (_, i) => [start + i * 1000, 40]) }] }]
+    } });
+    server.refresh();   // draws the charts of the rows that are open
+    const chart = page.chart('serverChart-r1');
+    assert.strictEqual(chart.getOption().tooltip[0].appendTo, 'body', 'not the chart whose box hangs on the page');
+    const out = outside(chart, [518, 120]);
+    assert.strictEqual(out.length, 0, out.length + ' places put it outside; the first, [x, y, left, top]: ' + JSON.stringify(out[0]));
+});
+
 /** The Response Time and Throughput charts of 90 s, and what each is asked for from now on. */
 function twoCharts() {
     const data = runOf(Date.UTC(2026, 11, 22), 90, { Login: (i) => 100 + i, Search: () => 200 });
