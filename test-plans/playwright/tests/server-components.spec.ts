@@ -488,16 +488,16 @@ test.describe('A Server-tab write leaves the client gate judged (N1)', () => {
 });
 
 test.describe('An id two server asserts share (R2-2, R3-8)', () => {
-  test('[U] is a live WARNING finding, never a refusal, and goes when one is renamed', async ({ page }) => {
+  test('[U] is a live ERROR finding, never a refusal, and goes when one is renamed', async ({ page }) => {
     await openServer(page);
-    const shared = page.locator('#serverBoard .wir-finding-warning', { hasText: 'server asserts are judged under the id' });
+    const shared = page.locator('#serverBoard .wir-finding-error', { hasText: 'server asserts have the id' });
     await expect(shared).toHaveCount(0);
 
     await editDocument(page, (doc: any) => {
       doc.serverMetrics.asserts.find((k: any) => k.id === 'lag-p50-warns').id = 'lag-spike';
     });
     await expect(shared).toHaveCount(1);
-    await expect(shared).toContainText("2 server asserts are judged under the id 'lag-spike'");
+    await expect(shared).toContainText("2 server asserts have the id 'lag-spike'");
     // Both are still judged, each on its own row: a shared name is not a defect in either check.
     const rows = (await board(page)).filter((r) => r.id === 'lag-spike');
     expect(rows.map((r) => r.display)).toEqual(['FAIL', 'WARN']);

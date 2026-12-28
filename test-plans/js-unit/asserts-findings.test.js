@@ -14,8 +14,9 @@
  *    edited, never gone. The page's document is no witness: the run consumed the block and
  *    documentOf writes none back, so it never carries one, and keyed on it the notice read fixed on
  *    every shipped report from the first load.
+ *  - A rule without an id is found by what it reads as, not by its name, which moves (pairRules).
  *  - REV-1: a rule renamed in the draft is matched to the file's rule as both are written but for
- *    their ids (renamedRule), and the comparison copy assigned each key, so a "__proto__" key set
+ *    their ids (textButId), and the comparison copy assigned each key, so a "__proto__" key set
  *    the copy's prototype instead and dropped out of the comparison: a rule renamed with only its
  *    "__proto__" value changed read as the file's rule, renamed, and its finding as edited.
  */
@@ -35,9 +36,10 @@ const OVERALL = { totalSamples: 10, p95: 50, mean: 30, throughput: 0.0019 };
 /**
  * A page as the build writes it for a file declaring `entries`, with `findings` as the build filed
  * them: annotationsDocument is the document after the migration (documentOf writes no loadValidity
- * block — the run consumed it), and each payload rule carries the verdict the evaluator took.
+ * block — the run consumed it), and each payload rule carries the verdict the evaluator took. The
+ * findings are drawn into `host`, where one is given.
  */
-function page(entries, findings) {
+function page(entries, findings, host) {
     const chartData = {
         runId: 'asserts-findings',
         annotationsDocument: JSON.parse(JSON.stringify({ assertions: entries })),
@@ -45,10 +47,13 @@ function page(entries, findings) {
         overall: OVERALL,
         assertFindings: findings
     };
-    const judged = A0.evaluate(entries.map((r, i) => A0._ruleFromJson(r, i)), chartData);
+    const judged = A0.evaluate(A0._rulesFromJson(entries), chartData);
     chartData.assertions = JSON.parse(JSON.stringify(judged.rules));
     chartData.gate = JSON.parse(JSON.stringify(judged.gate));
-    return loadReportPage(chartData);
+    return loadReportPage(chartData, undefined, host && { browser: (s) => {
+        const was = s.document.getElementById;
+        s.document.getElementById = (id) => (id === 'assertsFindings' ? host : was(id));
+    } });
 }
 
 // ---------------------------------------------------------------------------
@@ -183,6 +188,109 @@ test('REV-1: renamed with its "__proto__" value as the file had it, it is the fi
     open(WIR, doc);
     // Renamed and still unmatched: the next run files the warning again under r2.
     assert.strictEqual(WIR.asserts._findingMark(UNMATCHED), 'edited');
+});
+
+// ---------------------------------------------------------------------------
+// An automatic name that moves takes no finding with it
+// ---------------------------------------------------------------------------
+
+test('a problem stays its rule\'s when the rule before it goes and leaves it its name', () => {
+    const limit = (sampler, fail) => ({ target: { sampler }, metric: 'p95', fail });
+    const file = (second) => [limit('GET /api/v1/orders', { gt: 100 }), second];
+    const about = (severity, ruleId) => ({ severity, ruleId, message: 'as the build said it' });
+    [['error', limit('POST /api/v1/orders', { lt: 0 }), 'INVALID_RULE'],
+        ['warning', limit('POST /api/v1/orders', { gt: 100 }), 'NO_MATCH']].forEach(([severity, second, notJudged]) => {
+        const finding = about(severity, 'post-api-v1-orders-p95');
+        const drop = () => {
+            const host = { innerHTML: '' };
+            const WIR = page(file(second), [finding], host);
+            assert.strictEqual(WIR.asserts._state.loadedRules[1].id, finding.ruleId, 'precondition');
+            assert.strictEqual(WIR.asserts._state.loadedRules[1].notJudged, notJudged, 'precondition');
+            WIR.asserts.deleteRule(WIR.asserts._state.rules[0].key);
+            assert.strictEqual(WIR.asserts._state.rules[0].id, 'api-v1-orders-p95', 'precondition: the name moved');
+            return { WIR, says: host.innerHTML.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ') };
+        };
+        // Was 'gone', struck through under "None of the generated file's problems remains", beside the rule that had it.
+        const { WIR, says } = drop();
+        assert.strictEqual(WIR.asserts._findingMark(finding), 'moved', severity);
+        assert.match(says, /^ 1 configuration problem .* this draft calls the rule api-v1-orders-p95 $/);
+        if (severity === 'error') {
+            const doc = JSON.parse(WIR.document.text());
+            doc.assertions[0].fail = { gt: 100 };
+            open(WIR, doc);
+            assert.strictEqual(WIR.asserts._findingMark(finding), 'fixed', 'repaired under its new name');
+        }
+        WIR.asserts.deleteRule(WIR.asserts._state.rules[0].key);
+        assert.strictEqual(WIR.asserts._findingMark(finding), 'gone', severity);
+    });
+});
+
+test('a rule without a name whose request is corrected in the document is that rule, corrected', () => {
+    const rule = (target) => ({ target, metric: 'p95', fail: { gt: 100 } });
+    [[rule({ nothing: 1 }), { severity: 'error', ruleId: 'assertions[1]' }],
+        [rule({ sampler: 'Nowhere' }), { severity: 'warning', ruleId: 'nowhere-p95' }]].forEach(([wrong, about]) => {
+        const finding = Object.assign({ message: 'as the build said it' }, about);
+        const WIR = page([OTHER, wrong], [finding]);
+        const doc = JSON.parse(WIR.document.text());
+        doc.assertions[1].target = { sampler: 'A' };
+        open(WIR, doc);
+        // Was 'gone' beside 2 changes: no text, id or request in the file says that it is the same rule.
+        assert.deepStrictEqual([WIR.document.count(), WIR.asserts._findingMark(finding)], [1, 'fixed'], about.severity);
+        assert.strictEqual(WIR.asserts._state.rules[1].draftState, 'edited');
+    });
+});
+
+test('a problem filed under a place is the rule\'s at that place, also where another rule has that id', () => {
+    const file = [{ target: { nothing: 1 }, metric: 'p95', fail: { gt: 100 } }, Object.assign({}, OTHER, { id: 'assertions[0]' })];
+    const finding = { severity: 'error', ruleId: 'assertions[0]', message: 'as the build said it' };
+    const after = (at) => {
+        const WIR = page(file, [finding]);
+        assert.deepStrictEqual(Array.from(WIR.asserts._state.rules, (r) => r.id), ['invalid-target-p95', 'assertions[0]'], 'precondition');
+        WIR.asserts.deleteRule(WIR.asserts._state.rules[at].key);
+        return WIR.asserts._findingMark(finding);
+    };
+    assert.strictEqual(after(0), 'gone', 'the rule that cannot be read is deleted');
+    assert.notStrictEqual(after(1), 'gone', 'the good rule is deleted');
+});
+
+test('"deleted" is said of the rule, also where another rule has its name now', () => {
+    const limit = (sampler) => ({ target: { sampler }, metric: 'p95', fail: { gt: 100 } });
+    const host = { innerHTML: '' };
+    const finding = { severity: 'warning', ruleId: 'api-v1-orders-p95', message: 'as the build said it' };
+    const WIR = page([limit('GET /api/v1/orders'), limit('POST /api/v1/orders')], [finding], host);
+    WIR.asserts.deleteRule(WIR.asserts._state.rules[0].key);
+    assert.strictEqual(WIR.asserts._state.rules[0].id, finding.ruleId, 'precondition: the other rule has the name now');
+    assert.match(host.innerHTML.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), / the rule is deleted in this draft $/);
+});
+
+test('one id on two rules: a finding is about the rule that has the problem, and the repeated id is fixed by either', () => {
+    const rule = (sampler, fail) => ({ id: 'dup', target: { sampler }, metric: 'p95', fail: fail || { gt: 100 } });
+    const twice = { severity: 'error', ruleId: 'dup', message: 'duplicate id — ids name JUnit testcases and CI/CD entries' };
+    [[rule('Nowhere'), 'warning', null], [rule('A', { lt: 0 }), 'error', null]].forEach(([second, severity]) => {
+        const about = { severity, ruleId: 'dup', message: 'as the build said it' };
+        const marks = (change) => {
+            const WIR = page([rule('A'), second], [twice, about]);
+            change(WIR, WIR.asserts._state.rules.map((r) => r.key));
+            return Array.from(WIR.asserts._state.findings, (f) => WIR.asserts._findingMark(f));
+        };
+        assert.deepStrictEqual(marks(() => {}), [null, null], severity);
+        assert.deepStrictEqual(marks((W, keys) => W.asserts.deleteRule(keys[0])), ['fixed', null], severity + ': the good one deleted');
+        assert.deepStrictEqual(marks((W, keys) => W.asserts.deleteRule(keys[1])), ['fixed', 'gone'], severity + ': the bad one deleted');
+        assert.deepStrictEqual(marks((W) => { const doc = JSON.parse(W.document.text()); doc.assertions[1].id = 'other'; open(W, doc); }),
+            ['fixed', 'edited'], severity + ': the bad one renamed');
+    });
+});
+
+test('three rules of one id: each of the two findings goes with one of them', () => {
+    const rule = (gt) => ({ id: 'dup', target: { sampler: 'A' }, metric: 'p95', fail: { gt } });
+    const twice = () => ({ severity: 'error', ruleId: 'dup', message: 'duplicate id — ids name JUnit testcases and CI/CD entries' });
+    const WIR = page([rule(100), rule(200), rule(300)], [twice(), twice()]);
+    const marks = () => Array.from(WIR.asserts._state.findings, (f) => WIR.asserts._findingMark(f));
+    assert.deepStrictEqual(marks(), [null, null]);
+    WIR.asserts.deleteRule(WIR.asserts._state.rules[1].key);
+    assert.deepStrictEqual(marks(), [null, 'fixed']);
+    WIR.asserts.deleteRule(WIR.asserts._state.rules[0].key);
+    assert.deepStrictEqual(marks(), ['fixed', 'fixed']);
 });
 
 // ---------------------------------------------------------------------------

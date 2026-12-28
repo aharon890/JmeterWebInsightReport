@@ -915,7 +915,7 @@ make, then how the series is reduced, and the details last.
 | **Across instances** | `max` (the worst instance when higher is worse), `min` (the worst when lower is worse) or `avg`. A custom query starts at `max`; a catalogue metric starts at the catalogue's — `min` on most metrics where lower is worse, such as `up`, a hit ratio or free memory — and only a different choice is written |
 | **Unit** | A label shown beside every number. It converts nothing. For a catalogue metric, empty means the catalogue's. For a custom query, empty means no unit, and Save writes no `unit` key unless the file already had one |
 | **Requires load on**, **Throughput at least (/s)** | The load this assert is judged under: **none**, **the whole run** or one sampler, and the throughput it must reach there, written as `requiresLoad` (see [Advanced](#requiresload-judge-only-under-the-load-you-asked-for)). With **none** it inherits the run-level `requiresLoad` when the file has one. A condition these two fields cannot show (a `match`, `gt`) is listed **as written** and saved untouched |
-| **Description**, **Id** | Leave the id empty and the assert gets the id the run derives from the component and the metric or query, as one added with **+ metric** or Generate does. The field shows that id as its placeholder, and it is not written into the file. One another assert already has is refused |
+| **Description**, **Id** | Leave the id empty and the assert gets the name the run gives it from the component and the metric or query, as one added with **+ metric** or Generate does, and [never one another assert has](16-Server-Reference.md#an-assert-without-an-id). The field shows that name as its placeholder, and it is not written into the file. An id that is written on another assert is refused |
 
 The [Validate query](#validate-query) line sits under Metric (or Query). Enabling and disabling is
 not a field: it is **Disable** / **Enable** on the row.
@@ -925,9 +925,9 @@ it at the top in the run's own words, with a `Remove "<key>" from this server as
 the assert can be saved without it.
 
 **Save server assert** is disabled, with the sentence, for anything the run would refuse. The editor
-and `jmeter -g` share one set of refusals, with one exception: an id another server assert already has.
-The editor refuses an id your edit gives (`Another server assert already has that id.`), and `jmeter -g`
-judges both asserts and warns, as the [Reference](16-Server-Reference.md#server-asserts) says. Warnings that do not refuse, such as a warn band
+and `jmeter -g` share one set of refusals, with one exception: an id written on another server assert.
+The editor refuses it (`Another server assert already has that id.`), and `jmeter -g` judges both asserts
+and reports an ERROR, as the [Reference](16-Server-Reference.md#an-assert-without-an-id) says. Warnings that do not refuse, such as a warn band
 the fail band already covers, are listed above the button. A warning about a run-level key the form
 has no field for, such as a `serverMetrics.requiresLoad` the assert inherits that cannot be read, says
 to fix it with **Edit document…** in this tab's toolbar.

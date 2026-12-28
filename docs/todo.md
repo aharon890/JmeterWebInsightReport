@@ -19,9 +19,8 @@ Open work as of 4.0.4. Line numbers are at 4.0.1 unless marked otherwise; `repor
    Keep that?
 4. **One spelling per state** on the page and console: WARN/WARNING, NO VALUE/"not measurable",
    component id/label. The JSON/JUnit wording stays.
-5. **Duplicate rule ids.** A duplicate id is an ERROR finding but not a config error, so STRICT
-   refuses it while DEFAULT + failonerror passes. Two id-less rules deriving one id: rename, CONFIG
-   ERROR, or warning?
+5. **Duplicate rule ids:** decided 2026-12-28. A rule without an id gets a name no other rule has; an id
+   written twice is an ERROR finding for client rules and server asserts, not a config error.
 6. **Appended JTL** (`-l` reused): decided 2026-12-27, a warning and a note on the page (F-859).
 7. **Jackson alerts.** Jackson is pinned to 2.16.1, JMeter 5.6.3's own `provided` copy, and
    Dependabot ignores it (`.github/dependabot.yml`). Its alerts are dismissed as "not shipped";

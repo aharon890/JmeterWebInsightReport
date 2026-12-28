@@ -127,13 +127,16 @@ test.describe('The KPI editor', () => {
       .serverMetrics.asserts.find((k: any) => k.query === 'sum(rate(http_requests_total[1m]))'));
     expect(written.id, 'a derived id is never written into the file').toBeUndefined();
 
-    // A second one would be judged under the same derived id: that is still refused, by name.
+    // A second one gets a name of its own (Decision 20). It used to be refused for the name nobody typed.
     await page.evaluate(() => (window as any).WIR.serverKpis.addKpi());
     await page.fill('#serverEditor [data-field="query"]', 'sum(rate(http_requests_total[1m]))');
     await page.fill('#serverEditor [data-field="fail.value"]', '900');
-    await expect(page.locator('#serverEditorProblem')).toHaveText("Another server assert is already called "
-      + "'kafka-sum-rate-http-requests-total-1m', the id this one would be given — give it an id.");
-    await expect(page.locator('#serverEditorSave')).toBeDisabled();
+    await expect(idBox).toHaveAttribute('placeholder',
+      'kafka-sum-rate-http-requests-total-1m-2 (derived — leave empty to use it)');
+    await expect(page.locator('#serverEditorProblem')).toHaveCount(0);
+    await page.click('#serverEditorSave');
+    await expect(page.locator('tr.wir-kpi-row', { has: page.locator('.wir-kpi-name:text-is("kafka-sum-rate-http-requests-total-1m-2")') }))
+      .toHaveCount(1);
   });
 
   test('[U] SF43: the form opens on what the assert judges — Id last, and Fail in view at 1440×900', async ({ page }) => {

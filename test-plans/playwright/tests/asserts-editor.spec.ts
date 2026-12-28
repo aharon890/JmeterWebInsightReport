@@ -360,6 +360,36 @@ test.describe('New assert', () => {
     await expect(page.locator('#editorId')).toHaveAttribute('placeholder', /-p95 \(auto\)/);
   });
 
+  test('an Id left empty is a name no other rule has, before and after Save (Decision 20)', async ({ page }) => {
+    // The form used to refuse the Save: "Rule id slow-api-p95 is already used", for an id nobody had typed.
+    await loadClean(page, 'E25');
+    await switchTab(page, 'asserts');
+    await page.click('#addAssertBtn');
+    await page.selectOption('#editorSampler', 'Slow API');
+    await expect(page.locator('#editorId')).toHaveAttribute('placeholder', 'slow-api-p95-2 (auto)');
+    await page.fill('#editorfailValue', '999999');
+    await expect(page.locator('#editorProblem')).toHaveCount(0);
+    await page.click('#editorSave');
+    await expect(page.locator('tr[data-rule-id="slow-api-p95-2"]')).toHaveCount(1);
+    await expect(page.locator('tr[data-rule-id="slow-api-p95"]')).toHaveCount(1);
+  });
+
+  test('two methods of one path, both without an Id, are two names in the table (Decision 20)', async ({ page }) => {
+    await loadClean(page, 'E25');
+    await switchTab(page, 'asserts');
+    const written = await page.evaluate(() => {
+      const W = (window as any).WIR;
+      const doc = JSON.parse(W.document.text());
+      const rule = (sampler: string) => ({ target: { sampler }, metric: 'p95', fail: { gt: 5000 } });
+      doc.assertions = [rule('GET /api/v1/orders'), rule('POST /api/v1/orders')];
+      if (W.document.replace(doc, null) !== null) throw new Error('refused');
+      return JSON.parse(W.document.text()).assertions;
+    });
+    await expect(page.locator('#assertsTable tr[data-rule-id="api-v1-orders-p95"]')).toHaveCount(1);
+    await expect(page.locator('#assertsTable tr[data-rule-id="post-api-v1-orders-p95"]')).toHaveCount(1);
+    expect(written.map((r: any) => 'id' in r), 'a name nobody wrote went into the file').toEqual([false, false]);
+  });
+
   test('a new rule previews against the run before it is saved', async ({ page }) => {
     await loadClean(page, 'E25');
     await switchTab(page, 'asserts');

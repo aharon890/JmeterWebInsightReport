@@ -9,9 +9,11 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
+import java.util.stream.Collectors;
 
 /**
  * What a rule judges: one sampler, several, everything matching a pattern, or the run itself.
@@ -285,11 +287,25 @@ public final class AssertionTarget {
 
     /** A stable, filesystem-and-id-safe stem derived from the target, for auto-generated ids. */
     public String slug() {
+        return slug(3, 28);
+    }
+
+    /** {@link #slug()} of the whole target, cut only where a name gets too long to read: {@link AutomaticNames}. */
+    public String wholeSlug() {
+        return slug(Integer.MAX_VALUE, AutomaticNames.WHOLE_LENGTH).replaceAll("-+$", "");
+    }
+
+    /** The requests with a hyphen between them. A {@code null} in the list names none, and would read "null". */
+    private static String joined(List<String> names) {
+        return names.stream().filter(Objects::nonNull).collect(Collectors.joining("-"));
+    }
+
+    private String slug(int segments, int length) {
         String base;
         switch (kind) {
             case OVERALL:  base = "run"; break;
             case MATCH:    base = pattern == null ? "" : pattern.replace("regex:", ""); break;
-            case SAMPLERS: base = names.isEmpty() ? "group" : String.join("-", names); break;
+            case SAMPLERS: base = names.isEmpty() ? "group" : joined(names); break;
             // Not the problem text — an id built from a sentence is unreadable in a JUnit
             // testcase name. The mapper gives these rules the file's own label anyway.
             case INVALID:  base = "invalid-target"; break;
@@ -302,12 +318,12 @@ public final class AssertionTarget {
         }
         // Last few segments: a REST path's tail identifies it far better than its host prefix,
         // and ids appear in JUnit testcase names where length is a real cost.
-        if (parts.size() > 3) {
-            parts = new ArrayList<>(parts.subList(parts.size() - 3, parts.size()));
+        if (parts.size() > segments) {
+            parts = new ArrayList<>(parts.subList(parts.size() - segments, parts.size()));
         }
         String slug = String.join("-", parts);
-        if (slug.length() > 28) {
-            slug = slug.substring(0, 28);
+        if (slug.length() > length) {
+            slug = slug.substring(0, length);
         }
         return slug.isEmpty() ? "rule" : slug;
     }

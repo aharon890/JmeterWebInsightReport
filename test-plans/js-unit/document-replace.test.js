@@ -276,19 +276,18 @@ test('N5: a changed client block keeps the markers of the edits it still carries
 });
 
 test('N5: rules sharing an id are marked by occurrence — retuning another rule marks neither, retuning one marks only it', () => {
-    // Two id-less rules on one sampler and metric both derive `a-p95`; Java and the page judge each
-    // on its own. Keyed by id alone, each was compared against the LAST loaded `a-p95`, so the first
+    // Two rules of one written id: Java and the page judge each on its own. Keyed by id alone, each was compared against the LAST loaded `a-p95`, so the first
     // read EDITED whenever any rule in the block changed.
     const DUPS = [
-        { target: { sampler: 'A' }, metric: 'p95', warn: { gt: 2 } },
-        { target: { sampler: 'A' }, metric: 'p95', fail: { gt: 100 } },
+        { id: 'a-p95', target: { sampler: 'A' }, metric: 'p95', warn: { gt: 2 } },
+        { id: 'a-p95', target: { sampler: 'A' }, metric: 'p95', fail: { gt: 100 } },
         { id: 'other', target: { sampler: 'A' }, metric: 'mean', fail: { gt: 100 } }
     ];
     const byIndex = (WIR) => JSON.parse(JSON.stringify(WIR.asserts._state.rules
         .map((r, i) => [i, r.id, r.draftState || null]).filter((m) => m[2])));
     for (const [at, band] of [[2, { gt: 50 }], [1, { gt: 60 }], [0, { gt: 3 }]]) {
         const WIR = page(DUPS);
-        assert.deepStrictEqual(WIR.asserts._state.rules.map((r) => r.id), ['a-p95', 'a-p95', 'other'], 'precondition: one derived id, twice');
+        assert.deepStrictEqual(WIR.asserts._state.rules.map((r) => r.id), ['a-p95', 'a-p95', 'other'], 'precondition: one id, twice');
         WIR.asserts.openDocument();
         const doc = JSON.parse(WIR.document.text());
         doc.assertions[at][at === 0 ? 'warn' : 'fail'] = band;

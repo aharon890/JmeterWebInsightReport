@@ -308,7 +308,8 @@ far as the JSON can show it:**
   build, and so does the `(no gate)` entry, so asserts that named no declared component are counted;
 - any **ERROR finding** — which is how the two configuration errors that leave no gate to count
   reach the JSON: an annotations file that could not be read (finding `annotations`), and a refused
-  payload that a server assert needed (finding `serverMetrics.payload`).
+  payload that a server assert needed (finding `serverMetrics.payload`). An `id` written on two rules, or on
+  two server asserts, is an ERROR finding too, and STRICT is the only line that refuses it.
 
 STRICT is meant for `failonerror=false`. What it cannot see is an artifact that failed to be
 written, which the exit code reports and no JSON can.

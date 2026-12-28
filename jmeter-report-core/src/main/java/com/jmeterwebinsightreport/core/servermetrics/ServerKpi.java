@@ -1,5 +1,6 @@
 package com.jmeterwebinsightreport.core.servermetrics;
 
+import com.jmeterwebinsightreport.core.assertion.AutomaticNames;
 import com.jmeterwebinsightreport.core.assertion.Judged;
 import com.jmeterwebinsightreport.core.assertion.Predicate;
 
@@ -29,7 +30,7 @@ import java.util.Locale;
  * CI/CD JSON and the page) and the condition it is judged under ({@link #load()}: its own, else the
  * block's). {@code divideBy} is retired: a ratio is divided inside the query.
  */
-public final class ServerKpi implements Judged {
+public final class ServerKpi implements Judged, AutomaticNames.Nameable<ServerKpi> {
 
     private final String id;
     private final boolean idDeclared;
@@ -82,8 +83,32 @@ public final class ServerKpi implements Judged {
                 ? KpiUsability.NONE
                 : Collections.unmodifiableList(new ArrayList<>(b.declarationProblems));
         this.idDeclared = b.id != null && !b.id.trim().isEmpty();
-        this.id = this.idDeclared ? b.id.trim() : deriveId();
+        this.id = this.idDeclared ? b.id.trim() : deriveId(40);
         this.declarationLabel = blankToNull(b.declarationLabel) == null ? this.id : b.declarationLabel.trim();
+    }
+
+    /** {@code k} under another automatic name; everything the file wrote stays. */
+    private ServerKpi(ServerKpi k, String automaticName) {
+        this.id = automaticName;
+        this.idDeclared = false;
+        this.description = k.description;
+        this.enabled = k.enabled;
+        this.source = k.source;
+        this.query = k.query;
+        this.unit = k.unit;
+        this.reducer = k.reducer;
+        this.across = k.across;
+        this.whenNoData = k.whenNoData;
+        this.requiresLoad = k.requiresLoad;
+        this.load = k.load;
+        this.warn = k.warn;
+        this.fail = k.fail;
+        this.gate = k.gate;
+        this.pack = k.pack;
+        this.metric = k.metric;
+        this.ceiling = k.ceiling;
+        this.declarationProblems = k.declarationProblems;
+        this.declarationLabel = k.declarationLabel.equals(k.id) ? automaticName : k.declarationLabel;
     }
 
     /**
@@ -91,9 +116,10 @@ public final class ServerKpi implements Judged {
      *
      * <p>Ids reach the CI/CD JSON, JUnit testcase names and every failure message, so a derived
      * one has to be stable across runs and readable in a CI log. A query is long and full of
-     * braces; the slug keeps its first few words.
+     * braces; the slug keeps its first few words. Two asserts of one file can derive the same id:
+     * {@link AutomaticNames} then gives the later one another.
      */
-    private String deriveId() {
+    private String deriveId(int queryLength) {
         // A catalogue assert is named after what it judges, which is short and stable:
         // orders-db-connections-used-pct.
         if (metric != null) {
@@ -102,11 +128,16 @@ public final class ServerKpi implements Judged {
         String s = gate != null && !ServerGate.DEFAULT_ID.equals(gate) ? slug(gate)
                 : source == null ? "source" : slug(source);
         String q = query == null ? "query" : slug(query);
-        if (q.length() > 40) {
-            q = q.substring(0, 40).replaceAll("-+$", "");
+        if (q.length() > queryLength) {
+            q = q.substring(0, queryLength).replaceAll("-+$", "");
         }
         return s + "-" + q;
     }
+
+    /** The derived id with more of the query in it. A catalogue assert has no longer one: its name is whole already. */
+    @Override public String wholeName() { return deriveId(AutomaticNames.WHOLE_LENGTH); }
+
+    @Override public ServerKpi named(String automaticName) { return new ServerKpi(this, automaticName); }
 
     private static String slug(String text) {
         String cleaned = text.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-")
@@ -123,7 +154,7 @@ public final class ServerKpi implements Judged {
     @Override public boolean enabled() { return enabled; }
 
     /** Whether the AUTHOR named this KPI — a derived id must never be written back. */
-    public boolean idDeclared() { return idDeclared; }
+    @Override public boolean idDeclared() { return idDeclared; }
 
     /** The source id as written; resolved against {@code serverMetrics.sources} by the mapper. */
     public String source() { return source; }

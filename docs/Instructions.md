@@ -236,6 +236,7 @@ mvn test -pl jmeter-report-core -Dtest=JtlParserTest
 | report | AnnotationLoaderTest | JSON loading, validation, thresholds |
 | report | AnnotationsSchemaTest | The shipped JSON Schema against the beans the loader binds |
 | report | MapperParityTest | The production rule mapper against the parity vectors |
+| report | AutomaticNamesTest | Rules without an id never share a name, against `automatic-names.json` |
 | report | ServerParityTest | The server evaluator against `server-parity-vectors.json` |
 | report | ExitPolicyTest | `failonerror` / `failonassert` on both ingestion paths |
 | report | ComparisonThresholdResolverTest | `webinsight.compare.*` layering |

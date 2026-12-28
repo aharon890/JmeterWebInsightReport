@@ -9733,6 +9733,37 @@ WIR.toolTab = (function () {
 }());
 
 /* ============================================================
+ *  WIR.automaticNames - core AutomaticNames.unique: the names of a file's rules, never the same twice
+ *  where the file gives none (Decision 20). Both tabs name their rules through it, and
+ *  automatic-names.json pins it and Java's.
+ *
+ *  `rules` is the file's list, each { name, whole }: the written name with whole null, or the short
+ *  automatic name and the longer one made of the whole request or query. A written name is never given
+ *  to another rule; the first rule that wants a short name gets it, over the whole file; a later one
+ *  gets its whole name, or a number after the short one.
+ * ============================================================ */
+WIR.automaticNames = function (rules) {
+    'use strict';
+    var taken = Object.create(null);
+    var take = function (name) {
+        if (taken[name]) return false;
+        taken[name] = true;
+        return true;
+    };
+    rules.forEach(function (r) { if (r.whole === null) taken[r.name] = true; });
+    var named = rules.map(function (r) { return r.whole === null || take(r.name); });
+    return rules.map(function (r, i) {
+        if (named[i]) return r.name;
+        var name = r.whole;
+        for (var n = 2; !take(name); n++) name = r.name + '-' + n;
+        return name;
+    });
+};
+
+/* AutomaticNames.WHOLE_LENGTH: the most characters of a request's or a query's text in a name. */
+WIR.automaticNames.WHOLE_LENGTH = 80;
+
+/* ============================================================
  *  WIR.javaText — writing a number, and reading a text field, the way Java does.
  *
  *  Every number a mirror sentence quotes is one Java also prints — into the CI/CD JSON's
@@ -10619,11 +10650,11 @@ WIR.document = (function () {
      *             Undo captures (capture), which carries the held ones beside it (F1)
      */
     function buildRecord(own) {
-        var record = { slices: {} };
+        /* Always which file it was written against: a slice's own rows are that file's (restoreRecord). */
+        var record = { slices: {}, shipped: shippedDigest() };
         if (docBase) {
             record.base = docBase;
             record.source = docSource;
-            record.shipped = shippedDigest();
         }
         var heldBase = null;
         slices.forEach(function (s) {
@@ -10655,7 +10686,6 @@ WIR.document = (function () {
             });
             record.base = base;
             record.source = docBase ? docSource : null;
-            record.shipped = shippedDigest();
         }
         return record;
     }
@@ -10808,8 +10838,8 @@ WIR.document = (function () {
         try {
             var saved = JSON.parse(raw);
             var bySlice = (saved && saved.slices) || {};
-            var baseUsable = !!(saved && saved.base && typeof saved.base === 'object' && !Array.isArray(saved.base)
-                    && saved.shipped === shippedDigest());
+            var sameFile = !!saved && saved.shipped === shippedDigest();
+            var baseUsable = !!(sameFile && saved.base && typeof saved.base === 'object' && !Array.isArray(saved.base));
             if (baseUsable) {
                 var base = vettedBase(saved.base, bySlice);
                 if (replace(base, saved.source === undefined ? null : saved.source) === null) {
@@ -10836,7 +10866,7 @@ WIR.document = (function () {
                             collectionId: snap && typeof snap.collectionId === 'string' ? snap.collectionId : null };
                     }
                 }
-                if (s.restore && s.restore(snap)) {
+                if (s.restore && s.restore(snap, sameFile)) {
                     restored = true;
                     restoredSlices.push(s.name);
                 }
@@ -12687,18 +12717,24 @@ WIR.asserts = (function () {
         return true;
     }
 
-    /* x and the remembered view name a rule by its id and its occurrence among rules sharing it, as
-       draftCount pairs them: the page's row keys are minted per page. */
+    /* x and the remembered view name a rule by its id and its occurrence among rules sharing it: the
+       page's row keys are minted per page. A rule of the file has the name it has there, so a hidden
+       one stays hidden, and no other goes with it, when an automatic name moves (pairRules). */
     var hideKeys = {};
     function hideKeyOf(rule) {
         return hideKeys[rule.key] || String(rule.id);
     }
     function refreshHideKeys() {
         var seen = Object.create(null);
-        hideKeys = {};
-        state.rules.forEach(function (r) {
+        var keyFor = function (r) {
             var n = seen[r.id] = (seen[r.id] || 0) + 1;
-            hideKeys[r.key] = String(r.id) + '#' + n;
+            return String(r.id) + '#' + n;
+        };
+        var ofFile = (state.loadedRules || []).map(keyFor);
+        var pairs = pairRules(state.rules, state.loadedRules || []);
+        hideKeys = {};
+        state.rules.forEach(function (r, i) {
+            hideKeys[r.key] = pairs[i].at >= 0 ? ofFile[pairs[i].at] : keyFor(r);
         });
     }
 
@@ -12877,9 +12913,9 @@ WIR.asserts = (function () {
      *       is still refused but for another reason, its unmatched target is another name, it was
      *       renamed (the next run files it under the new id), or the finding is of a kind the
      *       page cannot re-check. Counted: the next run checks it again;</li>
-     *   <li>'gone' — no rule in the draft carries the id, and none reads as the file's rule but for
-     *       its id: deleted, or renamed and edited at once — and a rule still broken is in the
-     *       live banner under its new id;</li>
+     *   <li>'moved' — the rule is as the file had it, and its automatic name is another one now: the
+     *       rule that had that name went, or a rule was given this one's. Counted: the finding stands;</li>
+     *   <li>'gone' — no rule of the draft is the file's rule (pairRules): it was deleted;</li>
      *   <li>null — the rule is as the file had it, the finding still says what the edited rule
      *       says, or the finding is about no rule.</li>
      * </ul>
@@ -12887,31 +12923,21 @@ WIR.asserts = (function () {
      * same derivation (refusalOf, targetUnmatched) — never by comparing a finding's sentence with
      * anything. A rule this draft breaks is the live "could not run" banner's (renderBrokenBanner).
      *
-     * <p>One finding is about no rule's state, though it is filed under one: the legacy
-     * loadValidity block's migration notice (migrationNoticeMark).
+     * <p>Two findings are about no rule's state, though they are filed under one: the legacy
+     * loadValidity block's migration notice (migrationNoticeMark), and an id written on two rules
+     * (duplicateIdMark).
      */
-    function findingMark(f, run) {
+    function findingMark(f, run, pairs) {
         if (isMigrationNotice(f)) return migrationNoticeMark();
-        var label = String(f && f.ruleId);
+        if (isDuplicateId(f)) return duplicateIdMark(f);
         var loadedRules = state.loadedRules || [];
-        var loaded = null;
-        loadedRules.forEach(function (r) {
-            if (!loaded && r.id === label) loaded = r;
-        });
-        /* AssertionRuleMapper's label for a rule with no id: its position in the file. */
-        var at = /^assertions\[(\d+)\]$/.exec(label);
-        if (!loaded && at) loaded = loadedRules[Number(at[1])] || null;
-        if (!loaded) return null;
-        var now = null;
-        state.rules.forEach(function (r) { if (!now && r.id === loaded.id) now = r; });
-        var renamed = false;
-        if (!now) {
-            now = renamedRule(loaded);
-            if (!now) return 'gone';
-            renamed = true;
-        } else if (!ruleChanged(loaded.id)) {
-            return null;
-        }
+        var was = findingRuleAt(f);
+        if (was < 0) return null;
+        var loaded = loadedRules[was], now = null, same = false;
+        pairs.forEach(function (p, i) { if (p.at === was) { now = state.rules[i]; same = p.same; } });
+        if (!now) return 'gone';
+        var renamed = now.id !== loaded.id;
+        if (same) return renamed ? 'moved' : null;
         if (f.severity === 'error') {
             if (loaded.notJudged !== 'INVALID_RULE') return 'edited';
             var refused = refusalOf(now, run);
@@ -12921,6 +12947,20 @@ WIR.asserts = (function () {
         if (loaded.notJudged !== 'NO_MATCH') return 'edited';
         if (!targetUnmatched(now, run)) return 'fixed';
         return !renamed && targetText(now, state.rules) === targetText(loaded, loadedRules) ? null : 'edited';
+    }
+
+    /* Where the file has the rule a finding is filed under, or -1. A finding names a rule by its id, or, as
+       AssertionRuleMapper does for one without, by its place in the file. Of several, the first that the build
+       judged for this finding's reason: it is about that one. */
+    function findingRuleAt(f) {
+        var label = String(f && f.ruleId), loadedRules = state.loadedRules || [], first = -1;
+        var place = /^assertions\[(\d+)\]$/.exec(label);
+        for (var i = 0; i < loadedRules.length; i++) {
+            if (loadedRules[i].id !== label && !(place && +place[1] === i && loadedRules[i].idDeclared === false)) continue;
+            if (loadedRules[i].notJudged === (f.severity === 'error' ? 'INVALID_RULE' : 'NO_MATCH')) return i;
+            if (first < 0) first = i;
+        }
+        return first;
     }
 
     /**
@@ -12934,6 +12974,18 @@ WIR.asserts = (function () {
         return !!f && f.severity === 'warning' && typeof f.message === 'string'
             && f.message.indexOf("the legacy loadValidity block was migrated into assertions[] as '"
                 + f.ruleId + "'.") === 0;
+    }
+
+    /** AssertionValidator's ERROR for an id that an earlier rule has too: one for each rule after the first. */
+    function isDuplicateId(f) {
+        return !!f && f.severity === 'error' && typeof f.message === 'string' && f.message.indexOf('duplicate id') === 0;
+    }
+
+    /** It stands (null) while the draft still has that many rules of the id, whichever they are; then it is 'fixed'. */
+    function duplicateIdMark(f) {
+        var alike = state.findings.filter(function (o) { return isDuplicateId(o) && o.ruleId === f.ruleId; });
+        var rules = state.rules.filter(function (r) { return r.id === f.ruleId; });
+        return rules.length > alike.indexOf(f) + 1 ? null : 'fixed';
     }
 
     /**
@@ -12995,46 +13047,11 @@ WIR.asserts = (function () {
         return JSON.stringify(ruleToJson(rule, list.indexOf(rule), list).target);
     }
 
-    /* A rule of the draft that reads as `loaded` does but for its id, under an id the file did not
-       have: the same rule, renamed. Asked as a file would write both, so the order of a rule's
-       fields is not an edit. Each key is copied as an own key (putOwn): assigned, a "__proto__" key
-       set the copy's prototype and dropped out of the comparison, so a rule renamed with only that
-       value changed read as the file's rule, renamed (REV-1). */
-    function renamedRule(loaded) {
-        var loadedRules = state.loadedRules || [];
-        var fileIds = Object.create(null);
-        loadedRules.forEach(function (r) { fileIds[r.id] = true; });
-        var butId = function (rule, list) {
-            var json = ruleToJson(rule, list.indexOf(rule), list);
-            var copy = {};
-            Object.keys(json).forEach(function (k) { if (k !== 'id') WIR.document.putOwn(copy, k, json[k]); });
-            return JSON.stringify(copy);
-        };
-        var was = butId(loaded, loadedRules);
-        var found = null;
-        state.rules.forEach(function (r) {
-            if (!found && !fileIds[r.id] && butId(r, state.rules) === was) found = r;
-        });
-        return found;
-    }
-
-    /* Whether the first rule judged under `id` reads differently now from the one the file had —
-       as a file would write it, so a rule's position and spelling are one answer everywhere. */
-    function ruleChanged(id) {
-        var firstWith = function (list) {
-            var found = null;
-            (list || []).forEach(function (r, i, all) {
-                if (found === null && r.id === id) found = JSON.stringify(ruleToJson(r, i, all));
-            });
-            return found;
-        };
-        return firstWith(state.rules) !== firstWith(state.loadedRules);
-    }
-
     var FINDING_MARK_TEXT = {
         fixed: 'fixed in this draft',
-        gone: 'no rule in this draft is called this',
-        edited: 'the rule is edited in this draft — the next run checks it again'
+        gone: 'the rule is deleted in this draft',
+        edited: 'the rule is edited in this draft — the next run checks it again',
+        moved: 'this draft calls the rule '        /* and its name */
     };
 
     /* The marks a finding no longer stands under — struck through, and not counted. */
@@ -13046,7 +13063,15 @@ WIR.asserts = (function () {
         if (!state.findings.length) { host.innerHTML = ''; return; }
 
         var run = buildRun(globalChartData);
-        var marked = state.findings.map(function (f) { return { f: f, mark: findingMark(f, run) }; });
+        var pairs = pairRules(state.rules, state.loadedRules || []);
+        var marked = state.findings.map(function (f) {
+            var mark = findingMark(f, run, pairs), text = FINDING_MARK_TEXT[mark];
+            if (mark === 'moved') {
+                var was = findingRuleAt(f);
+                pairs.forEach(function (p, i) { if (p.at === was) text += state.rules[i].id; });
+            }
+            return { f: f, mark: mark, text: text };
+        });
         var standing = marked.filter(function (m) { return !FINDING_MARK_SETTLED[m.mark]; }).length;
         /* Which document the list describes (Q8), keyed on this tab's own slice: a server edit does
            not change a client finding. */
@@ -13092,7 +13117,7 @@ WIR.asserts = (function () {
                     + (m.mark ? ' data-wir-finding-mark="' + m.mark + '"' : '') + '>' +
                     '<code class="wir-rule-id">' + esc(f.ruleId) + '</code> ' +
                     '<span class="wir-finding-text">' + esc(f.message) + '</span>' +
-                    (m.mark ? ' <span class="wir-finding-mark">' + esc(FINDING_MARK_TEXT[m.mark]) + '</span>' : '') +
+                    (m.mark ? ' <span class="wir-finding-mark">' + esc(m.text) + '</span>' : '') +
                     '</div>';
             }).join('') +
             '</div>';
@@ -13612,6 +13637,73 @@ WIR.asserts = (function () {
 
 
     /**
+     * Which rule of `others` each rule of `rules` is: {at: its place there, or -1 for none; same: a file
+     * would write both alike}. Every rule of `others` is taken once. The one answer for the count, the
+     * NEW / EDITED marks, the marks on the findings and the rows of a replaced document.
+     *
+     * <p>A name says it last: an automatic one depends on the rules before it, so it passes to another
+     * rule when one goes, or when somebody writes it. In this order, over all rules each time:
+     * <ol>
+     *   <li>the same row (`key`), whatever was edited in it;</li>
+     *   <li>the same text. Two rules that read alike pair in file order;</li>
+     *   <li>the same id, where the file writes one;</li>
+     *   <li>for rules without an id, the same request and metric (`whole`): one retuned in the document;</li>
+     *   <li>the same text but for the id: a rule renamed in the document. Only for a rule that has no row yet:
+     *       one with a row that is not in `others` is a new rule, and its copied text says nothing;</li>
+     *   <li>the same name, in file order;</li>
+     *   <li>the same place in the list, for a rule without an id and without a row: one whose request was changed
+     *       in the document. Nothing else in the file says which rule it was.</li>
+     * </ol>
+     */
+    function pairRules(rules, others) {
+        var side = function (list) {
+            return list.map(function (r, i) {
+                var json = ruleToJson(r, i, list);
+                return { at: i, key: r.key, id: r.id, whole: r.automatic && r.automatic.whole, json: json, text: JSON.stringify(json) };
+            });
+        };
+        var here = side(rules), there = side(others);
+        var pairs = here.map(function () { return { at: -1, same: false }; });
+        var used = [];
+        var renamed = function (r) { return textButId(r.json); };
+        var samePlace = function (r) { return r.json.id ? null : 'place ' + r.at; };
+        [
+            function (r) { return r.key; },
+            function (r) { return r.text; },
+            function (r) { return r.json.id; },
+            function (r) { return r.whole; },
+            renamed,
+            function (r) { return r.id; },
+            samePlace
+        ].forEach(function (nameOf) {
+            var rowless = nameOf === renamed || nameOf === samePlace;
+            var free = Object.create(null), any = false;
+            there.forEach(function (r, i) {
+                var name = used[i] ? null : nameOf(r);
+                if (name) { (free[name] = free[name] || []).push(i); any = true; }
+            });
+            if (!any) return;
+            here.forEach(function (r, i) {
+                var name = pairs[i].at < 0 && !(rowless && r.key) ? nameOf(r) : null;
+                if (!name || !free[name] || !free[name].length) return;
+                var at = free[name].shift();
+                pairs[i] = { at: at, same: r.text === there[at].text };
+                used[at] = true;
+            });
+        });
+        return pairs;
+    }
+
+    /* A rule as a file writes it, but for its id. Each key is copied as an own key (putOwn): assigned, a
+       "__proto__" key set the copy's prototype and dropped out of the comparison, so a rule renamed with
+       only that value changed read as the file's rule, renamed (REV-1). */
+    function textButId(json) {
+        var copy = {};
+        Object.keys(json).forEach(function (k) { if (k !== 'id') WIR.document.putOwn(copy, k, json[k]); });
+        return JSON.stringify(copy);
+    }
+
+    /**
      * How many changes are pending, counted off the document rather than off markers.
      *
      * <p>`draftState` marks a rule the session touched, and a deletion left no rule to mark at
@@ -13623,34 +13715,13 @@ WIR.asserts = (function () {
      * <p>Counting the candidate document against the loaded one covers all three, and covers
      * every block added later without a second draft mechanism per block.
      *
-     * <p>Rules sharing an id are paired by OCCURRENCE, as markDrafts pairs them: the j-th rule
-     * called X against the j-th loaded rule called X. Keyed by id with the last rule winning, two
-     * id-less rules deriving one id (`a-p95` twice) were one entry on each side: an edit to the
-     * first was compared against nothing it had changed — "0 unsaved changes" beside an EDITED
-     * row — and deleting one of them, or adding a third, was no change at all.
+     * <p>Each rule is compared with the file's rule it IS (pairRules), never with whichever has its
+     * name: a name moves to the next rule when the first one goes, and one change then counted as two.
      */
     function draftCount() {
-        var texts = function (rules) {
-            var byId = Object.create(null);
-            (rules || []).forEach(function (r, i, all) {
-                (byId[r.id] = byId[r.id] || []).push(JSON.stringify(ruleToJson(r, i, all)));
-            });
-            return byId;
-        };
-        var before = texts(state.loadedRules);
-        var after = texts(state.rules);
-
-        var n = 0;
-        Object.keys(after).forEach(function (id) {
-            var was = before[id] || [];
-            after[id].forEach(function (text, j) {
-                if (was[j] === undefined || was[j] !== text) n++;              /* added or edited */
-            });
-        });
-        Object.keys(before).forEach(function (id) {
-            var now = after[id] || [];
-            for (var j = now.length; j < before[id].length; j++) n++;          /* deleted */
-        });
+        var pairs = pairRules(state.rules, state.loadedRules || []);
+        var n = pairs.filter(function (p) { return p.at < 0 || !p.same; }).length                /* added or edited */
+            + (state.loadedRules || []).length - pairs.filter(function (p) { return p.at >= 0; }).length;   /* deleted */
 
         var loaded = (globalChartData && globalChartData.annotationsDocument) || {};
         if (liveNotes() !== loaded.testNotes) n++;
@@ -13677,28 +13748,52 @@ WIR.asserts = (function () {
      * document just adopted, and such a change marked nothing and counted nothing while its
      * Download wrote it.
      *
-     * <p>Rules sharing an id are paired by OCCURRENCE, as loadedEntryFor pairs them: the j-th rule
-     * called X against the j-th loaded rule called X. Two id-less rules on one sampler and metric
-     * both derive `a-p95`, and keyed by id alone each was compared against the LAST loaded one — so
-     * an Edit document… that retuned some other rule drew the first of them EDITED as well, and
-     * "Drafts only" showed two rules beside "1 unsaved change".
+     * <p>Against the file's rule each one is (pairRules), as the count: by its name, a new rule that
+     * was given a moved name read EDITED, and the untouched rule that had it read NEW.
      */
     function markDrafts(rules) {
-        var before = Object.create(null);
-        (state.loadedRules || []).forEach(function (r, i, all) {
-            (before[r.id] = before[r.id] || []).push(JSON.stringify(ruleToJson(r, i, all)));
+        pairRules(rules, state.loadedRules || []).forEach(function (p, i) {
+            if (p.at < 0) rules[i].draftState = 'new';
+            else if (!p.same) rules[i].draftState = 'edited';
         });
-        var seen = Object.create(null);
-        rules.forEach(function (r, i, all) {
-            var n = seen[r.id] = (seen[r.id] || 0) + 1;
-            var was = before[r.id] ? before[r.id][n - 1] : undefined;
-            if (was === undefined) r.draftState = 'new';
-            else if (was !== JSON.stringify(ruleToJson(r, i, all))) r.draftState = 'edited';
-        });
+    }
+
+    /**
+     * The names of the rules the file gives none, as the next run gives them (AutomaticNames): asked again
+     * whenever the list changes, because one rule's name depends on the others. `automatic` holds the two
+     * names a rule can get, from its file entry (ruleFromJson); a rule without it keeps the name it has.
+     * One whose target cannot be read is called by its place in the list, as AssertionRuleMapper calls it.
+     * Returns `rules`, named in place.
+     */
+    function nameRules(rules) {
+        var names = WIR.automaticNames(rules.map(function (r, i) {
+            if (!r.automatic) return { name: r.id, whole: null };
+            return isPlace(r) ? { name: 'assertions[' + i + ']', whole: r.automatic.whole } : r.automatic;
+        }));
+        rules.forEach(function (r, i) { if (r.automatic) r.id = names[i]; });
+        return rules;
+    }
+
+    /**
+     * The automatic name a new rule gets beside the others, none of which moves for it: what a Save
+     * without a typed name writes, and what a seeded rule is called. `exceptKey` is the row being edited.
+     */
+    function freeName(target, metric, exceptKey) {
+        var list = state.rules.filter(function (r) { return !exceptKey || r.key !== exceptKey; })
+            .map(function (r) { return { name: r.id, whole: null }; });
+        list.push({ name: deriveId(target, metric), whole: deriveId(target, metric, true) });
+        return WIR.automaticNames(list).pop();
+    }
+
+    /* A rule without an id whose target cannot be read is called by its place in the file: no name to put
+       in the form or to call a copy after. */
+    function isPlace(rule) {
+        return !!rule && !!rule.automatic && !!rule.target && rule.target.kind === 'invalid';
     }
 
     /** Re-evaluate every rule as it currently stands, drafts included. */
     function recomputeDraftGate() {
+        nameRules(state.rules);
         var evaluated = evaluateAll(state.rules, buildRun(globalChartData));
         /* Keep the draft markers and the row keys, which the evaluator has no reason to know
            about (withResult copies them already; said here, where a reader looks for it). */
@@ -13715,13 +13810,12 @@ WIR.asserts = (function () {
     /*
      * Every row of the Assertion Rules table is addressed by a KEY this page mints — 'r1', 'r2' —
      * never by its rule's id (client-id-keyed-handlers), as the Server board's rows have been since
-     * R1-2. Java judges two rules under one id: two id-less rules on one sampler and metric both
-     * derive `a-p95`, and each is judged on its own. Keyed by that id, the two rows were one row to
+     * R1-2. Java judges two rules of one written name (an ERROR finding), each on its own. Keyed by that id, the two rows were one row to
      * every button: Disable flipped both, Delete removed both, Duplicate copied the last, Edit
      * opened the last and its Save replaced the last, and the matches toggle opened both.
      *
-     * A key is the page's and never the file's: ruleToJson writes none, draftCount and markDrafts
-     * pair rules by id occurrence and never by key, and no verdict reads one. It lives on the rule
+     * A key is the page's and never the file's: ruleToJson writes none, and no verdict reads one. The
+     * count and the marks pair by it first (pairRules). It lives on the rule
      * object, so it rides every copy (cloneRule, withResult), the draft record and an Undo's
      * capture, and a recompute keeps it.
      */
@@ -13754,20 +13848,14 @@ WIR.asserts = (function () {
     }
 
     /**
-     * Keys for a block that replaced the rules (a document applied, a file opened): the j-th
-     * incoming rule called X takes the key of the j-th rule called X the table has now, so a row
-     * the edit left in place keeps its key — its expanded matches, its focus — and every other is
-     * minted one. Paired by occurrence, as draftCount and markDrafts pair.
+     * Keys for a block that replaced the rules (a document applied, a file opened): a rule that is one
+     * of the table's now (pairRules) takes its key, so a row the edit left in place keeps it: its
+     * expanded matches, its focus. Every other is minted one.
      */
     function keyRulesLike(rules, previous) {
-        var keys = Object.create(null);
-        (previous || []).forEach(function (r) {
-            if (r && r.key) (keys[r.id] = keys[r.id] || []).push(r.key);
-        });
-        var seen = Object.create(null);
-        rules.forEach(function (r) {
-            var n = seen[r.id] = (seen[r.id] || 0) + 1;
-            r.key = keys[r.id] && keys[r.id][n - 1] !== undefined ? keys[r.id][n - 1] : undefined;
+        previous = previous || [];
+        pairRules(rules, previous).forEach(function (p, i) {
+            rules[i].key = p.at >= 0 ? previous[p.at].key : undefined;
         });
         return keyRules(rules);
     }
@@ -13975,7 +14063,11 @@ WIR.asserts = (function () {
         var source = ruleByKey(key);
         if (!source) return;
         var copy = cloneRule(source);
-        copy.id = uniqueId(source.id + '-copy');
+        copy.id = uniqueId((isPlace(source) ? source.automatic.whole : source.id) + '-copy');
+        /* A copy is named, as the Server tab's is: the copy of a rule the file gives no name was written
+           without one, and the next run called it something else than this row. */
+        copy.idDeclared = true;
+        delete copy.automatic;
         copy.draftState = 'new';
         copy.key = newKey();
         state.rules = state.rules.concat([copy]);
@@ -14108,7 +14200,7 @@ WIR.asserts = (function () {
      * the first rule's Save carried the second's unknown keys.
      */
     function loadedEntryFor(rule, index, list) {
-        var positional = /^assertions\[(\d+)\]$/.exec(String(rule.id));
+        var positional = rule.idDeclared === false && /^assertions\[(\d+)\]$/.exec(String(rule.id));
         if (positional) return (docBase().assertions || [])[+positional[1]] || null;
         var entries = loadedEntriesById()[rule.id];
         if (!entries) return null;
@@ -14148,12 +14240,12 @@ WIR.asserts = (function () {
         var loaded = docBase().assertions || [];
         if (entriesCache.list !== loaded || entriesCache.length !== loaded.length) {
             var byId = Object.create(null);
-            loaded.forEach(function (a, i) {
-                if (!a || typeof a !== 'object') return;
+            var entries = loaded.filter(function (a) { return a && typeof a === 'object'; });
+            /* Read only where the name is not written: ruleFromJson costs more than the name. */
+            nameRules(entries.map(function (a) {
                 var written = writtenRuleId(a);
-                var id = written !== '' ? written : ruleFromJson(a, i).id;
-                (byId[id] = byId[id] || []).push(a);
-            });
+                return written !== '' ? { id: written } : ruleFromJson(a, loaded.indexOf(a));
+            })).forEach(function (r, i) { (byId[r.id] = byId[r.id] || []).push(entries[i]); });
             entriesCache = { list: loaded, length: loaded.length, byId: byId };
         }
         return entriesCache.byId;
@@ -14235,6 +14327,10 @@ WIR.asserts = (function () {
         /* Only when there is one, so a readable rule's object, draft snapshot and comparison are
            what they were. */
         if (Object.keys(unreadable).length) rule.unreadable = unreadable;
+        /* The two names Java can give it (nameRules), made of the metric as the file writes it. */
+        if (written === '') {
+            rule.automatic = { name: id, whole: deriveId(target, metricName, true) };
+        }
         return withDeclaredEntry(rule, entry);
     }
 
@@ -14282,6 +14378,29 @@ WIR.asserts = (function () {
             }
         });
         return rules;
+    }
+
+    /** Java's rules, each unnamed one given the two names it can get: the payload ships the one it got. */
+    function withAutomaticNames(rules) {
+        rules.forEach(function (rule, i, all) {
+            var entry = rule.idDeclared === false ? loadedEntryFor(rule, i, all) : null;
+            if (entry) rule.automatic = ruleFromJson(entry, i).automatic;
+        });
+        return rules;
+    }
+
+    /**
+     * A stored draft's rules, each without an id given the two names it can get, and named. A record of
+     * the version before names were unique has none, and two of its rules may share one name.
+     */
+    function withTheirNames(rules) {
+        if (!Array.isArray(rules)) return rules;
+        rules.forEach(function (rule, i, all) {
+            if (rule && typeof rule === 'object' && rule.target && rule.idDeclared === false && !rule.automatic) {
+                rule.automatic = ruleFromJson(ruleToJson(rule, i, all), i).automatic;
+            }
+        });
+        return nameRules(rules);
     }
 
     /**
@@ -14391,9 +14510,10 @@ WIR.asserts = (function () {
         return rules;
     }
 
-    /* The id a file entry WROTE, trimmed, '' when none — a number by its value, as Java reads it. */
+    /* The id a file entry WROTE, trimmed as Java trims it (the browser's own trim takes a hard space too), '' when none —
+       a number by its value, as Java reads it. */
     function writtenRuleId(entry) {
-        return entry.id === undefined || entry.id === null ? '' : String(WIR.javaText.text(entry.id)).trim();
+        return entry.id === undefined || entry.id === null ? '' : javaStringTrim(String(WIR.javaText.text(entry.id)));
     }
 
     /* String.trim: everything at or below U+0020, from both ends. */
@@ -14793,7 +14913,7 @@ WIR.asserts = (function () {
                so a rule with none has none — see withCarriedKeys for a record without it. */
             return { rules: state.rules.map(withoutResults), testNotes: liveNotes(), keysCarried: true };
         },
-        restore: function (saved) {
+        restore: function (saved, sameFile) {
             /* The guard is HERE, not in the assembler. As a whole-record check it rejected any
                record carrying no `rules` array — which, with one record for two authors, would
                silently drop a server-only draft on every reload. */
@@ -14802,11 +14922,19 @@ WIR.asserts = (function () {
                wrote: an older record's rules do not (withCarriedBands, withCarriedKeys). Each under
                the row key it was saved with, so an Undo puts a row back where it was — and one with
                none (a record written before rows had keys) or a key another rule holds is minted
-               its own (keyRules). */
+               its own (keyRules). Rows count through the file, so the row keys of a record written
+               against another file name other rules here: such a draft is paired with this file by
+               what its rules say, and marked against it. */
             var over = state.rules;
-            state.rules = withCarriedBands(saved.rules, over);
+            state.rules = withCarriedBands(withTheirNames(saved.rules), over);
             if (saved.keysCarried !== true) state.rules = withCarriedKeys(state.rules, over);
-            state.rules = keyRules(state.rules);
+            if (sameFile) {
+                keyRules(state.rules);
+            } else {
+                state.rules.forEach(function (r) { delete r.key; delete r.draftState; });
+                keyRulesLike(state.rules, state.loadedRules);
+                markDrafts(state.rules);
+            }
             if (saved.testNotes !== undefined) {
                 var textarea = document.getElementById('notesTextarea');
                 if (textarea) textarea.value = saved.testNotes;
@@ -14854,7 +14982,7 @@ WIR.asserts = (function () {
             if (legacyProblem) return legacyProblem;
             /* With the legacy loadValidity block migrated in, as the run reads the same file. */
             var entries = migrateLoadValidity(doc);
-            var rules = entries.map(ruleFromJson);
+            var rules = nameRules(entries.map(ruleFromJson));
             /* Whether the block changed — asked HERE, before the document is adopted, of what this
                slice would write now (N1). ruleToJson used to carry a rule's unknown keys through from
                the adopted document, so asked after the adopt, a retired `"observe": true` typed into
@@ -14870,8 +14998,8 @@ WIR.asserts = (function () {
                    marked against the file (N5) and judged here, never by whichever caller remembers.
                    Nothing is rendered or persisted: that is the caller's. */
                 if (!unchanged) {
-                    markDrafts(rules);
                     state.rules = keyRulesLike(rules, state.rules);
+                    markDrafts(state.rules);
                     recomputeDraftGate();
                 }
                 var textarea = document.getElementById('notesTextarea');
@@ -15105,7 +15233,7 @@ WIR.asserts = (function () {
         var unit = metricUnit(e.metric);
 
         var rule = {
-            id: e.id.trim() || deriveId(target, e.metric),
+            id: javaStringTrim(e.id) || freeName(target, e.metric, e.editingKey),
             description: e.description.trim(),
             target: target,
             metric: e.metric,
@@ -15151,8 +15279,9 @@ WIR.asserts = (function () {
        what the editor shows, what ruleFromJson names an id-less rule, and what the engine judges
        it under are one id. Java's String.replace replaces EVERY occurrence, so 'regex:' and '.'
        are removed with split/join; an empty `samplers` slugs as 'group', and a missing metric
-       (null, not '') as 'metric'. */
-    function deriveId(target, metric) {
+       (null, not '') as 'metric'. With `whole` it is AssertionRule.wholeName: every segment of the
+       target, cut only where a name gets too long to read. */
+    function deriveId(target, metric, whole) {
         var samplers = target.samplers || [];
         var base = target.kind === 'overall' ? 'run'
             : target.kind === 'match' ? String(target.match || '').split('regex:').join('')
@@ -15161,8 +15290,10 @@ WIR.asserts = (function () {
             : target.sampler || '';
         var parts = String(base).toLowerCase().replace(/[^a-z0-9]+/g, '-')
             .split('-').filter(Boolean);
-        if (parts.length > 3) parts = parts.slice(-3);
-        var slug = parts.join('-').slice(0, 28) || 'rule';
+        if (parts.length > 3 && !whole) parts = parts.slice(-3);
+        var slug = whole ? parts.join('-').slice(0, WIR.automaticNames.WHOLE_LENGTH).replace(/-+$/, '')
+            : parts.join('-').slice(0, 28);
+        slug = slug || 'rule';
         return slug + '-' + (metric === null || metric === undefined
             ? 'metric' : String(metric).split('.').join(''));
     }
@@ -15200,8 +15331,9 @@ WIR.asserts = (function () {
             return 'Add a warn or fail band — without one the rule can never decide anything.';
         }
 
+        /* Against the names the file writes: an automatic one makes way for a written one (nameRules). */
         var duplicate = state.rules.some(function (r) {
-            return r.id === rule.id && r.id !== editor.editingId;
+            return r.id === rule.id && r.id !== editor.editingId && !r.automatic;
         });
         if (duplicate) {
             return 'Rule id "' + rule.id + '" is already used. Ids name JUnit testcases, so ' +
@@ -15291,7 +15423,7 @@ WIR.asserts = (function () {
             /* The keys the form has no field for (CN24), which ride every Save — a rename included —
                and a retired one keeps the form refusing until its Remove is pressed (dropKey). */
             extra: rule && rule.extra ? WIR.javaText.jacksonCopy(rule.extra) : {},
-            id: (rule && rule.id) || '',
+            id: (rule && !isPlace(rule) && rule.id) || '',
             description: (rule && rule.description) || '',
             enabled: !rule || rule.enabled !== false
         };
@@ -15380,7 +15512,7 @@ WIR.asserts = (function () {
            pattern is typed. An attribute change does not disturb the field's own value. */
         var idField = document.getElementById('editorId');
         if (idField) {
-            idField.setAttribute('placeholder', deriveId(rule.target, editor.metric) + ' (auto)');
+            idField.setAttribute('placeholder', freeName(rule.target, editor.metric, editor.editingKey) + ' (auto)');
         }
     }
 
@@ -16007,7 +16139,7 @@ WIR.asserts = (function () {
         return section('Details',
             '<div class="wir-meta-grid">' +
             '<label>Rule id<input type="text" class="wir-input" id="editorId" value="' +
-            esc(editor.id) + '" placeholder="' + esc(deriveId(editorRule().target, editor.metric)) +
+            esc(editor.id) + '" placeholder="' + esc(freeName(editorRule().target, editor.metric, editor.editingKey)) +
             ' (auto)" oninput="WIR.asserts.setField(\'id\', this.value)"></label>' +
             '<label>Description<input type="text" class="wir-input" id="editorDescription" ' +
             'value="' + esc(editor.description) + '" ' +
@@ -16442,7 +16574,7 @@ WIR.asserts = (function () {
      *
      * <p>The gap this closes: every assertable cell carried an identical ⊕ whether or not that
      * sampler and metric were already gated, so the likeliest mistake in the whole feature was
-     * seeding a second rule for something already covered — and uniqueId names it
+     * seeding a second rule for something already covered — and freeName names it
      * `fast-api-p95-2` without a word, producing two rules and two JUnit testcases for one
      * intention.
      *
@@ -16927,7 +17059,7 @@ WIR.asserts = (function () {
             if (m.name === metric) unit = m.unit;
         });
         return {
-            id: uniqueId(deriveId(target, metric)),
+            id: freeName(target, metric),
             description: 'Generated from this run',
             target: target,
             metric: metric,
@@ -16944,7 +17076,8 @@ WIR.asserts = (function () {
     function applyWizard() {
         var created = wizardRules();
         created.forEach(function (rule) {
-            rule.id = uniqueId(rule.id);
+            /* Again, because the rules before it are in the list now. */
+            rule.id = freeName(rule.target, rule.metric);
             rule.key = newKey();
             state.rules = state.rules.concat([rule]);
         });
@@ -17857,7 +17990,7 @@ WIR.asserts = (function () {
                    its graphic elements by id — without it the warn handle would replace the fail
                    handle rather than sit beside it. The rule is named by its row KEY (rowKeys),
                    as the Server tab's handles name theirs: by id, two rules judged under one
-                   (two id-less run-mean rules) drew one handle between them. */
+                   (`run-mean` written twice) drew one handle between them. */
                 id: 'wir-handle-' + entry.rule.key + '-' + entry.kind,
                 /* The anchor (`position`) is the band's own pixel — what a drag reads and what
                    _handleValue converts back — and only the drawn rect moves (layoutHandles). */
@@ -18255,7 +18388,8 @@ WIR.asserts = (function () {
                does not ship (CN24), so the baseline and the build write the same file and an
                unedited page is no change. Each loaded rule a row key of its own, which its working
                copy shares: a Discard puts every row back under the key it had (rowKeys). */
-            state.loadedRules = keyRules(withDeclaredKeys(withDeclaredBands(((data && data.assertions) || []).map(cloneRule))));
+            state.loadedRules = keyRules(withAutomaticNames(withDeclaredKeys(withDeclaredBands(
+                ((data && data.assertions) || []).map(cloneRule)))));
             state.rules = state.loadedRules.map(cloneRule);
             state.findings = (data && data.assertFindings) || [];
             /* Recomputed lazily by baselineText(), and cleared here rather than there: a second
@@ -18399,8 +18533,10 @@ WIR.asserts = (function () {
             };
         },
         /* The mark the findings list puts on one of the build's findings — 'fixed', 'edited',
-           'gone' or null — against the run, as renderFindings asks it (asserts-findings.test.js). */
-        _findingMark: function (f) { return findingMark(f, buildRun(globalChartData)); },
+           'moved', 'gone' or null — against the run, as renderFindings asks it (asserts-findings.test.js). */
+        _findingMark: function (f) {
+            return findingMark(f, buildRun(globalChartData), pairRules(state.rules, state.loadedRules || []));
+        },
 
         open: function () {
             switchTab('asserts');
@@ -18731,6 +18867,8 @@ WIR.asserts = (function () {
         rerender: render,
 
         _ruleFromJson: ruleFromJson,
+        /* A whole list, as the mapper reads it: an unnamed rule's name depends on the others. */
+        _rulesFromJson: function (entries) { return nameRules(entries.map(ruleFromJson)); },
         /* LoadValidityMigration's twin — the parity vectors' migrationCases drive it. */
         _migrateLoadValidity: migrateLoadValidity,
         _bandFromJson: bandFromJson,
@@ -18933,8 +19071,8 @@ WIR.serverKpis = (function () {
 
     /*
      * Every board row, and every handler on it, is keyed by a KEY the page mints — never by the
-     * KPI's id. Java accepts two KPIs with one id (written twice, or derived twice from one
-     * query: two id-less KPIs on `cpu` are both `prom-cpu`) and judges each on its own. Keyed by
+     * KPI's id. Java judges two KPIs of one written id each on its own, beside an ERROR finding, and an
+     * automatic name moves to the next KPI when the one before it goes (nameKpis). Keyed by
      * id, the board kept one verdict for both rows, Edit opened the first and Save replaced the
      * last, Delete removed every KPI with that id, and the baked verdict of a deleted KPI was
      * shown under another one that took its name (R1-2, R2-2, R3-8, R1-13).
@@ -18989,8 +19127,9 @@ WIR.serverKpis = (function () {
      * the shipped file's — so a key the board holds under another id than it shipped with, a row
      * renamed in the editor, answers to its board id first. Offered under its shipped id in the same
      * sweep, it went to a new assert written with the old id ahead of the renamed row (review D).
-     * Equal text implies an equal id (a declared id is in the text; a derived one comes from the
-     * component and the metric or query, which are too), so the id-keyed readers are unaffected.
+     * Equal text implies an equal id where the file writes one. A derived one also depends on the
+     * asserts before it (AutomaticNames), so an assert that lost a namesake keeps its row here, by its
+     * text, under its new name.
      *
      * <p>What is left: two same-id asserts that one apply leaves on ONE component and changes both of
      * — one deleted and the other retuned, both retuned and reordered, or one moved onto the other's
@@ -23231,22 +23370,44 @@ WIR.serverKpis = (function () {
     }
 
     /* ServerKpi.deriveId: a catalogue assert is component-metric; a custom one is named after its
-       component (the collection source while it names none, or the old implicit gate) and query. */
-    function deriveKpiId(source, query, gate, metric) {
+       component (the collection source while it names none, or the old implicit gate) and query, with
+       more of the query in it where `whole` asks for it (ServerKpi.wholeName). */
+    function deriveKpiId(source, query, gate, metric, whole) {
         if (metric !== null && metric !== undefined) {
             return (gate === null || gate === undefined ? 'component' : kpiSlug(gate)) + '-' + kpiSlug(metric);
         }
         var s = gate !== null && gate !== undefined && gate !== 'server' ? kpiSlug(gate)
             : source === null ? 'source' : kpiSlug(source);
         var q = query === null ? 'query' : kpiSlug(query);
-        if (q.length > 40) q = q.substring(0, 40).replace(/-+$/, '');
+        var length = whole ? WIR.automaticNames.WHOLE_LENGTH : 40;
+        if (q.length > length) q = q.substring(0, length).replace(/-+$/, '');
         return s + '-' + q;
     }
 
+    /** The name of each of `kpis`, as the next run gives them (ServerMetricsMapper.map, AutomaticNames). */
+    function namesOf(kpis) {
+        return WIR.automaticNames(kpis.map(function (k) {
+            var name = function (whole) {
+                return deriveKpiId(k.source, k.query === '' ? null : k.query, k.component, k.metric, whole);
+            };
+            return k.idDeclared === false ? { name: name(false), whole: name(true) } : { name: k.id, whole: null };
+        }));
+    }
+
     /**
-     * ServerMetricsMapper.sharedIds: a WARNING for every id two or more asserts are judged under,
-     * in the order each id first appears (R2-2, R3-8). Lenient, as Java is: both are still judged,
-     * on their own rows; what cannot be told apart is the name the CI/CD JSON and JUnit print.
+     * `kpis`, each one the file gives no name named in place: asked again whenever the list changes,
+     * because one assert's name depends on the others.
+     */
+    function nameKpis(kpis) {
+        var names = namesOf(kpis);
+        kpis.forEach(function (k, i) { k.id = names[i]; });
+        return kpis;
+    }
+
+    /**
+     * ServerMetricsMapper.sharedIds: an ERROR for every id written on two or more asserts, in the
+     * order each id first appears (R2-2, R3-8, Decision 20). Both are still judged, on their own
+     * rows; what cannot be told apart is the name the CI/CD JSON and JUnit print.
      */
     function duplicateIdFindings(kpis) {
         var counts = Object.create(null);
@@ -23259,14 +23420,14 @@ WIR.serverKpis = (function () {
             counts[k.id]++;
         });
         return order.filter(function (id) { return counts[id] > 1; }).map(function (id) {
-            return { severity: 'warning', ruleId: id, message: sharedIdText(id, counts[id]) };
+            return { severity: 'error', ruleId: id, message: sharedIdText(id, counts[id]) };
         });
     }
 
     function sharedIdText(id, count) {
-        return count + " server asserts are judged under the id '" + id + "', so the CI/CD JSON, the "
-            + 'JUnit report and every finding name them alike and cannot tell them apart. Give each its '
-            + 'own "id" (an assert written without one is named after its component and its metric or query)';
+        return count + " server asserts have the id '" + id + "', so the CI/CD JSON, the JUnit report "
+            + 'and every finding name them alike and cannot tell them apart. Give each its own "id", '
+            + 'or leave it out: an assert without one gets a name of its own';
     }
 
     /* The two names a component id may not take: the JUnit report has already spent them. */
@@ -24007,13 +24168,13 @@ WIR.serverKpis = (function () {
         /* `asserts`, the file's key since D25. A leftover `kpis` is never read as the list — the
            mapper refuses it at block level (blockProblems), and reading it here would judge on the
            page what the next run refuses to judge at all. */
-        return (b.asserts || []).map(function (written) {
+        return nameKpis((b.asserts || []).map(function (written) {
             var k = WIR.javaText.jacksonCopy(written);
             var kpi = kpiFromJson(k, components, blockLoad);
             kpi.declared = k;
             kpi.base = JSON.stringify(canonicalJson(kpi));
             return kpi;
-        });
+        }));
     }
 
     /* ---- refusing a KPI outright (KpiUsability.refusal) ---------------------- */
@@ -25391,6 +25552,13 @@ WIR.serverKpis = (function () {
         return state.declaredKpis.some(function (k) { return k.key !== exceptKey && k.id === id; });
     }
 
+    /** True when the file writes this id on a KPI other than the one under `exceptKey`. */
+    function idWritten(id, exceptKey) {
+        return state.declaredKpis.some(function (k) {
+            return k.key !== exceptKey && k.id === id && k.idDeclared !== false;
+        });
+    }
+
     /** The KPI the form currently describes, parsed through the production parser. */
     function editorKpi() {
         var e = editor;
@@ -25450,7 +25618,19 @@ WIR.serverKpis = (function () {
             condition[e.loadOp] = numberOrText(javaTrim(e.loadValue));
             json.requiresLoad = condition;
         }
-        return kpiFromJson(json, declaredComponents());
+        var kpi = kpiFromJson(json, declaredComponents());
+        /* With the Id field empty: the name a Save gives it in this list, which the placeholder shows. */
+        if (!kpi.idDeclared) {
+            var at = -1;
+            var list = state.declaredKpis.map(function (k, i) {
+                if (k.key !== e.editingKey) return k;
+                at = i;
+                return kpi;
+            });
+            if (at < 0) at = list.push(kpi) - 1;
+            kpi.id = namesOf(list)[at];
+        }
+        return kpi;
     }
 
     /** The reducer kind and across a catalogue metric brings, or null. */
@@ -25505,16 +25685,14 @@ WIR.serverKpis = (function () {
         /* An empty Id is no refusal (SF27): Java derives the id of an assert the file leaves
            unnamed (ServerKpi.deriveId — component and metric, or component and query), kpiFromJson
            derives the same one, and the field shows it as its placeholder. The editor alone used to
-           demand one, while + metric and Generate wrote id-less asserts all along. A derived id
-           another assert already has is still refused, below. */
-        /* Only an id this edit INTRODUCES is refused. Java accepts two KPIs with one id, so a
-           file may already carry them, and refusing every Save on either would make a band on a
-           duplicate impossible to retune without renaming it first. */
-        if (kpi.id !== editor.originalId && idTaken(kpi.id, editor.editingKey)) {
-            return kpi.idDeclared
-                ? 'Another server assert already has that id.'
-                : "Another server assert is already called '" + kpi.id + "', the id this one would be given — "
-                    + 'give it an id.';
+           demand one, while + metric and Generate wrote id-less asserts all along. A derived id is
+           never one another assert has (nameKpis). */
+        /* Only an id this edit WRITES is refused, and only when the file writes it already: an assert
+           without one makes way. A file may carry one id twice (an ERROR finding, both judged), and
+           refusing every Save on either would make a band on a duplicate impossible to retune without
+           renaming it first. */
+        if (kpi.idDeclared && kpi.id !== editor.originalId && idWritten(kpi.id, editor.editingKey)) {
+            return 'Another server assert already has that id.';
         }
         return saveRefusal(kpi);
     }
@@ -26384,7 +26562,7 @@ WIR.serverKpis = (function () {
 
     /** Adopt the edited set, persist it, and re-render everything that reads it. */
     function commit(kpis) {
-        state.declaredKpis = kpis;
+        state.declaredKpis = nameKpis(kpis);
         /* The persist withdraws any Undo still offered (F5) — the empty-component toast's included,
            whose Undo would take the component and this assert with it (SF44). */
         WIR.document.persist();
@@ -28600,7 +28778,7 @@ WIR.serverKpis = (function () {
             var n = 2;
             while (idTaken(source.id + '-' + n, null)) n++;
             copy.id = source.id + '-' + n;
-            copy.idDeclared = true;                // a copy is named: two derived ids would collide
+            copy.idDeclared = true;                // a copy is named, so its name shows whose copy it is
             copy.key = newKey();
             /* A new KPI, written in this build's own shape. Its unknown keys (`extra`) come with it. */
             copy.declared = null;
@@ -28620,8 +28798,8 @@ WIR.serverKpis = (function () {
             commit(next);
         },
 
-        /* One row. By id, Delete removed every KPI sharing the id — both of two id-less KPIs on
-           one query — and the pill counted one change. */
+        /* One row. By id, Delete removed every KPI sharing the id — both of two KPIs of one
+           written id — and the pill counted one change. */
         remove: function (key) {
             /* Instant, as before, but no longer final (U2): the whole document is captured first,
                so the Undo puts the row back with its key, its baked verdict and every other
@@ -28869,7 +29047,7 @@ WIR.serverKpis = (function () {
         componentProblems: componentProblems,
         setCatalogue: setCatalogue,
         catalogueType: catalogueType,
-        /** The shared-id WARNINGs a set of parsed asserts raises — the vectors' documentCases. */
+        /** The ERRORs about an id written twice that a set of parsed asserts raises — the vectors' documentCases. */
         duplicateIdFindings: duplicateIdFindings,
         /** Every finding a block raises, in Java's phases (SF18) — the vectors' documentCases' `findings`. */
         documentFindings: documentFindings,

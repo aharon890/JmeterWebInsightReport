@@ -345,7 +345,7 @@ test.describe('Sampler badges', () => {
  *
  * Every assertable cell carried an identical ⊕ whether or not that sampler and metric already
  * had a rule, so the likeliest mistake in the feature was seeding a second rule for something
- * already covered — and uniqueId names it `fast-api-p95-2` without a word, producing two rules
+ * already covered — and freeName names it `fast-api-p95-2` without a word, producing two rules
  * and two JUnit testcases for one intention. The inverse is worth as much: with the verdict on
  * the cell, the table stops being a list of numbers and becomes a map of what is gated.
  */

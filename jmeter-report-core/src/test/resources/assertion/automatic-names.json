@@ -1,0 +1,809 @@
+{
+ "_comment": [
+  "The names Web Insight Report gives to rules written without one: never the same twice in one file (Decision 20).",
+  "One file for both sides: AutomaticNamesTest reads it through the mappers of the run, automatic-names.test.js through the page's parsers.",
+  "`names` are the names the rules are judged under, in the file's order, written ones included. `rules` cases hold the rule alone:",
+  "each entry is a written name (`whole` null), or the short and the whole automatic name of a rule without one."
+ ],
+ "rules": [
+  {
+   "name": "a rule keeps its short name, though a rule before it could use it as its whole one",
+   "rules": [
+    {
+     "name": "x",
+     "whole": "x"
+    },
+    {
+     "name": "x",
+     "whole": "y-x"
+    },
+    {
+     "name": "y-x",
+     "whole": "y-x"
+    }
+   ],
+   "names": [
+    "x",
+    "x-2",
+    "y-x"
+   ]
+  },
+  {
+   "name": "a rule keeps its short name, though a rule before it could use it as its number",
+   "rules": [
+    {
+     "name": "x",
+     "whole": "x"
+    },
+    {
+     "name": "x",
+     "whole": "x"
+    },
+    {
+     "name": "x-2",
+     "whole": "x-2"
+    }
+   ],
+   "names": [
+    "x",
+    "x-3",
+    "x-2"
+   ]
+  },
+  {
+   "name": "a written name stands, also twice, and no automatic one takes it",
+   "rules": [
+    {
+     "name": "x",
+     "whole": "x"
+    },
+    {
+     "name": "x",
+     "whole": null
+    },
+    {
+     "name": "x",
+     "whole": null
+    }
+   ],
+   "names": [
+    "x-2",
+    "x",
+    "x"
+   ]
+  },
+  {
+   "name": "no rules",
+   "rules": [],
+   "names": []
+  }
+ ],
+ "client": [
+  {
+   "name": "one path, two methods: the first keeps the short name, the second is named after its whole request",
+   "assertions": [
+    {
+     "target": {
+      "sampler": "GET /api/v1/orders"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "sampler": "POST /api/v1/orders"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    }
+   ],
+   "names": [
+    "api-v1-orders-p95",
+    "post-api-v1-orders-p95"
+   ]
+  },
+  {
+   "name": "three limits on one request: numbers, because the whole request is the first one's name too",
+   "assertions": [
+    {
+     "target": {
+      "sampler": "Checkout"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "sampler": "Checkout"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "sampler": "Checkout"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    }
+   ],
+   "names": [
+    "checkout-p95",
+    "checkout-p95-2",
+    "checkout-p95-3"
+   ]
+  },
+  {
+   "name": "two limits on the second method: its whole name once, then a number after the short name",
+   "assertions": [
+    {
+     "target": {
+      "sampler": "GET /api/v1/orders"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "sampler": "POST /api/v1/orders"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "sampler": "POST /api/v1/orders"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    }
+   ],
+   "names": [
+    "api-v1-orders-p95",
+    "post-api-v1-orders-p95",
+    "api-v1-orders-p95-2"
+   ]
+  },
+  {
+   "name": "a written name is not given to a rule before it or after it",
+   "assertions": [
+    {
+     "target": {
+      "sampler": "GET /api/v1/orders"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "id": "api-v1-orders-p95",
+     "target": {
+      "sampler": "Login"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "sampler": "POST /api/v1/orders"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    }
+   ],
+   "names": [
+    "get-api-v1-orders-p95",
+    "api-v1-orders-p95",
+    "post-api-v1-orders-p95"
+   ]
+  },
+  {
+   "name": "a number that is written already is left out",
+   "assertions": [
+    {
+     "id": "checkout-p95-2",
+     "target": {
+      "sampler": "A"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "sampler": "Checkout"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "sampler": "Checkout"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "id": " checkout-p95-3 ",
+     "target": {
+      "sampler": "B"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    }
+   ],
+   "names": [
+    "checkout-p95-2",
+    "checkout-p95",
+    "checkout-p95-4",
+    "checkout-p95-3"
+   ]
+  },
+  {
+   "name": "two measures of one request have two names already",
+   "assertions": [
+    {
+     "target": {
+      "sampler": "Checkout"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "sampler": "Checkout"
+     },
+     "metric": "errorRate",
+     "fail": {
+      "gt": 1
+     }
+    }
+   ],
+   "names": [
+    "checkout-p95",
+    "checkout-errorRate"
+   ]
+  },
+  {
+   "name": "the metric is named as the file writes it",
+   "assertions": [
+    {
+     "target": {
+      "sampler": "A"
+     },
+     "metric": "P95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "sampler": "A"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "sampler": "A"
+     },
+     "metric": "P95",
+     "fail": {
+      "gt": 1
+     }
+    }
+   ],
+   "names": [
+    "a-P95",
+    "a-p95",
+    "a-P95-2"
+   ]
+  },
+  {
+   "name": "the whole run twice",
+   "assertions": [
+    {
+     "target": {
+      "scope": "overall"
+     },
+     "metric": "throughput",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "scope": "overall"
+     },
+     "metric": "throughput",
+     "fail": {
+      "gt": 1
+     }
+    }
+   ],
+   "names": [
+    "run-throughput",
+    "run-throughput-2"
+   ]
+  },
+  {
+   "name": "patterns and groups of requests",
+   "assertions": [
+    {
+     "target": {
+      "match": "regex:GET /api/v1/.*"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "match": "GET /api/v1/*"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "samplers": [
+       "A",
+       "B"
+      ]
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "samplers": [
+       "A",
+       "B"
+      ]
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "match": "*"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "match": "*",
+      "exclude": [
+       "A"
+      ]
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    }
+   ],
+   "names": [
+    "get-api-v1-p95",
+    "get-api-v1-p95-2",
+    "a-b-p95",
+    "a-b-p95-2",
+    "rule-p95",
+    "rule-p95-2"
+   ]
+  },
+  {
+   "name": "the short name ends after 28 characters, the whole one does not",
+   "assertions": [
+    {
+     "target": {
+      "sampler": "CheckoutOfTheWholeBasketWithVouchersA"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "sampler": "CheckoutOfTheWholeBasketWithVouchersB"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    }
+   ],
+   "names": [
+    "checkoutofthewholebasketwith-p95",
+    "checkoutofthewholebasketwithvouchersb-p95"
+   ]
+  },
+  {
+   "name": "the whole request ends after 80 characters, without a dash, then numbers follow",
+   "assertions": [
+    {
+     "target": {
+      "sampler": "GET https://shop.example.com/products-and-offers/products-and-offers/products-and-offers/products-and-offers/products-and-offers/products-and-offers/a/v1/orders/one"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "sampler": "GET https://shop.example.com/products-and-offers/products-and-offers/products-and-offers/products-and-offers/products-and-offers/products-and-offers/b/v1/orders/one"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "sampler": "GET https://shop.example.com/products-and-offers/products-and-offers/products-and-offers/products-and-offers/products-and-offers/products-and-offers/c/v1/orders/one"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    }
+   ],
+   "names": [
+    "v1-orders-one-p95",
+    "get-https-shop-example-com-products-and-offers-products-and-offers-products-and-p95",
+    "v1-orders-one-p95-2"
+   ]
+  },
+  {
+   "name": "a target nobody can read is named after its place in the file",
+   "assertions": [
+    {
+     "target": {},
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {},
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "sampler": "Checkout"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    }
+   ],
+   "names": [
+    "assertions[0]",
+    "assertions[1]",
+    "checkout-p95"
+   ]
+  },
+  {
+   "name": "a rule that cannot be read is called by its place, and gives way to a rule that has that id",
+   "assertions": [
+    {
+     "target": {
+      "nothing": 1
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "id": "assertions[0]",
+     "target": {
+      "sampler": "GET /checkout"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    }
+   ],
+   "names": [
+    "invalid-target-p95",
+    "assertions[0]"
+   ]
+  },
+  {
+   "name": "a hard space at the end of an id, as copied from a web page, stays",
+   "assertions": [
+    {
+     "id": " checkout\u00a0",
+     "target": {
+      "sampler": "GET /checkout"
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    }
+   ],
+   "names": [
+    "checkout\u00a0"
+   ]
+  },
+  {
+   "name": "a null in the list of requests is in no name",
+   "assertions": [
+    {
+     "target": {
+      "samplers": [
+       "Login",
+       null,
+       "Pay"
+      ]
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    },
+    {
+     "target": {
+      "samplers": [
+       null
+      ]
+     },
+     "metric": "p95",
+     "fail": {
+      "gt": 1
+     }
+    }
+   ],
+   "names": [
+    "login-pay-p95",
+    "rule-p95"
+   ]
+  }
+ ],
+ "server": [
+  {
+   "name": "one catalogue metric twice: a number, because the name holds everything already",
+   "serverMetrics": {
+    "components": {
+     "orders-db": {
+      "type": "postgres"
+     }
+    },
+    "asserts": [
+     {
+      "component": "orders-db",
+      "metric": "connections-used-pct",
+      "fail": {
+       "gt": 1
+      }
+     },
+     {
+      "component": "orders-db",
+      "metric": "connections-used-pct",
+      "fail": {
+       "gt": 1
+      }
+     }
+    ]
+   },
+   "names": [
+    "orders-db-connections-used-pct",
+    "orders-db-connections-used-pct-2"
+   ]
+  },
+  {
+   "name": "two queries that differ after 40 characters: the second is named after more of its query",
+   "serverMetrics": {
+    "components": {
+     "c": {
+      "type": "custom"
+     }
+    },
+    "asserts": [
+     {
+      "component": "c",
+      "query": "sum(rate(http_requests_total{service=\"orders\",status=\"500\"}[1m]))",
+      "reduce": {
+       "kind": "max"
+      },
+      "fail": {
+       "gt": 1
+      }
+     },
+     {
+      "component": "c",
+      "query": "sum(rate(http_requests_total{service=\"orders\",status=\"404\"}[1m]))",
+      "reduce": {
+       "kind": "max"
+      },
+      "fail": {
+       "gt": 1
+      }
+     }
+    ]
+   },
+   "names": [
+    "c-sum-rate-http-requests-total-service-ord",
+    "c-sum-rate-http-requests-total-service-orders-status-404-1m"
+   ]
+  },
+  {
+   "name": "one query, two limits, and a written name that is left alone",
+   "serverMetrics": {
+    "components": {
+     "c": {
+      "type": "custom"
+     }
+    },
+    "asserts": [
+     {
+      "component": "c",
+      "query": "lag",
+      "reduce": {
+       "kind": "max"
+      },
+      "fail": {
+       "gt": 1
+      }
+     },
+     {
+      "component": "c",
+      "query": "cpu",
+      "reduce": {
+       "kind": "max"
+      },
+      "fail": {
+       "gt": 1
+      },
+      "id": "c-lag-2"
+     },
+     {
+      "component": "c",
+      "query": "lag",
+      "reduce": {
+       "kind": "max"
+      },
+      "fail": {
+       "gt": 1
+      },
+      "across": "avg"
+     }
+    ]
+   },
+   "names": [
+    "c-lag",
+    "c-lag-2",
+    "c-lag-3"
+   ]
+  },
+  {
+   "name": "one query on two components has two names already",
+   "serverMetrics": {
+    "components": {
+     "c": {
+      "type": "custom"
+     },
+     "d": {
+      "type": "custom"
+     }
+    },
+    "asserts": [
+     {
+      "component": "c",
+      "query": "lag",
+      "reduce": {
+       "kind": "max"
+      },
+      "fail": {
+       "gt": 1
+      }
+     },
+     {
+      "component": "d",
+      "query": "lag",
+      "reduce": {
+       "kind": "max"
+      },
+      "fail": {
+       "gt": 1
+      }
+     }
+    ]
+   },
+   "names": [
+    "c-lag",
+    "d-lag"
+   ]
+  },
+  {
+   "name": "a component and a query that spell another pair",
+   "serverMetrics": {
+    "components": {
+     "a-b": {
+      "type": "custom"
+     },
+     "a": {
+      "type": "custom"
+     }
+    },
+    "asserts": [
+     {
+      "component": "a-b",
+      "query": "c",
+      "reduce": {
+       "kind": "max"
+      },
+      "fail": {
+       "gt": 1
+      }
+     },
+     {
+      "component": "a",
+      "query": "b_c",
+      "reduce": {
+       "kind": "max"
+      },
+      "fail": {
+       "gt": 1
+      }
+     }
+    ]
+   },
+   "names": [
+    "a-b-c",
+    "a-b-c-2"
+   ]
+  }
+ ]
+}
