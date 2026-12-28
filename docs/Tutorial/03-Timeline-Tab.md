@@ -79,7 +79,7 @@ The time-series charts support these interactions:
 
 | Interaction | How | Effect |
 |-------------|-----|--------|
-| **Hover tooltip** | Mouse over data point | Shows exact values at that time; a request with no sample in it is left out |
+| **Hover tooltip** | Mouse over data point | Shows exact values at that time; a request with no sample in it is left out. A list too long for the chart scrolls: move the mouse into the box and turn the wheel |
 | **Zoom** | Mouse wheel over the chart | Zooms the time axis |
 | **Pan** | Click-drag while zoomed | Scrolls the zoomed view |
 | **Time range slider** | Drag handles at bottom | Adjusts visible time range |

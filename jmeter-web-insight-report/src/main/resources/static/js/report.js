@@ -712,8 +712,36 @@ function withPlainTooltips(option) {
     var tips = option && option.tooltip;
     (Array.isArray(tips) ? tips : (tips ? [tips] : [])).forEach(function (t) {
         if (t && !t.formatter && !t.valueFormatter) t.valueFormatter = plainTooltipValue;
+        if (t) keepHoverBoxInChart(t);
     });
     return option;
+}
+
+/**
+ * A hover box is read whole, however many lines it has. It stays inside its chart, so it runs neither off the window nor
+ * over the next chart's; report.css (.wir-hover-box) ends it at the chart's height, and a longer list scrolls. With 20
+ * samplers 7 of a box's 22 rows stood above the window, and the linked charts' boxes lay on 3 more (F-742).
+ *
+ * ECharts asks `position` each time it places the box, once the text is in it. That is when a list at another time goes
+ * back to its top, and when a list that has to scroll takes the mouse; any other lets it through to the chart, as before,
+ * or a hand moving right would run into the box and leave the chart.
+ */
+function keepHoverBoxInChart(tip) {
+    if (tip.className === 'wir-hover-box') return;
+    var place = tip.position;
+    tip.className = 'wir-hover-box';
+    tip.confine = true;
+    tip.enterable = true;
+    tip.position = function (point, params, box) {
+        var p = Array.isArray(params) ? params[0] : params;
+        var at = p && (p.axisValue !== undefined ? String(p.axisValue) : [p.componentType, p.seriesIndex, p.dataIndex, p.name].join());
+        if (box.getAttribute('data-wir-at') !== at) {
+            box.setAttribute('data-wir-at', at);
+            box.scrollTop = 0;
+        }
+        box.style.pointerEvents = box.scrollHeight > box.clientHeight ? 'auto' : 'none';
+        return typeof place === 'function' ? place.apply(this, arguments) : place;   // undefined: beside the pointer
+    };
 }
 
 /* ECharts places a time axis's ticks in the browser's zone and writes its own date text (a crosshair's

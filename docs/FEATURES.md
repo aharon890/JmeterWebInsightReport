@@ -35,7 +35,8 @@ As JMeter's own HTML report, the page reads the same in every browser:
 ## Interactive Charts (Apache ECharts)
 
 The time-series charts support:
-- **Hover tooltips** — exact values at any data point; a series with no value at that time is left out
+- **Hover tooltips** — exact values at any data point; a series with no value at that time is left out. The box stays inside
+  its chart; a list too long for it scrolls: move the mouse into the box and turn the wheel
 - **Zoom** — mouse wheel over the chart to zoom into a time range
 - **Pan** — click-drag a zoomed chart to scroll the view without losing zoom level
 - **Time range slider** — draggable slider at the bottom of each chart, except the charts of an opened Samplers or

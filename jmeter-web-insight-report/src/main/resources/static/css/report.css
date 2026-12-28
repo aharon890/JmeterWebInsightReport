@@ -772,6 +772,18 @@ sup.delta-neutral { color: var(--color-text-secondary); }
     isolation: isolate;
 }
 
+/* The box itself (keepHoverBoxInChart): as high as its chart at the most, and then it scrolls; the wheel at the list's
+   end does not go on to the page. The Server tab's boxes hang on the body, where a share would be the window's. */
+.wir-hover-box {
+    max-height: calc(100% - 16px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+body > .wir-hover-box {
+    max-height: 300px;
+}
+
 /* Table CSV Export Button */
 .table-section-header {
     display: flex;

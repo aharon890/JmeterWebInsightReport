@@ -69,6 +69,85 @@ async function boxes(page: Page): Promise<Box[]> {
 }
 const own = (all: Box[], id: string) => all.find((b) => b.chart === id);
 
+test.describe('F-742: with many samplers', () => {
+  for (const count of [6, 18, 38]) {
+    test(`${count} more: every box on the Timeline is inside its chart, covered by nothing, and every line of it can be read`, async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await loadClean(page, 'E02');
+      await switchTab(page, 'timeline');
+      await withSamplers(page, count);
+      for (const id of TIMELINE) {
+        await page.locator('#' + id).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await pointAt(page, id, 0.4, 0.5);
+        const all = await boxes(page);
+        expect(own(all, id), `${id} shows its box`).toBeTruthy();
+        for (const b of all) {
+          expect(b.top, `${b.chart}: the first line`).toBeGreaterThanOrEqual(b.chartTop - 1);
+          expect(b.bottom, `${b.chart}: the last line`).toBeLessThanOrEqual(b.chartBottom + 1);
+          expect(b.covered, `${b.chart}: lines under something else`).toBe(0);
+        }
+      }
+    });
+  }
+
+  test('a list too long for its chart scrolls under the wheel, starts at its top at another time, and a short one lets the mouse through', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await loadClean(page, 'E02');
+    await switchTab(page, 'timeline');
+    const mouse = () => page.evaluate((sel) => {
+      const b = document.querySelector(sel) as HTMLElement;
+      return { takes: getComputedStyle(b).pointerEvents, at: b.scrollTop, scrolls: b.scrollHeight > b.clientHeight + 1,
+        cutSideways: b.scrollWidth > b.clientWidth + 1 };
+    }, '#response-time-chart > .wir-hover-box');
+    await page.locator('#response-time-chart').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await pointAt(page, 'response-time-chart', 0.4, 0.5);
+    expect(await mouse(), 'a few samplers').toEqual({ takes: 'none', at: 0, scrolls: false, cutSideways: false });
+
+    await withSamplers(page, 38);
+    await pointAt(page, 'response-time-chart', 0.4, 0.5);
+    expect(await mouse(), '38 more').toEqual({ takes: 'auto', at: 0, scrolls: true, cutSideways: false });
+    const box = own(await boxes(page), 'response-time-chart')!;
+    const zoom = () => page.evaluate(() => (window as any).echarts.getInstanceByDom(document.getElementById('response-time-chart')).getOption().dataZoom[0].end);
+    const before = await zoom();
+    const scrolled = await page.evaluate(() => window.scrollY);
+    await page.mouse.move(box.left + 60, box.top + 60, { steps: 4 });
+    for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 200);
+    await page.waitForTimeout(300);
+    const end = await page.evaluate(() => {
+      const b = document.querySelector('#response-time-chart > .wir-hover-box') as HTMLElement;
+      return { last: Math.round(b.scrollHeight - b.clientHeight - b.scrollTop), page: window.scrollY };
+    });
+    expect(end.last, 'px left under the last line').toBeLessThanOrEqual(1);
+    expect(end.page, 'the page scrolled along').toBe(scrolled);
+    expect(await zoom(), 'the wheel zoomed the chart under the box').toBe(before);
+
+    await pointAt(page, 'response-time-chart', 0.1, 0.9);
+    expect((await mouse()).at, 'the list at another time').toBe(0);
+  });
+
+  test('the Server tab: 20 instances, every line inside the window, and the board does not cut the box', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await loadClean(page, 'E26');
+    await switchTab(page, 'server');
+    const key = await page.evaluate(() => { const k = (window as any).WIR.serverKpis._keyOf('many-instances'); (window as any).WIR.serverKpis.toggle(k); return k; });
+    await expect(page.locator('#serverChart-' + key + ' canvas').first()).toBeVisible();
+    await page.locator('#serverChart-' + key).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const plot = (await page.locator('#serverChart-' + key).boundingBox())!;
+    await page.mouse.move(plot.x + plot.width * 0.5 - 3, plot.y + plot.height * 0.8);
+    await page.mouse.move(plot.x + plot.width * 0.5, plot.y + plot.height * 0.8);
+    await page.waitForTimeout(700);
+    const box = await page.evaluate(() => Array.from(document.querySelectorAll('body > .wir-hover-box')).map((d) => {
+      const r = d.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, shown: getComputedStyle(d).visibility !== 'hidden', text: (d as HTMLElement).innerText };
+    }).filter((b) => b.shown && b.text)[0]);
+    expect(box, 'the row\'s box').toBeTruthy();
+    expect(box.top).toBeGreaterThanOrEqual(0);
+    expect(box.bottom).toBeLessThanOrEqual(800);
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(1280);
+  });
+});
+
 test.describe('F-738: a chart in Fullscreen', () => {
   for (const id of ['response-time-chart', 'throughput-chart']) {
     test(`${id}: its own box is under no other chart's`, async ({ page }) => {
