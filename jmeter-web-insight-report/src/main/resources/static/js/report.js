@@ -1527,6 +1527,8 @@ function refreshAllCharts() {
 
     if (!globalChartData) return;
 
+    setTimeWindow(timeWindow);   // the same part, shown at another step when that is what changed
+
     initSummaryResponseTimeChart(globalChartData);
 
     // Only reinit timeline charts if the tab has been opened (no pending inits for them)
@@ -3817,7 +3819,7 @@ function updateTimeRangeDisplay() {
     if (!startInput || !endInput || !globalChartData || !globalChartData.timestamps) return;
     var ts = globalChartData.timestamps;
     var shown = timeWindow || { start: ts[0], end: ts[ts.length - 1] };
-    shown = insideRun(shown);
+    shown = wholeWindows(shown);
     /* the first window can open before the run's first second */
     startInput.value = formatTimeRangeFull(new Date(Math.max(shown.start, ts[0])));
     endInput.value = formatTimeRangeFull(new Date(shown.end));
@@ -3973,12 +3975,13 @@ var serverChartGroup = 'wir-server-linked';
 var unlinkedChartGroup = 'wir-unlinked';
 
 /* How an instant of the run is written on a chart's x axis (at), and which instant a place on that axis is (time):
-   on a time axis itself; on the Compare tab's, the time since the run's start; on the heatmap's, its column. And how
-   much of a part of the run that axis has (shown). */
+   on a time axis itself; on the Compare tab's, the time since the run's start; on the heatmap's, its column. And what a
+   chart with that axis shows of a part of the run (shown): the first is drawn at the step of the Granularity, the other
+   two at the run's seconds. */
 var INSTANTS_ON_AXIS = {
     at: function (instant) { return instant; },
     time: function (value) { return value; },
-    shown: function (part) { return insideRun(part); }
+    shown: function (part) { return wholeWindows(part); }
 };
 var ELAPSED_ON_AXIS = {
     at: function (instant) { return instant - getTestStart(); },
@@ -4002,10 +4005,25 @@ function columnsOnAxis(instants) {
     };
 }
 
-/** A part of the run, no further than the run's axis goes (timelineEnds). */
-function insideRun(part) {
+/**
+ * What the charts at the Granularity show of a part of the run: no more than the run, and above 1 s whole windows of the
+ * step, from the start of the one the part begins in to the end of the one it ends in.
+ *
+ * A point stands at its window's start, and ECharts draws the points inside the part only. 1810 to 2300 s at a step of
+ * 10 min has no window's start in it, so every chart was empty; and a part from the run's first second lost the first
+ * point, which stands before it when the run began inside a window. A line takes two points, so there are never fewer
+ * than two windows' starts: a part in the run's last window, which has no next one, begins one window earlier.
+ */
+function wholeWindows(part) {
     var run = timelineEnds();
-    return { start: Math.max(part.start, run.min), end: Math.min(part.end, run.max) };
+    var start = part.start, end = part.end;
+    if (chartGranularity > 1000) {
+        /* to the ms first: a zoom by the wheel is a share of the axis, and 120000.0000001 is not in the next window */
+        var windowOf = function (instant) { return Math.floor(Math.round(instant) / chartGranularity) * chartGranularity; };
+        end = Math.min(-windowOf(-end), run.max);
+        start = Math.min(windowOf(start), windowOf(end) - chartGranularity);
+    }
+    return { start: Math.max(start, run.min), end: Math.min(end, run.max) };
 }
 
 /** Where a chart's zoom begins and ends, on its own axis, to show a part of the run. Always inside that axis: ECharts
@@ -4075,10 +4093,11 @@ function pointerFromLinkedChart(action, from, chart) {
 
 /* The part of the run the reader zoomed to, { start, end } in epoch ms; null is the whole run. It is kept here and
    nowhere else, as the reader made it: a zoom on any chart over the run writes it and Reset clears it. Each chart shows
-   as much of it as its axis has (zoomOnAxis), whether it follows a zoom or is made after one (getDataZoom), and the Time
-   Range names what this run has of it. Each chart used to have its own, so one made after a zoom - a Samplers row, a tab opened for
-   the first time, every chart after a change in the filter bar - opened at the whole run beside a Time Range that named
-   the part, and a zoom on it threw the reader's part away (F-390, F-398). */
+   the part as its axis can (zoomOnAxis), whether it follows a zoom or is made after one (getDataZoom), and the Time Range
+   names it as the charts at the Granularity show it. So a coarser step and back ends where it began. Each chart used to
+   have its own, so one made after a zoom - a Samplers row, a tab opened for the first time, every chart after a change in
+   the filter bar - opened at the whole run beside a Time Range that named the part, and a zoom on it threw the reader's
+   part away (F-390, F-398). */
 var timeWindow = null;
 
 /** The part of the run a chart is zoomed to; null at the whole of its axis. */
@@ -4087,7 +4106,9 @@ function timeWindowOf(chart) {
     var share = zoom.getPercentRange();
     if (share[0] <= 0 && share[1] >= 100) return null;
     var ends = zoom.getValueRange();
-    return { start: chart.__wirTimeAxis.time(ends[0]), end: chart.__wirTimeAxis.time(ends[1]) };
+    var part = { start: chart.__wirTimeAxis.time(ends[0]), end: chart.__wirTimeAxis.time(ends[1]) };
+    /* the first window can open minutes before the run: a part before its first second is that window */
+    return part.end <= getTestStart() ? wholeWindows(part) : part;
 }
 
 /* The Compare tab's axis is as long as the longer run, and can be zoomed to where this one had ended. */
@@ -4099,7 +4120,7 @@ function isDuringRun(part) {
 function setTimeWindow(part) {
     if (part && !isDuringRun(part)) return;
     timeWindow = part;
-    var shown = part && insideRun(part);
+    var shown = part && wholeWindows(part);
     visibleTimeRangeMs = shown ? shown.end - shown.start : getTestDurationMs();
     updateTimeRangeDisplay();
 }

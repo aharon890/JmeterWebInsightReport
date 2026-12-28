@@ -105,7 +105,9 @@ charts, which always draw 1-second data.
 
 - **Start/End inputs** — read-only, show the current visible time range as date and wall-clock time
 - **Syncs with chart zoom** — when you zoom into a chart, these update, and every chart over time shows this part of the
-  run, one drawn later included. Changing a filter, the granularity or the colours keeps it
+  run, one drawn later included. Changing a filter, the granularity or the colours keeps it. At a granularity above 1s
+  the part is shown in whole buckets: 10:00:20 to 10:01:10 at 1min is 10:00:00 to 10:02:00, and back at 1s it is
+  10:00:20 to 10:01:10 again. The heatmap and the Compare tab's charts are drawn by the second and show the part itself
 - **Reset button** — restores all charts to full time range
 
 ### Timer/Clock Toggle

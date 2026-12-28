@@ -5,8 +5,9 @@
  * a Samplers row, a tab opened for the first time, and every chart at once after nearly any change in the filter bar. A
  * zoom on such a chart then threw the reader's part away on all of them.
  *
- * What is kept is the part as the reader made it; what a chart shows of it fits its own axis: ECharts moves a
- * part that sticks out of an axis to another time.
+ * What is kept is the part as the reader made it; what a chart shows of it fits its own axis, and above 1 s it is whole
+ * windows of the step. ECharts moves a part that sticks out of an axis to another time, and it leaves out a point whose
+ * window began before the part.
  */
 'use strict';
 
@@ -162,12 +163,19 @@ function draw(p) {
         .forEach((init) => p[init](p.globalChartData));
     p.connectCharts();
 }
+/** Another Granularity chosen: every chart is drawn anew. */
+function stepOf(p, step) {
+    p.chartGranularity = step * 1000;
+    p.refreshAllCharts();
+    draw(p);
+}
 /** Which seconds of the run a chart shows, "from..to", counted from the run's first. */
 function seconds(p, id) {
     const zero = id.startsWith('compare') || id === 'heatmap-chart' ? 0 : p.globalChartData.timestamps[0];
     return zoomOf(p.chart(id)).values.map((v) => Math.round((v - zero) / (id === 'heatmap-chart' ? 1 : 1000))).join('..');
 }
 const all = (p, ids) => ids.map((id) => id + ' ' + seconds(p, id));
+const points = (p, id) => p.chart(id).getModel().getSeriesByIndex(0).getData().count();
 /** Zoom as the wheel does: by a share of the chart's own axis. */
 const turn = (p, id, from, to) => p.chart(id).dispatchAction({ type: 'dataZoom', batch: [{ start: from, end: to }] });
 
@@ -190,6 +198,69 @@ test('a zoom from the run\'s first window ends at the same time on the Compare c
         assert.deepStrictEqual(all(p, ['compare-rt-chart', 'compare-tp-chart']), ['compare-rt-chart 0..' + ends, 'compare-tp-chart 0..' + ends],
             'at a step of ' + step + ' s');
     }
+});
+
+test('a part with data in it has a line at every coarser step', () => {
+    for (const [length, from, to, step, shown, range] of [
+        [7200, 1810, 2300, 600, '1800..2400', '08:30:00 to 08:40:00'],
+        [1800, 605, 640, 60, '600..660', '08:10:00 to 08:11:00'],
+        [1800, 610, 655, 30, '600..660', '08:10:00 to 08:11:00'],
+        [7200, 7150, 7190, 600, '6000..7199', '09:40:00 to 09:59:59']   // the last window has no next one to draw a line to
+    ]) {
+        const p = runAt(1, length);
+        p.chart('response-time-chart').dispatchAction({ type: 'dataZoom', startValue: second(from), endValue: second(to) });
+        stepOf(p, step);
+        const where = from + '..' + to + ' s at a step of ' + step + ' s: ';
+        assert.deepStrictEqual(LINES.map((id) => points(p, id) >= 2), [true, true, true], where + 'points left ' + LINES.map((id) => points(p, id)).join(', '));
+        assert.deepStrictEqual(all(p, LINES), LINES.map((id) => id + ' ' + shown));
+        assert.strictEqual(timeRange(p), range);
+        assert.strictEqual(seconds(p, 'compare-rt-chart'), from + '..' + to, 'the Compare charts are drawn at 1 s whatever the step');
+    }
+});
+
+test('a zoom on the heatmap from the run\'s start keeps the first point of the other charts', () => {
+    const p = runAt(60, 301, 301, 7);   // the first window opens at 08:00:00, the run at 08:00:07
+    turn(p, 'heatmap-chart', 0, 30);
+    const first = p.chart('response-time-chart').getModel().getSeriesByIndex(0).getData().get('x', 0);
+    assert.strictEqual(new Date(first).toISOString().slice(11, 19), '08:00:00', 'the first point drawn');
+    assert.strictEqual(points(p, 'response-time-chart'), 3);
+    assert.strictEqual(timeRange(p), '08:00:07 to 08:02:00', 'no time before the run began');
+});
+
+test('a zoom to before the run\'s first second, inside its first window, is that window on every chart', () => {
+    const p = runAt(600, 3600, 3600, 450);   // the axis begins at 08:00:00, the run at 08:07:30
+    turn(p, 'response-time-chart', 0, 5);
+    const others = ['summary-response-time-chart -450..150', 'heatmap-chart 0..150', 'compare-rt-chart 0..150'];
+    assert.deepStrictEqual(all(p, others.map((o) => o.split(' ')[0])), others);
+    assert.strictEqual(timeRange(p), '08:07:30 to 08:10:00');
+    stepOf(p, 1);
+    assert.deepStrictEqual(all(p, ['response-time-chart', 'compare-rt-chart']), ['response-time-chart 0..150', 'compare-rt-chart 0..150']);
+});
+
+test('a coarser step and back ends at the part it began with', () => {
+    const p = runAt(1, 7200);
+    p.chart('response-time-chart').dispatchAction({ type: 'dataZoom', startValue: second(1810), endValue: second(2300) });
+    for (const [step, shown, range] of [[600, '1800..2400', '08:30:00 to 08:40:00'], [60, '1800..2340', '08:30:00 to 08:39:00'], [1, '1810..2300', '08:30:10 to 08:38:20']]) {
+        stepOf(p, step);
+        assert.deepStrictEqual(all(p, LINES), LINES.map((id) => id + ' ' + shown), 'at a step of ' + step + ' s');
+        assert.strictEqual(timeRange(p), range);
+        assert.strictEqual(p.visibleTimeRangeMs / 1000, shown.split('..')[1] - shown.split('..')[0], 'the time the labels are written for');
+    }
+});
+
+test('zoomed in, out and in again at a coarse step, no chart shows a longer part than before', () => {
+    const p = runAt(600, 7200);
+    const seen = [];
+    // the wheel on one chart, then on one that followed it, which goes on from the whole windows it shows
+    for (const id of ['response-time-chart', 'throughput-chart']) {
+        const [from, to] = id === 'throughput-chart' ? zoomOf(p.chart(id)).share : [21, 47];
+        for (const [a, b] of [[from, to], [from + 5, to - 5], [from, to], [from + 5, to - 5], [from, to]]) {
+            turn(p, id, a, b);
+            seen.push(seconds(p, 'summary-response-time-chart'));
+        }
+    }
+    assert.deepStrictEqual(seen, ['1200..3600', '1800..3600', '1200..3600', '1800..3600', '1200..3600',
+        '1200..3600', '1200..3600', '1200..3600', '1200..3600', '1200..3600']);
 });
 
 test('F-193: a row\'s chart of a request seen in one window only is as long as the run', () => {

@@ -46,7 +46,9 @@ The time-series charts support:
   Server row. A Samplers row's time charts zoom with the wheel, pan by dragging and follow a zoom made on another
   chart; the Time Range's Reset takes them back to the whole run
 - **One time range for every chart** — a chart drawn after a zoom opens at the same part of the run: a Samplers row, a tab
-  opened for the first time, and every chart after a change in the filter bar or of the theme
+  opened for the first time, and every chart after a change in the filter bar or of the theme. Above a Granularity of 1 s
+  the charts it applies to show whole windows of it, from the one the part begins in to the one it ends in, and the Time
+  Range names those; back at 1 s it is the part you zoomed to
 - **Legend toggle** — click legend items to show/hide individual series
 - **Legend truncation** — sampler names longer than 30 characters are cut to 27 and an ellipsis in chart legends; hover tooltip shows full name. An emoji or an accented letter at the cut is
   left out whole
