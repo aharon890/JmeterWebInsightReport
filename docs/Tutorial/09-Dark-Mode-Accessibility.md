@@ -82,7 +82,8 @@ Both CSS classes (`dark-mode` + `cb-mode`) can be applied simultaneously.
 - **Order and width:** What is dragged has keys too: a chart's ☰ (**↑** and **↓**), a table's columns (**Alt** with **←**
   and **→**) and their widths (**Alt+Shift** with them).
 - **After a mouse click:** The keys are the page's. The arrow keys and Space scroll it and Alt+← goes back, whatever was
-  clicked: a chart, a sampler, a row's ▼, a chart's ☰ or a heading (where Space sorts again, as a button does).
+  clicked: a chart, a sampler, a row's ▼, a chart's ☰ or a heading (where Space sorts again, as a button does). It stays so
+  when you go to another window and come back.
 - **A chart's name:** To a screen reader every chart says what it is, the part of the run it shows and its lines, five of
   them by name: "Throughput Over Time, line chart, 10:00:00 to 10:20:00, 2 of 3 lines: Login, Search". The name follows a
   zoom and a line you hide.

@@ -76,14 +76,22 @@ function reportPage(chartData, options) {
         runInline: (element, code, event) => vm.runInContext('(function (event) {' + code + '\n})', page).call(element, event)
     });
     page.document.write(fs.readFileSync(TEMPLATE, 'utf8'));
+    /* Another window to the front and this one again: what has the focus keeps it, and is told that it goes and comes. */
+    page.leaveAndReturn = () => {
+        const at = page.document.activeElement, tell = (type, bubbles) => { if (at !== page.document.body) at.dispatchEvent({ type, bubbles }); };
+        tell('blur', false); tell('focusout', true); page.tellWindow('blur');
+        page.tellWindow('focus'); tell('focus', false); tell('focusin', true);
+    };
     return withCharts(page, chartData, width, height);
 }
 
 /** ECharts on this page, laying out in Node, over `chartData`. */
 function withCharts(page, chartData, width, height) {
     const byElement = new Map();
-    page.window.addEventListener = () => { };
-    page.window.removeEventListener = () => { };
+    const heard = [];
+    page.window.addEventListener = (type, listener) => { heard.push({ type, listener }); };
+    page.window.removeEventListener = (type, listener) => { heard.splice(0, heard.length, ...heard.filter((h) => h.type !== type || h.listener !== listener)); };
+    page.tellWindow = (type) => heard.slice().forEach((h) => { if (h.type === type) h.listener.call(page.window, { type }); });
     page.echarts = Object.assign(Object.create(echarts), {
         init(el) {
             const chart = echarts.init(null, null, { renderer: 'svg', ssr: true, width, height });

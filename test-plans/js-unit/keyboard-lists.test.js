@@ -190,6 +190,47 @@ test('after a click the keys are the page\'s: Space and the arrows scroll it, Al
     assert.strictEqual(handle.press('ArrowUp'), false, 'and a click on what the keyboard is at leaves them');
 });
 
+test('another window in between changes nothing: after a click the keys stay the page\'s, with the keyboard the control\'s', () => {
+    const { page, $, $$ } = openPage(true), rows = () => $$('#samplerTable .sampler-detail-row').length;
+    page.initColumnDragDrop();
+    page.initColumnResize();
+    const heading = $$('#samplerTable thead .wir-sort-btn')[1], opener = $$('#samplerTable .wir-row-open')[0];
+    const clickAndScroll = (el) => { el.dispatchEvent({ type: 'pointerdown' }); el.focus(); el.click(); el.press('ArrowDown'); };
+    const whose = [[opener, ' '], [heading, 'ArrowLeft', { altKey: true }]].map(([el, key, more]) => {
+        clickAndScroll(el);
+        page.leaveAndReturn();
+        return el.press(key, more) ? 'the page\'s' : 'the control\'s';
+    });
+    assert.deepStrictEqual([whose, rows()], [['the page\'s', 'the page\'s'], 1], 'Space leaves the charts open, Alt+Left goes back');
+    $('.tab-btn').focus();
+    $('.tab-btn').press('Tab');
+    heading.focus();
+    page.leaveAndReturn();
+    assert.strictEqual(heading.press('ArrowRight', { altKey: true }), false, 'come to with the Tab key it still moves its column');
+});
+
+test('a click on the heading the keyboard is at leaves it its keys, after its column has moved too', () => {
+    const { page, $$ } = openPage(true), heading = $$('#samplerTable thead .wir-sort-btn')[1];
+    page.initColumnDragDrop();
+    heading.focus();
+    heading.dispatchEvent({ type: 'pointerdown' });
+    heading.click();
+    assert.deepStrictEqual(['ArrowRight', 'ArrowLeft'].map((key) => heading.press(key, { altKey: true })), [false, false], 'Alt+Left is not the browser\'s Back');
+});
+
+test('a colour clicked on leaves the keyboard to the page: the one in use, and where a click gives a button no focus', () => {
+    for (const which of ['.color-swatch.selected', '.color-swatch']) {
+        const { $, at, chip } = openPage(), dot = chip(NAMES[1]).querySelector('.sampler-color-dot');
+        dot.dispatchEvent({ type: 'pointerdown' });
+        dot.focus();
+        dot.click();
+        const popup = $('.color-picker-popup.open'), swatch = popup.querySelector(which);
+        swatch.dispatchEvent({ type: 'pointerdown' });
+        swatch.dispatchEvent({ type: 'click', detail: 1 });
+        assert.deepStrictEqual([popup.classList.contains('open'), at() === dot], [false, false], which + ': Space would open the picker again');
+    }
+});
+
 test('a search that hides the row the Tab key would come to leaves the table a stop that is shown', () => {
     const { page, $$, stops } = openPage(true), t = page.WIR.table.table('samplerTable');
     const nameOf = (b) => b.closest('tr').getAttribute('data-sampler');
@@ -248,6 +289,14 @@ test('a note near the edge of the window, or of a table that scrolls, runs left 
     assert.deepStrictEqual(says(note, width - 332)[0], false, 'just room enough');
     place(inTable.closest('.table-wrapper'), 20, 300);
     assert.deepStrictEqual(says(inTable, 120), [true, '-156px', '264px'], 'in a narrow window the table is the room');
+
+    page.populatePresetSelect = () => { };   // a select has no options in small-dom.js
+    page.initCharts(page.globalChartData);
+    page.toggleNote(note);
+    assert.deepStrictEqual([says(note, 240)[0], note.classList.contains('expanded')], [false, true], 'opened with room enough');
+    place(note, width - 80, width - 64);
+    page.tellWindow('resize');
+    assert.strictEqual(note.classList.contains('note-runs-left'), true, 'the window was made smaller while it is open');
 });
 
 test('Up and Down on a chart\'s ☰ move it past the next one shown, which is remembered, and the keyboard stays on it', () => {

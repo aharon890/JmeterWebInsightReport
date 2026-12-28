@@ -151,6 +151,20 @@ test('+ and - zoom around the value, Shift moves the part shown, 0 shows the who
     assert.strictEqual(page.said(), '10:00:00 to 10:00:59');
 });
 
+test('0 shows the whole run also on a chart whose steps are so long that it shows its whole axis already', () => {
+    const data = runOf(START, 600, { Login: (i) => 100 + i % 50 }), page = reportPage(data), share = (id) => zoomOf(page.chart(id)).share.map((x) => Math.round(x));
+    page.showToast = () => { };
+    page.chartGranularity = 300000;
+    page.initResponseTimeChart(data);
+    page.initHeatmapChart(data);
+    page.connectCharts();
+    page.chart('heatmap-chart').dispatchAction({ type: 'dataZoom', batch: [{ dataZoomIndex: 0, startValue: 240, endValue: 420 }] });
+    assert.deepStrictEqual([share('response-time-chart'), share('heatmap-chart'), (page.timeWindow.end - page.timeWindow.start) / 1000], [[0, 100], [40, 70], 180]);
+    on(page, 'response-time-chart').press('0');
+    assert.deepStrictEqual([share('heatmap-chart'), page.timeWindow], [[0, 100], null]);
+    assert.strictEqual(page.document.getElementById('chartSays').textContent, '10:00:00 to 10:09:59');
+});
+
 test('the zoom keys work where a chart shows none of its values', () => {
     for (const [what, id, hide] of [['no request failed in the part shown', 'error-timeline-chart'], ['every line is hidden', 'scatter-chart', true]]) {
         const page = openPage(), share = () => zoomOf(page.chart(id)).share.map((x) => Math.round(x));
@@ -298,6 +312,8 @@ test('the keys of a chart that was clicked, and those with Ctrl, stay the browse
     el.dispatchEvent({ type: 'pointerdown' });
     el.focus();
     for (const key of ['ArrowDown', 'End', '+', 'Escape']) assert.strictEqual(el.press(key), true, key + ' after a click');
+    page.leaveAndReturn();
+    assert.strictEqual(el.press('ArrowDown'), true, 'and after another window in between');
     page.document.querySelector('.tab-btn').focus();
     page.document.querySelector('.tab-btn').press('Tab');
     el.focus();
