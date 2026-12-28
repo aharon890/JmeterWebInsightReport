@@ -660,9 +660,6 @@ ROBUST_PLANT="${WIR_ROBUSTNESS_PLANT:-}"
 ROBUST_PORTS_FROM=45400
 ROBUST_PORTS_TO=45499
 # Known differences, each a candidate of M-WIR-ROBUSTNESS-01; empty one once its difference is gone
-KNOWN_ENCODING=C-0291      # a file saved in another encoding is read as UTF-8: its non-ASCII labels change
-KNOWN_DELIMITER=C-0292     # a ; or tab file: "Missing required JTL column: timeStamp", no word of the delimiter
-KNOWN_NO_HEADER=C-0293     # a file with no header row: the same refusal, where JMeter's own report reads it
 KNOWN_BASELINE_LOG=C-0294  # a baseline that loses a row is said only in jmeter.log
 ROBUST_CHECKS="$ROBUST/checks.tsv"
 : > "$ROBUST_CHECKS"
@@ -806,8 +803,7 @@ record "N10" "Default results file: listener and -g equal JMeter's Aggregate Rep
 
 # -----------------------------------------------------------------------------
 # N11: another delimiter, ; and tab (jmeter.save.saveservice.default_delimiter, on the run and on -g).
-# JMeter's own dashboard reads the file. WIR should give the file's own numbers, or refuse naming the
-# delimiter; today it refuses as "Missing required JTL column: timeStamp" (KNOWN_DELIMITER).
+# JMeter's own dashboard reads the file, and WIR gives the file's own numbers (F-293).
 # -----------------------------------------------------------------------------
 echo ""
 echo "[N11] Another delimiter ..."
@@ -823,23 +819,14 @@ for N11_CASE in semicolon tab; do
         robust_g "$N11_DIR/results.jtl" "$N11_DIR/g" "N11 $N11_CASE" "-Jjmeter.save.saveservice.default_delimiter=$N11_DELIM"
         N11_RC=$?
         N11_ROWS="$(facts rows "$N11_DIR/results.jtl" --delimiter "$N11_DELIM")"
-        N11_SEEN=0
-        robust_console "$N11_DIR/g" | grep -q 'WEB-INSIGHT-REPORT: FAILED Missing required JTL column: timeStamp' && N11_SEEN=1
-        N11_WORD="$(robust_known "$KNOWN_DELIMITER" "$N11_SEEN")"
         if ! file_exists "$N11_DIR/g/statistics.json"; then
             N11_ONE="FAIL"; N11_WHY="JMeter's own dashboard did not read the file, so it is not the save setting under test"
-        elif [[ "$N11_WORD" == KNOWN ]]; then
-            N11_ONE="KNOWN"; N11_WHY="known: $KNOWN_DELIMITER, refused as a missing timeStamp column, where JMeter's own dashboard read the file of $(fact records "$N11_ROWS") records"
-        elif [[ "$N11_WORD" == GONE ]]; then
-            N11_ONE="FAIL"; N11_WHY="the refusal $KNOWN_DELIMITER reports is gone: empty KNOWN_DELIMITER and expect the file's numbers or a refusal naming default_delimiter"
         elif [[ $N11_RC -ne 0 ]]; then
-            if robust_console "$N11_DIR/g" | grep -q 'default_delimiter'; then
-                N11_WHY="refused, naming default_delimiter"
-            else
-                N11_ONE="FAIL"; N11_WHY="refused without naming default_delimiter (exit $N11_RC)"
-            fi
+            N11_ONE="FAIL"; N11_WHY="-g exited $N11_RC over a file JMeter's own dashboard read"
         elif [[ "$(facts total "$N11_DIR/g/report.json")" != "samples=$(fact records "$N11_ROWS") errors=$(fact failures "$N11_ROWS")" ]]; then
             N11_ONE="FAIL"; N11_WHY="-g read $(facts total "$N11_DIR/g/report.json"), the file holds $N11_ROWS"
+        elif [[ "$(facts labels "$N11_DIR/g/report.json" "$N11_DIR/g/statistics.json" | head -1)" != differ=0 ]]; then
+            N11_ONE="FAIL"; N11_WHY="labels differ from JMeter's reading of the same file"
         else
             N11_WHY="read: $(facts total "$N11_DIR/g/report.json")"
         fi
@@ -852,8 +839,7 @@ record "N11" "Another delimiter (; and tab)" "$N11_STATUS" "$N11_NOTE"
 
 # -----------------------------------------------------------------------------
 # N12: no header row (the plan's writer with Save Field Names off, from N10's run). JMeter's own
-# dashboard reads it, warning that the header is missing; WIR should read it or refuse naming the
-# setting (print_field_names); today it refuses as a missing timeStamp column (KNOWN_NO_HEADER).
+# dashboard reads it by its save settings, less the first record; WIR gives every record (F-295).
 # -----------------------------------------------------------------------------
 echo ""
 echo "[N12] No header row ..."
@@ -866,30 +852,19 @@ else
     robust_g "$N10_DIR/no-header.jtl" "$N12_DIR/g" "N12 no header"
     N12_RC=$?
     N12_ROWS="$(facts rows "$N10_DIR/no-header.jtl" --no-header)"
-    N12_SEEN=0
-    robust_console "$N12_DIR/g" | grep -q 'WEB-INSIGHT-REPORT: FAILED Missing required JTL column: timeStamp' && N12_SEEN=1
-    N12_WORD="$(robust_known "$KNOWN_NO_HEADER" "$N12_SEEN")"
     if [[ "$(fact headers "$N12_ROWS")" != 0 ]]; then
         N12_STATUS="FAIL"; N12_NOTE="the plan's writer wrote a header row, so this is not the case under test"
     elif ! file_exists "$N12_DIR/g/statistics.json"; then
         N12_STATUS="FAIL"; N12_NOTE="JMeter's own dashboard did not read the file"
-    elif [[ "$N12_WORD" == KNOWN ]]; then
-        N12_NOTE="known: $KNOWN_NO_HEADER, refused as a missing timeStamp column, where JMeter's own dashboard read the file of $(fact records "$N12_ROWS") records (all but the first, its own way)"
-    elif [[ "$N12_WORD" == GONE ]]; then
-        N12_STATUS="FAIL"; N12_NOTE="the refusal $KNOWN_NO_HEADER reports is gone: empty KNOWN_NO_HEADER and expect the file's numbers or a refusal naming print_field_names"
     elif [[ $N12_RC -ne 0 ]]; then
-        if robust_console "$N12_DIR/g" | grep -q 'print_field_names'; then
-            N12_NOTE="refused, naming print_field_names"
-        else
-            N12_STATUS="FAIL"; N12_NOTE="refused without naming print_field_names (exit $N12_RC)"
-        fi
+        N12_STATUS="FAIL"; N12_NOTE="-g exited $N12_RC over a file JMeter's own dashboard read"
     elif [[ "$(facts total "$N12_DIR/g/report.json")" != "samples=$(fact records "$N12_ROWS") errors=$(fact failures "$N12_ROWS")" ]]; then
         N12_STATUS="FAIL"; N12_NOTE="-g read $(facts total "$N12_DIR/g/report.json"), the file holds $N12_ROWS"
     else
         N12_NOTE="read: $(facts total "$N12_DIR/g/report.json")"
     fi
 fi
-[[ "$N12_NOTE" == known:* ]] && robust_check N12 no-header KNOWN "$N12_NOTE" || robust_check N12 no-header "$N12_STATUS" "$N12_NOTE"
+robust_check N12 no-header "$N12_STATUS" "$N12_NOTE"
 record "N12" "No header row" "$N12_STATUS" "$N12_NOTE"
 
 # -----------------------------------------------------------------------------
@@ -953,9 +928,8 @@ record "N14" "XML: refused, saying why" "$N14_STATUS" "$N14_NOTE"
 # -----------------------------------------------------------------------------
 # N15: another file encoding (_file_encoding=ISO-8859-1 in a copy of JMeter's saveservice.properties,
 # named by saveservice_properties on the run and on -g; the plan file is ASCII, so JMeter reads it the
-# same). JMeter's own dashboard reads the labels in the file's encoding; WIR should give the same
-# labels; today it reads UTF-8 and writes U+FFFD for each non-ASCII letter (KNOWN_ENCODING). The
-# counts must be the file's either way.
+# same). JMeter's own dashboard reads the labels in the file's encoding, and WIR gives the same labels
+# and the file's counts (F-279). The baseline is the same run's In-test-plan file: every request finds itself in it.
 # -----------------------------------------------------------------------------
 echo ""
 echo "[N15] Another file encoding ..."
@@ -968,7 +942,8 @@ else
     N15_PROPS="$ROBUST/saveservice-latin1.properties"
     sed 's/^_file_encoding=.*/_file_encoding=ISO-8859-1/' "$JMETER_HOME/bin/saveservice.properties" > "$N15_PROPS"
     robust_plan_run "$N15_DIR" "N15 latin1" "-Jsaveservice_properties=$N15_PROPS"
-    robust_g "$N15_DIR/results.jtl" "$N15_DIR/g" "N15 latin1" "-Jsaveservice_properties=$N15_PROPS"
+    robust_g "$N15_DIR/results.jtl" "$N15_DIR/g" "N15 latin1" "-Jsaveservice_properties=$N15_PROPS" \
+        "-Jwebinsight.report.baseline=$N15_DIR/in-test-plan.jtl"
     N15_ROWS="$(facts rows "$N15_DIR/results.jtl" --encoding iso-8859-1)"
     if [[ "$(fact utf8 "$N15_ROWS")" != invalid ]]; then
         N15_STATUS="FAIL"; N15_NOTE="the file is UTF-8, so the setting did not reach JMeter"
@@ -977,23 +952,19 @@ else
     elif [[ "$(facts total "$N15_DIR/g/report.json")" != "samples=$(fact records "$N15_ROWS") errors=$(fact failures "$N15_ROWS")" ]]; then
         N15_STATUS="FAIL"; N15_NOTE="-g read $(facts total "$N15_DIR/g/report.json"), the file holds $N15_ROWS"
     else
-        N15_LABELS="$(facts labels "$N15_DIR/g/report.json" "$N15_DIR/g/statistics.json")"
-        N15_DIFFER="$(printf '%s\n' "$N15_LABELS" | sed -n 's/^differ=//p')"
-        N15_SEEN=0
-        [[ "${N15_DIFFER:-0}" -gt 0 ]] && printf '%s\n' "$N15_LABELS" | grep -q 'ufffd' && N15_SEEN=1
-        N15_WORD="$(robust_known "$KNOWN_ENCODING" "$N15_SEEN")"
-        if [[ "$N15_WORD" == KNOWN ]]; then
-            N15_NOTE="known: $KNOWN_ENCODING, $N15_DIFFER labels read with U+FFFD where JMeter read the file's own; counts the file's"
-        elif [[ "$N15_WORD" == GONE ]]; then
-            N15_STATUS="FAIL"; N15_NOTE="the labels $KNOWN_ENCODING reports are right now: empty KNOWN_ENCODING"
-        elif [[ "${N15_DIFFER:-0}" != 0 ]]; then
-            N15_STATUS="FAIL"; N15_NOTE="$N15_DIFFER labels differ from JMeter's reading of the same file"
+        N15_LABELS="$(facts labels "$N15_DIR/g/report.json" "$N15_DIR/g/statistics.json" | head -1)"
+        N15_PAGE="$(facts page "$N15_DIR/g/report.html")"
+        N15_BASE="$(facts rows "$N15_DIR/in-test-plan.jtl" --encoding iso-8859-1)"
+        if [[ "$N15_LABELS" != differ=0 ]]; then
+            N15_STATUS="FAIL"; N15_NOTE="$N15_LABELS: labels that are not JMeter's reading of the same file"
+        elif [[ "$(fact baselineSamples "$N15_PAGE")" != "$(fact records "$N15_BASE")" || "$(fact newRequests "$N15_PAGE")" != 0 ]]; then
+            N15_STATUS="FAIL"; N15_NOTE="not the same run as its baseline of $(fact records "$N15_BASE") records: $N15_PAGE"
         else
-            N15_NOTE="the labels and counts JMeter reads"
+            N15_NOTE="the labels and counts JMeter reads, and the baseline's are the same"
         fi
     fi
 fi
-[[ "$N15_NOTE" == known:* ]] && robust_check N15 latin1 KNOWN "$N15_NOTE" || robust_check N15 latin1 "$N15_STATUS" "$N15_NOTE"
+robust_check N15 latin1 "$N15_STATUS" "$N15_NOTE"
 record "N15" "Another file encoding (ISO-8859-1)" "$N15_STATUS" "$N15_NOTE"
 
 # -----------------------------------------------------------------------------
@@ -1134,15 +1105,15 @@ record "N19" "A JMeter shut down (Shutdown)" "$ROBUST_STATUS" "$ROBUST_NOTE"
 
 # -----------------------------------------------------------------------------
 # N20: each of those files given as a baseline (-Jwebinsight.report.baseline) to a -g over N10's
-# results.jtl, where WIR's reader alone reads it. The default file: a comparison with the file's own
-# counts. A file WIR cannot read (; , tab, no header, formatted times, XML) gives no comparison, and the
-# console says why (F-180). One cut inside a record is compared with one record fewer, which only
-# jmeter.log says (KNOWN_BASELINE_LOG).
+# results.jtl, where WIR's reader alone reads it. The default file, and one saved with ; or a tab (-g keeps the
+# comma: the header row says which it is): a comparison with the file's own counts. A file WIR cannot read (no
+# header, formatted times, XML) gives no comparison, and the console says why (F-180). One cut inside a record is
+# compared with one record fewer, which only jmeter.log says (KNOWN_BASELINE_LOG).
 # -----------------------------------------------------------------------------
 echo ""
 echo "[N20] Each file as a baseline ..."
 N20_STATUS="PASS"; N20_NOTE=""
-for N20_CASE in default:N10/in-test-plan.jtl semicolon:N11-semicolon/results.jtl tab:N11-tab/results.jtl \
+for N20_CASE in default:N10/in-test-plan.jtl semicolon:N11-semicolon/in-test-plan.jtl tab:N11-tab/in-test-plan.jtl \
         no-header:N10/no-header.jtl formatted-times:N13/results.jtl xml:N10/xml.jtl mid-row:N16-mid-row/cut.jtl; do
     N20_NAME="${N20_CASE%%:*}"; N20_FILE="$ROBUST/${N20_CASE#*:}"
     N20_DIR="$ROBUST/N20-$N20_NAME"
@@ -1160,8 +1131,9 @@ for N20_CASE in default:N10/in-test-plan.jtl semicolon:N11-semicolon/results.jtl
             N20_SAID=0
             robust_console "$N20_DIR/g" | grep -qi 'baseline' && N20_SAID=1
             case "$N20_NAME" in
-                default)
-                    N20_ROWS="$(facts rows "$N20_FILE")"
+                default|semicolon|tab)
+                    case "$N20_NAME" in semicolon) N20_DELIM=';' ;; tab) N20_DELIM='\t' ;; *) N20_DELIM=',' ;; esac
+                    N20_ROWS="$(facts rows "$N20_FILE" --delimiter "$N20_DELIM")"
                     if [[ "$(fact hasComparison "$N20_PAGE")" != true || "$(fact baselineSamples "$N20_PAGE")" != "$(fact records "$N20_ROWS")" ]]; then
                         N20_ONE="FAIL"; N20_WHY="the comparison is not of the file's $(fact records "$N20_ROWS") records: $N20_PAGE"
                     else

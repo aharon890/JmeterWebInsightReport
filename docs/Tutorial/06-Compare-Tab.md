@@ -29,7 +29,8 @@ When a baseline is loaded, the **Compare** tab button becomes visible in the tab
 
 A baseline is either of two files, and the report tells them apart by what is in them, never by the file's name:
 
-- **A JMeter results file** (a JTL in JMeter's CSV format), read as it always was.
+- **A JMeter results file** (a JTL in JMeter's CSV format, with its header row), read in the encoding this JMeter saves
+  in (`_file_encoding`) and with the delimiter its header row shows.
 - **Run data** of any load tool (`.jsonl` or `.jsonl.gz`, [the common format](18-Run-Data.md)): a JMeter run writes
   it with `-Jwebinsight.report.rundata=true`, a k6 run with `build-report --from k6 ... --write-run-data`.
 

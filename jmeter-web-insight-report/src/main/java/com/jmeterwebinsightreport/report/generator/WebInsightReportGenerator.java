@@ -221,7 +221,8 @@ public class WebInsightReportGenerator {
         if (configuration.getBaselineJtlFile() != null && configuration.getBaselineJtlFile().exists()) {
             // A JMeter results file or run data of any tool, read by what its first bytes are (spec 004)
             try {
-                ReportData baselineData = BaselineReader.read(configuration.getBaselineJtlFile());
+                ReportData baselineData = BaselineReader.read(configuration.getBaselineJtlFile(),
+                        JMeterSaveSettings.resultsFile());
                 ComparisonThresholds thresholds = buildComparisonThresholds(annotations);
                 comparison = new ComparisonResult(baselineData, reportData, thresholds);
                 log.info("Baseline comparison loaded from: {}", configuration.getBaselineJtlFile());

@@ -1568,6 +1568,19 @@ jmeter -g results.jtl -o report-dir/
 The JTL must be in JMeter's CSV format (the default); an XML-format JTL is refused, and an XML
 `baseline.jtl` is skipped with a warning on the console (no comparison).
 
+A JTL saved with other settings than JMeter's defaults is read as JMeter's own HTML report reads it, by the settings of
+the JMeter that runs `-g` (or the panel's **Rebuild** button), so give `-g` the settings the run had:
+
+- **Encoding**: `_file_encoding` of JMeter's `saveservice.properties` (UTF-8 unless changed).
+- **Delimiter**: `jmeter.save.saveservice.default_delimiter`. A header row that shows another one wins, and `jmeter.log`
+  says so.
+- **No header row** (`jmeter.save.saveservice.print_field_names=false`): the columns are the ones this JMeter saves, by
+  its `jmeter.save.saveservice.*` settings and `sample_variables`. The first sample counts too (JMeter's own HTML report
+  leaves it out). Rows with another number of fields are refused, with both numbers.
+
+A baseline JTL is read in the same encoding and with the same delimiter. It needs its header row: it may be another
+JMeter's. `build-report` and `wir-collect`, which run without JMeter, read UTF-8 with a header row.
+
 **Setup:** Add one line to `$JMETER_HOME/bin/reportgenerator.properties`:
 ```properties
 jmeter.reportgenerator.exporter.webinsight.classname=com.jmeterwebinsightreport.report.exporter.WebInsightDataExporter
