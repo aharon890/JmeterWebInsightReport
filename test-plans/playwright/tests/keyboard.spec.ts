@@ -433,6 +433,28 @@ test('[WIR-W24-050] keyboard: the time range is set by a chart\'s own keys, and 
   }
 });
 
+test('[WIR-W24-057] [R] keyboard: a hover box longer than its chart is scrolled with Page Down, and read out in whole lines (F-297)', async ({ browser }) => {
+  const { context, page } = await openReport(browser, 'K2', MODES[0]);
+  try {
+    await showTab(page, 'timeline');
+    // a chart low enough for any box, as fifty requests make it on a chart of any height
+    await page.addStyleTag({ content: '#response-time-chart .wir-hover-box { max-height: 60px !important; }' });
+    const id = 'response-time-chart', top = () => page.evaluate((i) => document.querySelector('#' + i + ' .wir-hover-box')!.scrollTop, id);
+    await page.focus('#' + id);
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => (await boxAndWords(page, id)).box).not.toBeNull();
+    expect(await top()).toBe(0);
+    const at = await page.evaluate(() => scrollY);
+    await page.keyboard.press('PageDown');
+    expect(await top()).toBeGreaterThan(30);
+    await page.keyboard.press('PageUp');
+    expect(await top()).toBe(0);
+    expect(await page.evaluate(() => scrollY), 'the page stays').toBe(at);
+  } finally {
+    await context.close();
+  }
+});
+
 /** The hover box now shown on a chart, and what the page last read out. */
 async function boxAndWords(page: Page, id: string): Promise<{ box: string | null; words: string }> {
   return page.evaluate((i) => {

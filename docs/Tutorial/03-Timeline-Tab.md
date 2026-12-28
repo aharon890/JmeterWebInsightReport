@@ -96,15 +96,16 @@ the chart, and they do what the mouse does:
 |-----|--------|
 | **←** / **→** | The value before or after: its hover box opens. **Home** and **End** go to the first and the last |
 | **↑** / **↓** | An entry of the legend; **Enter** or **Space** hides or shows it. A long legend turns its pages |
-| **+** / **-** | Zooms in or out around the value the keyboard is at, or around the middle |
+| **+** / **-** | Zooms in or out around the value the keyboard is at; without one, **+** goes to the value nearest to the middle |
 | **Shift** with **←** / **→** | Moves the part shown by a quarter of its width |
 | **0** | Shows the whole run |
+| **Page Down** / **Page Up** | Scrolls a hover box that is longer than its chart |
 | **Esc** | Closes the box |
 
 A chart has only the keys it needs: the heatmap has no legend, and the Errors tab's Error Breakdown has no zoom. On the
 heatmap, the scatter chart and the Error Timeline, whose boxes are about one item, **←** and **→** go from item to item in
-the order of time. What a box shows is also read out by a screen reader. After a click on a chart the arrow keys scroll the
-page, as anywhere else.
+the order of time. What a box shows is also read out by a screen reader, the first 1,000 characters of it, with how many
+lines are left ("and 18 more"). After a click on a chart the arrow keys scroll the page, as anywhere else.
 
 The Response Time, Throughput and Error Rate charts add two more:
 

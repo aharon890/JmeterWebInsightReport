@@ -151,6 +151,33 @@ test('+ and - zoom around the value, Shift moves the part shown, 0 shows the who
     assert.strictEqual(page.said(), '10:00:00 to 10:00:59');
 });
 
+test('the zoom keys work where a chart shows none of its values', () => {
+    for (const [what, id, hide] of [['no request failed in the part shown', 'error-timeline-chart'], ['every line is hidden', 'scatter-chart', true]]) {
+        const page = openPage(), share = () => zoomOf(page.chart(id)).share.map((x) => Math.round(x));
+        page.chart('response-time-chart').dispatchAction({ type: 'dataZoom', batch: [{ dataZoomIndex: 0, startValue: START + 30000, endValue: START + 50000 }] });
+        const { el, press } = on(page, id);
+        if (hide) press('ArrowDown', 'Enter', 'ArrowDown', 'Enter');
+        assert.deepStrictEqual(share(), [51, 85], what);
+        press('+');
+        assert.deepStrictEqual([share(), page.said()], [[51, 85], '10:00:30 to 10:00:50'], '+ would show no value either');
+        assert.strictEqual(el.press('ArrowLeft', { shiftKey: true }), false);
+        assert.deepStrictEqual(share(), [42, 76], what);
+        press('-');
+        assert.deepStrictEqual(share(), [35, 84], what);
+        press('0');
+        assert.deepStrictEqual([share(), page.timeWindow], [[0, 100], null], what);
+    }
+});
+
+test('+ without a value chosen goes to the nearest one, not to a part that shows none', () => {
+    const page = openPage(), data = page.globalChartData;
+    data.errorRecords = [1, 2, 3, 4, 5, 6].map((i) => ({ timestamp: START + i * 1000, sampler: 'Login', code: '500' }));
+    page.initErrorBreakdownCharts(data);
+    const { chart, press } = on(page, 'error-timeline-chart'), inView = () => chart.getModel().getSeries()[0].getData().count();
+    for (let i = 0; i < 12; i++) { press('+'); assert.ok(inView() >= 2, inView() + ' errors in view after ' + (i + 1) + ' times +'); }
+    assert.ok(zoomOf(chart).share[0] > 0 && zoomOf(chart).share[1] < 60, 'zoomed to ' + zoomOf(chart).share);
+});
+
 test('the percentiles are zoomed by request, and no other chart with them', () => {
     const page = openPage({ Cart: () => 5, Pay: () => 6, 'Log out': () => 7 }), { press } = on(page, 'percentile-bar-chart');
     press('ArrowRight', '+');
@@ -175,6 +202,31 @@ test('Up and Down go over the legend, Enter and Space hide that line and show it
     assert.deepStrictEqual([Array.from(hidden('summary-response-time-chart')), page.said()], [[], last + ': shown, Enter hides it']);
     page.document.getElementById('heatmap-chart').focus();
     assert.strictEqual(page.document.getElementById('heatmap-chart').press('ArrowDown'), true, 'a chart with no legend lets Down scroll the page');
+});
+
+test('on the Server tab the keys and the legend\'s buttons hide the same lines, and a chart drawn anew keeps them', () => {
+    const page = openPage(), server = page.WIR.serverKpis, pods = ['a', 'b'].map((pod, n) => ({ labels: { pod }, points: Array.from({ length: 60 }, (_, i) => [START + i * 1000, 40 + n]) }));
+    const rows = server.kpisFromDocument({ components: [{ component: 'pods', source: 'metrics' }], asserts: [{ id: 'memory', component: 'pods', query: 'memory', reduce: 'max', fail: { gt: 90 } }] });
+    rows[0].key = 'r1';
+    Object.assign(server._state, { declaredKpis: rows, open: { r1: true }, metrics: { window: { start: START, end: START + 59000 },
+        sources: [{ id: 'metrics', type: 'prometheus', status: 'OK', stepMillis: 1000 }],
+        series: [{ source: 'metrics', query: 'memory', resolvedQuery: 'memory', status: 'OK', coverage: 1, instances: pods }] } });
+    page.document.body.insertAdjacentHTML('beforeend', '<div class="card"><div class="wir-server-chart" id="serverChart-r1" data-chart-title="memory"></div><div id="serverLegend-r1"></div></div>');
+    page.fillKeepingFocus = (box, html) => { box.innerHTML = html; };
+    server.refresh();
+    const buttons = () => page.document.querySelectorAll('#serverLegend-r1 .wir-legend-name'), key = (...keys) => { on(page, 'serverChart-r1').press(...keys); page.document.querySelector('.tab-btn').focus(); };
+    const shown = () => { const legend = page.chart('serverChart-r1').getModel().getComponent('legend', 0); return [['pod=a', 'pod=b'].map((n) => legend.isSelected(n)), buttons().map((b) => b.getAttribute('aria-pressed') === 'true')].map(String); };
+    const both = (a, b) => [String([a, b]), String([a, b])];
+    key('ArrowDown', 'Enter');
+    assert.deepStrictEqual(shown(), both(false, true), 'hidden by key');
+    server.refresh();
+    assert.deepStrictEqual(shown(), both(false, true), 'and still after a change of colour');
+    buttons()[0].click();
+    assert.deepStrictEqual(shown(), both(true, true), 'one press on its button shows it');
+    buttons()[0].click();
+    key('ArrowDown', 'Enter');
+    server.refresh();
+    assert.deepStrictEqual(shown(), both(true, true), 'hidden by its button, shown by key');
 });
 
 test('bars that lie on their side are gone over from the top down, as the Server tab\'s Per instance', () => {
@@ -217,6 +269,28 @@ test('what the hover box says is read out, its texts one by one', () => {
     assert.strictEqual(el.getAttribute('data-keys'), null, 'the help lies over no value');
     press('Escape');
     assert.deepStrictEqual([page.said(), el.getAttribute('data-keys')], ['', LINES]);
+});
+
+test('a box longer than its chart is read out in whole lines, and Page Up and Page Down scroll it', () => {
+    const page = openPage(), { el, chart, press } = on(page, 'summary-response-time-chart'), box = page.document.createElement('div');
+    const name = (i) => 'API-' + String(i).padStart(2, '0') + ' /payments/list', lines = Array.from({ length: 50 }, (_, i) => name(i) + ': 104 ms');
+    assert.strictEqual(el.press('PageDown'), true, 'no box is open: the page scrolls');
+    box.innerHTML = '10:00:04 <span>(0:04)</span><br/>' + lines.map((l) => '<span></span> ' + l.replace('104 ms', '<b>104 ms</b>')).join('<br/>') + '<br/>';
+    chart.__wirHoverBox = box;
+    press('ArrowRight');
+    const [, read, left] = /^10:00:04 \(0:04\), (.*) and (\d+) more$/.exec(page.said());
+    assert.deepStrictEqual(read.split(', '), lines.slice(0, 50 - left));
+    assert.ok(page.said().length > 900 && page.said().length <= 1000, page.said().length + ' characters');
+
+    assert.strictEqual(el.press('PageDown'), true, 'a box that is seen whole leaves the key to the page');
+    Object.defineProperties(box, { clientHeight: { value: 300 }, scrollHeight: { value: 900 } });
+    box.scrollTop = 0;
+    press('PageDown', 'PageDown');
+    assert.strictEqual(box.scrollTop, 540);
+    press('PageUp');
+    assert.strictEqual(box.scrollTop, 270);
+    press('Escape');
+    assert.strictEqual(el.press('PageDown'), true);
 });
 
 test('the keys of a chart that was clicked, and those with Ctrl, stay the browser\'s', () => {

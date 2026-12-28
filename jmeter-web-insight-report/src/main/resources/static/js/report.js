@@ -784,8 +784,7 @@ function createChart(el) {
     if (isDarkTheme()) chart.setOption({ backgroundColor: 'transparent' });
     linkByTime(chart);
     askAgainAfterZoom(chart);
-    chart.on('datazoom', function () { nameChart(chart); });
-    chart.on('legendselectchanged', function () { nameChart(chart); });
+    HANDLE_REDRAW_EVENTS.forEach(function (name) { chart.on(name, function () { nameChart(chart); }); });
     chart.group = unlinkedChartGroup;   // overRunTime links a chart over the run, createServerChart a Server tab's
     chartInstances.push(chart);
     return chart;
@@ -4400,9 +4399,11 @@ function nameButtonsOf(header) {
     if (handle) handle.setAttribute('aria-label', 'Move: ' + headingText(header));
 }
 
+var SAID_AT_MOST = 1000;   // characters
+
 /** Read out by a screen reader: what a key has just done, where nothing on the page says it in words. */
 function sayAloud(words) {
-    document.getElementById('chartSays').textContent = wholeCharacters(words, 1000);
+    document.getElementById('chartSays').textContent = wholeCharacters(words, SAID_AT_MOST);
 }
 
 /* The keys a chart has, told to a screen reader (aria-describedby) and shown on the chart while the keyboard is on it
@@ -4457,6 +4458,7 @@ function chartKey(chart, keys, key, shift) {
         leaveChart(chart, keys);
         return '';
     }
+    if (/^Page(Up|Down)$/.test(key)) return scrollBox(keys.open && chart.__wirHoverBox, key === 'PageDown' ? 1 : -1);
     if (/^[-+=_0]$/.test(key) || arrow && shift) return zoomByKey(chart, keys, key, step);
     if (!step) return legendByKey(chart, keys, key);
     var marks = oneMarkABox(chart);
@@ -4499,6 +4501,12 @@ function nextValue(chart, at, step, marks) {
     return next;
 }
 
+/** The value in view nearest to a place on the axis; null when there is none. */
+function valueNearest(chart, place) {
+    var at = { place: place, series: -1, index: -1 }, after = nextValue(chart, at, 1), before = nextValue(chart, at, -1);
+    return after && before ? (after.place - place < place - before.place ? after : before) : after || before;
+}
+
 /** How far a mark is past `value`: by its place, and at one place by its series and its number in it. */
 function beyond(value, place, series, index) {
     return place - value.place || series - value.series || index - value.index;
@@ -4518,25 +4526,41 @@ function pointAtValue(chart, at) {
     return boxInWords(chart.__wirHoverBox);
 }
 
-/** What a hover box says, to be read out: its texts one by one, since a box that was closed fades in and is not yet seen. */
-function boxInWords(box) {
-    var words = [];
-    (function read(node) {
-        if (node && node.childNodes.length) Array.prototype.forEach.call(node.childNodes, read);
-        else if (node && /[^\s─]/.test(node.textContent)) words.push(node.textContent.replace(/\s+/g, ' ').trim());
-    }(box));
-    return words.join(', ').replace(', (', ' (').replace(/:, /g, ': ').replace(/, :/g, ':');
+/** Page Up and Page Down scroll a hover box that is longer than its chart, as the wheel does; any other leaves them to the page. */
+function scrollBox(box, way) {
+    if (!box || box.scrollHeight <= box.clientHeight) return null;
+    box.scrollTop += way * box.clientHeight * 0.9;
+    return '';
 }
 
-/** + and - zoom around the value the keyboard is at, or the middle; Shift with an arrow moves the part shown by a quarter of
- *  its width; 0 shows all of it. As the wheel does, but never to fewer than two values. */
+/** What a hover box says, to be read out: its texts one by one, since a box that was closed fades in and is not yet seen. A
+ *  long one ends after a whole line of it: "... API-30: 104 ms and 20 more". */
+function boxInWords(box) {
+    var lines = [[]], length = 0, said = 0;
+    (function read(node) {
+        var isLine = node && /^(BR|DIV)$/.test(node.nodeName);
+        if (isLine) lines.push([]);
+        if (node && node.childNodes.length) Array.prototype.forEach.call(node.childNodes, read);
+        else if (node && /[^\s─]/.test(node.textContent)) lines[lines.length - 1].push(node.textContent.replace(/\s+/g, ' ').trim());
+        if (isLine) lines.push([]);
+    }(box));
+    lines = lines.filter(function (line) { return line.length; }).map(function (line) { return line.join(', '); });
+    while (said < lines.length && (!said || length + lines[said].length < SAID_AT_MOST - 20)) length += lines[said++].length + 2;
+    return lines.slice(0, said).join(', ').replace(', (', ' (').replace(/:, /g, ': ').replace(/, :/g, ':')
+        + (said < lines.length ? ' and ' + (lines.length - said) + ' more' : '');
+}
+
+/** + and - zoom around the value the keyboard is at; without one + goes to the value nearest to the middle, or a chart with
+ *  few would show none, and - widens both ends. Shift with an arrow moves the part shown by a quarter of its width; 0 shows
+ *  all of it. As the wheel does, but never to fewer than two values. */
 function zoomByKey(chart, keys, key, step) {
     var zoom = chart.getModel().getComponent('dataZoom', 0);
-    if (!zoom || !nextValue(chart, null, 1)) return null;
+    if (!zoom) return null;
     var share = zoom.getPercentRange(), ends = zoom.getValueRange(), width = share[1] - share[0], within = { place: -Infinity };
     var isAt = function () { return !!keys.at && keys.at.place >= ends[0] && keys.at.place <= ends[1]; };
     var by = step ? 1 : key === '0' ? Infinity : /[+=]/.test(key) ? 0.7 : 1 / 0.7, to = Math.min(100, width * by);
-    var from = step ? share[0] + step * width / 4 : share[0] + (width - to) * (isAt() && ends[1] > ends[0] ? (keys.at.place - ends[0]) / (ends[1] - ends[0]) : 0.5);
+    var around = isAt() ? keys.at : by < 1 ? valueNearest(chart, (ends[0] + ends[1]) / 2) : null;
+    var from = step ? share[0] + step * width / 4 : share[0] + (width - to) * (around && ends[1] > ends[0] ? (around.place - ends[0]) / (ends[1] - ends[0]) : 0.5);
     from = Math.max(0, Math.min(100 - to, from));
     for (var places = 0; by < 1 && places < 4 && within; places++) within = nextValue(chart, within, 1);
     if (within && (from !== share[0] || to !== width)) {
@@ -4566,7 +4590,8 @@ function legendByKey(chart, keys, key) {
         keys.entry = names[at < 0 ? (move > 0 ? 0 : names.length - 1) : Math.max(0, Math.min(names.length - 1, at + move))];
         chart.dispatchAction({ type: 'legendScroll', scrollDataIndex: names.indexOf(keys.entry) });
     } else {
-        chart.dispatchAction({ type: 'legendToggleSelect', name: keys.entry });
+        /* never a toggle: a linked chart would flip its own state, which need not be this one's */
+        chart.dispatchAction({ type: legend.isSelected(keys.entry) ? 'legendUnSelect' : 'legendSelect', name: keys.entry });
     }
     var shown = legend.isSelected(keys.entry);
     if (shown) chart.dispatchAction({ type: 'highlight', seriesName: keys.entry });
@@ -23210,22 +23235,21 @@ WIR.serverKpis = (function () {
         return selected;
     }
 
-    /* After a legend action reached this chart, its own or a linked chart's: say on its legend what
-       it now draws. */
+    /* After a legend action reached this chart, its own or a linked chart's, from the legend's button or from the chart's
+       keys: keep what it now draws, and say it on its legend. */
     function syncLegend(key, chart, names) {
         if (!chart || chart.isDisposed()) return;
         var legend = (chart.getOption().legend || [])[0] || {};
         var selected = legend.selected || {};
-        var hidden = Object.create(null);
-        names.forEach(function (n) { if (selected[n] === false) hidden[n] = true; });
+        names.forEach(function (n) { if (selected[n] === false) hiddenNames[n] = true; else delete hiddenNames[n]; });
         var box = document.getElementById(legendDomId(key));
         if (!box) return;
         names.forEach(function (n, i) {
             var item = box.children[i];
             if (!item) return;
-            item.classList.toggle('wir-legend-off', !!hidden[n]);
+            item.classList.toggle('wir-legend-off', !!hiddenNames[n]);
             var btn = item.querySelector('.wir-legend-name');
-            if (btn) btn.setAttribute('aria-pressed', hidden[n] ? 'false' : 'true');
+            if (btn) btn.setAttribute('aria-pressed', hiddenNames[n] ? 'false' : 'true');
         });
     }
 
@@ -29745,15 +29769,12 @@ WIR.serverKpis = (function () {
         /** A legend entry's name (by its dot's id): shows or hides that line, as the canvas legend
          *  did. A select or an unselect, never a toggle: the link passes the action to every other
          *  chart, and a toggle there flipped each chart's own state, which need not be this one's.
-         *  Every legend follows through syncLegend. */
+         *  Every legend, and the names kept, follow through syncLegend. */
         toggleInstance: function (id) {
             var entry = hasOwn(legendEntries, id) ? legendEntries[id] : null;
             var chart = entry ? charts[entry.key] : null;
             if (!chart || chart.isDisposed()) return;
-            var hide = !hiddenNames[entry.name];
-            if (hide) hiddenNames[entry.name] = true;
-            else delete hiddenNames[entry.name];
-            chart.dispatchAction({ type: hide ? 'legendUnSelect' : 'legendSelect', name: entry.name });
+            chart.dispatchAction({ type: hiddenNames[entry.name] ? 'legendSelect' : 'legendUnSelect', name: entry.name });
         },
 
         /** Called by switchTab once the tab is shown and its charts resized (R3-4). */
