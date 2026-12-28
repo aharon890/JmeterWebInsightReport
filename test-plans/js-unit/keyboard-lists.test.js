@@ -38,6 +38,10 @@ function openPage(rows) {
         stops: (list) => $$(list + ' [tabindex="0"]').filter((e) => /^(BUTTON|INPUT)$/.test(e.nodeName)) };
 }
 
+/** An element in words. Compare these and never the elements: a comparison that fails prints both sides, and an element leads
+ *  to the whole page and its charts. */
+const tag = (e) => e && e.localName + ' ' + e.nth + ' "' + (e.getAttribute('aria-label') || e.className) + '"';
+
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
 
@@ -48,7 +52,7 @@ test('a chip is a check box with its request\'s name, and Space hides the lines 
         const box = chip(name).querySelector('input[type="checkbox"]');
         assert.deepStrictEqual([box.getAttribute('aria-label'), box.checked], [name, true]);
         assert.strictEqual(chip(name).querySelectorAll('.sampler-checkbox-box').length, 1);
-        assert.strictEqual(chip(name).querySelector('.sampler-checkbox-box'), box, 'what is seen is the check box itself');
+        assert.strictEqual(tag(chip(name).querySelector('.sampler-checkbox-box')), tag(box), 'what is seen is the check box itself');
         box.press(' ');
         await page.settled();
         assert.deepStrictEqual([box.checked, chip(name).classList.contains('checked'), lines().includes(name)], [false, false, false], name);
@@ -63,20 +67,20 @@ test('the chips are one stop of the Tab key; the arrow keys, Home and End go ove
     const list = '#samplerFilterList', controls = () => $$(list + ' .sampler-checkbox-box, ' + list + ' button.sampler-color-dot');
     assert.strictEqual(controls().length, 9, 'Total has no colour to choose');
     page.toggleTransactionChildrenVisibility(true);
-    assert.deepStrictEqual(stops(list), [controls()[0]]);
+    assert.deepStrictEqual(stops(list).map(tag), [tag(controls()[0])]);
     controls()[0].focus();
-    controls().slice(1).forEach((next) => { at().press('ArrowRight'); assert.strictEqual(at(), next); assert.deepStrictEqual(stops(list), [next]); });
+    controls().slice(1).forEach((next) => { at().press('ArrowRight'); assert.strictEqual(tag(at()), tag(next)); assert.deepStrictEqual(stops(list).map(tag), [tag(next)]); });
     at().press('ArrowRight');
-    assert.strictEqual(at(), controls()[8]);
+    assert.strictEqual(tag(at()), tag(controls()[8]));
     at().press('Home');
     at().press('ArrowLeft');
-    assert.strictEqual(at(), controls()[0]);
+    assert.strictEqual(tag(at()), tag(controls()[0]));
     assert.strictEqual(at().press('End', { ctrlKey: true }), true, 'Ctrl+End is the browser\'s');
 
     chip('Pay').querySelector('input').focus();
     page.toggleTransactionChildrenVisibility(false);
     assert.strictEqual(chip('Pay').style.display, 'none');
-    assert.deepStrictEqual(stops(list), [controls()[0]], 'the stop was on a chip that is hidden now');
+    assert.deepStrictEqual(stops(list).map(tag), [tag(controls()[0])], 'the stop was on a chip that is hidden now');
     at().press('ArrowLeft');
     controls()[0].focus();
     at().press('End');
@@ -90,22 +94,22 @@ test('a colour dot is a button that opens the picker on the colour in use, and a
     dot.press('Enter');
     const popup = $('.color-picker-popup.open');
     assert.deepStrictEqual([popup.getAttribute('role'), popup.getAttribute('aria-label')], ['dialog', 'Colour of ' + NAMES[1]]);
-    assert.strictEqual(at(), popup.querySelector('.color-swatch.selected'));
+    assert.strictEqual(tag(at()), tag(popup.querySelector('.color-swatch.selected')));
     assert.deepStrictEqual([at().getAttribute('aria-pressed'), at().getAttribute('aria-label')], ['true', page.PALETTES['default'][1]]);
     const all = popup.querySelectorAll('.color-swatch');
     assert.ok(all.every((s) => s.nodeName === 'BUTTON'));
     at().press('ArrowDown');
-    assert.strictEqual(at(), all[9], 'a row further down');
-    assert.deepStrictEqual(popup.querySelectorAll('.color-swatch').filter((s) => s.tabIndex === 0), [all[9]]);
+    assert.strictEqual(tag(at()), tag(all[9]), 'a row further down');
+    assert.deepStrictEqual(popup.querySelectorAll('.color-swatch').filter((s) => s.tabIndex === 0).map(tag), [tag(all[9])]);
     assert.strictEqual(popup.querySelector('input').getAttribute('aria-label'), 'Custom...');
     at().press('Enter');
-    assert.deepStrictEqual([popup.classList.contains('open'), at(), page.customColors[NAMES[1]]], [false, dot, all[9].getAttribute('data-color')]);
+    assert.deepStrictEqual([popup.classList.contains('open'), tag(at()), page.customColors[NAMES[1]]], [false, tag(dot), all[9].getAttribute('data-color')]);
     assert.strictEqual(chip(NAMES[1]).querySelector('input').checked, true, 'the chip itself was not pressed');
 
     dot.press('Enter');
-    assert.strictEqual(at(), all[9], 'opened again: on the colour now in use');
+    assert.strictEqual(tag(at()), tag(all[9]), 'opened again: on the colour now in use');
     at().press('Escape');
-    assert.deepStrictEqual([popup.classList.contains('open'), at()], [false, dot]);
+    assert.deepStrictEqual([popup.classList.contains('open'), tag(at())], [false, tag(dot)]);
     dot.press('Enter');
     $('.tab-btn').focus();
     assert.strictEqual(popup.classList.contains('open'), false, 'the keyboard went on to something else');
@@ -120,13 +124,13 @@ for (const [what, table, wide, detail, name] of [
         assert.strictEqual(openers().length, wide);
         openers().forEach((b, i) => { assert.strictEqual(b.nodeName, 'BUTTON'); assert.ok(name(b, i)); assert.strictEqual(b.getAttribute('aria-expanded'), 'false'); });
         const all = openers();
-        assert.deepStrictEqual(stops(table).filter((b) => b.matches('.wir-row-open')), [all[0]]);
+        assert.deepStrictEqual(stops(table).filter((b) => b.matches('.wir-row-open')).map(tag), [tag(all[0])]);
         all[0].focus();
         at().press('ArrowDown');
-        assert.strictEqual(at(), all[1]);
+        assert.strictEqual(tag(at()), tag(all[1]));
         at().press('Enter');
         assert.deepStrictEqual([all[1].getAttribute('aria-expanded'), $$(table + ' ' + detail).length], ['true', 1]);
-        assert.strictEqual(at(), all[1], 'the keyboard stays on it');
+        assert.strictEqual(tag(at()), tag(all[1]), 'the keyboard stays on it');
         at().press(' ');
         assert.deepStrictEqual([all[1].getAttribute('aria-expanded'), $$(table + ' ' + detail).length], ['false', 0]);
         all[1].closest('tr').cells[1].click();
@@ -143,7 +147,7 @@ test('a search that hides the row the Tab key would come to leaves the table a s
     assert.deepStrictEqual(stop.map((b) => b.textContent), [NAMES[2]]);
     stop[0].focus();
     stop[0].press('End');
-    assert.strictEqual(page.document.activeElement, stop[0], 'the hidden rows are passed over');
+    assert.strictEqual(tag(page.document.activeElement), tag(stop[0]), 'the hidden rows are passed over');
     assert.ok($$('#samplerTable .wir-row-open').length === NAMES.length);
 });
 

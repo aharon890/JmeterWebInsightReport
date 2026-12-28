@@ -59,8 +59,14 @@ function parts(selector) {
 function makeDocument(options) {
     const { sizes = () => [900, 350], runInline = () => { throw new Error('no page to run an inline handler in'); } } = options || {};
 
+    /* Every node leads to all others, and a failed assertion walks and prints whatever it can list: over nodes it found no end
+       and took all of the PC's memory. So the links between nodes are not listed, and two nodes differ in `nth`. */
+    let made = 0;
     class Node0 {
-        constructor() { this.parentNode = null; this.childNodes = []; }
+        constructor() {
+            this.nth = ++made;
+            Object.defineProperties(this, { parentNode: { value: null, writable: true }, childNodes: { value: [], writable: true } });
+        }
         get parentElement() { return this.parentNode instanceof Element ? this.parentNode : null; }
         get children() { return this.childNodes.filter((c) => c instanceof Element); }
         get firstChild() { return this.childNodes[0] || null; }
