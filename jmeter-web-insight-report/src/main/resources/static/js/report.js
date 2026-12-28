@@ -15554,7 +15554,7 @@ WIR.asserts = (function () {
         var unit = metricUnit(e.metric);
 
         var rule = {
-            id: javaStringTrim(e.id) || freeName(target, e.metric, e.editingKey),
+            id: (e.id.trim() && javaStringTrim(e.id)) || freeName(target, e.metric, e.editingKey), // no name of a hard space alone
             description: e.description.trim(),
             target: target,
             metric: e.metric,
