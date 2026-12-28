@@ -14,7 +14,7 @@ Detailed per-sampler statistics table with sorting, filtering, column control, a
 | **# Samples** | Total request count | Whole number, no thousands separator (1200), as JMeter writes it |
 | **Errors** | Failed request count | Whole number, no thousands separator |
 | **Error %** | Error rate | Percentage (e.g., "4.05%") |
-| **Average (ms)** | Average response time | Whole milliseconds, rounded to the nearest: JMeter's Aggregate Report cuts the decimals off (4.86 ms reads 4 there, 5 here), its HTML report shows two (4.86) — the same average |
+| **Average (ms)** | Average response time | Whole milliseconds, rounded to the nearest: JMeter's Aggregate Report cuts the decimals off (4.86 ms reads 4 there, 5 here), its HTML report shows two (4.86) — the same average. Minus some billion ms is JMeter's own doing, and a note under the summary says so ([when](../FEATURES.md#transaction-controller-hierarchy)) |
 | **Median (ms)** | P50 response time | Whole milliseconds |
 | **90% Line (ms)** | 90th percentile | Whole milliseconds |
 | **95% Line (ms)** | 95th percentile | Whole milliseconds |

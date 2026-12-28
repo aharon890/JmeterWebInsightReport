@@ -203,6 +203,36 @@ class WebInsightReportListenerTest {
                 "a failed run left run 1's LastRun, and Rebuild would rebuild run 1 without a word");
     }
 
+    /** F-871: the average is JMeter's own, and wrong. The run's own report says so where its verdict is read, and an ordinary run says nothing. */
+    @Test
+    void aHugeNegativeTimeIsWarnedAboutOnTheConsoleAndThePage() throws IOException {
+        for (boolean cutOff : new boolean[] {false, true}) {
+            WebInsightReportListener listener = new WebInsightReportListener();
+            listener.setProperty(WebInsightReportListener.REPORT_OUTPUT_DIR, work.resolve("cut-off-" + cutOff).toString());
+            listener.testStarted("");
+            sample(listener);
+            if (cutOff) {
+                // The outer one of two transactions with a parent sample, ended in the pause at their start: it has no end
+                SampleResult order = SampleResult.createTestSample(System.currentTimeMillis(), 0);
+                order.setSampleLabel("Order");
+                order.setSuccessful(true);
+                listener.sampleOccurred(new SampleEvent(order, "Thread Group"));
+            }
+            java.io.PrintStream before = System.err;
+            java.io.ByteArrayOutputStream console = new java.io.ByteArrayOutputStream();
+            System.setErr(new java.io.PrintStream(console, true, "UTF-8"));
+            try {
+                endQuietly(listener);
+            } finally {
+                System.setErr(before);
+            }
+            String page = java.nio.file.Files.readString(work.resolve("cut-off-" + cutOff).resolve("web-insight-report.html"));
+            assertEquals(cutOff, console.toString("UTF-8").contains("WEB-INSIGHT-REPORT: WARNING - The average, minimum and standard"
+                    + " deviation of Order (1 row) and the whole run are wrong: JMeter"), console.toString("UTF-8"));
+            assertEquals(cutOff, page.contains("id=\"noEndNote\">The average, minimum and standard deviation of Order (1 row)"), "the page");
+        }
+    }
+
     @Test
     void aRunThatWasNotClonedKeepsItsLastRunItself() {
         // jmeter -n: no panel, no clone; the element itself ran.

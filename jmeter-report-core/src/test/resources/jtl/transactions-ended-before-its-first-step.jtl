@@ -1,0 +1,43 @@
+timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,bytes,sentBytes,grpThreads,allThreads,URL,Latency,IdleTime,Connect
+1798383868550,74,Visit,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-2,,true,,0,0,8,8,null,0,406,0
+1798383868550,29,Look,200,OK,Users 1-2,text,true,,0,0,8,8,null,0,0,0
+1798383868579,45,Order,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-2,,true,,0,0,8,8,null,0,406,0
+1798383868579,45,Pay,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-2,,true,,0,0,8,8,null,0,406,0
+1798383868985,45,Card,200,OK,Users 1-2,text,true,,0,0,8,8,null,0,0,0
+1798383868549,75,Visit,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-3,,true,,0,0,8,8,null,0,406,0
+1798383868549,30,Look,200,OK,Users 1-3,text,true,,0,0,8,8,null,0,0,0
+1798383868579,45,Order,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-3,,true,,0,0,8,8,null,0,406,0
+1798383868579,45,Pay,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-3,,true,,0,0,8,8,null,0,406,0
+1798383868985,45,Card,200,OK,Users 1-3,text,true,,0,0,8,8,null,0,0,0
+1798383868550,74,Visit,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-1,,true,,0,0,8,8,null,0,406,0
+1798383868550,29,Look,200,OK,Users 1-1,text,true,,0,0,8,8,null,0,0,0
+1798383868579,45,Order,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-1,,true,,0,0,8,8,null,0,406,0
+1798383868579,45,Pay,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-1,,true,,0,0,8,8,null,0,406,0
+1798383868985,45,Card,200,OK,Users 1-1,text,true,,0,0,8,8,null,0,0,0
+1798383869033,59,Visit,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-2,,true,,0,0,8,8,null,0,407,0
+1798383869033,28,Look,200,OK,Users 1-2,text,true,,0,0,8,8,null,0,0,0
+1798383869062,31,Order,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-2,,true,,0,0,8,8,null,0,406,0
+1798383869062,31,Pay,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-2,,true,,0,0,8,8,null,0,406,0
+1798383869467,31,Card,200,OK,Users 1-2,text,true,,0,0,8,8,null,0,0,0
+1798383869034,58,Visit,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-1,,true,,0,0,8,8,null,0,407,0
+1798383869034,27,Look,200,OK,Users 1-1,text,true,,0,0,8,8,null,0,0,0
+1798383869062,31,Order,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-1,,true,,0,0,8,8,null,0,406,0
+1798383869062,31,Pay,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-1,,true,,0,0,8,8,null,0,406,0
+1798383869467,31,Card,200,OK,Users 1-1,text,true,,0,0,8,8,null,0,0,0
+1798383869033,59,Visit,200,"Number of samples in transaction : 2, number of failing samples : 0",Users 1-3,,true,,0,0,8,8,null,0,407,0
+1798383869033,28,Look,200,OK,Users 1-3,text,true,,0,0,8,8,null,0,0,0
+1798383869062,31,Order,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-3,,true,,0,0,8,8,null,0,406,0
+1798383869062,31,Pay,200,"Number of samples in transaction : 1, number of failing samples : 0",Users 1-3,,true,,0,0,8,8,null,0,406,0
+1798383869467,31,Card,200,OK,Users 1-3,text,true,,0,0,8,8,null,0,0,0
+1798383869502,26,Visit,,,Users 1-1,,true,,0,0,8,8,null,0,0,0
+1798383869502,26,Look,200,OK,Users 1-1,text,true,,0,0,8,8,null,0,0,0
+1798383869528,-1798383869528,Order,,,Users 1-1,,true,,0,0,8,8,null,0,0,0
+1798383869528,0,Pay,,,Users 1-1,,true,,0,0,8,8,null,0,0,0
+1798383869501,27,Visit,,,Users 1-2,,true,,0,0,7,7,null,0,0,0
+1798383869501,27,Look,200,OK,Users 1-2,text,true,,0,0,8,8,null,0,0,0
+1798383869528,-1798383869528,Order,,,Users 1-2,,true,,0,0,7,7,null,0,0,0
+1798383869528,0,Pay,,,Users 1-2,,true,,0,0,7,7,null,0,0,0
+1798383869502,26,Visit,,,Users 1-3,,true,,0,0,7,7,null,0,0,0
+1798383869502,26,Look,200,OK,Users 1-3,text,true,,0,0,8,8,null,0,0,0
+1798383869528,-1798383869528,Order,,,Users 1-3,,true,,0,0,7,7,null,0,0,0
+1798383869528,0,Pay,,,Users 1-3,,true,,0,0,7,7,null,0,0,0

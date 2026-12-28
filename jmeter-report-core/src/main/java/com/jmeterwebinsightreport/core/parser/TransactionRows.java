@@ -72,7 +72,8 @@ import java.util.Set;
  * ({@code SampleResult.addRawSubResult}), and the rest name the thread that did the work
  * ({@code SampleResult.addSubResult}), which is a "ResDownload-Thread-5" when the sampler downloads in
  * parallel. All of them count 0 threads, where the request and its own sub-results count some. So a row
- * without a thread belongs to a sub-result just read that starts with it and holds it, and opens that one's group;
+ * without a thread belongs to a sub-result just read that starts with it and holds it, and opens that one's group (it is
+ * no sample of the run either when no such one is found);
  * a row of another thread belongs to an open group by its name, its time and its 0 threads; and on the request's
  * own thread the count tells the page's next picture from the redirected one's next hop. A file saved without the
  * thread counts leaves the thread's name: only JMeter's own download threads never run a sampler of the plan.
@@ -93,9 +94,10 @@ import java.util.Set;
  * one, {@code JMeterThread} ends it once more ({@code doEndTransactionSampler}) without
  * {@code setTransactionDone}, so its row has no "Number of samples" and its requests still follow it.
  * A listener in the plan received that transaction with its requests inside, as it receives any
- * other (E02: 20 such rows with 40 requests; a listener counts 7,224, every row 7,264). So an unmarked
+ * other (E02: 20 such rows with 40 requests; a listener counts 7,224, every row 7,264). The first reading
+ * says which rows are such ones: they hold whatever their thread wrote after them. Where it cannot, an unmarked
  * row whose name was a parent-sample transaction earlier in the file nests the rows of its thread
- * that start inside its span. Its own count of children is unknown, so the span alone ends it, and
+ * that start inside its span. Its own count of children is unknown, so the span alone ends it. Either way
  * the row itself stays a request, as the listener counts it: the message is what says "transaction"
  * on both paths. The names are the whole file's ({@link #TransactionRows(Set)}): a "Stop Thread" on a
  * sampler error cuts a transaction off before any of its name has completed, and its row is then the
@@ -128,6 +130,8 @@ final class TransactionRows {
     /** The sub-results whose group was opened by such a row, the last one first. */
     private final Deque<Request> openedGroups = new ArrayDeque<>();
     private static final int GROUPS_REMEMBERED = 1_000;
+    /** The last request or sub-result read, of any thread. */
+    private Request lastRead;
     private int rowsRemembered;
     static final int ROWS_REMEMBERED = 50_000;
     /** What JMeter names the threads that download a page's resources ({@code ResourcesDownloader}). */
@@ -168,6 +172,10 @@ final class TransactionRows {
     private static final long A_SECOND = 1_000;
     /** A cut-off transaction's children: as many as start inside its span. */
     private static final int UNTIL_ITS_SPAN_ENDS = -1;
+    /** And of one that the first reading knows to be cut off by the end of its thread: whatever its thread wrote after it. */
+    private static final int UNTIL_ITS_THREAD_ENDS = -2;
+    /** So far after its end may the last of them begin, by two readings of the clock. */
+    private static final long TWO_READINGS = 2;
 
     /** Whose row a row is: a transaction's ({@code transaction}), or a request's sub-result. */
     static final class Nesting {
@@ -205,10 +213,11 @@ final class TransactionRows {
         long realEnd = start + Math.max(0, elapsed) + Math.max(0, idle);
         boolean transactionRow = message != null && message.startsWith(MARKER);
         if (thread == null || thread.isEmpty()) {
-            return transactionRow || threads > 0 ? null : opensAGroup(label, start, realEnd);
+            return transactionRow || threads > 0 ? null : opensAGroup(label, start, realEnd, threads == 0);
         }
         Request last = lastRequestOf(thread);
-        if (!transactionRow) {
+        boolean cutOff = kind == TransactionKinds.Kind.HOLDS_THE_REST;
+        if (!transactionRow && !cutOff) {
             Request request = holding(last, label, start, realEnd, threads, firsts);
             // A sampler of the plan, which counts its threads, never goes on with a group, however it is called
             if (request == null && (threads == 0 || threads < 0 && thread.startsWith(DOWNLOAD_THREAD))) {
@@ -221,6 +230,7 @@ final class TransactionRows {
                     leaveAPlace(open.get(thread));
                 }
                 subResults.computeIfAbsent(start, k -> new ArrayList<>(1)).add(subResult);
+                lastRead = subResult;
                 return new Nesting(request.label, false, request.thread);
             }
         }
@@ -244,13 +254,17 @@ final class TransactionRows {
                 && start >= stack.peekLast().realEnd) {
             stack.removeLast();
         }
-        while (stack != null && !stack.isEmpty() && !stack.peekLast().hasAPlaceFor(start, realEnd, endsKnown)) {
+        // A finished transaction whose steps came before it is around the one that was cut off: it is written when it ends.
+        // One in which nothing ran has no steps on either side, and its row comes here only as a part of the one cut off
+        boolean around = transactionRow && childrenIn(message) > 0 && kind == TransactionKinds.Kind.HOLDS_NOTHING;
+        while (stack != null && !stack.isEmpty() && (around && stack.peekLast().left == UNTIL_ITS_THREAD_ENDS
+                || !stack.peekLast().hasAPlaceFor(start, realEnd, endsKnown))) {
             stack.removeLast();
         }
         if (stack != null && !stack.isEmpty()) {
             Open innermost = stack.peekLast();
             parent = innermost.label;
-            if (innermost.left != UNTIL_ITS_SPAN_ENDS) {
+            if (innermost.isCounted()) {
                 insideATransaction = innermost.sure;
                 innermost.left--;
                 if (innermost.leftFree > innermost.left) {
@@ -271,6 +285,9 @@ final class TransactionRows {
             requests.put(thread, Request.transaction(thread, label, start, realEnd));
         } else if (children > 0) {
             pending.put(thread, new Pending(label, start, realEnd, children));
+        } else if (cutOff) {
+            open.computeIfAbsent(thread, k -> new ArrayDeque<>())
+                    .addLast(new Open(label, UNTIL_ITS_THREAD_ENDS, start, realEnd, true));
         } else {
             // Cut off at the test end, or a request named like a transaction: only a transaction's
             // children start inside its span, so the next row of the thread tells them apart
@@ -278,7 +295,8 @@ final class TransactionRows {
             if (mayBeATransaction) {
                 pending.put(thread, new Pending(label, start, realEnd, UNTIL_ITS_SPAN_ENDS));
             }
-            requests.put(thread, new Request(thread, label, threads, null, null, start, realEnd, !mayBeATransaction));
+            lastRead = new Request(thread, label, threads, null, null, start, realEnd, !mayBeATransaction);
+            requests.put(thread, lastRead);
         }
         return parent == null ? null : new Nesting(parent, true, thread);
     }
@@ -290,7 +308,7 @@ final class TransactionRows {
         }
         for (Iterator<Open> outwards = stack.descendingIterator(); outwards.hasNext();) {
             Open transaction = outwards.next();
-            if (transaction.left == UNTIL_ITS_SPAN_ENDS || transaction.sure) {
+            if (!transaction.isCounted() || transaction.sure) {
                 return;
             }
             if (transaction.leftFree < transaction.left) {
@@ -304,8 +322,12 @@ final class TransactionRows {
      * A row that names no thread: the first of a group inside a sub-result, which starts with it. When two threads'
      * sub-results began in one millisecond, it may be either's, and the group of both is open: the rest of it names
      * a thread or has its own time.
+     *
+     * @param countsNoThreads JMeter counts them into every sample of the run, so without them the row is a part of
+     *                        something, also when it is not found of what: a download thread may have gone on with another
+     *                        user's page in between (F-872). Then it is put under the last row read
      */
-    private Nesting opensAGroup(String label, long start, long realEnd) {
+    private Nesting opensAGroup(String label, long start, long realEnd, boolean countsNoThreads) {
         List<Request> mayBeIts = new ArrayList<>(2);
         for (Map<Long, List<Request>> read : List.of(earlierSubResults, subResults)) {
             for (Request subResult : read.getOrDefault(start, List.of())) {
@@ -329,6 +351,9 @@ final class TransactionRows {
         }
         while (openedGroups.size() > GROUPS_REMEMBERED) {
             openedGroups.removeLast();
+        }
+        if (its == null && countsNoThreads) {
+            its = lastRead;
         }
         return its == null ? null : new Nesting(its.label, false, its.thread);
     }
@@ -585,7 +610,7 @@ final class TransactionRows {
 
     private static final class Open {
         final String label;
-        /** Children still to come, or {@link #UNTIL_ITS_SPAN_ENDS}. */
+        /** Children still to come, {@link #UNTIL_ITS_SPAN_ENDS} or {@link #UNTIL_ITS_THREAD_ENDS}. */
         int left;
         /** How many of those places {@link #leaveAPlace} left. */
         int leftFree;
@@ -602,8 +627,15 @@ final class TransactionRows {
             this.realEnd = realEnd;
         }
 
+        boolean isCounted() {
+            return left >= 0;
+        }
+
         /** Whether the thread's next row is a step: any row by the count, and one inside its time when a place was left free. */
         boolean hasAPlaceFor(long rowStart, long rowEnd, boolean endsKnown) {
+            if (left == UNTIL_ITS_THREAD_ENDS) {
+                return rowStart <= realEnd + TWO_READINGS;
+            }
             return left == UNTIL_ITS_SPAN_ENDS
                     || left > leftFree && (!endsKnown || rowStart >= start - A_SECOND && rowStart <= realEnd + A_SECOND)
                     || rowStart >= start && rowStart < realEnd && rowEnd <= realEnd + CLOCK_MILLIS;

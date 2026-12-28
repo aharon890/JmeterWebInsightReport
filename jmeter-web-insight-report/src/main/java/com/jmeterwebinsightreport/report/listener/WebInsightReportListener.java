@@ -23,6 +23,7 @@ import com.jmeterwebinsightreport.report.generator.ReportConfiguration;
 import com.jmeterwebinsightreport.report.generator.WebInsightReportGenerator;
 import com.jmeterwebinsightreport.core.util.RunIdentity;
 import com.jmeterwebinsightreport.report.listener.rebuild.LastRun;
+import com.jmeterwebinsightreport.report.template.PageWords;
 import org.apache.jmeter.JMeter;
 import org.apache.jmeter.control.TransactionController;
 import org.apache.jmeter.engine.util.CompoundVariable;
@@ -1065,6 +1066,11 @@ public class WebInsightReportListener extends ResultCollector {
             publishResolved(artifacts);
             announce(artifacts);
             announced = true;
+            // The generator said it to the log. The verdict line above can say PASS because of it, so here as well
+            String noEndNote = PageWords.noEndNote(reportData.getMetadata());
+            if (noEndNote != null) {
+                System.err.println(ConsoleText.line(PropertyCheck.WARNING + noEndNote));
+            }
             publishLastRun(reportData, artifacts);
 
             // A1: an incomplete set is a failed run too.

@@ -353,10 +353,9 @@ saved with sub-results, as JMeter does by default. The limits are named below. J
 file afterwards count its every row.
 A transaction without a parent sample is written after its requests, and is a sample of its own beside
 them, as JMeter's Aggregate Report counts it.
-Five things hide sub-results from a `-g` report, which then counts them as samples of their own:
+Four things hide sub-results from a `-g` report, which then counts them as samples of their own:
 `subresults.disable_renaming=true` (or functional mode); a script that adds them with
-`addSubResult(result, false)`, because then the names have no such numbers; a script that adds them with
-`prev.addRawSubResult(result)` and gives the result no thread name; a script that gives a sub-result a
+`addSubResult(result, false)`, because then the names have no such numbers; a script that gives a sub-result a
 start outside its request's time, before it or after its end, as a post-processor does that measures something of its own
 and adds it with `prev.storeSubResult(result)`; and a script that renames the request (`prev.setSampleLabel`) after the
 Debug PostProcessor added its part, which keeps the old name.
@@ -366,6 +365,9 @@ A results file saved without the `threadName` column gives no `-g` report at all
 error. As a baseline such a file is read, and its every row counts, because no row can be told to follow another.
 JMeter stops in the same way at a file without the thread counts (`grpThreads`, `allThreads`), and there too a
 baseline is read: a sub-result of a sub-result can now and then count as a sample then.
+In a file whose rows name their threads, a row that names none and has a thread count of 0 or an empty one is taken for a
+part of the request before it. JMeter writes no sample of a run like that, but a file joined from two tools can have such
+rows, and they are then missing from the totals.
 
 **Known gaps of a `-g` report, and of a baseline read from a results file.** The run's own report does not read the
 file and counts right in all of these cases:
@@ -400,19 +402,35 @@ file and counts right in all of these cases:
   **Generate parent sample** and without. Give every run a results file of its own, or start it with `jmeter -f`, which
   deletes the old results file and the old web report folder first.
 - **A run that ended while users were inside a transaction with a parent sample.** That happens when the test's time is up,
-  after Stop or Shutdown, and when a thread stops itself after an error. When the transaction's last step before the end
-  took 0 ms (a JSR223 or Debug Sampler), that step can count once more, for each user who was inside one, and no note says
-  so. If the step had failed, its failure counts twice too, and the error rate is too high. A transaction inside another
-  one that was stopped in its first pause, before any step, counts too, and so does each one between it and the outermost;
-  JMeter can write such a one with a huge negative time, which spoils the mean (in the run's own report too). All steps of
-  a transaction that no user finished in the whole run can count too. One without a parent sample that had just finished
-  inside one that was cut off can be missing, or the outer one is and a request counts in its place. You see most of these
-  in Total Samples: the report made during the run, or an Aggregate Report in the test plan, has the right total, and the
-  `-g` report a few more or fewer.
+  after Stop or Shutdown, and when a thread stops itself after an error. JMeter then writes the transaction without the
+  message that says how many steps it had. WIR knows it by its name, when a user finished it at another time in the run,
+  and by the rows after it, and counts its steps with it. So the steps of a transaction that no user finished in the whole
+  run still count as samples of their own, and no note says so. A file that was saved without the `dataType` column
+  (`jmeter.save.saveservice.data_type=false`) or sorted by its time stamps does not say it as clearly: there the last step
+  can count once more when it took 0 ms (a JSR223 or Debug Sampler), and if it had failed, its failure too. And when a
+  transaction without a parent sample had just finished inside the one that was cut off, the outer one can be missing. You
+  see these in Total Samples: the report made during the run, or an Aggregate Report in the test plan, has the right total.
 - **A sampler that the plan itself names like its request's next sub-result,** right after that request, can be read as
   one when it takes no more than a millisecond. A `Login-0` is, when it never took longer or started later in the whole
   run, as in a run of a few loops; the note counts these requests, and a part that none of its name shows to be one. A
   `Login-2` of 1 ms after a `Login` with one redirect is too, without a note.
+- **The hint "Also runs inside" can name one request too many** for a part of a page (a picture in a frame, a redirect of
+  one) when several users load pages at the same moment, because the file does not say whose page such a part belongs to;
+  every number is right, and the report made during the run names the right requests.
+
+**An average of minus some billion milliseconds** comes from JMeter itself, in the run's own report as well. When a user
+is stopped before the first step of a transaction that begins with another transaction, both with **Generate parent
+sample**, JMeter gives the outer one no end and writes its time as 0 minus its start, about minus 1.8 trillion ms. The
+end of the test can do that, and so can a plan that stops the user there, for example with a Flow Control Action. The
+report shows the numbers as JMeter's reports do. So the average, the minimum and the standard deviation of that
+transaction are wrong, and those of the whole run too when no other transaction with a parent sample is around it. One
+such row is enough, however long the test was. A note under the summary and a `WARNING` on the console name each such
+transaction and its number of rows (the Rebuild button writes the warning to `jmeter.log`). The Compare tab says the
+same of a baseline, and so does a `WARNING`: on the console of `jmeter -g`, and otherwise in `jmeter.log`. An assert
+judges the number that the report shows: a limit such as "average at most 500 ms" then passes whatever the run did and
+stops no build, also with `webinsight.report.failonassert=true`. The warning does not change the exit code. Put such a
+limit on the median or a percentile, which a few of these rows hardly move. When many of a transaction's rows are like
+this, as in a short run, its median and percentiles are wrong as well.
 
 When transactions are nested,
 the Summary tab says that each one counts once, as JMeter's Aggregate Report in the test plan counts it:
@@ -1344,7 +1362,10 @@ The greppable markers, one line each:
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as the process exits 1 over a flag, naming `webinsight.report.failonerror`, `webinsight.report.server.failonerror` or `webinsight.report.failonassert`. Not printed when a `-g -o` run exits 1 over an artifact that was not written: JMeter reports that step's failure itself |
 
 A `WARNING` also says for how many transactions and requests the results file leaves open what ran inside them, in this
-run or in the baseline ([known gaps](#transaction-controller-hierarchy)).
+run or in the baseline ([known gaps](#transaction-controller-hierarchy)). Another one names the transactions for which
+JMeter wrote a huge negative time because users were stopped at their start: the average is wrong then, an assert on it
+can pass that should fail, and the warning does not change the exit code. A listener run has that one on the console too, but
+the baseline's only in `jmeter.log`.
 
 `CONFIG ERROR` deliberately arrives with a complete report rather than instead of one — the
 report is where you diagnose the config, and its Asserts tab opens on a banner naming each rule

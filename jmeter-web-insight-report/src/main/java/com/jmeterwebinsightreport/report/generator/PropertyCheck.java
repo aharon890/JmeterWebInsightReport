@@ -135,7 +135,7 @@ public final class PropertyCheck {
             "webinsight.report.servermetrics")));
 
     /** The marker of what is said and changes nothing else. */
-    private static final String WARNING = "WEB-INSIGHT-REPORT: WARNING - ";
+    public static final String WARNING = "WEB-INSIGHT-REPORT: WARNING - ";
 
     private PropertyCheck() {
     }

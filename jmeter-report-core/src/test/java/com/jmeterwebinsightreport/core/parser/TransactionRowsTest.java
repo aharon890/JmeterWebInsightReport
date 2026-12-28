@@ -2,6 +2,9 @@ package com.jmeterwebinsightreport.core.parser;
 
 import org.junit.jupiter.api.Test;
 
+import static com.jmeterwebinsightreport.core.parser.TransactionKinds.Kind.HOLDS_NOTHING;
+import static com.jmeterwebinsightreport.core.parser.TransactionKinds.Kind.HOLDS_THE_NEXT;
+import static com.jmeterwebinsightreport.core.parser.TransactionKinds.Kind.HOLDS_THE_REST;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** B5: which rows of a results file a Transaction Controller wrote as its parent sample's children. */
@@ -121,6 +124,44 @@ class TransactionRowsTest {
         parentOf(rows, "TG 1-1", "Search", "", 1200, 150, 0);
         assertEquals("Search", parentOf(rows, "TG 1-1", "A", "OK", 1200, 150, 0));
         assertNull(parentOf(rows, "TG 1-1", "Late", "OK", 1350, 10, 0), "it starts at the span's end");
+    }
+
+    private static String stopped(TransactionRows rows, String label, String message, long start, long elapsed,
+                                  TransactionKinds.Kind kind) {
+        TransactionRows.Nesting n = rows.parentOf("TG 1-1", label, message, start, elapsed, 0, 1, kind);
+        return n == null ? null : n.parent;
+    }
+
+    @Test
+    void whatTheEndOfTheThreadCutOffHoldsEveryRowAfterIt() {
+        TransactionRows rows = new TransactionRows();
+        assertNull(stopped(rows, "Buy", "", 1000, 30, HOLDS_THE_REST));
+        assertEquals("Buy", stopped(rows, "Look", tx(2, 0), 1000, 10, HOLDS_THE_NEXT));
+        assertEquals("Look", stopped(rows, "Set", "OK", 1000, 10, HOLDS_NOTHING));
+        assertEquals("Look", stopped(rows, "Check", "OK", 1010, 0, HOLDS_NOTHING));
+        assertEquals("Buy", stopped(rows, "Cart", "OK", 1010, 20, HOLDS_NOTHING), "Look had its two");
+        assertEquals("Buy", stopped(rows, "Pay", "", 1030, 0, HOLDS_THE_REST), "it was cut off in its first pause");
+        assertEquals("Pay", stopped(rows, "Card", "OK", 1030, 0, HOLDS_NOTHING), "it took no time, at the very end");
+        assertEquals("Pay", stopped(rows, "Card", "OK", 1032, 0, HOLDS_NOTHING), "two readings of the clock");
+        assertNull(stopped(rows, "Home", "OK", 1040, 5, HOLDS_NOTHING), "another run's thread of the same name");
+    }
+
+    @Test
+    void aTransactionInWhichNothingRanIsInsideTheOneThatWasCutOff() {
+        TransactionRows rows = new TransactionRows();
+        assertNull(stopped(rows, "Buy", "", 1000, 30, HOLDS_THE_REST));
+        assertEquals("Buy", stopped(rows, "Extras", tx(0, 0), 1010, 0, HOLDS_NOTHING), "it is around nothing");
+        assertEquals("Buy", stopped(rows, "Pay", "", 1010, 20, HOLDS_THE_REST));
+        assertEquals("Pay", stopped(rows, "Card", "OK", 1010, 20, HOLDS_NOTHING));
+        assertEquals("Pay", stopped(rows, "Extras", tx(0, 0), 1030, 0, HOLDS_NOTHING), "at the very end as well");
+    }
+
+    @Test
+    void aTransactionAroundTheOneThatWasCutOffIsNoneOfItsSteps() {
+        TransactionRows rows = new TransactionRows();
+        assertNull(stopped(rows, "Buy", "", 1000, 30, HOLDS_THE_REST));
+        assertEquals("Buy", stopped(rows, "Cart", "OK", 1000, 30, HOLDS_NOTHING));
+        assertNull(stopped(rows, "Visit", tx(1, 0), 1000, 30, HOLDS_NOTHING), "it generates no parent sample");
     }
 
     @Test
@@ -327,15 +368,26 @@ class TransactionRowsTest {
         assertNull(counted(rows, "TG 1-1", "Page", 1000, 20, 2));
         assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-0", 1000, 10, 2));
         assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-1", 1010, 5, 2));
-        assertNull(counted(rows, "", "Page-0", 1012, 2, 0), "it starts with no sub-result");
-        assertNull(counted(rows, "", "Cart-0", 1010, 2, 0), "another request's name");
-        assertNull(counted(rows, "", "Page-0", 1010, 9, 0), "it outlasts the sub-result");
+        assertNull(counted(rows, "", "Page-0", 1012, 2, -1), "it starts with no sub-result");
+        assertNull(counted(rows, "", "Cart-0", 1010, 2, -1), "another request's name");
+        assertNull(counted(rows, "", "Page-0", 1010, 9, -1), "it outlasts the sub-result");
         assertNull(counted(rows, "", "Page-0", 1010, 2, 2), "JMeter counts no threads into such a row");
         assertEquals("Page-1 of TG 1-1", counted(rows, "", "Page-0", 1010, 2, 0));
         assertEquals("Page-1 of TG 1-1", counted(rows, "TG 1-1", "Page-1", 1012, 3, 0));
         assertEquals("Page of TG 1-1", counted(rows, "TG 1-1", "Page-2", 1015, 5, 2));
         assertNull(counted(rows, "TG 1-1", "Home", 1020, 5, 2));
-        assertNull(counted(rows, "", "Page-0", 1015, 5, 0), "its thread has gone on");
+        assertNull(counted(rows, "", "Page-0", 1015, 5, -1), "its thread has gone on");
+    }
+
+    @Test
+    void aRowWithoutAThreadThatCountsNoneIsNeverASample() {
+        TransactionRows rows = new TransactionRows();
+        assertNull(counted(rows, "", "Page-0", 1000, 5, 0), "no row before it names a thread: this is not how JMeter writes a file");
+        assertNull(counted(rows, "TG 1-1", "Page", 1000, 20, 2));
+        assertEquals("Page of TG 1-1", counted(rows, "", "Page-0", 1012, 2, 0), "it starts with no sub-result");
+        assertEquals("Page of TG 1-1", counted(rows, "", "/logo.png", 1012, 2, 0), "a script's own part");
+        assertNull(counted(rows, "", "Page-0", 1012, 2, 2), "it counts threads");
+        assertNull(rows.parentOf("", "Flow", tx(1, 0), 1000, 20, 0, 0), "a transaction's row is never a part");
     }
 
     @Test

@@ -19,6 +19,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * The page's words per tool (spec 001, decision 7, contracts/page-words.md): one table,
@@ -32,6 +33,7 @@ public final class PageWords {
     static final String RESOURCE = "/templates/page-words.json";
     static final String JMETER = "jmeter";
     static final String OTHER = "other";
+    private static final int NAMES_IN_A_NOTE = 5;
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Map<String, Map<String, String>> TABLE = load();
 
@@ -77,6 +79,40 @@ public final class PageWords {
     private static String transactionsNote(String words, TestMetadata of) {
         return of == null || of.getTransactionsNotKnown() == 0 ? null : forTool(of.getToolName()).get(words)
                 .replace("{count}", FormatUtil.formatNumber(of.getTransactionsNotKnown()));
+    }
+
+    /**
+     * The warning that the average is wrong, because JMeter wrote samples without an end (F-871), or null: the page has
+     * it under the summary, and the console and the log say it too. It names the samples, those with the most rows first.
+     */
+    public static String noEndNote(TestMetadata run) {
+        return noEndNote("noEndNote", run);
+    }
+
+    /** The same of a Compare baseline, whose average a difference is worked out from. The Compare tab has it. */
+    public static String baselineNoEndNote(ReportData baseline) {
+        return noEndNote("baselineNoEndNote", baseline == null ? null : baseline.getMetadata());
+    }
+
+    private static String noEndNote(String words, TestMetadata of) {
+        if (of == null || of.getSamplesWithNoEnd().isEmpty()) {
+            return null;
+        }
+        List<String> names = of.getSamplesWithNoEnd().entrySet().stream()
+                .sorted(Map.Entry.<String, Long>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+                .limit(NAMES_IN_A_NOTE)
+                .map(e -> e.getKey() + " (" + FormatUtil.formatNumber(e.getValue()) + (e.getValue() == 1 ? " row)" : " rows)"))
+                .collect(Collectors.toCollection(ArrayList::new));
+        int more = of.getSamplesWithNoEnd().size() - NAMES_IN_A_NOTE;
+        if (more > 0) {
+            names.add(more + " more");
+        }
+        if (of.isWholeRunHasOneWithNoEnd()) {
+            names.add("the whole run");
+        }
+        String last = names.remove(names.size() - 1);
+        return forTool(of.getToolName()).get(words)
+                .replace("{names}", names.isEmpty() ? last : String.join(", ", names) + " and " + last);
     }
 
     /** The words as the page's script reads them: a JSON object. */
