@@ -1204,10 +1204,6 @@ function initFilterBar(data) {
         totalLabel.style.fontWeight = '700';
         if (samplerVisibility[TOTAL_SAMPLER_NAME]) totalLabel.classList.add('checked');
 
-        var checkBox = document.createElement('span');
-        checkBox.className = 'sampler-checkbox-box';
-        checkBox.textContent = '\u2713';
-
         var dotWrapper = document.createElement('span');
         dotWrapper.style.position = 'relative';
         dotWrapper.style.display = 'inline-block';
@@ -1216,10 +1212,7 @@ function initFilterBar(data) {
         dot.style.background = getTotalColor();
         dotWrapper.appendChild(dot);
 
-        var cb = document.createElement('input');
-        cb.type = 'checkbox';
-        cb.checked = samplerVisibility[TOTAL_SAMPLER_NAME];
-        cb.value = TOTAL_SAMPLER_NAME;
+        var cb = chipBox(TOTAL_SAMPLER_NAME);
         cb.addEventListener('change', function () {
             samplerVisibility[TOTAL_SAMPLER_NAME] = cb.checked;
             totalLabel.classList.toggle('checked', cb.checked);
@@ -1230,9 +1223,8 @@ function initFilterBar(data) {
         nameSpan.className = 'sampler-name';
         nameSpan.textContent = TOTAL_SAMPLER_NAME;
 
-        totalLabel.appendChild(checkBox);
-        totalLabel.appendChild(dotWrapper);
         totalLabel.appendChild(cb);
+        totalLabel.appendChild(dotWrapper);
         totalLabel.appendChild(nameSpan);
         container.appendChild(totalLabel);
 
@@ -1267,17 +1259,15 @@ function initFilterBar(data) {
             label.style.fontWeight = '600';
         }
 
-        /* Visible checkbox box */
-        var checkBox = document.createElement('span');
-        checkBox.className = 'sampler-checkbox-box';
-        checkBox.textContent = '\u2713';
-
         var dotWrapper = document.createElement('span');
         dotWrapper.style.position = 'relative';
         dotWrapper.style.display = 'inline-block';
 
-        var dot = document.createElement('span');
+        var dot = document.createElement('button');
+        dot.type = 'button';
         dot.className = 'sampler-color-dot';
+        dot.tabIndex = -1;
+        dot.setAttribute('aria-label', 'Colour of ' + name);
         dot.style.background = getColorForSampler(name, idx);
         dot.setAttribute('data-sampler', name);
         dot.setAttribute('data-idx', idx);
@@ -1289,10 +1279,7 @@ function initFilterBar(data) {
 
         dotWrapper.appendChild(dot);
 
-        var cb = document.createElement('input');
-        cb.type = 'checkbox';
-        cb.checked = samplerVisibility[name];
-        cb.value = name;
+        var cb = chipBox(name);
         cb.addEventListener('change', function () {
             samplerVisibility[name] = cb.checked;
             label.classList.toggle('checked', cb.checked);
@@ -1305,18 +1292,72 @@ function initFilterBar(data) {
         nameSpan.title = name;
 
         label.appendChild(cb);
-        label.appendChild(checkBox);
         label.appendChild(dotWrapper);
         label.appendChild(nameSpan);
         container.appendChild(label);
     });
+    if (!container.__wirOneStop) oneTabStop(container, CHIP_CONTROLS);
+    keepTabStop(container, CHIP_CONTROLS);
+}
 
+var CHIP_CONTROLS = '.sampler-checkbox-box, button.sampler-color-dot';
+
+/** A chip's check box: a click anywhere on the chip presses it, its label. */
+function chipBox(name) {
+    var box = document.createElement('input');
+    box.type = 'checkbox';
+    box.className = 'sampler-checkbox-box';
+    box.checked = samplerVisibility[name];
+    box.value = name;
+    box.tabIndex = -1;
+    box.setAttribute('aria-label', name);
+    return box;
+}
+
+/* ---- A list that can hold hundreds of controls is one stop for the Tab key (F-262): the arrow keys, Home and End move
+   inside it, as in the Live Insight Dashboard's. What has the focus is the stop, all others have tabindex -1. */
+
+/** `controls`: the selector of what the keys move between; `perRow`: how many Up and Down pass over. Once a list, which
+ *  is there for good; what is in it may be built anew. */
+function oneTabStop(list, controls, perRow) {
+    list.__wirOneStop = true;
+    list.addEventListener('focusin', function (e) {
+        if (!e.target.matches(controls)) return;
+        Array.prototype.forEach.call(list.querySelectorAll('[tabindex="0"]'), function (x) { if (x.matches(controls)) x.tabIndex = -1; });
+        e.target.tabIndex = 0;
+    });
+    list.addEventListener('keydown', function (e) {
+        var step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -(perRow || 1), ArrowDown: perRow || 1, Home: -Infinity, End: Infinity }[e.key];
+        if (!step || e.ctrlKey || e.altKey || e.metaKey || !e.target.matches(controls)) return;
+        var all = Array.prototype.filter.call(list.querySelectorAll(controls), function (x) { return isShownIn(list, x); });
+        e.preventDefault();
+        all[Math.max(0, Math.min(all.length - 1, all.indexOf(e.target) + step))].focus();
+    });
+}
+
+/** After what a list shows has changed: the Tab key still finds one control in it, and one that can be seen. */
+function keepTabStop(list, controls) {
+    var all = Array.prototype.slice.call(list.querySelectorAll(controls));
+    var stop = all.filter(function (x) { return x.tabIndex === 0; })[0];
+    if (stop && isShownIn(list, stop)) return;
+    if (stop) stop.tabIndex = -1;
+    for (var i = 0; i < all.length; i++) {
+        if (isShownIn(list, all[i])) { all[i].tabIndex = 0; return; }
+    }
+}
+
+/** Whether nothing between a control and its list is hidden; the list itself may be, on a tab that is not open. */
+function isShownIn(list, el) {
+    for (var x = el; x && x !== list; x = x.parentElement) if (x.style.display === 'none') return false;
+    return true;
 }
 
 /* `slotColor`: the colour the line draws in with no colour picked, where that is not its palette
    slot — a server instance's place in serverLineColors. Picking it then changes nothing, as
    picking a sampler's own slot does. */
 function openColorPicker(parent, samplerName, samplerIdx, dotEl, slotColor) {
+    /* It takes the keyboard while it is open: on the colour in use, else the first */
+    var focusIn = function (popup) { (popup.querySelector('.selected') || popup.querySelector('.color-swatch')).focus({ preventScroll: true }); };
     // Close any open pickers
     document.querySelectorAll('.color-picker-popup.open').forEach(function (p) {
         p.classList.remove('open');
@@ -1331,11 +1372,14 @@ function openColorPicker(parent, samplerName, samplerIdx, dotEl, slotColor) {
         markSelectedSwatch(existing, samplerName, samplerIdx, slot);
         existing.classList.add('open');
         closeOnClickElsewhere(existing, dotEl);
+        focusIn(existing);
         return;
     }
 
     var popup = document.createElement('div');
     popup.className = 'color-picker-popup open';
+    popup.setAttribute('role', 'dialog');
+    popup.setAttribute('aria-label', dotEl.getAttribute('aria-label'));
     popup.__wirSlot = slot;
 
     // Build swatches from all palettes
@@ -1359,8 +1403,11 @@ function openColorPicker(parent, samplerName, samplerIdx, dotEl, slotColor) {
     });
 
     allColors.forEach(function (color) {
-        var swatch = document.createElement('div');
+        var swatch = document.createElement('button');
+        swatch.type = 'button';
         swatch.className = 'color-swatch';
+        swatch.tabIndex = -1;
+        swatch.setAttribute('aria-label', color);
         swatch.style.background = color;
         swatch.setAttribute('data-color', color);
         swatch.addEventListener('click', function (e) {
@@ -1370,7 +1417,7 @@ function openColorPicker(parent, samplerName, samplerIdx, dotEl, slotColor) {
                override, so a dark chart goes on drawing the slot's dark variant. Stored as custom,
                high-contrast's #0000FF was drawn on the dark chart at 1.70:1. */
             if (!customColors[samplerName] && color.toUpperCase() === String(popup.__wirSlot).toUpperCase()) {
-                popup.classList.remove('open');
+                closePicker(popup, dotEl);
                 return;
             }
             applyCustomColor(samplerName, color, dotEl, popup);
@@ -1384,6 +1431,7 @@ function openColorPicker(parent, samplerName, samplerIdx, dotEl, slotColor) {
     customRow.style.cssText = 'grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin-top: 4px;';
     var colorInput = document.createElement('input');
     colorInput.type = 'color';
+    colorInput.setAttribute('aria-label', 'Custom...');
     colorInput.value = slotColor ? (customColors[samplerName] || slotColor) : getColorForSampler(samplerName, samplerIdx);
     colorInput.style.cssText = 'width: 28px; height: 28px; border: none; cursor: pointer; padding: 0;';
     colorInput.addEventListener('input', function () {
@@ -1395,9 +1443,21 @@ function openColorPicker(parent, samplerName, samplerIdx, dotEl, slotColor) {
     customRow.appendChild(colorInput);
     customRow.appendChild(customLabel);
     popup.appendChild(customRow);
+    popup.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePicker(popup, dotEl); });
+    popup.addEventListener('focusout', function (e) {
+        if (e.relatedTarget && !popup.contains(e.relatedTarget)) popup.classList.remove('open');
+    });
+    oneTabStop(popup, '.color-swatch', 8);
 
     parent.appendChild(popup);
     closeOnClickElsewhere(popup, dotEl);
+    focusIn(popup);
+}
+
+/** Closes a picker from inside it, and gives the keyboard back to its dot. */
+function closePicker(popup, dotEl) {
+    popup.classList.remove('open');
+    dotEl.focus({ preventScroll: true });
 }
 
 /* A click outside an open picker closes it — on every opening, a kept popup's second included: the
@@ -1431,14 +1491,17 @@ function paletteSlotColor(idx) {
 function markSelectedSwatch(popup, samplerName, samplerIdx, slotColor) {
     var current = String(customColors[samplerName] || slotColor || paletteSlotColor(samplerIdx)).toUpperCase();
     Array.prototype.forEach.call(popup.querySelectorAll('.color-swatch'), function (s) {
-        s.classList.toggle('selected', String(s.getAttribute('data-color')).toUpperCase() === current);
+        var selected = String(s.getAttribute('data-color')).toUpperCase() === current;
+        s.classList.toggle('selected', selected);
+        s.setAttribute('aria-pressed', String(selected));
     });
+    keepTabStop(popup, '.color-swatch');
 }
 
 function applyCustomColor(samplerName, color, dotEl, popup) {
     customColors[samplerName] = color;
     dotEl.style.background = color;
-    popup.classList.remove('open');
+    closePicker(popup, dotEl);
     saveCustomColors();
     refreshAllCharts();
 }
@@ -5129,6 +5192,8 @@ function toggleTransactionChildrenVisibility(on) {
     filterLabels.forEach(function (label) {
         label.style.display = showTransactionChildren ? '' : 'none';
     });
+    var chips = document.getElementById('samplerFilterList');
+    if (chips) keepTabStop(chips, CHIP_CONTROLS);
 
     /* The error tables are not collapsed with them: their rows are the failed requests, transaction
        children included, and no transaction's own row stands for them there (E3). */
@@ -5235,6 +5300,39 @@ function openRequestRow(name) {
     row.scrollIntoView({ block: 'center' });
 }
 
+/* The i beside a request's name or a heading says its title to the mouse, and to the keyboard while it is on it (F-262).
+   A press keeps it open, until the next press or Escape. */
+var NOTE_ICON = '.sampler-note-icon, .info-icon';
+
+function toggleNote(icon) {
+    icon.__wirWhileFocused = false;
+    icon.classList.toggle('expanded');
+}
+
+function initNoteIcons() {
+    document.addEventListener('focusin', function (e) {
+        var icon = e.target;
+        if (!icon.matches(NOTE_ICON) || !icon.matches(':focus-visible') || icon.classList.contains('expanded')) return;
+        icon.__wirWhileFocused = true;
+        icon.classList.add('expanded');
+    });
+    document.addEventListener('focusout', function (e) {
+        if (e.target.__wirWhileFocused) e.target.classList.remove('expanded');
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && e.target.matches(NOTE_ICON)) e.target.classList.remove('expanded');
+    });
+}
+
+/* The control in a row that opens what belongs to it: its name on Requests, its ▼ on Error Details. A click anywhere on
+   the row does the same (its onclick), so a press on the control is that click. */
+var ROW_OPENER = '.wir-row-open';
+
+function sayRowOpen(row, open) {
+    var opener = row.querySelector(ROW_OPENER);
+    if (opener) opener.setAttribute('aria-expanded', String(open));
+}
+
 function toggleSamplerDetail(row) {
     if (!row || !globalChartData) return;
 
@@ -5249,11 +5347,13 @@ function toggleSamplerDetail(row) {
         disposeDetailRowCharts(existingDetail);
         existingDetail.remove();
         row.classList.remove('sampler-expanded');
+        sayRowOpen(row, false);
         updateDetailChartToolbarButtons();
         return;
     }
 
     row.classList.add('sampler-expanded');
+    sayRowOpen(row, true);
 
     var chartKeys = getDetailChartConfig();
     var detailRow = buildSamplerDetailRow(row, samplerName, chartKeys);
@@ -5765,6 +5865,7 @@ function toggleErrorDetail(row) {
     var existingDetail = row.nextElementSibling;
     if (existingDetail && existingDetail.classList.contains('error-detail-row')) {
         existingDetail.remove();
+        sayRowOpen(row, false);
         return;
     }
 
@@ -5772,6 +5873,7 @@ function toggleErrorDetail(row) {
     if (!errorRecords || !errorRecords[idx]) return;
 
     var er = errorRecords[idx];
+    sayRowOpen(row, true);
 
     var detailRow = document.createElement('tr');
     detailRow.className = 'error-detail-row';
@@ -7689,8 +7791,8 @@ function autoFitColumn(table, th) {
 }
 
 /* A td that clips its overflow reports a clipped scrollWidth, so for the sampler
- * cell — a flex row whose name span is the thing actually being ellipsised —
- * measure the children and add them up instead. */
+ * cell — a flex row whose name span, inside its button, is the thing actually being
+ * ellipsised — measure the children and add them up instead. */
 function measureCellContent(cell) {
     var width = cell.scrollWidth;
     var inner = cell.firstElementChild;
@@ -7699,7 +7801,8 @@ function measureCellContent(cell) {
         for (var i = 0; i < inner.children.length; i++) {
             var kid = inner.children[i];
             if (getComputedStyle(kid).display === 'none') continue;
-            sum += Math.max(kid.scrollWidth, Math.ceil(kid.getBoundingClientRect().width)) + 4;
+            var text = kid.classList.contains('wir-row-open') ? kid.firstElementChild : kid;
+            sum += Math.max(text.scrollWidth, Math.ceil(kid.getBoundingClientRect().width)) + 4;
         }
         if (sum > width) width = sum;
     }
@@ -8575,6 +8678,7 @@ document.addEventListener('DOMContentLoaded', function () {
     initChartDragDrop();
     restoreChartLayout();
     nameChartButtons();
+    initNoteIcons();
 
     // Close the filter bar's menu on an outside click (a table's Columns menu closes itself, WIR.table)
     document.addEventListener('click', function (e) {
@@ -9601,6 +9705,7 @@ WIR.table = (function () {
             var tr = btn.closest('tr');
             if (tr) hide(id, tr.hasAttribute('data-key') ? tr.getAttribute('data-key') : spec.key(tr));
         }, true);
+        oneTabStop(table.tBodies[0], ROW_OPENER);
         return t;
     }
 
@@ -9746,6 +9851,7 @@ WIR.table = (function () {
         });
         tbody.appendChild(frag);
         tbody.appendChild(hidden);
+        keepTabStop(tbody, ROW_OPENER);
         if (t.spec.after) t.spec.after(v);
         finish(id);
         return v;
@@ -17390,9 +17496,10 @@ WIR.asserts = (function () {
                 return;
             }
             if (!badge) {
-                badge = document.createElement('span');
+                badge = document.createElement('button');
+                badge.type = 'button';
                 badge.className = 'assert-badge-mini';
-                cell.insertBefore(badge, cell.querySelector('.sampler-name-text'));
+                cell.insertBefore(badge, cell.querySelector(ROW_OPENER));
             }
             badge.className = 'assert-badge-mini assert-badge-' + verdict.toLowerCase();
             badge.textContent = chipLabel(verdict);
@@ -22996,8 +23103,8 @@ WIR.serverKpis = (function () {
         drawDragHandles(chart, k);
         var legendEl = document.getElementById(legendDomId(k.key));
         if (legendEl) {
-            legendEl.innerHTML = legendHtml(k.key, seriesComponent(series, k), instanceLabels,
-                drawn.map(function (d) { return d.lineStyle.color; }));
+            fillKeepingFocus(legendEl, legendHtml(k.key, seriesComponent(series, k), instanceLabels,
+                drawn.map(function (d) { return d.lineStyle.color; })));
         }
         /* The server charts are linked (serverChartGroup), so a line hidden on one is hidden on every
            open chart naming an instance alike: each legend follows its own chart, whichever chart

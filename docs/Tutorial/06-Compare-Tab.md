@@ -145,7 +145,8 @@ and the sort, and each cell stays under its own header whatever order the column
 
 ## Regression Thresholds
 
-Thresholds that determine what constitutes a "regression":
+Thresholds that determine what constitutes a "regression" (the **i** beside the heading says so on the page, to the mouse
+over it and to the keyboard on it):
 
 > **Informational only.** A REGRESSION badge decides nothing outside the page: the comparison is
 > not in the CI/CD JSON or the JUnit XML, and it never changes the exit code. To fail a build on

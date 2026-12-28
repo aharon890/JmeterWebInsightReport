@@ -24,14 +24,15 @@ function steps(selector) {
         const gap = /^(\s*>\s*|\s+)/.exec(rest);
         if (gap) { within = gap[0].trim() || ' '; rest = rest.slice(gap[0].length); }
         const tests = [];
-        for (let m; (m = /^([a-z][\w-]*|\*)|^\.([\w-]+)|^#([\w-]+)|^\[([\w-]+)(?:(\*?)=(?:"((?:[^"\\]|\\.)*)"|([\w-]+)))?\]|^:not\(([^)]+)\)|^:nth-child\((\d+)\)/i.exec(rest));) {
-            const [all, tag, cls, id, attr, part, quoted, plain, not, nth] = m;
+        for (let m; (m = /^([a-z][\w-]*|\*)|^\.([\w-]+)|^#([\w-]+)|^\[([\w-]+)(?:(\*?)=(?:"((?:[^"\\]|\\.)*)"|([\w-]+)))?\]|^:not\(([^)]+)\)|^:nth-child\((\d+)\)|^:(focus-visible)/i.exec(rest));) {
+            const [all, tag, cls, id, attr, part, quoted, plain, not, nth, focused] = m;
             const value = quoted === undefined ? plain : quoted.replace(/\\([0-9a-f]{1,6}) ?|\\(.)/gi, (x, hex, c) => (hex ? String.fromCodePoint(parseInt(hex, 16)) : c));
             if (tag) tests.push((e) => tag === '*' || e.localName === tag.toLowerCase());
             else if (cls) tests.push((e) => e.classList.contains(cls));
             else if (id) tests.push((e) => e.id === id);
             else if (attr) tests.push((e) => e.hasAttribute(attr) && (value === undefined || (part ? e.getAttribute(attr).includes(value) : e.getAttribute(attr) === value)));
             else if (not) tests.push((e) => !e.matches(not));
+            else if (focused) tests.push((e) => e.isFocused);
             else tests.push((e) => e.parentElement && e.parentElement.children.indexOf(e) === nth - 1);
             rest = rest.slice(all.length);
         }
@@ -74,7 +75,14 @@ function makeDocument(options) {
             this.parentNode.childNodes.splice(this.parentNode.childNodes.indexOf(this), 1);
             this.parentNode = null;
         }
-        insertAt(at, child) { child.remove(); this.childNodes.splice(at, 0, child); child.parentNode = this; return child; }
+        insertAt(at, child) {
+            if (child instanceof Fragment) { child.childNodes.slice().forEach((c, i) => this.insertAt(at + i, c)); return child; }
+            child.remove();
+            this.childNodes.splice(at, 0, child);
+            child.parentNode = this;
+            return child;
+        }
+        removeChild(child) { child.remove(); return child; }
         appendChild(child) { child.remove(); return this.insertAt(this.childNodes.length, child); }
         replace(children) { this.childNodes.slice().forEach((c) => c.remove()); children.forEach((c) => this.appendChild(c)); }
         insertBefore(node, before) {
@@ -112,12 +120,13 @@ function makeDocument(options) {
         constructor(text) { super(); this.data = text; this.nodeType = 3; }
         get textContent() { return this.data; }
     }
+    class Fragment extends Node0 { }
     class Element extends Node0 {
         constructor(name) {
             super();
             const element = this;
-            this.localName = name; this.tagName = name.toUpperCase(); this.nodeType = 1; this.attributes = {}; this.offsets = {};
-            this.style = new Proxy({}, { set(t, k, v) { if (k === 'cssText') { Object.keys(t).forEach((x) => delete t[x]); readStyle(t, v); } else t[k] = v; return true; } });
+            this.localName = name; this.tagName = this.nodeName = name.toUpperCase(); this.nodeType = 1; this.attributes = {}; this.offsets = {};
+            this.style = new Proxy({}, { get: (t, k) => (k === 'setProperty' ? (name, value) => { t[name] = value; } : t[k]), set(t, k, v) { if (k === 'cssText') { Object.keys(t).forEach((x) => delete t[x]); readStyle(t, v); } else t[k] = v; return true; } });
             this.dataset = new Proxy({}, {
                 get: (t, k) => (typeof k === 'string' && element.hasAttribute(data(k)) ? element.getAttribute(data(k)) : undefined),
                 set: (t, k, v) => { element.setAttribute(data(k), v); return true; }
@@ -154,6 +163,7 @@ function makeDocument(options) {
         get nextSibling() { const all = this.parentNode.childNodes; return all[all.indexOf(this) + 1] || null; }
         get nextElementSibling() { const all = this.parentElement.children; return all[all.indexOf(this) + 1] || null; }
         get previousElementSibling() { const all = this.parentElement.children; return all[all.indexOf(this) - 1] || null; }
+        get isFocused() { return document.activeElement === this; }
         get tabIndex() { return this.hasAttribute('tabindex') ? +this.getAttribute('tabindex') : /^(a|button|input|select|textarea)$/.test(this.localName) ? 0 : -1; }
         set tabIndex(v) { this.setAttribute('tabindex', v); }
         /** On the page and in a tab that is open. */
@@ -174,8 +184,11 @@ function makeDocument(options) {
         }
         ownerBlur() { const was = focused; focused = null; if (was) { was.dispatchEvent({ type: 'blur', bubbles: false, relatedTarget: this }); was.dispatchEvent({ type: 'focusout', relatedTarget: this }); } }
         blur() { if (focused === this) this.ownerBlur.call(null); }
-        /** A click, as the mouse or a script gives it: a check box changes and says so. */
+        /** A click, as the mouse or a script gives it: a check box changes and says so, and a label presses its own. */
         click() {
+            const label = this.closest('label'), own = label && label.querySelector('input, button, select, textarea');
+            const inButton = this.closest('button, input, select, textarea, a');
+            if (own && !(inButton && label.contains(inButton))) { if (this.dispatchEvent({ type: 'click' })) own.click(); return; }
             if (this.localName === 'a' && this.hasAttribute('download')) document.downloads.push({ name: this.download, href: this.href });
             const box = this.localName === 'input' && this.getAttribute('type') === 'checkbox';
             if (box) this.checked = !this.checked;
@@ -227,6 +240,7 @@ function makeDocument(options) {
         documentElement: { get: () => document.querySelector('html') }
     });
     document.createElement = (name) => new Element(name.toLowerCase());
+    document.createDocumentFragment = () => new Fragment();
     document.createTextNode = (text) => new Text(String(text));
     document.getElementById = (id) => document.querySelector('#' + id);
     document.write = (html) => document.replace(parse(html));

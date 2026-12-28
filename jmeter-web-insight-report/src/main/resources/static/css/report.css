@@ -267,22 +267,34 @@ body {
     font-weight: 500;
 }
 
-.filter-sampler-list input[type="checkbox"] {
-    display: none;
-}
-
+/* A real check box drawn as the report's own: the keyboard and a screen reader have it, the mouse the whole chip */
 .sampler-checkbox-box {
+    appearance: none;
+    -webkit-appearance: none;
+    margin: 0;
     width: 16px;
     height: 16px;
     border: 2px solid var(--color-border);
     border-radius: 2px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    display: grid;
+    place-content: center;
     flex-shrink: 0;
     font-size: 11px;
+    line-height: 1;
     color: transparent;
+    cursor: pointer;
     transition: background 0.15s, border-color 0.15s;
+}
+
+.sampler-checkbox-box::before {
+    content: "\2713";
+}
+
+/* A name the chip cuts is whole while the keyboard is on the chip, as the mouse has its title */
+.filter-sampler-list label:focus-within .sampler-name {
+    max-width: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 label.checked .sampler-checkbox-box {
@@ -351,9 +363,11 @@ label.checked .sampler-checkbox-box {
 }
 
 .sampler-color-dot {
-    display: inline-block;
+    display: block;
     width: 12px;
     height: 12px;
+    padding: 0;
+    border: 0;
     border-radius: 50%;
     flex-shrink: 0;
     cursor: pointer;
@@ -388,6 +402,7 @@ label.checked .sampler-checkbox-box {
 .color-swatch {
     width: 22px;
     height: 22px;
+    padding: 0;
     border-radius: 4px;
     border: 2px solid transparent;
     cursor: pointer;
@@ -582,12 +597,38 @@ label.checked .sampler-checkbox-box {
     gap: 4px;
 }
 
+.wir-row-open {
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    cursor: pointer;
+    text-align: inherit;
+}
+
+.error-row-main .wir-row-open {
+    color: var(--color-text-secondary);
+}
+
+.sampler-name-cell .wir-row-open {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+}
+
 .sampler-name-cell .sampler-name-text {
     flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* The name a narrow column cuts is whole while the keyboard is on it, as the mouse has its title */
+.wir-row-open:focus-visible .sampler-name-text {
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .sampler-name-cell .sampler-expand-icon {
@@ -1013,6 +1054,8 @@ body > .wir-hover-box {
     justify-content: center;
     width: 16px;
     height: 16px;
+    padding: 0;
+    border: 0;
     border-radius: 50%;
     background: var(--color-primary, #3b82f6);
     color: #fff;
@@ -1293,7 +1336,9 @@ tr.sampler-expanded .sampler-expand-icon {
 .assert-badge-mini {
     display: inline-block;
     padding: 2px 8px;
+    border: 0;
     border-radius: 4px;
+    font-family: inherit;
     font-size: 0.7rem;
     font-weight: 700;
     letter-spacing: 0.03em;
@@ -1329,6 +1374,8 @@ tr.sampler-expanded .sampler-expand-icon {
     justify-content: center;
     width: 16px;
     height: 16px;
+    padding: 0;
+    border: 0;
     border-radius: 50%;
     background: var(--badge-info-bg);
     color: var(--badge-info-text);
@@ -1342,7 +1389,8 @@ tr.sampler-expanded .sampler-expand-icon {
 }
 
 .sampler-note-icon:hover::after,
-.sampler-note-icon.expanded::after {
+.sampler-note-icon.expanded::after,
+.info-icon.expanded::after {
     content: attr(title);
     position: absolute;
     left: 24px;
@@ -1355,10 +1403,11 @@ tr.sampler-expanded .sampler-expand-icon {
     font-style: normal;
     font-weight: 400;
     color: var(--color-text);
-    white-space: nowrap;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    width: max-content;
     max-width: 300px;
-    overflow: hidden;
-    text-overflow: ellipsis;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
     z-index: 50;
 }

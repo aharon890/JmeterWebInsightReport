@@ -96,7 +96,7 @@ See [Asserts](12-Asserts-Tab.md).
 
 When sampler notes are configured in annotations:
 - A blue (i) icon appears next to the sampler name
-- Hover to see the note text as a tooltip; click the icon to keep it open
+- Hover to see the note text as a tooltip; click the icon to keep it open. The keyboard shows it by being on the icon
 
 ## Table Interactions
 
@@ -170,6 +170,8 @@ Click any sampler row to expand an inline detail panel:
 - **Click row** → detail panel appears below the row
 - **Chevron** changes from ▼ (grey) to ▲ (blue)
 - **Click row again** → panel collapses, chevron reverts
+- **With the keyboard:** Tab to the names, **↑** and **↓** go from row to row, **Enter** opens and closes the panel. A name
+  the column cuts is shown whole while the keyboard is on it
 
 ### Chart Slots
 

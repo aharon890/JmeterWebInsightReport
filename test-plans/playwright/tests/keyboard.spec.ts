@@ -22,7 +22,6 @@ import { MAC, pressTab } from './helpers';
 test.describe.configure({ timeout: 180000 });
 
 const KEY_CANDIDATE = {
-  mouseOnly: CANDIDATE.mouseOnly,
   drag: CANDIDATE.drag,
   state: CANDIDATE.state,
   hiddenFocus: CANDIDATE.hiddenFocus,
@@ -143,6 +142,8 @@ async function unreached(page: Page, tab: string): Promise<string[]> {
         const c = (el as HTMLLabelElement).control;
         if (c && c.hasAttribute('data-w24-stop')) return true;
       }
+      // a row that opens: the button in it that says so (aria-expanded) does what a click on the row does
+      if (el.tagName === 'TR') return !!el.querySelector('.wir-row-open[aria-expanded][data-w24-stop]');
       return false;
     };
     for (const root of roots) {
@@ -173,11 +174,34 @@ async function unreached(page: Page, tab: string): Promise<string[]> {
   }, tab);
 }
 
+/**
+ * The lists that are one stop of the Tab key: from that stop the arrow keys go over the rest, and each is marked as the
+ * walk marks its own. Returns what the lists held.
+ */
+async function walkLists(page: Page): Promise<number> {
+  const stops = page.locator('#samplerFilterList [tabindex="0"]:visible, .tab-panel.active .wir-row-open[tabindex="0"]:visible');
+  const mark = () => page.evaluate(() => {
+    const a = document.activeElement!;
+    if (a.hasAttribute('data-w24-list')) return false;
+    a.setAttribute('data-w24-list', '');
+    a.setAttribute('data-w24-stop', 'list');
+    return true;
+  });
+  await page.evaluate(() => document.querySelectorAll('[data-w24-list]').forEach((e) => e.removeAttribute('data-w24-list')));
+  let held = 0;
+  for (let i = 0; i < await stops.count(); i++) {
+    await stops.nth(i).focus();
+    await page.keyboard.press('Home');
+    while (await mark()) {
+      held++;
+      await page.keyboard.press('ArrowRight');
+    }
+  }
+  return held;
+}
+
 /** What a pointer reaches and the keyboard does not, today: each kind names its candidate. */
 const MOUSE_ONLY: Array<{ re: RegExp; candidate: string; what: string }> = [
-  { re: /^label\.(checked)?\s*pointer$|^label\.checked pointer$|^label\. pointer$/, candidate: KEY_CANDIDATE.mouseOnly, what: 'a sampler chip of the filter bar (its checkbox is display:none) and its colour dot' },
-  { re: /^tr\.[\w-]*\[onclick\]/, candidate: KEY_CANDIDATE.mouseOnly, what: 'a Requests row (opens its charts) or an Errors row (opens its details)' },
-  { re: /^span\.info-icon help$/, candidate: KEY_CANDIDATE.mouseOnly, what: 'an ⓘ whose words are a title tooltip' },
   { re: /^span\.chart-drag-handle grab$/, candidate: KEY_CANDIDATE.drag, what: 'a chart\'s drag handle (chart order)' },
   { re: /^th\.[\w-]*(\[draggable\])? pointer$|^th\.\S*\[draggable\]/, candidate: KEY_CANDIDATE.drag, what: 'a column header (drag to reorder)' },
 ];
@@ -245,6 +269,8 @@ WALKS.forEach((w, wi) => {
         await showTab(page, tab);
         if (w.id === 'K2' && tab === 'samplers') await lastButtonOnTheEdge(page);
         const r = await walk(page);
+        const inLists = await walkLists(page);
+        if (tab === 'samplers') expect(inLists, 'the chips and the rows, by the arrow keys').toBeGreaterThan(5);
         if (r.stops.length < 10) problems.push(`${tab}: only ${r.stops.length} stops`);
         if (r.ended === 'trapped' || r.ended === 'limit') problems.push(`${tab}: ${r.trapped || 'the walk did not come round in 900 presses'}`);
         for (const s of r.stops) {
@@ -261,7 +287,6 @@ WALKS.forEach((w, wi) => {
         }
       }
       expect(problems).toEqual([]);
-      expect(pinned.has(KEY_CANDIDATE.mouseOnly), `${KEY_CANDIDATE.mouseOnly}: the sampler chips are mouse-only on ${w.id}; if not, read the page again and close the candidate`).toBe(true);
       // Chromium alone leaves a focused button more than half past the box's edge; WebKit and Firefox scroll it into sight (the three
       // on one machine's fonts, six window widths, 2026-12-24)
       if (w.id === 'K2' && tabs.includes('samplers')) expect(pinned.has(KEY_CANDIDATE.hiddenFocus), `${KEY_CANDIDATE.hiddenFocus} pinned on K2`).toBe(browser.browserType().name() === 'chromium');
@@ -271,22 +296,95 @@ WALKS.forEach((w, wi) => {
   });
 });
 
-test('[WIR-W24-049] keyboard: a Requests row\'s charts and an Errors row\'s details open by mouse, and no key opens them (pinned)', async ({ browser }) => {
+test('[WIR-W24-049] [R] keyboard: a request is picked, coloured and opened, and an error\'s details too, without a mouse (F-262)', async ({ browser }) => {
   const { context, page } = await openReport(browser, 'E26', MODES[0]);
   try {
+    // a chip and its colour
+    await showTab(page, 'summary');
+    const chips = page.locator('#samplerFilterList label:visible');
+    const box = chips.nth(1).getByRole('checkbox');
+    const name = await chips.nth(1).locator('.sampler-name').innerText();
+    await expect(box).toHaveAccessibleName(name);
+    await page.locator('#samplerFilterList [tabindex="0"]').focus();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowRight');
+    await expect(box).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(box).not.toBeChecked();
+    await expect(chips.nth(1)).not.toHaveClass(/checked/);
+    await page.keyboard.press('Space');
+    await expect(box).toBeChecked();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    const picker = page.getByRole('dialog', { name: 'Colour of ' + name });
+    await expect(picker).toBeVisible();
+    await expect(picker.locator('.color-swatch.selected')).toBeFocused();
+    await page.keyboard.press('End');
+    const picked = await page.evaluate(() => getComputedStyle(document.activeElement!).backgroundColor);
+    await page.keyboard.press('Enter');
+    await expect(picker).toBeHidden();
+    const dot = page.getByRole('button', { name: 'Colour of ' + name });
+    await expect(dot).toBeFocused();
+    await expect(dot).toHaveCSS('background-color', picked);
+    await expect(box, 'the chip was not pressed with it').toBeChecked();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect(picker).toBeHidden();
+    await expect(dot).toBeFocused();
+    // a row of each table
+    for (const [tab, table, opened] of [['samplers', '#samplerTable', '.sampler-detail-row'], ['errors', '#errorDetailsTable', '.error-detail-row']]) {
+      await showTab(page, tab);
+      await page.locator(table + ' .wir-row-open[tabindex="0"]').focus();
+      await page.keyboard.press('Home');
+      await page.keyboard.press('ArrowDown');
+      const second = page.locator(table + ' tbody tr[onclick] .wir-row-open').nth(1);
+      await expect(second).toBeFocused();
+      await expect(second).toHaveAttribute('aria-expanded', 'false');
+      await page.keyboard.press('Enter');
+      await expect(page.locator(table + ' ' + opened)).toHaveCount(1);
+      await expect(second).toHaveAttribute('aria-expanded', 'true');
+      await expect(second).toBeFocused();
+      await page.keyboard.press('Space');
+      await expect(page.locator(table + ' ' + opened)).toHaveCount(0);
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test('[WIR-W24-053] [R] keyboard: Compare\'s i says its words while the keyboard is on it, and Escape closes them; a name cut in its column is whole then (F-262, F-286)', async ({ browser }) => {
+  let { context, page } = await openReport(browser, 'CMP', MODES[0]);
+  const words = (selector: string) => page.evaluate((s) => getComputedStyle(document.querySelector(s)!, '::after').content, selector);
+  try {
+    await showTab(page, 'compare');
+    const title = await page.getAttribute('.info-icon', 'title');
+    expect(await words('.info-icon')).toBe('none');
+    await page.focus('#thP95');
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.locator('.info-icon')).toBeFocused();
+    expect(await words('.info-icon')).toContain(title!.slice(0, 20));
+    await page.keyboard.press('Escape');
+    expect(await words('.info-icon')).toBe('none');
+  } finally {
+    await context.close();
+  }
+  ({ context, page } = await openReport(browser, 'K2', MODES[0]));
+  try {
     await showTab(page, 'samplers');
-    // every stop of the walk inside the first request row: Enter and Space on each never opens its charts
-    const r = await walk(page);
-    const inRow = await page.$$eval('#samplerTable tbody tr[data-sampler] [data-w24-stop]', (es) => es.length);
-    expect(r.stops.length).toBeGreaterThan(10);
-    expect(inRow, 'the walk reaches buttons inside the rows').toBeGreaterThan(0);
-    const rowFocusable = await page.$$eval('#samplerTable tbody tr[onclick]', (rs) => rs.filter((x) => (x as HTMLElement).tabIndex >= 0).length);
-    expect(rowFocusable, `${KEY_CANDIDATE.mouseOnly}: no Requests row takes focus today`).toBe(0);
-    await page.click('#samplerTable tbody tr[onclick] td:nth-child(3)');
-    await expect(page.locator('#samplerTable .sampler-detail-row')).toHaveCount(1);
-    await showTab(page, 'errors');
-    const errFocusable = await page.$$eval('#errorDetailsTable tbody tr[onclick]', (rs) => rs.filter((x) => (x as HTMLElement).tabIndex >= 0).length);
-    expect(errFocusable, `${KEY_CANDIDATE.mouseOnly}: no Errors row takes focus today`).toBe(0);
+    const cut = () => page.evaluate(() => {
+      const text = document.activeElement!.querySelector('.sampler-name-text')!;
+      return text.scrollWidth > text.clientWidth + 1;
+    });
+    // a column made narrow, as a reader's own width does
+    await page.addStyleTag({ content: '#samplerTable td.sampler-name-td, #samplerTable .sampler-name-cell { max-width: 160px !important; min-width: 0 !important; }' });
+    const row = await page.evaluate(() => Array.from(document.querySelectorAll('#samplerTable .wir-row-open')).findIndex((b) => {
+      const text = b.querySelector('.sampler-name-text')!;
+      return b.getClientRects().length > 0 && text.scrollWidth > text.clientWidth + 1;
+    }));
+    expect(row, 'a name is cut').toBeGreaterThanOrEqual(0);
+    await page.locator('#samplerTable .wir-row-open').nth(row).focus();
+    await page.keyboard.press('Shift');   // the keyboard is in use: the ring shows
+    expect(await cut(), 'the name under the keyboard is whole').toBe(false);
   } finally {
     await context.close();
   }

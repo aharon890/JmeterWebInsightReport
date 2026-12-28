@@ -550,17 +550,17 @@
                                 style="cursor:pointer;" onclick="toggleSamplerDetail(this)">
                                 <td class="sampler-name-td" th:title="${stat.samplerName}">
                                     <div class="sampler-name-cell">
-                                        <span class="sampler-expand-icon" title="Click to expand charts">&#9660;</span>
-                                        <span class="assert-badge-mini"
+                                        <span class="sampler-expand-icon" title="Click to expand charts" aria-hidden="true">&#9660;</span>
+                                        <button type="button" class="assert-badge-mini"
                                               th:if="${assertResults != null and assertResults.containsKey(stat.samplerName)}"
                                               th:classappend="'assert-badge-' + ${assertResults.get(stat.samplerName).overallStatus.name().toLowerCase()}"
-                                              th:text="${assertResults.get(stat.samplerName).overallStatus.name()}">PASS</span>
+                                              th:text="${assertResults.get(stat.samplerName).overallStatus.name()}">PASS</button>
                                         <span th:if="${stat.transactionController}" class="tc-icon" th:title="${words['transactionController']}">&#9654;</span>
-                                        <span class="sampler-name-text" th:text="${stat.samplerName}" th:title="${stat.samplerName}">Sampler</span>
-                                        <span class="sampler-note-icon"
+                                        <button type="button" class="wir-row-open" tabindex="-1" aria-expanded="false"><span class="sampler-name-text" th:text="${stat.samplerName}" th:title="${stat.samplerName}">Sampler</span></button>
+                                        <button type="button" class="sampler-note-icon"
                                               th:if="${samplerNotes != null and samplerNotes.containsKey(stat.samplerName)}"
-                                              th:title="${samplerNotes.get(stat.samplerName)}"
-                                              onclick="event.stopPropagation();this.classList.toggle('expanded')">i</span>
+                                              th:title="${samplerNotes.get(stat.samplerName)}" th:aria-label="${samplerNotes.get(stat.samplerName)}"
+                                              onclick="event.stopPropagation();toggleNote(this)">i</button>
                                         <button type="button" class="wir-row-hide" title="Hide this row" aria-label="Hide this row">&times;</button>
                                     </div>
                                 </td>
@@ -719,7 +719,8 @@
                                     <td th:unless="${er.messageMeaningless}"
                                         th:text="${er.responseMessage}" th:title="${er.responseMessage}">Error</td>
                                     <td th:text="${er.threadName}" th:title="${er.threadName}">Thread</td>
-                                    <td style="text-align:center;cursor:pointer;color:var(--color-text-secondary);">&#9660;</td>
+                                    <td style="text-align:center;"><button type="button" class="wir-row-open" tabindex="-1" aria-expanded="false"
+                                        th:aria-label="${'Details of ' + er.samplerName + ', ' + #dates.format(new java.util.Date(er.timestamp), 'HH:mm:ss.SSS')}">&#9660;</button></td>
                                     <td><button type="button" class="wir-row-hide" title="Hide this row" aria-label="Hide this row">&times;</button></td>
                                 </tr>
                             </tbody>
@@ -771,7 +772,8 @@
             </div>
 
             <section class="report-section" id="comparison-thresholds-section" style="display:none;">
-                <h2>Regression Thresholds <span class="info-icon" th:title="${words['regressionThresholdsTitle']}">i</span></h2>
+                <h2>Regression Thresholds <button type="button" class="info-icon" th:title="${words['regressionThresholdsTitle']}"
+                    th:aria-label="${words['regressionThresholdsTitle']}" onclick="toggleNote(this)">i</button></h2>
                 <div class="threshold-controls">
                     <label>95% Line increase &gt; <input type="number" id="thP95" step="1" min="-1" style="width:60px;" /> %</label>
                     <label>Error rate increase &gt; <input type="number" id="thErrorRate" step="0.5" min="-1" style="width:60px;" /> %</label>

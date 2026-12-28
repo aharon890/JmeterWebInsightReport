@@ -130,6 +130,7 @@ test('F-755: a Server chart\'s box with long names starts inside the chart, so i
         series: [{ source: 'metrics', query: 'memory', resolvedQuery: 'memory', status: 'OK', coverage: 1, instances: [
             { labels: { pod: 'p'.repeat(70) }, points: Array.from({ length: 60 }, (_, i) => [start + i * 1000, 40]) }] }]
     } });
+    page.fillKeepingFocus = () => { };   // the legend under the chart is not looked at
     server.refresh();   // draws the charts of the rows that are open
     const chart = page.chart('serverChart-r1');
     assert.strictEqual(chart.getOption().tooltip[0].appendTo, 'body', 'not the chart whose box hangs on the page');

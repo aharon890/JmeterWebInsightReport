@@ -171,7 +171,8 @@ listener.
 -Jwebinsight.error.body.maxsize=32768
 ```
 
-Click again to collapse.
+Click again to collapse. With the keyboard, Tab to the first row's ▼, **↑** and **↓** go from row to row, and **Enter** opens
+and closes the panel.
 
 **Note:** the **response body is listener-only** — a JTL carries none, so a `-g` report shows
 response code, message, thread and URL but no body. The **URL is available in both**: listener
