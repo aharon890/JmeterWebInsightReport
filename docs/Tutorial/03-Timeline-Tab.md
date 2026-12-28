@@ -87,6 +87,25 @@ The time-series charts support these interactions:
 | **Cross-chart sync** | Zoom any chart over time | All other charts over time follow; the Percentiles Comparison, whose axis is the requests, keeps its own zoom |
 | | Hover a line chart or the Response Codes bars | The others of them show the same time; the heatmap, the scatter chart and the Errors tab's Error Timeline show a box only for the item under the mouse |
 
+### With the keyboard
+
+Every chart of the report is one stop of the Tab key. While the keyboard is on a chart, its keys are shown at the top of
+the chart, and they do what the mouse does:
+
+| Key | Effect |
+|-----|--------|
+| **←** / **→** | The value before or after: its hover box opens. **Home** and **End** go to the first and the last |
+| **↑** / **↓** | An entry of the legend; **Enter** or **Space** hides or shows it. A long legend turns its pages |
+| **+** / **-** | Zooms in or out around the value the keyboard is at, or around the middle |
+| **Shift** with **←** / **→** | Moves the part shown by a quarter of its width |
+| **0** | Shows the whole run |
+| **Esc** | Closes the box |
+
+A chart has only the keys it needs: the heatmap has no legend, and the Errors tab's Error Breakdown has no zoom. On the
+heatmap, the scatter chart and the Error Timeline, whose boxes are about one item, **←** and **→** go from item to item in
+the order of time. What a box shows is also read out by a screen reader. After a click on a chart the arrow keys scroll the
+page, as anywhere else.
+
 The Response Time, Throughput and Error Rate charts add two more:
 
 | Interaction | How | Effect |

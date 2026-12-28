@@ -6,7 +6,7 @@
 'use strict';
 
 const assert = require('assert');
-const { chartPage, runOf, run } = require('./chart-page');
+const { chartPage, reportPage, runOf, run } = require('./chart-page');
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -14,9 +14,9 @@ const test = (name, fn) => tests.push({ name, fn });
 const START = Date.UTC(2026, 11, 22);
 
 /** The Response Time chart of a minute between 300 and 600 ms, with one rule on the whole run: warn 400, fail 450. */
-function chartWithRule(rules) {
+function chartWithRule(rules, open) {
     const data = runOf(START, 60, { Login: (i) => 300 + (i % 4) * 100 });
-    const page = chartPage(data);
+    const page = (open || chartPage)(data);
     page.WIR.asserts._state.rules = rules || [{ id: 'run-mean', key: 'r1', enabled: true, metric: 'mean',
         target: { kind: 'overall', text: 'Whole run' }, warn: { op: 'gt', value: 400 }, fail: { op: 'gt', value: 450 } }];
     page.initResponseTimeChart(data);
@@ -74,17 +74,9 @@ test('a new size draws a chart without rules once, not a second time for handles
 });
 
 test('F-741: after a control of the filter bar the Summary chart has its limits\' names and handles, and takes a click for a new one', () => {
-    const { page } = chartWithRule();
+    const { page } = chartWithRule(undefined, reportPage);
     page.WIR.serverKpis.refresh = () => { };
     page.pendingChartInits = [{ tab: 'timeline' }, { tab: 'errors' }];   // tabs not opened yet
-    /* the card the chart is in, which gets the button "+ Assert from chart" */
-    let button = null;
-    const clicks = [];
-    page.document.createElement = () => Object.assign(page.getElement('the button'), { addEventListener: (name, fn) => clicks.push(fn) });
-    page.document.querySelectorAll = (what) => (what === '.wir-place-btn' && button ? [button] : []);
-    page.getElement('summary-response-time-chart').closest = () => ({
-        querySelector: (what) => (what === '.wir-place-btn' ? button : null), appendChild: (b) => { button = b; }
-    });
     page.initSummaryResponseTimeChart(page.globalChartData);
     page.refreshRuleLines();   // as the page does once its rules are read
     const summary = () => page.chart('summary-response-time-chart');
@@ -97,7 +89,9 @@ test('F-741: after a control of the filter bar the Summary chart has its limits\
         'names and handles after the control: ' + (seen.join(', ') || 'none'));
     assert.deepStrictEqual(marks(page, summary()), RIGHT);
 
-    clicks[0]();
+    /* the card's button "+ Assert from chart" */
+    const button = summary().getDom().closest('.report-section').querySelector('.wir-place-btn');
+    button.click();
     assert.strictEqual(button.textContent, 'Click the chart\u2026');
     try { summary().getZr().trigger('click', { offsetX: 400, offsetY: 150 }); } catch (e) { /* the editor it opens next needs a browser */ }
     assert.strictEqual(button.textContent, '+ Assert from chart', 'the click on the chart was lost');

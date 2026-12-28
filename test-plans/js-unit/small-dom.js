@@ -77,6 +77,10 @@ function makeDocument(options) {
         insertAt(at, child) { child.remove(); this.childNodes.splice(at, 0, child); child.parentNode = this; return child; }
         appendChild(child) { child.remove(); return this.insertAt(this.childNodes.length, child); }
         replace(children) { this.childNodes.slice().forEach((c) => c.remove()); children.forEach((c) => this.appendChild(c)); }
+        insertBefore(node, before) {
+            node.remove();
+            return before ? this.insertAt(this.childNodes.indexOf(before), node) : this.appendChild(node);
+        }
         after(node) { node.remove(); this.parentNode.insertAt(this.parentNode.childNodes.indexOf(this) + 1, node); }
         before(node) { node.remove(); this.parentNode.insertAt(this.parentNode.childNodes.indexOf(this), node); }
         querySelectorAll(selector) {
@@ -105,7 +109,7 @@ function makeDocument(options) {
         }
     }
     class Text extends Node0 {
-        constructor(text) { super(); this.data = text; }
+        constructor(text) { super(); this.data = text; this.nodeType = 3; }
         get textContent() { return this.data; }
     }
     class Element extends Node0 {
@@ -132,12 +136,22 @@ function makeDocument(options) {
         removeAttribute(k) { delete this.attributes[k]; }
         get innerHTML() { return this.childNodes.map((c) => (c instanceof Text ? encode(c.data) : c.outerHTML)).join(''); }
         set innerHTML(html) { this.replace(parse(String(html))); }
+        insertAdjacentHTML(where, html) {
+            if (where !== 'beforeend') throw new Error('small-dom.js does not insert ' + where);
+            parse(html).forEach((c) => this.appendChild(c));
+        }
         get outerHTML() {
             return '<' + this.localName + Object.entries(this.attributes).map(([k, v]) => ' ' + k + '="' + v.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"').join('') + '>'
                 + (VOID.test(this.localName) ? '' : this.innerHTML + '</' + this.localName + '>');
         }
         matches(selector) { return parts(selector).some((p) => fits(this, p, p.length - 1)); }
         closest(selector) { for (let e = this; e; e = e.parentElement) if (e.matches(selector)) return e; return null; }
+        /* a table's parts */
+        get tHead() { return this.children.find((c) => c.localName === 'thead') || null; }
+        get tBodies() { return this.children.filter((c) => c.localName === 'tbody'); }
+        get rows() { return this.querySelectorAll('tr'); }
+        get cells() { return this.children.filter((c) => /^t[dh]$/.test(c.localName)); }
+        get nextSibling() { const all = this.parentNode.childNodes; return all[all.indexOf(this) + 1] || null; }
         get nextElementSibling() { const all = this.parentElement.children; return all[all.indexOf(this) + 1] || null; }
         get previousElementSibling() { const all = this.parentElement.children; return all[all.indexOf(this) - 1] || null; }
         get tabIndex() { return this.hasAttribute('tabindex') ? +this.getAttribute('tabindex') : /^(a|button|input|select|textarea)$/.test(this.localName) ? 0 : -1; }

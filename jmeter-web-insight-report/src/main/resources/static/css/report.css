@@ -772,6 +772,39 @@ sup.delta-neutral { color: var(--color-text-secondary); }
     isolation: isolate;
 }
 
+/* The chart the keyboard is on says its keys, or the entry of the legend it is at (data-keys); neither lies over a value being
+   read. */
+[data-keys] {
+    position: relative;
+}
+
+[data-keys]:focus-visible::after {
+    content: attr(data-keys);
+    position: absolute;
+    left: 65px;
+    right: 30px;
+    top: 6px;
+    z-index: 5;
+    padding: 2px 10px;
+    border-radius: 4px;
+    background: #1e293b;
+    color: #e2e8f0;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    text-align: center;
+    pointer-events: none;
+}
+
+/* Read out by a screen reader, seen by nobody. */
+.for-readers {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
 /* The box itself (keepHoverBoxInChart): as high as its chart at the most, and then it scrolls; the wheel at the list's
    end does not go on to the page. The Server tab's boxes hang on the body, where a share would be the window's: theirs is
    what the same rule gives a chart of 260px (.wir-server-chart, .wir-instance-chart). */
@@ -3265,6 +3298,10 @@ body.dark-mode .wir-table-columns-menu { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.
     #resetWidthsBtn,
     #transactionChildrenBtn,
     .wir-toast {
+        display: none !important;
+    }
+
+    [data-keys]::after {
         display: none !important;
     }
 

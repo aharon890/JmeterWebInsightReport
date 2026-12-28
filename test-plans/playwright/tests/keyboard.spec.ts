@@ -292,18 +292,76 @@ test('[WIR-W24-049] keyboard: a Requests row\'s charts and an Errors row\'s deta
   }
 });
 
-test('[WIR-W24-050] keyboard: the time range is set only by dragging on a chart; its two boxes are read-only (pinned)', async ({ browser }) => {
+test('[WIR-W24-050] keyboard: the time range is set by a chart\'s own keys, and Reset gives the whole run back; its two boxes only show it (F-286)', async ({ browser }) => {
   const { context, page } = await openReport(browser, 'E26', MODES[0]);
   try {
     await showTab(page, 'timeline');
-    const before = await page.inputValue('#timeRangeStart');
+    const range = async () => [await page.inputValue('#timeRangeStart'), await page.inputValue('#timeRangeEnd')];
+    const whole = await range();
     await page.focus('#timeRangeStart');
-    await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.type('2023-11-15 00:13:40');
+    expect(await range(), 'the boxes are read-only').toEqual(whole);
+    await page.focus('#response-time-chart');
+    await page.keyboard.press('+');
+    const zoomed = await range();
+    expect(zoomed[0] > whole[0] && zoomed[1] < whole[1], `${zoomed} inside ${whole}`).toBe(true);
+    await page.keyboard.press('Shift+ArrowRight');
+    expect((await range())[0] > zoomed[0], 'the part shown moved on').toBe(true);
+    await page.keyboard.press('0');
+    expect(await range()).toEqual(whole);
+  } finally {
+    await context.close();
+  }
+});
+
+/** The hover box now shown on a chart, and what the page last read out. */
+async function boxAndWords(page: Page, id: string): Promise<{ box: string | null; words: string }> {
+  return page.evaluate((i) => {
+    const box = document.querySelector('#' + i + ' .wir-hover-box') as HTMLElement | null;
+    const cs = box && getComputedStyle(box);
+    const shown = !!cs && cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.9;
+    return { box: shown ? box!.innerText : null, words: document.getElementById('chartSays')!.textContent || '' };
+  }, id);
+}
+
+test('[WIR-W24-052] [R] keyboard: a chart\'s values are read out as its hover box shows them, its lines are switched, and a click leaves the keys to the page (F-297)', async ({ browser }) => {
+  const { context, page } = await openReport(browser, 'E26', MODES[0]);
+  try {
+    await showTab(page, 'timeline');
+    for (const id of ['response-time-chart', 'percentile-bar-chart', 'scatter-chart', 'heatmap-chart']) {
+      await page.focus('#' + id);
+      const help = await page.evaluate((i) => getComputedStyle(document.getElementById(i)!, '::after').content, id);
+      expect(help, `${id}: its keys are shown while the keyboard is on it`).toContain('Left and right: the values');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowRight');
+      await expect.poll(async () => (await boxAndWords(page, id)).box, { message: id + ': the hover box' }).not.toBeNull();
+      const { box, words } = await boxAndWords(page, id);
+      const figures = (text: string) => text.match(/\d+(?:[.:]\d+)*/g) || [];
+      expect(figures(words).length, `${id}: ${words}`).toBeGreaterThan(1);
+      expect(figures(words), id + ': what is read out is what the box shows').toEqual(figures(box!));
+      await page.keyboard.press('Escape');
+      await expect.poll(async () => (await boxAndWords(page, id)).box, { message: id + ': Escape closes the box' }).toBeNull();
+    }
+    // the first line of the legend, off and on again
+    const id = 'response-time-chart';
+    const shown = () => page.evaluate((i) => {
+      const w = window as unknown as { echarts: any };
+      return Object.values(w.echarts.getInstanceByDom(document.getElementById(i)).getOption().legend[0].selected || {}).filter((on) => on === false).length;
+    }, id);
+    await page.focus('#' + id);
+    await page.keyboard.press('ArrowDown');
+    expect((await boxAndWords(page, id)).words).toMatch(/: shown, Enter hides it$/);
     await page.keyboard.press('Enter');
-    await settle(page);
-    expect(await page.inputValue('#timeRangeStart'), `${KEY_CANDIDATE.drag}: typing in the time range changes nothing today`).toBe(before);
-    expect(await page.getAttribute('#timeRangeStart', 'readonly')).not.toBeNull();
+    expect(await shown()).toBe(1);
+    await page.keyboard.press('Space');
+    expect(await shown()).toBe(0);
+    // a chart the mouse clicked: Down scrolls the page, as before
+    await page.keyboard.press('Tab');
+    await page.locator('#' + id).scrollIntoViewIfNeeded();
+    await page.click('#' + id, { position: { x: 200, y: 150 } });
+    const at = await page.evaluate(() => scrollY);
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(at);
   } finally {
     await context.close();
   }

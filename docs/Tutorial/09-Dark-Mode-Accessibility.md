@@ -74,6 +74,8 @@ Both CSS classes (`dark-mode` + `cb-mode`) can be applied simultaneously.
 - **Focus ring:** Moving through the report with the keyboard draws a visible 2px outline in the
   accent colour around the focused button, link, input or clickable control. It appears for
   keyboard focus only, not on a mouse click.
+- **Charts:** Every chart takes the keyboard: its values, its legend and its zoom have keys, and a screen reader reads out
+  what a hover box shows. See [the Timeline tab](03-Timeline-Tab.md#with-the-keyboard) for the keys.
 - **Reduced motion:** When the operating system asks for reduced motion
   (`prefers-reduced-motion: reduce`), the report turns off its CSS animations and transitions —
   toasts, tab switches and the slide-over panels appear without moving.

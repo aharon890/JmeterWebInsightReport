@@ -60,6 +60,8 @@ The time-series charts support:
   the Response Codes bars, and the others of them show the same time; the heatmap, the scatter chart and the Error Timeline
   show a box only for the item under the mouse. The Percentiles Comparison and the Errors tab's Error Breakdown have no time
   axis: they stay as they are, and the comparison's own slider moves that chart alone
+- **Keys on every chart** — Tab to a chart, then the arrows for its values and its legend, + and - for the zoom; what the
+  hover box shows is read out by a screen reader ([the keys](Tutorial/03-Timeline-Tab.md#with-the-keyboard))
 - **Timer/Clock toggle** — switch between wall-clock time (14:30:50) and elapsed timer (1:20:15) on every chart with a time axis, the heatmap included. Adaptive precision: seconds shown when zoomed in, hidden for long tests. Time Range selector always shows full date+time.
 - **Smart Y-axis units** — response time axes auto-adapt: ms for fast responses, sec/min/hr for slow ones. Unit determined by the max value in the chart. Tooltips also show human-readable durations (e.g., `5m 50s` instead of `350000 ms`).
 - **PNG export** — **Save PNG** on the card of the Summary chart, the Timeline's charts, the Error Timeline and the Compare

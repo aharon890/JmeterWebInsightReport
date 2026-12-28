@@ -708,11 +708,11 @@ function plainTooltipValue(v) {
     if (typeof v === 'number') return isFinite(v) ? String(v) : '-';
     return v == null ? '-' : String(v);
 }
-function withPlainTooltips(option) {
+function withPlainTooltips(option, chart) {
     var tips = option && option.tooltip;
     (Array.isArray(tips) ? tips : (tips ? [tips] : [])).forEach(function (t) {
         if (t && !t.formatter && !t.valueFormatter) t.valueFormatter = plainTooltipValue;
-        if (t) keepHoverBoxInChart(t);
+        if (t) keepHoverBoxInChart(t, chart);
     });
     return option;
 }
@@ -726,7 +726,7 @@ function withPlainTooltips(option) {
  * back to its top, and when a list that has to scroll takes the mouse; any other lets it through to the chart, as before,
  * or a hand moving right would run into the box and leave the chart.
  */
-function keepHoverBoxInChart(tip) {
+function keepHoverBoxInChart(tip, chart) {
     if (tip.className === 'wir-hover-box') return;
     var place = tip.position;
     tip.className = 'wir-hover-box';
@@ -739,6 +739,7 @@ function keepHoverBoxInChart(tip) {
             box.setAttribute('data-wir-at', at);
             box.scrollTop = 0;
         }
+        if (chart) chart.__wirHoverBox = box;   // the keyboard's user is read what is in it (boxInWords)
         box.style.pointerEvents = box.scrollHeight > box.clientHeight ? 'auto' : 'none';
         return typeof place === 'function' ? place.apply(this, arguments) : place;   // undefined: beside the pointer
     };
@@ -766,13 +767,19 @@ function createChart(el) {
     installPlainChartNumbers();
     var chart = echarts.init(el, getChartTheme());
     var setOption = chart.setOption;
+    var dispose = chart.dispose;
     chart.setOption = function (option) {
-        withPlainTooltips(option);
+        withPlainTooltips(option, chart);
         withLonePoints(option);
         if (option && typeof option === 'object' && option.useUTC === undefined) option.useUTC = true;
         var result = setOption.apply(chart, arguments);
         installReportClockLabel(chart);
+        openToKeys(chart);
         return result;
+    };
+    chart.dispose = function () {
+        closeToKeys(el);
+        return dispose.apply(chart, arguments);
     };
     if (isDarkTheme()) chart.setOption({ backgroundColor: 'transparent' });
     linkByTime(chart);
@@ -4220,6 +4227,240 @@ function connectCharts() {
 }
 
 /* ============================================================
+ *  The keyboard on a chart
+ * ============================================================ */
+
+/* ECharts draws a chart's values, its zoom and its legend into a picture that only a mouse can use (F-297). So the chart's
+   element takes the focus, has its card's heading as its name, and the keys do what the mouse does, through the same
+   actions: the zoom is kept, and the linked charts follow, as they do then. What the hover box shows is read out
+   (#chartSays). The keys and their words are the Live Insight Dashboard's. */
+
+/** Lets the keyboard onto a chart: after each option it is given, so the keys told are those it has. */
+function openToKeys(chart) {
+    var el = chart.getDom();
+    if (!el || !chart.getModel().getSeries().length) return;
+    if (!el.__wirKeys) listenToKeys(el);
+    if (document.activeElement === el) return;   // what a screen reader is at does not change its name under it
+    el.tabIndex = 0;
+    el.setAttribute('role', 'application');
+    el.setAttribute('aria-roledescription', 'chart');
+    el.setAttribute('aria-label', chartTitle(el));
+    tellKeys(el, chart);
+}
+
+/** The chart is gone: a "No data" in its place is read as the text it is. */
+function closeToKeys(el) {
+    if (!el || !el.__wirKeys) return;
+    ['tabindex', 'role', 'aria-roledescription', 'aria-label', 'aria-describedby', 'data-keys'].forEach(function (name) { el.removeAttribute(name); });
+}
+
+/** What a chart is called: its card's heading, a row's chart by its row and what it shows. */
+function chartTitle(el) {
+    var row = el.closest('.sampler-detail-row'), card = el.closest('.report-section');
+    if (el.getAttribute('data-chart-title')) return el.getAttribute('data-chart-title');
+    if (row) {
+        var key = el.closest('.detail-chart-slot').getAttribute('data-chart-key');
+        return row.getAttribute('data-detail-for') + ', ' + detailChartTypes().filter(function (type) { return type.key === key; })[0].label;
+    }
+    if (!card) return '';
+    var part = el.parentElement.querySelector('h3');   // the Error Breakdown's two charts
+    return headingText(card) + (part ? ', ' + part.textContent : '');
+}
+
+/** The words of a card's heading, without the buttons in it. */
+function headingText(card) {
+    return Array.prototype.filter.call(card.querySelector('h2').childNodes, function (n) { return n.nodeType === 3; })
+        .map(function (n) { return n.textContent; }).join('').trim();
+}
+
+/** Nine charts have nine buttons called "Save PNG": to a screen reader each says its chart's name too. */
+function nameChartButtons() {
+    Array.prototype.forEach.call(document.querySelectorAll('.chart-section-header'), nameButtonsOf);
+}
+
+function nameButtonsOf(header) {
+    Array.prototype.forEach.call(header.querySelectorAll('.chart-header-actions button'), function (b) {
+        b.setAttribute('aria-label', b.textContent + ': ' + headingText(header));
+    });
+}
+
+/* The keys a chart has, told to a screen reader (aria-describedby) and shown on the chart while the keyboard is on it
+   (data-keys). */
+function tellKeys(el, chart) {
+    var model = chart.getModel(), told = document.getElementById('chartHelp');
+    var entry = model.getSeries()[0].subType === 'line' ? 'a line' : 'an entry of the legend';
+    var text = 'Left and right: the values.' + (model.getComponent('legend', 0) ? ' Up and down: ' + entry + ', Enter hides or shows it.' : '')
+        + (model.getComponent('dataZoom', 0) ? ' + and -: zoom, Shift+left and right move it, 0: ' + (chart.__wirTimeAxis ? 'the whole run' : 'all of it') + '.' : '')
+        + ' Escape: close.';
+    var help = Array.prototype.filter.call(told.querySelectorAll('p'), function (p) { return p.textContent === text; })[0];
+    var id = help ? help.id : 'chartKeys' + told.querySelectorAll('p').length;
+    if (!help) told.insertAdjacentHTML('beforeend', '<p id="' + id + '" hidden>' + text + '</p>');
+    el.setAttribute('aria-describedby', id);
+    el.setAttribute('data-keys', text);
+}
+
+/* Once an element, which outlives its charts: every control of the filter bar makes them anew. `at` is the value the
+   keyboard is at, `entry` the name in the legend, `open` whether it opened the hover box. A click gives the chart the
+   focus too, and must not turn the keys on: Up and Down would then stop scrolling the page for the mouse's user. */
+function listenToKeys(el) {
+    var keys = el.__wirKeys = { at: null, entry: null, open: false }, byMouse = false;
+    el.addEventListener('pointerdown', function () { byMouse = byMouse || document.activeElement !== el; });
+    el.addEventListener('blur', function () {
+        var chart = echarts.getInstanceByDom(el);
+        byMouse = false;
+        if (!chart || !chart.getModel()) return;
+        if (keys.open || keys.entry !== null) leaveChart(chart, keys);
+        keys.entry = null;
+        openToKeys(chart);
+    });
+    el.addEventListener('keydown', function (e) {
+        var chart = echarts.getInstanceByDom(el), onLegend = /^(Arrow(Up|Down)|Enter| )$/.test(e.key);
+        if (byMouse || e.target !== el || e.ctrlKey || e.altKey || e.metaKey || !chart || !chart.getModel()) return;
+        var said = chartKey(chart, keys, e.key, e.shiftKey);
+        if (said === null) return;
+        e.preventDefault();
+        underMouse = null;
+        /* Enter goes by the entry named on the chart, so any other key ends that; and no help lies over a value. */
+        if (!onLegend) keys.entry = null;
+        if (e.key === 'Escape') tellKeys(el, chart);
+        else if (onLegend) el.setAttribute('data-keys', said);
+        else el.removeAttribute('data-keys');
+        document.getElementById('chartSays').textContent = wholeCharacters(said, 1000);
+    });
+}
+
+/** What a key does to a chart: the text to read out, or null when the key means nothing here. */
+function chartKey(chart, keys, key, shift) {
+    var step = { ArrowLeft: -1, ArrowRight: 1, Home: 1, End: -1 }[key], arrow = /^Arrow(Left|Right)$/.test(key);
+    if (key === 'Escape') {
+        leaveChart(chart, keys);
+        return '';
+    }
+    if (/^[-+=_0]$/.test(key) || arrow && shift) return zoomByKey(chart, keys, key, step);
+    if (!step) return legendByKey(chart, keys, key);
+    var marks = oneMarkABox(chart);
+    keys.at = nextValue(chart, arrow ? keys.at : null, step, marks) || nextValue(chart, null, -step, marks);
+    keys.open = !!keys.at;
+    return keys.at ? pointAtValue(chart, keys.at) : '';
+}
+
+/** The axis a chart's values stand on: its time, or the names its bars have; null for a pie. */
+function valueAxis(chart) {
+    var model = chart.getModel();
+    return chart.__wirTimeAxis ? model.getComponent('xAxis', 0).axis : model.getSeries()[0].getBaseAxis() || null;
+}
+
+/** Whether a chart's hover box is about one mark of it (a dot, a cell, a slice), and not about all lines at one time. */
+function oneMarkABox(chart) {
+    return chart.getModel().getComponent('tooltip').get('trigger') !== 'axis';
+}
+
+/**
+ * The value after `at`, one on (step 1) or one back (-1); without an `at` the first or the last one in view; null when
+ * there is none. It is a place on the axis, and with `marks` one mark there. One walk over the points of the lines shown,
+ * once a key: nothing is sorted or kept, so a chart costs nothing more while no key is pressed.
+ */
+function nextValue(chart, at, step, marks) {
+    var model = chart.getModel(), axis = valueAxis(chart), next = null;
+    model.getSeries().forEach(function (series) {
+        if (model.isSeriesFiltered(series)) return;
+        var data = series.getData(), number = marks ? series.seriesIndex : 0;
+        var placeAt = axis && data.mapDimension(axis.dim), across = axis && series.coordinateSystem.getOtherAxis(axis);
+        /* a second in which a request did not run has no number; a name (the Error Timeline's one row) is none either */
+        var numberAt = !axis ? data.mapDimension('value') : across.type === 'category' ? null : data.mapDimension(across.dim);
+        for (var i = 0; i < data.count(); i++) {
+            if (numberAt && isNaN(data.get(numberAt, i))) continue;
+            var index = marks ? data.getRawIndex(i) : 0, place = axis ? data.get(placeAt, i) : index;
+            if (at && step * beyond(at, place, number, index) <= 0) continue;
+            if (!next || step * beyond(next, place, number, index) < 0) next = { place: place, series: number, index: index };
+        }
+    });
+    return next;
+}
+
+/** How far a mark is past `value`: by its place, and at one place by its series and its number in it. */
+function beyond(value, place, series, index) {
+    return place - value.place || series - value.series || index - value.index;
+}
+
+/** Opens the hover box at a value and answers with what is in it. */
+function pointAtValue(chart, at) {
+    if (oneMarkABox(chart)) {
+        chart.dispatchAction({ type: 'downplay', escapeConnect: true });
+        chart.dispatchAction({ type: 'highlight', seriesIndex: at.series, dataIndex: at.index, escapeConnect: true });
+        chart.dispatchAction({ type: 'showTip', seriesIndex: at.series, dataIndex: at.index, escapeConnect: true });
+    } else {
+        var axis = valueAxis(chart), plot = chart.getModel().getComponent('grid', 0).coordinateSystem.getRect();
+        var along = axis.toGlobalCoord(axis.dataToCoord(at.place)), upright = axis.dim === 'x';
+        chart.dispatchAction({ type: 'showTip', x: upright ? along : plot.x + plot.width / 2, y: upright ? plot.y + plot.height / 2 : along });
+    }
+    return boxInWords(chart.__wirHoverBox);
+}
+
+/** What a hover box says, to be read out: its texts one by one, since a box that was closed fades in and is not yet seen. */
+function boxInWords(box) {
+    var words = [];
+    (function read(node) {
+        if (node && node.childNodes.length) Array.prototype.forEach.call(node.childNodes, read);
+        else if (node && /[^\s─]/.test(node.textContent)) words.push(node.textContent.replace(/\s+/g, ' ').trim());
+    }(box));
+    return words.join(', ').replace(', (', ' (').replace(/:, /g, ': ').replace(/, :/g, ':');
+}
+
+/** + and - zoom around the value the keyboard is at, or the middle; Shift with an arrow moves the part shown by a quarter of
+ *  its width; 0 shows all of it. As the wheel does, but never to fewer than two values. */
+function zoomByKey(chart, keys, key, step) {
+    var zoom = chart.getModel().getComponent('dataZoom', 0);
+    if (!zoom || !nextValue(chart, null, 1)) return null;
+    var share = zoom.getPercentRange(), ends = zoom.getValueRange(), width = share[1] - share[0], within = { place: -Infinity };
+    var isAt = function () { return !!keys.at && keys.at.place >= ends[0] && keys.at.place <= ends[1]; };
+    var by = step ? 1 : key === '0' ? Infinity : /[+=]/.test(key) ? 0.7 : 1 / 0.7, to = Math.min(100, width * by);
+    var from = step ? share[0] + step * width / 4 : share[0] + (width - to) * (isAt() && ends[1] > ends[0] ? (keys.at.place - ends[0]) / (ends[1] - ends[0]) : 0.5);
+    from = Math.max(0, Math.min(100 - to, from));
+    for (var places = 0; by < 1 && places < 4 && within; places++) within = nextValue(chart, within, 1);
+    if (within && (from !== share[0] || to !== width)) {
+        chart.dispatchAction({ type: 'dataZoom', batch: [{ dataZoomIndex: 0, start: from, end: from + to }] });
+    }
+    ends = zoom.getValueRange();
+    if (keys.open && isAt()) pointAtValue(chart, keys.at); else leaveChart(chart, keys);
+    return placeInWords(chart, ends[0]) + ' to ' + placeInWords(chart, ends[1]);
+}
+
+/** A place on a chart's axis, in words: its name, or its time as the hover boxes write it. */
+function placeInWords(chart, value) {
+    var time = chart.__wirTimeAxis;
+    if (!time) return valueAxis(chart).scale.getLabel({ value: Math.round(value) });
+    var instant = time.time(value);
+    return time === ELAPSED_ON_AXIS || timeDisplayMode === 'timer' ? formatElapsed(instant - getTestStart()) : formatTime(new Date(instant));
+}
+
+/** Up and Down go over the legend's entries, a long legend turning its pages; Enter or Space switches the one named. */
+function legendByKey(chart, keys, key) {
+    var legend = chart.getModel().getComponent('legend', 0), move = { ArrowUp: -1, ArrowDown: 1 }[key];
+    var names = legend ? legend.getData().map(function (entry) { return entry.get('name'); }) : [];
+    if (!names.length || !move && !((key === 'Enter' || key === ' ') && keys.entry !== null)) return null;
+    leaveChart(chart, keys);
+    if (move) {
+        var at = names.indexOf(keys.entry);
+        keys.entry = names[at < 0 ? (move > 0 ? 0 : names.length - 1) : Math.max(0, Math.min(names.length - 1, at + move))];
+        chart.dispatchAction({ type: 'legendScroll', scrollDataIndex: names.indexOf(keys.entry) });
+    } else {
+        chart.dispatchAction({ type: 'legendToggleSelect', name: keys.entry });
+    }
+    var shown = legend.isSelected(keys.entry);
+    if (shown) chart.dispatchAction({ type: 'highlight', seriesName: keys.entry });
+    return keys.entry + ': ' + (shown ? 'shown, Enter hides it' : 'hidden, Enter shows it');
+}
+
+/** Closes what the keyboard opened on a chart; the next value goes on from where it was. */
+function leaveChart(chart, keys) {
+    keys.open = false;
+    chart.dispatchAction({ type: 'hideTip' });
+    chart.dispatchAction({ type: 'updateAxisPointer', currTrigger: 'leave' });
+    chart.dispatchAction({ type: 'downplay' });
+}
+
+/* ============================================================
  *  Save a chart as a picture: Save PNG and Save SVG on its card
  * ============================================================ */
 
@@ -4293,6 +4534,7 @@ function toggleFullscreen(btn) {
     var entering = !section.classList.contains('chart-fullscreen');
     section.classList.toggle('chart-fullscreen', entering);
     btn.textContent = entering ? 'Exit Fullscreen' : 'Fullscreen';
+    nameButtonsOf(section);
     Array.prototype.forEach.call(chartEls, function (el) {
         if (entering) {
             el.setAttribute('data-wir-height', el.style.height || '');
@@ -8297,6 +8539,7 @@ document.addEventListener('DOMContentLoaded', function () {
     initColumnResize();
     initChartDragDrop();
     restoreChartLayout();
+    nameChartButtons();
 
     // Close the filter bar's menu on an outside click (a table's Columns menu closes itself, WIR.table)
     document.addEventListener('click', function (e) {
@@ -21707,10 +21950,10 @@ WIR.serverKpis = (function () {
                 + '<div class="wir-server-panel"><div class="wir-panel-head">'
                 + '<div class="wir-panel-title">Value over time</div>' + granularitySelectHtml(k, row.key)
                 + '</div>'
-                + '<div class="wir-server-chart" id="' + esc(chartDomId(row.key)) + '"></div>'
+                + '<div class="wir-server-chart" id="' + esc(chartDomId(row.key)) + '" data-chart-title="' + esc(naming.name + ', Value over time') + '"></div>'
                 + '<div class="wir-server-legend" id="' + esc(legendDomId(row.key)) + '"></div></div>'
                 + '<div class="wir-server-panel"><div class="wir-panel-title">Per instance</div>'
-                + '<div class="wir-instance-chart" id="' + esc(instanceChartDomId(row.key)) + '"></div></div>'
+                + '<div class="wir-instance-chart" id="' + esc(instanceChartDomId(row.key)) + '" data-chart-title="' + esc(naming.name + ', Per instance') + '"></div></div>'
                 + '</div>'
                 + seriesNote(k, series, v)
                 + '</td></tr>';
