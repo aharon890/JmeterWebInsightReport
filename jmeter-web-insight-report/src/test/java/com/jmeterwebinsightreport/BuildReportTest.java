@@ -653,6 +653,24 @@ class BuildReportTest {
         assertTrue(err().contains("does not exist"), err());
     }
 
+    /** F-869: as wir-collect says it, the place of a word that no option takes, and never the word. */
+    @Test
+    void aWordWhereNoneBelongsIsNeverRepeated() {
+        String[][] typed = {
+                {"after --out", "--out", "my", "stray-word"},
+                {"after --write-run-data", "--write-run-data", "stray-word"},
+                {"after --property", "--property", "webinsight.report.title=My", "stray-word"},
+                {"at the start", "stray-word"},
+        };
+        for (String[] line : typed) {
+            errBytes.reset();
+            assertEquals(1, run(java.util.Arrays.copyOfRange(line, 1, line.length)));
+            assertTrue(err().startsWith("build-report: unexpected argument " + line[0]
+                    + ": an option starts with --, and a value with a blank in it goes in quotes"), err());
+            assertFalse(err().contains("stray-word"), err());
+        }
+    }
+
     @Test
     void helpListsEveryOption() {
         assertEquals(0, run("--help"));

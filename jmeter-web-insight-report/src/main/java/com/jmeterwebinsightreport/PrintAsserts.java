@@ -140,8 +140,10 @@ public final class PrintAsserts {
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
             if (!"--annotations".equals(a) && !"--serverasserts".equals(a)) {
+                // every option before this word took one file, so the option stands two words back
                 throw new IllegalArgumentException(a.startsWith("-") ? "unknown option " + a
-                        : "unexpected argument '" + a + "' - every file follows --annotations or --serverasserts");
+                        : WirCollect.unexpectedArgument(i == 0 ? null : args[i - 2])
+                        + ": every file follows --annotations or --serverasserts, and a path with a blank in it goes in quotes");
             }
             if (i + 1 >= args.length || args[i + 1].startsWith("--")) {
                 throw new IllegalArgumentException(a + " needs a file");

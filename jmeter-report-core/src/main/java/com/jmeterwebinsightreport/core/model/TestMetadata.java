@@ -15,6 +15,7 @@ public class TestMetadata {
     private Instant startTime;
     private Instant endTime;
     private long durationMillis;
+    private SecondRun secondRun;
     private int totalThreads;
     private boolean totalThreadsKnown = true;
     private boolean computersApart;
@@ -76,6 +77,16 @@ public class TestMetadata {
 
     public void setDurationMillis(long durationMillis) {
         this.durationMillis = durationMillis;
+    }
+
+    /** What shows that a results file holds more than one run, written one behind the other, or null. */
+    @JsonIgnore
+    public SecondRun getSecondRun() {
+        return secondRun;
+    }
+
+    public void setSecondRun(SecondRun secondRun) {
+        this.secondRun = secondRun;
     }
 
     public int getTotalThreads() {

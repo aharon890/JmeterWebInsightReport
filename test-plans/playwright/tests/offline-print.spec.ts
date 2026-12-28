@@ -18,11 +18,11 @@ import { REQUIRED_FIXTURES } from '../global-setup';
  *   - the printed report (page.pdf(), A4, the Light theme, printed the way a reader prints: open it, print), read by
  *     pdf-reader.js with Node's own zlib: every tab the report offers is in the PDF ("Print every tab, not just the one
  *     that happens to be active", report.css), no control is ("Controls that do nothing on paper"), and every chart is
- *     drawn across its box, wholly on one page ("blank boxes on paper ... cannot be told from no data", report.js
- *     initAllPendingCharts).
+ *     drawn across its box, wholly on one page, whatever tab is on screen ("blank boxes on paper ... cannot be told from
+ *     no data", report.js initAllPendingCharts; F-251: a chart of another tab was a strip 100 px wide).
  *
  * Where today's page does not keep a promise, the test pins what it does and names the candidate that reports it
- * (C-0258, C-0259, C-0260, C-0263), so the gate stays green and a change shows. Each check returns its problems; a planted
+ * (C-0259, C-0260, C-0263), so the gate stays green and a change shows. Each check returns its problems; a planted
  * fault, a copy of a report with one thing changed, must make its check find at least one.
  *
  * made with love for performance testing
@@ -33,7 +33,6 @@ const { readPdf } = require('../pdf-reader');
 
 test.describe.configure({ timeout: 180000 });
 
-const CANDIDATE_SQUEEZED = 'C-0258';
 const CANDIDATE_CONTROLS = 'C-0259';
 const CANDIDATE_HIDDEN_TAB = 'C-0260';
 const CANDIDATE_CUT = 'C-0263';
@@ -54,6 +53,10 @@ const ROOT = path.resolve(__dirname, '..', '..', '..');
 const RESULTS = path.join(ROOT, 'test-results');
 const VIEWPORT = { width: 1280, height: 900 };
 const PRINT = { format: 'A4' as const, margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' } };
+
+/** How much of its box's width a chart's ink covers at least. The donut of the error types is 210 px wide in a box of
+ *  about 490 px, so it covers 43 % with one type; the strip of F-251 covered 23 % there at most. */
+const COVERS = (chart: string) => (chart === 'error-by-type-chart' ? 0.35 : 0.6);
 
 const show = (d: string[]) => d.slice(0, 15).join('\n') + (d.length > 15 ? `\n... and ${d.length - 15} more` : '');
 /** Letters and digits only, lower case: a PDF writes text in runs, cased by CSS, with its own spaces. */
@@ -457,7 +460,7 @@ function chartRegions(pages: any[]): { regions: Region[]; pageClip: Map<number, 
 
 interface PrintResult {
   problems: string[];
-  squeezed: string[];       // C-0258
+  onOtherTabs: string[];    // the charts of the tabs not on screen, printed whole (F-251)
   controls: string[];       // C-0259, the kinds
   controlLabels: string[];  // C-0259, as the PDF's text shows them
   hiddenTabsPrinted: string[]; // C-0260
@@ -472,7 +475,7 @@ async function printProblems(page: Page, offered: string[], active = 'summary'):
   const pdf = await page.pdf(PRINT);
   const pages = readPdf(pdf);
   const facts = await printFacts(page, offered);
-  const r: PrintResult = { problems: [], squeezed: [], controls: [], controlLabels: [], hiddenTabsPrinted: [], cut: [], cutText: [], pages: pages.length, activeCharts: 0 };
+  const r: PrintResult = { problems: [], onOtherTabs: [], controls: [], controlLabels: [], hiddenTabsPrinted: [], cut: [], cutText: [], pages: pages.length, activeCharts: 0 };
   const text = norm(pages.map((p: any) => p.text).join(''));
   // the tabs
   for (const t of facts.tabs) {
@@ -559,13 +562,53 @@ async function printProblems(page: Page, offered: string[], active = 'summary'):
     // the share of its box's width that ink covers: a chart drawn into a corner covers its corner, whatever stray label
     // or handle sits elsewhere in the box
     const share = g.covered;
-    if (c.panel === `tab-${active}`) {
-      r.activeCharts++;
-      if (share < 0.6) r.problems.push(`${where}: drawn across ${(100 * share).toFixed(0)} % of its box, on the tab on screen`);
-    } else if (share < 0.6) r.squeezed.push(c.id);
-    else r.problems.push(`${where}: ${CANDIDATE_SQUEEZED} no longer seen, it prints across ${(100 * share).toFixed(0)} % of its box: retest the candidate`);
+    const onScreen = c.panel === `tab-${active}`;
+    if (onScreen) r.activeCharts++;
+    if (share < COVERS(c.id)) r.problems.push(`${where}: drawn across ${(100 * share).toFixed(0)} % of its box, on ${onScreen ? 'the tab on screen' : 'a tab not on screen'}`);
+    else if (!onScreen) r.onOtherTabs.push(c.id);
   }
   return r;
+}
+
+/**
+ * An hour of requests in the heatmap, 14,400 cells: which tenths of its plot have no cell in the very frame a print takes.
+ * ECharts draws a series of 3,000 marks and more in parts, one a frame (F-251). Read by a listener of the print media query
+ * behind the report's own, so that no frame passes between the two.
+ */
+async function emptyTenthsOfALongHeatmap(page: Page): Promise<string[]> {
+  await page.click('.tab-btn[data-tab="timeline"]');
+  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    const w = window as any; const seconds = 3600; const start = Date.UTC(2026, 0, 5, 10);
+    const cells = Array.from({ length: seconds }, (_, t) => Array.from({ length: 8 }, (_n, b) => ((t + b) % 2 ? 0 : 1 + (t % 9))));
+    w.initHeatmapChart({ heatmapData: { bins: ['0-50', '50-100', '100-200', '200-300', '300-500', '500-1000', '1000-2000', '2000+'],
+      timestamps: Array.from({ length: seconds }, (_, t) => start + t * 1000), perSampler: { [w.getVisibleSamplerNames()[0]]: cells } } });
+  });
+  await page.click('.tab-btn[data-tab="summary"]');
+  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    const w = window as any;
+    window.matchMedia('print').addEventListener('change', (e) => {
+      if (!e.matches || w.__tenths) return;
+      const canvas = document.querySelector('#heatmap-chart canvas') as HTMLCanvasElement;
+      const s = canvas.width / canvas.clientWidth; const x0 = 80 * s; const width = canvas.width - 110 * s;
+      const image = canvas.getContext('2d')!.getImageData(0, Math.round(20 * s), canvas.width, Math.round(canvas.height - 100 * s));
+      w.__width = canvas.clientWidth;
+      w.__tenths = Array.from({ length: 10 }, (_, n) => {
+        let coloured = 0;
+        for (let x = Math.ceil(x0 + (n * width) / 10); x < x0 + ((n + 1) * width) / 10; x++) for (let y = 0; y < image.height; y += 3) {
+          const i = 4 * (y * image.width + x); const d = image.data;
+          if (d[i + 3] > 0 && Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 60) coloured++;
+        }
+        return coloured;
+      });
+    });
+  });
+  await page.pdf(PRINT);
+  const seen = await page.evaluate(() => ({ tenths: (window as any).__tenths as number[], width: (window as any).__width as number }));
+  if (!seen.tenths) return ['the print media query told nothing'];
+  if (seen.width < 400) return [`the heatmap was ${seen.width} px wide on paper`];
+  return seen.tenths.map((n, i) => (n ? '' : `no cell between ${i * 6} and ${i * 6 + 6} minutes of the hour`)).filter(Boolean);
 }
 
 /* ---------------------------------------------------------------- the tests */
@@ -610,13 +653,13 @@ test.describe('W22: offline and print (M-WIR-DISPLAY-04)', () => {
         const hasServerSeries = await page.evaluate(() => !!document.querySelector('#tab-server .wir-row-toggle'));
         const extra = await detailAndServerProblems(page, hasServerSeries);
         const problems = requestProblems(o, file).concat(drawn, pr.problems, extra);
-        test.info().annotations.push({ type: 'printed', description: `${pr.pages} pages; squeezed ${pr.squeezed.length}; cut ${pr.cut.join(' ')}; controls ${pr.controls.join(' ')}` });
+        test.info().annotations.push({ type: 'printed', description: `${pr.pages} pages; whole on other tabs ${pr.onOtherTabs.length}; cut ${pr.cut.join(' ')}; controls ${pr.controls.join(' ')}` });
         expect(problems, show(problems)).toEqual([]);
         expect(pr.activeCharts + pr.cut.length, 'charts on the tab on screen, read in the PDF').toBeGreaterThan(0);
 
+        expect(pr.onOtherTabs.length, 'charts of the other tabs, read whole in the PDF').toBeGreaterThan(0);
+
         // Pinned as measured on 2026-12-22, each naming its candidate, so the day it changes shows here.
-        // C-0258: every chart outside the tab on screen prints into about 100 px at the left of its box.
-        expect(pr.squeezed.length, `${CANDIDATE_SQUEEZED}: charts outside the Summary tab printed squeezed`).toBeGreaterThan(0);
         // C-0259: controls print. A kind not on today's list is a new problem, not the candidate's.
         expect(pr.controls.filter((k) => !PRINTED_CONTROLS_TODAY.includes(k)), `${CANDIDATE_CONTROLS}: a control kind that did not print on 2026-12-22`).toEqual([]);
         expect(pr.controls.length, `${CANDIDATE_CONTROLS}: controls printed`).toBeGreaterThan(0);
@@ -631,7 +674,7 @@ test.describe('W22: offline and print (M-WIR-DISPLAY-04)', () => {
     });
   });
 
-  test('[WIR-W22-028] the printed E02 as measured: its controls and their labels in the PDF (C-0259), its squeezed charts (C-0258)', async ({ browser, browserName }) => {
+  test('[WIR-W22-028] the printed E02 as measured: its controls and their labels in the PDF (C-0259), and the charts of the tabs not on screen', async ({ browser, browserName }) => {
     test.skip(browserName !== 'chromium', NO_PDF);
     const file = getReportPath('E02');
     const o = await openOffline(browser, file);
@@ -645,7 +688,7 @@ test.describe('W22: offline and print (M-WIR-DISPLAY-04)', () => {
         'button.wir-tree-toggle', 'button.wir-type-card', 'textarea#notesTextarea']);
       expect(pr.controlLabels, `${CANDIDATE_CONTROLS}: control labels the PDF's text holds`).toEqual(PRINTED_LABELS_E02);
       // every chart outside the Summary tab: the Timeline's nine and the Errors tab's three
-      expect(pr.squeezed.sort(), CANDIDATE_SQUEEZED).toEqual(['bytes-throughput-chart', 'connect-latency-chart', 'error-by-sampler-chart',
+      expect(pr.onOtherTabs.sort()).toEqual(['bytes-throughput-chart', 'connect-latency-chart', 'error-by-sampler-chart',
         'error-by-type-chart', 'error-rate-chart', 'error-timeline-chart', 'heatmap-chart', 'percentile-bar-chart',
         'response-codes-chart', 'response-time-chart', 'scatter-chart', 'throughput-chart']);
     } finally {
@@ -653,14 +696,14 @@ test.describe('W22: offline and print (M-WIR-DISPLAY-04)', () => {
     }
   });
 
-  // The tab on screen when the reader prints: its charts must print whole; the rest print squeezed today (C-0258).
+  // Whatever tab is on screen when the reader prints, its charts and those of every other tab print whole (F-251).
   for (const [n, id, tab, active, rest] of [
     ['029', 'E02', 'timeline', 9, ['error-by-sampler-chart', 'error-by-type-chart', 'error-timeline-chart', 'summary-response-time-chart']],
     ['030', 'E02', 'errors', 3, ['bytes-throughput-chart', 'connect-latency-chart', 'error-rate-chart', 'heatmap-chart', 'percentile-bar-chart',
       'response-codes-chart', 'response-time-chart', 'scatter-chart', 'summary-response-time-chart', 'throughput-chart']],
     ['031', 'CMP', 'compare', 2, null],
   ] as [string, string, string, number, string[] | null][]) {
-    test(`[WIR-W22-${n}] printed with the ${tab} tab on screen, its charts are whole (${id}); the others are squeezed today (${CANDIDATE_SQUEEZED})`, async ({ browser, browserName }) => {
+    test(`[WIR-W22-${n}] printed with the ${tab} tab on screen, its charts and those of the other tabs are whole (${id})`, async ({ browser, browserName }) => {
       test.skip(browserName !== 'chromium', NO_PDF);
       const o = await openOffline(browser, getReportPath(id));
       try {
@@ -670,8 +713,8 @@ test.describe('W22: offline and print (M-WIR-DISPLAY-04)', () => {
         const pr = await printProblems(o.page, offered, tab);
         expect(pr.problems.concat(pr.cutText), show(pr.problems.concat(pr.cutText))).toEqual([]);
         expect(pr.activeCharts, `the ${tab} tab's charts read in the PDF`).toBe(active);
-        if (rest) expect(pr.squeezed.sort(), CANDIDATE_SQUEEZED).toEqual(rest);
-        else expect(pr.squeezed.length, CANDIDATE_SQUEEZED).toBeGreaterThan(0);
+        if (rest) expect(pr.onOtherTabs.sort(), 'the other tabs\' charts, whole').toEqual(rest);
+        else expect(pr.onOtherTabs.length, 'the other tabs\' charts, whole').toBeGreaterThan(0);
       } finally {
         await o.context.close();
       }
@@ -683,6 +726,20 @@ test.describe('W22: offline and print (M-WIR-DISPLAY-04)', () => {
  *  they cannot tell the button from the sentence. */
 const PRINTED_LABELS_E02 = ['+ Add assert', '+ Add your first assert', '+ Assert from chart', 'Copy Summary', 'Copy Verdict',
   'Copy assertions', 'Copy file', 'Edit document…', 'Generate from run…', 'Generate from this run…', 'Open file…'];
+
+test.describe('W22: a long run on paper (F-251)', () => {
+  test('[WIR-W22-111] the heatmap of an hour is printed to its last minute, and not its first minutes alone', async ({ browser, browserName }) => {
+    test.skip(browserName !== 'chromium', NO_PDF);
+    const o = await openOffline(browser, getReportPath('E02'));
+    try {
+      const empty = await emptyTenthsOfALongHeatmap(o.page);
+      expect(empty, show(empty)).toEqual([]);
+      expect(o.errors).toEqual([]);
+    } finally {
+      await o.context.close();
+    }
+  });
+});
 
 /* ---------------------------------------------------------------- planted faults */
 
@@ -724,6 +781,7 @@ test.describe('W22: each check fails on its planted fault', () => {
     } finally { await o.context.close(); }
   };
   const faults: { checkId: string; name: string; what: string; source: string; change: (h: string) => string; sidecar?: boolean;
+    /** Prints in a check of its own, where printRun is not the whole of it. */ prints?: boolean;
     run: (browser: Browser, file: string) => Promise<string[]> }[] = [
     { checkId: 'WIR-W22-101', name: 'echarts-from-cdn', what: 'the inlined ECharts replaced by the template\'s CDN tag', source: 'E02',
       change: once(ECHARTS_INLINE, `$1${CDN}`), run: async (b, f) => staticProblems(f).concat(await offlineRun(b, f)) },
@@ -743,10 +801,17 @@ test.describe('W22: each check fails on its planted fault', () => {
       change: once('</title>', '</title><style>@media print { #summary-response-time-chart canvas { visibility: hidden !important } }</style>'), run: printRun },
     { checkId: 'WIR-W22-108', name: 'summary-chart-taller-than-a-page', what: 'the Summary chart\'s box made taller than a sheet on paper', source: 'E02',
       change: once('</title>', '</title><style>@media print { #summary-response-time-chart { height: 2400px !important } }</style>'), run: printRun },
+    { checkId: 'WIR-W22-110', name: 'charts-painted-a-frame-late', what: 'the charts resized for paper are painted in the next frame, as ECharts does it (F-251)', source: 'E02', prints: true,
+      change: once('c.getZr().flush();', ''), run: async (b, f) => (await printRun(b, f)).filter((p) => p.includes('a tab not on screen')) },
+    { checkId: 'WIR-W22-112', name: 'long-heatmap-in-parts', what: 'a long heatmap goes on paper with the part ECharts draws in the first frame (F-251)', source: 'E02', prints: true,
+      change: once('            drawInOneGo(c);\n', ''), run: async (b, f) => {
+        const o = await openOffline(b, f);
+        try { return (await emptyTenthsOfALongHeatmap(o.page)).filter((p) => p.startsWith('no cell between')); } finally { await o.context.close(); }
+      } },
   ];
   for (const f of faults) {
     test(`[${f.checkId}] planted on ${f.source}: ${f.name}, ${f.what}`, async ({ browser, browserName }, testInfo) => {
-      test.skip(f.run === printRun && browserName !== 'chromium', NO_PDF);
+      test.skip((f.run === printRun || f.prints) && browserName !== 'chromium', NO_PDF);
       const file = mutant(getReportPath(f.source), f.change, testInfo.outputPath('planted'), f.name, f.sidecar !== false);
       const d = await f.run(browser, file);
       testInfo.annotations.push({ type: 'found', description: `${d.length} problems; first: ${d[0] || 'none'}` });

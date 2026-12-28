@@ -463,6 +463,51 @@ class ReportRebuildTest {
     }
 
     /**
+     * F-859: JMeter adds to a results file that is there. The report is of all of it and is written as before; the terminal
+     * and the page say that it seems to hold more than one run, and what shows it. The same of a baseline.
+     */
+    @Test
+    void theTerminalAndThePageSayThatAFileSeemsToHoldTwoRuns() throws IOException {
+        List<String> one = new ArrayList<>(List.of("timeStamp,elapsed,label,responseCode,responseMessage,threadName,success,bytes,allThreads"));
+        for (int user = 1; user <= 3; user++) {
+            // They start one after another and end one after another
+            one.add(1_700_000_000_000L + 1000 * user + ",100,GET /a,200,OK,Users 1-" + user + ",true,9," + user);
+        }
+        for (int user = 1; user <= 3; user++) {
+            one.add(1_700_000_010_000L + 1000 * user + ",100,GET /b,200,OK,Users 1-" + user + ",true,9," + (4 - user));
+        }
+        List<String> two = new ArrayList<>(one);
+        one.subList(1, one.size()).forEach(row -> two.add(Long.parseLong(row.substring(0, 13)) + 600_000 + row.substring(13)));
+        Path file = Files.write(work.resolve("one-run.jtl"), one);
+        List<String> said = new ArrayList<>();
+        Map<String, String> settings = new java.util.HashMap<>(Map.of("webinsight.report.filename", "report.html",
+                "webinsight.report.rundata", "true", "webinsight.report.baseline", file.toString()));
+        ReportConfiguration config = ReportRebuild.configuration(work.toFile(), settings::get, said::add);
+        ReportRebuild.generateAndAnnounce(config, ReportRebuild.parse(file.toFile(), config, settings::get), null, System.out, null);
+        assertEquals(List.of(), said, "one run");
+        assertFalse(Files.readString(work.resolve("report.html")).contains("econdRunNote\">"), "and no note on its page");
+
+        file = Files.write(work.resolve("two-runs.jtl"), two);
+        settings.put("webinsight.report.baseline", file.toString());
+        config = ReportRebuild.configuration(work.toFile(), settings::get, said::add);
+        ReportData data = ReportRebuild.parse(file.toFile(), config, settings::get);
+        assertNotNull(ReportRebuild.generateAndAnnounce(config, data, null, System.out, null).html(), "the report is written");
+
+        assertEquals(12, data.getMetadata().getTotalSamples(), "one report of both");
+        assertEquals(2, said.size(), () -> "one line of the run and one of the baseline: " + said);
+        assertTrue(said.get(0).startsWith("The results file seems to hold more than one run, one written behind the other. Nothing ran from "), said.get(0));
+        assertTrue(said.get(0).contains(" (9m 48s). JMeter's count of running threads right before that was only 1, and yet 3 threads,"
+                + " such as Users 1-1, have samples both before and after it"), said.get(0));
+        assertTrue(said.get(1).startsWith("The baseline's results file seems to hold more than one run"), said.get(1));
+        assertFalse(said.toString().contains("{"), "every place is filled: " + said);
+        String page = Files.readString(work.resolve("report.html"));
+        assertTrue(page.contains("id=\"secondRunNote\">The results file seems to hold more than one run"), "under the summary");
+        assertTrue(page.contains("id=\"baselineSecondRunNote\">The baseline"), "on the Compare tab");
+        assertEquals(3, ReportRebuild.parseRunData(work.resolve("report-run-data.jsonl.gz").toFile(), config, name -> null)
+                .getMetadata().getSecondRun().getThreads(), "in the run data");
+    }
+
+    /**
      * F-844, F-845: transactions around each other that took no time. Nothing in the file tells one with a parent sample
      * from one without inside the next: the report says how many, once on the terminal and once under the summary, and the
      * same of its baseline on the Compare tab. The run data written from the file says it too.

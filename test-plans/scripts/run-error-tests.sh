@@ -1045,7 +1045,8 @@ record "N16" "A file cut at a chosen byte" "$N16_STATUS" "$N16_NOTE"
 # -----------------------------------------------------------------------------
 # N17: two runs in one file. The plan run twice with the same -l and In-test-plan file, 3 s apart; JMeter
 # appends the second run's records with no second header. The -g report equals JMeter's Aggregate
-# Report over the file (one run spanning the gap, as JMeter's report reads it).
+# Report over the file (one run spanning the gap, as JMeter's report reads it), and the console and the page
+# say that the file seems to hold more than one run (F-859). N10's -g report of one run does not.
 # -----------------------------------------------------------------------------
 echo ""
 echo "[N17] Two runs in one file ..."
@@ -1070,8 +1071,14 @@ else
         N17_STATUS="FAIL"; N17_NOTE="-g wrote no report over the file"
     elif ! robust_refer N17 "$N17_DIR/g/report.json" "$N17_DIR/results.jtl" "$N17_DIR/in-test-plan.jtl"; then
         N17_STATUS="FAIL"; N17_NOTE="not JMeter's numbers: $ROBUST_REFERRED"
+    elif ! grep -q 'WARNING - The results file seems to hold more than one run' "$N17_DIR/g.console"; then
+        N17_STATUS="FAIL"; N17_NOTE="the console does not say that the file seems to hold more than one run"
+    elif ! grep -q 'id="secondRunNote"' "$N17_DIR/g/report.html"; then
+        N17_STATUS="FAIL"; N17_NOTE="the page does not say that the file seems to hold more than one run"
+    elif grep -q 'seems to hold more than one run' "$N10_DIR/g.console"; then
+        N17_STATUS="FAIL"; N17_NOTE="the console says it of N10's file too, which holds one run"
     else
-        N17_NOTE="$(fact records "$N17_ROWS") records in one file; $ROBUST_REFERRED"
+        N17_NOTE="$(fact records "$N17_ROWS") records in one file, and the report says so; $ROBUST_REFERRED"
     fi
 fi
 robust_check N17 two-runs "$N17_STATUS" "$N17_NOTE"

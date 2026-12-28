@@ -22,7 +22,7 @@ Open work as of 4.0.4. Line numbers are at 4.0.1 unless marked otherwise; `repor
 5. **Duplicate rule ids.** A duplicate id is an ERROR finding but not a config error, so STRICT
    refuses it while DEFAULT + failonerror passes. Two id-less rules deriving one id: rename, CONFIG
    ERROR, or warning?
-6. **Appended JTL** (`-l` reused): warning only, or CONFIG ERROR?
+6. **Appended JTL** (`-l` reused): decided 2026-12-27, a warning and a note on the page (F-859).
 7. **Jackson alerts.** Jackson is pinned to 2.16.1, JMeter 5.6.3's own `provided` copy, and
    Dependabot ignores it (`.github/dependabot.yml`). Its alerts are dismissed as "not shipped";
    revisit only when the JMeter version moves.

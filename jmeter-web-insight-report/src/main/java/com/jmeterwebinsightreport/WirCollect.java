@@ -54,7 +54,8 @@ import java.util.function.Function;
  *
  * <pre>
  *   jmeter -n -t plan.jmx -l results.jtl                       # 1. the run (interim report, client gate)
- *   wir-collect --jtl results.jtl --annotations a.json --out server-metrics.json   # 2. this
+ *   wir-collect --jtl results.jtl --annotations a.json --out server-metrics.json \
+ *          --prometheus-url https://prometheus.example/api/v1                    # 2. this
  *   jmeter -g results.jtl -o out -Jwebinsight.report.annotations=a.json \
  *          -Jwebinsight.report.servermetrics=server-metrics.json                # 3. the report that gates
  * </pre>
@@ -754,7 +755,9 @@ public final class WirCollect {
                 + "Collects what a report-annotations.json serverMetrics block asks for, over the window of\n"
                 + "the finished run in --jtl, into one payload file. It is step 2 of 3:\n"
                 + "  1. jmeter -n -t plan.jmx -l results.jtl\n"
-                + "  2. wir-collect --jtl results.jtl --annotations report-annotations.json --out server-metrics.json\n"
+                + "  2. wir-collect --jtl results.jtl --annotations report-annotations.json --out server-metrics.json"
+                + " --prometheus-url https://prometheus.example/api/v1\n"
+                + "        (or --recording DIR, or --csv FILE)\n"
                 + "  3. jmeter -g results.jtl -o report -q run.properties\n"
                 + "        where run.properties holds webinsight.report.annotations=report-annotations.json\n"
                 + "        and webinsight.report.servermetrics=server-metrics.json (forward slashes in paths)\n"
@@ -1134,12 +1137,27 @@ public final class WirCollect {
         return millis;
     }
 
+    /**
+     * Where a word stands that no option takes, and never the word: it can be a token, typed behind {@code Bearer} or
+     * behind its variable's name, and this line stays in the build's log (F-869). {@code build-report} and
+     * {@code print-asserts} say it the same way.
+     *
+     * @param before the option before the word, with its dashes; null when there is none
+     */
+    static String unexpectedArgument(String before) {
+        return "unexpected argument " + (before == null ? "at the start" : "after " + before);
+    }
+
+    /** What a refused word most often is: an option without its dashes, or half of a value with a blank in it. */
+    static final String HOW_WORDS_ARE_WRITTEN = ": an option starts with --, and a value with a blank in it goes in quotes";
+
     static Map<String, String> parseArgs(String[] args) {
         Map<String, String> opts = new LinkedHashMap<>();
+        String before = null;
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
             if (!a.startsWith("--")) {
-                throw new IllegalArgumentException("unexpected argument: " + a);
+                throw new IllegalArgumentException(unexpectedArgument(before) + HOW_WORDS_ARE_WRITTEN);
             }
             String key = a.substring(2);
             String inlineValue = null;
@@ -1154,6 +1172,7 @@ public final class WirCollect {
             if (opts.containsKey(key)) {
                 throw new IllegalArgumentException("--" + key + " given twice");
             }
+            before = "--" + key;
             if (consumesNext(a)) {
                 if (i + 1 >= args.length) {
                     throw new IllegalArgumentException("--" + key + " needs a value");

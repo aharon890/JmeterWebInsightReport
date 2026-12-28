@@ -387,6 +387,7 @@ Every file under `test-plans/playwright/tests/`; `playwright_test_count` gives t
 | external-data | The external-data payload: loaded from its sibling `.js`, and the right one (E19) |
 | xss-escaping | Escaping JTL-derived text: chart tooltips, clipboard HTML, inline handlers |
 | print-and-a11y | Printing realises the charts on tabs that were never opened |
+| offline-print | The report with no network, and as a PDF: every tab, every chart whole, a long run to its last minute |
 | flow-investigate | E2E: slow sampler investigation |
 | flow-customize | E2E: presentation setup + sampler filtering |
 | ui-interactions | localStorage, echarts, TC hierarchy, notes, fullscreen |

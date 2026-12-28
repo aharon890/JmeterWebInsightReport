@@ -14,6 +14,7 @@ import com.jmeterwebinsightreport.report.generator.BooleanSetting;
 import com.jmeterwebinsightreport.report.generator.ReportArtifacts;
 import com.jmeterwebinsightreport.report.generator.ReportConfiguration;
 import com.jmeterwebinsightreport.report.generator.WebInsightReportGenerator;
+import com.jmeterwebinsightreport.report.servermetrics.ServerMetricsPayloadLoader;
 import org.apache.jmeter.util.JMeterUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -689,20 +690,12 @@ public final class ReportRebuild {
         return last;
     }
 
-    /** True when the file's first non-blank character (after a BOM) opens a JSON object. */
+    /**
+     * True when the file's first non-blank character (after a BOM) opens a JSON object. True as well for a file with nothing
+     * in it and one that cannot be read: the loader says so, in its words.
+     */
     public static boolean looksLikeJson(File file) {
-        try (java.io.Reader in = new java.io.InputStreamReader(new java.io.FileInputStream(file),
-                java.nio.charset.StandardCharsets.UTF_8)) {
-            int c;
-            while ((c = in.read()) != -1) {
-                if (c == 0xFEFF || Character.isWhitespace(c)) {
-                    continue;
-                }
-                return c == '{';
-            }
-        } catch (IOException e) {
-            return true;   // unreadable: let the loader say so, in its words
-        }
-        return true;
+        int first = ServerMetricsPayloadLoader.firstCharacter(file);
+        return first == '{' || first < 0;
     }
 }

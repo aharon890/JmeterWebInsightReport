@@ -144,7 +144,8 @@ Three built-in palettes available via toggle buttons:
 - **High Contrast** — maximum visual separation
 
 Charts draw a palette for the theme that is on: a colour under 3:1 on the chart's card is swapped for a darker shade of
-its hue in light mode and a lighter one in dark mode. The swatches keep the palette as published.
+its hue in light mode and a lighter one in dark mode. In light mode Okabe-Ito's sky blue becomes a slate blue and its
+yellow an olive. The swatches keep the palette as published.
 
 ### Per-Sampler Color Override
 Click the **color dot** next to any sampler name in the filter bar to open a color picker:
@@ -396,11 +397,27 @@ file and counts right in all of these cases:
   rows. The totals can be wrong, and the note counts only the transactions beside requests that overlap.
 - **A second run written to the results file of one that was cut short** (JMeter adds to a file that is there). Complete
   runs of a plan one after the other are read right. After a run that was killed, the file has transactions whose steps
-  are missing, and WIR does not see where the second run begins. Steps of transactions with a parent sample can then be
-  counted twice, in both runs and without a note, where one transaction lies right around another with only scripts of a
+  are missing, and the first row of the second run can be taken for one of them. Steps of transactions with a parent sample
+  can then be counted twice, in both runs, where one transaction lies right around another with only scripts of a
   few milliseconds inside. The same can happen when the runs are of two plans that use one transaction name with
   **Generate parent sample** and without. Give every run a results file of its own, or start it with `jmeter -f`, which
   deletes the old results file and the old web report folder first.
+- **A file that seems to hold more than one run is named as one,** in a note under the summary, or of a baseline on the
+  Compare tab, and in a `WARNING`: on the console of `jmeter -g` and `build-report`, and in `jmeter.log` with the Rebuild
+  button. A listener run reports what it received itself, which is one run, so it says it of its baseline only, in
+  `jmeter.log`. The report is still of the whole file, as JMeter's own is. A long pause looks the same as the time between
+  two runs, so the note says what was seen: from when to when nothing ran, how many threads have samples both before and
+  after that, and that JMeter counted fewer running threads (`allThreads`) next to it. A thread that has ended does not
+  start again within a run. Not seen, because their rows are those of a pause: a second run of one user, one whose users
+  have all started before its first sample ends, when the run before it was killed or its users ended together, and one
+  of another plan. A file without the thread counts shows nothing either. Where the names of the thread groups differ in front of a dash
+  (`API-Browse` and `Web-Buy`), they can be of several computers, as JMeter puts a remote computer's name there. Each
+  group is then looked at by itself, and a second run can go unseen. Where WIR says that it cannot tell the JMeter engines
+  of a file apart, it says nothing of a second run. The note can be wrong in two rare cases. One is a file with the
+  results of two JMeters that ran at the same time, sorted by time, with the same thread names and no Hostname column,
+  when no two users of one name had requests that overlapped by more than 20 ms. The other is a run with a pause between its setUp or
+  tearDown Thread Group and another group of the same name: JMeter gives the threads of both the same names, so they look
+  like threads that came back.
 - **A run that ended while users were inside a transaction with a parent sample.** That happens when the test's time is up,
   after Stop or Shutdown, and when a thread stops itself after an error. JMeter then writes the transaction without the
   message that says how many steps it had. WIR knows it by its name, when a user finished it at another time in the run,
@@ -1360,6 +1377,10 @@ The greppable markers, one line each:
 | `WEB-INSIGHT-REPORT: WARNING - <reason>` | stderr | a `webinsight.*` property nothing reads (with the nearest known name), a setting whose value is ignored, a baseline that is missing or cannot be read, or server data that cannot be read and that no assert needs (a listener run writes most of these to `jmeter.log`), a path mangled by single backslashes in a properties file, or a properties file that holds text saved as UTF-16 and no setting of this report in it, or a setting lost to its file's encoding that the run has with the same value |
 | `WEB-INSIGHT-REPORT: ASSERT FAIL - <verdict line>` | stderr | `failonassert=true` and a gate said FAIL; `-g -o` only (a listener run logs `webinsight.report.failonassert=true and a gate said FAIL — this run will exit 1` to `jmeter.log` instead) |
 | `WEB-INSIGHT-REPORT: exiting 1 because <flag>=true` | stderr | printed as the process exits 1 over a flag, naming `webinsight.report.failonerror`, `webinsight.report.server.failonerror` or `webinsight.report.failonassert`. Not printed when a `-g -o` run exits 1 over an artifact that was not written: JMeter reports that step's failure itself |
+
+A `WARNING` also says that a results file seems to hold more than one run, one written behind the other, and what shows it
+([when](#transaction-controller-hierarchy)). The report and the exit code stay as they are. A listener run says it of its
+baseline only, in `jmeter.log`.
 
 A `WARNING` also says for how many transactions and requests the results file leaves open what ran inside them, in this
 run or in the baseline ([known gaps](#transaction-controller-hierarchy)). Another one names the transactions for which

@@ -7,6 +7,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
 import java.util.function.Function;
 
 /**
@@ -102,6 +107,8 @@ public final class ServerMetricsPayloadLoader {
     }
 
     private static final Logger log = LoggerFactory.getLogger(ServerMetricsPayloadLoader.class);
+    /** What a reader answers at the end of a file. */
+    private static final int NOTHING = -1;
     private final ObjectMapper objectMapper;
 
     public ServerMetricsPayloadLoader() {
@@ -124,6 +131,11 @@ public final class ServerMetricsPayloadLoader {
         if (!file.exists()) {
             return refuse(Refusal.MISSING, file, where -> "the server-metrics payload does not exist: " + where
                     + " — no server assert was judged");
+        }
+        if (firstCharacter(file) == NOTHING) {
+            String sentence = "the server data '" + file.getName() + "' is empty: it holds neither a CSV nor a payload of"
+                    + " wir-collect";
+            return new Result(null, Refusal.UNREADABLE, sentence, sentence);
         }
         ServerMetricsPayload payload;
         try {
@@ -180,6 +192,19 @@ public final class ServerMetricsPayloadLoader {
                 file.getAbsolutePath(), payload.getSources().size(), payload.getSeries().size(),
                 payload.getCollectionId());
         return new Result(payload, null, null, null);
+    }
+
+    /** The file's first character after a byte order mark and blanks: {@link #NOTHING} when there is none, or -2 when it cannot be read. */
+    public static int firstCharacter(File file) {
+        try (Reader in = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8)) {
+            int c = in.read();
+            while (c == 0xFEFF || c != NOTHING && Character.isWhitespace(c)) {
+                c = in.read();
+            }
+            return c;
+        } catch (IOException e) {
+            return -2;
+        }
     }
 
     private static Result refuse(Refusal refusal, File file, Function<String, String> sentence) {

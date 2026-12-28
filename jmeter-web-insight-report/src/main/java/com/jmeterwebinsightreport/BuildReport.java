@@ -266,11 +266,13 @@ public final class BuildReport {
         static Options parse(String[] args) {
             Options o = new Options();
             List<String> seen = new ArrayList<>();
+            String before = null;
             for (int i = 0; i < args.length; i++) {
                 String a = args[i];
                 if (!a.startsWith("--")) {
-                    throw new IllegalArgumentException("unexpected argument: " + a);
+                    throw new IllegalArgumentException(WirCollect.unexpectedArgument(before) + WirCollect.HOW_WORDS_ARE_WRITTEN);
                 }
+                before = a;
                 String key = a.substring(2);
                 if ("write-run-data".equals(key)) {
                     o.writeRunData = true;

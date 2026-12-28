@@ -450,24 +450,28 @@ var PALETTES = {
    1.44). PALETTES stays what the reader picked and what the swatches show; every colour of the
    default palette already passes. */
 var DARK_PALETTES = {
-    'okabe-ito': ['#E69F00', '#56B4E9', '#009E73', '#F0E442', '#2b8fd6',
+    'okabe-ito': ['#E69F00', '#56B4E9', '#009E73', '#F0E442', '#0578b9',
                   '#D55E00', '#CC79A7', '#999999', '#e0e0e0', '#6699CC'],
     'high-contrast': ['#6b7bff', '#FF0000', '#00AA00', '#FF8800', '#b866f2',
                       '#00CCCC', '#ff4d94', '#a6a600', '#6fcf6f', '#ff7070']
 };
 
-/* The other way round, on a light chart: a colour under 3:1 on the white card, WCAG's floor for a
-   line or a bar, and the darker shade of its hue drawn there instead. One table for the palettes'
-   colours and for the ones a chart fixes itself, since they share some. A shade is chosen so that no
-   two colours of one chart come nearer to each other than the published ones are, for a deuteranope
-   and a protanope too (js-unit/chart-style.test.js holds both rules). */
+/* The other way round, on a light chart: a colour under 3:1, WCAG's floor for a line or a bar, on the
+   white card or on #f8fafc, the ground of an opened request's charts and of the dots in the filter
+   bar, and the darker shade of its hue drawn there instead. One table for the palettes' colours and
+   for the ones a chart fixes itself, since they share some, and the same as JMeter Live Insight
+   Dashboard's, so a request looks alike in both. A shade is chosen so that no two colours of one chart
+   come nearer to each other than the published ones are, for a deuteranope and a protanope too
+   (js-unit/chart-style.test.js holds both rules). */
 var LIGHT_SHADES = {
     /* the default palette */
     '#91cc75': '#488f42', '#fac858': '#b48a1f', '#73c0de': '#439bad', '#fc8452': '#d05d28', '#ea7ccc': '#b74d9c',
+    '#ee6666': '#ec6565',
     /* Okabe-Ito */
-    '#e69f00': '#8e5a01', '#56b4e9': '#30789f', '#f0e442': '#9b932d', '#999999': '#909090',
+    '#e69f00': '#7a4a00', '#56b4e9': '#466e82', '#f0e442': '#707044', '#999999': '#909090',
+    '#cc79a7': '#c877a4', '#6699cc': '#6395c6',
     /* high contrast */
-    '#ff8800': '#d27c47', '#00cccc': '#1ba0a0',
+    '#ff8800': '#d17b47', '#00cccc': '#1ba0a0', '#00aa00': '#00a800',
     /* fixed for one chart: error codes, a sampler's own charts, markers */
     '#f59e0b': '#c38120', '#f97316': '#bf4601', '#14b8a6': '#04a29a', '#06b6d4': '#039ecb', '#eab308': '#b0870d',
     '#22c55e': '#10a64c', '#94a3b8': '#606982'
@@ -747,6 +751,69 @@ function createChart(el) {
     return chart;
 }
 
+/* The names under the bars of By Sampler and of the Percentiles Comparison slant up to their bar, so the
+   first ones reach left of it, past the axis's numbers: containLabel makes room for those only, and a
+   name longer than that started off the canvas, "-04 /payments" for "API-04 /payments" (F-863). */
+var SLANTED_NAME_DEGREES = 30;
+var SLANTED_NAME_SIZE = 10;
+var SLANTED_NAME_MARGIN = 10;   // the grid's left, where the names need no more
+var SLANTED_NAME_APART = 16;    // two names nearer than this along the axis are written over each other
+var SLANTED_NAME_CLEAR = 20;    // left-out names leave the others this far apart: ECharts drops the first one below it
+
+/** A request's name as those axes write it: its beginning and three dots when it is over 25 characters. */
+function slantedName(name) {
+    return name.length > 25 ? name.substring(0, 22) + '...' : name;
+}
+
+function slantedNamesAxis(names) {
+    return { type: 'category', data: names, axisLabel: { rotate: SLANTED_NAME_DEGREES, fontSize: SLANTED_NAME_SIZE, formatter: slantedName } };
+}
+
+/**
+ * Lay the chart out so that every name is drawn, and drawn whole: the plot starts as far right as the names of
+ * the bars in view need, and never past 40% of the chart, so a phone's width keeps its bars. Where the bars stand
+ * too close for a name each, every second (third, ...) one is written. Measured on the chart as it is laid out,
+ * and again whenever its size or the zoom changes.
+ */
+function fitSlantedNames(chart, names) {
+    var slant = SLANTED_NAME_DEGREES * Math.PI / 180;
+    var font = SLANTED_NAME_SIZE + 'px ' + ((chart.getOption().textStyle || {}).fontFamily || 'sans-serif');
+    var reach = names.map(function (name) {
+        return echarts.format.getTextRect(slantedName(name), font).width * Math.cos(slant) + SLANTED_NAME_SIZE * Math.sin(slant);
+    });
+    var laidOut = { left: SLANTED_NAME_MARGIN, interval: null };
+
+    function fit() {
+        var plot = chart.getModel().getComponent('grid', 0).coordinateSystem.getRect();
+        if (!(plot.width > 0)) return;
+        var right = plot.x + plot.width;
+        var first = chart.convertToPixel({ xAxisIndex: 0 }, 0);
+        var apart = names.length > 1 ? chart.convertToPixel({ xAxisIndex: 0 }, 1) - first : plot.width;
+        var left = SLANTED_NAME_MARGIN;
+        reach.forEach(function (width, i) {
+            var bar = first + i * apart;
+            if (bar < plot.x || bar > right) return;   // zoomed out of view
+            /* The plot's right edge stays, so a bar moves by its share of what the left edge does. */
+            left = Math.max(left, laidOut.left + (width + 2 - bar) / ((right - bar) / plot.width));
+        });
+        left = Math.round(Math.min(left, Math.max(SLANTED_NAME_MARGIN, 0.4 * chart.getWidth())));
+        var apartThen = apart * (plot.width - left + laidOut.left) / plot.width;
+        var interval = !(apartThen > 0) || apartThen >= SLANTED_NAME_APART ? 0 : Math.ceil(SLANTED_NAME_CLEAR / apartThen) - 1;
+        if (left === laidOut.left && interval === laidOut.interval) return;
+        laidOut = { left: left, interval: interval };
+        chart.setOption({ grid: { left: left }, xAxis: { axisLabel: { interval: interval } } });
+    }
+
+    fit();
+    var resize = chart.resize;
+    chart.resize = function () {
+        var result = resize.apply(chart, arguments);
+        fit();
+        return result;
+    };
+    chart.on('datazoom', debounce(function () { if (!chart.isDisposed()) fit(); }, 150));
+}
+
 /** Dispose a chart in a DOM element and unregister from chartInstances */
 function disposeChartIn(el) {
     var inst = echarts.getInstanceByDom(el);
@@ -985,8 +1052,27 @@ function initAllPendingCharts() {
     });
     connectCharts();
     chartInstances.forEach(function (c) {
-        try { c.resize(); } catch (e) { /* ignore */ }
+        try {
+            drawInOneGo(c);
+            c.resize();
+            /* Painted now: ECharts paints a new size in the next frame, and a print takes the page before it. Every chart
+               of a tab not on screen went on paper as it was laid out while hidden, 100 px wide (F-251). */
+            c.getZr().flush();
+        } catch (e) { /* ignore */ }
     });
+}
+
+/**
+ * From 3,000 marks in a series on, ECharts draws 400 a frame, and paper gets one frame: the heatmap of a run of ten
+ * minutes or more would end after its first minutes, and read as a run that did. Its next layout draws them all.
+ */
+function drawInOneGo(chart) {
+    var inParts = false;
+    var series = chart.getModel().getSeries().map(function (s) {
+        if (s.getData().count() >= s.get('progressiveThreshold')) inParts = true;
+        return { progressive: 0 };
+    });
+    if (inParts) chart.setOption({ series: series }, { lazyUpdate: true });
 }
 
 if (typeof window !== 'undefined' && window.addEventListener) {
@@ -2710,8 +2796,8 @@ function initPercentileBarChart(data) {
             }
         },
         legend: { data: metricDefs.map(function (m) { return m.label; }), bottom: 0, type: 'scroll' },
-        grid: { left: 10, right: 20, top: 30, bottom: 80, containLabel: true },
-        xAxis: { type: 'category', data: names, axisLabel: { rotate: 30, fontSize: 10, formatter: function(value) { return value.length > 25 ? value.substring(0, 22) + '...' : value; } } },
+        grid: { left: SLANTED_NAME_MARGIN, right: 20, top: 30, bottom: 80, containLabel: true },
+        xAxis: slantedNamesAxis(names),
         yAxis: responseTimeYAxis(getMaxFromSeries(series), 'Response Time'),
         dataZoom: [
             { type: 'inside', xAxisIndex: 0 },
@@ -2719,6 +2805,7 @@ function initPercentileBarChart(data) {
         ],
         series: series
     });
+    fitSlantedNames(chart, names);
 }
 
 /* ============================================================
@@ -3304,8 +3391,8 @@ function initErrorBySamplerChart(data) {
                 return escapeHtml(p.name) + '<br/>Errors: <b>' + escapeHtml(p.value) + '</b>';
             }
         },
-        grid: { left: 10, right: 20, top: 10, bottom: 60, containLabel: true },
-        xAxis: { type: 'category', data: names, axisLabel: { rotate: 30, fontSize: 10, formatter: function(value) { return value.length > 25 ? value.substring(0, 22) + '...' : value; } } },
+        grid: { left: SLANTED_NAME_MARGIN, right: 20, top: 10, bottom: 60, containLabel: true },
+        xAxis: slantedNamesAxis(names),
         yAxis: { type: 'value', name: 'Errors' },
         series: [{
             type: 'bar',
@@ -3314,6 +3401,7 @@ function initErrorBySamplerChart(data) {
             barMaxWidth: 50
         }]
     });
+    fitSlantedNames(chart, names);
     appendTruncationNote(chartDom, samplerCounts.full);
 }
 

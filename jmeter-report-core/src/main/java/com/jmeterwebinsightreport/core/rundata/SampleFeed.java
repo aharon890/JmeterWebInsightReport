@@ -42,6 +42,11 @@ public final class SampleFeed {
                 s.connect != null ? s.connect : -1,
                 s.latency != null ? s.latency : -1,
                 samples, errors, topLevel, !LiveStatisticsEngine.isEmptyTransactionRow(s.message));
+        if (s.engine == null && elapsed >= 0) {
+            // A row of several samples was counted at its first one
+            engine.lookForASecondRun(s.threads == null || samples > 1 ? 0 : s.threads, s.start, s.endTime(), s.hostname, s.user,
+                    s.threadsOfItsGroup);
+        }
         if (s.threads != null) {
             if (s.engine != null) {
                 engine.recordThreads(s.threads, s.start, endOfElapsed, s.engine);

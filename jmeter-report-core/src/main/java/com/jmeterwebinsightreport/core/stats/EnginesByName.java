@@ -67,7 +67,7 @@ final class EnginesByName {
     private static final int ROWS_BETWEEN = 20;
     /** Two times of one JVM may differ by this much from what they should be: rounded, or read at a tick of the clock. */
     private static final long ROUNDED_MS = 2;
-    private static final long TICK_MS = 20;
+    static final long TICK_MS = 20;
     /** Two samples run side by side when it is for a tenth of their time: a small step of the clock cannot look like it. */
     private static final int SHARE = 10;
     /** bzm - Parallel Controller: the parent thread's name stands in front, and {@code allThreads} counts the parent alone. */
@@ -206,13 +206,11 @@ final class EnginesByName {
     }
 
     void add(int count, long start, long end, String threadName, String label, boolean unbroken, boolean ofItsGroup) {
-        int dash = threadName == null ? -1 : threadName.lastIndexOf('-');
-        int space = dash < 0 ? -1 : threadName.lastIndexOf(' ', dash);
-        // JMeter's form, "<group> <its number>-<the thread's number>"; any other name says nothing of its engine
-        if (space < 0 || !isNumber(threadName, space + 1, dash) || !isNumber(threadName, dash + 1, threadName.length())
-                || threadName.contains(" - ") && THREAD_OF_A_THREAD.matcher(threadName).find()) {
+        int dash = dashOfJMetersName(threadName);
+        if (dash < 0) {
             return;
         }
+        int space = threadName.lastIndexOf(' ', dash);
         int number = Integer.parseInt(threadName.substring(dash + 1));
         OneThread thread;
         if (tooManyNames) {
@@ -237,6 +235,17 @@ final class EnginesByName {
             groups.clear();
             threads = 0;
         }
+    }
+
+    /**
+     * The dash in front of the thread's number in a name of JMeter's form, {@code <group> <its number>-<the thread's number>};
+     * -1 for any other name, which says nothing of its engine.
+     */
+    static int dashOfJMetersName(String threadName) {
+        int dash = threadName == null ? -1 : threadName.lastIndexOf('-');
+        int space = dash < 0 ? -1 : threadName.lastIndexOf(' ', dash);
+        return space < 0 || !isNumber(threadName, space + 1, dash) || !isNumber(threadName, dash + 1, threadName.length())
+                || threadName.contains(" - ") && THREAD_OF_A_THREAD.matcher(threadName).find() ? -1 : dash;
     }
 
     /** The request it belongs to is there already: its thread's last one, or one of the last rows. */

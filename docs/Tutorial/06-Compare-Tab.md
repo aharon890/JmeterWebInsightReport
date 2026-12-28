@@ -35,7 +35,9 @@ A baseline is either of two files, and the report tells them apart by what is in
 
 A file that is neither, or that isn't there, gets no Compare tab, and one WARNING line names it and says why: on the
 console with `jmeter -g` and `build-report`, in `jmeter.log` on a listener run. The exit code stays. A row of the baseline
-that can't be read is left out of the comparison, and only the log says so. A
+that can't be read, such as the half line a killed JMeter leaves, is left out of the comparison: that row alone, and only
+the log says so, with its line number. When another run was written behind such a half line, its first row stands on the
+same line. The two together can still read as one row, with wrong values in it, and then the log doesn't name it. A
 baseline works on a report of any tool: `jmeter -g`, the listener, and `build-report --baseline FILE`
 ([k6 and other load tools](17-Other-Load-Tools.md)).
 
