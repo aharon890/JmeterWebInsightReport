@@ -765,6 +765,26 @@ sup.delta-neutral { color: var(--color-text-secondary); }
     margin-bottom: 0;
 }
 
+/* A chart's hover box stays on its own chart's level. ECharts gives the box the level 9999999, so with a chart in
+   Fullscreen (level 9999) the boxes of the linked charts behind it lay over its own (F-738). ECharts marks every
+   element it draws in with this attribute. */
+[_echarts_instance_] {
+    isolation: isolate;
+}
+
+/* The box itself (keepHoverBoxInChart): as high as its chart at the most, and then it scrolls; the wheel at the list's
+   end does not go on to the page. The Server tab's boxes hang on the body, where a share would be the window's: theirs is
+   what the same rule gives a chart of 260px (.wir-server-chart, .wir-instance-chart). */
+.wir-hover-box {
+    max-height: calc(100% - 16px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+body > .wir-hover-box {
+    max-height: 244px;
+}
+
 /* Table CSV Export Button */
 .table-section-header {
     display: flex;

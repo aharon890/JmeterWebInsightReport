@@ -35,18 +35,32 @@ As JMeter's own HTML report, the page reads the same in every browser:
 ## Interactive Charts (Apache ECharts)
 
 The time-series charts support:
-- **Hover tooltips** — exact values at any data point; a series with no value at that time is left out
+- **A dot where a line has nothing to join** — a request with no sample in the seconds on either side of a point is drawn as
+  a dot, as JMeter's charts draw it. A chart with more than 10,000 such points has no dots: choose a wider Granularity,
+  which joins them
+- **Hover tooltips** — exact values at any data point; a series with no value at that time is left out. The box stays inside
+  its chart; a list too long for it scrolls: move the mouse into the box and turn the wheel
 - **Zoom** — mouse wheel over the chart to zoom into a time range
 - **Pan** — click-drag a zoomed chart to scroll the view without losing zoom level
 - **Time range slider** — draggable slider at the bottom of each chart, except the charts of an opened Samplers or
   Server row. A Samplers row's time charts zoom with the wheel, pan by dragging and follow a zoom made on another
   chart; the Time Range's Reset takes them back to the whole run
+- **One time range for every chart** — a chart drawn after a zoom opens at the same part of the run: a Samplers row, a tab
+  opened for the first time, and every chart after a change in the filter bar or of the theme. Above a Granularity of 1 s
+  the chart you turn yourself shows exactly what you turned it to. The others the Granularity applies to, and the Time Range,
+  show the whole windows around the part, so they can begin or end a window or two away from it; a part inside the run's
+  last window is shown with the window before it, since one point draws no line. Back at 1 s it is the part you zoomed to.
+  If you zoomed on one chart and then on another, it can begin and end up to two windows inside what the second one showed
 - **Legend toggle** — click legend items to show/hide individual series
-- **Legend truncation** — sampler names longer than 30 characters are cut to 27 and an ellipsis in chart legends; hover tooltip shows full name
+- **Legend truncation** — sampler names longer than 30 characters are cut to 27 and an ellipsis in chart legends; hover tooltip shows full name. An emoji or an accented letter at the cut is
+  left out whole
 - **Hide/show charts** — hide individual charts via "Hide" button on any tab (Timeline, Errors, Compare); "Show N Hidden Charts" restores them
 - **Drag-and-drop reorder** — drag charts by grip handle to rearrange them on the Timeline, Errors and Compare tabs; the layout of each tab is [remembered for this report](#what-a-browser-remembers)
-- **Cross-chart synchronization** — hover/zoom one chart, all others follow via echarts.connect()
-- **Timer/Clock toggle** — switch between wall-clock time (14:30:50) and elapsed timer (1:20:15) on all timeline charts. Adaptive precision: seconds shown when zoomed in, hidden for long tests. Time Range selector always shows full date+time.
+- **Cross-chart synchronization** — zoom one chart over time, and every other chart over time follows. Hover a line chart or
+  the Response Codes bars, and the others of them show the same time; the heatmap, the scatter chart and the Error Timeline
+  show a box only for the item under the mouse. The Percentiles Comparison and the Errors tab's Error Breakdown have no time
+  axis: they stay as they are, and the comparison's own slider moves that chart alone
+- **Timer/Clock toggle** — switch between wall-clock time (14:30:50) and elapsed timer (1:20:15) on every chart with a time axis, the heatmap included. Adaptive precision: seconds shown when zoomed in, hidden for long tests. Time Range selector always shows full date+time.
 - **Smart Y-axis units** — response time axes auto-adapt: ms for fast responses, sec/min/hr for slow ones. Unit determined by the max value in the chart. Tooltips also show human-readable durations (e.g., `5m 50s` instead of `350000 ms`).
 - **PNG export** — the download arrow in the toolbox (top-right) of the Summary chart, the Timeline's charts, the Error
   Timeline and the Compare tab's charts. The Error Breakdown charts and the charts of an opened Samplers or Server row

@@ -58,7 +58,7 @@ baseline works on a report of any tool: `jmeter -g`, the listener, and `build-re
 
 - **Current run:** solid lines per sampler
 - **Baseline run:** dashed lines per sampler
-- Both aligned by elapsed time (starting from 0)
+- Both aligned by elapsed time (starting from 0). A zoom made on another tab shows here as the same part of this run
 - Respects the **Metric toggle** (Average/P50/P90/P95/P99/Max), the Σ Total line included
 - Respects the **Sampler filter** (deselected samplers hidden)
 

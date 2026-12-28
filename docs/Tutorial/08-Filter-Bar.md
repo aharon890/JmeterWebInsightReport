@@ -104,7 +104,13 @@ charts, which always draw 1-second data.
 ![Time Range & Presets](images/06g-time-presets.png)
 
 - **Start/End inputs** — read-only, show the current visible time range as date and wall-clock time
-- **Syncs with chart zoom** — when you zoom into a chart, these update
+- **Syncs with chart zoom** — when you zoom into a chart, these update, and every chart over time shows this part of the
+  run, one drawn later included. Changing a filter, the granularity or the colours keeps it. At a granularity above 1s
+  the chart you turn yourself shows exactly what you turned it to, and the others and these inputs show the whole buckets
+  around the part: 10:00:20 to 10:01:10 at 1min is 10:00:00 to 10:02:00. So they can begin or end a bucket or two away from
+  the chart you turn. A part inside the run's last bucket is shown with the bucket before it. Back at 1s it is 10:00:20 to
+  10:01:10 again. If you zoomed on one chart and then on another, it can begin and end up to two buckets inside what the
+  second one showed. The heatmap and the Compare tab's charts are drawn by the second and show the part itself
 - **Reset button** — restores all charts to full time range
 
 ### Timer/Clock Toggle
@@ -112,7 +118,7 @@ charts, which always draw 1-second data.
 - **Default:** Wall-clock time (e.g., "14:30:50"), clock icon
 - **Click toggle** → switches to elapsed time (e.g., "1:20:15"), stopwatch icon
 - **Click again** → back to wall-clock
-- Affects the chart X-axis labels
+- Affects the X-axis labels of the charts with a time axis, the heatmap included
 
 ### Filter Presets
 

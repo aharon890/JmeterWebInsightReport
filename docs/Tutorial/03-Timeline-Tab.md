@@ -79,12 +79,13 @@ The time-series charts support these interactions:
 
 | Interaction | How | Effect |
 |-------------|-----|--------|
-| **Hover tooltip** | Mouse over data point | Shows exact values at that time; a request with no sample in it is left out |
+| **Hover tooltip** | Mouse over data point | Shows exact values at that time; a request with no sample in it is left out. A list too long for the chart scrolls: move the mouse into the box and turn the wheel |
 | **Zoom** | Mouse wheel over the chart | Zooms the time axis |
 | **Pan** | Click-drag while zoomed | Scrolls the zoomed view |
 | **Time range slider** | Drag handles at bottom | Adjusts visible time range |
 | **Legend toggle** | Click legend item | Shows/hides that series |
-| **Cross-chart sync** | Hover/zoom any chart | All other charts follow |
+| **Cross-chart sync** | Zoom any chart over time | All other charts over time follow; the Percentiles Comparison, whose axis is the requests, keeps its own zoom |
+| | Hover a line chart or the Response Codes bars | The others of them show the same time; the heatmap, the scatter chart and the Errors tab's Error Timeline show a box only for the item under the mouse |
 
 The Response Time, Throughput and Error Rate charts add two more:
 

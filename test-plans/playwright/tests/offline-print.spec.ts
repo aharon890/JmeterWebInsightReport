@@ -611,6 +611,39 @@ async function emptyTenthsOfALongHeatmap(page: Page): Promise<string[]> {
   return seen.tenths.map((n, i) => (n ? '' : `no cell between ${i * 6} and ${i * 6 + 6} minutes of the hour`)).filter(Boolean);
 }
 
+/** The charts of no time: a zoom on the others leaves them as they are. */
+const NOT_OVER_TIME = ['percentile-bar-chart', 'error-by-type-chart', 'error-by-sampler-chart'];
+
+/**
+ * The Summary chart zoomed to the middle half of the run, and the report printed before any other tab was opened: which
+ * charts over time are on paper at another part (Tutorial 09, "Recommendations"), or not whole. The part is read while
+ * the page prints, by a listener behind the report's own, which has just drawn the tabs never opened.
+ */
+async function zoomedPrintProblems(page: Page, ids: string[]): Promise<string[]> {
+  const want: number[] = await page.evaluate((ids) => {
+    const w = window as any; const at: number[] = w.globalChartData.timestamps; const last = at[at.length - 1];
+    const quarter = Math.floor((last - at[0]) / 4000); const part = [quarter, 3 * quarter];
+    w.chartGranularity = 1000;   // at 1 s a part is shown as it is, on every chart
+    w.echarts.getInstanceByDom(document.getElementById('summary-response-time-chart'))
+      .dispatchAction({ type: 'dataZoom', startValue: at[0] + part[0] * 1000, endValue: at[0] + part[1] * 1000 });
+    window.matchMedia('print').addEventListener('change', (e) => {
+      if (!e.matches || w.__parts) return;
+      w.__parts = ids.map((id) => {
+        const chart = w.echarts.getInstanceByDom(document.getElementById(id));
+        return chart ? chart.getModel().getComponent('dataZoom', 0).getValueRange().map((v: number) => (id.startsWith('compare') ? v
+          : (id === 'heatmap-chart' ? w.globalChartData.heatmapData.timestamps[v] : v) - at[0]) / 1000) : null;
+      });
+    });
+    return part;
+  }, ids);
+  const offered: string[] = await page.$$eval('.tab-btn', (bs) => bs.filter((b) => (b as HTMLElement).offsetParent).map((b) => (b as HTMLElement).dataset.tab!));
+  const print = await printProblems(page, offered);
+  const parts: (number[] | null)[] | undefined = await page.evaluate(() => (window as any).__parts);
+  if (!parts) return ['the print media query told nothing'];
+  return parts.map((p, i) => (!p ? `${ids[i]}: no chart was made` : p.some((v, end) => Math.abs(v - want[end]) > 0.5)
+    ? `${ids[i]}: printed at ${p.map((v) => v.toFixed(0)).join('..')} s, zoomed to ${want.join('..')} s` : '')).filter(Boolean).concat(print.problems, print.cutText);
+}
+
 /* ---------------------------------------------------------------- the tests */
 
 test.describe('W22: offline and print (M-WIR-DISPLAY-04)', () => {
@@ -727,6 +760,19 @@ test.describe('W22: offline and print (M-WIR-DISPLAY-04)', () => {
 const PRINTED_LABELS_E02 = ['+ Add assert', '+ Add your first assert', '+ Assert from chart', 'Copy Summary', 'Copy Verdict',
   'Copy assertions', 'Copy file', 'Edit document…', 'Generate from run…', 'Generate from this run…', 'Open file…'];
 
+test('[WIR-W22-113] printed with a zoom, every chart over time is at the part zoomed to, those of the tabs never opened too (CMP)', async ({ browser, browserName }) => {
+  test.skip(browserName !== 'chromium', NO_PDF);
+  const file = getReportPath('CMP');
+  const o = await openOffline(browser, file);
+  try {
+    const problems = await zoomedPrintProblems(o.page, chartSet(file).filter((id) => !NOT_OVER_TIME.includes(id)));
+    expect(problems, show(problems)).toEqual([]);
+    expect(o.errors).toEqual([]);
+  } finally {
+    await o.context.close();
+  }
+});
+
 test.describe('W22: a long run on paper (F-251)', () => {
   test('[WIR-W22-111] the heatmap of an hour is printed to its last minute, and not its first minutes alone', async ({ browser, browserName }) => {
     test.skip(browserName !== 'chromium', NO_PDF);
@@ -807,6 +853,11 @@ test.describe('W22: each check fails on its planted fault', () => {
       change: once('            drawInOneGo(c);\n', ''), run: async (b, f) => {
         const o = await openOffline(b, f);
         try { return (await emptyTenthsOfALongHeatmap(o.page)).filter((p) => p.startsWith('no cell between')); } finally { await o.context.close(); }
+      } },
+    { checkId: 'WIR-W22-114', name: 'whole-run-beside-a-zoom', what: 'a chart drawn for paper opens at the whole run beside the zoomed ones (F-390)', source: 'E02', prints: true,
+      change: once('        var ends = zoomOnAxis(chart, timeWindow);\n', '        return zoom;\n'), run: async (b, f) => {
+        const o = await openOffline(b, f);
+        try { return (await zoomedPrintProblems(o.page, ['response-time-chart', 'heatmap-chart'])).filter((p) => p.includes('zoomed to')); } finally { await o.context.close(); }
       } },
   ];
   for (const f of faults) {

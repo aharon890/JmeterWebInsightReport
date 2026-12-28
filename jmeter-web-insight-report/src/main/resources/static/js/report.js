@@ -36,7 +36,7 @@ var globalChartData = null;
 
 /* Time display mode: 'clock' (wall-clock) or 'timer' (elapsed) */
 var timeDisplayMode = 'clock';
-var visibleTimeRangeMs = 0; /* updated on dataZoom events */
+var visibleTimeRangeMs = 0; /* the span of the part shown, the whole run's when that is null (setTimeWindow) */
 
 /* Virtual "Total" sampler — aggregate across all real samplers */
 var TOTAL_SAMPLER_NAME = '\u03A3 Total';
@@ -712,8 +712,36 @@ function withPlainTooltips(option) {
     var tips = option && option.tooltip;
     (Array.isArray(tips) ? tips : (tips ? [tips] : [])).forEach(function (t) {
         if (t && !t.formatter && !t.valueFormatter) t.valueFormatter = plainTooltipValue;
+        if (t) keepHoverBoxInChart(t);
     });
     return option;
+}
+
+/**
+ * A hover box is read whole, however many lines it has. It stays inside its chart, so it runs neither off the window nor
+ * over the next chart's; report.css (.wir-hover-box) ends it at the chart's height, and a longer list scrolls. With 20
+ * samplers 7 of a box's 22 rows stood above the window, and the linked charts' boxes lay on 3 more (F-742).
+ *
+ * ECharts asks `position` each time it places the box, once the text is in it. That is when a list at another time goes
+ * back to its top, and when a list that has to scroll takes the mouse; any other lets it through to the chart, as before,
+ * or a hand moving right would run into the box and leave the chart.
+ */
+function keepHoverBoxInChart(tip) {
+    if (tip.className === 'wir-hover-box') return;
+    var place = tip.position;
+    tip.className = 'wir-hover-box';
+    tip.confine = true;
+    tip.enterable = true;
+    tip.position = function (point, params, box) {
+        var p = Array.isArray(params) ? params[0] : params;
+        var at = p && (p.axisValue !== undefined ? String(p.axisValue) : [p.componentType, p.seriesIndex, p.dataIndex, p.name].join());
+        if (box.getAttribute('data-wir-at') !== at) {
+            box.setAttribute('data-wir-at', at);
+            box.scrollTop = 0;
+        }
+        box.style.pointerEvents = box.scrollHeight > box.clientHeight ? 'auto' : 'none';
+        return typeof place === 'function' ? place.apply(this, arguments) : place;   // undefined: beside the pointer
+    };
 }
 
 /* ECharts places a time axis's ticks in the browser's zone and writes its own date text (a crosshair's
@@ -740,13 +768,16 @@ function createChart(el) {
     var setOption = chart.setOption;
     chart.setOption = function (option) {
         withPlainTooltips(option);
+        withLonePoints(option);
         if (option && typeof option === 'object' && option.useUTC === undefined) option.useUTC = true;
         var result = setOption.apply(chart, arguments);
         installReportClockLabel(chart);
         return result;
     };
     if (isDarkTheme()) chart.setOption({ backgroundColor: 'transparent' });
-    chart.group = chartGroup;
+    linkByTime(chart);
+    askAgainAfterZoom(chart);
+    chart.group = unlinkedChartGroup;   // overRunTime links a chart over the run, createServerChart a Server tab's
     chartInstances.push(chart);
     return chart;
 }
@@ -760,13 +791,38 @@ var SLANTED_NAME_MARGIN = 10;   // the grid's left, where the names need no more
 var SLANTED_NAME_APART = 16;    // two names nearer than this along the axis are written over each other
 var SLANTED_NAME_CLEAR = 20;    // left-out names leave the others this far apart: ECharts drops the first one below it
 
+/**
+ * The first `length` characters of a name that is too long for its place, and never a part of one: what a reader sees as one
+ * character (an emoji, a flag, a letter and its accent) can take two places or more, and one that would be cut is left out.
+ * Half an emoji showed as a broken box, and a chart that drew one could not be saved as SVG (F-309). A browser without
+ * Intl.Segmenter keeps an emoji whole, and may cut a joined one between its parts.
+ */
+var characters = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+function wholeCharacters(name, length) {
+    var next = name.charCodeAt(length);
+    if (!(next >= 0x300)) return name.substring(0, length);   // a plain letter there, or the end: nothing to part
+    var from = characters ? characters.segment(name).containing(length).index
+        : next >= 0xDC00 && next <= 0xDFFF ? length - 1 : length;
+    return name.substring(0, from);
+}
+
 /** A request's name as those axes write it: its beginning and three dots when it is over 25 characters. */
 function slantedName(name) {
-    return name.length > 25 ? name.substring(0, 22) + '...' : name;
+    return name.length > 25 ? wholeCharacters(name, 22) + '...' : name;
 }
 
 function slantedNamesAxis(names) {
     return { type: 'category', data: names, axisLabel: { rotate: SLANTED_NAME_DEGREES, fontSize: SLANTED_NAME_SIZE, formatter: slantedName } };
+}
+
+/** Run `then` whenever a chart has taken a new size: a window, Fullscreen, a tab shown, a moved or resized card. */
+function afterResize(chart, then) {
+    var resize = chart.resize;
+    chart.resize = function () {
+        var result = resize.apply(chart, arguments);
+        then();
+        return result;
+    };
 }
 
 /**
@@ -805,12 +861,7 @@ function fitSlantedNames(chart, names) {
     }
 
     fit();
-    var resize = chart.resize;
-    chart.resize = function () {
-        var result = resize.apply(chart, arguments);
-        fit();
-        return result;
-    };
+    afterResize(chart, fit);
     chart.on('datazoom', debounce(function () { if (!chart.isDisposed()) fit(); }, 150));
 }
 
@@ -865,6 +916,9 @@ function zipTimeSeries(timestamps, values, opts) {
  * with data, and draw at the window's middle: a sampler that started late had its first point
  * drawn at run start + half a window however late it began (S17's "Admin Dashboard", 240 s in,
  * drawn 235 s early), and the last point fell past the axis's end.
+ *
+ * A window where the series has no value has no point, so a line joins across it. A stacked series says so with a point of no
+ * value (everyWindow, see stacked).
  */
 function aggregateTimeSeries(timestamps, values, granularityMs, opts) {
     if (!timestamps || timestamps.length === 0) return [];
@@ -876,7 +930,10 @@ function aggregateTimeSeries(timestamps, values, granularityMs, opts) {
     var sum = 0, wsum = 0, count = 0, maxv = -Infinity;
 
     function flush() {
-        if (count === 0) return;
+        if (count === 0) {
+            if (opts.everyWindow && bucketStart !== null) result.push([bucketStart, null]);
+            return;
+        }
         var v;
         if (mode === 'max') {
             v = maxv;
@@ -898,13 +955,14 @@ function aggregateTimeSeries(timestamps, values, granularityMs, opts) {
     }
 
     for (var i = 0; i < timestamps.length; i++) {
-        if (values[i] == null) continue;
+        if (values[i] == null && !opts.everyWindow) continue;
         var key = Math.floor(timestamps[i] / granularityMs) * granularityMs;
         if (key !== bucketStart) {
             flush();
             bucketStart = key;
             sum = 0; wsum = 0; count = 0; maxv = -Infinity;
         }
+        if (values[i] == null) continue;
         var val = values[i];
         if (mode === 'max') {
             if (val > maxv) maxv = val;
@@ -919,6 +977,16 @@ function aggregateTimeSeries(timestamps, values, granularityMs, opts) {
     }
     flush();
     return result;
+}
+
+/**
+ * The same folding for a series drawn on top of others. ECharts stacks by a point's place in its series, not by its time, so
+ * all of a stack need the same windows: a code missing from some stood on another window's bars, over a gap or across the bar
+ * below it (F-210).
+ */
+function stacked(opts) {
+    opts.everyWindow = true;
+    return opts;
 }
 
 /**
@@ -1459,6 +1527,8 @@ function refreshAllCharts() {
 
     if (!globalChartData) return;
 
+    setTimeWindow(timeWindow);   // the same part, shown at another step when that is what changed
+
     initSummaryResponseTimeChart(globalChartData);
 
     // Only reinit timeline charts if the tab has been opened (no pending inits for them)
@@ -1965,15 +2035,24 @@ function injectRampUpMarkArea(series, data) {
  *  Common dataZoom builder with Shift+drag pan support
  * ============================================================ */
 
-function getDataZoom() {
-    return [
+/** The zoom of a chart over the run (overRunTime), opened at the part of the run the other charts show. */
+function getDataZoom(chart, sliderBottom) {
+    var zoom = [
         { type: 'inside', xAxisIndex: 0, moveOnMouseMove: true, moveOnMouseWheel: false },
-        { type: 'slider', xAxisIndex: 0, bottom: 38, height: 18 }
+        { type: 'slider', xAxisIndex: 0, bottom: sliderBottom || 38, height: 18 }
     ];
+    if (timeWindow) {
+        var ends = zoomOnAxis(chart, timeWindow);
+        zoom.forEach(function (z) {
+            z.startValue = ends[0];
+            z.endValue = ends[1];
+        });
+    }
+    return zoom;
 }
 
 function truncateLegendName(name) {
-    return name.length > 30 ? name.substring(0, 27) + '...' : name;
+    return name.length > 30 ? wholeCharacters(name, 27) + '...' : name;
 }
 
 /**
@@ -2016,25 +2095,32 @@ function activateTimelineChart(ctx) {
 
 /**
  * The time axis of every client chart over the run — the Timeline tab's, the Summary tab's
- * response-time chart and the error timeline: the run end to end, in the clock or elapsed
- * formatter, and hideOverlap, as the Server tab's charts have it (SF35). Each built its own without
- * it, and at 390px its labels printed over one another, "22:1226:2…" (XLOG-1).
+ * response-time chart, the error timeline and a Samplers row's: the run end to end, in the clock or
+ * elapsed formatter unless given another, and hideOverlap, as the Server tab's charts have it (SF35).
+ * Each built its own without it, and at 390px its labels printed over one another, "22:1226:2…"
+ * (XLOG-1); a row's had no ends either, so a request seen in one window only had an axis of two days
+ * (F-193), and the same share of two charts was not the same time.
  */
-function timelineXAxis() {
+function timelineXAxis(labels, fontSize) {
+    var axisLabel = { formatter: labels || formatTimeAxis, hideOverlap: true };
+    if (fontSize) axisLabel.fontSize = fontSize;
+    var ends = timelineEnds();
+    return { type: 'time', axisLabel: axisLabel, min: ends.min || undefined, max: ends.max || undefined };
+}
+
+/* Above 1 s a point sits at its window's start (T2), and the run's first window can open before
+   its first second: the axis starts there, or that point would be clipped. */
+function timelineEnds() {
     var start = getTestStart();
-    /* Above 1 s a point sits at its window's start (T2), and the run's first window can open before
-       its first second: the axis starts there, or that point would be clipped. */
-    var min = start && chartGranularity > 1000 ? Math.floor(start / chartGranularity) * chartGranularity : start;
     return {
-        type: 'time',
-        axisLabel: { formatter: formatTimeAxis, hideOverlap: true },
-        min: min || undefined,
-        max: start ? start + getTestDurationMs() : undefined
+        min: start && chartGranularity > 1000 ? Math.floor(start / chartGranularity) * chartGranularity : start,
+        max: start ? start + getTestDurationMs() : 0
     };
 }
 
 /** Apply standard timeline chart options and bind time range sync */
 function finalizeTimelineChart(chart, opts, chartDomId, chartType) {
+    overRunTime(chart, formatTimeAxis);
     var defaults = {
         toolbox: getToolbox(chart),
         tooltip: { trigger: 'axis', axisPointer: { type: 'cross' }, formatter: chartTooltipFormatter },
@@ -2042,17 +2128,21 @@ function finalizeTimelineChart(chart, opts, chartDomId, chartType) {
         grid: { left: 60, right: 30, top: 40, bottom: 90 },
         xAxis: timelineXAxis(),
         yAxis: { type: 'value', min: 0 },
-        dataZoom: getDataZoom()
+        dataZoom: getDataZoom(chart)
     };
     /* Merge: opts overrides defaults */
     for (var key in opts) { defaults[key] = opts[key]; }
     chart.setOption(defaults);
-    bindDataZoomToTimeRange(chart);
 
     /* Threshold lines are rules now, so the chart has to be interactive: drag a line
        to retune, click to place a new one. Wired here so every timeline chart gets
        it rather than each initialiser remembering to. */
-    if (chartDomId && window.WIR && WIR.asserts && WIR.asserts.attachChart) {
+    if (chartDomId) attachRules(chart, chartDomId, chartType);
+}
+
+/** The limits' names and handles on a chart, and the click that places a new limit: for every new chart that draws limits. */
+function attachRules(chart, chartDomId, chartType) {
+    if (window.WIR && WIR.asserts && WIR.asserts.attachChart) {
         WIR.asserts.attachChart(chart, chartDomId, chartType);
     }
 }
@@ -2066,6 +2156,7 @@ function initSummaryResponseTimeChart(data) {
     if (!chartDom || !data.timestamps || data.timestamps.length === 0) return;
 
     var chart = createChart(chartDom);
+    overRunTime(chart, formatTimeAxis);
 
     var series = buildPerSamplerSeries(data, 'responseTime', currentMetric);
 
@@ -2119,10 +2210,11 @@ function initSummaryResponseTimeChart(data) {
         xAxis: timelineXAxis(),
         yAxis: yAxes,
         series: series,
-        dataZoom: getDataZoom()
+        dataZoom: getDataZoom(chart)
     });
-
-    bindDataZoomToTimeRange(chart);
+    /* Drawn anew by every control of the filter bar and by the theme: without this the lines came back alone, with no name,
+       no handle and a dead "+ Assert from chart", until a rule was changed (F-741). */
+    attachRules(chart, 'summary-response-time-chart', 'responseTime');
 }
 
 /* ============================================================
@@ -2231,10 +2323,7 @@ function initHeatmapChart(data) {
         return;
     }
 
-    // Build time labels for x-axis
-    var timeLabels = timestamps.map(function (t) {
-        return formatTimeLabel(t);
-    });
+    overRunTime(chart, heatmapColumnLabel, columnsOnAxis(timestamps));
 
     chart.setOption({
         toolbox: getToolbox(chart),
@@ -2244,7 +2333,7 @@ function initHeatmapChart(data) {
                 var tIdx = params.value[0];
                 var bIdx = params.value[1];
                 var count = params.value[2];
-                var time = tIdx < timeLabels.length ? timeLabels[tIdx] : '';
+                var time = tIdx < timestamps.length ? formatTimeLabel(timestamps[tIdx]) : '';
                 var bin = bIdx < bins.length ? bins[bIdx] : '';
                 var html = escapeHtml(time) + '<br/><strong>' + escapeHtml(bin) + ' ms</strong>: ' + escapeHtml(count) + ' samples';
                 var key = tIdx + ',' + bIdx;
@@ -2252,7 +2341,7 @@ function initHeatmapChart(data) {
                 if (bd && Object.keys(bd).length > 1) {
                     html += '<br/><span style="font-size:0.8em;color:#888;">──────</span>';
                     for (var name in bd) {
-                        var short = name.length > 35 ? name.substring(0, 32) + '...' : name;
+                        var short = name.length > 35 ? wholeCharacters(name, 32) + '...' : name;
                         html += '<br/><span style="font-size:0.85em;">' + escapeHtml(short) + ': ' + escapeHtml(bd[name]) + '</span>';
                     }
                 }
@@ -2262,11 +2351,12 @@ function initHeatmapChart(data) {
         grid: { left: 80, right: 30, top: 20, bottom: 80 },
         xAxis: {
             type: 'category',
-            data: timeLabels,
+            data: timestamps,
             splitArea: { show: false },
             splitLine: { show: false },
             axisLabel: {
-                interval: Math.max(1, Math.floor(timeLabels.length / 15)),
+                formatter: heatmapColumnLabel,
+                interval: Math.max(1, Math.floor(timestamps.length / 15)),
                 rotate: 30,
                 fontSize: 10
             }
@@ -2301,13 +2391,14 @@ function initHeatmapChart(data) {
                 itemStyle: { shadowBlur: 10, shadowColor: 'rgba(0, 0, 0, 0.5)' }
             }
         }],
-        dataZoom: [
-            { type: 'inside', xAxisIndex: 0, moveOnMouseMove: true, moveOnMouseWheel: false },
-            { type: 'slider', xAxisIndex: 0, bottom: 30, height: 18 }
-        ]
+        dataZoom: getDataZoom(chart, 30)
     });
+}
 
-    bindDataZoomToTimeRange(chart);
+/* A heatmap column's label. Its axis holds each column's instant, which ECharts hands over as text, and the label is
+   written as it is drawn: written once when the chart was made, it kept the clock after a click on Elapsed (F-191). */
+function heatmapColumnLabel(instant) {
+    return formatTimeLabel(Number(instant));
 }
 
 function formatTimeLabel(ts) {
@@ -2617,7 +2708,7 @@ function initConnectLatencyChart(data) {
         type: 'line',
         stack: 'breakdown',
         areaStyle: { opacity: 0.6 },
-        data: zipTimeSeries(data.timestamps, connectAgg, { mode: 'wavg', counts: b.connectWeights }),
+        data: zipTimeSeries(data.timestamps, connectAgg, stacked({ mode: 'wavg', counts: b.connectWeights })),
         smooth: true,
         symbol: 'none',
         lineStyle: { width: 1 },
@@ -2628,7 +2719,7 @@ function initConnectLatencyChart(data) {
         type: 'line',
         stack: 'breakdown',
         areaStyle: { opacity: 0.6 },
-        data: zipTimeSeries(data.timestamps, latencyAgg, { mode: 'wavg', counts: b.latencyWeights }),
+        data: zipTimeSeries(data.timestamps, latencyAgg, stacked({ mode: 'wavg', counts: b.latencyWeights })),
         smooth: true,
         symbol: 'none',
         lineStyle: { width: 1 },
@@ -2639,7 +2730,7 @@ function initConnectLatencyChart(data) {
         type: 'line',
         stack: 'breakdown',
         areaStyle: { opacity: 0.6 },
-        data: zipTimeSeries(data.timestamps, processingAgg, { mode: 'wavg', counts: b.processingWeights }),
+        data: zipTimeSeries(data.timestamps, processingAgg, stacked({ mode: 'wavg', counts: b.processingWeights })),
         smooth: true,
         symbol: 'none',
         lineStyle: { width: 1 },
@@ -2698,7 +2789,7 @@ function initResponseCodesChart(data) {
             type: 'bar',
             stack: 'codes',
             /* A rate per window, as JMeter's Codes per Second divides each window by its width */
-            data: zipTimeSeries(data.timestamps, byCode[code], aggOptsForMetric('throughput')),
+            data: zipTimeSeries(data.timestamps, byCode[code], stacked(aggOptsForMetric('throughput'))),
             itemStyle: { color: color },
             barMaxWidth: 20
         });
@@ -2707,7 +2798,9 @@ function initResponseCodesChart(data) {
     injectRampUpMarkArea(series, data);
 
     finalizeTimelineChart(chart, {
-        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: function (params) {
+            return timeChartTooltip(params, plainTooltipValue);   // a code with no response in the window is left out
+        } },
         legend: { data: codes, bottom: 10, type: 'scroll' },
         yAxis: { type: 'value', name: 'Responses/s', min: 0 },
         series: series
@@ -3047,9 +3140,7 @@ function refreshRuleLines() {
             }]
         });
 
-        if (window.WIR && WIR.asserts && WIR.asserts.attachChart) {
-            WIR.asserts.attachChart(chart, entry.id, entry.type);
-        }
+        attachRules(chart, entry.id, entry.type);
     });
 }
 
@@ -3433,6 +3524,7 @@ function initErrorTimelineChart(data) {
     chartDom.innerHTML = '';
 
     var chart = createChart(chartDom);
+    overRunTime(chart, formatTimeAxis);
 
     // Group errors by sampler for colored scatter
     var samplerMap = {};
@@ -3471,10 +3563,8 @@ function initErrorTimelineChart(data) {
         xAxis: timelineXAxis(),
         yAxis: { type: 'category', data: ['Error'], axisLabel: { show: false }, axisTick: { show: false } },
         series: series,
-        dataZoom: getDataZoom()
+        dataZoom: getDataZoom(chart)
     });
-
-    bindDataZoomToTimeRange(chart);
 
     if (truncated) {
         var lastPlotted = 0;
@@ -3712,12 +3802,12 @@ function toggleTimeMode() {
         btn.innerHTML = timeDisplayMode === 'clock' ? '&#128339;' : '&#9201;';
         btn.title = timeDisplayMode === 'clock' ? 'Showing wall-clock time (click for elapsed)' : 'Showing elapsed time (click for wall-clock)';
     }
-    /* Re-render all chart axis labels; a chart whose labels follow its own span keeps its formatter. A
-       Server-tab chart with none has no time axis - Per instance's is a value axis, which the clock /
-       elapsed formatter printed as "02:00" and "0:00" - and is left alone. */
+    /* Write the labels of every time axis again, each with its own chart's formatter (overTime). A chart with none has
+       no time axis: given the Timeline's formatter, the Percentiles Comparison's request names read "NaN:NaN", Per
+       instance's values "02:00", and the Error Breakdown's ring, which has no axis at all, threw (F-191). */
     chartInstances.forEach(function (c) {
-        if ((c.group === serverChartGroup || c.group === serverPickChartGroup) && !c.__wirTimeAxisFormatter) return;
-        try { c.setOption({ xAxis: { axisLabel: { formatter: c.__wirTimeAxisFormatter || formatTimeAxis } } }); } catch (e) { /* ignore */ }
+        if (!c.__wirTimeAxisFormatter) return;
+        try { c.setOption({ xAxis: { axisLabel: { formatter: c.__wirTimeAxisFormatter } } }); } catch (e) { /* ignore */ }
     });
     /* Update time range display */
     if (globalChartData) updateTimeRangeDisplay();
@@ -3727,31 +3817,12 @@ function updateTimeRangeDisplay() {
     var startInput = document.getElementById('timeRangeStart');
     var endInput = document.getElementById('timeRangeEnd');
     if (!startInput || !endInput || !globalChartData || !globalChartData.timestamps) return;
-    /* Read dataZoom only from a TIME-axis chart — category-axis charts (heatmap, percentile bars)
-     * expose dataZoom start/end as category indexes, which would render as 1970 dates (C25). */
-    var startVal = null, endVal = null;
-    for (var i = 0; i < chartInstances.length; i++) {
-        try {
-            var opt = chartInstances[i].getOption();
-            var xAxis = opt && opt.xAxis && opt.xAxis[0];
-            if (!xAxis || xAxis.type !== 'time') continue;
-            if (opt.dataZoom && opt.dataZoom.length > 0) {
-                var z = opt.dataZoom[0];
-                if (z.startValue != null && z.endValue != null) {
-                    startVal = z.startValue;
-                    endVal = z.endValue;
-                    break;
-                }
-            }
-        } catch (e) { /* ignore */ }
-    }
-    if (startVal == null) {
-        var ts = globalChartData.timestamps;
-        startVal = ts[0];
-        endVal = ts[ts.length - 1];
-    }
-    startInput.value = formatTimeRangeFull(new Date(startVal));
-    endInput.value = formatTimeRangeFull(new Date(endVal));
+    var ts = globalChartData.timestamps;
+    var shown = timeWindow || { start: ts[0], end: ts[ts.length - 1] };
+    shown = wholeWindows(shown);
+    /* the first window can open before the run's first second */
+    startInput.value = formatTimeRangeFull(new Date(Math.max(shown.start, ts[0])));
+    endInput.value = formatTimeRangeFull(new Date(shown.end));
 }
 
 function pad(n) {
@@ -3889,20 +3960,265 @@ function samplerCompanionRow(row, className) {
  *  Cross-chart sync
  * ============================================================ */
 
+/* The client's charts over the run: a zoom, a hover or a legend click on one reaches the others. */
 var chartGroup = 'wir-linked';
 /* The Server tab's charts link among themselves, never with the client's: they span the collected
    window on a tab of their own, and once their tooltips sat on the body (5.1) hovering a Timeline
    chart showed a hidden Server chart's tooltip over the Timeline (the Stage 5 review). */
 var serverChartGroup = 'wir-server-linked';
-/* The metric picker's chart links with nothing: it sits in a dialog over the board, and in the board's
-   group hovering it showed every open row's tooltip on the body, above the dialog (the 4.1.33 review,
-   finding 7). A group no echarts.connect names. */
-var serverPickChartGroup = 'wir-server-pick';
+/* A chart that links with nothing: a group no echarts.connect names, and the one every chart is made in.
+   Requests, response codes and bins are no time, so a chart of them shares nothing with the others: in the
+   client's group a zoom to the first third of the run showed the first third of the Percentiles Comparison's
+   requests, and that chart's own slider moved every time chart (F-368). The metric picker's chart stays in it
+   too: it sits in a dialog over the board, and in the board's group hovering it showed every open row's
+   tooltip on the body, above the dialog (the 4.1.33 review, finding 7). */
+var unlinkedChartGroup = 'wir-unlinked';
+
+/* How an instant of the run is written on a chart's x axis (at), and which instant a place on that axis is (time):
+   on a time axis itself; on the Compare tab's, the time since the run's start; on the heatmap's, its column. And what a
+   chart with that axis shows of a part of the run (shown): the first is drawn at the step of the Granularity, the other
+   two at the run's seconds. */
+var INSTANTS_ON_AXIS = {
+    at: function (instant) { return instant; },
+    time: function (value) { return value; },
+    shown: function (part) { return wholeWindows(part); }
+};
+var ELAPSED_ON_AXIS = {
+    at: function (instant) { return instant - getTestStart(); },
+    time: function (value) { return value + getTestStart(); },
+    /* no further than the start; past this run's end the axis goes on when the baseline was longer */
+    shown: function (part) { return { start: Math.max(part.start, getTestStart()), end: part.end }; }
+};
+function columnsOnAxis(instants) {
+    return {
+        /* the column nearest to the instant */
+        at: function (instant) {
+            var lo = 0, hi = instants.length - 1;
+            while (hi - lo > 1) {
+                var mid = (lo + hi) >> 1;
+                if (instants[mid] <= instant) lo = mid; else hi = mid;
+            }
+            return instant - instants[lo] <= instants[hi] - instant ? lo : hi;
+        },
+        time: function (column) { return instants[Math.max(0, Math.min(instants.length - 1, Math.round(column)))]; },
+        shown: function (part) { return part; }   // `at` answers with a column of the axis whatever it is asked
+    };
+}
+
+/**
+ * What the charts at the Granularity show of a part of the run: no more than the run, and above 1 s whole windows of the
+ * step, from the start of the one the part begins in to the end of the one it ends in.
+ *
+ * A point stands at its window's start, and ECharts draws the points inside the part only. 1810 to 2300 s at a step of
+ * 10 min has no window's start in it, so every chart was empty; and a part from the run's first second lost the first
+ * point, which stands before it when the run began inside a window. A line takes two points, so there are never fewer
+ * than two windows' starts: a part in the run's last window, which has no next one, begins one window earlier.
+ */
+function wholeWindows(part) {
+    var run = timelineEnds();
+    var start = part.start, end = part.end;
+    if (chartGranularity > 1000) {
+        /* to the ms first: a zoom by the wheel is a share of the axis, and 120000.0000001 is not in the next window */
+        var windowOf = function (instant) { return Math.floor(Math.round(instant) / chartGranularity) * chartGranularity; };
+        end = Math.min(-windowOf(-end), run.max);
+        start = Math.min(windowOf(start), windowOf(end) - chartGranularity);
+    }
+    return { start: Math.max(start, run.min), end: Math.min(end, run.max) };
+}
+
+/** Where a chart's zoom begins and ends, on its own axis, to show a part of the run. Always inside that axis: ECharts
+ *  does not cut a part that sticks out, it moves the whole of it back inside, to another time of the run. */
+function zoomOnAxis(chart, part) {
+    var axis = chart.__wirTimeAxis, shown = axis.shown(part);
+    return [axis.at(shown.start), axis.at(shown.end)];
+}
+
+/** Say that a chart's x axis is time, which function writes its labels, and how the axis writes an instant (as a time
+ *  axis does, unless told otherwise). A chart that does not say so is never treated as one: not by the clock / elapsed
+ *  toggle, and not by the links between the charts. */
+function overTime(chart, labels, axis) {
+    chart.__wirTimeAxisFormatter = labels;
+    chart.__wirTimeAxis = axis || INSTANTS_ON_AXIS;
+}
+
+/**
+ * What the charts of one group hand each other is an instant, never a place.
+ *
+ * echarts.connect hands every action of a chart to the others as it stands, and a hover says where it is by place: the
+ * 40th point of the first line. In another chart that is another instant, or a line with no value there, so its box
+ * stayed shut or opened beside its line (F-752), and pointing at a response code opened an unrelated request's box
+ * (F-747). So the chart acted on marks what it hands on, and the one that receives it reads the instant and looks for
+ * it on its own axis. Names (a legend entry) mean the same in both and pass as they are; an item by its place, or a
+ * pixel, is dropped.
+ */
+function linkByTime(chart) {
+    var makeActionFromEvent = chart.makeActionFromEvent;
+    var dispatchAction = chart.dispatchAction;
+    chart.makeActionFromEvent = function () {   // ECharts asks for this only to hand the action to the group
+        var action = makeActionFromEvent.apply(chart, arguments);
+        action.wirFrom = chart;
+        return action;
+    };
+    chart.dispatchAction = function (action) {
+        if (!action || !action.wirFrom) return dispatchAction.apply(chart, arguments);
+        var here = actionFromLinkedChart(action, action.wirFrom, chart);
+        if (here) dispatchAction.call(chart, here);
+    };
+}
+
+/** An action of the linked chart `from`, as it reads on `chart`; null when it means nothing there. */
+function actionFromLinkedChart(action, from, chart) {
+    var here = {};
+    for (var key in action) { if (key !== 'wirFrom') here[key] = action[key]; }
+    if (action.type === 'updateAxisPointer') return pointerFromLinkedChart(action, from, chart);
+    if (action.type === 'dataZoom') return zoomFromLinkedChart(from, chart);
+    if (action.type === 'showTip' || action.seriesIndex != null || action.dataIndex != null) return null;
+    return here;
+}
+
+/* The other chart's pointer: its instant at half the height of this chart's plot, so the box opens beside it. Its place
+   on the y axis stays there, where the unit is another one. No instant (the mouse left the plot) takes this one's away. */
+function pointerFromLinkedChart(action, from, chart) {
+    var there = (action.axesInfo || []).filter(function (a) { return a.axisDim === 'x'; })[0];
+    if (!there || !from.__wirTimeAxis || !chart.__wirTimeAxis) return { type: 'updateAxisPointer', axesInfo: [] };
+    var value = chart.__wirTimeAxis.at(from.__wirTimeAxis.time(there.value));
+    var plot = chart.getModel().getComponent('grid', 0).coordinateSystem.getRect();
+    return {
+        type: 'updateAxisPointer',
+        x: chart.convertToPixel({ xAxisIndex: 0 }, value),
+        y: plot.y + plot.height / 2,
+        axesInfo: [{ axisDim: 'x', axisIndex: 0, value: value }]
+    };
+}
+
+/* The part of the run the reader zoomed to, { start, end } in epoch ms; null is the whole run. It is kept here and
+   nowhere else, as the reader made it: a zoom on any chart over the run writes it and Reset clears it. Each chart shows
+   the part as its axis can (zoomOnAxis), whether it follows a zoom or is made after one (getDataZoom), and the Time Range
+   names it as the charts at the Granularity show it. So a coarser step and back ends where it began. Each chart used to
+   have its own, so one made after a zoom - a Samplers row, a tab opened for the first time, every chart after a change in
+   the filter bar - opened at the whole run beside a Time Range that named the part, and a zoom on it threw the reader's
+   part away (F-390, F-398). */
+var timeWindow = null;
+
+/** The part of the run a chart is zoomed to; null at the whole of its axis. */
+function timeWindowOf(chart) {
+    var zoom = chart.getModel().getComponent('dataZoom', 0);
+    var share = zoom.getPercentRange();
+    if (share[0] <= 0 && share[1] >= 100) return null;
+    return viewOf(chart, zoom.getValueRange());
+}
+
+/** Two places on a chart's x axis, as a part of the run. */
+function viewOf(chart, ends) {
+    return { start: chart.__wirTimeAxis.time(ends[0]), end: chart.__wirTimeAxis.time(ends[1]) };
+}
+
+/* The chart the reader turned last, what it showed after that (view), and how its present kind of movement began: what it
+   showed (was), the part kept (kept), and which of its ends stands still, when a handle of the slider moves the other. */
+var inHand = { chart: null };
+
+/**
+ * The part of the run a chart was turned to by the reader's hand; null at the whole of its axis.
+ *
+ * A chart that followed another shows whole windows, which reach further than the part kept. Taken as the new part, they
+ * were widened to whole windows again, so with each change from one chart to another the part grew by a window: 20 minutes
+ * became 100 in eight small drags.
+ *
+ * The rule: an end the hand does not move stands still in the part too, and an end it moves keeps its distance to the
+ * part's; only the wheel changes that distance, by as much as it makes the chart wider or narrower, and to no more than
+ * two windows, or the others would fall far behind. A part marked on the slider is new, and is taken as it is.
+ */
+function turnedPart(chart, event) {
+    var view = timeWindowOf(chart);
+    if (!view || !isDuringRun(view)) return view;   // not kept, so the chart in hand stays the one it was
+
+    var last = !timeWindow ? view : chart === inHand.chart ? inHand.view : viewOf(chart, zoomOnAxis(chart, timeWindow));
+    var startMoved = Math.abs(view.start - last.start) > 1, endMoved = Math.abs(view.end - last.end) > 1;
+    var width = view.end - view.start, lastWidth = last.end - last.start;
+    /* the wheel and a drag on the plot send a batch, the slider does not */
+    var bySlider = event.from && !event.batch;
+    /* and the slider asks for an animation while a handle or its bar is dragged, never for a mark */
+    var marked = bySlider && (!event.animation || startMoved && endMoved) && Math.abs(width - lastWidth) > 1;
+    var still = event.batch || startMoved === endMoved ? null : startMoved ? 'end' : 'start';
+    if (!timeWindow || marked || !(lastWidth > 0)) inHand = { chart: chart, still: null, was: view, kept: view };
+    else if (chart !== inHand.chart || still !== inHand.still) inHand = { chart: chart, still: still, was: last, kept: timeWindow };
+    inHand.view = view;
+
+    var was = inHand.was, kept = inHand.kept, part = view;
+    var before = Math.max(0, kept.start - was.start), after = Math.max(0, was.end - kept.end);
+    if (inHand.still === 'end' && view.start < kept.end) {
+        /* closer than that to the end that stands, the distance shrinks with what is left */
+        part = { start: view.start + (before && before * Math.min(1, (kept.end - view.start) / (kept.end - was.start))), end: kept.end };
+    } else if (inHand.still === 'start' && view.end > kept.start) {
+        part = { start: kept.start, end: view.end - (after && after * Math.min(1, (view.end - kept.start) / (was.end - kept.start))) };
+    } else if (!inHand.still) {
+        var wider = width / (was.end - was.start), most = 2 * chartGranularity;
+        part = { start: view.start + Math.min(before * wider, most), end: view.end - Math.min(after * wider, most) };
+    }
+    /* the first window can open minutes before the run: a part before its first second is that window */
+    return part.end <= getTestStart() ? wholeWindows(part) : part;
+}
+
+/* The Compare tab's axis is as long as the longer run, and can be zoomed to where this one had ended. */
+function isDuringRun(part) {
+    var run = timelineEnds();
+    return part.end > run.min && part.start < run.max;
+}
+
+function setTimeWindow(part) {
+    if (part && !isDuringRun(part)) return;
+    timeWindow = part;
+    var shown = part && wholeWindows(part);
+    visibleTimeRangeMs = shown ? shown.end - shown.start : getTestDurationMs();
+    updateTimeRangeDisplay();
+}
+
+/* The other chart's zoom, as the same part of the run: a share of another axis is another time. It is the part kept, which
+   `from` has just written (overRunTime); one after the run's end is not kept, and means something to the two Compare charts
+   only. */
+function zoomFromLinkedChart(from, chart) {
+    var part = timeWindowOf(from);
+    if (!part) return { type: 'dataZoom', start: 0, end: 100, wirHandedOn: true };
+    if (isDuringRun(part)) part = timeWindow;
+    else if (chart.__wirTimeAxis !== from.__wirTimeAxis) return null;
+    var ends = zoomOnAxis(chart, part);
+    return { type: 'dataZoom', startValue: ends[0], endValue: ends[1], wirHandedOn: true };
+}
+
+/* The chart under the mouse and the place on it, { chart, x, y }; null when the mouse is on none. */
+var underMouse = null;
+
+var askUnderMouse = debounce(function () {
+    if (!underMouse || underMouse.chart.isDisposed()) return;
+    underMouse.chart.dispatchAction({ type: 'showTip', x: underMouse.x, y: underMouse.y });
+}, 0);
+
+/**
+ * After a zoom the hover box says what is under the mouse now. ECharts opens its last box again once a chart is redrawn,
+ * by the places its points had before (apache/echarts #20991): the zoom had cut points off at the left, so with the mouse
+ * at rest the box named a later time and that time's values (F-723). So a zoom closes the box on every chart it reaches,
+ * and when all of them have followed, the chart under the mouse is asked again, as a movement of the mouse asks it.
+ */
+function askAgainAfterZoom(chart) {
+    chart.getZr().on('mousemove', function (event) { underMouse = { chart: chart, x: event.offsetX, y: event.offsetY }; });
+    chart.getZr().on('globalout', function () { underMouse = null; });
+    chart.on('datazoom', function () {
+        chart.dispatchAction({ type: 'hideTip', escapeConnect: true });
+        askUnderMouse();
+    });
+}
+
+/** A client chart over the run: linked with the others, and with the Time Range. Said before its options are set, which
+ *  ask for the part of the run it opens at. */
+function overRunTime(chart, labels, axis) {
+    overTime(chart, labels, axis);
+    chart.group = chartGroup;
+    chart.on('datazoom', function (event) {
+        if (!event.wirHandedOn) setTimeWindow(turnedPart(chart, event));   // the chart zoomed says it, not each that follows
+    });
+}
 
 function connectCharts() {
-    chartInstances.forEach(function (c) {
-        if (c.group !== serverChartGroup && c.group !== serverPickChartGroup) c.group = chartGroup;
-    });
     if (typeof echarts !== 'undefined') {
         echarts.connect(chartGroup);
     }
@@ -4886,10 +5202,37 @@ var DETAIL_CHART_RENDERERS = {
  * empty response time and timing parts chart. A stretch of joined points stays a plain line.
  */
 function markLonePoints(points) {
-    var has = function (i) { return i >= 0 && i < points.length && points[i] && points[i][1] != null; };
     return points.map(function (p, i) {
-        return has(i) && !has(i - 1) && !has(i + 1) ? { value: p, symbol: 'circle', symbolSize: 5 } : p;
+        return isLonePoint(points, i) ? { value: p, symbol: 'circle', symbolSize: 5 } : p;
     });
+}
+
+function isLonePoint(points, i) {
+    var has = function (j) { return !!points[j] && points[j][1] != null; };
+    return has(i) && !has(i - 1) && !has(i + 1);
+}
+
+/* A dot is an element of its own, about 10 microseconds at every redraw: 48,000 (20 requests for 2 hours at 1 s) made a
+   zoom six times slower. */
+var LONE_POINTS_PER_CHART = 10000;
+
+/**
+ * The dots of every chart that draws lines with no symbol. At 1 s a request seen less often than every second had no line
+ * and no dot on the Summary and Timeline charts: they were empty, over an axis scaled to it (F-195). A chart
+ * with more of them than it can redraw quickly has none: a wider Granularity joins them to lines.
+ */
+function withLonePoints(option) {
+    var series = option && option.series;
+    if (!Array.isArray(series)) return option;
+    var plain = series.filter(function (s) { return s && s.type === 'line' && s.symbol === 'none' && Array.isArray(s.data); });
+    var lone = plain.map(function (s) {
+        var count = 0;
+        for (var i = 0; i < s.data.length; i++) if (isLonePoint(s.data, i)) count++;
+        return count;
+    });
+    if (lone.reduce(function (a, b) { return a + b; }, 0) > LONE_POINTS_PER_CHART) return option;
+    plain.forEach(function (s, i) { if (lone[i]) s.data = markLonePoints(s.data); });
+    return option;
 }
 
 /* A detail chart's tooltip: its values are times unless its entry names their unit. */
@@ -4917,6 +5260,7 @@ function renderDetailTimeSeries(samplerName, containerId, def) {
     if (!hasAny) { showNoData(chartDom, def.noDataMsg, true); return; }
 
     var chart = createChart(chartDom);
+    overRunTime(chart, formatMiniTimeAxis);
     var ts = globalChartData.timestamps;
     var sIdx = getSamplerIndex(globalChartData, samplerName);
     var series = [];
@@ -4967,10 +5311,10 @@ function renderDetailTimeSeries(samplerName, containerId, def) {
     var opt = {
         tooltip: { trigger: 'axis', formatter: detailTooltipFormatter(def) },
         grid: { left: 10, right: 10, top: 10, bottom: def.showLegend ? 30 : 25, containLabel: true },
-        xAxis: { type: 'time', axisLabel: { fontSize: 9, formatter: formatMiniTimeAxis } },
+        xAxis: timelineXAxis(formatMiniTimeAxis, 9),
         yAxis: yAxisOpt,
         series: series,
-        dataZoom: [{ type: 'inside', xAxisIndex: 0 }]
+        dataZoom: getDataZoom(chart).slice(0, 1)   // no slider in a row
     };
     if (def.showLegend) { opt.legend = { data: series.map(function (s) { return s.name; }), bottom: 0, textStyle: { fontSize: 9 }, formatter: truncateLegendName, tooltip: legendNameTooltip() }; }
     chart.setOption(opt);
@@ -5056,6 +5400,7 @@ function initDetailBytes(samplerName, containerId) {
 
     if (hasTimeSeries) {
         var chart = createChart(chartDom);
+        overRunTime(chart, formatMiniTimeAxis);
 
         var series = [];
         var sIdx = getSamplerIndex(globalChartData, samplerName);
@@ -5090,7 +5435,7 @@ function initDetailBytes(samplerName, containerId) {
             tooltip: { trigger: 'axis' },
             legend: { data: series.map(function (s) { return s.name; }), bottom: 0, textStyle: { fontSize: 9 }, formatter: truncateLegendName, tooltip: legendNameTooltip() },
             grid: { left: 10, right: 10, top: 10, bottom: 30, containLabel: true },
-            xAxis: { type: 'time', axisLabel: { fontSize: 9, formatter: formatMiniTimeAxis } },
+            xAxis: timelineXAxis(formatMiniTimeAxis, 9),
             yAxis: {
                 type: 'value',
                 axisLabel: {
@@ -5104,7 +5449,7 @@ function initDetailBytes(samplerName, containerId) {
                 min: 0
             },
             series: series,
-            dataZoom: [{ type: 'inside', xAxisIndex: 0 }]
+            dataZoom: getDataZoom(chart).slice(0, 1)
         });
     } else if (sampler) {
         /* Fallback: show simple stats */
@@ -5855,46 +6200,20 @@ function deleteFilterPreset() {
 
 function initTimeRangeSelector(data) {
     if (!data.timestamps || data.timestamps.length === 0) return;
-    visibleTimeRangeMs = getTestDurationMs();
-    updateTimeRangeDisplay();
-}
-
-function bindDataZoomToTimeRange(chart) {
-    chart.on('datazoom', function (params) {
-        updateTimeRangeFromChart(chart);
-    });
-}
-
-function updateTimeRangeFromChart(chart) {
-    try {
-        var option = chart.getOption();
-        if (!option || !option.dataZoom || option.dataZoom.length === 0) return;
-        var zoom = option.dataZoom[0];
-        if (zoom.startValue != null && zoom.endValue != null) {
-            visibleTimeRangeMs = zoom.endValue - zoom.startValue;
-        }
-    } catch (e) { /* ignore */ }
-    updateTimeRangeDisplay();
+    setTimeWindow(null);
 }
 
 function resetTimeRange() {
     if (!globalChartData || !globalChartData.timestamps || globalChartData.timestamps.length === 0) return;
 
-    visibleTimeRangeMs = getTestDurationMs();
-
     /* Reset all chart dataZooms */
+    setTimeWindow(null);
     chartInstances.forEach(function (c) {
         try {
-            c.dispatchAction({
-                type: 'dataZoom',
-                start: 0,
-                end: 100
-            });
+            /* every chart is told here, so none hands it on to the others */
+            c.dispatchAction({ type: 'dataZoom', start: 0, end: 100, escapeConnect: true, wirHandedOn: true });
         } catch (e) { /* ignore */ }
     });
-
-    /* Reset input display */
-    initTimeRangeSelector(globalChartData);
 }
 
 /* ============================================================
@@ -7547,6 +7866,7 @@ function initCompareRTChart(data) {
     chartDom.style.height = '400px';
     chartDom.innerHTML = '';
     var chart = createChart(chartDom);
+    overRunTime(chart, compareElapsedFormatter, ELAPSED_ON_AXIS);
 
     var metric = currentMetric || 'responseTime';
     var series = buildComparisonSeries(data, metric);
@@ -7568,7 +7888,7 @@ function initCompareRTChart(data) {
         xAxis: { type: 'value', name: 'Elapsed', axisLabel: { formatter: compareElapsedFormatter }, min: 0, max: maxElapsed },
         yAxis: responseTimeYAxis(getMaxFromSeries(series), 'Response Time'),
         series: series,
-        dataZoom: getDataZoom()
+        dataZoom: getDataZoom(chart)
     });
 }
 
@@ -7580,6 +7900,7 @@ function initCompareTPChart(data) {
     chartDom.style.height = '400px';
     chartDom.innerHTML = '';
     var chart = createChart(chartDom);
+    overRunTime(chart, compareElapsedFormatter, ELAPSED_ON_AXIS);
 
     var series = buildComparisonSeries(data, 'throughput');
 
@@ -7600,7 +7921,7 @@ function initCompareTPChart(data) {
         xAxis: { type: 'value', name: 'Elapsed', axisLabel: { formatter: compareElapsedFormatter }, min: 0, max: maxElapsed },
         yAxis: { type: 'value', name: 'Requests/sec', min: 0 },
         series: series,
-        dataZoom: getDataZoom()
+        dataZoom: getDataZoom(chart)
     });
 }
 
@@ -7726,7 +8047,7 @@ function initWhatChanged(data) {
         if (!name) return '';
         maxLen = maxLen || 40;
         if (name.length <= maxLen) return name;
-        return name.substring(0, maxLen - 1) + '\u2026';
+        return wholeCharacters(name, maxLen - 1) + '\u2026';
     }
 
     /* Build HTML */
@@ -17913,19 +18234,13 @@ WIR.asserts = (function () {
      * different number: dragging a 1500 ms line from a handle at pixel 117 committed 1286, a
      * value the tester never saw and never chose. Resizing does the same thing.
      *
-     * So placement is re-run on `dataZoom`, on a legend selection and on `resize` — and on
-     * nothing else; see the note in addDragHandles about the `finished` event that used to be
-     * here.
+     * So placement is re-run on `dataZoom`, on a legend selection and whenever the chart takes a
+     * new size (afterResize) — and on nothing else; see the note in addDragHandles about the
+     * `finished` event that used to be here. The size is the chart's, not the window's: a
+     * listener on the window alone missed Fullscreen, where a 450 ms handle stood at 589 and one
+     * click on it wrote that as the limit (F-746), and a tab shown after its charts were rebuilt
+     * while hidden (F-753).
      */
-    /* Every chart currently showing handles, so one page-level resize listener can redraw
-       them all. There used to be one window listener per chart INSTANCE, and
-       refreshAllCharts disposes and rebuilds every chart — so three closures leaked per
-       call, each pinning a dead chart, from all ~10 call sites: every sampler-filter
-       toggle and metric switch, not just a drag commit. Measured at +3 per rebuild,
-       never removed. Pruning on push keeps this bounded without a dispose hook. */
-    var handleCharts = [];
-    var resizeBound = false;
-
     /* The events that re-place them are the top-level HANDLE_REDRAW_EVENTS, which the Server tab's
        handles listen to as well (REV-15). */
 
@@ -17944,17 +18259,10 @@ WIR.asserts = (function () {
         HANDLE_REDRAW_EVENTS.forEach(function (name) {
             chart.on(name, function () { drawDragHandles(chart, chartType); });
         });
-
-        handleCharts = handleCharts.filter(function (h) { return !h.chart.isDisposed(); });
-        handleCharts.push({ chart: chart, chartType: chartType });
-
-        if (!resizeBound) {
-            resizeBound = true;
-            window.addEventListener('resize', function () {
-                handleCharts = handleCharts.filter(function (h) { return !h.chart.isDisposed(); });
-                handleCharts.forEach(function (h) { drawDragHandles(h.chart, h.chartType); });
-            });
-        }
+        afterResize(chart, function () {
+            /* On a tab not on screen it measures nothing; the tab's charts take their size as it is shown. */
+            if (chart.getDom().offsetWidth) drawDragHandles(chart, chartType);
+        });
     }
 
     /* The handles' rects are laid out by the top-level layoutHandles (F11), which the Server tab's
@@ -17970,8 +18278,10 @@ WIR.asserts = (function () {
         var aggregate = shown ? runAggregate(chartType) : null;
         if (!rules.length && !aggregate) {
             /* Deleting or disabling the last rule must take its handle with it, or an
-               orphan sits over a line that is no longer drawn. */
-            chart.setOption({ graphic: [] }, { replaceMerge: 'graphic' });
+               orphan sits over a line that is no longer drawn. A chart that has none is not drawn
+               a second time for it, at every size it takes. */
+            if (chart.__wirHasHandles) chart.setOption({ graphic: [] }, { replaceMerge: 'graphic' });
+            chart.__wirHasHandles = false;
             return;
         }
 
@@ -18023,6 +18333,7 @@ WIR.asserts = (function () {
         elements = elements.concat(chartLabelElements(chart, anchored, placed, aggregate));
 
         if (elements.length) {
+            chart.__wirHasHandles = true;
             chart.setOption({ graphic: elements }, { replaceMerge: 'graphic' });
         }
     }
@@ -22558,7 +22869,7 @@ WIR.serverKpis = (function () {
      * tab — refreshAllCharts rebuilds every chart wherever the reader is) measured a 100px
      * container and put them on top of the axis labels at x=-78. Re-placed on every window
      * resize and from switchTab once the tab is shown and resized — the two moments a chart's
-     * size changes. The client charts learned the same lesson (handleCharts).
+     * size changes. The client charts learned the same lesson (addDragHandles).
      */
     function placeHandles() {
         Object.keys(charts).forEach(function (key) {
@@ -22729,7 +23040,7 @@ WIR.serverKpis = (function () {
      */
     function serverTimeAxis(chart, spanMs, axis) {
         var formatter = timeAxisFormatterOver(spanMs);
-        chart.__wirTimeAxisFormatter = formatter;
+        overTime(chart, formatter);
         axis.type = 'time';
         axis.minInterval = serverTimeMinInterval(spanMs);
         axis.axisLabel = { formatter: formatter, hideOverlap: true };
@@ -22758,12 +23069,14 @@ WIR.serverKpis = (function () {
 
     /**
      * A chart of this tab: createChart's, in the Server tab's own connected group (serverChartGroup) - or,
-     * {@code alone}, in a group of its own that nothing connects (serverPickChartGroup), as the picker's is.
+     * {@code alone}, linked with nothing (unlinkedChartGroup), as the picker's is.
      */
     function createServerChart(el, alone) {
         var chart = createChart(el);
-        chart.group = alone ? serverPickChartGroup : serverChartGroup;
-        if (!alone) echarts.connect(serverChartGroup);
+        if (!alone) {
+            chart.group = serverChartGroup;
+            echarts.connect(serverChartGroup);
+        }
         return chart;
     }
 

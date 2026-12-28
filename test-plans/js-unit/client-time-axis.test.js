@@ -43,30 +43,24 @@ test('XLOG-1: with no run on the page the axis is unbounded, as it was', () => {
     assert.strictEqual(axis.axisLabel.hideOverlap, true);
 });
 
-test('XLOG-1: every time axis written with the client formatter hides overlapping labels', () => {
-    // Each `type: 'time'` object literal, up to its closing brace at the same depth.
+test('a Samplers row\'s axis is the same one, in its own labels and size (F-193)', () => {
+    const scope = loadReportScope();
+    scope.globalChartData = { timestamps: [1700000000000, 1700000030000, 1700000600000] };
+    const axis = scope.timelineXAxis(scope.formatMiniTimeAxis, 9);
+    assert.strictEqual(axis.axisLabel.formatter, scope.formatMiniTimeAxis);
+    assert.strictEqual(axis.axisLabel.fontSize, 9);
+    assert.strictEqual(axis.axisLabel.hideOverlap, true);
+    assert.deepStrictEqual([axis.min, axis.max], [1700000000000, 1700000600000]);
+});
+
+test('XLOG-1: no client chart builds a time axis of its own', () => {
     const source = fs.readFileSync(REPORT_JS, 'utf8');
-    const axes = [];
-    const re = /\{\s*type:\s*'time'/g;
-    let m;
-    while ((m = re.exec(source))) {
-        let depth = 0;
-        let end = m.index;
-        for (; end < source.length; end++) {
-            if (source[end] === '{') depth++;
-            else if (source[end] === '}' && --depth === 0) break;
-        }
-        axes.push({ line: source.slice(0, m.index).split('\n').length, text: source.slice(m.index, end + 1) });
-    }
-    const client = axes.filter((a) => /formatter:\s*formatTimeAxis\b/.test(a.text));
     // timelineXAxis's own; the Server tab's two are built by serverTimeAxis over their own span since the
     // 4.1.33 review (server-chart.test.js holds that one to hideOverlap).
-    assert.ok(client.length >= 1, 'found ' + client.length + ' time axes with formatTimeAxis: is this still report.js?');
-    const bare = client.filter((a) => !/hideOverlap:\s*true/.test(a.text)).map((a) => 'line ' + a.line);
-    assert.deepStrictEqual(bare, [], 'a time axis that prints its labels over one another');
-    // ...and the three that built their own take the shared one.
-    const uses = (source.match(/xAxis:\s*timelineXAxis\(\)/g) || []).length;
-    assert.strictEqual(uses, 3, 'finalizeTimelineChart, the Summary chart and the error timeline: ' + uses);
+    const own = [...source.matchAll(/\{\s*type:\s*'time'/g)].map((m) => source.slice(0, m.index).split('\n').length);
+    assert.strictEqual(own.length, 1, 'time axes written out in report.js, lines ' + own.join(', '));
+    const uses = (source.match(/xAxis:\s*timelineXAxis\(/g) || []).length;
+    assert.strictEqual(uses, 5, 'finalizeTimelineChart, the Summary chart, the error timeline and a row\'s two: ' + uses);
 });
 
 // ---------------------------------------------------------------------------
