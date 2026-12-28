@@ -115,12 +115,21 @@ its value from `${secret.NAME}`,
 an environment variable the collector resolves and masks wherever the URL is written. The URL may
 also carry `${env.*}` placeholders.
 
-A secret, the token included, is also masked where the server's refusal or error repeats it: as it is, percent-encoded or
-decoded, or escaped in HTML or JSON. Where a secret holds the address or a piece of it (`http://${secret.REST}`), the
-login, host, path steps and parameter values it gave are each masked there too, and in Java's own error text. Not
-recognised is a secret the server cuts short, encodes twice or writes in another case. The labels of a good answer are
-written as the server sent them: Prometheus's own `instance` label, say, holds a host. A secret of one or two characters
-is masked wherever those stand, in `wir-collect`'s own words as well (`HTTP 40***`), so keep such a value out of `${secret.*}`.
+A secret, the token included, is also masked where the server's refusal or error repeats it, but only in these forms:
+
+- as it is, and decoded when you gave it percent-encoded;
+- percent-encoded (`/` as `%2F`), or escaped in HTML (`&` as `&amp;` or `&#38;`) or in JSON (`"` as `\"`), when only its
+  signs are written that way and its letters and digits stay as they are.
+
+**Written in any other way, a secret can stay readable**: cut short, in other capitals, in base64, encoded twice, with every
+letter encoded (`%5A%71`), or with a sign by a rarer HTML name (`&plus;`), for example. So read the error text before you
+share the console output, the payload or the report.
+
+Where a secret holds the address or a piece of it (`http://${secret.REST}`), the login, host, path steps and parameter
+values it gave are each masked in the same forms, and in Java's own error text too. The labels of a good answer are not
+masked, but written as the server sent them: Prometheus's own `instance` label, say, holds a host. A secret of one or two
+characters is masked wherever those stand, in `wir-collect`'s own words as well (`HTTP 40***`), so keep such a value out of
+`${secret.*}`.
 
 An address Java's HTTP client cannot use is a `FAILED` source, said in a sentence, and the payload is written: a
 host name with an underscore (Docker Compose allows one, Java does not: give the service a name or a network alias
@@ -1187,7 +1196,7 @@ You rarely need to open it, but it is plain JSON:
 | `window` | Epoch milliseconds. `rampUpEnd` only when `--rampup` was given |
 | `rateWindow` | The window every `${rateWindow}` was filled with ([The rate window](#the-rate-window)), only when it is not `1m`. A value that is not a Prometheus duration is refused |
 | `sources[]` | The collection's one source, `metrics`: `type` is `prometheus`, `file` (`--recording`) or `csv`. `status` is `OK`, `PARTIAL` (some series failed, others came back) or `FAILED` (nothing came back). `stepFrom` says where `stepMillis` came from: `given` (by you), `asked` (Prometheus, at its scrape interval, and `--recording`), `measured` (from a CSV's rows) or `assumed` (nothing to read) |
-| `sources[].resolvedUrl`, `error` | The URL, recording directory or CSV path. A URL is redacted: userinfo stripped, credential parameters and every secret value masked |
+| `sources[].resolvedUrl`, `error` | The URL, recording directory or CSV path, and what failed. A URL is redacted: userinfo stripped, credential parameters and every secret value masked. An `error` can repeat the server's own words, where a secret is masked [in some forms only](#where-the-metrics-come-from) |
 | `sources[].from`, `layout`, `timeZone`, `columns`, `component` | How a CSV was read: `--from`, `--layout wide`, `--time-zone`, `--csv-columns` and `--component`, each only when given |
 | `series[]` | One per distinct component and query. `component` says which component it was collected for, and `metric` which catalogue metric it is, when it is one |
 | `series[].readAs` | Only on a series read under a tool's name (`--from`): the tool, its name for the metric, the kind of number and the scale applied |
