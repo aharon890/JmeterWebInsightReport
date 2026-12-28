@@ -27,6 +27,8 @@ const test = (name, fn) => tests.push({ name, fn });
 const failed = (start, elapsed, label, user = 'users 1-1', { stamp = start, idle = 0 } = {}) => ({ start, end: start + elapsed, label, user,
     row: `${stamp},${elapsed},${label},500,Internal Server Error,${user},text,false,,100,50,8,8,http://x/,20,${idle},1` });
 const transaction = (start) => ({ row: `${start},900,Checkout,,"Number of samples in transaction : 2, number of failing samples : 1",users 1-1,,false,,100,50,1,1,,25,0,1` });
+/** The own row of a transaction with a parent sample ("Generate parent sample"), which the file has before the rows of its steps; idle: its pauses. */
+const parent = (start, end, steps, user, idle = 0) => ({ row: `${start},${end - start - idle},Checkout,500,"Number of samples in transaction : ${steps}, number of failing samples : ${steps}",${user},,false,,100,50,8,8,,0,${idle},0` });
 const byStart = (failures) => [...failures].sort((a, b) => a.start - b.start);
 const listed = (failures) => failures.map((f) => [f.start, f.label, '500']);
 
@@ -98,10 +100,35 @@ test('past 500: any distance is right for a user\'s next request', async () => {
 test('past 500: all requests of a transaction with a parent sample come at once', async () => {
     // 4 users, transactions of 10 failed requests: the report got the 51st before the 50th, 10 places for 4 users
     const file = inTurn(600, usersOf(4).flatMap((u) => Array(10).fill(u)));
+    const rows = file.flatMap((f, i) => (i % 10 ? [f] : [parent(f.start, f.start + 95, 10, f.user), f]));
     const right = [...file.slice(0, 490), ...file.slice(500, 510)], gap = byStart([...file.slice(0, 480), ...file.slice(490, 500), ...file.slice(520, 530)]);
-    assert.deepStrictEqual(await expected(file, { records: right }), listed(right));
+    assert.deepStrictEqual(await expected(rows, { records: right }), listed(right));
     // a user's transaction left out, though his next one is listed
-    assert.notDeepStrictEqual(await expected(file, { records: gap }), listed(gap));
+    assert.notDeepStrictEqual(await expected(rows, { records: gap }), listed(gap));
+});
+
+// JMeter hands on what a user did before he begins anything new. Of a user none of whose requests is listed, "his first ones, none left out in
+// between" said nothing, and a list that lacked all his failed requests was taken for right (F-876).
+test('past 500: a list that lacks all failed requests of one user is wrong, one that lacks his last is right', async () => {
+    const file = inTurn(1112, usersOf(12)), isHis = (f) => f.user === 'users 1-5';
+    const without = (from, isLost) => {
+        const l = from.slice(0, 500).filter((f) => !isLost(f));
+        return byStart([...l, ...from.slice(500).filter((f) => !isLost(f)).slice(0, 500 - l.length)]);
+    };
+    const lost = without(file, isHis), last = file.slice(0, 500).filter(isHis).pop(), late = without(file, (f) => f === last);
+    assert.strictEqual(file.slice(0, 500).filter(isHis).length, 42);
+    assert.deepStrictEqual(await expected(file, { records: lost }), listed(file.slice(0, 500)), 'the file\'s own list is expected');
+    assert.deepStrictEqual(await expected(file, { records: late }), listed(late), 'handed on after the 500th');
+    // nobody can tell when the request of a user came who did nothing after it
+    const once = failed(2002, 5, 'Search', 'users 1-99'), more = [...file.slice(0, 101), once, ...file.slice(101)];
+    const left = without(more, (f) => f === once);
+    assert.deepStrictEqual(await expected(more, { records: left }), listed(left));
+});
+
+test('past 500: the requests of a transaction with a parent sample are handed on when it ends, not when its next step begins', async () => {
+    const others = inTurn(600, usersOf(4)), steps = [failed(5003, 5, 'Cart', 'users 1-9'), failed(5603, 5, 'Pay', 'users 1-9')];
+    const file = [...others.slice(0, 498), parent(5003, 5993, 2, 'users 1-9', 980), ...steps, ...others.slice(498), failed(8000, 5, 'Cart', 'users 1-9')];
+    assert.deepStrictEqual(await expected(file, { records: others.slice(0, 500) }), listed(others.slice(0, 500)));
 });
 
 test('past 500: the batches of several load generators may come to the report in another order', async () => {
@@ -109,6 +136,9 @@ test('past 500: the batches of several load generators may come to the report in
     const batches = [a, b, a, b, a, b, a].flatMap((of, i) => of.slice(100 * (i >> 1), 100 * (i >> 1) + 100));
     const other = byStart([...a.slice(0, 200), ...b.slice(0, 300)]);
     assert.deepStrictEqual(await expected(batches, { records: other }), listed(other));
+    // all of one user of the second, the next ones of the first in their place
+    const rest = other.filter((f) => f.user !== 'host2-users 1-2'), lost = byStart([...rest, ...a.slice(200, 700 - rest.length)]);
+    assert.notDeepStrictEqual(await expected(batches, { records: lost }), listed(lost));
 });
 
 test('past 500, a results file without the users\' names: a changed place is not judged', async () => {
