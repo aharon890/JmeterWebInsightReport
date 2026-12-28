@@ -94,8 +94,8 @@ Both charts support: drag-to-reorder, fullscreen, hide/show, zoom, cross-chart s
 | **Received KB/sec** | Current value with delta |
 
 Each current value is written as the Samplers table writes it (whole milliseconds, Throughput per
-second, minute or hour, two decimals for Error % and Received KB/sec), so a row reads like the same sampler's
-row in an Aggregate Report.
+second, minute or hour, two decimals for Error % and Received KB/sec), rounded once from the figure as measured, and so is
+the change beside it. So a row reads like the same sampler's row in an Aggregate Report.
 
 ### Σ Total Row
 
@@ -119,7 +119,7 @@ own unit:
 - Format: "+120" or "-1.2s" on a time column, "+0.5%" on Error % (percentage points), and on
   Throughput one decimal in the unit the larger of the two rates is written in, per second, minute
   or hour: "-3.4/s", or "+0.6/min" for 13.2/min → 13.8/min. No delta is shown only when the change
-  is exactly zero; a change smaller than the column's precision still shows, as "+0" or "+0.0/s"
+  is exactly zero, or the rate of either run is ∞/s; a change smaller than the column's precision still shows, as "+0" or "+0.0/s"
 
 ### Status Badges
 

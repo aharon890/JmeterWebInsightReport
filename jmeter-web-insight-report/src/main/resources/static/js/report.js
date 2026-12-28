@@ -5252,7 +5252,8 @@ function comparisonRecords(data) {
 
 var CMP_FIGURES = ['samples', 'errors', 'errorPct', 'mean', 'median', 'p90', 'p95', 'p99', 'min', 'max', 'throughput', 'recv'];
 
-/* A compared row's figures, as the Samplers table writes them (the Aggregate Report's patterns), by column id. */
+/* A compared row's figures, as the Samplers table writes them (the Aggregate Report's patterns), by column id. The
+   payload carries them as measured, so each is rounded here and nowhere before (F-173). */
 function comparisonFigures(d) {
     if (d.total) {
         var texts = sigmaTotalCellTexts(totalRowFigures(globalChartData, isTransactionChild)).slice(0, 12);
@@ -5320,6 +5321,7 @@ function comparisonColumns() {
                     if (c === 'recv' && isNotMeasured('bytes')) return null;
                     if (c === 'errorPct') return d.currSamples > 0 ? (d.currErrors || 0) / d.currSamples : null;
                     var v = d[CMP_VALUE[c]];
+                    if (v === 'Infinity') return Infinity;   /* a rate with no window, as formatRate reads it (F-009) */
                     return typeof v === 'number' ? v : null;
                 },
                 text: function (d) {
@@ -5382,13 +5384,14 @@ function comparisonRowHtml(d, order) {
         p99: [d.deltaP99, ' ms'], min: [d.deltaMin, ' ms'], max: [d.deltaMax, ' ms'],
         throughput: [d.deltaThroughput, null, true], recv: [d.deltaRecvKBs, '', true] };
     /* The change beside a figure, one text for both readings of a pair. A throughput's is in its two rates' unit: a
-       pair of one tool ships no baseline rate, which is this run's less the change, as Apply reads it. */
+       pair of one tool ships no baseline rate, which is this run's less the change, as Apply reads it; to twelve digits,
+       or the subtraction's last one could put a baseline of 1/s under 1 and the change in another unit. */
     var changeText = function (c) {
         var val = deltas[c][0];
         if (val == null) return '';
         if (c !== 'throughput') return deltaText(val, deltas[c][1]);
         var baseRate = d.baseThroughput != null ? d.baseThroughput
-            : d.currThroughput != null ? d.currThroughput - val : null;
+            : d.currThroughput != null ? Number((d.currThroughput - val).toPrecision(12)) : null;
         return pairRateDelta(val, baseRate, d.currThroughput);
     };
     var twoTools = comparisonTwoTools();

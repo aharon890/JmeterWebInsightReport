@@ -160,8 +160,6 @@
     "afterP95Alone": { "regressionsCount": 3, "entries": ["baseline of 0 (+100.0% on the 95% Line)", "p95 up 10.1 percent (+10.1% on the 95% Line)", "gone (removed)"], "first": "baseline of 0 (+100.0% on the 95% Line)" }
   },
   "known": [
-    {"test": "page", "candidate": "C-0127", "difference": "\"rounded twice\" mean: expected \"100\", read \"101\""},
-    {"test": "page", "candidate": "C-0127", "difference": "\"rounded twice\" throughput: expected \"20.0/s\", read \"19.9/s\""},
     {"test": "page", "candidate": "C-0130", "difference": "\"throughput 10/s to 9/s\" recv change: expected \"-1.00\", read \"-1\""},
     {"test": "page", "candidate": "C-0130", "difference": "\"throughput down 10 percent\" recv change: expected \"-0.56\", read \"-1\""},
     {"test": "page", "candidate": "C-0130", "difference": "\"throughput down 10.7 percent\" recv change: expected \"-1.07\", read \"-1\""},

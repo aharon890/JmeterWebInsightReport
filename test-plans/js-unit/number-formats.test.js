@@ -144,6 +144,9 @@ test('a compared row: both sides as the Samplers table writes them, the error sh
     const text = (figures) => Object.values(figures).join(' | ');
     assert.strictEqual(text(scope.comparisonBaseFigures(row)), '200 | 5 | 2.50% | 10 | 9 | 21 | 30 | 40 | 1 | 50 | 2.0/s | 1.23');
     assert.strictEqual(text(scope.comparisonFigures(row)), '400 | 1 | 0.25% | 11 | 12 | 13 | 14 | 15 | 2 | 16 | 30.0/min | 0.00');
+    // Rounded once, from the figure as measured (F-173)
+    const edge = scope.comparisonFigures({ currSamples: 200, currMean: 100.495, currThroughput: 200 / 10.025, currRecvKBs: 2.125 });
+    same([edge.mean, edge.throughput, edge.recv], ['100', '20.0/s', '2.12']);
     const none = { baseSamples: 0, currSamples: 0 };
     assert.deepStrictEqual([scope.comparisonBaseFigures(none), scope.comparisonFigures(none)].map((x) => [x.samples, x.errors, x.errorPct, x.throughput, x.recv]),
         [['0', '0', '0.00%', '—', '—'], ['—', '0', '0.00%', '—', '—']]);

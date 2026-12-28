@@ -1022,7 +1022,7 @@ Regression detection thresholds are configurable. Default: 95% Line increase >10
 ### Sampler Comparison Table
 - All sampler statistics columns: # Samples, Errors, Error %, Average, Median, 90% Line, 95% Line, 99% Line, Min, Max, Throughput, Received KB/sec
 - Current values with inline superscript deltas (red/green, or blue/orange in colorblind mode), each
-  written as the Samplers table writes it; a throughput's delta is in the unit of the larger of its two
+  written as the Samplers table writes it, rounded once from the figure as measured; a throughput's delta is in the unit of the larger of its two
   rates, per second, minute or hour (13.2/min → 13.8/min is `+0.6/min`)
 - A Σ Total row first when Σ Total is ticked (see Virtual "Σ Total" Sampler)
 - Sortable columns, drag-to-reorder, column toggle, row hide, search filter
