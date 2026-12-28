@@ -20,6 +20,20 @@ public final class ConsoleText {
     }
 
     /**
+     * An option or a setting as it was typed, without the value that stands in the same word: {@code --out=...} for
+     * {@code --out=my.json}. A build's log is read by many, and a value in the wrong place may be a secret (F-869).
+     */
+    public static String withoutValue(String typed) {
+        String name = nameOf(typed);
+        return name.equals(typed) ? typed : name + (typed.charAt(name.length()) > ' ' ? typed.charAt(name.length()) : ' ') + "...";
+    }
+
+    /** The name an option or a setting begins with, up to an equals sign, a colon or a blank. */
+    public static String nameOf(String typed) {
+        return typed.split("[=:\\s]", 2)[0];
+    }
+
+    /**
      * {@code text} as the report's console lines write it: the typography in ASCII ({@code "a — b"} is
      * {@code "a - b"}, {@code ≥} is {@code >=}), every other character as written. Null stays null; text with no
      * typography is returned as it is.

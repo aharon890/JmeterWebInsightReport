@@ -2,6 +2,7 @@ package com.jmeterwebinsightreport.report.generator;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,13 +47,23 @@ class PropertyCheckTest {
                 {"webinsight", "https://user:made-up-token=1@host/x", "-Jwebinsight.report.x=..."},
                 {"webinsight", ".report.title=made-up-token", "-Jwebinsight.report.title=..."},
                 {"webinsight.report.titel=made-up-token", "", "property webinsight.report.titel=... is not one"},
-                {"webinsight.report.titel made-up-token", "", "property webinsight.report.titel=... is not one"}};
-        for (String[] t : typed) {
+                {"webinsight.report.titel made-up-token", "", "property webinsight.report.titel ... is not one"},
+                {"webinsight.report.titel=made-up-token", "", "did you mean webinsight.report.title?"}};
+        assertAll(Arrays.stream(typed).map(t -> () -> {
             List<PropertyCheck.Problem> p = check(t[0], t[1]);
+            assertFalse(p.toString().contains("made-up-token"), p.toString());
             assertEquals(1, p.size(), t[0]);
             assertTrue(p.get(0).message().contains(t[2]), p.get(0).message());
-            assertFalse(p.get(0).message().contains("made-up-token"), p.get(0).message());
-        }
+        }));
+    }
+
+    /** Windows PowerShell splits every setting at its first dot, the few that are not webinsight.report.* too. */
+    @Test
+    void everySettingThatPowerShellSplitsIsNamed() {
+        assertAll(PropertyCheck.KNOWN.stream().filter(name -> !name.contains(".resolved.")).map(name -> () -> {
+            String m = check("webinsight", name.substring("webinsight".length()) + "=20").get(0).message();
+            assertTrue(m.contains("unquoted -J" + name + "=...: it splits"), m);
+        }));
     }
 
     /**
