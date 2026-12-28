@@ -65,7 +65,7 @@ The time-series charts support:
 - Bytes Throughput Over Time (received/sent bytes per sampler)
 - Connect Time vs Latency vs Processing (stacked area breakdown)
 - Response Codes Over Time (stacked bars, responses per second by code: every response, successes included, of every sampler — JMeter's Codes per Second; the sampler filter does not apply, and a transaction's own result is not a response)
-- Response Time Percentiles Comparison (grouped bar: p50/p90/p95/p99/max per sampler)
+- Response Time Percentiles Comparison (grouped bar: p50/p90/p95/p99/max per sampler; where the groups stand too close, some names are left out)
 - Response Time Scatter Plot (one point per sampler per time bucket, at that bucket's mean response time)
 - Response Time Heatmap (response time distribution over time — see below)
 
@@ -477,8 +477,8 @@ The Errors tab provides four views:
    - Pie/donut chart by HTTP status code (fixed color per code: 500=red, 401=blue, etc.), each
      slice labelled with its error class (`500 · HTTP`)
    - Bar chart by sampler (uses sampler palette colors). It makes room for the first names, up to 40 % of its width:
-     in a phone's window a long first name is still cut at the edge, and some names are left out. Pointing at a bar
-     shows the whole name
+     in a phone's window a long first name is still cut at the edge. Where the bars stand too close (a phone's window,
+     or more than about 30 requests), some names are left out. Pointing at a bar shows the whole name
 2. **Error Timeline** — scatter plot showing individual error occurrences over time, colored by
    sampler. The report keeps the details of the first 500 failed samples; past that the timeline
    plots those 500 and says so under the chart, with the time of the last one plotted

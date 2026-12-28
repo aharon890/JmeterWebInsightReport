@@ -279,7 +279,7 @@ public final class BuildReport {
                     continue;
                 }
                 if (i + 1 >= args.length) {
-                    throw new IllegalArgumentException("--" + key + " needs a value");
+                    throw new IllegalArgumentException(ConsoleText.withoutValue(a) + " needs a value");
                 }
                 String value = args[++i];
                 if (!"property".equals(key)) {
@@ -302,13 +302,13 @@ public final class BuildReport {
                     case "property": {
                         int eq = value.indexOf('=');
                         if (eq <= 0) {
-                            throw new IllegalArgumentException("--property takes key=value, not " + value);
+                            throw new IllegalArgumentException("--property takes key=value, and its word has no name before an =");
                         }
                         o.properties.put(value.substring(0, eq).trim(), value.substring(eq + 1));
                         break;
                     }
                     default:
-                        throw new IllegalArgumentException("unknown option --" + key);
+                        throw new IllegalArgumentException("unknown option " + ConsoleText.withoutValue(a));
                 }
             }
             boolean k6 = o.from != null || o.k6Results != null;

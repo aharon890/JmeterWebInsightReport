@@ -1585,6 +1585,22 @@ class WirCollectTest {
         }
     }
 
+    /** F-869: an option and a value in one word. A word that has no such option is cut where the value begins. */
+    @Test
+    void anUnknownOptionIsNamedWithoutTheValueInItsWord() {
+        String[][] typed = {
+                {"--prometheus-token-env ...", "--prometheus-token-env Bearer eyMADEUP.aaa"},
+                {"--prometheus-token-env:...", "--prometheus-token-env:eyMADEUP.aaa"},
+                {"--prometheus-token", "--prometheus-token=eyMADEUP.aaa"},
+        };
+        for (String[] line : typed) {
+            Streams s = new Streams();
+            assertEquals(1, WirCollect.run(new String[] {line[1]}, s.outStream(), s.errStream(), Collections.<String, String>emptyMap()));
+            assertFalse((s.out() + s.err()).contains("MADEUP"), "the token stands on the console: " + s.err());
+            assertTrue(s.err().startsWith("wir-collect: unknown option " + line[0] + System.lineSeparator()), s.err());
+        }
+    }
+
     @Test
     void aClockOffsetIsASignedDurationAndReachesTheSource() {
         assertEquals(Long.valueOf(-30_000L), WirCollect.clockOffsetMillis("-30s"));

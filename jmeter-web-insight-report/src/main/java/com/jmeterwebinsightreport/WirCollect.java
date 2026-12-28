@@ -1167,7 +1167,7 @@ public final class WirCollect {
                 key = key.substring(0, eq);
             }
             if (!OPTIONS.contains(key)) {
-                throw new IllegalArgumentException("unknown option --" + key);
+                throw new IllegalArgumentException("unknown option " + ConsoleText.withoutValue("--" + key));
             }
             if (opts.containsKey(key)) {
                 throw new IllegalArgumentException("--" + key + " given twice");
