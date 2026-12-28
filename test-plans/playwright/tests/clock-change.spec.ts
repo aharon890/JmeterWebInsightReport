@@ -93,7 +93,8 @@ async function tooltipDiffs(page: Page, file: string): Promise<string[]> {
         const shown = await page.evaluate(({ id, at }) => {
           const inst = (window as any).echarts.getInstanceByDom(document.getElementById(id)!);
           const series = inst.getOption().series;
-          const has = (p: any) => Array.isArray(p) && p[0] === at && p[1] != null;
+          // a point with no neighbour is { value, symbol }, for its dot (F-195)
+          const has = (point: any) => { const p = point && point.value ? point.value : point; return Array.isArray(p) && p[0] === at && p[1] != null; };
           const s = series.findIndex((x: any) => Array.isArray(x.data) && x.data.some(has));
           if (s < 0) return false;
           inst.dispatchAction({ type: 'showTip', seriesIndex: s, dataIndex: series[s].data.findIndex(has) });

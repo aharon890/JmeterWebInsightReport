@@ -641,7 +641,7 @@ async function checkTooltips(page, readCharts, expectedValues, granularity, tool
         const inst = window.echarts.getInstanceByDom(el);
         el.scrollIntoView({ block: 'center' });
         const data = inst.getOption().series[si].data;
-        const at = j => { const p = data[j]; if (!p || p[1] == null) return null; const q = inst.convertToPixel({ seriesIndex: si }, [p[0], p[1]]); return q && Number.isFinite(q[0]) ? q : null; };
+        const at = j => { const p = data[j] && data[j].value ? data[j].value : data[j]; if (!p || p[1] == null) return null; const q = inst.convertToPixel({ seriesIndex: si }, [p[0], p[1]]); return q && Number.isFinite(q[0]) ? q : null; };
         const p = at(k);
         if (!p) return null;
         const neighbours = [at(k - 1), at(k + 1)].filter(Boolean).map(q => Math.abs(q[0] - p[0]));

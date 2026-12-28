@@ -35,6 +35,9 @@ As JMeter's own HTML report, the page reads the same in every browser:
 ## Interactive Charts (Apache ECharts)
 
 The time-series charts support:
+- **A dot where a line has nothing to join** — a request with no sample in the seconds on either side of a point is drawn as
+  a dot, as JMeter's charts draw it. A chart with more than 10,000 such points has no dots: choose a wider Granularity,
+  which joins them
 - **Hover tooltips** — exact values at any data point; a series with no value at that time is left out. The box stays inside
   its chart; a list too long for it scrolls: move the mouse into the box and turn the wheel
 - **Zoom** — mouse wheel over the chart to zoom into a time range

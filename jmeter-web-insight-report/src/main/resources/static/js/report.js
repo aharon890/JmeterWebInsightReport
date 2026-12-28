@@ -768,6 +768,7 @@ function createChart(el) {
     var setOption = chart.setOption;
     chart.setOption = function (option) {
         withPlainTooltips(option);
+        withLonePoints(option);
         if (option && typeof option === 'object' && option.useUTC === undefined) option.useUTC = true;
         var result = setOption.apply(chart, arguments);
         installReportClockLabel(chart);
@@ -5066,10 +5067,37 @@ var DETAIL_CHART_RENDERERS = {
  * empty response time and timing parts chart. A stretch of joined points stays a plain line.
  */
 function markLonePoints(points) {
-    var has = function (i) { return i >= 0 && i < points.length && points[i] && points[i][1] != null; };
     return points.map(function (p, i) {
-        return has(i) && !has(i - 1) && !has(i + 1) ? { value: p, symbol: 'circle', symbolSize: 5 } : p;
+        return isLonePoint(points, i) ? { value: p, symbol: 'circle', symbolSize: 5 } : p;
     });
+}
+
+function isLonePoint(points, i) {
+    var has = function (j) { return !!points[j] && points[j][1] != null; };
+    return has(i) && !has(i - 1) && !has(i + 1);
+}
+
+/* A dot is an element of its own, about 10 microseconds at every redraw: 48,000 (20 requests for 2 hours at 1 s) made a
+   zoom six times slower. */
+var LONE_POINTS_PER_CHART = 10000;
+
+/**
+ * The dots of every chart that draws lines with no symbol. At 1 s a request seen less often than every second had no line
+ * and no dot on the Summary and Timeline charts: they were empty, over an axis scaled to it (F-195). A chart
+ * with more of them than it can redraw quickly has none: a wider Granularity joins them to lines.
+ */
+function withLonePoints(option) {
+    var series = option && option.series;
+    if (!Array.isArray(series)) return option;
+    var plain = series.filter(function (s) { return s && s.type === 'line' && s.symbol === 'none' && Array.isArray(s.data); });
+    var lone = plain.map(function (s) {
+        var count = 0;
+        for (var i = 0; i < s.data.length; i++) if (isLonePoint(s.data, i)) count++;
+        return count;
+    });
+    if (lone.reduce(function (a, b) { return a + b; }, 0) > LONE_POINTS_PER_CHART) return option;
+    plain.forEach(function (s, i) { if (lone[i]) s.data = markLonePoints(s.data); });
+    return option;
 }
 
 /* A detail chart's tooltip: its values are times unless its entry names their unit. */
