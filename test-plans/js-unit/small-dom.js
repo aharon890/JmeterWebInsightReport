@@ -223,12 +223,12 @@ function makeDocument(options) {
 
     function parse(html) {
         const root = new Node0(), open = [root];
-        const token = /<!--[\s\S]*?-->|<!doctype[^>]*>|<\/([a-z][\w-]*)\s*>|<([a-z][\w-]*)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*\/?>|[^<]+|</gi;
+        const token = /<!--[\s\S]*?-->|<!doctype[^>]*>|<\/([a-z][\w-]*)\s*>|<([a-z][\w-]*)((?:\s+[^\s"'=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>|[^<]+|</gi;
         for (let m; (m = token.exec(html));) {
             const top = open[open.length - 1];
             if (m[1]) { const at = open.map((e) => e.localName).lastIndexOf(m[1].toLowerCase()); if (at > 0) open.length = at; } else if (m[2]) {
                 const e = new Element(m[2].toLowerCase());
-                for (const a of m[3].matchAll(/([^\s=>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) e.setAttribute(a[1], decode(a[2] ?? a[3] ?? a[4] ?? ''));
+                for (const a of m[3].matchAll(/([^\s"'=>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g)) e.setAttribute(a[1], decode(a[2] ?? a[3] ?? a[4] ?? ''));
                 top.appendChild(e);
                 if (/^(script|style)$/.test(e.localName)) {   // its text is no HTML
                     const end = token.lastIndex + html.slice(token.lastIndex).search(new RegExp('</' + e.localName + '[\\s/>]', 'i'));

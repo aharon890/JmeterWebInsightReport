@@ -56,7 +56,7 @@ test('F-742: every chart\'s box is kept inside its chart, the charts of a row an
 
 test('F-742: a Server chart\'s box, which hangs on the page, is no higher than its chart lets the others be', () => {
     const css = read('css/report.css');
-    const px = (rule) => Number((new RegExp('(?:^|\\n)' + rule.replace(/[.>]/g, '\\$&') + '\\s*\\{[^}]*height:\\s*(\\d+)px').exec(css) || [])[1]);
+    const px = (rule) => Number((new RegExp('(?:^|\\n)' + rule.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{[^}]*height:\\s*(\\d+)px').exec(css) || [])[1]);
     for (const chart of ['.wir-server-chart', '.wir-instance-chart']) {
         assert.ok(px('body > .wir-hover-box') <= px(chart) - 16, 'the box may be ' + px('body > .wir-hover-box') + ' px high, ' + chart + ' is ' + px(chart));
     }
