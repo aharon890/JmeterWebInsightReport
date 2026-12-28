@@ -149,10 +149,12 @@ jmeter -g run/results.jtl -o run/report -q run/run.properties
 - Open the report: double-click it, `start run\report\web-insight-report.html` (Windows),
   `open run/report/web-insight-report.html` (macOS), `xdg-open …` (Linux).
 
-**Exit codes on Windows.** `jmeter.bat` returns 0 even when the run failed. When a script must gate on
-the exit code (a client FAIL under `failonassert`, a configuration error), call JMeter as
-`java -jar <jmeter>/bin/ApacheJMeter.jar -g …` — the same text on every OS, with the real exit code —
-or gate on the JSON.
+**Exit codes on Windows.** PowerShell gets 0 from `jmeter.bat` (and so from `jmeter`) even when JMeter ended
+with 1. A cmd script sees the 1 only when it starts it with `call` and checks `errorlevel` right after. After a
+failure `jmeter.bat` also waits for a key (`Press any key to continue`), so a build can hang there. When a script
+must gate on the exit code (a client FAIL under `failonassert`, a configuration error), call JMeter as
+`java -jar <jmeter>/bin/ApacheJMeter.jar -g …` — the same text on every OS, with the real exit code and no
+wait — or gate on the JSON.
 
 **A run of another load tool (k6, run data).** The same server data, the same Server tab: the collector takes the
 run's window, identity and test name from its run data (`wir-collect --run-data run-data.jsonl.gz`) or from k6's own

@@ -96,6 +96,11 @@
       "k6": "The Apdex also counts the requests inside a group: {samples} samples.",
       "other": "The Apdex also counts the requests inside a transaction or another request: {samples} samples."
     },
+    "transactionsNote": {
+      "jmeter": "For {count} of its transactions and requests the results file does not show whether the samples after them ran inside them (Generate parent sample, or a \"Home-0\" right after \"Home\"), so Total Samples, the error rate and the run id can differ from the listener's report of the run, which knows it.",
+      "k6": "For {count} of its groups the data does not show whether the samples after them ran inside them, so the totals can be too low or too high.",
+      "other": "For {count} of its transactions the data does not show whether the samples after them ran inside them, so the totals can be too low or too high."
+    },
     "enginesNote": {
       "jmeter": "The samples look like those of several JMeter engines that the data does not tell apart, so their threads cannot be added up: no max threads and no active threads line, and an assert on maxThreads is not judged. Save the Hostname column (jmeter.save.saveservice.hostname=true) to tell the computers apart, or use the listener's report, which knows the engines.",
       "k6": "The samples look like those of several engines that the data does not tell apart, so their VUs cannot be added up: no max VUs and no active VUs line, and an assert on maxThreads is not judged.",
@@ -275,6 +280,11 @@
       "jmeter": "Connection time: {includes}'s times include opening a connection and {excludes}'s do not, so a request that opens one (often the first of each session) reads lower under {excludes}.",
       "k6": "Connection time: {includes}'s times include opening a connection and {excludes}'s do not, so a request that opens one (often the first of each session) reads lower under {excludes}.",
       "other": "Connection time: {includes}'s times include opening a connection and {excludes}'s do not, so a request that opens one (often the first of each session) reads lower under {excludes}."
+    },
+    "baselineTransactionsNote": {
+      "jmeter": "For {count} of the baseline's transactions and requests its results file does not show whether the samples after them ran inside them (Generate parent sample, or a \"Home-0\" right after \"Home\"), so the baseline can have too many samples or too few, and a difference to this run can come from that.",
+      "k6": "For {count} of the baseline's groups its data does not show whether the samples after them ran inside them, so the baseline can have too many samples or too few, and a difference to this run can come from that.",
+      "other": "For {count} of the baseline's transactions its data does not show whether the samples after them ran inside them, so the baseline can have too many samples or too few, and a difference to this run can come from that."
     },
     "compareOnlyInBaseline": {
       "jmeter": "only in the baseline",

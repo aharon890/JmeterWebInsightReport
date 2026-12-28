@@ -1,7 +1,7 @@
 {
   "$schema": "https://aharon890.github.io/JmeterWebInsightReport/schema/report-annotations.schema.json",
   "version": "1.0",
-  "testNotes": "## Example report\n\nThis is the report checked into `reportExample/`. It is made by\n`./scripts/refresh-report-example.sh`, and the page's footer names the version that\nwrote it.\n\nThe asserts below are deliberately **ordinary** — the kind of thing a real plan\ndeclares. That is the point of an example: the numbers are plausible and the tab\nlooks like it would on your own run.\n\nThe **Server** tab shows the three documented steps end to end: this run, then\n`wir-collect` over its window, then `jmeter -g -o` judging the server asserts. Its\nserver data is **demo data**: the script generates it from this run's load, so the\nshapes follow the run, but no server was measured.",
+  "testNotes": "## Example report\n\nThis is the report checked into `reportExample/`. It is made by\n`./scripts/refresh-report-example.sh`, with its times in UTC, and the page's\nfooter names the version that wrote it.\n\nThe asserts below are deliberately **ordinary** — the kind of thing a real plan\ndeclares. That is the point of an example: the numbers are plausible and the tab\nlooks like it would on your own run.\n\nThe **Server** tab shows the three documented steps end to end: this run, then\n`wir-collect` over its window, then `jmeter -g -o` judging the server asserts. Its\nserver data is **demo data**: the script generates it from this run's load, so the\nshapes follow the run, but no server was measured.",
   "_comment": [
     "Every rule here targets `match: \"*\"` rather than a sampler by name.",
     "That is deliberate: it decouples this file from the test plan, so changing",

@@ -1,0 +1,31 @@
+timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,bytes,sentBytes,grpThreads,allThreads,URL,Latency,IdleTime,Connect
+1797963767635,79,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,882,1454,2,2,null,0,0,2
+1797963767714,27,Browse list,200,OK,Shoppers 1-1,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,26,0,0
+1797963767741,36,Browse item (redirect followed),200,OK,Shoppers 1-1,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,20,0,0
+1797963767714,63,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,633,458,2,2,null,46,1,0
+1797963767778,15,GET stock (503 every third),200,OK,Shoppers 1-1,text,true,,199,154,2,2,http://127.0.0.1:45000/stock?status=200%20OK,15,0,1
+1797963767825,77,GET home,200,OK,Shoppers 1-2,text,true,,182,137,2,2,http://127.0.0.1:45000/home,77,0,1
+1797963767903,30,POST search,200,OK,Shoppers 1-2,text,true,,503,458,2,2,http://127.0.0.1:45000/search,30,0,1
+1797963767934,36,GET old link (redirect followed),200,OK,Shoppers 1-2,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,18,0,1
+1797963767948,33,GET home,200,OK,Shoppers 1-1,text,true,,182,137,2,2,http://127.0.0.1:45000/home,33,0,1
+1797963767971,18,GET old link (redirect automatic),200,OK,Shoppers 1-2,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,18,0,2
+1797963767981,22,POST search,200,OK,Shoppers 1-1,text,true,,759,714,2,2,http://127.0.0.1:45000/search,22,0,1
+1797963768004,33,GET old link (redirect followed),200,OK,Shoppers 1-1,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,16,0,0
+1797963767990,61,POST product page (embedded resources),200,"Embedded resource download error:http://127.0.0.1:45000/res/app.js?status=404%20Not%20Found code:404 message:Not Found, ",Shoppers 1-2,text,false,,1348,2005,2,2,http://127.0.0.1:45000/product,36,0,1
+1797963768038,18,GET old link (redirect automatic),200,OK,Shoppers 1-1,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,18,0,2
+1797963768056,37,POST product page (embedded resources),200,OK,Shoppers 1-1,text,true,,844,2010,2,2,http://127.0.0.1:45000/product,33,0,1
+1797963768052,72,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,882,1454,2,2,null,0,0,2
+1797963768123,27,Browse list,200,OK,Shoppers 1-2,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,26,0,1
+1797963768093,73,Checkout,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,882,1454,2,2,null,0,0,1
+1797963768150,31,Browse item (redirect followed),200,OK,Shoppers 1-2,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,12,0,1
+1797963768123,58,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-2,,true,,633,458,2,2,null,38,0,2
+1797963768181,12,GET stock (503 every third),200,OK,Shoppers 1-2,text,true,,199,154,2,2,http://127.0.0.1:45000/stock?status=200%20OK,12,0,1
+1797963768167,26,Browse list,200,OK,Shoppers 1-1,text,true,,189,144,2,2,http://127.0.0.1:45000/browse/list,26,0,0
+1797963768193,35,Browse item (redirect followed),200,OK,Shoppers 1-1,text,true,,444,314,2,2,http://127.0.0.1:45000/browse/item,19,0,1
+1797963768166,61,Browse,200,"Number of samples in transaction : 2, number of failing samples : 0",Shoppers 1-1,,true,,633,458,2,2,null,45,1,1
+1797963768228,15,GET stock (503 every third),503,Service Unavailable,Shoppers 1-1,text,false,,235,173,2,2,http://127.0.0.1:45000/stock?status=503%20Service%20Unavailable,15,0,1
+1797963768353,32,GET home,200,OK,Shoppers 1-2,text,true,,182,137,2,2,http://127.0.0.1:45000/home,32,0,1
+1797963768386,29,POST search,200,OK,Shoppers 1-2,text,true,,759,714,2,2,http://127.0.0.1:45000/search,29,0,1
+1797963768416,34,GET old link (redirect followed),200,OK,Shoppers 1-2,text,true,,428,301,2,2,http://127.0.0.1:45000/new-link,17,0,0
+1797963768400,63,GET home,200,OK,Shoppers 1-1,text,true,,182,137,2,2,http://127.0.0.1:45000/home,63,0,1
+1797963768450,18,GET old link (redirect automatic),200,OK,Shoppers 1-2,text,true,,191,146,2,2,http://127.0.0.1:45000/new-link-auto,18,0,2

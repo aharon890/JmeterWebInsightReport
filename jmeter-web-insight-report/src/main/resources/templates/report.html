@@ -264,6 +264,9 @@
                      report.js puts the same sentence on the Σ Total row's Apdex -->
                 <p class="wir-window-note wir-population-note" id="apdexCountNote" th:if="${apdexCountNote != null}"
                    th:text="${apdexCountNote}">The Apdex also counts the requests inside a transaction.</p>
+                <!-- A results file does not name a sample's transaction, and some can be read either way (TransactionKinds) -->
+                <p class="wir-window-note wir-population-note" id="transactionsNote" th:if="${transactionsNote != null}"
+                   th:text="${transactionsNote}">The results file does not show whether some samples ran inside a transaction.</p>
                 <!-- The threads of several engines are added up, and here they could not be: no number, rather than one engine's -->
                 <p class="wir-window-note wir-population-note" id="enginesNote"
                    th:if="${metadata != null and !metadata.totalThreadsKnown}" th:text="${words['enginesNote']}">
@@ -782,6 +785,9 @@
                         </tbody>
                     </table>
                 </div>
+                <!-- As the note under the summary, of the baseline's results file (TransactionKinds) -->
+                <p class="wir-window-note wir-population-note" id="baselineTransactionsNote" th:if="${baselineTransactionsNote != null}"
+                   th:text="${baselineTransactionsNote}">The baseline's results file does not show whether some samples ran inside a transaction.</p>
                 <!-- A pair of two tools: how the two tools time a request (spec 004) -->
                 <div class="cmp-notes" id="comparisonNotes" style="display:none;"></div>
             </section>

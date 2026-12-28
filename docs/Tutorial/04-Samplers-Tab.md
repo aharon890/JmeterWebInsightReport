@@ -246,7 +246,8 @@ The hierarchy comes from the result tree the listener receives, never from sampl
 sample's sub-results are its children — a Transaction Controller's parent sample, and also embedded
 resources and redirect hops. Only a parent that came from a Transaction Controller gets the ▶ icon.
 A report generated from a JTL with `jmeter -g` rebuilds that tree from the file, so both reports count
-the same totals. A transaction's row is written first and its requests right after it, on its thread.
+the same totals. The row of a transaction with **Generate parent sample** is written first and its requests right after
+it, on its thread. Where a file does not show which transactions had it, a note under the summary says for how many.
 Embedded resources and redirect hops come right after their request, named after it (`Login-0`,
 `Login-1`), with times inside the request's own. JMeter leaves those names out when
 `subresults.disable_renaming=true` is set; `-g` then lists each as a sampler of its own and counts it.

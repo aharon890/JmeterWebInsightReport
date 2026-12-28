@@ -1951,6 +1951,20 @@ report_local_path() {
     return 1
 }
 
+# report_time_zone <report.html>
+#
+# The time zone the page names as its own (chartData's reportTimeZone), on stdout; status 1 when it
+# names none. A page is written in the zone of the machine that built it and names that zone, often by a
+# city. A published page must not say where its maker is, so refresh-report-example.sh runs JMeter in
+# UTC and refuses a page that names another zone.
+report_time_zone() {
+    local zone
+    [[ -f "$1" ]] || return 1
+    zone="$(grep -m 1 -oE 'reportTimeZone\\?":\\?"[A-Za-z0-9_+/\\-]+' "$1" | sed -e 's/.*"//' -e 's/\\//g')"
+    [[ -n "$zone" ]] || return 1
+    printf '%s\n' "$zone"
+}
+
 # ---- result tracking --------------------------------------------------------
 PASS=0
 FAIL=0
@@ -2397,6 +2411,30 @@ selftest_report_gate_verdict() {
         fail=1
     fi
 
+    # The zone a page names (report_time_zone), as the inline payload escapes it, as a sidecar would
+    # write it, and a page that names none.
+    local want
+    for want in 'UTC' 'America\/New_York' 'Etc\/GMT+5'; do
+        printf '<script>var chartData = "{\\"a\\":1,\\"reportTimeZone\\":\\"%s\\",\\"b\\":2}";</script>\n' "$want" > "$page"
+        want="${want//\\/}"
+        out="$(report_time_zone "$page")" || out="(none)"
+        if [[ "$out" != "$want" ]]; then
+            echo "[SELFTEST] report_time_zone read '$out' from a page that names $want" >&2
+            fail=1
+        fi
+    done
+    printf '{"reportTimeZone":"America/New_York"}\n' > "$page"
+    out="$(report_time_zone "$page")" || out="(none)"
+    if [[ "$out" != "America/New_York" ]]; then
+        echo "[SELFTEST] report_time_zone read '$out' from a plain JSON that names America/New_York" >&2
+        fail=1
+    fi
+    printf '<script>var z = chartData.reportTimeZone;</script>\n' > "$page"
+    if out="$(report_time_zone "$page")"; then
+        echo "[SELFTEST] report_time_zone found '$out' in a page naming no zone" >&2
+        fail=1
+    fi
+
     # And the example script reads every verdict through these, not through a grep of the page or
     # a check of its own nothing tests.
     local example="$PROJECT_DIR/scripts/refresh-report-example.sh"
@@ -2411,9 +2449,13 @@ selftest_report_gate_verdict() {
              "report_server_verdicts and report_local_path (or judges something inline with node -e)" >&2
         fail=1
     fi
+    if ! grep -q 'report_time_zone "\$HTML"' "$example"; then
+        echo "[SELFTEST] refresh-report-example.sh does not check through report_time_zone that its page is in UTC" >&2
+        fail=1
+    fi
     rm -rf "$tmp"
     [[ $fail -eq 0 ]] || return 1
-    echo "[SELFTEST] the example's verdicts are the run's JSON, not the first ASSERTS on the page, and it names no local path"
+    echo "[SELFTEST] the example's verdicts are the run's JSON, not the first ASSERTS on the page, and it names no local path and no local time zone"
 }
 
 # A fixture regeneration that wrote no report must leave nothing behind that a reader could call

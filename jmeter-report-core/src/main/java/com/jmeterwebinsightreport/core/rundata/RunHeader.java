@@ -34,6 +34,11 @@ public final class RunHeader {
      * computer that started the run.
      */
     public boolean enginesKnown;
+    /**
+     * Since format 1.2: for how many transactions and requests the results file this was read from does not show whether the
+     * samples after them ran inside them. The samples here are one of the readings.
+     */
+    public int transactionsNotKnown;
 
     public RunHeader() {
     }

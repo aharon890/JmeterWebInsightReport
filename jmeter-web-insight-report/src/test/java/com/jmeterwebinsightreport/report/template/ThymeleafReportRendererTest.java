@@ -424,6 +424,15 @@ class ThymeleafReportRendererTest {
         assertTrue(payload.contains("\"activeThreads\":[null,null,null]"), "and there is no line");
     }
 
+    /** F-844, F-845: a results file that can be read two ways. The totals are one of them, and the page says so. */
+    @Test
+    void transactionsThatCanBeReadTwoWaysHaveANote() throws Exception {
+        ReportData data = createReportDataWithSamplers();
+        assertFalse(renderWithData(data).contains("id=\"transactionsNote\""), "the note is for such a file alone");
+        data.getMetadata().setTransactionsNotKnown(1200);
+        assertTrue(renderWithData(data).contains("id=\"transactionsNote\">For 1200 of its transactions and requests the results file does not show"));
+    }
+
     /** F-290: several computers whose samples do not show that they ran together. There is a number, and the page says which. */
     @Test
     void computersNotShownToRunTogetherHaveANote() throws Exception {
