@@ -1,0 +1,17 @@
+{
+  "_comment": [
+    "G38: one id written on two server asserts, both judged and both PASS, over the goldens' committed payload",
+    "(server-metrics.json: 'up' is 1..50). The id names one JUnit testcase for two asserts, so it is an ERROR",
+    "finding (Tutorial 16): serverStatus reads PASS, the DEFAULT jq line says yes, the STRICT one no.",
+    "made with love for performance testing"
+  ],
+  "serverMetrics": {
+    "components": {
+      "db": { "type": "custom", "description": "DB" }
+    },
+    "asserts": [
+      { "id": "up", "component": "db", "query": "up", "reduce": { "kind": "max" }, "fail": { "gt": 1000 } },
+      { "id": "up", "component": "db", "query": "up", "reduce": { "kind": "min" }, "fail": { "gt": 1000 } }
+    ]
+  }
+}

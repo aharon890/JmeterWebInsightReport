@@ -4,7 +4,7 @@
  * lifecycle (harness.loadReportPage) and read back from WIR.document.text(), the Download's text.
  *
  * Two defects of the same lookup (review:C, M7d X):
- *  - two id-less rules that derive ONE id (Java flags that as a duplicate) both resolved to the LAST
+ *  - two rules of ONE id (then two without an id could share a derived one too) both resolved to the LAST
  *    entry carrying it, so the first rule's Save wrote the second rule's unknown keys over its own;
  *  - every lookup re-parsed every id-less entry, and a draft count writes every rule twice — about
  *    0.13 s per count at 300 id-less rules, on every render.
@@ -28,11 +28,12 @@ const test = (name, fn) => tests.push({ name, fn });
 
 /** A Java payload rule ships what the evaluator uses: no unknown keys, no declared target, no band
     it could not read — the page takes those from the document at load (withDeclaredKeys,
-    withDeclaredBands), so a test that let ruleFromJson's carry ride the payload proves nothing. */
+    withDeclaredBands, withAutomaticNames), so a test that let ruleFromJson's carry ride the payload proves nothing. */
 function asShipped(rule) {
     delete rule.unreadable;
     delete rule.extra;
     delete rule.declaredTarget;
+    delete rule.automatic;
     return rule;
 }
 
@@ -42,13 +43,25 @@ function page(entries) {
     return loadReportPage({
         runId: 'write-back',
         annotationsDocument: doc,
-        assertions: entries.map((r, i) => asShipped(A0._ruleFromJson(r, i))),
+        assertions: A0._rulesFromJson(entries).map(asShipped),
         samplers: [{ name: 'A', count: 10, p95: 5 }],
         overall: { totalSamples: 10 }
     });
 }
 
-test('two id-less rules that derive one id each keep their own entry on a Save', () => {
+test('a written id that reads like a place is an id: the rule keeps its own target and keys', () => {
+    // Such an id stood in files that an older report's Download wrote (F-881). It was taken for a place, and the rule
+    // got the target of the rule at that place, with no change shown.
+    const file = [
+        { id: 'assertions[1]', target: { nothing: 1 }, metric: 'p95', fail: { gt: 1 }, team: 'first' },
+        { id: 'pay', target: { sampler: 'A' }, metric: 'p95', fail: { gt: 2 }, team: 'second' }
+    ];
+    const WIR = page(file);
+    assert.deepStrictEqual(JSON.parse(WIR.document.text()).assertions, file);
+    assert.strictEqual(WIR.document.count(), 0);
+});
+
+test('two id-less rules on one sampler and metric each keep their own entry on a Save', () => {
     const WIR = page([
         { target: { sampler: 'A' }, metric: 'p95', fail: { gt: 1 }, team: 'first' },
         { target: { sampler: 'A' }, metric: 'p95', fail: { gt: 2 }, team: 'second' }

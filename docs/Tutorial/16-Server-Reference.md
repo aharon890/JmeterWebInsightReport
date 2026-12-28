@@ -1079,7 +1079,7 @@ no declared environment is a configuration error.
 
 | Key | | Default |
 |---|---|---|
-| `id` | Names the JUnit testcase and every message | derived from the component and the metric or query |
+| `id` | Unique. Names the JUnit testcase and every message | [a name of its own](#an-assert-without-an-id) from the component and the metric or query |
 | `description` | Free text | — |
 | `enabled` | `false` parks it: `DISABLED`, never judged. A custom `query` is not collected; a catalogue `metric` still is, as every metric of the component is, for the picker | `true` |
 | `component` | A declared component id | required |
@@ -1094,6 +1094,20 @@ no declared environment is a configuration error.
 | `requiresLoad` | The load the assert is judged under: `{"target": {…}, "metric": "throughput", "gte": …}` (or `"gt"`), a target as a client rule writes it and a positive number of requests a second; `metric` may be left out. Not reached: `LOAD_NOT_ACHIEVED` ([Advanced](13-Server-Tab.md#requiresload-judge-only-under-the-load-you-asked-for)) | the block's `requiresLoad` |
 
 `metric` and `query` together, or neither, is `INVALID_RULE`.
+
+#### An assert without an id
+
+It is named after its component and its metric, or the first 40 characters of its query: a limit on
+`connections-used-pct` of `orders-db` is `orders-db-connections-used-pct`. No two asserts of a file get the same
+name. The first one that fits the short name gets it. The next one is named after more of its query (80 characters),
+and when that is taken too a number follows the short name: `orders-db-connections-used-pct-2`. A name you wrote
+yourself always stays with its assert. The page and the run use the same names, and the page doesn't write one into
+your file, except on a copy (**Duplicate**). Such a name can move to another assert when you add, remove or reorder
+asserts, so give an assert an `id` when a pipeline looks for it by name.
+
+An `id` written on two asserts is an ERROR finding: the CI/CD JSON, JUnit and every finding would name them alike.
+Both are still judged and the exit code does not change; the [STRICT line](11-Export-Integration.md) refuses it.
+A client rule and a server assert may share an `id`: JUnit and the JSON keep the two sides apart.
 
 A band takes **one** operator. `outside`, `min` and `max` are not operators: a corridor is two server
 asserts, or two bands in opposite directions, so each says which end was missed. `sustainedFor` must

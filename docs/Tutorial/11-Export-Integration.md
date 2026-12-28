@@ -34,9 +34,10 @@ change the file, and the report's file name.
 
 ## Chart PNG/SVG Export
 
-Two buttons in a chart's toolbox (top-right corner) save it as a picture. Point at one to read its name:
-- **Save as PNG** (an arrow pointing down into a tray) — raster image, good for documents
-- **Save as SVG** (a square with an arrow leaving its top-right corner) — vector image, good for scaling/printing
+Two buttons on a chart's card, beside **Fullscreen**, save it as a picture. Each saves the chart of that card, and that
+chart alone, as it is zoomed and with the lines it shows:
+- **Save PNG** — raster image at twice the chart's size on screen, good for documents
+- **Save SVG** — vector image, good for scaling/printing
 
 | Tab | Charts with the two buttons | Charts without them |
 |-----|-----------------------------|---------------------|
@@ -308,7 +309,8 @@ far as the JSON can show it:**
   build, and so does the `(no gate)` entry, so asserts that named no declared component are counted;
 - any **ERROR finding** — which is how the two configuration errors that leave no gate to count
   reach the JSON: an annotations file that could not be read (finding `annotations`), and a refused
-  payload that a server assert needed (finding `serverMetrics.payload`).
+  payload that a server assert needed (finding `serverMetrics.payload`). An `id` written on two rules, or on
+  two server asserts, is an ERROR finding too, and STRICT is the only line that refuses it.
 
 STRICT is meant for `failonerror=false`. What it cannot see is an artifact that failed to be
 written, which the exit code reports and no JSON can.

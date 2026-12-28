@@ -35,23 +35,39 @@ As JMeter's own HTML report, the page reads the same in every browser:
 ## Interactive Charts (Apache ECharts)
 
 The time-series charts support:
-- **Hover tooltips** — exact values at any data point; a series with no value at that time is left out
+- **A dot where a line has nothing to join** — a request with no sample in the seconds on either side of a point is drawn as
+  a dot, as JMeter's charts draw it. A chart with more than 10,000 such points has no dots: choose a wider Granularity,
+  which joins them
+- **Hover tooltips** — exact values at any data point; a series with no value at that time is left out. The box stays inside
+  its chart; a list too long for it scrolls with Shift and the mouse wheel, and says so
 - **Zoom** — mouse wheel over the chart to zoom into a time range
 - **Pan** — click-drag a zoomed chart to scroll the view without losing zoom level
 - **Time range slider** — draggable slider at the bottom of each chart, except the charts of an opened Samplers or
   Server row. A Samplers row's time charts zoom with the wheel, pan by dragging and follow a zoom made on another
   chart; the Time Range's Reset takes them back to the whole run
+- **One time range for every chart** — a chart drawn after a zoom opens at the same part of the run: a Samplers row, a tab
+  opened for the first time, and every chart after a change in the filter bar or of the theme. Above a Granularity of 1 s
+  the chart you turn yourself shows exactly what you turned it to. The others the Granularity applies to, and the Time Range,
+  show the whole windows around the part, so they can begin or end a window or two away from it; a part inside the run's
+  last window is shown with the window before it, since one point draws no line. Back at 1 s it is the part you zoomed to.
+  If you zoomed on one chart and then on another, it can begin and end up to two windows inside what the second one showed
 - **Legend toggle** — click legend items to show/hide individual series
-- **Legend truncation** — sampler names longer than 30 characters are cut to 27 and an ellipsis in chart legends; hover tooltip shows full name
+- **Legend truncation** — sampler names longer than 30 characters are cut to 27 and an ellipsis in chart legends; hover tooltip shows full name. An emoji or an accented letter at the cut is
+  left out whole
 - **Hide/show charts** — hide individual charts via "Hide" button on any tab (Timeline, Errors, Compare); "Show N Hidden Charts" restores them
-- **Drag-and-drop reorder** — drag charts by grip handle to rearrange them on the Timeline, Errors and Compare tabs; the layout of each tab is [remembered for this report](#what-a-browser-remembers)
-- **Cross-chart synchronization** — hover/zoom one chart, all others follow via echarts.connect()
-- **Timer/Clock toggle** — switch between wall-clock time (14:30:50) and elapsed timer (1:20:15) on all timeline charts. Adaptive precision: seconds shown when zoomed in, hidden for long tests. Time Range selector always shows full date+time.
+- **Drag-and-drop reorder** — drag charts by grip handle to rearrange them on the Timeline, Errors and Compare tabs, or press the up and down keys on the handle; the layout of each tab is [remembered for this report](#what-a-browser-remembers)
+- **Cross-chart synchronization** — zoom one chart over time, and every other chart over time follows. Hover a line chart or
+  the Response Codes bars, and the others of them show the same time; the heatmap, the scatter chart and the Error Timeline
+  show a box only for the item under the mouse. The Percentiles Comparison and the Errors tab's Error Breakdown have no time
+  axis: they stay as they are, and the comparison's own slider moves that chart alone
+- **Keys on every chart** — Tab to a chart, then the arrows for its values and its legend, + and - for the zoom; what the
+  hover box shows is read out by a screen reader ([the keys](Tutorial/03-Timeline-Tab.md#with-the-keyboard))
+- **Timer/Clock toggle** — switch between wall-clock time (14:30:50) and elapsed timer (1:20:15) on every chart with a time axis, the heatmap included. Adaptive precision: seconds shown when zoomed in, hidden for long tests. Time Range selector always shows full date+time.
 - **Smart Y-axis units** — response time axes auto-adapt: ms for fast responses, sec/min/hr for slow ones. Unit determined by the max value in the chart. Tooltips also show human-readable durations (e.g., `5m 50s` instead of `350000 ms`).
-- **PNG export** — the download arrow in the toolbox (top-right) of the Summary chart, the Timeline's charts, the Error
-  Timeline and the Compare tab's charts. The Error Breakdown charts and the charts of an opened Samplers or Server row
-  have no toolbox ([which charts have it](Tutorial/11-Export-Integration.md#chart-pngsvg-export))
-- **SVG export** — the button next to PNG, for vector graphics
+- **PNG export** — **Save PNG** on the card of the Summary chart, the Timeline's charts, the Error Timeline and the Compare
+  tab's charts saves that chart alone, at twice its size on screen. The Error Breakdown charts and the charts of an opened
+  Samplers or Server row have no such button ([which charts have it](Tutorial/11-Export-Integration.md#chart-pngsvg-export))
+- **SVG export** — **Save SVG**, the button next to it, for vector graphics
 - **CSV export** — every data table downloads the rows and columns it shows (see [Table CSV Export](#table-csv-export))
 - **Fullscreen** — expand any chart to full viewport
 - **Ramp-up marking** — semi-transparent overlay on the ramp-up period (when configured)
@@ -65,7 +81,7 @@ The time-series charts support:
 - Bytes Throughput Over Time (received/sent bytes per sampler)
 - Connect Time vs Latency vs Processing (stacked area breakdown)
 - Response Codes Over Time (stacked bars, responses per second by code: every response, successes included, of every sampler — JMeter's Codes per Second; the sampler filter does not apply, and a transaction's own result is not a response)
-- Response Time Percentiles Comparison (grouped bar: p50/p90/p95/p99/max per sampler)
+- Response Time Percentiles Comparison (grouped bar: p50/p90/p95/p99/max per sampler; where the groups stand too close, some names are left out)
 - Response Time Scatter Plot (one point per sampler per time bucket, at that bucket's mean response time)
 - Response Time Heatmap (response time distribution over time — see below)
 
@@ -276,8 +292,8 @@ Full table with columns: Sampler, # Samples, Errors, Error %, Average, Median, 9
   its requests stay under it
 - **A transaction's ▸** — opens that one transaction in the table; Expand all / Collapse all are the filter bar's
   "Show transaction details" switch
-- **Drag-and-drop column reorder** — drag column headers to rearrange; the order is remembered for this report
-- **Column resize** — drag the divider on the right edge of any column header. Double-click a divider to fit the column to its widest value. Widths are remembered for this report and are keyed to the column, so they survive a reorder or a hide/show. Once any column has been resized a "Reset Widths" button appears in the toolbar to return every column to its automatic width. Also available on the error tables and the Compare table.
+- **Drag-and-drop column reorder** — drag column headers to rearrange, or press Alt with the left and right keys on a header; the order is remembered for this report
+- **Column resize** — drag the divider on the right edge of any column header. Double-click a divider to fit the column to its widest value. With the keyboard, Alt+Shift with the left and right keys on a header. Widths are remembered for this report and are keyed to the column, so they survive a reorder or a hide/show. Once any column has been resized a "Reset Widths" button appears in the toolbar to return every column to its automatic width. Also available on the error tables and the Compare table.
 - **Row hiding** — × on a row hides it and whatever is open under it; "Show N hidden" brings it back
 - **Assert badges** — PASS/WARN/FAIL text badge next to each sampler name, the worst verdict of
   the rules judging that sampler. Click it to list every rule that judged the row, with the
@@ -476,7 +492,9 @@ The Errors tab provides four views:
 1. **Error Breakdown** — side-by-side:
    - Pie/donut chart by HTTP status code (fixed color per code: 500=red, 401=blue, etc.), each
      slice labelled with its error class (`500 · HTTP`)
-   - Bar chart by sampler (uses sampler palette colors)
+   - Bar chart by sampler (uses sampler palette colors). It makes room for the first names, up to 40 % of its width:
+     in a phone's window a long first name is still cut at the edge. Where the bars stand too close (a phone's window,
+     or more than about 30 requests), some names are left out. Pointing at a bar shows the whole name
 2. **Error Timeline** — scatter plot showing individual error occurrences over time, colored by
    sampler. The report keeps the details of the first 500 failed samples; past that the timeline
    plots those 500 and says so under the chart, with the time of the last one plotted
@@ -616,6 +634,10 @@ Full reference with the meaning and the fix for each:
 - **`NOT_JUDGED` never moves the verdict in either direction.** It cannot fail a run and cannot
   pass one. A mistyped metric name never turns the verdict to FAIL when no measured number
   exceeded anything; it is a configuration error, reported as one.
+- **Every rule has a name of its own.** A rule or server assert without an `id` is named after what it judges,
+  and never with a name another one of the file has: `api-v1-orders-p95`, then `post-api-v1-orders-p95`, then
+  `api-v1-orders-p95-2`. The page, the console, JUnit and the CI/CD JSON use the same names. An `id` written
+  twice is an ERROR finding; both rules are still judged.
 - **A broken rule is loud, and countable on its own.** The finding names it with a
   "did you mean", the JUnit `<failure>` carries the sentence, and the CI/CD JSON publishes
   `gate.notJudged.invalidRule`. Strictness is the pipeline's opt-in: the STRICT line under
@@ -1265,7 +1287,8 @@ jq -e '(.gate.failed // 0) == 0 and (.serverStatus // "PASS") != "FAIL"' web-ins
 **STRICT** — DEFAULT, and also no check the file asked for that never ran, as far as the JSON can
 show it: `INVALID_RULE` on the client gate or any server component; `SOURCE_FAILED` or
 `LOW_COVERAGE` on any server component (every one builds, so none is exempt); and any ERROR
-finding (an annotations file that could not be read, a refused payload a server assert needed).
+finding (an annotations file that could not be read, a refused payload a server assert needed, an `id`
+written on two rules or on two server asserts).
 Meant for `failonerror=false`. What it cannot see is an artifact that failed to be written — the
 exit code reports that, and no JSON can.
 

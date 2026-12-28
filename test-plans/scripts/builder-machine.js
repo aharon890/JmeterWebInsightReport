@@ -219,10 +219,12 @@ function withoutTimes(html) {
         .replace(/(reportTimeZone\\?"\s*:\s*\\?")[^"\\]*(?:\\\/[^"\\]*)*/g, '$1<zone>')
         .replace(/(reportTimeZoneOffsetMinutes\\?"\s*:\s*)-?\d+/g, '$1<offset>')
         .replace(/<td>\d\d:\d\d:\d\d\.\d{3}<\/td>/g, '<td><time></td>')
+        .replace(/(aria-label="Details of [^"]*, )\d\d:\d\d:\d\d\.\d{3}"/g, '$1<time>"')
         .replace(/(timeline-marker-time">)\d\d:\d\d:\d\d</g, '$1<time><');
 }
 const javaTimes = (html) => ({
     errors: (html.match(/<td>\d\d:\d\d:\d\d\.\d{3}<\/td>/g) || []).map((t) => t.slice(4, 12)),
+    buttons: (html.match(/aria-label="Details of [^"]*, \d\d:\d\d:\d\d\.\d{3}"/g) || []).map((t) => t.slice(-13, -5)),
     markers: (html.match(/timeline-marker-time">\d\d:\d\d:\d\d</g) || []).map((t) => t.slice(-9, -1)),
 });
 const wallAt = (instant, offsetMinutes) => new Date(instant + offsetMinutes * MINUTE).toISOString().slice(11, 19);
@@ -264,6 +266,8 @@ function zoneTimes(id, html, want) {
     return [
         { id: id + ' Errors tab times', ok: got.errors.length > 0 && missing.length === 0, expected: want.first.join(' '),
             actual: missing.length ? 'missing ' + missing.join(' ') + '; got ' + got.errors.slice(0, 6).join(' ') : 'all there' },
+        { id: id + ' each error\'s button names its row\'s time', ok: got.buttons.length > 0 && got.buttons.join(' ') === got.errors.join(' '),
+            expected: got.errors.slice(0, 6).join(' '), actual: got.buttons.slice(0, 6).join(' ') || 'none' },
         { id: id + ' marker times', ok: got.markers.join(' ') === want.markers.join(' '), expected: want.markers.join(' '),
             actual: got.markers.join(' ') || 'none' },
     ];

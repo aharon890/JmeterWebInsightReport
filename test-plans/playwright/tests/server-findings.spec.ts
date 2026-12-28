@@ -313,11 +313,10 @@ test.describe('The Asserts tab\'s findings (SF18)', () => {
     await switchTab(page, 'asserts');
     const findings = page.locator('#assertsFindings .wir-findings');
     await page.evaluate(() => { const A = (window as any).WIR.asserts; A.deleteRule(A._keyOf('unknown-metric')); });
-    // "Gone", not "fixed": an id alone cannot tell a deletion from a rename, and a renamed rule that
-    // is still broken is in the live "could not run" banner under its new id.
+    // "Gone", not "fixed": nobody repaired the rule. A renamed one reads "edited", and is still counted.
     const gone = findings.locator('.wir-finding', { hasText: "unknown metric 'p95x'" });
     await expect(gone).toHaveAttribute('data-wir-finding-mark', 'gone');
-    await expect(gone.locator('.wir-finding-mark')).toHaveText('no rule in this draft is called this');
+    await expect(gone.locator('.wir-finding-mark')).toHaveText('the rule is deleted in this draft');
     await expect(gone).toHaveClass(/\bwir-finding-settled\b/);
     // renamed-sampler: its description changed and its target did not — still unmatched, so the
     // finding is the draft's as much as the build's, and is not marked.

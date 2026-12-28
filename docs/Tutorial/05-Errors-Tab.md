@@ -124,7 +124,8 @@ shows a request's errors in the charts when the transaction it is inside is tick
 - **Search** — filter rows by text
 - **Group by** — error class, or response code; a group's header counts its rows
 - **Sort** — a header is a button: click it or press Enter on it; the sort is by the column's value
-- **Columns** — show/hide columns by name; drag a header's right edge to resize a column
+- **Columns** — show/hide columns by name; drag a header's right edge to resize a column, or press **Alt+Shift** with **←** and **→**
+  on the header
 - **Row hide** — × on a row; "Show N hidden" brings back what × hid and nothing else — the search keeps
   its rows
 - **CSV** — downloads `error-summary.csv` with the rows and columns shown
@@ -171,7 +172,8 @@ listener.
 -Jwebinsight.error.body.maxsize=32768
 ```
 
-Click again to collapse.
+Click again to collapse. With the keyboard, Tab to the first row's ▼, **↑** and **↓** go from row to row, and **Enter** opens
+and closes the panel.
 
 **Note:** the **response body is listener-only** — a JTL carries none, so a `-g` report shows
 response code, message, thread and URL but no body. The **URL is available in both**: listener

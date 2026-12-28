@@ -5,8 +5,8 @@ import { loadClean, switchTab } from './helpers';
 /**
  * One declared server KPI is one row — whatever its id says (M7c group C).
  *
- * Java accepts two KPIs with one id: written twice, or derived twice from one query (two
- * id-less KPIs on `lag` are both `kafka-lag`). The board used to key everything by id, so both
+ * Java judges two KPIs of one written id, and gives two without one a name each (two id-less KPIs
+ * on `lag` are `kafka-lag` and `kafka-lag-2`, Decision 20). The board used to key everything by id, so both
  * rows showed one verdict, Edit opened the first and Save replaced the last, Delete removed
  * both, and the baked verdict of a deleted KPI appeared under another that took its name. And
  * an edited KPI on a CAPPED series kept the build's verdict beside a threshold the build never
@@ -44,7 +44,7 @@ function rowsNamed(page: Page, id: string) {
     .filter({ has: page.locator(`.wir-kpi-name:text-is("${id}")`) });
 }
 
-// Two id-less KPIs on one query: Java judges them as kafka-lag FAIL (max 900 > 500) and kafka-lag
+// Two id-less KPIs on one query: Java judges them as kafka-lag FAIL (max 900 > 500) and kafka-lag-2
 // PASS (p50 under 5000), each on its own.
 const MAX_FAILS = { component: 'kafka', query: 'lag', unit: 'msgs', reduce: { kind: 'max' },
   fail: { gt: 500 }, pack: 'kafka@1', team: 'payments' };
@@ -52,20 +52,28 @@ const P50_PASSES = { component: 'kafka', query: 'lag', unit: 'msgs', reduce: { k
   across: 'max', fail: { gt: 5000 } };
 
 test.describe('Id-less and duplicate-id KPIs are separate rows', () => {
-  test('[U] two id-less KPIs on one query get the derived id and their OWN verdicts (R1-2, R2-2)',
+  test('[U] two id-less KPIs on one query get a name each and their OWN verdicts (R1-2, R2-2, Decision 20)',
     async ({ page }) => {
       await openServer(page);
       await withKpis(page, [MAX_FAILS, P50_PASSES]);
 
       const rows = await board(page);
-      expect(rows.map((r) => r.id)).toEqual(['kafka-lag', 'kafka-lag']);
+      expect(rows.map((r) => r.id)).toEqual(['kafka-lag', 'kafka-lag-2']);
       expect(rows.map((r) => r.display), 'one verdict was shown for both rows').toEqual(['FAIL', 'PASS']);
       expect(rows[0].key).not.toBe(rows[1].key);
 
-      // Rendered: two rows named kafka-lag, one FAIL and one PASS, each marked as a derived id.
-      await expect(rowsNamed(page, 'kafka-lag')).toHaveCount(2);
-      await expect(rowsNamed(page, 'kafka-lag').locator('.wir-chip')).toHaveText(['FAIL', 'PASS']);
-      await expect(rowsNamed(page, 'kafka-lag').first()).toContainText('derived id');
+      // Rendered: one row each, one FAIL and one PASS, both marked as a derived id, and no finding
+      // about a name that repeats.
+      await expect(rowsNamed(page, 'kafka-lag').locator('.wir-chip')).toHaveText(['FAIL']);
+      await expect(rowsNamed(page, 'kafka-lag-2').locator('.wir-chip')).toHaveText(['PASS']);
+      await expect(rowsNamed(page, 'kafka-lag')).toContainText('derived id');
+      await expect(rowsNamed(page, 'kafka-lag-2')).toContainText('derived id');
+      await expect(page.locator('#serverBoard', { hasText: 'server asserts have the id' })).toHaveCount(0);
+
+      // The first one gone, the other has the short name, as the next run gives it, on its own row.
+      const second = rows[1].key;
+      await page.evaluate((key) => (window as any).WIR.serverKpis.remove(key), rows[0].key);
+      expect((await board(page)).map((r) => [r.key, r.id, r.display])).toEqual([[second, 'kafka-lag', 'PASS']]);
     });
 
   test('[R] a no-op save writes an id-less KPI back exactly — no "id": "", the pack and team kept',
@@ -85,7 +93,7 @@ test.describe('Id-less and duplicate-id KPIs are separate rows', () => {
     await withKpis(page, [MAX_FAILS, P50_PASSES]);
 
     // Through the rendered button, which is what carries the row key.
-    await rowsNamed(page, 'kafka-lag').nth(1).locator('button', { hasText: 'Edit' }).click();
+    await rowsNamed(page, 'kafka-lag-2').locator('button', { hasText: 'Edit' }).click();
     await expect(page.locator('#serverEditor select[data-field="kind"]')).toHaveValue('p50');
     await page.evaluate(() => {
       const W = (window as any).WIR.serverKpis;

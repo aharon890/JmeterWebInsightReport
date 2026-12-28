@@ -3,6 +3,7 @@ package com.jmeterwebinsightreport.report.annotation;
 import com.jmeterwebinsightreport.core.assertion.AssertionRule;
 import com.jmeterwebinsightreport.core.assertion.AssertionTarget;
 import com.jmeterwebinsightreport.core.assertion.AssertionValidator;
+import com.jmeterwebinsightreport.core.assertion.AutomaticNames;
 import com.jmeterwebinsightreport.core.assertion.Predicate;
 import com.jmeterwebinsightreport.core.assertion.SamplerWords;
 import com.jmeterwebinsightreport.core.assertion.Usability;
@@ -69,10 +70,11 @@ public final class AssertionRuleMapper {
             AssertionTarget target = readTarget(config, label, findings);
 
             AssertionRule.Builder builder = AssertionRule.builder(target, config.getMetric())
-                    // The file's own label, so an unusable-target rule is named the same way the
-                    // finding names it — and so two id-less broken rules cannot collide on one
-                    // derived id.
-                    .id(target.kind() == AssertionTarget.Kind.INVALID ? label : config.getId())
+                    .id(config.getId())
+                    // A rule with no id and an unusable target is called by its place in the file, as the
+                    // finding calls it, so two of them cannot collide on one derived id. The place is no
+                    // name anybody wrote: it is never written into the file.
+                    .placeInFile(target.kind() == AssertionTarget.Kind.INVALID ? label : null)
                     .description(config.getDescription())
                     .enabled(!Boolean.FALSE.equals(config.getEnabled()));
 
@@ -98,7 +100,7 @@ public final class AssertionRuleMapper {
             // INVALID_RULE and loud.
             rules.add(builder.build());
         }
-        return new Result(rules, findings);
+        return new Result(AutomaticNames.unique(rules), findings);
     }
 
     /**

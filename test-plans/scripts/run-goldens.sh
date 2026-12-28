@@ -88,7 +88,9 @@ CASES=(
     "G35|gate-http-samples.json|-|-||-||http-mirror.jtl"
     "G36|gate-http-samples.json|-|-||-||http-mirror-in-test-plan.jtl"
     "G37|gate-distributed.json|-|-||-||distributed.jtl"
+    "G38|gate-server-one-id-twice.json|-|server-metrics.json"
 )
+# G38 is an id written on two server asserts: both are judged, and the ERROR finding is what the STRICT line refuses.
 # G37 is F-290: a real run on two engines, of 3 and 4 threads. A row's allThreads is its own engine's count, 4 at most,
 # and the rules sit on the 7 threads the run applied: the busiest engine's count alone turns two of the three round.
 # G35 and G36 are M-WIR-CALCULATIONS-01: real HTTP samples, a run of E36's plan (http-mirror-test.jmx) against JMeter's

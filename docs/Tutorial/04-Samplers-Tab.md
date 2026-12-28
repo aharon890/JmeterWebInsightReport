@@ -96,7 +96,7 @@ See [Asserts](12-Asserts-Tab.md).
 
 When sampler notes are configured in annotations:
 - A blue (i) icon appears next to the sampler name
-- Hover to see the note text as a tooltip; click the icon to keep it open
+- Hover to see the note text as a tooltip; click the icon to keep it open. The keyboard shows it by being on the icon
 
 ## Table Interactions
 
@@ -142,6 +142,8 @@ the same line.
 - **Drag a header's right edge** to resize that column; **double-click** the edge to fit it to its
   contents. Widths are remembered for this report, and **Reset Widths** (shown once a width is set) returns every column
   to its automatic width
+- **With the keyboard:** on a header, **Alt** with **←** and **→** moves its column, and **Alt+Shift** with them makes it
+  narrower or wider, as in JMeter's own tables
 
 ### Row Hiding
 
@@ -170,6 +172,8 @@ Click any sampler row to expand an inline detail panel:
 - **Click row** → detail panel appears below the row
 - **Chevron** changes from ▼ (grey) to ▲ (blue)
 - **Click row again** → panel collapses, chevron reverts
+- **With the keyboard:** Tab to the first row's ▼, **↑** and **↓** go from row to row, **Enter** opens and closes the panel.
+  A name the column cuts is shown whole while the keyboard is on its ▼
 
 ### Chart Slots
 

@@ -197,8 +197,7 @@ async function timeRangeDiffs(page: Page, file: string, run: Run = PLAIN_RUN): P
     if (!c || !c.zoom || c.zoom.start !== 0 || c.zoom.end !== 100) d.push(`after Reset ${id} is zoomed: ${JSON.stringify(c && c.zoom)}`);
   }
 
-  // FEATURES: "Time Range selector always shows full date+time", the Timer/Clock toggle included. Last, because one
-  // click on the toggle breaks other labels until a reload (F-191, known).
+  // FEATURES: "Time Range selector always shows full date+time", the Timer/Clock toggle included.
   await page.click('#timeModeToggle');
   await page.waitForTimeout(300);
   const elapsed = await rangeShown(page);
@@ -918,14 +917,12 @@ test.describe('W21: each check fails on its planted fault', () => {
   const faults: { checkId: string; name: string; what: string; anchor: string; replacement: string;
     times?: number; run: (page: Page, file: string) => Promise<string[]> }[] = [
     { checkId: 'WIR-W21-101', name: 'time-range-ignores-zoom', what: 'the inputs always show the whole run',
-      anchor: '    if (startVal == null) {\n        var ts = globalChartData.timestamps;',
-      replacement: '    startVal = null;\n    if (startVal == null) {\n        var ts = globalChartData.timestamps;',
-      run: timeRangeDiffs },
+      anchor: '    var shown = timeWindow || {', replacement: '    var shown = {', run: timeRangeDiffs },
     { checkId: 'WIR-W21-102', name: 'reset-keeps-zoom', what: 'Reset leaves every chart zoomed',
       anchor: '    /* Reset all chart dataZooms */', replacement: '    return;', run: timeRangeDiffs },
     { checkId: 'WIR-W21-103', name: 'pan-off', what: 'a drag no longer moves a zoomed chart',
       anchor: "moveOnMouseMove: true, moveOnMouseWheel: false", replacement: "moveOnMouseMove: false, moveOnMouseWheel: false",
-      times: 2, run: zoomAndPanDiffs },
+      run: zoomAndPanDiffs },
     { checkId: 'WIR-W21-104', name: 'timeline-layout-forgotten', what: 'the Timeline\'s order and hidden charts are not restored',
       anchor: "    restoreChartLayoutFor('timelineChartContainer', 'chartLayout');", replacement: '',
       run: async (p, f) => { const r = await chartOrderDiffs(p, f, 'timeline', 'timelineChartContainer'); return r.hiddenKept ? r.d : r.d.concat(['hidden chart shown']); } },

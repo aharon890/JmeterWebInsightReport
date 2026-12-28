@@ -35,7 +35,7 @@ BAND_WARN, BAND_FAIL = 25.0, 75.0   # rule 1: errorRate warn gt 25, fail gt 75 (
 # seen, says so, and FAILs the day it changes (the known-difference pattern of run-family-fh-tests.sh H12).
 # Empty a marker once its difference is gone. WIR_ROBUSTNESS_PLANT=known-gone reads every one as gone.
 KNOWN = {
-    'legend-cut': 'C-0309',    # a legend name cut at 27 UTF-16 code units keeps half of an emoji there
+    'legend-cut': '',          # F-309, repaired: a legend name cut at 27 UTF-16 code units kept half of an emoji there
     'dots-marker': 'C-0310',   # a body that was not cut but ends in "..." is marked "(truncated)"
     'body-cut': 'C-0311',      # a body cut at 16,384 UTF-16 code units keeps half of an emoji there
     'matches-plus': 'C-0312',  # the Asserts tab's matches cell reads "509+" where exactly 509 matched
@@ -320,7 +320,8 @@ def check_names(exp, run, path):
         for e in lg['entries']:
             shown_u = cu(e['shownUnits'])
             u = units_of(e['name'])
-            want = u if len(u) <= 30 else u[:27] + [46, 46, 46]
+            # an emoji across the cut is left out whole (F-309)
+            want = u if len(u) <= 30 else u[:26 if 0xDC00 <= u[27] <= 0xDFFF else 27] + [46, 46, 46]
             if shown_u != want:
                 mism.append(e['name'])
             if broken(shown_u):
@@ -328,7 +329,7 @@ def check_names(exp, run, path):
         emit(case, 'legend-' + path, 'FAIL' if mism else 'PASS',
              '%d legend entries of %s, each the name or its first 27 code units and "..." as FEATURES.md says%s' % (
                  len(lg['entries']), lg['chart'], (': %d differ' % len(mism)) if mism else ''))
-        known(case, 'legend-whole-characters-' + path, KNOWN['legend-cut'], len(split) == 20,
+        known(case, 'legend-whole-characters-' + path, KNOWN['legend-cut'], len(split) > 0,
               '%d names with an emoji at the cut are drawn with half of it' % len(split),
               'no legend entry shows half a character (%d did)' % len(split))
     inj = p['injected']

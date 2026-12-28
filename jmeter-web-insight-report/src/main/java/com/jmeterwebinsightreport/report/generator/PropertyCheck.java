@@ -169,9 +169,9 @@ public final class PropertyCheck {
             String name = e.getKey();
             String value = e.getValue() == null ? "" : e.getValue();
             if (name.equals("webinsight")) {
-                problems.add(new Problem(Severity.ERROR, "JMeter received a property named \"webinsight\" "
-                        + "with the value \"" + value + "\". That is what Windows PowerShell makes of an "
-                        + "unquoted -Jwebinsight.report." + afterDot(value) + ": it splits the argument at "
+                problems.add(new Problem(Severity.ERROR, "JMeter received a property named \"webinsight\". "
+                        + "That is what Windows PowerShell makes of an "
+                        + "unquoted -Jwebinsight." + afterDot(value) + ": it splits the argument at "
                         + "the first dot, so the setting never reached the plugin. Put each whole -J argument in "
                         + "single quotes ('-Jwebinsight.report.annotations=a.json'; in double quotes PowerShell "
                         + "empties ${timestamp}), or put the settings in a properties file and pass "
@@ -182,8 +182,8 @@ public final class PropertyCheck {
                 continue;
             }
             if (!KNOWN.contains(name)) {
-                String near = nearest(name);
-                problems.add(new Problem(Severity.WARNING, "the JMeter property " + name + " is not one the "
+                String near = nearest(ConsoleText.nameOf(name));
+                problems.add(new Problem(Severity.WARNING, "the JMeter property " + ConsoleText.withoutValue(name) + " is not one the "
                         + "Web Insight plugin reads, so it does nothing"
                         + (near != null ? " - did you mean " + near + "?" : "")));
             }
@@ -442,11 +442,13 @@ public final class PropertyCheck {
         };
     }
 
-    /** The value's key part: ".report.annotations=a.json" → "annotations=…" for the sentence. */
+    /**
+     * The setting's name in what PowerShell split off: {@code report.annotations=...} for {@code .report.annotations=a.json}.
+     * Anything else is no setting and may be a secret, so it is never repeated (F-869): {@code report.x=...} stands for it.
+     */
     private static String afterDot(String value) {
-        String v = value.startsWith(".report.") ? value.substring(".report.".length()) : value;
-        int eq = v.indexOf('=');
-        return eq > 0 ? v.substring(0, eq) + "=..." : "x=...";
+        Matcher split = Pattern.compile("\\.([\\w-]+(?:\\.[\\w-]+)*)=.*", Pattern.DOTALL).matcher(value);
+        return (split.matches() ? split.group(1) : "report.x") + "=...";
     }
 
     private static boolean hasControlCharacter(String value) {

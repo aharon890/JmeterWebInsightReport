@@ -485,8 +485,9 @@ function compareChart(chartDef, drawnChart, granularity, totalTicked, totals, ex
         continue;
       }
       if (!dataInWindow) {
+        // a stacked series has a point with no value there: ECharts stacks by a point's place, not by its time (F-210)
+        if (y == null) { tally(true, true, def.total); continue; }
         tally(false, false, def.total);
-        if (y == null) continue;
         addIssue(result, { ...point, drawn: round6(y), expected: null, reason: 'extra_point', detail: 'point drawn in a window where this series has no data' });
         continue;
       }
@@ -594,17 +595,10 @@ async function readTooltip(page, chartId) {
   }, chartId);
 }
 
-// The value a tooltip shows for one series: "<name>: <value>" lines (WIR's formatters), or ECharts' default axis
-// tooltip (Response Codes) where the name and the value are on one line or on two.
-function tooltipValueFor(text, name, defaultFormatter) {
+// The value a tooltip shows for one series: "<name>: <value>" lines (WIR's formatters).
+function tooltipValueFor(text, name) {
   if (!text) return null;
   const lines = text.split(/\r?\n/).map(l => l.replace(/\u00a0/g, ' ').trim()).filter(Boolean);
-  if (defaultFormatter) {
-    const at = lines.findIndex(l => l === name || l.startsWith(name + ' ') || l.startsWith(name + '\t'));
-    if (at < 0) return null;
-    const rest = lines[at].slice(name.length).trim();
-    return rest || lines[at + 1] || null;
-  }
   const line = lines.find(l => l.startsWith(name + ': '));
   return line ? line.slice(name.length + 2).trim() : null;
 }
@@ -629,7 +623,7 @@ async function checkTooltips(page, readCharts, expectedValues, granularity, tool
     if (!picked) continue;
     for (const k of picked.ks) {
       const [x] = picked.s.data[k];
-      // Response Codes has no tooltip of WIR's own: its bars are responses per second, a rate per window, written as they are
+      // Response Codes: its bars are responses per second, a rate per window, written as they are
       const format = chart.id === 'response-codes-chart' ? 'plain_number' : formatsByChart[chart.id].get(picked.s.name);
       const expectedValue = picked.values.get(k);
       const expectedText = FORMATTERS[format](expectedValue);
@@ -641,7 +635,7 @@ async function checkTooltips(page, readCharts, expectedValues, granularity, tool
         const inst = window.echarts.getInstanceByDom(el);
         el.scrollIntoView({ block: 'center' });
         const data = inst.getOption().series[si].data;
-        const at = j => { const p = data[j]; if (!p || p[1] == null) return null; const q = inst.convertToPixel({ seriesIndex: si }, [p[0], p[1]]); return q && Number.isFinite(q[0]) ? q : null; };
+        const at = j => { const p = data[j] && data[j].value ? data[j].value : data[j]; if (!p || p[1] == null) return null; const q = inst.convertToPixel({ seriesIndex: si }, [p[0], p[1]]); return q && Number.isFinite(q[0]) ? q : null; };
         const p = at(k);
         if (!p) return null;
         const neighbours = [at(k - 1), at(k + 1)].filter(Boolean).map(q => Math.abs(q[0] - p[0]));
@@ -655,7 +649,7 @@ async function checkTooltips(page, readCharts, expectedValues, granularity, tool
         await page.mouse.move(pixel.px - 3, pixel.py);
         await page.mouse.move(pixel.px, pixel.py);
         for (let attempt = 0; attempt < 10 && !text; attempt++) { await page.waitForTimeout(60); text = await readTooltip(page, chart.id); }
-        shown = tooltipValueFor(text, picked.s.name, chart.id === 'response-codes-chart');
+        shown = tooltipValueFor(text, picked.s.name);
         if (shown != null) method = 'mouse hover';
       }
       if (shown == null) {
@@ -665,7 +659,7 @@ async function checkTooltips(page, readCharts, expectedValues, granularity, tool
         await page.evaluate(({ id, si, k }) => { const inst = window.echarts.getInstanceByDom(document.getElementById(id)); inst.dispatchAction({ type: 'showTip', seriesIndex: si, dataIndex: k }); }, { id: chart.id, si: picked.si, k });
         text = null;
         for (let attempt = 0; attempt < 10 && !text; attempt++) { await page.waitForTimeout(60); text = await readTooltip(page, chart.id); }
-        shown = tooltipValueFor(text, picked.s.name, chart.id === 'response-codes-chart');
+        shown = tooltipValueFor(text, picked.s.name);
         method = 'showTip on the data point (' + (pixel.nearestNeighbourPixels < 3 ? 'neighbouring points ' + pixel.nearestNeighbourPixels.toFixed(1) + ' px apart' : 'hover tooltip did not list this series') + ')';
         await page.evaluate(id => window.echarts.getInstanceByDom(document.getElementById(id)).dispatchAction({ type: 'hideTip' }), chart.id);
       }

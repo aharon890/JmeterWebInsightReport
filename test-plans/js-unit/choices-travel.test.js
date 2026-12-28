@@ -60,7 +60,7 @@ const pickPalette = (page, name) => button(page, 'paletteToggle', 'data-palette'
 const pickThickness = (page, n) => button(page, 'lineThicknessToggle', 'data-thickness', n, 'initLineThicknessToggle')();
 const pickColour = (page, sampler, colour) => {
     page.refreshAllCharts = () => { };
-    page.applyCustomColor(sampler, colour, { style: {} }, { classList: { remove() { } } });
+    page.applyCustomColor(sampler, colour, { style: {}, focus() { } }, { classList: { remove() { } } });
 };
 
 /** Each choice that stays with its report: how the page makes it, how it reads it back, and what it then reads. */

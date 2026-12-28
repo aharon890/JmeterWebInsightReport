@@ -13,7 +13,7 @@
  *  7. Timeline Charts ................. (summary, responseTime, throughput, errorRate, bytes, connectLatency, responseCodes, percentileBar, scatter)
  *  8. Timeline Markers & Assert Lines . (getTimelineMarkLines, getAssertMarkLines)
  *  9. Error Tab Charts ................ (errorByType, errorBySampler, errorTimeline)
- * 10. Chart Utilities ................. (tooltip, formatTime, toolbox, fullscreen, visibility, drag-drop, sync)
+ * 10. Chart Utilities ................. (tooltip, formatTime, save as a picture, fullscreen, visibility, drag-drop, sync)
  * 11. Dark Mode ....................... (toggleDarkMode, getChartTheme)
  * 12. Sampler Table ................... (search, column toggle, sorting, column drag-drop)
  * 13. Transaction Hierarchy ........... (initTransactionHierarchy)
@@ -36,7 +36,7 @@ var globalChartData = null;
 
 /* Time display mode: 'clock' (wall-clock) or 'timer' (elapsed) */
 var timeDisplayMode = 'clock';
-var visibleTimeRangeMs = 0; /* updated on dataZoom events */
+var visibleTimeRangeMs = 0; /* the span of the part shown, the whole run's when that is null (setTimeWindow) */
 
 /* Virtual "Total" sampler — aggregate across all real samplers */
 var TOTAL_SAMPLER_NAME = '\u03A3 Total';
@@ -708,12 +708,58 @@ function plainTooltipValue(v) {
     if (typeof v === 'number') return isFinite(v) ? String(v) : '-';
     return v == null ? '-' : String(v);
 }
-function withPlainTooltips(option) {
+function withPlainTooltips(option, chart) {
     var tips = option && option.tooltip;
     (Array.isArray(tips) ? tips : (tips ? [tips] : [])).forEach(function (t) {
         if (t && !t.formatter && !t.valueFormatter) t.valueFormatter = plainTooltipValue;
+        if (t) keepHoverBoxInChart(t, chart);
     });
     return option;
+}
+
+/**
+ * A hover box is read whole, however many lines it has. It stays inside its chart, so it runs neither off the window nor
+ * over the next chart's; report.css (.wir-hover-box) ends it at the chart's height, and a longer list scrolls. With 20
+ * samplers 7 of a box's 22 rows stood above the window, and the linked charts' boxes lay on 3 more (F-742).
+ *
+ * ECharts asks `position` each time it places the box, once the text is in it. That is when a list at another time goes
+ * back to its top, and when the box says that its list scrolls (report.css). Every box lets the mouse through to the
+ * chart: a hand moving on would run into one that took it, and the box would keep the time it had. So Shift and the
+ * wheel scroll the list from the chart (scrollBoxWithShift); the wheel alone zooms.
+ */
+function keepHoverBoxInChart(tip, chart) {
+    if (tip.className === 'wir-hover-box') return;
+    var place = tip.position;
+    tip.className = 'wir-hover-box';
+    tip.confine = true;
+    tip.position = function (point, params, box) {
+        var p = Array.isArray(params) ? params[0] : params;
+        var at = p && (p.axisValue !== undefined ? String(p.axisValue) : [p.componentType, p.seriesIndex, p.dataIndex, p.name].join());
+        if (box.getAttribute('data-wir-at') !== at) {
+            box.setAttribute('data-wir-at', at);
+            box.scrollTop = 0;
+        }
+        if (chart) chart.__wirHoverBox = box;   // the keyboard's user is read what is in it (boxInWords)
+        var top = box.scrollTop;
+        box.removeAttribute('data-wir-scrolls');   // its line takes room: a list is measured without it
+        if (box.scrollHeight > box.clientHeight) box.setAttribute('data-wir-scrolls', '');
+        box.scrollTop = top;   // a browser may have cut a list at its end back by that line's height (Chromium does not)
+        return typeof place === 'function' ? place.apply(this, arguments) : place;   // undefined: beside the pointer
+    };
+}
+
+/** Shift and the wheel over a chart scroll its hover box, when the list in it is longer than the box. */
+function scrollBoxWithShift(el) {
+    if (el.__wirScrollsBox) return;   // a chart drawn anew stands in the same element
+    el.__wirScrollsBox = true;
+    el.addEventListener('wheel', function (e) {
+        var chart = e.shiftKey && echarts.getInstanceByDom(el);
+        var box = chart && chart.__wirHoverBox;
+        if (!box || box.style.visibility === 'hidden' || box.scrollHeight <= box.clientHeight) return;
+        box.scrollTop += e.deltaY || e.deltaX;   // with Shift some browsers turn the wheel sideways
+        e.preventDefault();
+        e.stopPropagation();
+    }, { capture: true, passive: false });
 }
 
 /* ECharts places a time axis's ticks in the browser's zone and writes its own date text (a crosshair's
@@ -738,15 +784,26 @@ function createChart(el) {
     installPlainChartNumbers();
     var chart = echarts.init(el, getChartTheme());
     var setOption = chart.setOption;
+    var dispose = chart.dispose;
     chart.setOption = function (option) {
-        withPlainTooltips(option);
+        withPlainTooltips(option, chart);
+        withLonePoints(option);
         if (option && typeof option === 'object' && option.useUTC === undefined) option.useUTC = true;
         var result = setOption.apply(chart, arguments);
         installReportClockLabel(chart);
+        openToKeys(chart);
         return result;
     };
+    chart.dispose = function () {
+        closeToKeys(el);
+        return dispose.apply(chart, arguments);
+    };
     if (isDarkTheme()) chart.setOption({ backgroundColor: 'transparent' });
-    chart.group = chartGroup;
+    linkByTime(chart);
+    askAgainAfterZoom(chart);
+    scrollBoxWithShift(el);
+    HANDLE_REDRAW_EVENTS.forEach(function (name) { chart.on(name, function () { nameChart(chart); }); });
+    chart.group = unlinkedChartGroup;   // overRunTime links a chart over the run, createServerChart a Server tab's
     chartInstances.push(chart);
     return chart;
 }
@@ -760,13 +817,38 @@ var SLANTED_NAME_MARGIN = 10;   // the grid's left, where the names need no more
 var SLANTED_NAME_APART = 16;    // two names nearer than this along the axis are written over each other
 var SLANTED_NAME_CLEAR = 20;    // left-out names leave the others this far apart: ECharts drops the first one below it
 
+/**
+ * The first `length` characters of a name that is too long for its place, and never a part of one: what a reader sees as one
+ * character (an emoji, a flag, a letter and its accent) can take two places or more, and one that would be cut is left out.
+ * Half an emoji showed as a broken box, and a chart that drew one could not be saved as SVG (F-309). A browser without
+ * Intl.Segmenter keeps an emoji whole, and may cut a joined one between its parts.
+ */
+var characters = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+function wholeCharacters(name, length) {
+    var next = name.charCodeAt(length);
+    if (!(next >= 0x300)) return name.substring(0, length);   // a plain letter there, or the end: nothing to part
+    var from = characters ? characters.segment(name).containing(length).index
+        : next >= 0xDC00 && next <= 0xDFFF ? length - 1 : length;
+    return name.substring(0, from);
+}
+
 /** A request's name as those axes write it: its beginning and three dots when it is over 25 characters. */
 function slantedName(name) {
-    return name.length > 25 ? name.substring(0, 22) + '...' : name;
+    return name.length > 25 ? wholeCharacters(name, 22) + '...' : name;
 }
 
 function slantedNamesAxis(names) {
     return { type: 'category', data: names, axisLabel: { rotate: SLANTED_NAME_DEGREES, fontSize: SLANTED_NAME_SIZE, formatter: slantedName } };
+}
+
+/** Run `then` whenever a chart has taken a new size: a window, Fullscreen, a tab shown, a moved or resized card. */
+function afterResize(chart, then) {
+    var resize = chart.resize;
+    chart.resize = function () {
+        var result = resize.apply(chart, arguments);
+        then();
+        return result;
+    };
 }
 
 /**
@@ -805,12 +887,7 @@ function fitSlantedNames(chart, names) {
     }
 
     fit();
-    var resize = chart.resize;
-    chart.resize = function () {
-        var result = resize.apply(chart, arguments);
-        fit();
-        return result;
-    };
+    afterResize(chart, fit);
     chart.on('datazoom', debounce(function () { if (!chart.isDisposed()) fit(); }, 150));
 }
 
@@ -865,6 +942,9 @@ function zipTimeSeries(timestamps, values, opts) {
  * with data, and draw at the window's middle: a sampler that started late had its first point
  * drawn at run start + half a window however late it began (S17's "Admin Dashboard", 240 s in,
  * drawn 235 s early), and the last point fell past the axis's end.
+ *
+ * A window where the series has no value has no point, so a line joins across it. A stacked series says so with a point of no
+ * value (everyWindow, see stacked).
  */
 function aggregateTimeSeries(timestamps, values, granularityMs, opts) {
     if (!timestamps || timestamps.length === 0) return [];
@@ -876,7 +956,10 @@ function aggregateTimeSeries(timestamps, values, granularityMs, opts) {
     var sum = 0, wsum = 0, count = 0, maxv = -Infinity;
 
     function flush() {
-        if (count === 0) return;
+        if (count === 0) {
+            if (opts.everyWindow && bucketStart !== null) result.push([bucketStart, null]);
+            return;
+        }
         var v;
         if (mode === 'max') {
             v = maxv;
@@ -898,13 +981,14 @@ function aggregateTimeSeries(timestamps, values, granularityMs, opts) {
     }
 
     for (var i = 0; i < timestamps.length; i++) {
-        if (values[i] == null) continue;
+        if (values[i] == null && !opts.everyWindow) continue;
         var key = Math.floor(timestamps[i] / granularityMs) * granularityMs;
         if (key !== bucketStart) {
             flush();
             bucketStart = key;
             sum = 0; wsum = 0; count = 0; maxv = -Infinity;
         }
+        if (values[i] == null) continue;
         var val = values[i];
         if (mode === 'max') {
             if (val > maxv) maxv = val;
@@ -919,6 +1003,16 @@ function aggregateTimeSeries(timestamps, values, granularityMs, opts) {
     }
     flush();
     return result;
+}
+
+/**
+ * The same folding for a series drawn on top of others. ECharts stacks by a point's place in its series, not by its time, so
+ * all of a stack need the same windows: a code missing from some stood on another window's bars, over a gap or across the bar
+ * below it (F-210).
+ */
+function stacked(opts) {
+    opts.everyWindow = true;
+    return opts;
 }
 
 /**
@@ -1127,10 +1221,6 @@ function initFilterBar(data) {
         totalLabel.style.fontWeight = '700';
         if (samplerVisibility[TOTAL_SAMPLER_NAME]) totalLabel.classList.add('checked');
 
-        var checkBox = document.createElement('span');
-        checkBox.className = 'sampler-checkbox-box';
-        checkBox.textContent = '\u2713';
-
         var dotWrapper = document.createElement('span');
         dotWrapper.style.position = 'relative';
         dotWrapper.style.display = 'inline-block';
@@ -1139,10 +1229,7 @@ function initFilterBar(data) {
         dot.style.background = getTotalColor();
         dotWrapper.appendChild(dot);
 
-        var cb = document.createElement('input');
-        cb.type = 'checkbox';
-        cb.checked = samplerVisibility[TOTAL_SAMPLER_NAME];
-        cb.value = TOTAL_SAMPLER_NAME;
+        var cb = chipBox(TOTAL_SAMPLER_NAME);
         cb.addEventListener('change', function () {
             samplerVisibility[TOTAL_SAMPLER_NAME] = cb.checked;
             totalLabel.classList.toggle('checked', cb.checked);
@@ -1153,9 +1240,8 @@ function initFilterBar(data) {
         nameSpan.className = 'sampler-name';
         nameSpan.textContent = TOTAL_SAMPLER_NAME;
 
-        totalLabel.appendChild(checkBox);
-        totalLabel.appendChild(dotWrapper);
         totalLabel.appendChild(cb);
+        totalLabel.appendChild(dotWrapper);
         totalLabel.appendChild(nameSpan);
         container.appendChild(totalLabel);
 
@@ -1190,17 +1276,15 @@ function initFilterBar(data) {
             label.style.fontWeight = '600';
         }
 
-        /* Visible checkbox box */
-        var checkBox = document.createElement('span');
-        checkBox.className = 'sampler-checkbox-box';
-        checkBox.textContent = '\u2713';
-
         var dotWrapper = document.createElement('span');
         dotWrapper.style.position = 'relative';
         dotWrapper.style.display = 'inline-block';
 
-        var dot = document.createElement('span');
+        var dot = document.createElement('button');
+        dot.type = 'button';
         dot.className = 'sampler-color-dot';
+        dot.tabIndex = -1;
+        dot.setAttribute('aria-label', 'Colour of ' + name);
         dot.style.background = getColorForSampler(name, idx);
         dot.setAttribute('data-sampler', name);
         dot.setAttribute('data-idx', idx);
@@ -1208,14 +1292,12 @@ function initFilterBar(data) {
             e.preventDefault();
             e.stopPropagation();
             openColorPicker(dotWrapper, name, idx, dot);
+            keepPickerInside(dotWrapper.querySelector('.color-picker-popup.open'));
         });
 
         dotWrapper.appendChild(dot);
 
-        var cb = document.createElement('input');
-        cb.type = 'checkbox';
-        cb.checked = samplerVisibility[name];
-        cb.value = name;
+        var cb = chipBox(name);
         cb.addEventListener('change', function () {
             samplerVisibility[name] = cb.checked;
             label.classList.toggle('checked', cb.checked);
@@ -1228,18 +1310,111 @@ function initFilterBar(data) {
         nameSpan.title = name;
 
         label.appendChild(cb);
-        label.appendChild(checkBox);
         label.appendChild(dotWrapper);
         label.appendChild(nameSpan);
         container.appendChild(label);
     });
+    if (!container.__wirOneStop) oneTabStop(container, CHIP_CONTROLS);
+    keepTabStop(container, CHIP_CONTROLS);
+}
 
+var CHIP_CONTROLS = '.sampler-checkbox-box, button.sampler-color-dot';
+
+/** A chip's check box: a click anywhere on the chip presses it, its label. */
+function chipBox(name) {
+    var box = document.createElement('input');
+    box.type = 'checkbox';
+    box.className = 'sampler-checkbox-box';
+    box.checked = samplerVisibility[name];
+    box.value = name;
+    box.tabIndex = -1;
+    box.setAttribute('aria-label', name);
+    return box;
+}
+
+/* ---- The keys of a chart, a list, a chart's ☰ and a table's headings answer only where the keyboard has brought the focus. A
+   click gives what it hits the focus too, and must not turn its keys on: Space and the arrows go on scrolling the page for
+   the mouse's user, and Alt+Left is the browser's Back. */
+var focusByMouse = false;
+
+/** `act` gets the keys pressed inside `box`, but never those with Ctrl or the Windows or Mac key: they are the browser's. */
+function onKeys(box, act) {
+    watchTheFocus();
+    box.addEventListener('keydown', function (e) { if (!focusByMouse && !e.ctrlKey && !e.metaKey) act(e); });
+}
+
+/* What was plain text to the mouse and became a control for the keyboard: a browser's Space presses it after a click too. */
+var TEXT_TO_THE_MOUSE = '.sampler-checkbox-box, .sampler-color-dot, .wir-row-open, .assert-badge-mini, .sampler-note-icon, .info-icon';
+
+/* Once a page: whether the focus went to what the mouse had just pressed. A chip is pressed on its label. A click on what
+   the keyboard is at leaves it its keys. So does another window in between: on the way back the browser says once more that
+   the focus has come. */
+function watchTheFocus() {
+    if (document.__wirFocusWatched) return;
+    document.__wirFocusWatched = true;
+    var pressed = null, left = null;
+    document.addEventListener('pointerdown', function (e) {
+        var at = document.activeElement;
+        pressed = at && at !== document.body && at.contains(e.target) ? null : e.target;
+    }, true);
+    window.addEventListener('blur', function () { left = document.activeElement; });
+    document.addEventListener('focusin', function (e) {
+        var back = e.target === left;
+        left = null;
+        if (back) return;
+        var el = e.target.matches('.sampler-checkbox-box') ? e.target.closest('label') : e.target;
+        focusByMouse = !!pressed && el.contains(pressed);
+    }, true);
+    document.addEventListener('keydown', function (e) {
+        if (!e.altKey && !e.ctrlKey && !e.metaKey) pressed = null;
+        if (focusByMouse && e.key === ' ' && e.target.matches(TEXT_TO_THE_MOUSE)) e.target.blur();   // so it scrolls the page
+    }, true);
+}
+
+/* ---- A list that can hold hundreds of controls is one stop for the Tab key (F-262): the arrow keys, Home and End move
+   inside it, as in the Live Insight Dashboard's. What has the focus is the stop, all others have tabindex -1. */
+
+/** `controls`: the selector of what the keys move between; `perRow`: how many Up and Down pass over. Once a list, which
+ *  is there for good; what is in it may be built anew. */
+function oneTabStop(list, controls, perRow) {
+    list.__wirOneStop = true;
+    list.addEventListener('focusin', function (e) {
+        if (!e.target.matches(controls)) return;
+        Array.prototype.forEach.call(list.querySelectorAll('[tabindex="0"]'), function (x) { if (x.matches(controls)) x.tabIndex = -1; });
+        e.target.tabIndex = 0;
+    });
+    onKeys(list, function (e) {
+        var step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -(perRow || 1), ArrowDown: perRow || 1, Home: -Infinity, End: Infinity }[e.key];
+        if (!step || e.altKey || !e.target.matches(controls)) return;
+        var all = Array.prototype.filter.call(list.querySelectorAll(controls), function (x) { return isShownIn(list, x); });
+        e.preventDefault();
+        all[Math.max(0, Math.min(all.length - 1, all.indexOf(e.target) + step))].focus();
+    });
+}
+
+/** After what a list shows has changed: the Tab key still finds one control in it, and one that can be seen. */
+function keepTabStop(list, controls) {
+    var all = Array.prototype.slice.call(list.querySelectorAll(controls));
+    var stop = all.filter(function (x) { return x.tabIndex === 0; })[0];
+    if (stop && isShownIn(list, stop)) return;
+    if (stop) stop.tabIndex = -1;
+    for (var i = 0; i < all.length; i++) {
+        if (isShownIn(list, all[i])) { all[i].tabIndex = 0; return; }
+    }
+}
+
+/** Whether nothing between a control and its list is hidden; the list itself may be, on a tab that is not open. */
+function isShownIn(list, el) {
+    for (var x = el; x && x !== list; x = x.parentElement) if (x.style.display === 'none') return false;
+    return true;
 }
 
 /* `slotColor`: the colour the line draws in with no colour picked, where that is not its palette
    slot — a server instance's place in serverLineColors. Picking it then changes nothing, as
    picking a sampler's own slot does. */
 function openColorPicker(parent, samplerName, samplerIdx, dotEl, slotColor) {
+    /* It takes the keyboard while it is open: on the colour in use, else the first */
+    var focusIn = function (popup) { (popup.querySelector('.selected') || popup.querySelector('.color-swatch')).focus({ preventScroll: true }); };
     // Close any open pickers
     document.querySelectorAll('.color-picker-popup.open').forEach(function (p) {
         p.classList.remove('open');
@@ -1254,11 +1429,14 @@ function openColorPicker(parent, samplerName, samplerIdx, dotEl, slotColor) {
         markSelectedSwatch(existing, samplerName, samplerIdx, slot);
         existing.classList.add('open');
         closeOnClickElsewhere(existing, dotEl);
+        focusIn(existing);
         return;
     }
 
     var popup = document.createElement('div');
     popup.className = 'color-picker-popup open';
+    popup.setAttribute('role', 'dialog');
+    popup.setAttribute('aria-label', dotEl.getAttribute('aria-label'));
     popup.__wirSlot = slot;
 
     // Build swatches from all palettes
@@ -1282,18 +1460,22 @@ function openColorPicker(parent, samplerName, samplerIdx, dotEl, slotColor) {
     });
 
     allColors.forEach(function (color) {
-        var swatch = document.createElement('div');
+        var swatch = document.createElement('button');
+        swatch.type = 'button';
         swatch.className = 'color-swatch';
+        swatch.tabIndex = -1;
+        swatch.setAttribute('aria-label', color);
         swatch.style.background = color;
         swatch.setAttribute('data-color', color);
         swatch.addEventListener('click', function (e) {
             e.preventDefault();
             e.stopPropagation();
+            if (e.detail > 0) focusByMouse = true;   // the colour that had the focus already, or a browser that gives a button none
             /* The palette's own colour for this sampler is no custom colour: picking it clears the
                override, so a dark chart goes on drawing the slot's dark variant. Stored as custom,
                high-contrast's #0000FF was drawn on the dark chart at 1.70:1. */
             if (!customColors[samplerName] && color.toUpperCase() === String(popup.__wirSlot).toUpperCase()) {
-                popup.classList.remove('open');
+                closePicker(popup, dotEl);
                 return;
             }
             applyCustomColor(samplerName, color, dotEl, popup);
@@ -1307,6 +1489,7 @@ function openColorPicker(parent, samplerName, samplerIdx, dotEl, slotColor) {
     customRow.style.cssText = 'grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin-top: 4px;';
     var colorInput = document.createElement('input');
     colorInput.type = 'color';
+    colorInput.setAttribute('aria-label', 'Custom...');
     colorInput.value = slotColor ? (customColors[samplerName] || slotColor) : getColorForSampler(samplerName, samplerIdx);
     colorInput.style.cssText = 'width: 28px; height: 28px; border: none; cursor: pointer; padding: 0;';
     colorInput.addEventListener('input', function () {
@@ -1318,9 +1501,36 @@ function openColorPicker(parent, samplerName, samplerIdx, dotEl, slotColor) {
     customRow.appendChild(colorInput);
     customRow.appendChild(customLabel);
     popup.appendChild(customRow);
+    popup.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePicker(popup, dotEl); });
+    popup.addEventListener('focusout', function (e) {
+        if (e.relatedTarget && !popup.contains(e.relatedTarget)) popup.classList.remove('open');
+    });
+    oneTabStop(popup, '.color-swatch', 8);
 
     parent.appendChild(popup);
     closeOnClickElsewhere(popup, dotEl);
+    focusIn(popup);
+}
+
+/* Slide an open picker sideways until it is inside the card that scrolls (or the page): from a
+   dot near either end of a wide legend it ran past the card's edge, which clips it. */
+function keepPickerInside(popup, box) {
+    if (!popup || !popup.getBoundingClientRect) return;
+    popup.style.left = '0px';
+    popup.style.right = 'auto';
+    var r = popup.getBoundingClientRect();
+    var b = box ? box.getBoundingClientRect()
+        : { left: 0, right: document.documentElement.clientWidth };
+    var shift = 0;
+    if (r.right > b.right - 4) shift = b.right - 4 - r.right;
+    if (r.left + shift < b.left + 4) shift = b.left + 4 - r.left;
+    popup.style.left = shift + 'px';
+}
+
+/** Closes a picker from inside it, and gives the keyboard back to its dot; a colour clicked on leaves it to the page. */
+function closePicker(popup, dotEl) {
+    popup.classList.remove('open');
+    if (!focusByMouse) dotEl.focus({ preventScroll: true });
 }
 
 /* A click outside an open picker closes it — on every opening, a kept popup's second included: the
@@ -1354,14 +1564,17 @@ function paletteSlotColor(idx) {
 function markSelectedSwatch(popup, samplerName, samplerIdx, slotColor) {
     var current = String(customColors[samplerName] || slotColor || paletteSlotColor(samplerIdx)).toUpperCase();
     Array.prototype.forEach.call(popup.querySelectorAll('.color-swatch'), function (s) {
-        s.classList.toggle('selected', String(s.getAttribute('data-color')).toUpperCase() === current);
+        var selected = String(s.getAttribute('data-color')).toUpperCase() === current;
+        s.classList.toggle('selected', selected);
+        s.setAttribute('aria-pressed', String(selected));
     });
+    keepTabStop(popup, '.color-swatch');
 }
 
 function applyCustomColor(samplerName, color, dotEl, popup) {
     customColors[samplerName] = color;
     dotEl.style.background = color;
-    popup.classList.remove('open');
+    closePicker(popup, dotEl);
     saveCustomColors();
     refreshAllCharts();
 }
@@ -1458,6 +1671,8 @@ function refreshAllCharts() {
     chartInstances = [];
 
     if (!globalChartData) return;
+
+    setTimeWindow(timeWindow);   // the same part, shown at another step when that is what changed
 
     initSummaryResponseTimeChart(globalChartData);
 
@@ -1798,6 +2013,7 @@ function initCharts(data) {
 
     window.addEventListener('resize', function () {
         chartInstances.forEach(function (c) { c.resize(); });
+        document.querySelectorAll('.sampler-note-icon.expanded, .info-icon.expanded').forEach(keepNoteInside);
     });
 
     // (Dark/colorblind theme already applied at the top of initCharts via applyThemeFromStorage.)
@@ -1965,15 +2181,24 @@ function injectRampUpMarkArea(series, data) {
  *  Common dataZoom builder with Shift+drag pan support
  * ============================================================ */
 
-function getDataZoom() {
-    return [
+/** The zoom of a chart over the run (overRunTime), opened at the part of the run the other charts show. */
+function getDataZoom(chart, sliderBottom) {
+    var zoom = [
         { type: 'inside', xAxisIndex: 0, moveOnMouseMove: true, moveOnMouseWheel: false },
-        { type: 'slider', xAxisIndex: 0, bottom: 38, height: 18 }
+        { type: 'slider', xAxisIndex: 0, bottom: sliderBottom || 38, height: 18 }
     ];
+    if (timeWindow) {
+        var ends = zoomOnAxis(chart, timeWindow);
+        zoom.forEach(function (z) {
+            z.startValue = ends[0];
+            z.endValue = ends[1];
+        });
+    }
+    return zoom;
 }
 
 function truncateLegendName(name) {
-    return name.length > 30 ? name.substring(0, 27) + '...' : name;
+    return name.length > 30 ? wholeCharacters(name, 27) + '...' : name;
 }
 
 /**
@@ -2016,43 +2241,53 @@ function activateTimelineChart(ctx) {
 
 /**
  * The time axis of every client chart over the run — the Timeline tab's, the Summary tab's
- * response-time chart and the error timeline: the run end to end, in the clock or elapsed
- * formatter, and hideOverlap, as the Server tab's charts have it (SF35). Each built its own without
- * it, and at 390px its labels printed over one another, "22:1226:2…" (XLOG-1).
+ * response-time chart, the error timeline and a Samplers row's: the run end to end, in the clock or
+ * elapsed formatter unless given another, and hideOverlap, as the Server tab's charts have it (SF35).
+ * Each built its own without it, and at 390px its labels printed over one another, "22:1226:2…"
+ * (XLOG-1); a row's had no ends either, so a request seen in one window only had an axis of two days
+ * (F-193), and the same share of two charts was not the same time.
  */
-function timelineXAxis() {
+function timelineXAxis(labels, fontSize) {
+    var axisLabel = { formatter: labels || formatTimeAxis, hideOverlap: true };
+    if (fontSize) axisLabel.fontSize = fontSize;
+    var ends = timelineEnds();
+    return { type: 'time', axisLabel: axisLabel, min: ends.min || undefined, max: ends.max || undefined };
+}
+
+/* Above 1 s a point sits at its window's start (T2), and the run's first window can open before
+   its first second: the axis starts there, or that point would be clipped. */
+function timelineEnds() {
     var start = getTestStart();
-    /* Above 1 s a point sits at its window's start (T2), and the run's first window can open before
-       its first second: the axis starts there, or that point would be clipped. */
-    var min = start && chartGranularity > 1000 ? Math.floor(start / chartGranularity) * chartGranularity : start;
     return {
-        type: 'time',
-        axisLabel: { formatter: formatTimeAxis, hideOverlap: true },
-        min: min || undefined,
-        max: start ? start + getTestDurationMs() : undefined
+        min: start && chartGranularity > 1000 ? Math.floor(start / chartGranularity) * chartGranularity : start,
+        max: start ? start + getTestDurationMs() : 0
     };
 }
 
 /** Apply standard timeline chart options and bind time range sync */
 function finalizeTimelineChart(chart, opts, chartDomId, chartType) {
+    overRunTime(chart, formatTimeAxis);
     var defaults = {
-        toolbox: getToolbox(chart),
         tooltip: { trigger: 'axis', axisPointer: { type: 'cross' }, formatter: chartTooltipFormatter },
         legend: { data: (opts.series || []).map(function (s) { return s.name; }), bottom: 10, type: 'scroll', formatter: truncateLegendName, tooltip: legendNameTooltip() },
         grid: { left: 60, right: 30, top: 40, bottom: 90 },
         xAxis: timelineXAxis(),
         yAxis: { type: 'value', min: 0 },
-        dataZoom: getDataZoom()
+        dataZoom: getDataZoom(chart)
     };
     /* Merge: opts overrides defaults */
     for (var key in opts) { defaults[key] = opts[key]; }
     chart.setOption(defaults);
-    bindDataZoomToTimeRange(chart);
 
     /* Threshold lines are rules now, so the chart has to be interactive: drag a line
        to retune, click to place a new one. Wired here so every timeline chart gets
        it rather than each initialiser remembering to. */
-    if (chartDomId && window.WIR && WIR.asserts && WIR.asserts.attachChart) {
+    if (chartDomId) attachRules(chart, chartDomId, chartType);
+}
+
+/** The limits' names and handles on a chart, and the click that places a new limit: for every new chart that draws limits. */
+function attachRules(chart, chartDomId, chartType) {
+    if (window.WIR && WIR.asserts && WIR.asserts.attachChart) {
         WIR.asserts.attachChart(chart, chartDomId, chartType);
     }
 }
@@ -2066,6 +2301,7 @@ function initSummaryResponseTimeChart(data) {
     if (!chartDom || !data.timestamps || data.timestamps.length === 0) return;
 
     var chart = createChart(chartDom);
+    overRunTime(chart, formatTimeAxis);
 
     var series = buildPerSamplerSeries(data, 'responseTime', currentMetric);
 
@@ -2108,7 +2344,6 @@ function initSummaryResponseTimeChart(data) {
     widenForRuleLines(chart, yAxes, series, 'responseTime');
 
     chart.setOption({
-        toolbox: getToolbox(chart),
         tooltip: {
             trigger: 'axis',
             axisPointer: { type: 'cross' },
@@ -2119,10 +2354,11 @@ function initSummaryResponseTimeChart(data) {
         xAxis: timelineXAxis(),
         yAxis: yAxes,
         series: series,
-        dataZoom: getDataZoom()
+        dataZoom: getDataZoom(chart)
     });
-
-    bindDataZoomToTimeRange(chart);
+    /* Drawn anew by every control of the filter bar and by the theme: without this the lines came back alone, with no name,
+       no handle and a dead "+ Assert from chart", until a rule was changed (F-741). */
+    attachRules(chart, 'summary-response-time-chart', 'responseTime');
 }
 
 /* ============================================================
@@ -2231,20 +2467,16 @@ function initHeatmapChart(data) {
         return;
     }
 
-    // Build time labels for x-axis
-    var timeLabels = timestamps.map(function (t) {
-        return formatTimeLabel(t);
-    });
+    overRunTime(chart, heatmapColumnLabel, columnsOnAxis(timestamps));
 
     chart.setOption({
-        toolbox: getToolbox(chart),
         tooltip: {
             position: 'top',
             formatter: function (params) {
                 var tIdx = params.value[0];
                 var bIdx = params.value[1];
                 var count = params.value[2];
-                var time = tIdx < timeLabels.length ? timeLabels[tIdx] : '';
+                var time = tIdx < timestamps.length ? formatTimeLabel(timestamps[tIdx]) : '';
                 var bin = bIdx < bins.length ? bins[bIdx] : '';
                 var html = escapeHtml(time) + '<br/><strong>' + escapeHtml(bin) + ' ms</strong>: ' + escapeHtml(count) + ' samples';
                 var key = tIdx + ',' + bIdx;
@@ -2252,7 +2484,7 @@ function initHeatmapChart(data) {
                 if (bd && Object.keys(bd).length > 1) {
                     html += '<br/><span style="font-size:0.8em;color:#888;">──────</span>';
                     for (var name in bd) {
-                        var short = name.length > 35 ? name.substring(0, 32) + '...' : name;
+                        var short = name.length > 35 ? wholeCharacters(name, 32) + '...' : name;
                         html += '<br/><span style="font-size:0.85em;">' + escapeHtml(short) + ': ' + escapeHtml(bd[name]) + '</span>';
                     }
                 }
@@ -2262,11 +2494,12 @@ function initHeatmapChart(data) {
         grid: { left: 80, right: 30, top: 20, bottom: 80 },
         xAxis: {
             type: 'category',
-            data: timeLabels,
+            data: timestamps,
             splitArea: { show: false },
             splitLine: { show: false },
             axisLabel: {
-                interval: Math.max(1, Math.floor(timeLabels.length / 15)),
+                formatter: heatmapColumnLabel,
+                interval: Math.max(1, Math.floor(timestamps.length / 15)),
                 rotate: 30,
                 fontSize: 10
             }
@@ -2301,13 +2534,14 @@ function initHeatmapChart(data) {
                 itemStyle: { shadowBlur: 10, shadowColor: 'rgba(0, 0, 0, 0.5)' }
             }
         }],
-        dataZoom: [
-            { type: 'inside', xAxisIndex: 0, moveOnMouseMove: true, moveOnMouseWheel: false },
-            { type: 'slider', xAxisIndex: 0, bottom: 30, height: 18 }
-        ]
+        dataZoom: getDataZoom(chart, 30)
     });
+}
 
-    bindDataZoomToTimeRange(chart);
+/* A heatmap column's label. Its axis holds each column's instant, which ECharts hands over as text, and the label is
+   written as it is drawn: written once when the chart was made, it kept the clock after a click on Elapsed (F-191). */
+function heatmapColumnLabel(instant) {
+    return formatTimeLabel(Number(instant));
 }
 
 function formatTimeLabel(ts) {
@@ -2617,7 +2851,7 @@ function initConnectLatencyChart(data) {
         type: 'line',
         stack: 'breakdown',
         areaStyle: { opacity: 0.6 },
-        data: zipTimeSeries(data.timestamps, connectAgg, { mode: 'wavg', counts: b.connectWeights }),
+        data: zipTimeSeries(data.timestamps, connectAgg, stacked({ mode: 'wavg', counts: b.connectWeights })),
         smooth: true,
         symbol: 'none',
         lineStyle: { width: 1 },
@@ -2628,7 +2862,7 @@ function initConnectLatencyChart(data) {
         type: 'line',
         stack: 'breakdown',
         areaStyle: { opacity: 0.6 },
-        data: zipTimeSeries(data.timestamps, latencyAgg, { mode: 'wavg', counts: b.latencyWeights }),
+        data: zipTimeSeries(data.timestamps, latencyAgg, stacked({ mode: 'wavg', counts: b.latencyWeights })),
         smooth: true,
         symbol: 'none',
         lineStyle: { width: 1 },
@@ -2639,7 +2873,7 @@ function initConnectLatencyChart(data) {
         type: 'line',
         stack: 'breakdown',
         areaStyle: { opacity: 0.6 },
-        data: zipTimeSeries(data.timestamps, processingAgg, { mode: 'wavg', counts: b.processingWeights }),
+        data: zipTimeSeries(data.timestamps, processingAgg, stacked({ mode: 'wavg', counts: b.processingWeights })),
         smooth: true,
         symbol: 'none',
         lineStyle: { width: 1 },
@@ -2698,7 +2932,7 @@ function initResponseCodesChart(data) {
             type: 'bar',
             stack: 'codes',
             /* A rate per window, as JMeter's Codes per Second divides each window by its width */
-            data: zipTimeSeries(data.timestamps, byCode[code], aggOptsForMetric('throughput')),
+            data: zipTimeSeries(data.timestamps, byCode[code], stacked(aggOptsForMetric('throughput'))),
             itemStyle: { color: color },
             barMaxWidth: 20
         });
@@ -2707,7 +2941,9 @@ function initResponseCodesChart(data) {
     injectRampUpMarkArea(series, data);
 
     finalizeTimelineChart(chart, {
-        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: function (params) {
+            return timeChartTooltip(params, plainTooltipValue);   // a code with no response in the window is left out
+        } },
         legend: { data: codes, bottom: 10, type: 'scroll' },
         yAxis: { type: 'value', name: 'Responses/s', min: 0 },
         series: series
@@ -2783,7 +3019,6 @@ function initPercentileBarChart(data) {
     });
 
     chart.setOption({
-        toolbox: getToolbox(chart),
         tooltip: {
             trigger: 'axis',
             axisPointer: { type: 'shadow' },
@@ -3047,9 +3282,7 @@ function refreshRuleLines() {
             }]
         });
 
-        if (window.WIR && WIR.asserts && WIR.asserts.attachChart) {
-            WIR.asserts.attachChart(chart, entry.id, entry.type);
-        }
+        attachRules(chart, entry.id, entry.type);
     });
 }
 
@@ -3433,6 +3666,7 @@ function initErrorTimelineChart(data) {
     chartDom.innerHTML = '';
 
     var chart = createChart(chartDom);
+    overRunTime(chart, formatTimeAxis);
 
     // Group errors by sampler for colored scatter
     var samplerMap = {};
@@ -3456,7 +3690,6 @@ function initErrorTimelineChart(data) {
     injectRampUpMarkArea(series, data);
 
     chart.setOption({
-        toolbox: getToolbox(chart),
         tooltip: {
             trigger: 'item',
             formatter: function (params) {
@@ -3471,10 +3704,8 @@ function initErrorTimelineChart(data) {
         xAxis: timelineXAxis(),
         yAxis: { type: 'category', data: ['Error'], axisLabel: { show: false }, axisTick: { show: false } },
         series: series,
-        dataZoom: getDataZoom()
+        dataZoom: getDataZoom(chart)
     });
-
-    bindDataZoomToTimeRange(chart);
 
     if (truncated) {
         var lastPlotted = 0;
@@ -3712,12 +3943,12 @@ function toggleTimeMode() {
         btn.innerHTML = timeDisplayMode === 'clock' ? '&#128339;' : '&#9201;';
         btn.title = timeDisplayMode === 'clock' ? 'Showing wall-clock time (click for elapsed)' : 'Showing elapsed time (click for wall-clock)';
     }
-    /* Re-render all chart axis labels; a chart whose labels follow its own span keeps its formatter. A
-       Server-tab chart with none has no time axis - Per instance's is a value axis, which the clock /
-       elapsed formatter printed as "02:00" and "0:00" - and is left alone. */
+    /* Write the labels of every time axis again, each with its own chart's formatter (overTime). A chart with none has
+       no time axis: given the Timeline's formatter, the Percentiles Comparison's request names read "NaN:NaN", Per
+       instance's values "02:00", and the Error Breakdown's ring, which has no axis at all, threw (F-191). */
     chartInstances.forEach(function (c) {
-        if ((c.group === serverChartGroup || c.group === serverPickChartGroup) && !c.__wirTimeAxisFormatter) return;
-        try { c.setOption({ xAxis: { axisLabel: { formatter: c.__wirTimeAxisFormatter || formatTimeAxis } } }); } catch (e) { /* ignore */ }
+        if (!c.__wirTimeAxisFormatter) return;
+        try { c.setOption({ xAxis: { axisLabel: { formatter: c.__wirTimeAxisFormatter } } }); } catch (e) { /* ignore */ }
     });
     /* Update time range display */
     if (globalChartData) updateTimeRangeDisplay();
@@ -3727,31 +3958,12 @@ function updateTimeRangeDisplay() {
     var startInput = document.getElementById('timeRangeStart');
     var endInput = document.getElementById('timeRangeEnd');
     if (!startInput || !endInput || !globalChartData || !globalChartData.timestamps) return;
-    /* Read dataZoom only from a TIME-axis chart — category-axis charts (heatmap, percentile bars)
-     * expose dataZoom start/end as category indexes, which would render as 1970 dates (C25). */
-    var startVal = null, endVal = null;
-    for (var i = 0; i < chartInstances.length; i++) {
-        try {
-            var opt = chartInstances[i].getOption();
-            var xAxis = opt && opt.xAxis && opt.xAxis[0];
-            if (!xAxis || xAxis.type !== 'time') continue;
-            if (opt.dataZoom && opt.dataZoom.length > 0) {
-                var z = opt.dataZoom[0];
-                if (z.startValue != null && z.endValue != null) {
-                    startVal = z.startValue;
-                    endVal = z.endValue;
-                    break;
-                }
-            }
-        } catch (e) { /* ignore */ }
-    }
-    if (startVal == null) {
-        var ts = globalChartData.timestamps;
-        startVal = ts[0];
-        endVal = ts[ts.length - 1];
-    }
-    startInput.value = formatTimeRangeFull(new Date(startVal));
-    endInput.value = formatTimeRangeFull(new Date(endVal));
+    var ts = globalChartData.timestamps;
+    var shown = timeWindow || { start: ts[0], end: ts[ts.length - 1] };
+    shown = wholeWindows(shown);
+    /* the first window can open before the run's first second */
+    startInput.value = formatTimeRangeFull(new Date(Math.max(shown.start, ts[0])));
+    endInput.value = formatTimeRangeFull(new Date(shown.end));
 }
 
 function pad(n) {
@@ -3889,48 +4101,603 @@ function samplerCompanionRow(row, className) {
  *  Cross-chart sync
  * ============================================================ */
 
+/* The client's charts over the run: a zoom, a hover or a legend click on one reaches the others. */
 var chartGroup = 'wir-linked';
 /* The Server tab's charts link among themselves, never with the client's: they span the collected
    window on a tab of their own, and once their tooltips sat on the body (5.1) hovering a Timeline
    chart showed a hidden Server chart's tooltip over the Timeline (the Stage 5 review). */
 var serverChartGroup = 'wir-server-linked';
-/* The metric picker's chart links with nothing: it sits in a dialog over the board, and in the board's
-   group hovering it showed every open row's tooltip on the body, above the dialog (the 4.1.33 review,
-   finding 7). A group no echarts.connect names. */
-var serverPickChartGroup = 'wir-server-pick';
+/* A chart that links with nothing: a group no echarts.connect names, and the one every chart is made in.
+   Requests, response codes and bins are no time, so a chart of them shares nothing with the others: in the
+   client's group a zoom to the first third of the run showed the first third of the Percentiles Comparison's
+   requests, and that chart's own slider moved every time chart (F-368). The metric picker's chart stays in it
+   too: it sits in a dialog over the board, and in the board's group hovering it showed every open row's
+   tooltip on the body, above the dialog (the 4.1.33 review, finding 7). */
+var unlinkedChartGroup = 'wir-unlinked';
+
+/* How an instant of the run is written on a chart's x axis (at), and which instant a place on that axis is (time):
+   on a time axis itself; on the Compare tab's, the time since the run's start; on the heatmap's, its column. And what a
+   chart with that axis shows of a part of the run (shown): the first is drawn at the step of the Granularity, the other
+   two at the run's seconds. */
+var INSTANTS_ON_AXIS = {
+    at: function (instant) { return instant; },
+    time: function (value) { return value; },
+    shown: function (part) { return wholeWindows(part); }
+};
+var ELAPSED_ON_AXIS = {
+    at: function (instant) { return instant - getTestStart(); },
+    time: function (value) { return value + getTestStart(); },
+    /* no further than the start; past this run's end the axis goes on when the baseline was longer */
+    shown: function (part) { return { start: Math.max(part.start, getTestStart()), end: part.end }; }
+};
+function columnsOnAxis(instants) {
+    return {
+        /* the column nearest to the instant */
+        at: function (instant) {
+            var lo = 0, hi = instants.length - 1;
+            while (hi - lo > 1) {
+                var mid = (lo + hi) >> 1;
+                if (instants[mid] <= instant) lo = mid; else hi = mid;
+            }
+            return instant - instants[lo] <= instants[hi] - instant ? lo : hi;
+        },
+        time: function (column) { return instants[Math.max(0, Math.min(instants.length - 1, Math.round(column)))]; },
+        shown: function (part) { return part; }   // `at` answers with a column of the axis whatever it is asked
+    };
+}
+
+/**
+ * What the charts at the Granularity show of a part of the run: no more than the run, and above 1 s whole windows of the
+ * step, from the start of the one the part begins in to the end of the one it ends in.
+ *
+ * A point stands at its window's start, and ECharts draws the points inside the part only. 1810 to 2300 s at a step of
+ * 10 min has no window's start in it, so every chart was empty; and a part from the run's first second lost the first
+ * point, which stands before it when the run began inside a window. A line takes two points, so there are never fewer
+ * than two windows' starts: a part in the run's last window, which has no next one, begins one window earlier.
+ */
+function wholeWindows(part) {
+    var run = timelineEnds();
+    var start = part.start, end = part.end;
+    if (chartGranularity > 1000) {
+        /* to the ms first: a zoom by the wheel is a share of the axis, and 120000.0000001 is not in the next window */
+        var windowOf = function (instant) { return Math.floor(Math.round(instant) / chartGranularity) * chartGranularity; };
+        end = Math.min(-windowOf(-end), run.max);
+        start = Math.min(windowOf(start), windowOf(end) - chartGranularity);
+    }
+    return { start: Math.max(start, run.min), end: Math.min(end, run.max) };
+}
+
+/** Where a chart's zoom begins and ends, on its own axis, to show a part of the run. Always inside that axis: ECharts
+ *  does not cut a part that sticks out, it moves the whole of it back inside, to another time of the run. */
+function zoomOnAxis(chart, part) {
+    var axis = chart.__wirTimeAxis, shown = axis.shown(part);
+    return [axis.at(shown.start), axis.at(shown.end)];
+}
+
+/** Say that a chart's x axis is time, which function writes its labels, and how the axis writes an instant (as a time
+ *  axis does, unless told otherwise). A chart that does not say so is never treated as one: not by the clock / elapsed
+ *  toggle, and not by the links between the charts. */
+function overTime(chart, labels, axis) {
+    chart.__wirTimeAxisFormatter = labels;
+    chart.__wirTimeAxis = axis || INSTANTS_ON_AXIS;
+}
+
+/**
+ * What the charts of one group hand each other is an instant, never a place.
+ *
+ * echarts.connect hands every action of a chart to the others as it stands, and a hover says where it is by place: the
+ * 40th point of the first line. In another chart that is another instant, or a line with no value there, so its box
+ * stayed shut or opened beside its line (F-752), and pointing at a response code opened an unrelated request's box
+ * (F-747). So the chart acted on marks what it hands on, and the one that receives it reads the instant and looks for
+ * it on its own axis. Names (a legend entry) mean the same in both and pass as they are; an item by its place, or a
+ * pixel, is dropped.
+ */
+function linkByTime(chart) {
+    var makeActionFromEvent = chart.makeActionFromEvent;
+    var dispatchAction = chart.dispatchAction;
+    chart.makeActionFromEvent = function () {   // ECharts asks for this only to hand the action to the group
+        var action = makeActionFromEvent.apply(chart, arguments);
+        action.wirFrom = chart;
+        return action;
+    };
+    chart.dispatchAction = function (action) {
+        if (!action || !action.wirFrom) return dispatchAction.apply(chart, arguments);
+        var here = actionFromLinkedChart(action, action.wirFrom, chart);
+        if (here) dispatchAction.call(chart, here);
+    };
+}
+
+/** An action of the linked chart `from`, as it reads on `chart`; null when it means nothing there. */
+function actionFromLinkedChart(action, from, chart) {
+    var here = {};
+    for (var key in action) { if (key !== 'wirFrom') here[key] = action[key]; }
+    if (action.type === 'updateAxisPointer') return pointerFromLinkedChart(action, from, chart);
+    if (action.type === 'dataZoom') return zoomFromLinkedChart(from, chart);
+    if (action.type === 'showTip' || action.seriesIndex != null || action.dataIndex != null) return null;
+    return here;
+}
+
+/* The other chart's pointer: its instant at half the height of this chart's plot, so the box opens beside it. Its place
+   on the y axis stays there, where the unit is another one. No instant (the mouse left the plot) takes this one's away. */
+function pointerFromLinkedChart(action, from, chart) {
+    var there = (action.axesInfo || []).filter(function (a) { return a.axisDim === 'x'; })[0];
+    if (!there || !from.__wirTimeAxis || !chart.__wirTimeAxis) return { type: 'updateAxisPointer', axesInfo: [] };
+    var value = chart.__wirTimeAxis.at(from.__wirTimeAxis.time(there.value));
+    var plot = chart.getModel().getComponent('grid', 0).coordinateSystem.getRect();
+    return {
+        type: 'updateAxisPointer',
+        x: chart.convertToPixel({ xAxisIndex: 0 }, value),
+        y: plot.y + plot.height / 2,
+        axesInfo: [{ axisDim: 'x', axisIndex: 0, value: value }]
+    };
+}
+
+/* The part of the run the reader zoomed to, { start, end } in epoch ms; null is the whole run. It is kept here and
+   nowhere else, as the reader made it: a zoom on any chart over the run writes it and Reset clears it. Each chart shows
+   the part as its axis can (zoomOnAxis), whether it follows a zoom or is made after one (getDataZoom), and the Time Range
+   names it as the charts at the Granularity show it. So a coarser step and back ends where it began. Each chart used to
+   have its own, so one made after a zoom - a Samplers row, a tab opened for the first time, every chart after a change in
+   the filter bar - opened at the whole run beside a Time Range that named the part, and a zoom on it threw the reader's
+   part away (F-390, F-398). */
+var timeWindow = null;
+
+/** The part of the run a chart is zoomed to; null at the whole of its axis. */
+function timeWindowOf(chart) {
+    var zoom = chart.getModel().getComponent('dataZoom', 0);
+    var share = zoom.getPercentRange();
+    if (share[0] <= 0 && share[1] >= 100) return null;
+    return viewOf(chart, zoom.getValueRange());
+}
+
+/** Two places on a chart's x axis, as a part of the run. */
+function viewOf(chart, ends) {
+    return { start: chart.__wirTimeAxis.time(ends[0]), end: chart.__wirTimeAxis.time(ends[1]) };
+}
+
+/* The chart the reader turned last, what it showed after that (view), and how its present kind of movement began: what it
+   showed (was), the part kept (kept), and which of its ends stands still, when a handle of the slider moves the other. */
+var inHand = { chart: null };
+
+/**
+ * The part of the run a chart was turned to by the reader's hand; null at the whole of its axis.
+ *
+ * A chart that followed another shows whole windows, which reach further than the part kept. Taken as the new part, they
+ * were widened to whole windows again, so with each change from one chart to another the part grew by a window: 20 minutes
+ * became 100 in eight small drags.
+ *
+ * The rule: an end the hand does not move stands still in the part too, and an end it moves keeps its distance to the
+ * part's; only the wheel changes that distance, by as much as it makes the chart wider or narrower, and to no more than
+ * two windows, or the others would fall far behind. A part marked on the slider is new, and is taken as it is.
+ */
+function turnedPart(chart, event) {
+    var view = timeWindowOf(chart);
+    if (!view || !isDuringRun(view)) return view;   // not kept, so the chart in hand stays the one it was
+
+    var last = !timeWindow ? view : chart === inHand.chart ? inHand.view : viewOf(chart, zoomOnAxis(chart, timeWindow));
+    var startMoved = Math.abs(view.start - last.start) > 1, endMoved = Math.abs(view.end - last.end) > 1;
+    var width = view.end - view.start, lastWidth = last.end - last.start;
+    /* the wheel and a drag on the plot send a batch, the slider does not */
+    var bySlider = event.from && !event.batch;
+    /* and the slider asks for an animation while a handle or its bar is dragged, never for a mark */
+    var marked = bySlider && (!event.animation || startMoved && endMoved) && Math.abs(width - lastWidth) > 1;
+    var still = event.batch || startMoved === endMoved ? null : startMoved ? 'end' : 'start';
+    if (!timeWindow || marked || !(lastWidth > 0)) inHand = { chart: chart, still: null, was: view, kept: view };
+    else if (chart !== inHand.chart || still !== inHand.still) inHand = { chart: chart, still: still, was: last, kept: timeWindow };
+    inHand.view = view;
+
+    var was = inHand.was, kept = inHand.kept, part = view;
+    var before = Math.max(0, kept.start - was.start), after = Math.max(0, was.end - kept.end);
+    if (inHand.still === 'end' && view.start < kept.end) {
+        /* closer than that to the end that stands, the distance shrinks with what is left */
+        part = { start: view.start + (before && before * Math.min(1, (kept.end - view.start) / (kept.end - was.start))), end: kept.end };
+    } else if (inHand.still === 'start' && view.end > kept.start) {
+        part = { start: kept.start, end: view.end - (after && after * Math.min(1, (view.end - kept.start) / (was.end - kept.start))) };
+    } else if (!inHand.still) {
+        var wider = width / (was.end - was.start), most = 2 * chartGranularity;
+        part = { start: view.start + Math.min(before * wider, most), end: view.end - Math.min(after * wider, most) };
+    }
+    /* the first window can open minutes before the run: a part before its first second is that window */
+    return part.end <= getTestStart() ? wholeWindows(part) : part;
+}
+
+/* The Compare tab's axis is as long as the longer run, and can be zoomed to where this one had ended. */
+function isDuringRun(part) {
+    var run = timelineEnds();
+    return part.end > run.min && part.start < run.max;
+}
+
+function setTimeWindow(part) {
+    if (part && !isDuringRun(part)) return;
+    timeWindow = part;
+    var shown = part && wholeWindows(part);
+    visibleTimeRangeMs = shown ? shown.end - shown.start : getTestDurationMs();
+    updateTimeRangeDisplay();
+}
+
+/* The other chart's zoom, as the same part of the run: a share of another axis is another time. It is the part kept, which
+   `from` has just written (overRunTime); one after the run's end is not kept, and means something to the two Compare charts
+   only. */
+function zoomFromLinkedChart(from, chart) {
+    var part = timeWindowOf(from);
+    if (!part) return { type: 'dataZoom', start: 0, end: 100, wirHandedOn: true };
+    if (isDuringRun(part)) part = timeWindow;
+    else if (chart.__wirTimeAxis !== from.__wirTimeAxis) return null;
+    var ends = zoomOnAxis(chart, part);
+    return { type: 'dataZoom', startValue: ends[0], endValue: ends[1], wirHandedOn: true };
+}
+
+/* The chart under the mouse and the place on it, { chart, x, y }; null when the mouse is on none. */
+var underMouse = null;
+
+/* As a movement of the mouse there asks it, so the linked charts' boxes open too: ECharts closes those for the action
+   showTip, which it takes for one chart's alone. While a button is held a drag zooms by its own movements, and one made up
+   here would be an error in it: then the box is asked for when the button is let go. */
+var askUnderMouse = debounce(function () {
+    if (!underMouse || underMouse.chart.isDisposed() || underMouse.chart.__wirMouseHeld) return;
+    underMouse.chart.getZr().handler.dispatch('mousemove', { zrX: underMouse.x, zrY: underMouse.y });
+}, 0);
+
+/**
+ * After a zoom the hover box says what is under the mouse now. ECharts opens its last box again once a chart is redrawn,
+ * by the places its points had before (apache/echarts #20991): the zoom had cut points off at the left, so with the mouse
+ * at rest the box named a later time and that time's values (F-723). So a zoom closes the box on every chart it reaches,
+ * and when all of them have followed, the chart under the mouse is asked again, as a movement of the mouse asks it.
+ */
+function askAgainAfterZoom(chart) {
+    chart.getZr().on('mousemove', function (event) { underMouse = { chart: chart, x: event.offsetX, y: event.offsetY }; });
+    chart.getZr().on('globalout', function () { underMouse = null; });
+    chart.getZr().on('mousedown', function () { chart.__wirMouseHeld = true; });
+    chart.getZr().on('mouseup', function () { chart.__wirMouseHeld = false; askUnderMouse(); });
+    chart.on('datazoom', function () {
+        chart.dispatchAction({ type: 'hideTip', escapeConnect: true });
+        askUnderMouse();
+    });
+}
+
+/** A client chart over the run: linked with the others, and with the Time Range. Said before its options are set, which
+ *  ask for the part of the run it opens at. */
+function overRunTime(chart, labels, axis) {
+    overTime(chart, labels, axis);
+    chart.group = chartGroup;
+    chart.on('datazoom', function (event) {
+        if (!event.wirHandedOn) setTimeWindow(turnedPart(chart, event));   // the chart zoomed says it, not each that follows
+    });
+}
 
 function connectCharts() {
-    chartInstances.forEach(function (c) {
-        if (c.group !== serverChartGroup && c.group !== serverPickChartGroup) c.group = chartGroup;
-    });
     if (typeof echarts !== 'undefined') {
         echarts.connect(chartGroup);
     }
 }
 
 /* ============================================================
- *  Chart export toolbox (common config) — includes SVG export
+ *  The keyboard on a chart
  * ============================================================ */
 
-function getToolbox(chart) {
-    /* A dark chart is transparent on screen (createChart), and a transparent PNG of light text is
-       unreadable wherever it is pasted: a saved dark image paints the card it sat on. */
-    var png = { title: 'Save as PNG', pixelRatio: 2 };
-    if (isDarkTheme() && chart && chart.getDom) png.backgroundColor = chartPaperColor(chart.getDom());
-    return {
-        show: true,
-        right: 4,
-        top: 0,
-        feature: {
-            saveAsImage: png,
-            myExportSvg: {
-                show: true,
-                title: 'Save as SVG',
-                icon: 'path://M14,3V5H17.59L7.76,14.83L9.17,16.24L19,6.41V10H21V3M19,19H5V5H12V3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V12H19V19Z',
-                onclick: function () { exportChartAsSvg(chart); }
-            }
+/* ECharts draws a chart's values, its zoom and its legend into a picture that only a mouse can use (F-297). So the chart's
+   element takes the focus, has its card's heading as its name, and the keys do what the mouse does, through the same
+   actions: the zoom is kept, and the linked charts follow, as they do then. What the hover box shows is read out
+   (#chartSays). The keys and their words are the Live Insight Dashboard's. */
+
+/** Lets the keyboard onto a chart: after each option it is given, so the keys told are those it has. */
+function openToKeys(chart) {
+    var el = chart.getDom();
+    if (!el || !chart.getModel().getSeries().length) return;
+    if (!el.__wirKeys) listenToKeys(el);
+    if (document.activeElement === el) return;
+    el.tabIndex = 0;
+    el.setAttribute('role', 'application');
+    el.setAttribute('aria-roledescription', 'chart');
+    nameChart(chart);
+    tellKeys(el, chart);
+}
+
+/** A chart's name for a screen reader is all it has to say what the picture shows (F-292): "Throughput Over Time, line chart,
+ *  10:00:00 to 10:20:00, 2 of 3 lines: Login, Search". Written again when the part or the lines shown change, but not on the
+ *  chart the reader is at: its name would be read out over the answer to the key. */
+function nameChart(chart) {
+    var el = chart.getDom(), model = chart.getModel();
+    if (!el || !model.getSeries().length || document.activeElement === el) return;
+    var title = chartTitle(el), type = model.getSeries()[0].subType;
+    var kind = { line: 'line chart', bar: 'bar chart', pie: 'pie chart', scatter: 'scatter plot', heatmap: 'heatmap' }[type];
+    if (title.toLowerCase().indexOf(kind) >= 0) kind = '';
+    el.setAttribute('aria-label', [title, kind, rangeInWords(chart), linesInWords(model, type)].filter(Boolean).join(', '));
+}
+
+/** The part of its axis a chart shows, from its first place to its last; '' for a pie. */
+function rangeInWords(chart) {
+    var axis = valueAxis(chart), zoom = chart.getModel().getComponent('dataZoom', 0);
+    if (!axis) return '';
+    var ends = zoom ? zoom.getValueRange() : axis.scale.getExtent();
+    return placeInWords(chart, ends[0]) + ' to ' + placeInWords(chart, ends[1]);
+}
+
+/** The lines a chart shows, by name, the first five of them; '' for a chart of one thing, which its title says. */
+function linesInWords(model, type) {
+    var legend = model.getComponent('legend', 0), all = model.getSeries(), isPie = type === 'pie';
+    var names = legend ? legend.getData().map(function (entry) { return entry.get('name'); })
+        : isPie ? all[0].getData().mapArray(function (i) { return all[0].getData().getName(i); })
+            : all.length > 1 ? all.map(function (series) { return series.name; }) : [];
+    if (!names.length) return '';
+    var shown = names.filter(function (name) { return !legend || legend.isSelected(name); });
+    var word = type === 'line' ? 'line' : isPie ? 'slice' : 'series';
+    return (shown.length < names.length ? shown.length + ' of ' : '') + names.length + ' ' + word + (word === 'series' || names.length === 1 ? '' : 's')
+        + (shown.length ? ': ' + shown.slice(0, 5).map(truncateLegendName).join(', ') : '') + (shown.length > 5 ? ' and ' + (shown.length - 5) + ' more' : '');
+}
+
+/** The chart is gone: a "No data" in its place is read as the text it is. */
+function closeToKeys(el) {
+    if (!el || !el.__wirKeys) return;
+    ['tabindex', 'role', 'aria-roledescription', 'aria-label', 'aria-describedby', 'data-keys'].forEach(function (name) { el.removeAttribute(name); });
+}
+
+/** What a chart is called: its card's heading, a row's chart by its row and what it shows. */
+function chartTitle(el) {
+    var row = el.closest('.sampler-detail-row'), card = el.closest('.report-section');
+    if (el.getAttribute('data-chart-title')) return el.getAttribute('data-chart-title');
+    if (row) {
+        var key = el.closest('.detail-chart-slot').getAttribute('data-chart-key');
+        return row.getAttribute('data-detail-for') + ', ' + detailChartTypes().filter(function (type) { return type.key === key; })[0].label;
+    }
+    if (!card) return '';
+    var part = el.parentElement.querySelector('h3');   // the Error Breakdown's two charts
+    return headingText(card) + (part ? ', ' + part.textContent : '');
+}
+
+/** The words of a card's heading, without the buttons in it. */
+function headingText(card) {
+    return Array.prototype.filter.call(card.querySelector('h2').childNodes, function (n) { return n.nodeType === 3; })
+        .map(function (n) { return n.textContent; }).join('').trim();
+}
+
+/** Nine charts have nine buttons called "Save PNG": to a screen reader each says its chart's name too, and ☰ what it does. */
+function nameChartButtons() {
+    Array.prototype.forEach.call(document.querySelectorAll('.chart-section-header'), nameButtonsOf);
+}
+
+function nameButtonsOf(header) {
+    Array.prototype.forEach.call(header.querySelectorAll('.chart-header-actions button'), function (b) {
+        b.setAttribute('aria-label', b.textContent + ': ' + headingText(header));
+    });
+    var handle = header.querySelector('.chart-drag-handle');
+    if (handle) handle.setAttribute('aria-label', 'Move: ' + headingText(header));
+}
+
+var SAID_AT_MOST = 1000;   // characters
+
+/** Read out by a screen reader: what a key has just done, where nothing on the page says it in words. */
+function sayAloud(words) {
+    document.getElementById('chartSays').textContent = wholeCharacters(words, SAID_AT_MOST);
+}
+
+/* The keys a chart has, told to a screen reader (aria-describedby) and shown on the chart while the keyboard is on it
+   (data-keys). */
+function tellKeys(el, chart) {
+    var model = chart.getModel(), told = document.getElementById('chartHelp');
+    var entry = model.getSeries()[0].subType === 'line' ? 'a line' : 'an entry of the legend';
+    var text = 'Left and right: the values.' + (model.getComponent('legend', 0) ? ' Up and down: ' + entry + ', Enter hides or shows it.' : '')
+        + (model.getComponent('dataZoom', 0) ? ' + and -: zoom, Shift+left and right move it, 0: ' + (chart.__wirTimeAxis ? 'the whole run' : 'all of it') + '.' : '')
+        + ' Escape: close.';
+    var help = Array.prototype.filter.call(told.querySelectorAll('p'), function (p) { return p.textContent === text; })[0];
+    var id = help ? help.id : 'chartKeys' + told.querySelectorAll('p').length;
+    if (!help) told.insertAdjacentHTML('beforeend', '<p id="' + id + '" hidden>' + text + '</p>');
+    el.setAttribute('aria-describedby', id);
+    el.setAttribute('data-keys', text);
+}
+
+/* Once an element, which outlives its charts: every control of the filter bar makes them anew. `at` is the value the
+   keyboard is at, `entry` the name in the legend, `open` whether it opened the hover box. */
+function listenToKeys(el) {
+    var keys = el.__wirKeys = { at: null, entry: null, open: false };
+    el.addEventListener('blur', function () {
+        var chart = echarts.getInstanceByDom(el);
+        if (!chart || !chart.getModel()) return;
+        if (keys.open || keys.entry !== null) leaveChart(chart, keys);
+        keys.entry = null;
+        openToKeys(chart);
+    });
+    onKeys(el, function (e) {
+        var chart = echarts.getInstanceByDom(el), onLegend = /^(Arrow(Up|Down)|Enter| )$/.test(e.key);
+        if (e.target !== el || e.altKey || !chart || !chart.getModel()) return;
+        var said = chartKey(chart, keys, e.key, e.shiftKey);
+        if (said === null) return;
+        e.preventDefault();
+        underMouse = null;
+        /* Enter goes by the entry named on the chart, so any other key ends that; and no help lies over a value. */
+        if (!onLegend) keys.entry = null;
+        if (e.key === 'Escape') tellKeys(el, chart);
+        else if (onLegend) el.setAttribute('data-keys', said);
+        else el.removeAttribute('data-keys');
+        sayAloud(said);
+    });
+}
+
+/** What a key does to a chart: the text to read out, or null when the key means nothing here. */
+function chartKey(chart, keys, key, shift) {
+    var step = { ArrowLeft: -1, ArrowRight: 1, Home: 1, End: -1 }[key], arrow = /^Arrow(Left|Right)$/.test(key);
+    if (key === 'Escape') {
+        leaveChart(chart, keys);
+        return '';
+    }
+    if (/^Page(Up|Down)$/.test(key)) return scrollBox(keys.open && chart.__wirHoverBox, key === 'PageDown' ? 1 : -1);
+    if (/^[-+=_0]$/.test(key) || arrow && shift) return zoomByKey(chart, keys, key, step);
+    if (!step) return legendByKey(chart, keys, key);
+    var marks = oneMarkABox(chart);
+    keys.at = nextValue(chart, arrow ? keys.at : null, step, marks) || nextValue(chart, null, -step, marks);
+    keys.open = !!keys.at;
+    return keys.at ? pointAtValue(chart, keys.at) : '';
+}
+
+/** The axis a chart's values stand on: its time, or the names its bars have; null for a pie. */
+function valueAxis(chart) {
+    var model = chart.getModel();
+    return chart.__wirTimeAxis ? model.getComponent('xAxis', 0).axis : model.getSeries()[0].getBaseAxis() || null;
+}
+
+/** Whether a chart's hover box is about one mark of it (a dot, a cell, a slice), and not about all lines at one time. */
+function oneMarkABox(chart) {
+    return chart.getModel().getComponent('tooltip').get('trigger') !== 'axis';
+}
+
+/**
+ * The value after `at`, one on (step 1) or one back (-1); without an `at` the first or the last one in view; null when
+ * there is none. It is a place on the axis, and with `marks` one mark there. One walk over the points of the lines shown,
+ * once a key: nothing is sorted or kept, so a chart costs nothing more while no key is pressed.
+ */
+function nextValue(chart, at, step, marks) {
+    var model = chart.getModel(), axis = valueAxis(chart), next = null;
+    model.getSeries().forEach(function (series) {
+        if (model.isSeriesFiltered(series)) return;
+        var data = series.getData(), number = marks ? series.seriesIndex : 0;
+        var placeAt = axis && data.mapDimension(axis.dim), across = axis && series.coordinateSystem.getOtherAxis(axis);
+        /* a second in which a request did not run has no number; a name (the Error Timeline's one row) is none either */
+        var numberAt = !axis ? data.mapDimension('value') : across.type === 'category' ? null : data.mapDimension(across.dim);
+        for (var i = 0; i < data.count(); i++) {
+            if (numberAt && isNaN(data.get(numberAt, i))) continue;
+            var index = marks ? data.getRawIndex(i) : 0, place = axis ? data.get(placeAt, i) : index;
+            if (at && step * beyond(at, place, number, index) <= 0) continue;
+            if (!next || step * beyond(next, place, number, index) < 0) next = { place: place, series: number, index: index };
         }
-    };
+    });
+    return next;
+}
+
+/** The value in view nearest to a place on the axis; null when there is none. */
+function valueNearest(chart, place) {
+    var at = { place: place, series: -1, index: -1 }, after = nextValue(chart, at, 1), before = nextValue(chart, at, -1);
+    return after && before ? (after.place - place < place - before.place ? after : before) : after || before;
+}
+
+/** How far a mark is past `value`: by its place, and at one place by its series and its number in it. */
+function beyond(value, place, series, index) {
+    return place - value.place || series - value.series || index - value.index;
+}
+
+/** Opens the hover box at a value and answers with what is in it. */
+function pointAtValue(chart, at) {
+    if (oneMarkABox(chart)) {
+        chart.dispatchAction({ type: 'downplay', escapeConnect: true });
+        chart.dispatchAction({ type: 'highlight', seriesIndex: at.series, dataIndex: at.index, escapeConnect: true });
+        chart.dispatchAction({ type: 'showTip', seriesIndex: at.series, dataIndex: at.index, escapeConnect: true });
+    } else {
+        var axis = valueAxis(chart), plot = chart.getModel().getComponent('grid', 0).coordinateSystem.getRect();
+        var along = axis.toGlobalCoord(axis.dataToCoord(at.place)), upright = axis.dim === 'x';
+        chart.dispatchAction({ type: 'showTip', x: upright ? along : plot.x + plot.width / 2, y: upright ? plot.y + plot.height / 2 : along });
+    }
+    return boxInWords(chart.__wirHoverBox);
+}
+
+/** Page Up and Page Down scroll a hover box that is longer than its chart, as Shift and the wheel do; any other leaves them to the page. */
+function scrollBox(box, way) {
+    if (!box || box.scrollHeight <= box.clientHeight) return null;
+    box.scrollTop += way * box.clientHeight * 0.9;
+    return '';
+}
+
+/** What a hover box says, to be read out: its texts one by one, since a box that was closed fades in and is not yet seen. A
+ *  long one ends after a whole line of it: "... API-30: 104 ms and 20 more". */
+function boxInWords(box) {
+    var lines = [[]], length = 0, said = 0;
+    (function read(node) {
+        var isLine = node && /^(BR|DIV)$/.test(node.nodeName);
+        if (isLine) lines.push([]);
+        if (node && node.childNodes.length) Array.prototype.forEach.call(node.childNodes, read);
+        else if (node && /[^\s─]/.test(node.textContent)) lines[lines.length - 1].push(node.textContent.replace(/\s+/g, ' ').trim());
+        if (isLine) lines.push([]);
+    }(box));
+    lines = lines.filter(function (line) { return line.length; }).map(function (line) { return line.join(', '); });
+    while (said < lines.length && (!said || length + lines[said].length < SAID_AT_MOST - 20)) length += lines[said++].length + 2;
+    return lines.slice(0, said).join(', ').replace(', (', ' (').replace(/:, /g, ': ').replace(/, :/g, ':')
+        + (said < lines.length ? ' and ' + (lines.length - said) + ' more' : '');
+}
+
+/** + and - zoom around the value the keyboard is at; without one + goes to the value nearest to the middle, or a chart with
+ *  few would show none, and - widens both ends. Shift with an arrow moves the part shown by a quarter of its width; 0 shows
+ *  all of it. As the wheel does, but never to fewer than two values. */
+function zoomByKey(chart, keys, key, step) {
+    var zoom = chart.getModel().getComponent('dataZoom', 0);
+    if (!zoom) return null;
+    var share = zoom.getPercentRange(), ends = zoom.getValueRange(), width = share[1] - share[0], within = { place: -Infinity };
+    var isAt = function () { return !!keys.at && keys.at.place >= ends[0] && keys.at.place <= ends[1]; };
+    var by = step ? 1 : key === '0' ? Infinity : /[+=]/.test(key) ? 0.7 : 1 / 0.7, to = Math.min(100, width * by);
+    var around = isAt() ? keys.at : by < 1 ? valueNearest(chart, (ends[0] + ends[1]) / 2) : null;
+    var from = step ? share[0] + step * width / 4 : share[0] + (width - to) * (around && ends[1] > ends[0] ? (around.place - ends[0]) / (ends[1] - ends[0]) : 0.5);
+    from = Math.max(0, Math.min(100 - to, from));
+    for (var places = 0; by < 1 && places < 4 && within; places++) within = nextValue(chart, within, 1);
+    if (within && (key === '0' || from !== share[0] || to !== width)) {   // 0 also when long steps show this chart whole and the others are zoomed
+        chart.dispatchAction({ type: 'dataZoom', batch: [{ dataZoomIndex: 0, start: from, end: from + to }] });
+    }
+    ends = zoom.getValueRange();
+    if (keys.open && isAt()) pointAtValue(chart, keys.at); else leaveChart(chart, keys);
+    return rangeInWords(chart);
+}
+
+/** A place on a chart's axis, in words: its name, or its time as the hover boxes write it. */
+function placeInWords(chart, value) {
+    var time = chart.__wirTimeAxis;
+    if (!time) return valueAxis(chart).scale.getLabel({ value: Math.round(value) });
+    var instant = time.time(value);
+    return time === ELAPSED_ON_AXIS || timeDisplayMode === 'timer' ? formatElapsed(instant - getTestStart(), 0) : formatTime(new Date(instant));
+}
+
+/** Up and Down go over the legend's entries, a long legend turning its pages; Enter or Space switches the one named. */
+function legendByKey(chart, keys, key) {
+    var legend = chart.getModel().getComponent('legend', 0), move = { ArrowUp: -1, ArrowDown: 1 }[key];
+    var names = legend ? legend.getData().map(function (entry) { return entry.get('name'); }) : [];
+    if (!names.length || !move && !((key === 'Enter' || key === ' ') && keys.entry !== null)) return null;
+    leaveChart(chart, keys);
+    if (move) {
+        var at = names.indexOf(keys.entry);
+        keys.entry = names[at < 0 ? (move > 0 ? 0 : names.length - 1) : Math.max(0, Math.min(names.length - 1, at + move))];
+        chart.dispatchAction({ type: 'legendScroll', scrollDataIndex: names.indexOf(keys.entry) });
+    } else {
+        /* never a toggle: a linked chart would flip its own state, which need not be this one's */
+        chart.dispatchAction({ type: legend.isSelected(keys.entry) ? 'legendUnSelect' : 'legendSelect', name: keys.entry });
+    }
+    var shown = legend.isSelected(keys.entry);
+    if (shown) chart.dispatchAction({ type: 'highlight', seriesName: keys.entry });
+    return keys.entry + ': ' + (shown ? 'shown, Enter hides it' : 'hidden, Enter shows it');
+}
+
+/** Closes what the keyboard opened on a chart; the next value goes on from where it was. */
+function leaveChart(chart, keys) {
+    keys.open = false;
+    chart.dispatchAction({ type: 'hideTip' });
+    chart.dispatchAction({ type: 'updateAxisPointer', currTrigger: 'leave' });
+    chart.dispatchAction({ type: 'downplay' });
+}
+
+/* ============================================================
+ *  Save a chart as a picture: Save PNG and Save SVG on its card
+ * ============================================================ */
+
+/* The two are buttons of the card and not icons in the chart: ECharts' own icon saves every chart linked with this one
+   in one picture, the Timeline's nine on 2,446 by 9,600 pixels (F-328), and no key reaches what is drawn on a canvas. */
+
+/** The chart on the card this button stands on; null, and said so, when none is drawn there. */
+function chartToSave(btn) {
+    var el = btn.closest('.report-section').querySelector('.chart-container');
+    var chart = el && echarts.getInstanceByDom(el);
+    if (!chart) showToast('There is no chart to save');
+    return chart || null;
+}
+
+/** That chart alone, at twice its size. A chart is transparent on screen, and a transparent picture of light text is
+ *  unreadable wherever it is pasted: it is painted on the card it sat on. */
+function saveChartPng(btn) {
+    var chart = chartToSave(btn);
+    if (chart) savePicture(chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: chartPaperColor(chart.getDom()) }), 'echarts.png');
+}
+
+function saveChartSvg(btn) {
+    exportChartAsSvg(chartToSave(btn));
+}
+
+function savePicture(url, name) {
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
 }
 
 /* Export ONE chart as a true SVG. The charts use the canvas renderer (getDataURL svg would
@@ -3940,7 +4707,7 @@ function exportChartAsSvg(chart) {
     var tmp = null, svgChart = null;
     try {
         var opt = chart.getOption();
-        /* As the PNG does (getToolbox): a dark chart's SVG carries the card it sat on. */
+        /* As the PNG does (saveChartPng): a dark chart's SVG carries the card it sat on. */
         if (isDarkTheme()) opt.backgroundColor = chartPaperColor(chart.getDom());
         var w = chart.getWidth() || 800;
         var h = chart.getHeight() || 400;
@@ -3949,11 +4716,7 @@ function exportChartAsSvg(chart) {
         document.body.appendChild(tmp);
         svgChart = echarts.init(tmp, getChartTheme(), { renderer: 'svg' });
         svgChart.setOption(opt);
-        var url = svgChart.getDataURL({ type: 'svg' });
-        var a = document.createElement('a');
-        a.href = url;
-        a.download = 'chart.svg';
-        a.click();
+        savePicture(svgChart.getDataURL({ type: 'svg' }), 'chart.svg');
     } catch (e) {
         if (typeof showToast === 'function') showToast('SVG export not supported for this chart');
     } finally {
@@ -3978,6 +4741,7 @@ function toggleFullscreen(btn) {
     var entering = !section.classList.contains('chart-fullscreen');
     section.classList.toggle('chart-fullscreen', entering);
     btn.textContent = entering ? 'Exit Fullscreen' : 'Fullscreen';
+    nameButtonsOf(section);
     Array.prototype.forEach.call(chartEls, function (el) {
         if (entering) {
             el.setAttribute('data-wir-height', el.style.height || '');
@@ -4194,11 +4958,30 @@ function initChartDragDropForContainer(containerId, layoutName) {
         } else {
             container.insertBefore(draggedChart, target.nextSibling);
         }
-
-        saveChartLayoutFor(container, layoutName);
-        /* Resize all charts after reorder */
-        setTimeout(function () { chartInstances.forEach(function (c) { c.resize(); }); }, 100);
+        keepChartOrder(container, layoutName);
     });
+
+    /* The same with the keyboard (F-286): Up and Down on the ☰ */
+    onKeys(container, function (e) {
+        var step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+        if (!step || e.altKey || !e.target.matches('.chart-drag-handle')) return;
+        e.preventDefault();
+        var shown = function () { return Array.prototype.slice.call(container.querySelectorAll('.timeline-chart-section:not(.chart-hidden)')); };
+        var section = e.target.closest('.timeline-chart-section'), next = shown()[shown().indexOf(section) + step];
+        if (next) {
+            /* the neighbour goes round it: a section that is moved loses the keyboard, and its charts' boxes */
+            container.insertBefore(next, step > 0 ? section : section.nextSibling);
+            section.scrollIntoView({ block: 'nearest' });
+            keepChartOrder(container, layoutName);
+        }
+        sayAloud(headingText(section) + ': ' + (shown().indexOf(section) + 1) + ' of ' + shown().length);
+    });
+}
+
+function keepChartOrder(container, layoutName) {
+    saveChartLayoutFor(container, layoutName);
+    /* Resize all charts after reorder */
+    setTimeout(function () { chartInstances.forEach(function (c) { c.resize(); }); }, 100);
 }
 
 /* Chart order and visibility, remembered for this report */
@@ -4537,6 +5320,8 @@ function toggleTransactionChildrenVisibility(on) {
     filterLabels.forEach(function (label) {
         label.style.display = showTransactionChildren ? '' : 'none';
     });
+    var chips = document.getElementById('samplerFilterList');
+    if (chips) keepTabStop(chips, CHIP_CONTROLS);
 
     /* The error tables are not collapsed with them: their rows are the failed requests, transaction
        children included, and no transaction's own row stands for them there (E3). */
@@ -4643,6 +5428,59 @@ function openRequestRow(name) {
     row.scrollIntoView({ block: 'center' });
 }
 
+/* The i beside a request's name or a heading says its title to the mouse, and to the keyboard while it is on it (F-262).
+   A press keeps it open, the first one on a note the keyboard has opened too, until the next press or Escape. */
+var NOTE_ICON = '.sampler-note-icon, .info-icon';
+
+function toggleNote(icon) {
+    if (!icon.__wirWhileFocused) icon.classList.toggle('expanded');
+    icon.__wirWhileFocused = false;
+    keepNoteInside(icon);
+}
+
+function closeNote(icon) {
+    icon.__wirWhileFocused = false;
+    icon.classList.remove('expanded');
+}
+
+/** A note stands beside its i, and runs left from the edge of the window, or of the table that scrolls, where it would pass
+ *  it (report.css). */
+function keepNoteInside(icon) {
+    var table = icon.closest('.table-wrapper'), at = icon.getBoundingClientRect();
+    var room = table ? table.getBoundingClientRect() : { left: 0, right: document.documentElement.clientWidth };
+    var width = Math.min(300, room.right - room.left - 16), past = at.left + 24 + width > room.right - 8;
+    icon.classList.toggle('note-runs-left', past);
+    icon.style.setProperty('--note-right', at.right - room.right + 8 + 'px');
+    icon.style.setProperty('--note-width', width + 'px');
+}
+
+function initNoteIcons() {
+    watchTheFocus();
+    document.addEventListener('mouseover', function (e) { if (e.target.matches(NOTE_ICON)) keepNoteInside(e.target); });
+    document.addEventListener('focusin', function (e) {
+        var icon = e.target;
+        if (!icon.matches(NOTE_ICON) || focusByMouse || icon.classList.contains('expanded')) return;
+        icon.__wirWhileFocused = true;
+        icon.classList.add('expanded');
+        keepNoteInside(icon);
+    });
+    document.addEventListener('focusout', function (e) {
+        if (e.target.__wirWhileFocused) closeNote(e.target);
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && e.target.matches(NOTE_ICON)) closeNote(e.target);
+    });
+}
+
+/* The ▼ in a row that opens what belongs to it, on Requests and on Error Details. A click anywhere on the row does the same
+   (its onclick), so a press on the ▼ is that click. The name beside it is no button: the text in one cannot be marked. */
+var ROW_OPENER = '.wir-row-open';
+
+function sayRowOpen(row, open) {
+    var opener = row.querySelector(ROW_OPENER);
+    if (opener) opener.setAttribute('aria-expanded', String(open));
+}
+
 function toggleSamplerDetail(row) {
     if (!row || !globalChartData) return;
 
@@ -4657,11 +5495,13 @@ function toggleSamplerDetail(row) {
         disposeDetailRowCharts(existingDetail);
         existingDetail.remove();
         row.classList.remove('sampler-expanded');
+        sayRowOpen(row, false);
         updateDetailChartToolbarButtons();
         return;
     }
 
     row.classList.add('sampler-expanded');
+    sayRowOpen(row, true);
 
     var chartKeys = getDetailChartConfig();
     var detailRow = buildSamplerDetailRow(row, samplerName, chartKeys);
@@ -4886,10 +5726,37 @@ var DETAIL_CHART_RENDERERS = {
  * empty response time and timing parts chart. A stretch of joined points stays a plain line.
  */
 function markLonePoints(points) {
-    var has = function (i) { return i >= 0 && i < points.length && points[i] && points[i][1] != null; };
     return points.map(function (p, i) {
-        return has(i) && !has(i - 1) && !has(i + 1) ? { value: p, symbol: 'circle', symbolSize: 5 } : p;
+        return isLonePoint(points, i) ? { value: p, symbol: 'circle', symbolSize: 5 } : p;
     });
+}
+
+function isLonePoint(points, i) {
+    var has = function (j) { return !!points[j] && points[j][1] != null; };
+    return has(i) && !has(i - 1) && !has(i + 1);
+}
+
+/* A dot is an element of its own, about 10 microseconds at every redraw: 48,000 (20 requests for 2 hours at 1 s) made a
+   zoom six times slower. */
+var LONE_POINTS_PER_CHART = 10000;
+
+/**
+ * The dots of every chart that draws lines with no symbol. At 1 s a request seen less often than every second had no line
+ * and no dot on the Summary and Timeline charts: they were empty, over an axis scaled to it (F-195). A chart
+ * with more of them than it can redraw quickly has none: a wider Granularity joins them to lines.
+ */
+function withLonePoints(option) {
+    var series = option && option.series;
+    if (!Array.isArray(series)) return option;
+    var plain = series.filter(function (s) { return s && s.type === 'line' && s.symbol === 'none' && Array.isArray(s.data); });
+    var lone = plain.map(function (s) {
+        var count = 0;
+        for (var i = 0; i < s.data.length; i++) if (isLonePoint(s.data, i)) count++;
+        return count;
+    });
+    if (lone.reduce(function (a, b) { return a + b; }, 0) > LONE_POINTS_PER_CHART) return option;
+    plain.forEach(function (s, i) { if (lone[i]) s.data = markLonePoints(s.data); });
+    return option;
 }
 
 /* A detail chart's tooltip: its values are times unless its entry names their unit. */
@@ -4917,6 +5784,7 @@ function renderDetailTimeSeries(samplerName, containerId, def) {
     if (!hasAny) { showNoData(chartDom, def.noDataMsg, true); return; }
 
     var chart = createChart(chartDom);
+    overRunTime(chart, formatMiniTimeAxis);
     var ts = globalChartData.timestamps;
     var sIdx = getSamplerIndex(globalChartData, samplerName);
     var series = [];
@@ -4967,10 +5835,10 @@ function renderDetailTimeSeries(samplerName, containerId, def) {
     var opt = {
         tooltip: { trigger: 'axis', formatter: detailTooltipFormatter(def) },
         grid: { left: 10, right: 10, top: 10, bottom: def.showLegend ? 30 : 25, containLabel: true },
-        xAxis: { type: 'time', axisLabel: { fontSize: 9, formatter: formatMiniTimeAxis } },
+        xAxis: timelineXAxis(formatMiniTimeAxis, 9),
         yAxis: yAxisOpt,
         series: series,
-        dataZoom: [{ type: 'inside', xAxisIndex: 0 }]
+        dataZoom: getDataZoom(chart).slice(0, 1)   // no slider in a row
     };
     if (def.showLegend) { opt.legend = { data: series.map(function (s) { return s.name; }), bottom: 0, textStyle: { fontSize: 9 }, formatter: truncateLegendName, tooltip: legendNameTooltip() }; }
     chart.setOption(opt);
@@ -5056,6 +5924,7 @@ function initDetailBytes(samplerName, containerId) {
 
     if (hasTimeSeries) {
         var chart = createChart(chartDom);
+        overRunTime(chart, formatMiniTimeAxis);
 
         var series = [];
         var sIdx = getSamplerIndex(globalChartData, samplerName);
@@ -5090,7 +5959,7 @@ function initDetailBytes(samplerName, containerId) {
             tooltip: { trigger: 'axis' },
             legend: { data: series.map(function (s) { return s.name; }), bottom: 0, textStyle: { fontSize: 9 }, formatter: truncateLegendName, tooltip: legendNameTooltip() },
             grid: { left: 10, right: 10, top: 10, bottom: 30, containLabel: true },
-            xAxis: { type: 'time', axisLabel: { fontSize: 9, formatter: formatMiniTimeAxis } },
+            xAxis: timelineXAxis(formatMiniTimeAxis, 9),
             yAxis: {
                 type: 'value',
                 axisLabel: {
@@ -5104,7 +5973,7 @@ function initDetailBytes(samplerName, containerId) {
                 min: 0
             },
             series: series,
-            dataZoom: [{ type: 'inside', xAxisIndex: 0 }]
+            dataZoom: getDataZoom(chart).slice(0, 1)
         });
     } else if (sampler) {
         /* Fallback: show simple stats */
@@ -5144,6 +6013,7 @@ function toggleErrorDetail(row) {
     var existingDetail = row.nextElementSibling;
     if (existingDetail && existingDetail.classList.contains('error-detail-row')) {
         existingDetail.remove();
+        sayRowOpen(row, false);
         return;
     }
 
@@ -5151,6 +6021,7 @@ function toggleErrorDetail(row) {
     if (!errorRecords || !errorRecords[idx]) return;
 
     var er = errorRecords[idx];
+    sayRowOpen(row, true);
 
     var detailRow = document.createElement('tr');
     detailRow.className = 'error-detail-row';
@@ -5855,46 +6726,20 @@ function deleteFilterPreset() {
 
 function initTimeRangeSelector(data) {
     if (!data.timestamps || data.timestamps.length === 0) return;
-    visibleTimeRangeMs = getTestDurationMs();
-    updateTimeRangeDisplay();
-}
-
-function bindDataZoomToTimeRange(chart) {
-    chart.on('datazoom', function (params) {
-        updateTimeRangeFromChart(chart);
-    });
-}
-
-function updateTimeRangeFromChart(chart) {
-    try {
-        var option = chart.getOption();
-        if (!option || !option.dataZoom || option.dataZoom.length === 0) return;
-        var zoom = option.dataZoom[0];
-        if (zoom.startValue != null && zoom.endValue != null) {
-            visibleTimeRangeMs = zoom.endValue - zoom.startValue;
-        }
-    } catch (e) { /* ignore */ }
-    updateTimeRangeDisplay();
+    setTimeWindow(null);
 }
 
 function resetTimeRange() {
     if (!globalChartData || !globalChartData.timestamps || globalChartData.timestamps.length === 0) return;
 
-    visibleTimeRangeMs = getTestDurationMs();
-
     /* Reset all chart dataZooms */
+    setTimeWindow(null);
     chartInstances.forEach(function (c) {
         try {
-            c.dispatchAction({
-                type: 'dataZoom',
-                start: 0,
-                end: 100
-            });
+            /* every chart is told here, so none hands it on to the others */
+            c.dispatchAction({ type: 'dataZoom', start: 0, end: 100, escapeConnect: true, wirHandedOn: true });
         } catch (e) { /* ignore */ }
     });
-
-    /* Reset input display */
-    initTimeRangeSelector(globalChartData);
 }
 
 /* ============================================================
@@ -6896,6 +7741,7 @@ function swallowHeldKey() {
  * ============================================================ */
 
 var MIN_COL_WIDTH = 56;
+var COL_WIDTH_STEP = 16;   /* a key's */
 var MAX_AUTOFIT_WIDTH = 800;
 var RESIZABLE_TABLES = ['samplerTable', 'comparisonTable', 'errorSummaryTable', 'errorDetailsTable'];
 var colResizeState = null;
@@ -6915,6 +7761,15 @@ function initColumnResizeForTable(tableId) {
     for (var i = 0; i < headers.length; i++) {
         addColumnResizeHandle(table, headers[i]);
     }
+    onColumnKeys(table, true, function (th, step) {
+        freezeColumnWidths(table);
+        var width = Math.max(MIN_COL_WIDTH, Math.round(th.getBoundingClientRect().width) + step * COL_WIDTH_STEP);
+        setColumnWidth(th, width);
+        syncTableWidth(table);
+        saveColumnWidths(tableId);
+        updateResetWidthsBtn(tableId);
+        return width + ' px wide';
+    });
     restoreColumnWidths(tableId);
 }
 
@@ -7249,9 +8104,33 @@ function initColumnDragDropForTable(tableId, orderName) {
         })(i);
     }
 
+    /* Alt with the arrow keys on a heading moves its column over the next one shown */
+    onColumnKeys(table, false, function (th, step) {
+        var to = th;
+        do to = step > 0 ? to.nextElementSibling : to.previousElementSibling; while (to && to.style.display === 'none');
+        if (to && to.getAttribute('draggable')) {
+            reorderColumns(table, th.cellIndex, to.cellIndex, orderName);
+            th.querySelector('.wir-sort-btn').focus();   /* a cell that is moved loses the keyboard */
+        }
+        var shown = Array.prototype.filter.call(table.tHead.rows[0].cells, function (h) { return h.getAttribute('draggable') && h.style.display !== 'none'; });
+        return 'column ' + (shown.indexOf(th) + 1) + ' of ' + shown.length;
+    });
+
     if (savedOrder && Array.isArray(savedOrder)) {
         applyColumnOrder(table, savedOrder);
     }
+}
+
+/* A heading's keys are those of JMeter's own tables (Java's JTable, F-286): Alt with Left and Right moves the column, and
+   with Shift as well makes it narrower or wider. `act` does it and says where the column is now. */
+function onColumnKeys(table, shift, act) {
+    onKeys(table.tHead, function (e) {
+        var step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+        if (!step || !e.altKey || e.shiftKey !== shift || !e.target.matches('.wir-sort-btn')) return;
+        e.preventDefault();   /* Alt+Left is the browser's Back */
+        var name = e.target.textContent.trim();
+        sayAloud(name + ': ' + act(e.target.closest('th'), step));
+    });
 }
 
 function reorderColumns(table, fromIdx, toIdx, orderName) {
@@ -7547,6 +8426,7 @@ function initCompareRTChart(data) {
     chartDom.style.height = '400px';
     chartDom.innerHTML = '';
     var chart = createChart(chartDom);
+    overRunTime(chart, compareElapsedFormatter, ELAPSED_ON_AXIS);
 
     var metric = currentMetric || 'responseTime';
     var series = buildComparisonSeries(data, metric);
@@ -7561,14 +8441,13 @@ function initCompareRTChart(data) {
     var maxElapsed = getCompareElapsedMax(data);
 
     chart.setOption({
-        toolbox: getToolbox(chart),
         tooltip: { trigger: 'axis', axisPointer: { type: 'cross' }, formatter: compareTooltipFormatter },
         legend: { data: series.map(function (s) { return s.name; }), bottom: 10, type: 'scroll', formatter: truncateLegendName, tooltip: legendNameTooltip() },
         grid: { left: 60, right: 30, top: 40, bottom: 90 },
         xAxis: { type: 'value', name: 'Elapsed', axisLabel: { formatter: compareElapsedFormatter }, min: 0, max: maxElapsed },
         yAxis: responseTimeYAxis(getMaxFromSeries(series), 'Response Time'),
         series: series,
-        dataZoom: getDataZoom()
+        dataZoom: getDataZoom(chart)
     });
 }
 
@@ -7580,6 +8459,7 @@ function initCompareTPChart(data) {
     chartDom.style.height = '400px';
     chartDom.innerHTML = '';
     var chart = createChart(chartDom);
+    overRunTime(chart, compareElapsedFormatter, ELAPSED_ON_AXIS);
 
     var series = buildComparisonSeries(data, 'throughput');
 
@@ -7593,14 +8473,13 @@ function initCompareTPChart(data) {
     var maxElapsed = getCompareElapsedMax(data);
 
     chart.setOption({
-        toolbox: getToolbox(chart),
         tooltip: { trigger: 'axis', axisPointer: { type: 'cross' }, formatter: compareTpTooltipFormatter },
         legend: { data: series.map(function (s) { return s.name; }), bottom: 10, type: 'scroll', formatter: truncateLegendName, tooltip: legendNameTooltip() },
         grid: { left: 60, right: 30, top: 40, bottom: 90 },
         xAxis: { type: 'value', name: 'Elapsed', axisLabel: { formatter: compareElapsedFormatter }, min: 0, max: maxElapsed },
         yAxis: { type: 'value', name: 'Requests/sec', min: 0 },
         series: series,
-        dataZoom: getDataZoom()
+        dataZoom: getDataZoom(chart)
     });
 }
 
@@ -7726,7 +8605,7 @@ function initWhatChanged(data) {
         if (!name) return '';
         maxLen = maxLen || 40;
         if (name.length <= maxLen) return name;
-        return name.substring(0, maxLen - 1) + '\u2026';
+        return wholeCharacters(name, maxLen - 1) + '\u2026';
     }
 
     /* Build HTML */
@@ -7979,6 +8858,8 @@ document.addEventListener('DOMContentLoaded', function () {
     initColumnResize();
     initChartDragDrop();
     restoreChartLayout();
+    nameChartButtons();
+    initNoteIcons();
 
     // Close the filter bar's menu on an outside click (a table's Columns menu closes itself, WIR.table)
     document.addEventListener('click', function (e) {
@@ -9005,6 +9886,7 @@ WIR.table = (function () {
             var tr = btn.closest('tr');
             if (tr) hide(id, tr.hasAttribute('data-key') ? tr.getAttribute('data-key') : spec.key(tr));
         }, true);
+        oneTabStop(table.tBodies[0], ROW_OPENER);
         return t;
     }
 
@@ -9021,6 +9903,8 @@ WIR.table = (function () {
             btn.id = id + '-sort-' + col;
             /* Over the button the header's own title (what the column is) would not show */
             btn.title = (th.title ? th.title + '\n' : '') + 'Sort by ' + c.label;
+            btn.setAttribute('aria-keyshortcuts', (th.getAttribute('draggable') ? 'Alt+ArrowLeft Alt+ArrowRight ' : '')
+                + 'Alt+Shift+ArrowLeft Alt+Shift+ArrowRight');
             /* the header's content moves into the button; a column-resize handle stays the header's own */
             Array.prototype.slice.call(th.childNodes).forEach(function (n) {
                 if (!(n.classList && n.classList.contains('col-resize-handle'))) btn.appendChild(n);
@@ -9150,6 +10034,7 @@ WIR.table = (function () {
         });
         tbody.appendChild(frag);
         tbody.appendChild(hidden);
+        keepTabStop(tbody, ROW_OPENER);
         if (t.spec.after) t.spec.after(v);
         finish(id);
         return v;
@@ -9731,6 +10616,37 @@ WIR.toolTab = (function () {
         groupText: groupText
     };
 }());
+
+/* ============================================================
+ *  WIR.automaticNames - core AutomaticNames.unique: the names of a file's rules, never the same twice
+ *  where the file gives none (Decision 20). Both tabs name their rules through it, and
+ *  automatic-names.json pins it and Java's.
+ *
+ *  `rules` is the file's list, each { name, whole }: the written name with whole null, or the short
+ *  automatic name and the longer one made of the whole request or query. A written name is never given
+ *  to another rule; the first rule that wants a short name gets it, over the whole file; a later one
+ *  gets its whole name, or a number after the short one.
+ * ============================================================ */
+WIR.automaticNames = function (rules) {
+    'use strict';
+    var taken = Object.create(null);
+    var take = function (name) {
+        if (taken[name]) return false;
+        taken[name] = true;
+        return true;
+    };
+    rules.forEach(function (r) { if (r.whole === null) taken[r.name] = true; });
+    var named = rules.map(function (r) { return r.whole === null || take(r.name); });
+    return rules.map(function (r, i) {
+        if (named[i]) return r.name;
+        var name = r.whole;
+        for (var n = 2; !take(name); n++) name = r.name + '-' + n;
+        return name;
+    });
+};
+
+/* AutomaticNames.WHOLE_LENGTH: the most characters of a request's or a query's text in a name. */
+WIR.automaticNames.WHOLE_LENGTH = 80;
 
 /* ============================================================
  *  WIR.javaText — writing a number, and reading a text field, the way Java does.
@@ -10619,11 +11535,11 @@ WIR.document = (function () {
      *             Undo captures (capture), which carries the held ones beside it (F1)
      */
     function buildRecord(own) {
-        var record = { slices: {} };
+        /* Always which file it was written against: a slice's own rows are that file's (restoreRecord). */
+        var record = { slices: {}, shipped: shippedDigest() };
         if (docBase) {
             record.base = docBase;
             record.source = docSource;
-            record.shipped = shippedDigest();
         }
         var heldBase = null;
         slices.forEach(function (s) {
@@ -10655,7 +11571,6 @@ WIR.document = (function () {
             });
             record.base = base;
             record.source = docBase ? docSource : null;
-            record.shipped = shippedDigest();
         }
         return record;
     }
@@ -10808,8 +11723,8 @@ WIR.document = (function () {
         try {
             var saved = JSON.parse(raw);
             var bySlice = (saved && saved.slices) || {};
-            var baseUsable = !!(saved && saved.base && typeof saved.base === 'object' && !Array.isArray(saved.base)
-                    && saved.shipped === shippedDigest());
+            var sameFile = !!saved && saved.shipped === shippedDigest();
+            var baseUsable = !!(sameFile && saved.base && typeof saved.base === 'object' && !Array.isArray(saved.base));
             if (baseUsable) {
                 var base = vettedBase(saved.base, bySlice);
                 if (replace(base, saved.source === undefined ? null : saved.source) === null) {
@@ -10836,7 +11751,7 @@ WIR.document = (function () {
                             collectionId: snap && typeof snap.collectionId === 'string' ? snap.collectionId : null };
                     }
                 }
-                if (s.restore && s.restore(snap)) {
+                if (s.restore && s.restore(snap, sameFile)) {
                     restored = true;
                     restoredSlices.push(s.name);
                 }
@@ -12687,18 +13602,24 @@ WIR.asserts = (function () {
         return true;
     }
 
-    /* x and the remembered view name a rule by its id and its occurrence among rules sharing it, as
-       draftCount pairs them: the page's row keys are minted per page. */
+    /* x and the remembered view name a rule by its id and its occurrence among rules sharing it: the
+       page's row keys are minted per page. A rule of the file has the name it has there, so a hidden
+       one stays hidden, and no other goes with it, when an automatic name moves (pairRules). */
     var hideKeys = {};
     function hideKeyOf(rule) {
         return hideKeys[rule.key] || String(rule.id);
     }
     function refreshHideKeys() {
         var seen = Object.create(null);
-        hideKeys = {};
-        state.rules.forEach(function (r) {
+        var keyFor = function (r) {
             var n = seen[r.id] = (seen[r.id] || 0) + 1;
-            hideKeys[r.key] = String(r.id) + '#' + n;
+            return String(r.id) + '#' + n;
+        };
+        var ofFile = (state.loadedRules || []).map(keyFor);
+        var pairs = pairRules(state.rules, state.loadedRules || []);
+        hideKeys = {};
+        state.rules.forEach(function (r, i) {
+            hideKeys[r.key] = pairs[i].at >= 0 ? ofFile[pairs[i].at] : keyFor(r);
         });
     }
 
@@ -12877,9 +13798,9 @@ WIR.asserts = (function () {
      *       is still refused but for another reason, its unmatched target is another name, it was
      *       renamed (the next run files it under the new id), or the finding is of a kind the
      *       page cannot re-check. Counted: the next run checks it again;</li>
-     *   <li>'gone' — no rule in the draft carries the id, and none reads as the file's rule but for
-     *       its id: deleted, or renamed and edited at once — and a rule still broken is in the
-     *       live banner under its new id;</li>
+     *   <li>'moved' — the rule is as the file had it, and its automatic name is another one now: the
+     *       rule that had that name went, or a rule was given this one's. Counted: the finding stands;</li>
+     *   <li>'gone' — no rule of the draft is the file's rule (pairRules): it was deleted;</li>
      *   <li>null — the rule is as the file had it, the finding still says what the edited rule
      *       says, or the finding is about no rule.</li>
      * </ul>
@@ -12887,31 +13808,21 @@ WIR.asserts = (function () {
      * same derivation (refusalOf, targetUnmatched) — never by comparing a finding's sentence with
      * anything. A rule this draft breaks is the live "could not run" banner's (renderBrokenBanner).
      *
-     * <p>One finding is about no rule's state, though it is filed under one: the legacy
-     * loadValidity block's migration notice (migrationNoticeMark).
+     * <p>Two findings are about no rule's state, though they are filed under one: the legacy
+     * loadValidity block's migration notice (migrationNoticeMark), and an id written on two rules
+     * (duplicateIdMark).
      */
-    function findingMark(f, run) {
+    function findingMark(f, run, pairs) {
         if (isMigrationNotice(f)) return migrationNoticeMark();
-        var label = String(f && f.ruleId);
+        if (isDuplicateId(f)) return duplicateIdMark(f);
         var loadedRules = state.loadedRules || [];
-        var loaded = null;
-        loadedRules.forEach(function (r) {
-            if (!loaded && r.id === label) loaded = r;
-        });
-        /* AssertionRuleMapper's label for a rule with no id: its position in the file. */
-        var at = /^assertions\[(\d+)\]$/.exec(label);
-        if (!loaded && at) loaded = loadedRules[Number(at[1])] || null;
-        if (!loaded) return null;
-        var now = null;
-        state.rules.forEach(function (r) { if (!now && r.id === loaded.id) now = r; });
-        var renamed = false;
-        if (!now) {
-            now = renamedRule(loaded);
-            if (!now) return 'gone';
-            renamed = true;
-        } else if (!ruleChanged(loaded.id)) {
-            return null;
-        }
+        var was = findingRuleAt(f);
+        if (was < 0) return null;
+        var loaded = loadedRules[was], now = null, same = false;
+        pairs.forEach(function (p, i) { if (p.at === was) { now = state.rules[i]; same = p.same; } });
+        if (!now) return 'gone';
+        var renamed = now.id !== loaded.id;
+        if (same) return renamed ? 'moved' : null;
         if (f.severity === 'error') {
             if (loaded.notJudged !== 'INVALID_RULE') return 'edited';
             var refused = refusalOf(now, run);
@@ -12921,6 +13832,20 @@ WIR.asserts = (function () {
         if (loaded.notJudged !== 'NO_MATCH') return 'edited';
         if (!targetUnmatched(now, run)) return 'fixed';
         return !renamed && targetText(now, state.rules) === targetText(loaded, loadedRules) ? null : 'edited';
+    }
+
+    /* Where the file has the rule a finding is filed under, or -1. A finding names a rule by its id, or, as
+       AssertionRuleMapper does for one without, by its place in the file. Of several, the first that the build
+       judged for this finding's reason: it is about that one. */
+    function findingRuleAt(f) {
+        var label = String(f && f.ruleId), loadedRules = state.loadedRules || [], first = -1;
+        var place = /^assertions\[(\d+)\]$/.exec(label);
+        for (var i = 0; i < loadedRules.length; i++) {
+            if (loadedRules[i].id !== label && !(place && +place[1] === i && loadedRules[i].idDeclared === false)) continue;
+            if (loadedRules[i].notJudged === (f.severity === 'error' ? 'INVALID_RULE' : 'NO_MATCH')) return i;
+            if (first < 0) first = i;
+        }
+        return first;
     }
 
     /**
@@ -12934,6 +13859,18 @@ WIR.asserts = (function () {
         return !!f && f.severity === 'warning' && typeof f.message === 'string'
             && f.message.indexOf("the legacy loadValidity block was migrated into assertions[] as '"
                 + f.ruleId + "'.") === 0;
+    }
+
+    /** AssertionValidator's ERROR for an id that an earlier rule has too: one for each rule after the first. */
+    function isDuplicateId(f) {
+        return !!f && f.severity === 'error' && typeof f.message === 'string' && f.message.indexOf('duplicate id') === 0;
+    }
+
+    /** It stands (null) while the draft still has that many rules of the id, whichever they are; then it is 'fixed'. */
+    function duplicateIdMark(f) {
+        var alike = state.findings.filter(function (o) { return isDuplicateId(o) && o.ruleId === f.ruleId; });
+        var rules = state.rules.filter(function (r) { return r.id === f.ruleId; });
+        return rules.length > alike.indexOf(f) + 1 ? null : 'fixed';
     }
 
     /**
@@ -12995,46 +13932,11 @@ WIR.asserts = (function () {
         return JSON.stringify(ruleToJson(rule, list.indexOf(rule), list).target);
     }
 
-    /* A rule of the draft that reads as `loaded` does but for its id, under an id the file did not
-       have: the same rule, renamed. Asked as a file would write both, so the order of a rule's
-       fields is not an edit. Each key is copied as an own key (putOwn): assigned, a "__proto__" key
-       set the copy's prototype and dropped out of the comparison, so a rule renamed with only that
-       value changed read as the file's rule, renamed (REV-1). */
-    function renamedRule(loaded) {
-        var loadedRules = state.loadedRules || [];
-        var fileIds = Object.create(null);
-        loadedRules.forEach(function (r) { fileIds[r.id] = true; });
-        var butId = function (rule, list) {
-            var json = ruleToJson(rule, list.indexOf(rule), list);
-            var copy = {};
-            Object.keys(json).forEach(function (k) { if (k !== 'id') WIR.document.putOwn(copy, k, json[k]); });
-            return JSON.stringify(copy);
-        };
-        var was = butId(loaded, loadedRules);
-        var found = null;
-        state.rules.forEach(function (r) {
-            if (!found && !fileIds[r.id] && butId(r, state.rules) === was) found = r;
-        });
-        return found;
-    }
-
-    /* Whether the first rule judged under `id` reads differently now from the one the file had —
-       as a file would write it, so a rule's position and spelling are one answer everywhere. */
-    function ruleChanged(id) {
-        var firstWith = function (list) {
-            var found = null;
-            (list || []).forEach(function (r, i, all) {
-                if (found === null && r.id === id) found = JSON.stringify(ruleToJson(r, i, all));
-            });
-            return found;
-        };
-        return firstWith(state.rules) !== firstWith(state.loadedRules);
-    }
-
     var FINDING_MARK_TEXT = {
         fixed: 'fixed in this draft',
-        gone: 'no rule in this draft is called this',
-        edited: 'the rule is edited in this draft — the next run checks it again'
+        gone: 'the rule is deleted in this draft',
+        edited: 'the rule is edited in this draft — the next run checks it again',
+        moved: 'this draft calls the rule '        /* and its name */
     };
 
     /* The marks a finding no longer stands under — struck through, and not counted. */
@@ -13046,7 +13948,15 @@ WIR.asserts = (function () {
         if (!state.findings.length) { host.innerHTML = ''; return; }
 
         var run = buildRun(globalChartData);
-        var marked = state.findings.map(function (f) { return { f: f, mark: findingMark(f, run) }; });
+        var pairs = pairRules(state.rules, state.loadedRules || []);
+        var marked = state.findings.map(function (f) {
+            var mark = findingMark(f, run, pairs), text = FINDING_MARK_TEXT[mark];
+            if (mark === 'moved') {
+                var was = findingRuleAt(f);
+                pairs.forEach(function (p, i) { if (p.at === was) text += state.rules[i].id; });
+            }
+            return { f: f, mark: mark, text: text };
+        });
         var standing = marked.filter(function (m) { return !FINDING_MARK_SETTLED[m.mark]; }).length;
         /* Which document the list describes (Q8), keyed on this tab's own slice: a server edit does
            not change a client finding. */
@@ -13092,7 +14002,7 @@ WIR.asserts = (function () {
                     + (m.mark ? ' data-wir-finding-mark="' + m.mark + '"' : '') + '>' +
                     '<code class="wir-rule-id">' + esc(f.ruleId) + '</code> ' +
                     '<span class="wir-finding-text">' + esc(f.message) + '</span>' +
-                    (m.mark ? ' <span class="wir-finding-mark">' + esc(FINDING_MARK_TEXT[m.mark]) + '</span>' : '') +
+                    (m.mark ? ' <span class="wir-finding-mark">' + esc(m.text) + '</span>' : '') +
                     '</div>';
             }).join('') +
             '</div>';
@@ -13612,6 +14522,73 @@ WIR.asserts = (function () {
 
 
     /**
+     * Which rule of `others` each rule of `rules` is: {at: its place there, or -1 for none; same: a file
+     * would write both alike}. Every rule of `others` is taken once. The one answer for the count, the
+     * NEW / EDITED marks, the marks on the findings and the rows of a replaced document.
+     *
+     * <p>A name says it last: an automatic one depends on the rules before it, so it passes to another
+     * rule when one goes, or when somebody writes it. In this order, over all rules each time:
+     * <ol>
+     *   <li>the same row (`key`), whatever was edited in it;</li>
+     *   <li>the same text. Two rules that read alike pair in file order;</li>
+     *   <li>the same id, where the file writes one;</li>
+     *   <li>for rules without an id, the same request and metric (`whole`): one retuned in the document;</li>
+     *   <li>the same text but for the id: a rule renamed in the document. Only for a rule that has no row yet:
+     *       one with a row that is not in `others` is a new rule, and its copied text says nothing;</li>
+     *   <li>the same name, in file order;</li>
+     *   <li>the same place in the list, for a rule without an id and without a row: one whose request was changed
+     *       in the document. Nothing else in the file says which rule it was.</li>
+     * </ol>
+     */
+    function pairRules(rules, others) {
+        var side = function (list) {
+            return list.map(function (r, i) {
+                var json = ruleToJson(r, i, list);
+                return { at: i, key: r.key, id: r.id, whole: r.automatic && r.automatic.whole, json: json, text: JSON.stringify(json) };
+            });
+        };
+        var here = side(rules), there = side(others);
+        var pairs = here.map(function () { return { at: -1, same: false }; });
+        var used = [];
+        var renamed = function (r) { return textButId(r.json); };
+        var samePlace = function (r) { return r.json.id ? null : 'place ' + r.at; };
+        [
+            function (r) { return r.key; },
+            function (r) { return r.text; },
+            function (r) { return r.json.id; },
+            function (r) { return r.whole; },
+            renamed,
+            function (r) { return r.id; },
+            samePlace
+        ].forEach(function (nameOf) {
+            var rowless = nameOf === renamed || nameOf === samePlace;
+            var free = Object.create(null), any = false;
+            there.forEach(function (r, i) {
+                var name = used[i] ? null : nameOf(r);
+                if (name) { (free[name] = free[name] || []).push(i); any = true; }
+            });
+            if (!any) return;
+            here.forEach(function (r, i) {
+                var name = pairs[i].at < 0 && !(rowless && r.key) ? nameOf(r) : null;
+                if (!name || !free[name] || !free[name].length) return;
+                var at = free[name].shift();
+                pairs[i] = { at: at, same: r.text === there[at].text };
+                used[at] = true;
+            });
+        });
+        return pairs;
+    }
+
+    /* A rule as a file writes it, but for its id. Each key is copied as an own key (putOwn): assigned, a
+       "__proto__" key set the copy's prototype and dropped out of the comparison, so a rule renamed with
+       only that value changed read as the file's rule, renamed (REV-1). */
+    function textButId(json) {
+        var copy = {};
+        Object.keys(json).forEach(function (k) { if (k !== 'id') WIR.document.putOwn(copy, k, json[k]); });
+        return JSON.stringify(copy);
+    }
+
+    /**
      * How many changes are pending, counted off the document rather than off markers.
      *
      * <p>`draftState` marks a rule the session touched, and a deletion left no rule to mark at
@@ -13623,34 +14600,13 @@ WIR.asserts = (function () {
      * <p>Counting the candidate document against the loaded one covers all three, and covers
      * every block added later without a second draft mechanism per block.
      *
-     * <p>Rules sharing an id are paired by OCCURRENCE, as markDrafts pairs them: the j-th rule
-     * called X against the j-th loaded rule called X. Keyed by id with the last rule winning, two
-     * id-less rules deriving one id (`a-p95` twice) were one entry on each side: an edit to the
-     * first was compared against nothing it had changed — "0 unsaved changes" beside an EDITED
-     * row — and deleting one of them, or adding a third, was no change at all.
+     * <p>Each rule is compared with the file's rule it IS (pairRules), never with whichever has its
+     * name: a name moves to the next rule when the first one goes, and one change then counted as two.
      */
     function draftCount() {
-        var texts = function (rules) {
-            var byId = Object.create(null);
-            (rules || []).forEach(function (r, i, all) {
-                (byId[r.id] = byId[r.id] || []).push(JSON.stringify(ruleToJson(r, i, all)));
-            });
-            return byId;
-        };
-        var before = texts(state.loadedRules);
-        var after = texts(state.rules);
-
-        var n = 0;
-        Object.keys(after).forEach(function (id) {
-            var was = before[id] || [];
-            after[id].forEach(function (text, j) {
-                if (was[j] === undefined || was[j] !== text) n++;              /* added or edited */
-            });
-        });
-        Object.keys(before).forEach(function (id) {
-            var now = after[id] || [];
-            for (var j = now.length; j < before[id].length; j++) n++;          /* deleted */
-        });
+        var pairs = pairRules(state.rules, state.loadedRules || []);
+        var n = pairs.filter(function (p) { return p.at < 0 || !p.same; }).length                /* added or edited */
+            + (state.loadedRules || []).length - pairs.filter(function (p) { return p.at >= 0; }).length;   /* deleted */
 
         var loaded = (globalChartData && globalChartData.annotationsDocument) || {};
         if (liveNotes() !== loaded.testNotes) n++;
@@ -13677,28 +14633,52 @@ WIR.asserts = (function () {
      * document just adopted, and such a change marked nothing and counted nothing while its
      * Download wrote it.
      *
-     * <p>Rules sharing an id are paired by OCCURRENCE, as loadedEntryFor pairs them: the j-th rule
-     * called X against the j-th loaded rule called X. Two id-less rules on one sampler and metric
-     * both derive `a-p95`, and keyed by id alone each was compared against the LAST loaded one — so
-     * an Edit document… that retuned some other rule drew the first of them EDITED as well, and
-     * "Drafts only" showed two rules beside "1 unsaved change".
+     * <p>Against the file's rule each one is (pairRules), as the count: by its name, a new rule that
+     * was given a moved name read EDITED, and the untouched rule that had it read NEW.
      */
     function markDrafts(rules) {
-        var before = Object.create(null);
-        (state.loadedRules || []).forEach(function (r, i, all) {
-            (before[r.id] = before[r.id] || []).push(JSON.stringify(ruleToJson(r, i, all)));
+        pairRules(rules, state.loadedRules || []).forEach(function (p, i) {
+            if (p.at < 0) rules[i].draftState = 'new';
+            else if (!p.same) rules[i].draftState = 'edited';
         });
-        var seen = Object.create(null);
-        rules.forEach(function (r, i, all) {
-            var n = seen[r.id] = (seen[r.id] || 0) + 1;
-            var was = before[r.id] ? before[r.id][n - 1] : undefined;
-            if (was === undefined) r.draftState = 'new';
-            else if (was !== JSON.stringify(ruleToJson(r, i, all))) r.draftState = 'edited';
-        });
+    }
+
+    /**
+     * The names of the rules the file gives none, as the next run gives them (AutomaticNames): asked again
+     * whenever the list changes, because one rule's name depends on the others. `automatic` holds the two
+     * names a rule can get, from its file entry (ruleFromJson); a rule without it keeps the name it has.
+     * One whose target cannot be read is called by its place in the list, as AssertionRuleMapper calls it.
+     * Returns `rules`, named in place.
+     */
+    function nameRules(rules) {
+        var names = WIR.automaticNames(rules.map(function (r, i) {
+            if (!r.automatic) return { name: r.id, whole: null };
+            return isPlace(r) ? { name: 'assertions[' + i + ']', whole: r.automatic.whole } : r.automatic;
+        }));
+        rules.forEach(function (r, i) { if (r.automatic) r.id = names[i]; });
+        return rules;
+    }
+
+    /**
+     * The automatic name a new rule gets beside the others, none of which moves for it: what a Save
+     * without a typed name writes, and what a seeded rule is called. `exceptKey` is the row being edited.
+     */
+    function freeName(target, metric, exceptKey) {
+        var list = state.rules.filter(function (r) { return !exceptKey || r.key !== exceptKey; })
+            .map(function (r) { return { name: r.id, whole: null }; });
+        list.push({ name: deriveId(target, metric), whole: deriveId(target, metric, true) });
+        return WIR.automaticNames(list).pop();
+    }
+
+    /* A rule without an id whose target cannot be read is called by its place in the file: no name to put
+       in the form or to call a copy after. */
+    function isPlace(rule) {
+        return !!rule && !!rule.automatic && !!rule.target && rule.target.kind === 'invalid';
     }
 
     /** Re-evaluate every rule as it currently stands, drafts included. */
     function recomputeDraftGate() {
+        nameRules(state.rules);
         var evaluated = evaluateAll(state.rules, buildRun(globalChartData));
         /* Keep the draft markers and the row keys, which the evaluator has no reason to know
            about (withResult copies them already; said here, where a reader looks for it). */
@@ -13715,13 +14695,12 @@ WIR.asserts = (function () {
     /*
      * Every row of the Assertion Rules table is addressed by a KEY this page mints — 'r1', 'r2' —
      * never by its rule's id (client-id-keyed-handlers), as the Server board's rows have been since
-     * R1-2. Java judges two rules under one id: two id-less rules on one sampler and metric both
-     * derive `a-p95`, and each is judged on its own. Keyed by that id, the two rows were one row to
+     * R1-2. Java judges two rules of one written name (an ERROR finding), each on its own. Keyed by that id, the two rows were one row to
      * every button: Disable flipped both, Delete removed both, Duplicate copied the last, Edit
      * opened the last and its Save replaced the last, and the matches toggle opened both.
      *
-     * A key is the page's and never the file's: ruleToJson writes none, draftCount and markDrafts
-     * pair rules by id occurrence and never by key, and no verdict reads one. It lives on the rule
+     * A key is the page's and never the file's: ruleToJson writes none, and no verdict reads one. The
+     * count and the marks pair by it first (pairRules). It lives on the rule
      * object, so it rides every copy (cloneRule, withResult), the draft record and an Undo's
      * capture, and a recompute keeps it.
      */
@@ -13754,20 +14733,14 @@ WIR.asserts = (function () {
     }
 
     /**
-     * Keys for a block that replaced the rules (a document applied, a file opened): the j-th
-     * incoming rule called X takes the key of the j-th rule called X the table has now, so a row
-     * the edit left in place keeps its key — its expanded matches, its focus — and every other is
-     * minted one. Paired by occurrence, as draftCount and markDrafts pair.
+     * Keys for a block that replaced the rules (a document applied, a file opened): a rule that is one
+     * of the table's now (pairRules) takes its key, so a row the edit left in place keeps it: its
+     * expanded matches, its focus. Every other is minted one.
      */
     function keyRulesLike(rules, previous) {
-        var keys = Object.create(null);
-        (previous || []).forEach(function (r) {
-            if (r && r.key) (keys[r.id] = keys[r.id] || []).push(r.key);
-        });
-        var seen = Object.create(null);
-        rules.forEach(function (r) {
-            var n = seen[r.id] = (seen[r.id] || 0) + 1;
-            r.key = keys[r.id] && keys[r.id][n - 1] !== undefined ? keys[r.id][n - 1] : undefined;
+        previous = previous || [];
+        pairRules(rules, previous).forEach(function (p, i) {
+            rules[i].key = p.at >= 0 ? previous[p.at].key : undefined;
         });
         return keyRules(rules);
     }
@@ -13975,7 +14948,11 @@ WIR.asserts = (function () {
         var source = ruleByKey(key);
         if (!source) return;
         var copy = cloneRule(source);
-        copy.id = uniqueId(source.id + '-copy');
+        copy.id = uniqueId((isPlace(source) ? source.automatic.whole : source.id) + '-copy');
+        /* A copy is named, as the Server tab's is: the copy of a rule the file gives no name was written
+           without one, and the next run called it something else than this row. */
+        copy.idDeclared = true;
+        delete copy.automatic;
         copy.draftState = 'new';
         copy.key = newKey();
         state.rules = state.rules.concat([copy]);
@@ -14108,7 +15085,7 @@ WIR.asserts = (function () {
      * the first rule's Save carried the second's unknown keys.
      */
     function loadedEntryFor(rule, index, list) {
-        var positional = /^assertions\[(\d+)\]$/.exec(String(rule.id));
+        var positional = rule.idDeclared === false && /^assertions\[(\d+)\]$/.exec(String(rule.id));
         if (positional) return (docBase().assertions || [])[+positional[1]] || null;
         var entries = loadedEntriesById()[rule.id];
         if (!entries) return null;
@@ -14148,12 +15125,12 @@ WIR.asserts = (function () {
         var loaded = docBase().assertions || [];
         if (entriesCache.list !== loaded || entriesCache.length !== loaded.length) {
             var byId = Object.create(null);
-            loaded.forEach(function (a, i) {
-                if (!a || typeof a !== 'object') return;
+            var entries = loaded.filter(function (a) { return a && typeof a === 'object'; });
+            /* Read only where the name is not written: ruleFromJson costs more than the name. */
+            nameRules(entries.map(function (a) {
                 var written = writtenRuleId(a);
-                var id = written !== '' ? written : ruleFromJson(a, i).id;
-                (byId[id] = byId[id] || []).push(a);
-            });
+                return written !== '' ? { id: written } : ruleFromJson(a, loaded.indexOf(a));
+            })).forEach(function (r, i) { (byId[r.id] = byId[r.id] || []).push(entries[i]); });
             entriesCache = { list: loaded, length: loaded.length, byId: byId };
         }
         return entriesCache.byId;
@@ -14235,6 +15212,10 @@ WIR.asserts = (function () {
         /* Only when there is one, so a readable rule's object, draft snapshot and comparison are
            what they were. */
         if (Object.keys(unreadable).length) rule.unreadable = unreadable;
+        /* The two names Java can give it (nameRules), made of the metric as the file writes it. */
+        if (written === '') {
+            rule.automatic = { name: id, whole: deriveId(target, metricName, true) };
+        }
         return withDeclaredEntry(rule, entry);
     }
 
@@ -14282,6 +15263,29 @@ WIR.asserts = (function () {
             }
         });
         return rules;
+    }
+
+    /** Java's rules, each unnamed one given the two names it can get: the payload ships the one it got. */
+    function withAutomaticNames(rules) {
+        rules.forEach(function (rule, i, all) {
+            var entry = rule.idDeclared === false ? loadedEntryFor(rule, i, all) : null;
+            if (entry) rule.automatic = ruleFromJson(entry, i).automatic;
+        });
+        return rules;
+    }
+
+    /**
+     * A stored draft's rules, each without an id given the two names it can get, and named. A record of
+     * the version before names were unique has none, and two of its rules may share one name.
+     */
+    function withTheirNames(rules) {
+        if (!Array.isArray(rules)) return rules;
+        rules.forEach(function (rule, i, all) {
+            if (rule && typeof rule === 'object' && rule.target && rule.idDeclared === false && !rule.automatic) {
+                rule.automatic = ruleFromJson(ruleToJson(rule, i, all), i).automatic;
+            }
+        });
+        return nameRules(rules);
     }
 
     /**
@@ -14391,9 +15395,10 @@ WIR.asserts = (function () {
         return rules;
     }
 
-    /* The id a file entry WROTE, trimmed, '' when none — a number by its value, as Java reads it. */
+    /* The id a file entry WROTE, trimmed as Java trims it (the browser's own trim takes a hard space too), '' when none —
+       a number by its value, as Java reads it. */
     function writtenRuleId(entry) {
-        return entry.id === undefined || entry.id === null ? '' : String(WIR.javaText.text(entry.id)).trim();
+        return entry.id === undefined || entry.id === null ? '' : javaStringTrim(String(WIR.javaText.text(entry.id)));
     }
 
     /* String.trim: everything at or below U+0020, from both ends. */
@@ -14793,7 +15798,7 @@ WIR.asserts = (function () {
                so a rule with none has none — see withCarriedKeys for a record without it. */
             return { rules: state.rules.map(withoutResults), testNotes: liveNotes(), keysCarried: true };
         },
-        restore: function (saved) {
+        restore: function (saved, sameFile) {
             /* The guard is HERE, not in the assembler. As a whole-record check it rejected any
                record carrying no `rules` array — which, with one record for two authors, would
                silently drop a server-only draft on every reload. */
@@ -14802,11 +15807,19 @@ WIR.asserts = (function () {
                wrote: an older record's rules do not (withCarriedBands, withCarriedKeys). Each under
                the row key it was saved with, so an Undo puts a row back where it was — and one with
                none (a record written before rows had keys) or a key another rule holds is minted
-               its own (keyRules). */
+               its own (keyRules). Rows count through the file, so the row keys of a record written
+               against another file name other rules here: such a draft is paired with this file by
+               what its rules say, and marked against it. */
             var over = state.rules;
-            state.rules = withCarriedBands(saved.rules, over);
+            state.rules = withCarriedBands(withTheirNames(saved.rules), over);
             if (saved.keysCarried !== true) state.rules = withCarriedKeys(state.rules, over);
-            state.rules = keyRules(state.rules);
+            if (sameFile) {
+                keyRules(state.rules);
+            } else {
+                state.rules.forEach(function (r) { delete r.key; delete r.draftState; });
+                keyRulesLike(state.rules, state.loadedRules);
+                markDrafts(state.rules);
+            }
             if (saved.testNotes !== undefined) {
                 var textarea = document.getElementById('notesTextarea');
                 if (textarea) textarea.value = saved.testNotes;
@@ -14854,7 +15867,7 @@ WIR.asserts = (function () {
             if (legacyProblem) return legacyProblem;
             /* With the legacy loadValidity block migrated in, as the run reads the same file. */
             var entries = migrateLoadValidity(doc);
-            var rules = entries.map(ruleFromJson);
+            var rules = nameRules(entries.map(ruleFromJson));
             /* Whether the block changed — asked HERE, before the document is adopted, of what this
                slice would write now (N1). ruleToJson used to carry a rule's unknown keys through from
                the adopted document, so asked after the adopt, a retired `"observe": true` typed into
@@ -14870,8 +15883,8 @@ WIR.asserts = (function () {
                    marked against the file (N5) and judged here, never by whichever caller remembers.
                    Nothing is rendered or persisted: that is the caller's. */
                 if (!unchanged) {
-                    markDrafts(rules);
                     state.rules = keyRulesLike(rules, state.rules);
+                    markDrafts(state.rules);
                     recomputeDraftGate();
                 }
                 var textarea = document.getElementById('notesTextarea');
@@ -15105,7 +16118,7 @@ WIR.asserts = (function () {
         var unit = metricUnit(e.metric);
 
         var rule = {
-            id: e.id.trim() || deriveId(target, e.metric),
+            id: (e.id.trim() && javaStringTrim(e.id)) || freeName(target, e.metric, e.editingKey), // no name of a hard space alone
             description: e.description.trim(),
             target: target,
             metric: e.metric,
@@ -15151,8 +16164,9 @@ WIR.asserts = (function () {
        what the editor shows, what ruleFromJson names an id-less rule, and what the engine judges
        it under are one id. Java's String.replace replaces EVERY occurrence, so 'regex:' and '.'
        are removed with split/join; an empty `samplers` slugs as 'group', and a missing metric
-       (null, not '') as 'metric'. */
-    function deriveId(target, metric) {
+       (null, not '') as 'metric'. With `whole` it is AssertionRule.wholeName: every segment of the
+       target, cut only where a name gets too long to read. */
+    function deriveId(target, metric, whole) {
         var samplers = target.samplers || [];
         var base = target.kind === 'overall' ? 'run'
             : target.kind === 'match' ? String(target.match || '').split('regex:').join('')
@@ -15161,8 +16175,10 @@ WIR.asserts = (function () {
             : target.sampler || '';
         var parts = String(base).toLowerCase().replace(/[^a-z0-9]+/g, '-')
             .split('-').filter(Boolean);
-        if (parts.length > 3) parts = parts.slice(-3);
-        var slug = parts.join('-').slice(0, 28) || 'rule';
+        if (parts.length > 3 && !whole) parts = parts.slice(-3);
+        var slug = whole ? parts.join('-').slice(0, WIR.automaticNames.WHOLE_LENGTH).replace(/-+$/, '')
+            : parts.join('-').slice(0, 28);
+        slug = slug || 'rule';
         return slug + '-' + (metric === null || metric === undefined
             ? 'metric' : String(metric).split('.').join(''));
     }
@@ -15200,8 +16216,9 @@ WIR.asserts = (function () {
             return 'Add a warn or fail band — without one the rule can never decide anything.';
         }
 
+        /* Against the names the file writes: an automatic one makes way for a written one (nameRules). */
         var duplicate = state.rules.some(function (r) {
-            return r.id === rule.id && r.id !== editor.editingId;
+            return r.id === rule.id && r.id !== editor.editingId && !r.automatic;
         });
         if (duplicate) {
             return 'Rule id "' + rule.id + '" is already used. Ids name JUnit testcases, so ' +
@@ -15291,7 +16308,7 @@ WIR.asserts = (function () {
             /* The keys the form has no field for (CN24), which ride every Save — a rename included —
                and a retired one keeps the form refusing until its Remove is pressed (dropKey). */
             extra: rule && rule.extra ? WIR.javaText.jacksonCopy(rule.extra) : {},
-            id: (rule && rule.id) || '',
+            id: (rule && !isPlace(rule) && rule.id) || '',
             description: (rule && rule.description) || '',
             enabled: !rule || rule.enabled !== false
         };
@@ -15380,7 +16397,7 @@ WIR.asserts = (function () {
            pattern is typed. An attribute change does not disturb the field's own value. */
         var idField = document.getElementById('editorId');
         if (idField) {
-            idField.setAttribute('placeholder', deriveId(rule.target, editor.metric) + ' (auto)');
+            idField.setAttribute('placeholder', freeName(rule.target, editor.metric, editor.editingKey) + ' (auto)');
         }
     }
 
@@ -16007,7 +17024,7 @@ WIR.asserts = (function () {
         return section('Details',
             '<div class="wir-meta-grid">' +
             '<label>Rule id<input type="text" class="wir-input" id="editorId" value="' +
-            esc(editor.id) + '" placeholder="' + esc(deriveId(editorRule().target, editor.metric)) +
+            esc(editor.id) + '" placeholder="' + esc(freeName(editorRule().target, editor.metric, editor.editingKey)) +
             ' (auto)" oninput="WIR.asserts.setField(\'id\', this.value)"></label>' +
             '<label>Description<input type="text" class="wir-input" id="editorDescription" ' +
             'value="' + esc(editor.description) + '" ' +
@@ -16442,7 +17459,7 @@ WIR.asserts = (function () {
      *
      * <p>The gap this closes: every assertable cell carried an identical ⊕ whether or not that
      * sampler and metric were already gated, so the likeliest mistake in the whole feature was
-     * seeding a second rule for something already covered — and uniqueId names it
+     * seeding a second rule for something already covered — and freeName names it
      * `fast-api-p95-2` without a word, producing two rules and two JUnit testcases for one
      * intention.
      *
@@ -16662,7 +17679,8 @@ WIR.asserts = (function () {
                 return;
             }
             if (!badge) {
-                badge = document.createElement('span');
+                badge = document.createElement('button');
+                badge.type = 'button';
                 badge.className = 'assert-badge-mini';
                 cell.insertBefore(badge, cell.querySelector('.sampler-name-text'));
             }
@@ -16927,7 +17945,7 @@ WIR.asserts = (function () {
             if (m.name === metric) unit = m.unit;
         });
         return {
-            id: uniqueId(deriveId(target, metric)),
+            id: freeName(target, metric),
             description: 'Generated from this run',
             target: target,
             metric: metric,
@@ -16944,7 +17962,8 @@ WIR.asserts = (function () {
     function applyWizard() {
         var created = wizardRules();
         created.forEach(function (rule) {
-            rule.id = uniqueId(rule.id);
+            /* Again, because the rules before it are in the list now. */
+            rule.id = freeName(rule.target, rule.metric);
             rule.key = newKey();
             state.rules = state.rules.concat([rule]);
         });
@@ -17780,19 +18799,13 @@ WIR.asserts = (function () {
      * different number: dragging a 1500 ms line from a handle at pixel 117 committed 1286, a
      * value the tester never saw and never chose. Resizing does the same thing.
      *
-     * So placement is re-run on `dataZoom`, on a legend selection and on `resize` — and on
-     * nothing else; see the note in addDragHandles about the `finished` event that used to be
-     * here.
+     * So placement is re-run on `dataZoom`, on a legend selection and whenever the chart takes a
+     * new size (afterResize) — and on nothing else; see the note in addDragHandles about the
+     * `finished` event that used to be here. The size is the chart's, not the window's: a
+     * listener on the window alone missed Fullscreen, where a 450 ms handle stood at 589 and one
+     * click on it wrote that as the limit (F-746), and a tab shown after its charts were rebuilt
+     * while hidden (F-753).
      */
-    /* Every chart currently showing handles, so one page-level resize listener can redraw
-       them all. There used to be one window listener per chart INSTANCE, and
-       refreshAllCharts disposes and rebuilds every chart — so three closures leaked per
-       call, each pinning a dead chart, from all ~10 call sites: every sampler-filter
-       toggle and metric switch, not just a drag commit. Measured at +3 per rebuild,
-       never removed. Pruning on push keeps this bounded without a dispose hook. */
-    var handleCharts = [];
-    var resizeBound = false;
-
     /* The events that re-place them are the top-level HANDLE_REDRAW_EVENTS, which the Server tab's
        handles listen to as well (REV-15). */
 
@@ -17811,17 +18824,10 @@ WIR.asserts = (function () {
         HANDLE_REDRAW_EVENTS.forEach(function (name) {
             chart.on(name, function () { drawDragHandles(chart, chartType); });
         });
-
-        handleCharts = handleCharts.filter(function (h) { return !h.chart.isDisposed(); });
-        handleCharts.push({ chart: chart, chartType: chartType });
-
-        if (!resizeBound) {
-            resizeBound = true;
-            window.addEventListener('resize', function () {
-                handleCharts = handleCharts.filter(function (h) { return !h.chart.isDisposed(); });
-                handleCharts.forEach(function (h) { drawDragHandles(h.chart, h.chartType); });
-            });
-        }
+        afterResize(chart, function () {
+            /* On a tab not on screen it measures nothing; the tab's charts take their size as it is shown. */
+            if (chart.getDom().offsetWidth) drawDragHandles(chart, chartType);
+        });
     }
 
     /* The handles' rects are laid out by the top-level layoutHandles (F11), which the Server tab's
@@ -17837,8 +18843,10 @@ WIR.asserts = (function () {
         var aggregate = shown ? runAggregate(chartType) : null;
         if (!rules.length && !aggregate) {
             /* Deleting or disabling the last rule must take its handle with it, or an
-               orphan sits over a line that is no longer drawn. */
-            chart.setOption({ graphic: [] }, { replaceMerge: 'graphic' });
+               orphan sits over a line that is no longer drawn. A chart that has none is not drawn
+               a second time for it, at every size it takes. */
+            if (chart.__wirHasHandles) chart.setOption({ graphic: [] }, { replaceMerge: 'graphic' });
+            chart.__wirHasHandles = false;
             return;
         }
 
@@ -17857,7 +18865,7 @@ WIR.asserts = (function () {
                    its graphic elements by id — without it the warn handle would replace the fail
                    handle rather than sit beside it. The rule is named by its row KEY (rowKeys),
                    as the Server tab's handles name theirs: by id, two rules judged under one
-                   (two id-less run-mean rules) drew one handle between them. */
+                   (`run-mean` written twice) drew one handle between them. */
                 id: 'wir-handle-' + entry.rule.key + '-' + entry.kind,
                 /* The anchor (`position`) is the band's own pixel — what a drag reads and what
                    _handleValue converts back — and only the drawn rect moves (layoutHandles). */
@@ -17890,6 +18898,7 @@ WIR.asserts = (function () {
         elements = elements.concat(chartLabelElements(chart, anchored, placed, aggregate));
 
         if (elements.length) {
+            chart.__wirHasHandles = true;
             chart.setOption({ graphic: elements }, { replaceMerge: 'graphic' });
         }
     }
@@ -18255,7 +19264,8 @@ WIR.asserts = (function () {
                does not ship (CN24), so the baseline and the build write the same file and an
                unedited page is no change. Each loaded rule a row key of its own, which its working
                copy shares: a Discard puts every row back under the key it had (rowKeys). */
-            state.loadedRules = keyRules(withDeclaredKeys(withDeclaredBands(((data && data.assertions) || []).map(cloneRule))));
+            state.loadedRules = keyRules(withAutomaticNames(withDeclaredKeys(withDeclaredBands(
+                ((data && data.assertions) || []).map(cloneRule)))));
             state.rules = state.loadedRules.map(cloneRule);
             state.findings = (data && data.assertFindings) || [];
             /* Recomputed lazily by baselineText(), and cleared here rather than there: a second
@@ -18399,8 +19409,10 @@ WIR.asserts = (function () {
             };
         },
         /* The mark the findings list puts on one of the build's findings — 'fixed', 'edited',
-           'gone' or null — against the run, as renderFindings asks it (asserts-findings.test.js). */
-        _findingMark: function (f) { return findingMark(f, buildRun(globalChartData)); },
+           'moved', 'gone' or null — against the run, as renderFindings asks it (asserts-findings.test.js). */
+        _findingMark: function (f) {
+            return findingMark(f, buildRun(globalChartData), pairRules(state.rules, state.loadedRules || []));
+        },
 
         open: function () {
             switchTab('asserts');
@@ -18731,6 +19743,8 @@ WIR.asserts = (function () {
         rerender: render,
 
         _ruleFromJson: ruleFromJson,
+        /* A whole list, as the mapper reads it: an unnamed rule's name depends on the others. */
+        _rulesFromJson: function (entries) { return nameRules(entries.map(ruleFromJson)); },
         /* LoadValidityMigration's twin — the parity vectors' migrationCases drive it. */
         _migrateLoadValidity: migrateLoadValidity,
         _bandFromJson: bandFromJson,
@@ -18933,8 +19947,8 @@ WIR.serverKpis = (function () {
 
     /*
      * Every board row, and every handler on it, is keyed by a KEY the page mints — never by the
-     * KPI's id. Java accepts two KPIs with one id (written twice, or derived twice from one
-     * query: two id-less KPIs on `cpu` are both `prom-cpu`) and judges each on its own. Keyed by
+     * KPI's id. Java judges two KPIs of one written id each on its own, beside an ERROR finding, and an
+     * automatic name moves to the next KPI when the one before it goes (nameKpis). Keyed by
      * id, the board kept one verdict for both rows, Edit opened the first and Save replaced the
      * last, Delete removed every KPI with that id, and the baked verdict of a deleted KPI was
      * shown under another one that took its name (R1-2, R2-2, R3-8, R1-13).
@@ -18989,8 +20003,9 @@ WIR.serverKpis = (function () {
      * the shipped file's — so a key the board holds under another id than it shipped with, a row
      * renamed in the editor, answers to its board id first. Offered under its shipped id in the same
      * sweep, it went to a new assert written with the old id ahead of the renamed row (review D).
-     * Equal text implies an equal id (a declared id is in the text; a derived one comes from the
-     * component and the metric or query, which are too), so the id-keyed readers are unaffected.
+     * Equal text implies an equal id where the file writes one. A derived one also depends on the
+     * asserts before it (AutomaticNames), so an assert that lost a namesake keeps its row here, by its
+     * text, under its new name.
      *
      * <p>What is left: two same-id asserts that one apply leaves on ONE component and changes both of
      * — one deleted and the other retuned, both retuned and reordered, or one moved onto the other's
@@ -21260,10 +22275,10 @@ WIR.serverKpis = (function () {
                 + '<div class="wir-server-panel"><div class="wir-panel-head">'
                 + '<div class="wir-panel-title">Value over time</div>' + granularitySelectHtml(k, row.key)
                 + '</div>'
-                + '<div class="wir-server-chart" id="' + esc(chartDomId(row.key)) + '"></div>'
+                + '<div class="wir-server-chart" id="' + esc(chartDomId(row.key)) + '" data-chart-title="' + esc(naming.name + ', Value over time') + '"></div>'
                 + '<div class="wir-server-legend" id="' + esc(legendDomId(row.key)) + '"></div></div>'
                 + '<div class="wir-server-panel"><div class="wir-panel-title">Per instance</div>'
-                + '<div class="wir-instance-chart" id="' + esc(instanceChartDomId(row.key)) + '"></div></div>'
+                + '<div class="wir-instance-chart" id="' + esc(instanceChartDomId(row.key)) + '" data-chart-title="' + esc(naming.name + ', Per instance') + '"></div></div>'
                 + '</div>'
                 + seriesNote(k, series, v)
                 + '</td></tr>';
@@ -22271,8 +23286,8 @@ WIR.serverKpis = (function () {
         drawDragHandles(chart, k);
         var legendEl = document.getElementById(legendDomId(k.key));
         if (legendEl) {
-            legendEl.innerHTML = legendHtml(k.key, seriesComponent(series, k), instanceLabels,
-                drawn.map(function (d) { return d.lineStyle.color; }));
+            fillKeepingFocus(legendEl, legendHtml(k.key, seriesComponent(series, k), instanceLabels,
+                drawn.map(function (d) { return d.lineStyle.color; })));
         }
         /* The server charts are linked (serverChartGroup), so a line hidden on one is hidden on every
            open chart naming an instance alike: each legend follows its own chart, whichever chart
@@ -22300,42 +23315,26 @@ WIR.serverKpis = (function () {
         return selected;
     }
 
-    /* After a legend action reached this chart, its own or a linked chart's: say on its legend what
-       it now draws. */
+    /* After a legend action reached this chart, its own or a linked chart's, from the legend's button or from the chart's
+       keys: keep what it now draws, and say it on its legend. */
     function syncLegend(key, chart, names) {
         if (!chart || chart.isDisposed()) return;
         var legend = (chart.getOption().legend || [])[0] || {};
         var selected = legend.selected || {};
-        var hidden = Object.create(null);
-        names.forEach(function (n) { if (selected[n] === false) hidden[n] = true; });
+        names.forEach(function (n) { if (selected[n] === false) hiddenNames[n] = true; else delete hiddenNames[n]; });
         var box = document.getElementById(legendDomId(key));
         if (!box) return;
         names.forEach(function (n, i) {
             var item = box.children[i];
             if (!item) return;
-            item.classList.toggle('wir-legend-off', !!hidden[n]);
+            item.classList.toggle('wir-legend-off', !!hiddenNames[n]);
             var btn = item.querySelector('.wir-legend-name');
-            if (btn) btn.setAttribute('aria-pressed', hidden[n] ? 'false' : 'true');
+            if (btn) btn.setAttribute('aria-pressed', hiddenNames[n] ? 'false' : 'true');
         });
     }
 
     function legendDomId(key) {
         return 'serverLegend-' + key;
-    }
-
-    /* Slide an open picker sideways until it is inside the card that scrolls (or the page): from a
-       dot near either end of a wide legend it ran past the card's edge, which clips it. */
-    function keepPickerInside(popup, box) {
-        if (!popup || !popup.getBoundingClientRect) return;
-        popup.style.left = '0px';
-        popup.style.right = 'auto';
-        var r = popup.getBoundingClientRect();
-        var b = box ? box.getBoundingClientRect()
-            : { left: 0, right: document.documentElement.clientWidth };
-        var shift = 0;
-        if (r.right > b.right - 4) shift = b.right - 4 - r.right;
-        if (r.left + shift < b.left + 4) shift = b.left + 4 - r.left;
-        popup.style.left = shift + 'px';
     }
 
     function legendDotId(key, i) {
@@ -22419,7 +23418,7 @@ WIR.serverKpis = (function () {
      * tab — refreshAllCharts rebuilds every chart wherever the reader is) measured a 100px
      * container and put them on top of the axis labels at x=-78. Re-placed on every window
      * resize and from switchTab once the tab is shown and resized — the two moments a chart's
-     * size changes. The client charts learned the same lesson (handleCharts).
+     * size changes. The client charts learned the same lesson (addDragHandles).
      */
     function placeHandles() {
         Object.keys(charts).forEach(function (key) {
@@ -22590,7 +23589,7 @@ WIR.serverKpis = (function () {
      */
     function serverTimeAxis(chart, spanMs, axis) {
         var formatter = timeAxisFormatterOver(spanMs);
-        chart.__wirTimeAxisFormatter = formatter;
+        overTime(chart, formatter);
         axis.type = 'time';
         axis.minInterval = serverTimeMinInterval(spanMs);
         axis.axisLabel = { formatter: formatter, hideOverlap: true };
@@ -22619,12 +23618,14 @@ WIR.serverKpis = (function () {
 
     /**
      * A chart of this tab: createChart's, in the Server tab's own connected group (serverChartGroup) - or,
-     * {@code alone}, in a group of its own that nothing connects (serverPickChartGroup), as the picker's is.
+     * {@code alone}, linked with nothing (unlinkedChartGroup), as the picker's is.
      */
     function createServerChart(el, alone) {
         var chart = createChart(el);
-        chart.group = alone ? serverPickChartGroup : serverChartGroup;
-        if (!alone) echarts.connect(serverChartGroup);
+        if (!alone) {
+            chart.group = serverChartGroup;
+            echarts.connect(serverChartGroup);
+        }
         return chart;
     }
 
@@ -23231,22 +24232,44 @@ WIR.serverKpis = (function () {
     }
 
     /* ServerKpi.deriveId: a catalogue assert is component-metric; a custom one is named after its
-       component (the collection source while it names none, or the old implicit gate) and query. */
-    function deriveKpiId(source, query, gate, metric) {
+       component (the collection source while it names none, or the old implicit gate) and query, with
+       more of the query in it where `whole` asks for it (ServerKpi.wholeName). */
+    function deriveKpiId(source, query, gate, metric, whole) {
         if (metric !== null && metric !== undefined) {
             return (gate === null || gate === undefined ? 'component' : kpiSlug(gate)) + '-' + kpiSlug(metric);
         }
         var s = gate !== null && gate !== undefined && gate !== 'server' ? kpiSlug(gate)
             : source === null ? 'source' : kpiSlug(source);
         var q = query === null ? 'query' : kpiSlug(query);
-        if (q.length > 40) q = q.substring(0, 40).replace(/-+$/, '');
+        var length = whole ? WIR.automaticNames.WHOLE_LENGTH : 40;
+        if (q.length > length) q = q.substring(0, length).replace(/-+$/, '');
         return s + '-' + q;
     }
 
+    /** The name of each of `kpis`, as the next run gives them (ServerMetricsMapper.map, AutomaticNames). */
+    function namesOf(kpis) {
+        return WIR.automaticNames(kpis.map(function (k) {
+            var name = function (whole) {
+                return deriveKpiId(k.source, k.query === '' ? null : k.query, k.component, k.metric, whole);
+            };
+            return k.idDeclared === false ? { name: name(false), whole: name(true) } : { name: k.id, whole: null };
+        }));
+    }
+
     /**
-     * ServerMetricsMapper.sharedIds: a WARNING for every id two or more asserts are judged under,
-     * in the order each id first appears (R2-2, R3-8). Lenient, as Java is: both are still judged,
-     * on their own rows; what cannot be told apart is the name the CI/CD JSON and JUnit print.
+     * `kpis`, each one the file gives no name named in place: asked again whenever the list changes,
+     * because one assert's name depends on the others.
+     */
+    function nameKpis(kpis) {
+        var names = namesOf(kpis);
+        kpis.forEach(function (k, i) { k.id = names[i]; });
+        return kpis;
+    }
+
+    /**
+     * ServerMetricsMapper.sharedIds: an ERROR for every id written on two or more asserts, in the
+     * order each id first appears (R2-2, R3-8, Decision 20). Both are still judged, on their own
+     * rows; what cannot be told apart is the name the CI/CD JSON and JUnit print.
      */
     function duplicateIdFindings(kpis) {
         var counts = Object.create(null);
@@ -23259,14 +24282,14 @@ WIR.serverKpis = (function () {
             counts[k.id]++;
         });
         return order.filter(function (id) { return counts[id] > 1; }).map(function (id) {
-            return { severity: 'warning', ruleId: id, message: sharedIdText(id, counts[id]) };
+            return { severity: 'error', ruleId: id, message: sharedIdText(id, counts[id]) };
         });
     }
 
     function sharedIdText(id, count) {
-        return count + " server asserts are judged under the id '" + id + "', so the CI/CD JSON, the "
-            + 'JUnit report and every finding name them alike and cannot tell them apart. Give each its '
-            + 'own "id" (an assert written without one is named after its component and its metric or query)';
+        return count + " server asserts have the id '" + id + "', so the CI/CD JSON, the JUnit report "
+            + 'and every finding name them alike and cannot tell them apart. Give each its own "id", '
+            + 'or leave it out: an assert without one gets a name of its own';
     }
 
     /* The two names a component id may not take: the JUnit report has already spent them. */
@@ -24007,13 +25030,13 @@ WIR.serverKpis = (function () {
         /* `asserts`, the file's key since D25. A leftover `kpis` is never read as the list — the
            mapper refuses it at block level (blockProblems), and reading it here would judge on the
            page what the next run refuses to judge at all. */
-        return (b.asserts || []).map(function (written) {
+        return nameKpis((b.asserts || []).map(function (written) {
             var k = WIR.javaText.jacksonCopy(written);
             var kpi = kpiFromJson(k, components, blockLoad);
             kpi.declared = k;
             kpi.base = JSON.stringify(canonicalJson(kpi));
             return kpi;
-        });
+        }));
     }
 
     /* ---- refusing a KPI outright (KpiUsability.refusal) ---------------------- */
@@ -25391,6 +26414,13 @@ WIR.serverKpis = (function () {
         return state.declaredKpis.some(function (k) { return k.key !== exceptKey && k.id === id; });
     }
 
+    /** True when the file writes this id on a KPI other than the one under `exceptKey`. */
+    function idWritten(id, exceptKey) {
+        return state.declaredKpis.some(function (k) {
+            return k.key !== exceptKey && k.id === id && k.idDeclared !== false;
+        });
+    }
+
     /** The KPI the form currently describes, parsed through the production parser. */
     function editorKpi() {
         var e = editor;
@@ -25450,7 +26480,19 @@ WIR.serverKpis = (function () {
             condition[e.loadOp] = numberOrText(javaTrim(e.loadValue));
             json.requiresLoad = condition;
         }
-        return kpiFromJson(json, declaredComponents());
+        var kpi = kpiFromJson(json, declaredComponents());
+        /* With the Id field empty: the name a Save gives it in this list, which the placeholder shows. */
+        if (!kpi.idDeclared) {
+            var at = -1;
+            var list = state.declaredKpis.map(function (k, i) {
+                if (k.key !== e.editingKey) return k;
+                at = i;
+                return kpi;
+            });
+            if (at < 0) at = list.push(kpi) - 1;
+            kpi.id = namesOf(list)[at];
+        }
+        return kpi;
     }
 
     /** The reducer kind and across a catalogue metric brings, or null. */
@@ -25505,16 +26547,14 @@ WIR.serverKpis = (function () {
         /* An empty Id is no refusal (SF27): Java derives the id of an assert the file leaves
            unnamed (ServerKpi.deriveId — component and metric, or component and query), kpiFromJson
            derives the same one, and the field shows it as its placeholder. The editor alone used to
-           demand one, while + metric and Generate wrote id-less asserts all along. A derived id
-           another assert already has is still refused, below. */
-        /* Only an id this edit INTRODUCES is refused. Java accepts two KPIs with one id, so a
-           file may already carry them, and refusing every Save on either would make a band on a
-           duplicate impossible to retune without renaming it first. */
-        if (kpi.id !== editor.originalId && idTaken(kpi.id, editor.editingKey)) {
-            return kpi.idDeclared
-                ? 'Another server assert already has that id.'
-                : "Another server assert is already called '" + kpi.id + "', the id this one would be given — "
-                    + 'give it an id.';
+           demand one, while + metric and Generate wrote id-less asserts all along. A derived id is
+           never one another assert has (nameKpis). */
+        /* Only an id this edit WRITES is refused, and only when the file writes it already: an assert
+           without one makes way. A file may carry one id twice (an ERROR finding, both judged), and
+           refusing every Save on either would make a band on a duplicate impossible to retune without
+           renaming it first. */
+        if (kpi.idDeclared && kpi.id !== editor.originalId && idWritten(kpi.id, editor.editingKey)) {
+            return 'Another server assert already has that id.';
         }
         return saveRefusal(kpi);
     }
@@ -26384,7 +27424,7 @@ WIR.serverKpis = (function () {
 
     /** Adopt the edited set, persist it, and re-render everything that reads it. */
     function commit(kpis) {
-        state.declaredKpis = kpis;
+        state.declaredKpis = nameKpis(kpis);
         /* The persist withdraws any Undo still offered (F5) — the empty-component toast's included,
            whose Undo would take the component and this assert with it (SF44). */
         WIR.document.persist();
@@ -28182,6 +29222,7 @@ WIR.serverKpis = (function () {
            all (SF38). */
         var type = componentOf(dialog.component).type;
         var metric = (type && hasOwn(type.metrics, dialog.focus) ? type.metrics[dialog.focus] : null) || {};
+        el.setAttribute('data-chart-title', metric.label || dialog.focus);
         chart.setOption({
             backgroundColor: 'transparent',
             grid: { left: 40, right: 8, top: 8, bottom: 20 },
@@ -28600,7 +29641,7 @@ WIR.serverKpis = (function () {
             var n = 2;
             while (idTaken(source.id + '-' + n, null)) n++;
             copy.id = source.id + '-' + n;
-            copy.idDeclared = true;                // a copy is named: two derived ids would collide
+            copy.idDeclared = true;                // a copy is named, so its name shows whose copy it is
             copy.key = newKey();
             /* A new KPI, written in this build's own shape. Its unknown keys (`extra`) come with it. */
             copy.declared = null;
@@ -28620,8 +29661,8 @@ WIR.serverKpis = (function () {
             commit(next);
         },
 
-        /* One row. By id, Delete removed every KPI sharing the id — both of two id-less KPIs on
-           one query — and the pill counted one change. */
+        /* One row. By id, Delete removed every KPI sharing the id — both of two KPIs of one
+           written id — and the pill counted one change. */
         remove: function (key) {
             /* Instant, as before, but no longer final (U2): the whole document is captured first,
                so the Undo puts the row back with its key, its baked verdict and every other
@@ -28808,15 +29849,12 @@ WIR.serverKpis = (function () {
         /** A legend entry's name (by its dot's id): shows or hides that line, as the canvas legend
          *  did. A select or an unselect, never a toggle: the link passes the action to every other
          *  chart, and a toggle there flipped each chart's own state, which need not be this one's.
-         *  Every legend follows through syncLegend. */
+         *  Every legend, and the names kept, follow through syncLegend. */
         toggleInstance: function (id) {
             var entry = hasOwn(legendEntries, id) ? legendEntries[id] : null;
             var chart = entry ? charts[entry.key] : null;
             if (!chart || chart.isDisposed()) return;
-            var hide = !hiddenNames[entry.name];
-            if (hide) hiddenNames[entry.name] = true;
-            else delete hiddenNames[entry.name];
-            chart.dispatchAction({ type: hide ? 'legendUnSelect' : 'legendSelect', name: entry.name });
+            chart.dispatchAction({ type: hiddenNames[entry.name] ? 'legendSelect' : 'legendUnSelect', name: entry.name });
         },
 
         /** Called by switchTab once the tab is shown and its charts resized (R3-4). */
@@ -28869,7 +29907,7 @@ WIR.serverKpis = (function () {
         componentProblems: componentProblems,
         setCatalogue: setCatalogue,
         catalogueType: catalogueType,
-        /** The shared-id WARNINGs a set of parsed asserts raises — the vectors' documentCases. */
+        /** The ERRORs about an id written twice that a set of parsed asserts raises — the vectors' documentCases. */
         duplicateIdFindings: duplicateIdFindings,
         /** Every finding a block raises, in Java's phases (SF18) — the vectors' documentCases' `findings`. */
         documentFindings: documentFindings,

@@ -534,6 +534,8 @@ class PrintAssertsTest {
                 {"after --serverasserts", "--annotations", "a.json", "--serverasserts", "my", "stray-word"},
                 {"at the start", "stray-word"},
         };
+        Printed oneWord = print("--annotations=stray-word");
+        assertTrue(oneWord.err.startsWith("print-asserts: unknown option --annotations=..." + System.lineSeparator()), oneWord.err);
         for (String[] line : typed) {
             Printed p = print(Arrays.copyOfRange(line, 1, line.length));
             assertEquals(1, p.code);

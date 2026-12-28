@@ -3,13 +3,13 @@
  * (client-id-keyed-handlers) — driven through the page's own lifecycle (harness.loadReportPage),
  * with no browser.
  *
- * Java judges two rules under one id: two id-less rules on one sampler and metric both derive
- * `a-p95`, and each is judged on its own. The table's buttons were keyed by that id, so the two
+ * Java judges two rules of one written id, each on its own, and says so in an ERROR finding (two
+ * without an id get two names since Decision 20: automatic-names.test.js). The table's buttons were keyed by that id, so the two
  * rows were one row to every one of them: Disable on either flipped both, Delete removed both,
  * Duplicate copied the last whichever was pressed, Edit opened the last and Save replaced the last,
  * and the matches toggle opened both. The server board moved to per-row keys long ago (R1-2); this
- * holds the client table to the same rule, and draftCount to pairing by occurrence as markDrafts
- * pairs (N5).
+ * holds the client table to the same rule, and the count and the NEW / EDITED marks to one pairing
+ * (pairRules, N5): what a rule reads as says which rule it is, a name only last.
  *
  * The rows are read out of the table body the tab renders (_rulesBody), and a button is "clicked" by
  * running its onclick text — the one WIR call it carries — so what is tested is the handler a reader
@@ -25,11 +25,11 @@ const A0 = loadReportJs().asserts;
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
 
-/* Two id-less rules that derive one id, `a-p95` — the first FAILs (p95 5 > 1), the second PASSes —
+/* Two rules of one written id, `a-p95` — the first FAILs (p95 5 > 1), the second PASSes —
    and a third with an id of its own. */
 const TWINS = [
-    { target: { sampler: 'A' }, metric: 'p95', fail: { gt: 1 } },
-    { target: { sampler: 'A' }, metric: 'p95', fail: { gt: 100 } },
+    { id: 'a-p95', target: { sampler: 'A' }, metric: 'p95', fail: { gt: 1 } },
+    { id: 'a-p95', target: { sampler: 'A' }, metric: 'p95', fail: { gt: 100 } },
     { id: 'a-mean', target: { sampler: 'A' }, metric: 'mean', fail: { gt: 100 } }
 ];
 
@@ -42,7 +42,7 @@ function page(rules = TWINS) {
         overall: { totalSamples: 10 },
         serverCatalogue: loadCatalogue()
     };
-    const judged = A0.evaluate(rules.map((r, i) => A0._ruleFromJson(r, i)), chartData);
+    const judged = A0.evaluate(A0._rulesFromJson(rules), chartData);
     chartData.assertions = JSON.parse(JSON.stringify(judged.rules));
     chartData.gate = JSON.parse(JSON.stringify(judged.gate));
     return loadReportPage(chartData);
@@ -101,7 +101,7 @@ function state(WIR) {
         r.fail ? r.fail.value : null, r.draftState || null])));
 }
 
-test('precondition: two rules judged under one derived id', () => {
+test('precondition: two rules judged under one written id', () => {
     const W = page();
     assert.deepStrictEqual(W.asserts._state.rules.map((r) => r.id), ['a-p95', 'a-p95', 'a-mean']);
     assert.strictEqual(W.asserts._draftCount(), 0);
@@ -202,7 +202,8 @@ test('a key is the page\'s, never the file\'s', () => {
     const text = W.document.text();
     assert.ok(!/"key"/.test(text), 'a row key was written to the file');
     assert.deepStrictEqual(JSON.parse(text).assertions.map((a) => Object.keys(a).sort()),
-        [['enabled', 'fail', 'metric', 'target'], ['fail', 'metric', 'target'], ['fail', 'id', 'metric', 'target']]);
+        [['enabled', 'fail', 'id', 'metric', 'target'], ['fail', 'id', 'metric', 'target'],
+            ['fail', 'id', 'metric', 'target']]);
 });
 
 test('a restored draft whose rules carry no key, or a key another rule holds, gets a key of its own for each', () => {
@@ -240,12 +241,12 @@ function fakeChart() {
 
 test('two rules sharing an id on one chart each get a drag handle, and each handle retunes its own row', () => {
     // ECharts keys a graphic element by its id, and the handles were `wir-handle-<rule id>-<kind>`:
-    // two id-less run-mean rules, both `run-mean`, drew ONE fail handle between them — the second
+    // two rules called `run-mean` drew ONE fail handle between them — the second
     // replacing the first — so the first could not be dragged at all. (Run-scoped, because a
     // sampler rule draws only while the sampler filter shows its sampler, and this page has none.)
     const W = page([
-        { target: { scope: 'overall' }, metric: 'mean', fail: { gt: 100 } },
-        { target: { scope: 'overall' }, metric: 'mean', fail: { gt: 200 } }
+        { id: 'run-mean', target: { scope: 'overall' }, metric: 'mean', fail: { gt: 100 } },
+        { id: 'run-mean', target: { scope: 'overall' }, metric: 'mean', fail: { gt: 200 } }
     ]);
     const chart = fakeChart();
     W.asserts.attachChart(chart, 'response-time-chart', 'responseTime');
@@ -270,8 +271,8 @@ test('of two rules sharing an id on one chart, only the strictest fail line is d
     // The binding fail line was picked by id, so both run-mean lines were "the strictest": two bold
     // lines, and the reader could not tell which limit binds.
     const W = page([
-        { target: { scope: 'overall' }, metric: 'mean', fail: { gt: 200 } },
-        { target: { scope: 'overall' }, metric: 'mean', fail: { gt: 100 } }
+        { id: 'run-mean', target: { scope: 'overall' }, metric: 'mean', fail: { gt: 200 } },
+        { id: 'run-mean', target: { scope: 'overall' }, metric: 'mean', fail: { gt: 100 } }
     ]);
     const lines = JSON.parse(JSON.stringify(W.asserts.markLines('responseTime')
         .filter((l) => l.label && /^run-mean fail/.test(l.label.formatter))
@@ -283,8 +284,8 @@ test('two rules sharing an id are each a rule the chart speaks about (REV-11)', 
     // rulesForChart de-duplicated by rule id, so of two run-mean rules each drawing its own line
     // the seam listed one, and the strictest-first order lost the other.
     const W = page([
-        { target: { scope: 'overall' }, metric: 'mean', fail: { gt: 200 } },
-        { target: { scope: 'overall' }, metric: 'mean', warn: { gt: 50 }, fail: { gt: 100 } }
+        { id: 'run-mean', target: { scope: 'overall' }, metric: 'mean', fail: { gt: 200 } },
+        { id: 'run-mean', target: { scope: 'overall' }, metric: 'mean', warn: { gt: 50 }, fail: { gt: 100 } }
     ]);
     const rules = W.asserts._rulesForChart('responseTime');
     assert.strictEqual(rules.length, 2, JSON.parse(JSON.stringify(rules.map((r) => r.key))).join(', '));
@@ -298,8 +299,8 @@ test('two rules sharing an id are each measured from their own worst match', () 
     // a FAIL, measured against the second rule's fail band (> 100) instead of the warn band (> 4)
     // it was judged WARN by — a margin of -0.95 for a rule past its line by a quarter.
     const W = page([
-        { target: { sampler: 'A' }, metric: 'p95', fail: { gt: 1 } },
-        { target: { sampler: 'A' }, metric: 'p95', warn: { gt: 4 }, fail: { gt: 100 } }
+        { id: 'a-p95', target: { sampler: 'A' }, metric: 'p95', fail: { gt: 1 } },
+        { id: 'a-p95', target: { sampler: 'A' }, metric: 'p95', warn: { gt: 4 }, fail: { gt: 100 } }
     ]);
     const rules = W.asserts._state.rules;
     assert.deepStrictEqual(JSON.parse(JSON.stringify(rules.map((r) => [r.id, r.status]))),
@@ -370,7 +371,7 @@ test('an edit of one of two rules sharing an id moves that row\'s Budget alone',
     assert.deepStrictEqual(budgets(W).map((b) => b[0]), ['500%', '50%']);
 });
 
-test('draftCount pairs rules sharing an id by occurrence, as markDrafts does', () => {
+test('two rules sharing an id pair in file order: one edit, one delete, one more is one change', () => {
     // Keyed by id with the last rule winning, an edit to the FIRST of two rules called a-p95 was
     // compared against nothing it had changed: 0 unsaved changes beside an EDITED row.
     const W = page();
@@ -383,6 +384,112 @@ test('draftCount pairs rules sharing an id by occurrence, as markDrafts does', (
     const U = page();
     U.asserts._state.rules = U.asserts._state.rules.concat([Object.assign({}, U.asserts._state.rules[0])]);
     assert.strictEqual(U.asserts._draftCount(), 1, 'a third rule called a-p95 added');
+});
+
+/* Two rules without an id for one short name: the first is called api-v1-orders-p95, the second
+   post-api-v1-orders-p95. The short name moves to the second when the first goes, and away from the
+   first when somebody writes it. */
+const GET = { target: { sampler: 'GET /api/v1/orders' }, metric: 'p95', fail: { gt: 1 } };
+const POST = { target: { sampler: 'POST /api/v1/orders' }, metric: 'p95', fail: { gt: 100 } };
+const SHORT = 'api-v1-orders-p95';
+const NAMED = { id: SHORT, target: { scope: 'overall' }, metric: 'mean', fail: { gt: 9 } };
+const names = (WIR) => state(WIR).map((r) => [r[0], r[3]]);
+
+/** Change the document's rules as Edit document... does, and apply it. */
+function apply(WIR, change) {
+    const doc = JSON.parse(WIR.document.text());
+    change(doc.assertions);
+    assert.strictEqual(WIR.document.replace(doc, null), null, 'the document was refused');
+}
+
+test('a name that moves is no change: the count and the marks tell what was changed', () => {
+    const cases = [
+        ['the first of the two deleted on the tab', (W) => W.asserts.deleteRule(keysInOrder(W)[0]), 1, [[SHORT, null]]],
+        ['the first taken out of the document', (W) => apply(W, (a) => a.shift()), 1, [[SHORT, null]]],
+        ['a rule written with that name', (W) => apply(W, (a) => a.push(NAMED)), 1,
+            [['get-' + SHORT, null], ['post-' + SHORT, null], [SHORT, 'new']]],
+        ['a third one put first', (W) => apply(W, (a) => a.unshift({ target: { sampler: 'PUT /api/v1/orders' }, metric: 'p95', fail: { gt: 9 } })), 1,
+            [[SHORT, 'new'], ['get-' + SHORT, null], ['post-' + SHORT, null]]],
+        ['the first deleted and the other retuned in one go', (W) => apply(W, (a) => { a.shift(); a[0].fail.gt = 7; }), 2, [[SHORT, 'edited']]],
+        ['the first given a name of its own', (W) => apply(W, (a) => { a[0].id = 'orders'; }), 1, [['orders', 'edited'], [SHORT, null]]]
+    ];
+    cases.forEach(([what, change, count, marks]) => {
+        const W = page([GET, POST]);
+        assert.deepStrictEqual(names(W), [[SHORT, null], ['post-' + SHORT, null]], 'precondition');
+        change(W);
+        assert.strictEqual(W.asserts._draftCount(), count, what);
+        assert.deepStrictEqual(names(W), marks, what);
+    });
+});
+
+test('a replaced document leaves a rule on its row, whatever its name is now', () => {
+    const W = page([GET, POST]);
+    const second = keysInOrder(W)[1];
+    apply(W, (a) => a.shift());
+    assert.deepStrictEqual(keysInOrder(W), [second], 'the rule that stayed took the row of the one that went');
+});
+
+test('a rule renamed in the form is one change', () => {
+    const W = page();
+    press(W, rowOf(W, 'a-mean').buttons['wir-edit-btn']);
+    W.asserts.setField('id', 'another-mean');
+    W.asserts.saveEditor();
+    assert.strictEqual(W.asserts._draftCount(), 1);
+    // ... and a new rule that takes the name it had is another one.
+    apply(W, (a) => a.push({ id: 'a-mean', target: { sampler: 'A' }, metric: 'p90', fail: { gt: 5 } }));
+    assert.strictEqual(W.asserts._draftCount(), 2);
+    assert.deepStrictEqual(names(W).slice(2), [['another-mean', 'edited'], ['a-mean', 'new']]);
+});
+
+test('a hidden row is a rule and not a name: another rule that gets the name stays in the table', () => {
+    const W = page([GET, POST]);
+    const shown = () => rows(W).map((r) => r.id);
+    rows(W);
+    W.table.hide('assertsTable', keysInOrder(W)[0]);
+    assert.deepStrictEqual(shown(), ['post-' + SHORT], 'precondition: the first one is hidden');
+    apply(W, (a) => a.push(NAMED));
+    assert.deepStrictEqual(shown().sort(), [SHORT, 'post-' + SHORT], 'the new rule came hidden, or the hidden one back');
+    apply(W, (a) => { a.shift(); a.pop(); });
+    assert.deepStrictEqual(shown(), [SHORT], 'the rule that has the name now went with it');
+});
+
+const LOGIN = { id: 'login', target: { sampler: 'A' }, metric: 'p95', fail: { gt: 100 } };
+const PAY = { id: 'pay', target: { sampler: 'B' }, metric: 'p95', fail: { gt: 100 } };
+
+test('a copy made in the document is the new one, and the rule it was made of the edited one', () => {
+    [LOGIN, { target: LOGIN.target, metric: 'p95', fail: { gt: 100 } }].forEach((first) => {
+        const W = page([first, PAY]);
+        const [login, pay] = keysInOrder(W);
+        const name = names(W)[0][0];
+        rows(W);
+        W.table.hide('assertsTable', login);
+        apply(W, (a) => { a.push(Object.assign({}, a[0], { id: 'login-strict' })); a[0].fail = { gt: 200 }; });
+        assert.deepStrictEqual(names(W), [[name, 'edited'], ['pay', null], ['login-strict', 'new']]);
+        assert.deepStrictEqual(keysInOrder(W).slice(0, 2), [login, pay], 'the copy took the row of its rule');
+        assert.deepStrictEqual(rows(W).map((r) => r.id).sort(), ['login-strict', 'pay'], 'the hidden row went over to the copy');
+        assert.strictEqual(W.asserts._draftCount(), 2);
+    });
+});
+
+test('a hidden copy stays hidden when the rule it was made of is deleted', () => {
+    const W = page([LOGIN, PAY]);
+    press(W, rowOf(W, 'login').buttons['wir-dup-btn']);
+    rows(W);
+    W.table.hide('assertsTable', W.asserts._keyOf('login-copy'));
+    assert.deepStrictEqual(rows(W).map((r) => r.id).sort(), ['login', 'pay'], 'precondition');
+    W.asserts.deleteRule(W.asserts._keyOf('login'));
+    assert.deepStrictEqual(rows(W).map((r) => r.id), ['pay']);
+    assert.strictEqual(W.asserts._draftCount(), 2, 'one rule went and one came');
+});
+
+test('two rules of one id that change over their limits are two changes', () => {
+    const W = page([LOGIN, Object.assign({}, LOGIN, { fail: { gt: 200 } })]);
+    const retune = (key, value) => { W.asserts.edit(key); W.asserts.setBand('fail', 'value', value); W.asserts.saveEditor(); };
+    const [first, second] = keysInOrder(W);
+    retune(first, '200');
+    retune(second, '100');
+    assert.strictEqual(W.asserts._draftCount(), 2);
+    assert.deepStrictEqual(names(W), [['login', 'edited'], ['login', 'edited']]);
 });
 
 // ---------------------------------------------------------------------------

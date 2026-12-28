@@ -3,6 +3,7 @@ package com.jmeterwebinsightreport.report.annotation;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jmeterwebinsightreport.core.assertion.AssertionRule;
 import com.jmeterwebinsightreport.core.assertion.AssertionValidator;
+import com.jmeterwebinsightreport.core.assertion.AutomaticNames;
 import com.jmeterwebinsightreport.core.assertion.MetricRef;
 import com.jmeterwebinsightreport.core.assertion.Predicate;
 import com.jmeterwebinsightreport.core.assertion.Usability;
@@ -150,24 +151,25 @@ public final class ServerMetricsMapper {
         if (json.getAsserts() != null) {
             int index = 0;
             for (ServerMetricsJson.KpiJson k : json.getAsserts()) {
-                ServerKpi kpi = readKpi(k, index++, declared, blockLoad, findings);
-                kpis.add(kpi);
-                config.kpi(kpi);
+                kpis.add(readKpi(k, index++, declared, blockLoad, findings));
             }
         }
+        // After the last one, because an assert without a name gets one that no other has.
+        kpis = AutomaticNames.unique(kpis);
+        kpis.forEach(config::kpi);
         sharedIds(kpis, findings);
         return new Result(config.build(), findings);
     }
 
     /**
-     * A WARNING for every id two or more server asserts are judged under — written twice, padded
-     * apart, or derived twice from one source and query (R2-2, R3-8).
+     * An ERROR for every id that is written on two or more server asserts, padded apart included
+     * (R2-2, R3-8), as {@link AssertionValidator} gives one for a client rule's (Decision 20). An id
+     * the file does not write is never shared: {@link AutomaticNames}.
      *
-     * <p>A warning and not a refusal, which is the lenient call M7c made and D27 keeps: each assert
-     * is still judged on its own and in order, so nothing is decided wrongly. What breaks is the
-     * NAME — the CI/CD JSON's {@code serverAsserts[]}, the JUnit testcases and every finding print
-     * the id, and two entries carrying one cannot be told apart by a reader or a jq line. Refusing
-     * would turn a naming collision into a non-zero exit. One finding per shared id, in the order
+     * <p>Each assert is still judged on its own and in order, so nothing is decided wrongly and the
+     * exit code stays. What breaks is the NAME — the CI/CD JSON's {@code serverAsserts[]}, the JUnit
+     * testcases and every finding print the id, and two entries carrying one cannot be told apart by
+     * a reader or a jq line. One finding per shared id, in the order
      * each id first appears; report.js {@code duplicateIdFindings} says the same for the document
      * the page holds, and the parity vectors' document cases pin both.
      */
@@ -178,16 +180,16 @@ public final class ServerMetricsMapper {
         }
         for (Map.Entry<String, Integer> e : counts.entrySet()) {
             if (e.getValue() > 1) {
-                findings.add(AssertionValidator.finding(AssertionValidator.Severity.WARNING, e.getKey(),
+                findings.add(AssertionValidator.finding(AssertionValidator.Severity.ERROR, e.getKey(),
                         sharedIdText(e.getKey(), e.getValue())));
             }
         }
     }
 
     static String sharedIdText(String id, int count) {
-        return count + " server asserts are judged under the id '" + id + "', so the CI/CD JSON, the "
-                + "JUnit report and every finding name them alike and cannot tell them apart. Give each its "
-                + "own \"id\" (an assert written without one is named after its component and its metric or query)";
+        return count + " server asserts have the id '" + id + "', so the CI/CD JSON, the JUnit report "
+                + "and every finding name them alike and cannot tell them apart. Give each its own \"id\", "
+                + "or leave it out: an assert without one gets a name of its own";
     }
 
     // ---- block level ------------------------------------------------------------

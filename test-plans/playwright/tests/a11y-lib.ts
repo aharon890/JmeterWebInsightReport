@@ -19,12 +19,8 @@ export const CANDIDATE = {
   greyOnTint: 'C-0274',
   placeholder: 'C-0274',
   paletteScope: 'C-0276',
-  reflow: 'C-0282',
-  mouseOnly: 'C-0277',
-  drag: 'C-0278',
   state: 'C-0279',
   hiddenFocus: 'C-0281',
-  charts: 'C-0280',
 };
 
 export type ModeName = 'light' | 'dark' | 'light-cb' | 'dark-cb';

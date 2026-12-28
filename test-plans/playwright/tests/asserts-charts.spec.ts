@@ -304,6 +304,25 @@ test.describe('The chart agrees with the table', () => {
       'the Summary chart drew no rule lines on first paint').toBe(true);
   });
 
+  test('F-741: after a control of the filter bar the Summary chart keeps its handles, and "+ Assert from chart" its click', async ({ page }) => {
+    // Every control draws the chart anew, and that left the lines alone: no name, no handle, and a click that opened nothing.
+    await loadClean(page, 'E25');
+    const handles = () => page.evaluate(() => {
+      const chart = (window as any).echarts.getInstanceByDom(document.getElementById('summary-response-time-chart'));
+      return ((chart.getOption().graphic || [])[0]?.elements || []).filter((e: any) => /^wir-(handle|chart-label)-/.test(e.id)).length;
+    });
+    await page.click('.filter-toggle-btn[data-metric="p95"]');
+    await expect.poll(handles, { message: 'P95: names and handles on the Summary chart' }).toBeGreaterThan(0);
+    const before = await handles();
+    await page.click('#paletteToggle .filter-toggle-btn[data-palette="okabe-ito"]');
+    await page.waitForTimeout(700);
+    expect(await handles(), 'names and handles after a palette').toBe(before);
+    await page.click('.wir-place-btn[data-chart="summary-response-time-chart"]');
+    const box = (await page.locator('#summary-response-time-chart').boundingBox())!;
+    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.3);
+    await expect(page.locator('.wir-place-btn[data-chart="summary-response-time-chart"]'), 'the click was lost').toHaveText('+ Assert from chart');
+  });
+
   test('committing a drag moves the line, not just the row', async ({ page }) => {
     // commitDrag called render(), which redraws the tab. The chart kept the old threshold,
     // so the dashed line, the table row and the file a save would write disagreed about the
@@ -357,6 +376,29 @@ test.describe('The chart agrees with the table', () => {
     expect(meansAfter, 'the handle vanished after zooming').not.toBeNull();
     expect(meansAfter, 'the handle now sits where a different value is')
       .toBeCloseTo(rule.fail.value, 0);
+  });
+
+  test('F-746: in Fullscreen, and after Exit, every handle still means its own value', async ({ page }) => {
+    // The handles were placed again on a window resize only. In Fullscreen the plot is twice as high, and a 450 ms
+    // handle stood at 589: one click on it wrote that as the limit.
+    await openTimeline(page, 'p95');
+    const button = page.locator('.timeline-chart-section[data-chart-id="response-time-chart"] .chart-fullscreen-btn');
+    const off = () => page.evaluate(() => {
+      const w = window as any;
+      const chart = w.echarts.getInstanceByDom(document.getElementById('response-time-chart'));
+      return w.WIR.asserts._rulesForChart('responseTime').filter((r: any) => r.fail).map((r: any) => {
+        const line = chart.convertToPixel({ gridIndex: 0 }, [0, r.fail.value])[1];
+        const handle = chart.convertToPixel({ gridIndex: 0 }, [0, w.WIR.asserts._handleValue(chart, r.id, 'responseTime')])[1];
+        return Math.abs(line - handle);
+      });
+    });
+    const before = await off();
+    expect(before.length, 'no rule with a fail limit on the chart').toBeGreaterThan(0);
+    for (const step of ['in Fullscreen', 'after Exit']) {
+      await button.click();
+      await page.waitForTimeout(600);
+      for (const px of await off()) expect(px, `px between a line and its handle ${step}`).toBeLessThan(1);
+    }
   });
 
   test('the line moves for every way of changing a rule, not just dragging', async ({ page }) => {
@@ -1088,7 +1130,7 @@ test.describe('SF37: rule lines in every theme (client half)', () => {
     await expect.poll(seriesColors).toContain('#6b7bff');
   });
 
-  test('[R] SF37: a dark chart\'s PNG and SVG exports paint the card it sat on; a light one\'s PNG paints nothing', async ({ page }) => {
+  test('[R] SF37: a dark chart\'s PNG and SVG exports paint the card it sat on; a light one\'s PNG is on white', async ({ page }) => {
     // Dark charts are transparent on screen, so an export without a background is light text on
     // nothing wherever it is pasted. Removing both background lines left every spec green.
     await openThemedTimeline(page, 'p95', { dark: true });
@@ -1101,13 +1143,17 @@ test.describe('SF37: rule lines in every theme (client half)', () => {
         const c = getComputedStyle(n).backgroundColor;
         if (c && c !== 'transparent' && !/,\s*0\)$/.test(c)) paper = c;
       }
-      const png = chart.getOption().toolbox[0].feature.saveAsImage;
+      const card = el.closest('.report-section')!;
+      const press = (text: string) => (Array.from(card.querySelectorAll('button')).find((b) => b.textContent === text) as HTMLElement).click();
+      let png: string | null = null;
+      const draw = chart.getDataURL;
+      chart.getDataURL = (how: any) => { png = String(how.backgroundColor); return 'data:,'; };
       let href: string | null = null;
       const click = HTMLAnchorElement.prototype.click;
       HTMLAnchorElement.prototype.click = function () { href = (this as HTMLAnchorElement).href; };
-      try { (window as any).exportChartAsSvg(chart); } finally { HTMLAnchorElement.prototype.click = click; }
+      try { press('Save PNG'); press('Save SVG'); } finally { HTMLAnchorElement.prototype.click = click; chart.getDataURL = draw; }
       const svg = href ? decodeURIComponent(String(href).replace(/^data:image\/svg\+xml;charset=utf-8,/i, '')) : '';
-      return { paper, png: png.backgroundColor === undefined ? null : String(png.backgroundColor), svg };
+      return { paper, png, svg };
     });
     const dark = await exported();
     expect(dark.paper, 'a dark card under the chart').not.toBeNull();
@@ -1118,7 +1164,7 @@ test.describe('SF37: rule lines in every theme (client half)', () => {
     await page.evaluate(() => (window as any).toggleDarkMode());
     await page.waitForTimeout(500);
     const light = await exported();
-    expect(light.png, 'a light export keeps ECharts\' own white').toBeNull();
+    expect(light.png, 'a light card is white').toBe('rgb(255, 255, 255)');
   });
 });
 

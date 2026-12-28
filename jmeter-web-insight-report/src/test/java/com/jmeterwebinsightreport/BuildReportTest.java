@@ -671,6 +671,23 @@ class BuildReportTest {
         }
     }
 
+    /** F-869: nor the value that stands in one word with an option, or behind --property without an equals sign. */
+    @Test
+    void anOptionIsNamedWithoutTheValueInItsWord() {
+        String[][] typed = {
+                {"unknown option --out=...", "--out=stray-word", "x"},
+                {"--token=... needs a value", "--token=stray-word"},
+                {"--property takes key=value", "--property", "stray-word"},
+                {"--property takes key=value", "--property", "=stray-word"},
+        };
+        for (String[] line : typed) {
+            errBytes.reset();
+            assertEquals(1, run(java.util.Arrays.copyOfRange(line, 1, line.length)));
+            assertFalse(err().contains("stray-word"), err());
+            assertTrue(err().startsWith("build-report: " + line[0]), err());
+        }
+    }
+
     @Test
     void helpListsEveryOption() {
         assertEquals(0, run("--help"));

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import * as fs from 'fs';
 import { loadClean, loadDirty, switchTab } from './helpers';
 
 /* ============================================================
@@ -6,7 +7,7 @@ import { loadClean, loadDirty, switchTab } from './helpers';
  *
  *  Tests for drag-and-drop, chart zoom, legend toggle, cross-chart
  *  sync, smart y-axis units, legend truncation, time range slider,
- *  chart export toolbox, and external data mode.
+ *  saving a chart as a picture, and external data mode.
  * ============================================================ */
 
 /* ============================================================
@@ -606,65 +607,41 @@ test.describe('Time Range Slider Interaction', () => {
  * ============================================================ */
 
 test.describe('Chart Export Buttons Exist', () => {
-  test('each timeline chart has saveAsImage in toolbox config', async ({ page }) => {
+  test('[R] F-328: Save PNG saves the chart of its card alone, at twice its size, from the mouse and the keyboard', async ({ page }) => {
+    await loadClean(page, 'E02');
+    /** The width and height in a PNG's header, of what a button saves. */
+    const saved = async (press: () => Promise<void>) => {
+      const [download] = await Promise.all([page.waitForEvent('download'), press()]);
+      const file = fs.readFileSync(await download.path());
+      expect(file.subarray(1, 4).toString('latin1')).toBe('PNG');
+      return { name: download.suggestedFilename(), width: file.readUInt32BE(16), height: file.readUInt32BE(20) };
+    };
+    const size = (id: string) => page.evaluate((i) => {
+      const el = document.getElementById(i)!;
+      return { width: 2 * el.clientWidth, height: 2 * el.clientHeight };
+    }, id);
+    const card = (id: string) => page.locator('.report-section', { has: page.locator('#' + id) });
+
+    // The Timeline's charts are drawn and linked: the picture was the nine of them, 9,600 pixels high
+    await switchTab(page, 'timeline');
+    await page.waitForTimeout(500);
+    for (const id of ['response-time-chart', 'percentile-bar-chart', 'heatmap-chart']) {
+      const button = card(id).getByText('Save PNG', { exact: true });
+      expect(await saved(() => button.click()), id).toEqual({ name: 'echarts.png', ...await size(id) });
+    }
+    await switchTab(page, 'summary');
+    await card('summary-response-time-chart').getByText('Save PNG', { exact: true }).focus();
+    expect(await saved(() => page.keyboard.press('Enter'))).toEqual({ name: 'echarts.png', ...await size('summary-response-time-chart') });
+  });
+
+  test('Save SVG saves the chart of its card', async ({ page }) => {
     await loadClean(page, 'E02');
     await switchTab(page, 'timeline');
     await page.waitForTimeout(500);
-
-    const chartIds = [
-      'response-time-chart',
-      'throughput-chart',
-      'error-rate-chart',
-      'bytes-throughput-chart',
-      'connect-latency-chart',
-      'response-codes-chart',
-      'percentile-bar-chart',
-      'scatter-chart',
-    ];
-
-    const toolboxResults = await page.evaluate((ids: string[]) => {
-      const results: Record<string, { hasToolbox: boolean; hasSaveAsImage: boolean; hasSvgExport: boolean }> = {};
-      for (const id of ids) {
-        const el = document.getElementById(id);
-        if (!el) {
-          results[id] = { hasToolbox: false, hasSaveAsImage: false, hasSvgExport: false };
-          continue;
-        }
-        // @ts-ignore
-        const chart = echarts.getInstanceByDom(el);
-        if (!chart) {
-          results[id] = { hasToolbox: false, hasSaveAsImage: false, hasSvgExport: false };
-          continue;
-        }
-        const opt = chart.getOption();
-        const hasToolbox = !!(opt.toolbox && opt.toolbox.length > 0);
-        let hasSaveAsImage = false;
-        let hasSvgExport = false;
-        if (hasToolbox && opt.toolbox[0].feature) {
-          hasSaveAsImage = !!opt.toolbox[0].feature.saveAsImage;
-          hasSvgExport = !!opt.toolbox[0].feature.myExportSvg;
-        }
-        results[id] = { hasToolbox, hasSaveAsImage, hasSvgExport };
-      }
-      return results;
-    }, chartIds);
-
-    // Each chart should have both PNG and SVG export in its toolbox
-    for (const id of chartIds) {
-      const result = toolboxResults[id];
-      // Some charts (error-rate, connect-latency) may not render if no data,
-      // but those that do should have the toolbox
-      if (result.hasToolbox) {
-        expect(result.hasSaveAsImage).toBe(true);
-        expect(result.hasSvgExport).toBe(true);
-      }
-    }
-
-    // At least the main charts (response-time, throughput) must have toolbox
-    expect(toolboxResults['response-time-chart'].hasToolbox).toBe(true);
-    expect(toolboxResults['response-time-chart'].hasSaveAsImage).toBe(true);
-    expect(toolboxResults['throughput-chart'].hasToolbox).toBe(true);
-    expect(toolboxResults['throughput-chart'].hasSaveAsImage).toBe(true);
+    const card = page.locator('.timeline-chart-section[data-chart-id="throughput-chart"]');
+    const [download] = await Promise.all([page.waitForEvent('download'), card.getByText('Save SVG', { exact: true }).click()]);
+    expect(download.suggestedFilename()).toBe('chart.svg');
+    expect(fs.readFileSync(await download.path(), 'utf8')).toMatch(/<svg[\s\S]*Requests\/sec/);
   });
 });
 
