@@ -49,6 +49,18 @@ function page(entries) {
     });
 }
 
+test('a written id that reads like a place is an id: the rule keeps its own target and keys', () => {
+    // Such an id stood in files that an older report's Download wrote (F-881). It was taken for a place, and the rule
+    // got the target of the rule at that place, with no change shown.
+    const file = [
+        { id: 'assertions[1]', target: { nothing: 1 }, metric: 'p95', fail: { gt: 1 }, team: 'first' },
+        { id: 'pay', target: { sampler: 'A' }, metric: 'p95', fail: { gt: 2 }, team: 'second' }
+    ];
+    const WIR = page(file);
+    assert.deepStrictEqual(JSON.parse(WIR.document.text()).assertions, file);
+    assert.strictEqual(WIR.document.count(), 0);
+});
+
 test('two id-less rules on one sampler and metric each keep their own entry on a Save', () => {
     const WIR = page([
         { target: { sampler: 'A' }, metric: 'p95', fail: { gt: 1 }, team: 'first' },

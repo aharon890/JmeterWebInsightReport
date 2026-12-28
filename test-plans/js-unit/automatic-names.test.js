@@ -106,6 +106,27 @@ test('client: a rule that cannot be read is called by its place, which is never 
     assert.deepStrictEqual(written(WIR).assertions, [POST, broken]);
 });
 
+test('client: nor through Fix or Duplicate: the place is no name to go on with', () => {
+    const broken = { target: { nothing: 1 }, metric: 'p95', fail: { gt: 1 } };
+    let WIR = page([GET, broken]);
+    WIR.asserts.edit(WIR.asserts._keyOf('assertions[1]'));
+    WIR.asserts.setSampler('POST /api/v1/orders');
+    WIR.asserts.saveEditor();
+    assert.deepStrictEqual(written(WIR).assertions.map((r) => r.id), [undefined, 'post-api-v1-orders-p95'],
+        'the form offers no name, so the rule gets a free one');
+    WIR = page([GET, broken]);
+    WIR.asserts.duplicateRule(WIR.asserts._keyOf('assertions[1]'));
+    assert.deepStrictEqual(names(WIR), ['api-v1-orders-p95', 'assertions[1]', 'invalid-target-p95-copy']);
+});
+
+test('client: an id with a hard space at its end is no change when the form saves it untouched', () => {
+    const WIR = page([Object.assign({ id: 'checkout\u00a0' }, GET), Object.assign({ id: 'checkout' }, POST)]);
+    WIR.asserts.edit(WIR.asserts._keyOf('checkout\u00a0'));
+    assert.strictEqual(WIR.asserts._editorProblem(), null);
+    WIR.asserts.saveEditor();
+    assert.strictEqual(WIR.document.count(), 0);
+});
+
 test('client: a document with a written name in it: the automatic one makes way', () => {
     const WIR = page([GET, POST]);
     const doc = written(WIR);

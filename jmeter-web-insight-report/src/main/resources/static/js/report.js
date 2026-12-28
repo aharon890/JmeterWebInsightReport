@@ -12949,19 +12949,18 @@ WIR.asserts = (function () {
         return !renamed && targetText(now, state.rules) === targetText(loaded, loadedRules) ? null : 'edited';
     }
 
-    /* Where the file has the rule a finding is filed under, or -1. Of several with that id, the first
-       that the build judged for this finding's reason: it is about that one. */
+    /* Where the file has the rule a finding is filed under, or -1. A finding names a rule by its id, or, as
+       AssertionRuleMapper does for one without, by its place in the file. Of several, the first that the build
+       judged for this finding's reason: it is about that one. */
     function findingRuleAt(f) {
         var label = String(f && f.ruleId), loadedRules = state.loadedRules || [], first = -1;
+        var place = /^assertions\[(\d+)\]$/.exec(label);
         for (var i = 0; i < loadedRules.length; i++) {
-            if (loadedRules[i].id !== label) continue;
+            if (loadedRules[i].id !== label && !(place && +place[1] === i && loadedRules[i].idDeclared === false)) continue;
             if (loadedRules[i].notJudged === (f.severity === 'error' ? 'INVALID_RULE' : 'NO_MATCH')) return i;
             if (first < 0) first = i;
         }
-        if (first >= 0) return first;
-        /* AssertionRuleMapper's label for a rule with no id: its position in the file. */
-        var at = /^assertions\[(\d+)\]$/.exec(label);
-        return at && loadedRules[+at[1]] ? +at[1] : -1;
+        return first;
     }
 
     /**
@@ -13651,28 +13650,33 @@ WIR.asserts = (function () {
      *   <li>for rules without an id, the same request and metric (`whole`): one retuned in the document;</li>
      *   <li>the same text but for the id: a rule renamed in the document. Only for a rule that has no row yet:
      *       one with a row that is not in `others` is a new rule, and its copied text says nothing;</li>
-     *   <li>the same name, in file order.</li>
+     *   <li>the same name, in file order;</li>
+     *   <li>the same place in the list, for a rule without an id and without a row: one whose request was changed
+     *       in the document. Nothing else in the file says which rule it was.</li>
      * </ol>
      */
     function pairRules(rules, others) {
         var side = function (list) {
             return list.map(function (r, i) {
                 var json = ruleToJson(r, i, list);
-                return { key: r.key, id: r.id, whole: r.automatic && r.automatic.whole, json: json, text: JSON.stringify(json) };
+                return { at: i, key: r.key, id: r.id, whole: r.automatic && r.automatic.whole, json: json, text: JSON.stringify(json) };
             });
         };
         var here = side(rules), there = side(others);
         var pairs = here.map(function () { return { at: -1, same: false }; });
         var used = [];
         var renamed = function (r) { return textButId(r.json); };
+        var samePlace = function (r) { return r.json.id ? null : 'place ' + r.at; };
         [
             function (r) { return r.key; },
             function (r) { return r.text; },
             function (r) { return r.json.id; },
             function (r) { return r.whole; },
             renamed,
-            function (r) { return r.id; }
+            function (r) { return r.id; },
+            samePlace
         ].forEach(function (nameOf) {
+            var rowless = nameOf === renamed || nameOf === samePlace;
             var free = Object.create(null), any = false;
             there.forEach(function (r, i) {
                 var name = used[i] ? null : nameOf(r);
@@ -13680,7 +13684,7 @@ WIR.asserts = (function () {
             });
             if (!any) return;
             here.forEach(function (r, i) {
-                var name = pairs[i].at < 0 && !(nameOf === renamed && r.key) ? nameOf(r) : null;
+                var name = pairs[i].at < 0 && !(rowless && r.key) ? nameOf(r) : null;
                 if (!name || !free[name] || !free[name].length) return;
                 var at = free[name].shift();
                 pairs[i] = { at: at, same: r.text === there[at].text };
@@ -13764,7 +13768,7 @@ WIR.asserts = (function () {
     function nameRules(rules) {
         var names = WIR.automaticNames(rules.map(function (r, i) {
             if (!r.automatic) return { name: r.id, whole: null };
-            return r.target.kind === 'invalid' ? { name: 'assertions[' + i + ']', whole: r.automatic.whole } : r.automatic;
+            return isPlace(r) ? { name: 'assertions[' + i + ']', whole: r.automatic.whole } : r.automatic;
         }));
         rules.forEach(function (r, i) { if (r.automatic) r.id = names[i]; });
         return rules;
@@ -13779,6 +13783,12 @@ WIR.asserts = (function () {
             .map(function (r) { return { name: r.id, whole: null }; });
         list.push({ name: deriveId(target, metric), whole: deriveId(target, metric, true) });
         return WIR.automaticNames(list).pop();
+    }
+
+    /* A rule without an id whose target cannot be read is called by its place in the file: no name to put
+       in the form or to call a copy after. */
+    function isPlace(rule) {
+        return !!rule && !!rule.automatic && !!rule.target && rule.target.kind === 'invalid';
     }
 
     /** Re-evaluate every rule as it currently stands, drafts included. */
@@ -14053,7 +14063,7 @@ WIR.asserts = (function () {
         var source = ruleByKey(key);
         if (!source) return;
         var copy = cloneRule(source);
-        copy.id = uniqueId(source.id + '-copy');
+        copy.id = uniqueId((isPlace(source) ? source.automatic.whole : source.id) + '-copy');
         /* A copy is named, as the Server tab's is: the copy of a rule the file gives no name was written
            without one, and the next run called it something else than this row. */
         copy.idDeclared = true;
@@ -14190,7 +14200,7 @@ WIR.asserts = (function () {
      * the first rule's Save carried the second's unknown keys.
      */
     function loadedEntryFor(rule, index, list) {
-        var positional = /^assertions\[(\d+)\]$/.exec(String(rule.id));
+        var positional = rule.idDeclared === false && /^assertions\[(\d+)\]$/.exec(String(rule.id));
         if (positional) return (docBase().assertions || [])[+positional[1]] || null;
         var entries = loadedEntriesById()[rule.id];
         if (!entries) return null;
@@ -15223,7 +15233,7 @@ WIR.asserts = (function () {
         var unit = metricUnit(e.metric);
 
         var rule = {
-            id: e.id.trim() || freeName(target, e.metric, e.editingKey),
+            id: javaStringTrim(e.id) || freeName(target, e.metric, e.editingKey),
             description: e.description.trim(),
             target: target,
             metric: e.metric,
@@ -15413,7 +15423,7 @@ WIR.asserts = (function () {
             /* The keys the form has no field for (CN24), which ride every Save — a rename included —
                and a retired one keeps the form refusing until its Remove is pressed (dropKey). */
             extra: rule && rule.extra ? WIR.javaText.jacksonCopy(rule.extra) : {},
-            id: (rule && rule.id) || '',
+            id: (rule && !isPlace(rule) && rule.id) || '',
             description: (rule && rule.description) || '',
             enabled: !rule || rule.enabled !== false
         };

@@ -225,6 +225,34 @@ test('a problem stays its rule\'s when the rule before it goes and leaves it its
     });
 });
 
+test('a rule without a name whose request is corrected in the document is that rule, corrected', () => {
+    const rule = (target) => ({ target, metric: 'p95', fail: { gt: 100 } });
+    [[rule({ nothing: 1 }), { severity: 'error', ruleId: 'assertions[1]' }],
+        [rule({ sampler: 'Nowhere' }), { severity: 'warning', ruleId: 'nowhere-p95' }]].forEach(([wrong, about]) => {
+        const finding = Object.assign({ message: 'as the build said it' }, about);
+        const WIR = page([OTHER, wrong], [finding]);
+        const doc = JSON.parse(WIR.document.text());
+        doc.assertions[1].target = { sampler: 'A' };
+        open(WIR, doc);
+        // Was 'gone' beside 2 changes: no text, id or request in the file says that it is the same rule.
+        assert.deepStrictEqual([WIR.document.count(), WIR.asserts._findingMark(finding)], [1, 'fixed'], about.severity);
+        assert.strictEqual(WIR.asserts._state.rules[1].draftState, 'edited');
+    });
+});
+
+test('a problem filed under a place is the rule\'s at that place, also where another rule has that id', () => {
+    const file = [{ target: { nothing: 1 }, metric: 'p95', fail: { gt: 100 } }, Object.assign({}, OTHER, { id: 'assertions[0]' })];
+    const finding = { severity: 'error', ruleId: 'assertions[0]', message: 'as the build said it' };
+    const after = (at) => {
+        const WIR = page(file, [finding]);
+        assert.deepStrictEqual(Array.from(WIR.asserts._state.rules, (r) => r.id), ['invalid-target-p95', 'assertions[0]'], 'precondition');
+        WIR.asserts.deleteRule(WIR.asserts._state.rules[at].key);
+        return WIR.asserts._findingMark(finding);
+    };
+    assert.strictEqual(after(0), 'gone', 'the rule that cannot be read is deleted');
+    assert.notStrictEqual(after(1), 'gone', 'the good rule is deleted');
+});
+
 test('"deleted" is said of the rule, also where another rule has its name now', () => {
     const limit = (sampler) => ({ target: { sampler }, metric: 'p95', fail: { gt: 100 } });
     const host = { innerHTML: '' };
