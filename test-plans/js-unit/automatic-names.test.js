@@ -127,6 +127,14 @@ test('client: an id with a hard space at its end is no change when the form save
     assert.strictEqual(WIR.document.count(), 0);
 });
 
+test('client: an Id of a hard space alone is an empty one, as a name nobody can see', () => {
+    const WIR = page([GET]);
+    WIR.asserts.edit(WIR.asserts._keyOf('api-v1-orders-p95'));
+    WIR.asserts.setField('id', ' \u00a0 ');
+    WIR.asserts.saveEditor();
+    assert.deepStrictEqual(names(WIR), ['api-v1-orders-p95']);
+});
+
 test('client: a document with a written name in it: the automatic one makes way', () => {
     const WIR = page([GET, POST]);
     const doc = written(WIR);
