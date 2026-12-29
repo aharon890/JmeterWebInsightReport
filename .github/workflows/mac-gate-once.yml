@@ -1,0 +1,79 @@
+name: The gate on a Mac, once
+
+# The regression, the gate before every push, on a real Mac with macOS's own bash 3.2: the second test of F-617.
+# It lives on this branch alone and is never merged (CLAUDE.md: the fixture and browser tiers are not run by CI).
+on:
+  push:
+    branches: [test/mac-gate-once]
+
+permissions:
+  contents: read
+
+env:
+  JMETER_VERSION: '5.6.3'
+
+jobs:
+  gate:
+    runs-on: macos-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: /bin/bash -e -o pipefail {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: The bash is macOS's own
+        run: |
+          sw_vers; uname -m; sysctl -n hw.ncpu
+          /usr/bin/env bash --version | head -1
+          /usr/bin/env bash -c '[ "${BASH_VERSINFO[0]}" = 3 ]'
+
+      - name: JMeter, and the plugin in it
+        timeout-minutes: 12
+        run: |
+          curl -fsSL -o jmeter.tgz "https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-${JMETER_VERSION}.tgz"
+          tar -xzf jmeter.tgz && rm jmeter.tgz
+          ./scripts/build-and-deploy.sh
+
+      - name: Five fixtures with four at once, where the pool waited for ever at the fifth
+        timeout-minutes: 12
+        run: SKIP_BUILD=1 ./test-plans/scripts/run-all-tests.sh --suite fixtures --only E05,E06,E07,E08,E09
+
+      - name: The browser
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: cd test-plans/playwright && npm ci && node node_modules/@playwright/test/cli.js install chromium
+
+      - name: The regression without its browser tests
+        if: ${{ !cancelled() }}
+        timeout-minutes: 60
+        run: SKIP_BUILD=1 ./test-plans/scripts/run-regression.sh --no-browser-tests
+
+      - name: The seven files that hold the ten browser tests
+        if: ${{ !cancelled() }}
+        timeout-minutes: 35
+        run: |
+          cd test-plans/playwright
+          node node_modules/@playwright/test/cli.js test --reporter=line tests/asserts-charts.spec.ts tests/asserts-seeding.spec.ts \
+            tests/asserts-wizard-dialog.spec.ts tests/keyboard-focus.spec.ts tests/keyboard.spec.ts tests/server-board.spec.ts tests/server-editor.spec.ts
+
+      - name: What the steps wrote
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-gate
+          path: |
+            test-results/regression-logs
+            test-results/*.csv
+            test-plans/playwright/test-results
+          if-no-files-found: ignore
